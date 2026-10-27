@@ -50,12 +50,12 @@ public sealed class AttackTests(ITestOutputHelper output)
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         world.TakeEvents();
         Run? run = null;
-        var selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+        var selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c =>
             {
                 run!.Sent.Add(c);
                 return true;
-            }, world.Catalog.Commands);
+            });
         run = new Run { World = world, Selection = selection };
         var guardHouse = world.Registry!.Get(Sadk.Engine.Content.BaseKinds.Building, "guardHouse");
         Assert.True(world.Execute(new PlaceBuilding(guardHouse.OriginalId!.Value, GuardHouse.X, GuardHouse.Y), 0).Accepted);
@@ -84,7 +84,7 @@ public sealed class AttackTests(ITestOutputHelper output)
         var s = r.Selection;
         Assert.True(s.SelectAt(EnemyCastle));
         Assert.Equal(SelectionKind.Attack, s.Kind);
-        Assert.Equal(new[] { GameActions.AttackBegin, 0, 0, 0 }, s.Actions);
+        Assert.Equal(new string?[] { GameActions.AttackBegin, null, null, null }, s.Actions);
         // SetSelectionKind kind 6: bound and shown; without a slider (LoadFromXml not run) the labels stay
         Assert.True(s.AttackSlider.Visible);
         Assert.Equal(castle.Id, s.AttackSlider.Target);
@@ -126,17 +126,17 @@ public sealed class AttackTests(ITestOutputHelper output)
         s.Reset();
         Assert.True(s.SelectAt(EnemyCastle));
         Assert.Equal(SelectionKind.Fight, s.Kind);
-        Assert.Equal(new[] { GameActions.FightRetreat, 0, 0, 0 }, s.Actions);
+        Assert.Equal(new string?[] { GameActions.FightRetreat, null, null, null }, s.Actions);
         Assert.False(s.AttackSlider.Visible);
         Assert.Equal((false, (int)FightPhase.Gathering), s.Availability(GameActions.FightRetreat));
-        var box = InfoBoxContent.For(w, s.Kind, s.Target, "", 0).Fight!;
+        var box = BaseSelection.Read<FightBoxPart>(w, s.Kind, s.Target, "", 0).Content!;
         Assert.Equal((fight.Sides[0].CountByKind[0], fight.Sides[0].CountByKind[1]), box.Attackers);
         Assert.Null(box.Defenders);
-        Assert.Equal("infoboxFight", SelectionKind.BoxElement(s.Kind));
+        Assert.Equal("infoboxFight", InfoBoxes.ElementOf(s.Kind));
         r.Tick(fight.StartCountdown + 1);
         s.Update();
         Assert.Equal(SelectionKind.Fight, s.Kind);
-        box = InfoBoxContent.For(w, s.Kind, s.Target, "", 0).Fight!;
+        box = BaseSelection.Read<FightBoxPart>(w, s.Kind, s.Target, "", 0).Content!;
         Assert.Equal((fight.Sides[1].CountByKind[0], fight.Sides[1].CountByKind[1]), box.Defenders);
         Assert.Equal((true, 0), s.Availability(GameActions.FightRetreat));
         // retreat asks first, then sends 0x2000E
@@ -163,9 +163,9 @@ public sealed class AttackTests(ITestOutputHelper output)
         Assert.Equal(SelectionKind.TerritoryBuilding, s.Kind);
         Assert.False(s.AttackSlider.Visible);
 
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var l = SelectionLayout.Read(doc, Converted(BuildMenuLayout.TemplatesFile));
+        var l = SelectionLayout.Read(doc, Converted(UiLayout.TemplatesFile));
         var slider = l.Panel!.AttackSlider!;
         Assert.Equal("slider2", (string?)slider.Element("container")!.Element("slider")!.Attribute("controltype"));
         Assert.Equal("0.5", (string?)slider.Element("container")!.Element("slider")!.Attribute("value"));

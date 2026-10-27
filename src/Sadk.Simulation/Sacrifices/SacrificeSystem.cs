@@ -72,6 +72,10 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
             p.Initialized = true;
         }
         Initialized = true;
+        // the systems beside the sacrifices, each the first of the world's systems that is one (null: none)
+        Village = World.Systems.OfType<VillageSystem>().FirstOrDefault();
+        scriptSide = World.Systems.OfType<ISacrificeScript>().FirstOrDefault();
+        navySide = World.Systems.OfType<ISacrificeNavy>().FirstOrDefault();
     }
 
     /// <summary>
@@ -130,7 +134,10 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
 
     static SacrificeDef DefOf(RegistryEntry e) => (SacrificeDef)e.Definition;
 
-    VillageSystem? Village => World.TryGetSystem<VillageSystem>(out var v) ? v : null;
+    VillageSystem? Village { get; set; }
+
+    ISacrificeScript? scriptSide;
+    ISacrificeNavy? navySide;
 
     PlayerTable Players => World.System<PlayerTable>();
 

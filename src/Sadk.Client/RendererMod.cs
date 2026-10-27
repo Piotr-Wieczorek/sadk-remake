@@ -5,9 +5,10 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: the fog of war, environment, terrain, the ground's occlusion, water, map objects, territory borders, particles, buildings, characters, goods, the build overlay), its
+/// (<see cref="MapLayers"/>: the fog of war, environment, terrain, the ground's occlusion, water, map objects, territory borders, particles, buildings, characters, goods, the build overlay;
+/// they find one another through the services they offer, <see cref="MapServices"/>), its
 /// render globals, the original's character families (<see cref="Characters.CharacterFamilies"/>), the rich tips
-/// (<see cref="Selection.RichTips"/>) and the game screen's input actions (<see cref="CurrentMatch.Actions"/>,
+/// (<see cref="Selection.RichTips"/>), the HUD widgets (<see cref="Hud.BaseHudWidgets"/>) and the game screen's input actions (<see cref="CurrentMatch.Actions"/>,
 /// <see cref="BuildMode.BuildController.Actions"/>), and hands every registration to its context, which disposes them when
 /// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
 /// (<see cref="MapViewMode"/>) and the galleries are declared by their attributes.
@@ -61,6 +62,11 @@ public sealed class RendererMod : IClientMod
         ctx.Own(MapLayers.Register("core.game.buildoverlay", 700, () => new BuildMode.BuildOverlayLayer()));
         // the rich tips (TooltipCache S 0062bfd0), reading the running match
         ctx.OwnAll(Selection.RichTips.Register());
+        // the selection's info boxes and actions by name (mods.md §14.3)
+        ctx.OwnAll(Selection.OriginalInfoBoxes.Register());
+        ctx.OwnAll(Selection.GameActions.Register());
+        // the game screen's HUD widgets by their layout elements (Game::SetupHud S 005ed700)
+        ctx.OwnAll(Hud.BaseHudWidgets.Register());
         // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         ctx.Own(CurrentMatch.DeclareActions());
         ctx.Own(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));

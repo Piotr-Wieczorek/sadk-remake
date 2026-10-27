@@ -66,18 +66,12 @@ public sealed class BuildingVisual
     public int StageCount { get; init; }
 
     /// <summary>
-    /// The <c>GROUND</c> mesh as triangles in model space (positions, texture coordinates and normals, three per triangle),
-    /// or null; laid on the terrain per building (<see cref="GroundDecal"/>). A mesh without normals has (0, 1, 0), as
-    /// <c>TriangleList::AddMeshTransformed</c> S 0076e530 takes <c>g_DefaultMeshNormal</c> (S 00882864).
+    /// The ground decal: the <c>GROUND</c> mesh as triangles in model space (positions, texture coordinates and normals, three
+    /// per triangle), its texture and material, or null; laid on the terrain per building (<see cref="HouseDecalSet{TKey}"/>).
+    /// A mesh without normals has (0, 1, 0), as <c>TriangleList::AddMeshTransformed</c> S 0076e530 takes
+    /// <c>g_DefaultMeshNormal</c> (S 00882864).
     /// </summary>
-    public (Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)? Ground { get; init; }
-
-    public Material? DecalMaterial { get; init; }
-
-    /// <summary>
-    /// The decal material's texture (its alpha says how much of the ground the plot covers, <see cref="PlotCover"/>).
-    /// </summary>
-    public Texture2D? DecalTexture { get; init; }
+    public HouseDecalMesh? Decal { get; init; }
 
     /// <summary>
     /// The model's height for the construction cut: <c>maxY − minY</c> of the last LOD part loaded (every part writes
@@ -278,9 +272,7 @@ public sealed class BuildingVisuals
             if (frame is not null) bounds = bounds.Merge(frame.GetAabb());
         }
 
-        (Vector3[], Vector2[], Vector3[])? ground = null;
-        Material? decal = null;
-        Texture2D? decalTexture = null;
+        HouseDecalMesh? decal = null;
         if (DecalMeshes.Read(model, GroundMesh) is { } g)
         {
             var path = g.Texture;
@@ -288,14 +280,13 @@ public sealed class BuildingVisuals
             else if (rc.Texture(path) is not { } tex) Report($"{name}: decal texture {path} missing: no ground decal");
             else if (Shader(looks.DecalShader) is { } shader)
             {
-                decal = Shared($"decal|{path}", () =>
+                var material = Shared($"decal|{path}", () =>
                 {
                     var mat = new ShaderMaterial { Shader = shader };
                     mat.SetShaderParameter("albedo_tex", tex);
                     return mat;
                 });
-                decalTexture = tex;
-                ground = (g.Positions, g.Uvs, g.Normals);
+                decal = new HouseDecalMesh(g.Positions, g.Uvs, g.Normals, tex, material);
             }
         }
 
@@ -309,7 +300,7 @@ public sealed class BuildingVisuals
         return new BuildingVisual
         {
             Descriptor = d, Skeleton = skeleton, Parts = parts, Frame = frame, StageCount = stages,
-            Ground = ground, DecalMaterial = decal, DecalTexture = decalTexture, ModelHeight = last.Size.Y, Bounds = bounds,
+            Decal = decal, ModelHeight = last.Size.Y, Bounds = bounds,
             DoorClips = door, WorkClips = work,
             FireBones = fire, FlagBone = skeleton?.FindBone(FlagBoneName) >= 0 ? FlagBoneName : null, Ruin = ruin,
         };

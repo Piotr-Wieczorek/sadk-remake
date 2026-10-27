@@ -42,16 +42,15 @@ public sealed class OptionsRegistry
 
     readonly List<OptionsTabInfo> tabs = new();
     readonly List<OptionsSectionInfo> sections = new();
-    readonly List<string> problems = new();
 
     public IReadOnlyList<OptionsTabInfo> Tabs => tabs;
     public IReadOnlyList<OptionsSectionInfo> Sections => sections;
 
     /// <summary>
-    /// What a mod's placement had wrong (a tab added twice, a section id already taken), one line each; the options are made
-    /// all the same.
+    /// What a mod's placement had wrong (a tab added twice, a section id already taken), as warnings of that mod; the options
+    /// are made all the same.
     /// </summary>
-    public IReadOnlyList<string> Problems => problems;
+    public Diagnostics Problems { get; } = new();
 
     /// <summary>
     /// The tab of that id, or null.
@@ -112,7 +111,7 @@ public sealed class OptionsRegistry
         {
             if (Tab(t.Id) is not null)
             {
-                problems.Add($"{t.ModId}: options tab {t.Id} is there already; its sections go there");
+                Problems.Warning(t.ModId, $"options tab {t.Id} is there already; its sections go there");
                 continue;
             }
             AddTab(t.Id, t.TitleKey, t.ModId);
@@ -125,7 +124,7 @@ public sealed class OptionsRegistry
             string id = sections.Any(x => x.Id == s.Id) ? $"{s.ModId}.{s.Id}" : s.Id;
             if (sections.Any(x => x.Id == id))
             {
-                problems.Add($"{s.ModId}: options section {s.Id} is there already; left out");
+                Problems.Warning(s.ModId, $"options section {s.Id} is there already; left out");
                 continue;
             }
             AddSection(tab, id, s.TitleKey ?? titleOf(s.ModId), items, s.ModId, s.Advanced);

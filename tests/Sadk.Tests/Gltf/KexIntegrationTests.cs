@@ -13,8 +13,7 @@ namespace Sadk.Tests.Gltf;
 /// </summary>
 public sealed class InstallFactAttribute : FactAttribute
 {
-    public static string Root => Environment.GetEnvironmentVariable("SADK_INSTALL") is { Length: > 0 } e
-        ? e : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_game");
+    public static string Root => TestPaths.Install;
 
     public InstallFactAttribute()
     {

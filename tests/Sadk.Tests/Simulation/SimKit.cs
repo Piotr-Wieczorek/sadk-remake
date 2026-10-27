@@ -28,7 +28,7 @@ static class SimKit
     public static SimulationCatalog Catalog(params SimulationSource[] sources)
     {
         var c = SimulationCatalog.Build(sources);
-        Assert.Empty(c.Errors);
+        Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
 

@@ -5,16 +5,19 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// What the village asks of the systems that are built beside it (village-buildings.md §5.3). Each side is an interface; the
-// village uses the first system in tick order that implements it (as the world finds its INewPlayerHandlers). Without one
-// the village behaves as the original does in a world without that subsystem: every sacrifice factor is neutral. The
-// settlers, the street net, the resources and the transport are core.game's own systems, called directly
-// (VillageSystem.Settlers.cs, VillageSystem.StreetNet.cs, VillageSystem.Resources.cs, VillageSystem.Transport.cs).
-
 /// <summary>
 /// The sacrifices' side of the village (properties-data.md §3.9; village-buildings.md §3.7, §3.8, §3.14): the owner's
 /// sacrifice modifiers (<c>SacrificeModifiers</c> S 006634f0).
 /// </summary>
+/// <remarks>
+/// <para>
+/// What the village asks of the systems that are built beside it (village-buildings.md §5.3). Each side is an interface; the
+/// village uses the first system in tick order that implements it (as the world finds its INewPlayerHandlers). Without one the
+/// village behaves as the original does in a world without that subsystem: every sacrifice factor is neutral. The settlers, the
+/// street net, the resources and the transport are core.game's own systems, called directly (VillageWorkplaces.cs,
+/// VillageStreetNetHooks.cs, VillageSystem.Resources.cs, VillageTransport.cs).
+/// </para>
+/// </remarks>
 public interface IVillageSacrifices
 {
     /// <summary>

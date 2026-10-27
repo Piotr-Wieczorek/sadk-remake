@@ -55,8 +55,7 @@ sealed class ModTestKit : IDisposable
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Base", "core.game"))) dir = Path.GetDirectoryName(dir);
-        return ModSource.BuiltIn(Path.Combine(dir ?? throw new DirectoryNotFoundException("src/Base/core.game"), "src", "Base", "core.game"),
-                                 typeof(Core.Game.CoreGameMod));
+        return ModSource.BuiltIn(Path.Combine(dir ?? throw new DirectoryNotFoundException("src/Base/core.game"), "src", "Base", "core.game"));
     }
 
     public ModHost Host(VirtualFileSystem vfs, AssetLoaders loaders) => new()

@@ -117,9 +117,7 @@ public sealed partial class SacrificeTargetPanel : Control
         // LayoutButtons S 00626ea0: as high as the entries, centred on the cursor
         Size = new Vector2(Size.X, y);
         Position = cursor - Size / 2;
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        CreateTween().TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        UiFader.Of(this).In(FadeSeconds, from: 0f);
         GetParent()?.MoveChild(this, -1);
     }
 
@@ -138,10 +136,7 @@ public sealed partial class SacrificeTargetPanel : Control
     /// </summary>
     public void Close()
     {
-        if (!Visible) return;
-        var tween = CreateTween();
-        tween.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        tween.TweenCallback(Callable.From(() => Visible = false));
+        UiFader.Of(this).Out(FadeSeconds);
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

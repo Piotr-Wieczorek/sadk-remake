@@ -122,7 +122,6 @@ public sealed partial class StatisticsPanel : Control
     readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
     readonly UiBuilder ui = null!;
     UiTabs? tabs;
-    Tween? fade;
 
     public StatisticsPanel() { }
 
@@ -131,19 +130,19 @@ public sealed partial class StatisticsPanel : Control
     /// <param name="host">the tick driver whose world is read</param>
     /// <param name="local">the viewing player</param>
     /// <param name="colours">the players' colour indices</param>
-    /// <param name="iconConfig"><c>iconconfig.xml</c>: <c>PlayerColors</c> colour the curves and names, <c>GoodColors</c> the
-    /// goods' curves, <c>Goods</c> and <c>Buildings</c> give the icons</param>
-    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, XDocument? iconConfig)
+    /// <param name="icons">the match's <c>iconconfig.xml</c>: <c>PlayerColors</c> colour the curves and names, <c>GoodColors</c>
+    /// the goods' curves, <c>Goods</c> and <c>Buildings</c> give the icons</param>
+    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, Panels.IconConfig icons)
     {
         Name = "Statistics";
         this.ui = ui;
         this.host = host;
         this.local = local;
         this.colours = colours;
-        uiColours = UiPlayerColours.Read(iconConfig);
-        goodColours = GoodColours.Read(iconConfig);
-        goodIcons = Selection.GoodIcons.Read(iconConfig);
-        buildingIcons = BuildMode.BuildingIcons.Read(iconConfig);
+        uiColours = UiPlayerColours.Read(icons.Document);
+        goodColours = GoodColours.Read(icons.Document);
+        goodIcons = icons.Goods;
+        buildingIcons = icons.Buildings;
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
         if (layout?.Root is not { } root)
@@ -167,7 +166,7 @@ public sealed partial class StatisticsPanel : Control
     /// <summary>
     /// A fade runs (the panel's owned-animation count, <c>nUi::Object +0x13c</c>).
     /// </summary>
-    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
+    public bool Fading => UiFader.Of(this).Fading;
 
     void Build(UiElement root)
     {
@@ -253,12 +252,11 @@ public sealed partial class StatisticsPanel : Control
     /// </summary>
     public void Open()
     {
-        fade?.Kill();
+        UiFader.Of(this).Stop();
         if (!Visible) Modulate = new Color(1, 1, 1, 0);
         Visible = true;
         RefreshAll();
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        UiFader.Of(this).In(FadeSeconds);
     }
 
     /// <summary>
@@ -266,11 +264,7 @@ public sealed partial class StatisticsPanel : Control
     /// </summary>
     public void Close()
     {
-        if (!Visible) return;
-        fade?.Kill();
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        fade.Finished += () => Visible = false;
+        UiFader.Of(this).Out(FadeSeconds);
     }
 
     /// <summary>

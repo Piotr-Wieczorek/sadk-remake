@@ -183,7 +183,7 @@ public sealed class FacingTests(ITestOutputHelper output)
             Turn(ref turn, v.Motion, target);
             turns[w.Id] = turn;
             // IdleOutside S 0077aec0 sets the look-at cell when its second walk ends; it stays through the rest that follows
-            if (w.LookAt == village.WorkplaceFlagCell(w)) idles++;
+            if (w.LookAt == village.WorkerJobs.WorkplaceFlagCell(w)) idles++;
             states.Add($"{w.State:x2}/{w.LookAt}");
             if (target is not { } t) continue;
             standing++;

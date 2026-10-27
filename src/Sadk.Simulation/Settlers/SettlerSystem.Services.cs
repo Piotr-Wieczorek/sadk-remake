@@ -29,6 +29,7 @@ public sealed partial class SettlerSystem
         SpecialistJobs = systems.OfType<ISpecialistJobs>().FirstOrDefault();
         SoldierJobs = systems.OfType<ISoldierJobs>().FirstOrDefault();
         Ships = systems.OfType<ISettlerShips>().FirstOrDefault();
+        SacrificeSys = systems.OfType<SacrificeSystem>().FirstOrDefault();
     }
 
     /// <summary>
@@ -75,8 +76,7 @@ public sealed partial class SettlerSystem
     /// <summary>
     /// The game configuration of the registry (<c>GameConfig</c>); its constructor defaults (S 00555780) without one.
     /// </summary>
-    public GameConfigDef Config => config ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
-        && e.Definition is GameConfigDef c ? c : new GameConfigDef();
+    public GameConfigDef Config => config ??= World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
 
     /// <summary>
     /// <c>cfg_setSettlerSkeletonDoodad</c>; null when the data names none (the original's −1).
@@ -126,21 +126,7 @@ public sealed partial class SettlerSystem
         return () => Config.SettlerSpeed * (SacrificeSys?.SettlerSpeedFactor(player, type) ?? 1f);
     }
 
-    SacrificeSystem? sacrificeSys;
-    bool sacrificeSysResolved;
-
-    SacrificeSystem? SacrificeSys
-    {
-        get
-        {
-            if (!sacrificeSysResolved)
-            {
-                sacrificeSysResolved = true;
-                sacrificeSys = World.TryGetSystem<SacrificeSystem>(out var s) ? s : null;
-            }
-            return sacrificeSys;
-        }
-    }
+    SacrificeSystem? SacrificeSys { get; set; }
 
     internal void Emit(SimEvent e) => World.Emit(e);
 

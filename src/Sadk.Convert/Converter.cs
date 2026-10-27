@@ -17,12 +17,12 @@ public static class Converter
     /// <summary>
     /// The factories in claim order: groups first (maps take their companions), then one per format.
     /// </summary>
-    public static List<IJobFactory> Factories { get; } = BuiltInJobs.Factories();
+    public static IReadOnlyList<IJobFactory> Factories { get; } = BuiltInJobs.Factories();
 
     /// <summary>
     /// Files nobody converts on purpose (docs/remake/assets.md §6.1, last row): returns the reason, or null.
     /// </summary>
-    public static List<Func<string, string?>> Ignored { get; } = BuiltInJobs.Ignored();
+    public static IReadOnlyList<Func<string, string?>> Ignored { get; } = BuiltInJobs.Ignored();
 
     /// <summary>
     /// Every job of a full conversion, in a fixed order. Planning reads only the file list.

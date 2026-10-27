@@ -3,10 +3,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map;
 
-// The terrain edits of gameplay (ai::map::MapModifier, map-resources.md §3.4): the flag's flattening and the bulldozing's
-// levelling. They write heights directly inside an elevation bracket of their own and grow the elevation dirty rectangle by
-// every vertex whose height changed; the outermost bracket's close announces it (inflated by 16). Water, shore and cliff
-// bits are not refreshed (map-resources.md §3.3).
+/// <remarks>
+/// <para>
+/// The terrain edits of gameplay (ai::map::MapModifier, map-resources.md §3.4): the flag's flattening and the bulldozing's
+/// levelling. They write heights directly inside an elevation bracket of their own and grow the elevation dirty rectangle by
+/// every vertex whose height changed; the outermost bracket's close announces it (inflated by 16). Water, shore and cliff
+/// bits are not refreshed (map-resources.md §3.3).
+/// </para>
+/// </remarks>
 public sealed partial class MapSystem
 {
     /// <summary>

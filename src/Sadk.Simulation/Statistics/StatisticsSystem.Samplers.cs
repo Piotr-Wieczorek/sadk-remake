@@ -8,8 +8,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Statistics;
 
-// The samplers of the statistics' phases (ai::game::GameQueryHelper, read 2026-10-16; players-victory.md §3.11): each answers
-// one value per player slot. An owner index outside 0..7 is passed over where the original would write outside its array.
+/// <remarks>
+/// <para>
+/// The samplers of the statistics' phases (ai::game::GameQueryHelper, read 2026-10-16; players-victory.md §3.11): each
+/// answers one value per player slot. An owner index outside 0..7 is passed over where the original would write outside its
+/// array.
+/// </para>
+/// </remarks>
 public sealed partial class StatisticsSystem
 {
     /// <summary>
@@ -168,6 +173,5 @@ public sealed partial class StatisticsSystem
 
     static MilitaryConfigDef MilitaryConfigOf(World world) =>
         world.TryGetSystem<VillageSystem>(out var village) ? village.MilitaryConfig
-        : world.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e) && e.Definition is MilitaryConfigDef c ? c
-        : new MilitaryConfigDef();
+        : world.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
 }

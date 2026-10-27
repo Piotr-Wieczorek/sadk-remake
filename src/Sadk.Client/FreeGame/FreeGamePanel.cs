@@ -164,7 +164,7 @@ public sealed partial class FreeGamePanel : Control
         foreach (var name in new[] { "MapName", "MapSize", "MaxPlayer", "StartResources", "WinCondition", "FogOfWar", "GodMode" })
             if (Find(name) is { } c && settings.Child(name).Child("description") is { Exists: true } d)
             {
-                var label = UiBuilder.Text(c, new UiText(d.Attr("content") ?? "", d.Attr("font"), BuildMode.BuildMenuLayout.Colour(d.Attr("color")),
+                var label = UiBuilder.Text(c, new UiText(d.Attr("content") ?? "", d.Attr("font"), UiLayout.Colour(d.Attr("color")),
                     d.Attr("align")?.ToLowerInvariant() ?? "left", Vector2.Zero, d.Pair("offset") ?? Vector2.Zero, false), centred: false);
                 label.Name = "Description";
             }
@@ -181,7 +181,7 @@ public sealed partial class FreeGamePanel : Control
         if (fog is not null) fog.ItemSelected += i => Change(() => setup.FogOfWar = i);
         if (god is not null) god.ItemSelected += i => Change(() => setup.GodMode = i);
         preview = Find("MapPreview");
-        var mapping = UiElement.Numbers(settings.Child("MapPreviewFrame").Child("MapPreview").Child("shape").Attr("mapping"));
+        var mapping = UiLayout.Numbers(settings.Child("MapPreviewFrame").Child("MapPreview").Child("shape").Attr("mapping"));
         if (mapping.Length == 4) previewMapping = new Rect2(mapping[0], mapping[1], mapping[2], mapping[3]);
         if (preview is not null)
         {

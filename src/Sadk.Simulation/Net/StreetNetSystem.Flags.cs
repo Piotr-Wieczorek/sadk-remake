@@ -4,10 +4,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Net;
 
-// The flags of the street net (NNet::System, streets-transport.md §2.1, §3.1): per player the flags in creation order and by
-// id, the net-continent index, and the placement of a flag. The streets, the planner and transport are further parts of
-// this partial class; where they join the flag code there is a partial method for them (a street split at a new flag, the
-// foreign streets removed after a territory change, their own entities and checksum fields).
+/// <remarks>
+/// <para>
+/// The flags of the street net (NNet::System, streets-transport.md §2.1, §3.1): per player the flags in creation order and by
+/// id, the net-continent index, and the placement of a flag. The streets, the planner and transport are further parts of this
+/// partial class; where they join the flag code there is a partial method for them (a street split at a new flag, the foreign
+/// streets removed after a territory change, their own entities and checksum fields).
+/// </para>
+/// </remarks>
 public sealed partial class StreetNetSystem : IEntityProvider
 {
     readonly List<Flag>[] flagsByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Flag>()).ToArray();
@@ -51,13 +55,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     public Flag LogicPlaceFlag(int player, MapPos cell)
     {
         var flag = PlaceFlag(player, cell);
-        if (World.TryGetSystem<NavySystem>(out var navy))
-            foreach (var h in navy.Harbours)
-                if (h.Cell == cell)
-                {
-                    navy.AttachFlag(h, flag);
-                    break;
-                }
+        if (World.TryGetSystem<NavySystem>(out var navy) && navy.HarbourAt(cell) is { } h) navy.AttachFlag(h, flag);
         return flag;
     }
 
@@ -69,8 +67,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// </summary>
     public Flag PlaceFlag(int player, MapPos cell)
     {
-        Flag? flag = null;
-        PlaceFlagOnStreet(player, cell, ref flag);
+        var flag = PlaceFlagOnStreet(player, cell);
         if (flag is null)
         {
             flag = CreateFlag(cell, player);
@@ -82,14 +79,6 @@ public sealed partial class StreetNetSystem : IEntityProvider
         batch.InvalidateConstructionAround(cell, map.Width, map.Height);
         return flag;
     }
-
-    /// <summary>
-    /// The street split of <see cref="PlaceFlag"/> (S 00666900 steps 2 and 3): when object layer 2 of the cell names a street,
-    /// the street net splits an attached street at the cell (its carrier taken over) or takes an unattached one off the map,
-    /// makes and registers the flag through <see cref="CreateFlag"/> and <see cref="RegisterFlag"/> at the original's point,
-    /// and builds the halves (or registers the street again). Without a street it leaves <c>flag</c> null.
-    /// </summary>
-    partial void PlaceFlagOnStreet(int player, MapPos cell, ref Flag? flag);
 
     /// <summary>
     /// <c>NNet::Flag::ctor(cell, owner)</c> S 0066b010 (read 2026-10-16): three new ids in this order, the flag's and its two net
@@ -127,12 +116,6 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// </summary>
     internal void RemoveForeignStreetsInRadius(MapPos cell, int radius) => OnRemoveForeignStreets(cell, radius);
 
-    /// <summary>
-    /// The streets' part of <see cref="RemoveForeignStreetsInRadius"/>: streets within <c>radius</c> of the cell that cross
-    /// territory not their owner's are removed.
-    /// </summary>
-    partial void OnRemoveForeignStreets(MapPos cell, int radius);
-
     public bool TryGetEntity(EntityId id, out object entity)
     {
         if (flags.TryGetValue(id, out var f))
@@ -140,8 +123,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
             entity = f;
             return true;
         }
-        object? other = null;
-        FindOtherEntity(id, ref other);
+        var other = FindOtherEntity(id);
         entity = other!;
         return other is not null;
     }
@@ -153,56 +135,4 @@ public sealed partial class StreetNetSystem : IEntityProvider
                 if (cells.Contains(f.Cell)) into.Add(f.Id);
         QueryOther(kind, cells, into);
     }
-
-    /// <summary>
-    /// The street net's other entities (streets) for <see cref="TryGetEntity"/>.
-    /// </summary>
-    partial void FindOtherEntity(EntityId id, ref object? entity);
-
-    /// <summary>
-    /// The street net's other entities for <see cref="Query"/>.
-    /// </summary>
-    partial void QueryOther(EntityKind kind, GridRect cells, ICollection<EntityId> into);
-
-    /// <summary>
-    /// The flags in the remake's canonical form (per player in creation order: id, cell, the two net continents, the building),
-    /// then the street net's other parts (<see cref="WriteOtherChecksum"/>). The original's net checksum order is not settled.
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        // [TODO] S 00664550: NNet::System::StoreForChecksum writes the initialised byte, the flag count, per flag the owner and
-        //        Flag::Store, the street count, per street the owner and Street::Store, the 16 path-cost caches and
-        //        NetContinentIds::Store; this layout is the remake's own (crossplay checksums cannot match yet)
-        foreach (var list in flagsByPlayer)
-        {
-            w.Int32(list.Count);
-            foreach (var f in list)
-            {
-                w.Int64(f.Id.Value);
-                w.Int32(f.Cell.X);
-                w.Int32(f.Cell.Y);
-                w.Int64(f.NetContinent(0).Value);
-                w.Int64(f.NetContinent(1).Value);
-                w.Int64(f.Building.Value);
-            }
-        }
-        WriteOtherChecksum(w);
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        WriteChecksum(w);
-        foreach (var f in flags.Values)
-        {
-            w.Int32(f.SearchMark);
-            w.Int32(f.LastServedTicket);
-            w.Int64(f.Harbour.Value);
-        }
-        NetContinents.WriteState(w);
-    }
-
-    /// <summary>
-    /// The street net's other checksum fields.
-    /// </summary>
-    partial void WriteOtherChecksum(ChecksumWriter w);
 }

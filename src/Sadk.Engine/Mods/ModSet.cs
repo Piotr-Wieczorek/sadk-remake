@@ -6,6 +6,7 @@ using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Data;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Lua;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Sadk.Engine.Mods;
@@ -53,16 +54,17 @@ public sealed class ModHost
     public Text.TextService? Text { get; init; }
 
     /// <summary>
-    /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none; a built-in mod's folder is laid out as
-    /// a mod's, but may not exist.
+    /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
+    /// Godot's source generators (the game passes them, <c>GameMods</c>).
+    /// </summary>
+    public SourceCompiler Sources { get; init; } = new(Path.Combine(UserData.Root, "cache", "mods"));
+
+    /// <summary>
+    /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none (a built-in mod's folder is laid out as
+    /// a mod's).
     /// </summary>
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
-        if (source.Origin == ModOrigin.BuiltIn)
-        {
-            var assets = Path.Combine(source.Location, "assets");
-            return Directory.Exists(assets) ? new DirectoryLayer($"mod:{source.Id}", assets) : null;
-        }
         if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
         return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
                             : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
@@ -113,8 +115,18 @@ public sealed class LoadedMod
 
 public sealed class ModLoadException : Exception
 {
-    public IReadOnlyList<string> Errors { get; }
-    public ModLoadException(IReadOnlyList<string> errors) : base(string.Join("\n", errors)) => Errors = errors;
+    public Diagnostics Diagnostics { get; }
+
+    /// <summary>
+    /// The diagnostics among <see cref="Diagnostics"/>, in the order the stages found them.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> Errors { get; }
+
+    public ModLoadException(Diagnostics diagnostics) : base(string.Join("\n", diagnostics.Errors))
+    {
+        Diagnostics = diagnostics;
+        Errors = diagnostics.Errors.ToList();
+    }
 }
 
 /// <summary>
@@ -185,29 +197,35 @@ public sealed class ModSet : IModObjects
     public IReadOnlyList<string> PatchReport { get; private set; } = Array.Empty<string>();
     public bool IsLoaded { get; private set; }
 
+    /// <summary>
+    /// What the load found, in the order the stages ran: the errors (a set with errors does not load) and the warnings
+    /// (the registry's validation, the intents'), each with its owner and source.
+    /// </summary>
+    public Diagnostics Diagnostics { get; } = new();
+
     ModSet(ModHost host) => this.host = host;
 
     /// <summary>
     /// Loads the mods in the given order (from <c>LoadOrder.Resolve</c>). On any error everything loaded so far is taken
-    /// back and a <c>ModLoadException</c> lists the errors, each with its mod.
+    /// back and a <c>ModLoadException</c> lists the diagnostics, each with its mod.
     /// </summary>
     public static ModSet Load(ModHost host, IReadOnlyList<ModSource> order)
     {
         var set = new ModSet(host);
-        var errors = new List<string>();
-        try { set.LoadAll(order, errors); }
-        catch (Exception e) { errors.Add(e.ToString()); }
-        if (errors.Count == 0)
+        try { set.LoadAll(order); }
+        catch (Exception e) { set.Diagnostics.Error("", e.ToString()); }
+        if (!set.Diagnostics.HasErrors)
         {
             set.IsLoaded = true;
             return set;
         }
         set.Unload();
-        throw new ModLoadException(errors);
+        throw new ModLoadException(set.Diagnostics);
     }
 
-    void LoadAll(IReadOnlyList<ModSource> order, List<string> errors)
+    void LoadAll(IReadOnlyList<ModSource> order)
     {
+        var diagnostics = Diagnostics;
         // step 1: the engine's own content model: the record kinds and the singleton blocks, before any mod, so a mod
         // that adds a tribe needs nothing but the engine (the maintainer, 2026-10-15)
         BaseKinds.Register(Registry, EngineOwner);
@@ -219,7 +237,7 @@ public sealed class ModSet : IModObjects
         // step 2: files, layers, contexts
         foreach (var source in order)
         {
-            var files = source.Origin == ModOrigin.BuiltIn ? new DirectoryLayer($"mod:{source.Id}", source.Location) : source.OpenFiles();
+            var files = source.OpenFiles();
             var ctx = new ModContext
             {
                 Manifest = source.Manifest,
@@ -237,12 +255,12 @@ public sealed class ModSet : IModObjects
             if (loaded.AssetsLayer is not null) host.Vfs.Mount(loaded.AssetsLayer);
         }
         // step 3: assemblies and entry points, simulation side first, client side after (mods.md §7.2)
-        foreach (var m in mods) LoadCode(m, errors);
-        if (errors.Count > 0) return;
-        foreach (var m in mods) Call(m, errors, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
-        if (errors.Count > 0) return;
-        foreach (var m in mods) Call(m, errors, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
-        if (errors.Count > 0) return;
+        foreach (var m in mods) LoadCode(m, diagnostics);
+        if (diagnostics.HasErrors) return;
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
+        if (diagnostics.HasErrors) return;
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
+        if (diagnostics.HasErrors) return;
         PatchReport = MakePatchReport();
         foreach (var line in PatchReport) host.Log(line);
         foreach (var m in mods)
@@ -255,57 +273,59 @@ public sealed class ModSet : IModObjects
         foreach (var m in mods)
         {
             Settings.SetTitle(m.Id, m.Source.Manifest.Title);
-            Call(m, errors, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
+            Call(m, diagnostics, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
         }
         Settings.SetValues(host.SettingValues);
-        if (errors.Count > 0) return;
+        if (diagnostics.HasErrors) return;
         // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's XML definitions, then its Lua file
         // (mods.md §6.3, §14.1)
-        RunDataStage(errors);
-        if (errors.Count > 0) return;
+        RunDataStage(diagnostics);
+        if (diagnostics.HasErrors) return;
         // step 6: freeze
         try { Registry.Freeze(); }
-        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { errors.Add($"registry: {e.Message}"); return; }
+        catch (RegistryException e) { diagnostics.AddRange(e.Errors); return; }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { diagnostics.Error(EngineOwner, $"registry: {e.Message}"); return; }
+        diagnostics.AddRange(Registry.Warnings);
         // step 6b: the simulation's code — game commands, the systems of the tick and the game rules (resolved with the
         // startup settings, so after the settings stage) from the engine and every mod's
         // simulation assemblies; client code declares none (sim-boundary.md §7)
-        BuildSimulation(errors);
-        if (errors.Count > 0) return;
+        BuildSimulation(diagnostics);
+        if (diagnostics.HasErrors) return;
         // step 7: presentation documents (merged and patched on first use)
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         foreach (var m in mods) m.Context.Documents = Documents;
-        foreach (var p in Documents.Problems) errors.Add(p);
-        if (errors.Count > 0) return;
+        diagnostics.AddRange(Documents.Problems);
+        if (diagnostics.HasErrors) return;
         // step 8: intents — every mod's attributes and intents.xml, merged in load order, patched, checked, bound to
         // the code (mods.md §11a)
-        var sources = mods.Select(m => new IntentSource(m.Id, m.Code, ReadIntents(m, errors),
+        var sources = mods.Select(m => new IntentSource(m.Id, m.Code, ReadIntents(m, diagnostics),
             m.Source.Manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible).Select(d => d.Id).ToList(), m.ClientCodeMissing)).ToList();
-        if (errors.Count > 0) return;
+        if (diagnostics.HasErrors) return;
         var documents = Documents;
         Intents = IntentTable.Build(sources, doc => documents.Patch(IntentTable.FileName, doc));
-        errors.AddRange(Intents.Errors);
-        foreach (var w in Intents.Warnings) host.Log($"intents: warning: {w}");
+        diagnostics.AddRange(Intents.Diagnostics);
+        foreach (var w in Intents.Diagnostics.Warnings) host.Log($"intents: warning: {w}");
     }
 
-    void BuildSimulation(List<string> errors)
+    void BuildSimulation(Diagnostics diagnostics)
     {
         foreach (var m in mods)
             foreach (var asm in m.Code.Except(m.SimulationCode))
-            {
-                Type[] types;
-                try { types = asm.GetTypes(); }
-                catch (ReflectionTypeLoadException e) { types = e.Types.OfType<Type>().ToArray(); }
-                foreach (var t in types)
-                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false) || t.IsDefined(typeof(PlacementRuleAttribute), false))
-                        errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands, systems and placement rules belong in a simulation assembly");
-            }
+                foreach (var t in AssemblyTypes.LoadableTypes(asm))
+                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false) || t.IsDefined(typeof(PlacementRuleAttribute), false)
+                        || t.IsDefined(typeof(ComponentTypeAttribute), false))
+                        diagnostics.Error(m.Id, $"{t.FullName} is client code ({asm.GetName().Name}); game commands, systems, placement rules and component types belong in a simulation assembly");
         var matchSet = MatchSet;
         var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings, matchSet);
-        errors.AddRange(catalog.Errors);
+        diagnostics.AddRange(catalog.Diagnostics);
         // every building's placement rules named by a registered rule, their parameters as the rule wants them (mods.md §14.1)
-        if (catalog.Errors.Count == 0) PlacementRules.Check(catalog, Registry, errors);
-        // every building type runs a work behaviour some mod of the set registers (docs/remake/mods.md §14.1)
-        errors.AddRange(WorkBehaviourNames.Unresolved(Registry, catalog.Named));
+        if (!catalog.Diagnostics.HasErrors) PlacementRules.Check(catalog, Registry, diagnostics);
+        // every definition's components named by a registered component type, their parameters as the type wants them
+        // (mods.md §14.2)
+        if (!catalog.Diagnostics.HasErrors) ComponentTypes.Check(catalog, Registry, diagnostics);
+        // every building type runs a work behaviour some mod of the set registers, its parameters as the behaviour wants them
+        // (docs/remake/mods.md §14.1)
+        WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
         Simulation = catalog;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)
@@ -316,7 +336,7 @@ public sealed class ModSet : IModObjects
         }
     }
 
-    static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, List<string> errors)
+    static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, Diagnostics diagnostics)
     {
         if (!m.Files.TryGet(IntentTable.FileName, out var entry)) return null;
         try
@@ -326,7 +346,7 @@ public sealed class ModSet : IModObjects
         }
         catch (System.Xml.XmlException e)
         {
-            errors.Add($"[{m.Id}] {IntentTable.FileName}: {e.Message}");
+            diagnostics.Error(m.Id, e.Message, IntentTable.FileName);
             return null;
         }
     }
@@ -343,60 +363,135 @@ public sealed class ModSet : IModObjects
 
     LoadedMod ModOf(string id) => mods.Find(m => m.Id == id) ?? throw new InvalidOperationException($"the mod {id} is not loaded");
 
-    void LoadCode(LoadedMod m, List<string> errors)
+    void LoadCode(LoadedMod m, Diagnostics diagnostics)
     {
         var manifest = m.Source.Manifest;
         try
         {
+            if (!manifest.HasSimulationCode && !manifest.HasClientCode) return;
+            m.ClientCodeMissing = manifest.HasClientCode && !host.LoadClientCode;
+            Func<string, Assembly?> load;
+            var dependencies = new List<string>();
             if (m.Source.Origin == ModOrigin.BuiltIn)
             {
-                m.ClientCodeMissing = m.Source.BuiltInClientCode && !host.LoadClientCode;
-                foreach (var t in m.Source.BuiltInEntryTypes)
+                // a built-in mod's code is compiled with the game: its assemblies are the engine's own, found by name in
+                // the engine's load context and never collected; everything after the loading is a mod's (mods.md §11a)
+                if (manifest.SimulationSources.Count + manifest.ClientSources.Count > 0)
                 {
-                    var entry = Activator.CreateInstance(t);
-                    if (entry is IMod mod)
-                    {
-                        m.Entries.Add(mod);
-                        if (!m.SimulationCode.Contains(t.Assembly)) m.SimulationCode.Add(t.Assembly);
-                    }
-                    if (entry is IClientMod client && host.LoadClientCode) m.ClientEntries.Add(client);
-                    if (!m.Code.Contains(t.Assembly)) m.Code.Add(t.Assembly);
-                }
-                return;
-            }
-            if (manifest.SimulationAssemblies.Count == 0 && manifest.ClientAssemblies.Count == 0) return;
-            m.ClientCodeMissing = manifest.ClientAssemblies.Count > 0 && !host.LoadClientCode;
-            // the resolver lives in the mod's load context: it must hold nothing of the mod (only ids), or the context
-            // would keep the mod's own objects reachable and never be collected
-            var dependencies = DependencyIds(m.Source.Manifest);
-            m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
-            // simulation assemblies first: a client assembly of the mod may use their types (one context, one copy)
-            foreach (var simPath in manifest.SimulationAssemblies)
-            {
-                var asm = m.Assemblies.LoadFromMod(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod");
-                var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp");
-                if (godot is not null)
-                {
-                    errors.Add($"[{m.Id}] {simPath} references {godot.Name}: simulation assemblies must not reference Godot (mods.md §7.1)");
+                    diagnostics.Error(m.Id, "a built-in mod's code is compiled with the game: it cannot have source parts");
                     return;
                 }
-                m.Code.Add(asm);
-                m.SimulationCode.Add(asm);
-                m.Entries.AddRange(EntryPoints<IMod>(asm));
+                load = EngineAssembly;
             }
-            if (host.LoadClientCode)
-                foreach (var clientPath in manifest.ClientAssemblies)
-                {
-                    var asm = m.Assemblies.LoadFromMod(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod");
-                    m.Code.Add(asm);
-                    m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
-                }
+            else
+            {
+                // the resolver lives in the mod's load context: it must hold nothing of the mod (only ids), or the context
+                // would keep the mod's own objects reachable and never be collected
+                dependencies = DependencyIds(m.Source.Manifest);
+                var context = m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
+                load = context.LoadFromMod;
+            }
+            // simulation code first: a client assembly of the mod may use its types (one context, one copy); on each side
+            // the built assemblies, then the source parts, which may use them
+            foreach (var simPath in manifest.SimulationAssemblies)
+                if (!AddSimulationCode(m, load(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod"), simPath, diagnostics)) return;
+            foreach (var part in manifest.SimulationSources)
+                if (LoadSources(m, part, client: false, dependencies, diagnostics) is not { } asm || !AddSimulationCode(m, asm, part.Folder, diagnostics)) return;
+            if (!host.LoadClientCode) return;
+            foreach (var clientPath in manifest.ClientAssemblies)
+                AddClientCode(m, load(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod"));
+            foreach (var part in manifest.ClientSources)
+                if (LoadSources(m, part, client: true, dependencies, diagnostics) is { } asm) AddClientCode(m, asm);
+                else return;
         }
-        catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException)
+        catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException or InvalidOperationException)
         {
-            errors.Add($"[{m.Id}] cannot load its code: {e.Message}");
+            diagnostics.Error(m.Id, $"cannot load its code: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// A built-in mod's assembly (<c>&lt;Simulation&gt;Sadk.Simulation.dll&lt;/Simulation&gt;</c> in its <c>mod.xml</c>): the
+    /// assembly of that name in the engine's load context, where the game's assemblies are (the default context, or the
+    /// one Godot loads the game into).
+    /// </summary>
+    static Assembly EngineAssembly(string path) =>
+        System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(ModSet).Assembly)!
+            .LoadFromAssemblyName(new AssemblyName(Path.GetFileNameWithoutExtension(path)));
+
+    /// <summary>
+    /// A simulation assembly of the mod and its entry points; false (an error) when it references Godot.
+    /// </summary>
+    static bool AddSimulationCode(LoadedMod m, Assembly asm, string what, Diagnostics diagnostics)
+    {
+        var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp");
+        if (godot is not null)
+        {
+            diagnostics.Error(m.Id, $"{what} references {godot.Name}: simulation assemblies must not reference Godot (mods.md §7.1)");
+            return false;
+        }
+        m.Code.Add(asm);
+        m.SimulationCode.Add(asm);
+        m.Entries.AddRange(EntryPoints<IMod>(asm));
+        return true;
+    }
+
+    static void AddClientCode(LoadedMod m, Assembly asm)
+    {
+        m.Code.Add(asm);
+        m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
+    }
+
+    /// <summary>
+    /// A source part compiled (or taken from the cache, mods.md §7.5) and loaded into the mod's context; null when it does
+    /// not compile, with each error as <c>[mod] src/File.cs(line,col): error CSxxxx: …</c>. It compiles against the
+    /// engine's assemblies (<see cref="SourceCompiler.EngineReferences"/>), the code of the mods it depends on (a simulation
+    /// part only their simulation code), the mod's own code loaded so far and the libraries in the mod's <c>bin/</c>:
+    /// what a built mod's references resolve to when it loads.
+    /// </summary>
+    Assembly? LoadSources(LoadedMod m, SourcePart part, bool client, List<string> dependencies, Diagnostics diagnostics)
+    {
+        var manifest = m.Source.Manifest;
+        var files = SourceCompiler.FilesOf(manifest, m.Files, part);
+        if (files.Count == 0)
+        {
+            diagnostics.Error(m.Id, $"no .cs files for {part.Name}", part.Folder);
+            return null;
+        }
+        var references = new List<SourceReference>(host.Sources.EngineReferences(client));
+        foreach (var dep in dependencies.Select(id => mods.Find(x => x.Id == id)!))
+            foreach (var asm in client ? dep.Code : dep.SimulationCode) references.Add(ReferenceTo(dep, asm));
+        foreach (var asm in m.Code) references.Add(ReferenceTo(m, asm));
+        var parts = manifest.SimulationSources.Concat(manifest.ClientSources).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var lib in m.Files.Entries.Where(e => IsLibrary(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            var name = Path.GetFileNameWithoutExtension(lib.Path);
+            if (parts.Contains(name) || (!client && manifest.ClientAssemblies.Any(c => LogicalPath.Key(c) == lib.Key))) continue;
+            references.Add(SourceReference.OfImage(name, m.Files.ReadAllBytes(lib)));
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var build = host.Sources.Build(m.Id, part, files.Select(f => (f.Path, m.Files.ReadAllBytes(f))).ToList(), references, client);
+        foreach (var w in build.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Warning)) host.Log(w.ToString());
+        if (!build.Succeeded)
+        {
+            diagnostics.AddRange(build.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+            return null;
+        }
+        host.Log($"[{m.Id}] {part.Name}: {files.Count} source files in {part.Folder}, {(build.FromCache ? "built earlier (cache)" : "compiled")} in {watch.ElapsedMilliseconds} ms");
+        return m.Assemblies!.LoadFromImage(build.Image, build.Pdb);
+    }
+
+    /// <summary>
+    /// A library the mod ships: an assembly directly in its <c>bin/</c>, where its load context finds it.
+    /// </summary>
+    static bool IsLibrary(string key) =>
+        key.StartsWith("bin/", StringComparison.Ordinal) && key.EndsWith(".dll", StringComparison.Ordinal) && key.IndexOf('/', 4) < 0;
+
+    /// <summary>
+    /// A mod's loaded assembly as a reference: the image its context read, or a built-in mod's file.
+    /// </summary>
+    static SourceReference ReferenceTo(LoadedMod owner, Assembly asm) =>
+        owner.Assemblies?.ImageOf(asm.GetName().Name!) is { } image ? SourceReference.OfImage(asm.GetName().Name!, image) : SourceReference.OfAssembly(asm);
 
     /// <summary>
     /// The ids of the mods a mod depends on (required or optional, and their dependencies in turn) that are in the set.
@@ -430,17 +525,17 @@ public sealed class ModSet : IModObjects
         manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible).Select(d => d.Id);
 
     static IEnumerable<T> EntryPoints<T>(Assembly asm) where T : class =>
-        asm.GetTypes().Where(t => typeof(T).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
+        AssemblyTypes.LoadableTypes(asm).Where(t => typeof(T).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .Select(t => (T)Activator.CreateInstance(t)!);
 
-    void Call(LoadedMod m, List<string> errors, Action action, string what)
+    void Call(LoadedMod m, Diagnostics diagnostics, Action action, string what)
     {
         try { action(); }
         catch (Exception e)
         {
             var inner = e is TargetInvocationException { InnerException: { } ie } ? ie : e;
-            errors.Add($"[{m.Id}] {what} failed: {inner.GetType().Name}: {inner.Message}");
+            diagnostics.Error(m.Id, $"{what} failed: {inner.GetType().Name}: {inner.Message}");
             host.Log(inner.ToString());
         }
     }
@@ -453,7 +548,7 @@ public sealed class ModSet : IModObjects
         (DataSubStage.Definitions, "data/data.lua"), (DataSubStage.Updates, "data/data-updates.lua"), (DataSubStage.FinalFixes, "data/data-final-fixes.lua"),
     };
 
-    void RunDataStage(List<string> errors)
+    void RunDataStage(Diagnostics diagnostics)
     {
         bool anyLua = mods.Any(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _)));
         bool anyCode = mods.Any(m => m.Context.DataStages.Count > 0);
@@ -479,7 +574,7 @@ public sealed class ModSet : IModObjects
                     };
                     lua.Owner = m.Id;
                     properties.Owner = m.Id;
-                    Call(m, errors, () =>
+                    Call(m, diagnostics, () =>
                     {
                         foreach (var s in m.Context.DataStages)
                             switch (stage)
@@ -489,10 +584,10 @@ public sealed class ModSet : IModObjects
                                 case DataSubStage.FinalFixes: s.FinalFixes(ctx); break;
                             }
                     }, $"data stage ({stage})");
-                    if (errors.Count == 0) ApplyDefinitions(m, stage, errors);
-                    if (errors.Count == 0 && m.Files.TryGet(file, out var entry))
-                        Call(m, errors, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), file);
-                    if (errors.Count > 0) return;
+                    if (!diagnostics.HasErrors) ApplyDefinitions(m, stage, diagnostics);
+                    if (!diagnostics.HasErrors && m.Files.TryGet(file, out var entry))
+                        Call(m, diagnostics, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), file);
+                    if (diagnostics.HasErrors) return;
                 }
         }
         finally
@@ -515,7 +610,7 @@ public sealed class ModSet : IModObjects
     /// mod's, with file, line and member. A <c>type</c> attribute names a class of the engine or of the simulation code of
     /// this mod or of a mod loaded before it.
     /// </summary>
-    void ApplyDefinitions(LoadedMod m, DataSubStage stage, List<string> errors)
+    void ApplyDefinitions(LoadedMod m, DataSubStage stage, Diagnostics diagnostics)
     {
         var files = DefinitionFiles(m.Files).ToList();
         if (files.Count == 0 || stage == DataSubStage.FinalFixes) return;
@@ -529,14 +624,12 @@ public sealed class ModSet : IModObjects
         {
             foreach (var asm in assemblies)
                 if (asm.GetType(name, throwOnError: false) is { } t) return t;
-            var bySimpleName = assemblies.SelectMany(a => { try { return a.GetTypes(); } catch (ReflectionTypeLoadException e) { return e.Types.OfType<Type>().ToArray(); } })
+            var bySimpleName = assemblies.SelectMany(a => AssemblyTypes.LoadableTypes(a))
                 .Where(t => t.Name == name && typeof(Registry.Freezable).IsAssignableFrom(t)).Distinct().ToList();
             return bySimpleName.Count == 1 ? bySimpleName[0] : null;
         }
-        IReadOnlyList<string> problems;
-        try { problems = XmlDefinitions.Apply(Registry, m.Id, stage, files.Select(f => (f.Path, m.Files.ReadAllBytes(f))), Resolve); }
-        catch (IOException e) { problems = new[] { $"defs: {e.Message}" }; }
-        foreach (var p in problems) errors.Add($"[{m.Id}] {p}");
+        try { diagnostics.AddRange(XmlDefinitions.Apply(Registry, m.Id, stage, files.Select(f => (f.Path, m.Files.ReadAllBytes(f))), Resolve)); }
+        catch (IOException e) { diagnostics.Error(m.Id, $"defs: {e.Message}"); }
     }
 
     /// <summary>

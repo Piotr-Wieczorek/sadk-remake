@@ -44,12 +44,15 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
         return true;
     }
 
-    partial void FindOtherEntity(EntityId id, ref object? entity)
-    {
-        if (FindStreet(id) is { } s) entity = s;
-    }
+    /// <summary>
+    /// The street net's other entities (streets) for <see cref="TryGetEntity"/>.
+    /// </summary>
+    object? FindOtherEntity(EntityId id) => FindStreet(id);
 
-    partial void QueryOther(EntityKind kind, GridRect cells, ICollection<EntityId> into)
+    /// <summary>
+    /// The street net's other entities for <see cref="Query"/>.
+    /// </summary>
+    void QueryOther(EntityKind kind, GridRect cells, ICollection<EntityId> into)
     {
         if (kind != EntityKind.Street) return;
         foreach (var list in streetsByPlayer)
@@ -99,73 +102,4 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
 
     int IStreetNetQueries.GetWaterStreetBlockReason(EntityId flag) => FlagById(flag) is { } f ? f.WaterStreetBlockReason(Map) : -1;
 
-    // ── Checksum (streets-transport.md §7, §8) ─────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// The street net's part after the flags' core: the byte <c>initialised</c>; per player and flag in list order the rest
-    /// of <c>Flag::Store</c> S 0066a370 (links, stacks, specialists, orders, <c>lastServedTicket</c>, harbour, waiting settlers,
-    /// parking); the street count and per player and street in list order the owner and <c>Street::Store</c> S 00669090; the
-    /// 16 path-cost caches; the net-continent index (<c>NetContinentIds::Store</c> S 0066d8e0). The fields are the original's,
-    /// in its order within each record; [TODO] S 00664550: the records are not interleaved as <c>StoreForChecksum</c> does.
-    /// </summary>
-    partial void WriteOtherChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialised);
-        foreach (var list in flagsByPlayer)
-            foreach (var f in list)
-            {
-                w.Int32(f.Links.Count);
-                foreach (var l in f.Links)
-                {
-                    w.Int64(l.Other.Id.Value);
-                    w.Int64(l.Street.Id.Value);
-                }
-                f.Stacks.WriteChecksum(w, pkg => unchecked((ulong)pkg.Id.Value));
-                Ids(w, f.Specialists);
-                Ids(w, f.Orders);
-                w.Int32(f.LastServedTicket);
-                w.Int64(f.Harbour.Value);
-                Ids(w, f.WaitingSettlers);
-                w.Int32(f.Parking.Count);
-                foreach (var p in f.Parking)
-                {
-                    w.Int32(p.X);
-                    w.Int32(p.Y);
-                }
-            }
-        w.UInt32((uint)streetsByPlayer.Sum(l => l.Count));
-        for (int p = 0; p < streetsByPlayer.Length; p++)
-            foreach (var s in streetsByPlayer[p])
-            {
-                w.Int32(p);
-                w.Int64(s.Id.Value);
-                w.UInt32((uint)s.Path.Count);
-                foreach (var c in s.Path)
-                {
-                    w.Int32(c.X);
-                    w.Int32(c.Y);
-                }
-                w.Int32(s.Length);
-                w.Int64(s.StartFlag.Value);
-                w.Int64(s.EndFlag.Value);
-                w.Int64(s.Carrier.Value);
-                w.Int64(s.SecondCarrier.Value);
-                Ids(w, s.Orders);
-                w.Int32(s.Traffic.TrafficCount);
-                w.Int32(s.Traffic.TickCounter);
-                w.Single(s.Traffic.AvgTraffic);
-                w.Bool(s.Usable[0]);
-                w.Bool(s.Usable[1]);
-                w.Int32((int)s.StreetType);
-                if (s.StreetType == StreetType.Sea) w.Int64(s.ShipRoute.Value);
-            }
-        cache.WriteChecksum(w);
-        NetContinents.WriteState(w);
-    }
-
-    static void Ids(ChecksumWriter w, List<EntityId> ids)
-    {
-        w.Int32(ids.Count);
-        foreach (var id in ids) w.Int64(id.Value);
-    }
 }

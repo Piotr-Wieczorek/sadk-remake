@@ -62,12 +62,14 @@ namespace Core.Game.Rendering;
 public sealed class MatchMode : Mode<MatchParams>
 {
     readonly CurrentMatch match;
+    readonly MatchHandlers handlers;
     readonly ModContext ctx;
     MatchView? view;
 
-    public MatchMode(CurrentMatch match, ModContext ctx)
+    public MatchMode(CurrentMatch match, MatchHandlers handlers, ModContext ctx)
     {
         this.match = match;
+        this.handlers = handlers;
         this.ctx = ctx;
     }
 
@@ -75,7 +77,7 @@ public sealed class MatchMode : Mode<MatchParams>
     {
         var rc = new RenderContext(ctx);
         var map = p.Map ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
-        var made = view = new MatchView(rc, ctx, match, Intents, map, p);
+        var made = view = new MatchView(rc, ctx, match, handlers, Intents, map, p);
         made.Finished += ok =>
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
@@ -107,10 +109,25 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null);
 
 /// <summary>
-/// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame (<see cref="Hud.HudFrame"/> with the
-/// minimap and the message list), a back button, the match's session whose tick driver runs the world and, with <c>debug</c>,
-/// the build's report and the debug panel that shows the session (hidden otherwise). Each published tick record goes to the map objects in
-/// order.
+/// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
+/// (<see cref="MatchHud"/> with the minimap and the message list), a back button, the match's session whose tick driver runs
+/// the world and, with <c>debug</c>, the build's report and the debug panel that shows the session (hidden otherwise). Each
+/// published tick record goes to the map objects in order.
+/// <para>
+/// The view is the composition of the match's parts (<see cref="Load"/>): its own nodes (the renderer, the HUD's layer and
+/// root, the debug box, the back button) and the camera, then the installed parts, each made from the shared
+/// <see cref="MatchContext"/> and undone by <see cref="Close"/> in the reverse order of installation: the game screen's
+/// begin (<see cref="CurrentMatch.Begin"/>) and the message archive, the renderer's feeds (<see cref="WorldFeeds"/>), the
+/// audio, the session, the build mode, the settings panel, the HUD (<see cref="MatchHud"/>) and the end-of-game dialogs.
+/// </para>
+/// <para>
+/// The order of installation is load-bearing where the parts share the tree or a feed: the HUD's root keeps its children in
+/// the order they come (the debug box, the back button, the debug panel, the session's node, the build menu, the info box,
+/// the action panel, the world tooltip, the settings panel, the end-of-game dialogs; the build mode's world pictures and then
+/// the frame are moved to the back), which is the order they draw and take the mouse in; the session's records reach the view
+/// first (<see cref="Apply"/>) and the build mode after it; the feeds are wired before the build mode reads their ship feed,
+/// and the build mode before the HUD shows its selection.
+/// </para>
 /// </summary>
 public sealed partial class MatchView : Node3D
 {
@@ -125,46 +142,26 @@ public sealed partial class MatchView : Node3D
     MatchSeat seat;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly CurrentMatch match = null!;
-    readonly SimulationObjects objects = new();
-    SimulationBuildings buildings = null!;
-    readonly Streets.SimulationStreets streets = new();
-    // the living map's presentation: growing and disappearing deposits, the animals
-    readonly AnimalFeed animals = new();
-    DepositGrowth? growth;
+    readonly MatchHandlers handlers = null!;
+    // what the load installed, undone by Close in the reverse order
+    readonly MatchInstalls installs = new();
+    WorldFeeds feeds = null!;
     readonly List<string> summary = new();
     MapViewStats? stats;
-    int debugSettlers;
-    string? debugPlace;
-    PlayerColours? colours;
-    MapChangeRelay? mapChanges;
-    // the registry the world's types come from (the debug commands look their types up in it)
-    Sadk.Engine.Registry.Registry? registry;
-    Characters.SettlerFeed? settlers;
-    Characters.EntrancePasses? doors;
-    Characters.ShipFeed? ships;
-    Goods.GoodsFeed? goods;
-    // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
-    Particles.SceneEffects? effects;
-    MatchSession? session;
-    SimDebugView? debug;
-    BuildMode.BuildController? build;
+    MatchDebugCommands? debugCommands;
     SimHost? host;
     MapData? map;
     double sinceReport;
-    // the game screen's frame, the local player's messages and the minimap (hud-panels.md §3.5, §3.7)
+    // the local player's messages and the quest slots the quest log lists (hud-panels.md §3.5, §3.7)
     readonly Messages.MessageStore messages = new();
+    readonly Hud.QuestBook quests = new();
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
     ScriptUiPresenter? scriptUi;
     Sadk.Engine.Text.TextService? mapTexts;
-    Hud.HudFrame? frame;
-    // the quest slots the quest log lists
-    readonly Hud.QuestBook quests = new();
-    Minimap.MinimapView? minimap;
+    MatchHud? hud;
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
-    Sadk.Presentation.Audio.MatchAudio? audio;
     // the world's build on its worker thread (Load), and whether the match was closed
     Task? worldBuild;
     bool closed;
@@ -178,10 +175,11 @@ public sealed partial class MatchView : Node3D
     /// Makes the match's view; nothing is built yet: <see cref="Loading"/> builds it, run to its end before the view enters
     /// the tree.
     /// </summary>
-    public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, IntentEmitter intents, string? mapPath, MatchParams p)
+    public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, MatchHandlers handlers, IntentEmitter intents, string? mapPath, MatchParams p)
     {
         Name = "MatchView";
         this.match = match;
+        this.handlers = handlers;
         Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
     }
 
@@ -202,31 +200,15 @@ public sealed partial class MatchView : Node3D
         yield return LoadStages.Scene;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
-        buildings = new SimulationBuildings(PlayerPalette(rc));
-        // hud=false hides the panels (unattended pictures of the world)
-        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
-        AddChild(hud);
-        var ui = UiTheme.Root("Ui");
-        hud.AddChild(ui);
-        var panel = debugBox = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
-        ui.AddChild(panel);
-        var box = new VBoxContainer();
-        panel.AddChild(box);
-        showDebug = p.Debug;
-        // the way back: at the place of the original's game menu cbMenu (top right, 124 × 32, offset −428 0; its "Main Menu"
-        // entry, ingame-ui.md §3.8.8), which the remake does not build yet
-        var back = new Button { Name = "Back", Text = "!core.game.match.back" };
-        back.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        back.OffsetLeft = -428 - 124;
-        back.OffsetRight = -428;
-        back.OffsetTop = 0;
-        back.OffsetBottom = 32;
-        back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-        ui.AddChild(back);
-        box.AddChild(outcome);
-        box.AddChild(report);
-        report.Visible = showDebug;
-        panel.Visible = showDebug;
+        // the renderer's map goes last of all (the feeds' and the HUD's undos still read it)
+        installs.Add(() =>
+        {
+            renderer.Clear();
+            map?.Dispose();
+            map = null;
+        });
+        feeds = new WorldFeeds(PlayerPalette(rc));
+        var (ui, back) = BuildScreen(intents, p);
         if (mapPath is null) { report.Text = "!core.game.match.nomap"; yield break; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
 
@@ -253,7 +235,6 @@ public sealed partial class MatchView : Node3D
         var setup = world.Setup;
         seat = MatchSeat.Of(setup);
         int local = seat.Slot;
-        registry = world.Registry;
         ICommandTransport transport = new OfflineTransport(catalog.Commands);
         if (p.Replay is { Length: > 0 } replay)
             try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
@@ -261,32 +242,22 @@ public sealed partial class MatchView : Node3D
             {
                 summary.Add($"replay {replay}: {e.Message}");
             }
-        host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
-        var scriptHost = host;
-        scriptUi = new ScriptUiPresenter(messages, c => scriptHost.Submit(c).Queued, local);
-        tickSeconds = (float)host.Clock.TickInterval;
-        match.Begin(host);
-        match.MessageArchive = new Messages.LocalMessageArchive(messages, local);
+        var running = host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
+        scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
+        tickSeconds = (float)running.Clock.TickInterval;
+        // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
+        match.Begin(running);
+        installs.Add(() => match.End(running));
+        installs.Add(match.MessageArchive.Bind(new Messages.LocalMessageArchive(messages, local)));
         Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
-        colours = new PlayerColours(PlayerPalette(rc));
+        var colours = new PlayerColours(PlayerPalette(rc));
         foreach (var pl in ActivePlayers(world)) colours.Set(pl.Index, pl.ColorIndex);
-        objects.Colours = colours;
-        objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
+        feeds.Objects.Colours = colours;
+        feeds.Objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
 
-        // the renderer reads the grids as the world holds them after its build (the start buildings levelled the ground)
-        var view = world.Map!;
-        loaded.Map.Heights = view.Heights.ToArray();
-        loaded.Map.Patterns = view.Patterns.ToArray();
-        loaded.Map.GridStates = view.GridStates.ToArray();
-        loaded.Map.Territory = view.Territory.ToArray();
-        // the fog of war shows the local player's exploration (renderer.md §4.5)
-        var explored = new byte[view.Width * view.Height];
-        for (int y = 0; y < view.Height; y++)
-            for (int x = 0; x < view.Width; x++)
-                explored[y * view.Width + x] = view.IsExplored(new MapPos(x, y), local) ? (byte)1 : (byte)0;
-        loaded.Map.Exploration[local] = explored;
-        if (ReadMapData(rc, loaded, mapPath) is not { } shownMap) yield break;
+        TakeGrids(loaded.Map, world.Map!, local);
+        if (ReadMapData(rc, loaded, mapPath, colours) is not { } shownMap) yield break;
         map = shownMap;
         shownMap.ViewingPlayer = local;
         // TerrainMesh::UpdateVertexPositions S 006bec70 ("Building Elevation Map"): the layers are shown one by one, the stage's
@@ -294,100 +265,107 @@ public sealed partial class MatchView : Node3D
         float layerWeight = LoadStages.Elevation / Math.Max(1, renderer.Layers.Count);
         foreach (var _ in renderer.ShowStepwise(shownMap))
             yield return new LoadStep(LoadStages.ElevationKey, layerWeight);
+        // what the parts installed from here on share
+        var c = new MatchContext
+        {
+            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = shown,
+            Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
+            PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
+            Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
+            Colours = colours, Messages = messages, TickSeconds = tickSeconds,
+        };
         // NLogic::System::PostLoad S 005273d0 ("Finalizing world"): ten steps of a tenth, the feeds and the game screen
         yield return LoadStages.Finalizing;
-        // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
-        mapChanges = new MapChangeRelay(renderer, view);
-        if (renderer.Layer<BuildingLayer>() is { } layer)
-        {
-            layer.Source = buildings;
-            // the doors run on the logic clock (timeInfo[0]), and the settlers passing the entrances open them (S 006c7510)
-            var doorClock = host;
-            layer.LogicTime = () => doorClock.Clock.NextTickTime;
-            doors = new Characters.EntrancePasses { Buildings = layer };
-        }
-        if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
-        growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
-        // a tree's fall sound at the tree (TreeInstance::StartFalling S 006dd050)
-        var treeSounds = Audio.WorldSounds.Of(rc);
-        growth.FallStarted += (_, tree) => treeSounds.TreeFalls(tree);
-        if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
-        {
-            var simHost = host;
-            characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
-            // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
-            if (characters.Library is { } animLibrary) growth.AnimSpeed = animLibrary.Settings.GlobalSpeed;
-            settlers = new Characters.SettlerFeed(characters, map.Geometry) { Doors = doors };
-            // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
-            // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
-            // factor, the work's target)
-            if (shown.View<ISettlerWorkView>() is { } work)
-            {
-                settlers.WorkTarget = id => work.WorkTarget(new EntityId(id));
-                settlers.WorkObjectOf = id => work.WorkDeposit(new EntityId(id)) is { IsValid: true } deposit ? deposit.Value : null;
-                if (shown.View<IWorkBehaviourView>() is { } behaviours) settlers.WorksAtDeposit = type => behaviours.TraitsOf(type).WorksAtDeposit;
-                // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
-                if (renderer.Layer<ObjectLayer>() is { } workObjects) settlers.WorkObjects = new DepositWorkObjects(growth, workObjects, map);
-                // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
-                settlers.SiteTarget = id => work.SiteTarget(new EntityId(id));
-                settlers.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
-                settlers.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
-                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(shown, id);
-                // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
-                // in object layer 2 of a cell and the logic path
-                settlers.Evasion.Paths = id => work.RouteOf(new EntityId(id)) is { } route ? new Characters.WalkPath(route.Cells, route.Index) : null;
-                settlers.Evasion.StreetAt = cell => shown.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
-                                                    && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
-                    ? street.Value : -1;
-                // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
-                if (doors is not null)
-                    doors.SoldierInBuilding = id => shown.TryGet<ISoldierView>(new EntityId(id), out var soldier) && soldier.PresentInBuilding;
-                if (renderer.Layer<BuildingLayer>() is { } workplaces)
-                {
-                    settlers.Workplaces = workplaces;
-                    settlers.WorkplaceAnimSpeed = id => work.WorkAnimSpeed(new EntityId(id));
-                }
-            }
-            // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
-            settlers.Evasion.Frustum = () => renderer.Camera.GetFrustum().ToArray();
-            if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets)
-                settlers.Evasion.StreetBounds = id => evasionStreets.Node(id) is { } n ? n.GlobalTransform * n.GetAabb() : null;
-            // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell
-            // phases go on from the process's last ship, as the original's global S 0088d9b0 does
-            ships = new Characters.ShipFeed(characters, map.Geometry,
-                characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new Characters.ShipFrames(shipLibrary, shipRoot) : null,
-                Characters.ShipSwell.Process);
-        }
-        // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
-        if (renderer.Layer<Goods.ItemLayer>() is { } items)
-        {
-            var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
-            items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
-            // a settler's own tool or weapon, drawn at its link bone and a selection key when items.xml draws it
-            // (InitAttachedItem S 006c7850, ItemTypes_HasTypeForGood S 0069c660)
-            if (settlers is not null)
-            {
-                settlers.DrawsItem = good => items.Settings?.TypeOf(good) is not null;
-                settlers.Tools = items;
-            }
-            // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
-            items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
-        }
+        feeds.Install(c);
+        installs.Add(feeds);
         yield return LoadStages.Finalizing;
-        effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
+        feeds.InstallEffects(c);
         yield return LoadStages.Finalizing;
-        // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
-        var geometry = map.Geometry;
-        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
-            (x, z) => geometry.HeightAt(x, z), local);
-        AddChild(audio);
-        match.PauseChanged += audio.SetPaused;
-        // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
-        audio.PlaceEmitters(Audio.MapAmbients.Emitters(loaded.Map.Ambients, c => geometry.CellCenter(c)));
+        installs.Add(MatchInstallers.Audio(c, loaded));
         yield return LoadStages.Finalizing;
-        debugSettlers = p.Settlers;
-        debugPlace = p.Place;
+        debugCommands = new MatchDebugCommands(c.Registry, local, p);
         startCell = StartOf(world, local) ?? MapPos.None;
+        PoseCamera(p);
+        yield return LoadStages.Finalizing;
+        // the match's tick driver; its records feed the map objects (the build's record comes first)
+        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { FlushMapChanges, Sample }, showDebug, out var session));
+        session.Finished += ok => Finished?.Invoke(ok);
+        yield return LoadStages.Finalizing;
+        // the build menu, the placement clicks and the info-map overlay
+        installs.Add(MatchInstallers.Build(c, session, feeds, out var build));
+        yield return LoadStages.Finalizing;
+        installs.Add(MatchInstallers.Settings(c));
+        yield return LoadStages.Finalizing;
+        // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
+        var frame = hud = installs.Add(new MatchHud(c, build));
+        yield return LoadStages.Finalizing;
+        frame.AttachPanels(build, quests);
+        // cbMenu takes the back button's place
+        if (frame.Frame.Menu is not null) back.Visible = false;
+        installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
+        if (p.Stats) stats = new MapViewStats(renderer);
+        ShowReport();
+        GD.Print(string.Join("\n", summary));
+        // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
+        // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
+        yield return LoadStages.Finalizing;
+    }
+
+    /// <summary>
+    /// The view's own screen: the HUD's layer (hidden by <c>hud=false</c> for unattended pictures of the world) with its root,
+    /// the debug box with the outcome and the build's report (shown by <c>debug=true</c>) and the way back. The HUD's root and the
+    /// back button.
+    /// </summary>
+    (Control Ui, Button Back) BuildScreen(IntentEmitter intents, MatchParams p)
+    {
+        var hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
+        AddChild(hudLayer);
+        var ui = UiTheme.Root("Ui");
+        hudLayer.AddChild(ui);
+        var panel = debugBox = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
+        ui.AddChild(panel);
+        var box = new VBoxContainer();
+        panel.AddChild(box);
+        showDebug = p.Debug;
+        // the way back: at the place of the original's game menu cbMenu (top right, 124 × 32, offset −428 0; its "Main Menu"
+        // entry, ingame-ui.md §3.8.8), which the remake does not build yet
+        var back = new Button { Name = "Back", Text = "!core.game.match.back" };
+        back.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        back.OffsetLeft = -428 - 124;
+        back.OffsetRight = -428;
+        back.OffsetTop = 0;
+        back.OffsetBottom = 32;
+        back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+        ui.AddChild(back);
+        box.AddChild(outcome);
+        box.AddChild(report);
+        report.Visible = showDebug;
+        panel.Visible = showDebug;
+        return (ui, back);
+    }
+
+    /// <summary>
+    /// The renderer reads the grids as the world holds them after its build (the start buildings levelled the ground), and the
+    /// fog of war the local player's exploration (renderer.md §4.5).
+    /// </summary>
+    static void TakeGrids(Sadk.Formats.Map.S2mMap shown, IMapView world, int local)
+    {
+        shown.Heights = world.Heights.ToArray();
+        shown.Patterns = world.Patterns.ToArray();
+        shown.GridStates = world.GridStates.ToArray();
+        shown.Territory = world.Territory.ToArray();
+        var explored = new byte[world.Width * world.Height];
+        for (int y = 0; y < world.Height; y++)
+            for (int x = 0; x < world.Width; x++)
+                explored[y * world.Width + x] = world.IsExplored(new MapPos(x, y), local) ? (byte)1 : (byte)0;
+        shown.Exploration[local] = explored;
+    }
+
+    /// <summary>
+    /// The camera of the run (<see cref="CoreGameSettings.Camera"/>, the free one for a posed run) at the run's point and pose.
+    /// </summary>
+    void PoseCamera(MatchParams p)
+    {
         posed = p.Yaw is not null || p.Pitch is not null || p.Distance is not null;
         if (posed && CoreGameSettings.Camera == MatchCameraStyle.Original)
             GD.Print("core.game.match: yaw, pitch or distance given: the free camera for this run");
@@ -400,138 +378,6 @@ public sealed partial class MatchView : Node3D
             if (p.Distance is { } d) orbit.Distance = d;
             orbit.Apply();
         }
-        yield return LoadStages.Finalizing;
-        // the autosave timer (nGame::Autosave, ticked by nGame::System::Update S 00780d20 every frame)
-        AddChild(new Autosave(host, match, messages, local, () => intents.Emit("core.game.save", ("name", Autosave.SaveName))));
-
-        // the match's tick driver; its records feed the map objects (the build's record comes first)
-        var running = session = new MatchSession(host, match, intents, p.Ticks, p.Log);
-        running.Driver.Published += Apply;
-        running.Driver.Advanced += FlushMapChanges;
-        running.Driver.Advanced += Sample;
-        running.Finished += ok => Finished?.Invoke(ok);
-        // the debug panel shows the session; its close button hides it, the match runs on. Hidden unless asked for (debug=true)
-        debug = new SimDebugView(running, match, intents, new SimDebugParams(), "!core.game.match.title");
-        debug.CloseRequested += () => debug.Visible = false;
-        debug.Visible = showDebug;
-        ui.AddChild(debug);
-        // the session's node right after the panel, where the panel's driver ran before
-        ui.AddChild(running);
-        yield return LoadStages.Finalizing;
-        // the build menu, the placement clicks and the info-map overlay
-        build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
-        build.Ships = ships;
-        build.FocusCell = FocusCell;
-        running.Driver.Published += build.Apply;
-        AddChild(build);
-        yield return LoadStages.Finalizing;
-        // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
-        var panelUi = new Panels.UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
-        var settingsHost = host;
-        match.Settings = new Panels.IngameSettingsPanel(panelUi, rc.Document(Panels.IngameSettingsPanel.LayoutFile), host, local,
-            c => settingsHost.Submit(c).Queued, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)),
-            BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents,
-            rc.Document(BuildMode.BuildingIcons.File));
-        ui.AddChild(match.Settings);
-        yield return LoadStages.Finalizing;
-        // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
-        frame = new Hud.HudFrame(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), rc, intents, host);
-        ui.AddChild(frame);
-        ui.MoveChild(frame, 0);
-        match.Hud = frame;
-        // the selection picture bottom left: the selected object drawn once per selection; its marker on the ground
-        frame.AttachSelectionPreview(new Hud.SelectionPreview(renderer, build.Selection));
-        // the marker turns with the simulation's accumulated seconds (SelectionMarker::UpdateDecal S 006b0d00)
-        var ringHost = host;
-        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
-        yield return LoadStages.Finalizing;
-        if (frame.Root is { } gameRoot)
-        {
-            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusVertex, renderer,
-                Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
-            frame.AttachMinimap(panelUi, minimap, intents);
-            var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);
-            // Messages::Update S 005f86a0: a camera in another mode goes back to the standard one before the jump
-            list.GoTo += cell =>
-            {
-                original?.ToStandardMode();
-                FocusCell(cell);
-            };
-            list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
-            frame.AttachMessages(list);
-            var statistics = new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
-                rc.Document(BuildMode.BuildingIcons.File));
-            frame.AttachStatistics(statistics);
-            // a building row's click (StatsBuilding::OnButtonClick S 00643a90): Selection::ResetHandles and SelectBuilding, the
-            // building's cell into the menu selection, RefreshFromGameSelection(0, 1): no panel, the camera to the cell
-            if (build is { } statisticsBuild)
-                statistics.BuildingChosen += (id, cell) =>
-                {
-                    statisticsBuild.Selection.SelectGame(new Selection.SelectionTarget(Selection.GameSelection.Building, id));
-                    statisticsBuild.Selection.SetCell(cell);
-                    statisticsBuild.Selection.RefreshFromGame(refreshPanel: false);
-                    FocusCell(cell);
-                };
-            // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
-            frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
-                Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));
-            if (frame.Menu is not null) back.Visible = false;
-            // cbMenu's panels: the load panel (menuLoadSave.xml), the requester of Main Menu and Quit (menurequester.xml)
-            var loadSaveLayout = rc.Document(Hud.LoadSavePanel.LayoutFile);
-            frame.AttachMenuPanels(new Hud.LoadSavePanel(panelUi, loadSaveLayout, () => CurrentMatch.SaveFolder),
-                new Hud.LoadSavePanel(panelUi, loadSaveLayout, () => CurrentMatch.SaveFolder, Hud.LoadSavePanel.SaveMode,
-                    () => CurrentMatch.DefaultSaveText(match.MapName, DateTime.Now)),
-                new Hud.Requester(panelUi, rc.Document(Hud.Requester.LayoutFile)));
-            // the save panel's save: GameFile_Save(0x6e, name) S 005aa260 through the save intent
-            if (frame.SavePanel is { } savePanel)
-                savePanel.SaveRequested += name => intents.Emit(Intent.Of(CurrentMatch.SaveAction, ("name", name)));
-            if (frame.LoadPanel is { } loadPanel)
-                loadPanel.LoadRequested += path => intents.Emit(Hud.LoadSavePanel.LoadIntent(path, p.Back));
-            if (frame.LeaveRequester is { } requester)
-                requester.Confirmed += type =>
-                {
-                    // ExecuteConfirmed S 006008b0: type 1 quits the program, type 2 returns to the main screen
-                    if (type == Hud.Requester.ExitToDesktop) intents.Emit("engine.quit", ("code", 0));
-                    else intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-                };
-            // the sacrifice target chooser behind action 22 of a sacrifice aimed at other players
-            frame.AttachSacrificeTargets(panelUi, build.Selection, () => host.World, slot => slot < setup.Slots.Count
-                && setup.Slots[slot].Kind != SlotKind.Closed, setup.MapType == 1, local, colours!);
-            // the sacrifice bar right of the goods bar and the sacrifice effect (ingame-ui.md §3.8.9); a click on a bar button selects
-            // its building
-            frame.AttachSacrifices(panelUi, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local);
-            if (frame.Sacrifices is { } sacrificeBar && build is { } sacrificeBuild && host is { } sacrificeHost)
-                sacrificeBar.BuildingClicked += (id, cursor) => Hud.Sacrifices.SacrificeBar.SelectBuilding(sacrificeBuild, sacrificeHost.World, id, cursor);
-            // the quest log behind btQuests, from the quest slots (the victory code's slot 0 is filled before the first record)
-            if (world.View<IMapScriptView>() is { } script)
-                foreach (var quest in script.Quests) quests.Note(quest, world.Tick);
-            int difficulty = world.View<IPlayersView>() is { } players && players.IsActive(local) ? players.PlayerOf(local).State : 2; // Player::ctor S 005bfed0: state 2
-            frame.AttachQuestLog(panelUi, quests, difficulty);
-            // the quest lines at the right edge (questInfo), standing still while the game is paused
-            frame.AttachQuestInfo(panelUi, quests, () => match.Paused);
-            frame.Paused = () => match.Paused;
-            // the chat with the offline session's chat; offline, the typed cheats: the world's as commands of the local player,
-            // the camera's and the map completion here
-            var cheatHost = host;
-            bool network = setup.Network;
-            frame.AttachChat(panelUi, new OfflineChat(local, OfflineChat.LocalName(null)), () => !network, new Hud.TypedCheats
-            {
-                Submit = c => cheatHost.Submit(c),
-                ToggleView = () => original?.ToggleFreeFlight(),
-                MapCompleted = CompleteMapLocally,
-            });
-        }
-        // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
-        gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);
-        gameEnd.Leave += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-        ui.AddChild(gameEnd);
-        match.GameEnd = gameEnd;
-        if (p.Stats) stats = new MapViewStats(renderer);
-        ShowReport();
-        GD.Print(string.Join("\n", summary));
-        // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
-        // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
-        yield return LoadStages.Finalizing;
     }
 
     /// <summary>
@@ -586,9 +432,9 @@ public sealed partial class MatchView : Node3D
     /// <summary>
     /// The shown map's assets for the world's map, or null when they do not read (reported).
     /// </summary>
-    MapData? ReadMapData(RenderContext rc, LoadedMap loaded, string mapPath)
+    MapData? ReadMapData(RenderContext rc, LoadedMap loaded, string mapPath, PlayerColours colours)
     {
-        try { return MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
+        try { return MapData.Load(rc, loaded.Ref.Path, loaded.Map, feeds.Objects, colours); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
         {
             Fail(mapPath, e);
@@ -611,14 +457,16 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     public event Action<bool>? Finished;
 
+    /// <summary>
+    /// A tick record to the match, in this order: the map's changes first, so the entity events of the records see the new
+    /// ground (the build's record is in the shown map already); the local player's messages (their time falls per tick), the
+    /// quests and the HUD's panels; the map script's requests; the sacrifice effect; the renderer's feeds
+    /// (<see cref="WorldFeeds.Apply"/>); the match's outcome; the run's debug commands. The build mode gets the record after
+    /// the view (<see cref="MatchInstallers.Build"/>).
+    /// </summary>
     void Apply(TickRecord record)
     {
-        // the map's changes first, so the entity events of the records see the new ground; the build's record is in the
-        // shown map already
-        if (record.Tick >= 0 && mapChanges is { } relay)
-            foreach (var e in record.Events.Span)
-                if (e is MapChanged mc) relay.Note(mc);
-        // the local player's messages (their time falls per tick) and the minimap's changes
+        feeds.NoteMapChanges(record);
         if (record.Tick >= 0) messages.Tick(tickSeconds);
         // the tick the quest lines compare the quests' start with
         if (record.Tick >= 0) quests.Advance(record.Tick);
@@ -626,46 +474,28 @@ public sealed partial class MatchView : Node3D
         {
             if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
             if (e is MessagesLoaded ml && ml.Player == seat.Slot) messages.Restore(ml.Messages);
-            if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
             if (e is QuestChanged q) quests.Note(q, record.Tick);
-            if (record.Tick >= 0) minimap?.Note(e);
+            hud?.Note(e, record.Tick);
         }
         scriptUi?.Apply(record.Events.Span);
-        // the sacrifice effect; not for the build's record (a load's restarted sacrifices): [known] Game::OnSacrificeStarted
-        // S 005eae20 returns while Game+0xfff4 localPlayerEntry is null; the ctor S 005ee5d0 and OnLeave S 005eb030 null it, and
-        // OnEnter S 005eed00 sets it only after BuildWorld S 00784d40, inside which a load's PostLoad (GameFile_FinishLoad
-        // S 005aa1b0 → S 0065f540) raises the sacrifices' start. The minimap still hears it (S 005eb2e0 forwards to it first).
-        if (record.Tick >= 0) frame?.SacrificeEffect?.Apply(record.Events.Span);
-        var characters = renderer.Layer<CharacterLayer>();
-        foreach (var e in record.Events.Span)
-        {
-            objects.Apply(e);
-            buildings.Apply(e);
-            streets.Apply(e);
-            growth?.Apply(e);
-            ApplyOutcome(e);
-            if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
-        }
-        // the buildings' door paths, once their entrance flags are there
-        streets.Settle(host?.World);
-        // the map renderer's logic tick runs before the characters' (Scene::SyncLogicTick S 00680550 → CMapRenderer::SyncLogicTick
-        // S 006882c0: the buildings, then the map objects with the trees)
-        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
-        if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
-        doors?.Apply(record);
-        settlers?.Apply(record);
-        ships?.Apply(record, host?.World);
-        goods?.Apply(record);
-        // after the feeds: the characters and buildings the effects are placed on exist
-        effects?.Apply(record, host?.World);
-        if (debugSettlers > 0 && record.Tick >= 0 && host is { } h) SpawnDebugSettlers(h);
-        if (debugPlace is not null && record.Tick >= 0 && host is { } h2) PlaceDebugBuilding(h2);
+        if (host is null) return;
+        feeds.Apply(record, host.World);
+        foreach (var e in record.Events.Span) ApplyOutcome(e);
+        debugCommands?.Apply(record, host);
     }
 
+    // after a frame's ticks: the world's map changes to the shown map's layers, then the minimap's
     void FlushMapChanges(FrameTicks frame)
     {
-        mapChanges?.Flush();
-        minimap?.Flush();
+        feeds.Flush();
+        hud?.Flush();
+    }
+
+    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
+    void Sample(FrameTicks frame)
+    {
+        if (host is null || map is null || frame.Records.Count == 0) return;
+        feeds.Sample(host.World);
     }
 
     /// <summary>
@@ -695,7 +525,7 @@ public sealed partial class MatchView : Node3D
     /// the terrain made for the new place before the frame): the press; the moves of a left drag, which the original focuses
     /// on every mouse move (<c>OnMouseMove_Face8</c> S 005f2130), are not, so a drag does not rebuild the terrain per frame.
     /// </summary>
-    void FocusVertex(int vx, int vy, bool jump)
+    internal void FocusVertex(int vx, int vy, bool jump)
     {
         if (map is null) return;
         var at = map.Geometry.Vertex(vx, vy);
@@ -768,40 +598,20 @@ public sealed partial class MatchView : Node3D
         return null;
     }
 
-    // the debug command of the place parameter (place=<building key>[@x,y]), once, after the first tick: a construction
-    // site of that type for the local player at the cell, or at the placeable cell nearest to its start position
-    void PlaceDebugBuilding(ISimHost h)
+    /// <summary>
+    /// A message row's jump (<c>Messages::Update</c> S 005f86a0): a camera in another mode goes back to the standard one before
+    /// the jump to the cell.
+    /// </summary>
+    internal void GoToMessage(MapPos cell)
     {
-        var spec = debugPlace!;
-        debugPlace = null;
-        var world = h.World;
-        if (registry is not { } types || world.Map is not { } m || world.View<IBuildingPlacementQueries>() is not { } placement) return;
-        int local = seat.Slot;
-        var parts = spec.Split('@');
-        if (!types.TryGet(Sadk.Engine.Content.BaseKinds.Building, parts[0], out var entry) || entry.Definition is not Sadk.Engine.Content.BuildingDef def)
-        {
-            GD.PrintErr($"place: no building {parts[0]}");
-            return;
-        }
-        MapPos? cell = null;
-        if (parts.Length > 1 && parts[1].Split(',') is [var xs, var ys] && int.TryParse(xs, out int x) && int.TryParse(ys, out int y)) cell = new MapPos(x, y);
-        else if (StartOf(world, local) is { } start)
-            foreach (var c in HexGrid.Spiral(start, 20))
-                if (m.InMap(c) && placement.CanPlaceBuildingTypeAt(local, def, c)) { cell = c; break; }
-        if (cell is not { } at) { GD.PrintErr($"place: no cell for {parts[0]}"); return; }
-        var result = h.Submit(new PlaceBuilding(entry.Id, at.X, at.Y));
-        GD.Print($"place: {parts[0]} ({entry.Id:x}) at {at}: {result}");
+        original?.ToStandardMode();
+        FocusCell(cell);
     }
 
-    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
-    void Sample(FrameTicks frame)
-    {
-        if (host is null || map is null || frame.Records.Count == 0) return;
-        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
-        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
-        goods?.Sample(host.World);
-        buildings.Sample(host.World);
-    }
+    /// <summary>
+    /// The typed cheat's view toggle: the original's camera in or out of free flight.
+    /// </summary>
+    internal void ToggleFreeFlight() => original?.ToggleFreeFlight();
 
     // the active players in slot order (the player table, ai::player::PlayerTable)
     static IEnumerable<IPlayerView> ActivePlayers(IWorldView world)
@@ -812,7 +622,7 @@ public sealed partial class MatchView : Node3D
     }
 
     // a slot's start position of the map's info record; null for none
-    static MapPos? StartOf(IWorldView world, int slot) =>
+    internal static MapPos? StartOf(IWorldView world, int slot) =>
         world.View<IMapInfoView>()?.StartPositions is { } starts && slot >= 0 && slot < starts.Count ? starts[slot] : null;
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
@@ -827,21 +637,6 @@ public sealed partial class MatchView : Node3D
         }
         var colours = SettlerColours.PlayerColours(text);
         return i => i >= 0 && i < colours.Length ? new Color(colours[i][0], colours[i][1], colours[i][2]) : Colors.White;
-    }
-
-    // the debug command of the settlers parameter, once, after the first tick (commands before tick 0 are dropped)
-    void SpawnDebugSettlers(ISimHost h)
-    {
-        int count = debugSettlers;
-        debugSettlers = 0;
-        int local = seat.Slot;
-        if (registry is not { } types || StartOf(h.World, local) is not { } start) return;
-        int? Good(Sadk.Engine.Content.SettlerType type) => types.EntriesById(Sadk.Engine.Content.BaseKinds.Good)
-            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.GoodDef g && g.SettlerType == type)?.Id;
-        if (Good(Sadk.Engine.Content.SettlerType.Npc) is { } npc)
-            h.Submit(new DebugSpawnSettlers(local, npc, start.X, start.Y, count, start.X + 8, start.Y));
-        if (Good(Sadk.Engine.Content.SettlerType.Worker) is { } worker && count / 2 > 0)
-            h.Submit(new DebugSpawnSettlers(local, worker, start.X, start.Y, count / 2, LeaveBuilding: true));
     }
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
@@ -863,8 +658,7 @@ public sealed partial class MatchView : Node3D
     {
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
-        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}, animals: {animals.Count}, " +
-                  $"growing deposits: {growth?.Count ?? 0}, felled: {growth?.Felled ?? 0}");
+        lines.Add(feeds.Report());
         report.Text = string.Join("\n", lines.Take(22));
     }
 
@@ -888,8 +682,7 @@ public sealed partial class MatchView : Node3D
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)
         if (!posed && CoreGameSettings.Camera != match.CameraStyle) UseCamera(CoreGameSettings.Camera);
-        // the hulls on the slipway rise within the tick, as the poses move (Ship::UpdateVisuals S 006a5cc0)
-        if (ships is not null && renderer.Layer<CharacterLayer>()?.Clock?.Invoke() is { } shipClock) ships.Frame(shipClock.Tick, shipClock.Alpha);
+        feeds.Frame();
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
         sinceReport = 0;
@@ -899,7 +692,8 @@ public sealed partial class MatchView : Node3D
     /// <summary>
     /// Stops the world and takes the map away (the mode was left), also in the middle of the load: the load ends where it
     /// stands, and a world still being built is waited for, so no worker outlives the match (it reads the registry, the file
-    /// system and the texts, which the next mode may change). A second call does nothing.
+    /// system and the texts, which the next mode may change). Then the installed parts are undone in the reverse order of
+    /// their installation (<see cref="Load"/>). A second call does nothing.
     /// </summary>
     public void Close()
     {
@@ -913,32 +707,6 @@ public sealed partial class MatchView : Node3D
             _ = worldBuild.Exception;
         }
         LeaveMapTexts();
-        if (renderer is null) return;
-        if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = null;
-        if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
-        if (session is not null)
-        {
-            session.Driver.Published -= Apply;
-            session.Driver.Advanced -= FlushMapChanges;
-            if (build is not null) session.Driver.Published -= build.Apply;
-            session.Driver.Advanced -= Sample;
-            session.Stop();
-        }
-        build?.Close();
-        match.Settings = null;
-        match.MessageArchive = null;
-        match.Hud = null;
-        match.GameEnd = null;
-        if (host is not null) match.End(host);
-        // after the pause ended with the game screen (its sounds resumed): the playlist reset, the emitters gone
-        if (audio is not null)
-        {
-            match.PauseChanged -= audio.SetPaused;
-            audio.Close();
-        }
-        animals.Clear();
-        renderer.Clear();
-        map?.Dispose();
-        map = null;
+        installs.Dispose();
     }
 }

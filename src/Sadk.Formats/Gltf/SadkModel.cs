@@ -2,19 +2,26 @@ using System.Numerics;
 
 namespace Sadk.Formats.Gltf;
 
-// The engine-neutral model the converter writes as glTF and the runtime reads back (docs/remake/assets.md §6.3,
-// renderer.md §6). Conventions:
-// - Godot's axes: right-handed, Y up. A KEX file point (x, y, z) is (-y, z, -x) here (KexToModel).
-// - Triangles in Godot's order: front faces are clockwise, as an ArrayMesh wants them. glTF's front faces are
-//   counter-clockwise, so GlbWriter and GlbReader swap the second and third index of every triangle (as Godot's own
-//   glTF importer does).
-// - Matrices and quaternions in System.Numerics' row-vector convention (v' = v * M), the same as the original's
-//   (animation-models.md §2.1). Child to parent: world = local * parentWorld; skin = inverseBind * world.
-// - No caller scale: the values are those of the original's loader for model scale 1.0. The model scale of the
-//   definition (settlers 1.2, animals and ships from their XML) is applied at run time (assets.md §6.3).
-// - Names are kept exactly: the game addresses meshes and bones by name (`House`, `GROUND`, construction stages
-//   `0..N-1`, `MILFLAG`, `FIRE_%02d`, `SLOT_HandR`, `SLOT_Goods`, `ROTATE`, `ARM_ROTATE`, `BULLET_POS`, `boneLink<i>`).
-
+/// <summary>
+/// The engine-neutral model the converter writes as glTF and the runtime reads back (docs/remake/assets.md §6.3,
+/// renderer.md §6).
+/// </summary>
+/// <remarks>
+/// <para>Conventions:</para>
+/// <list type="bullet">
+/// <item><description>Godot's axes: right-handed, Y up. A KEX file point (x, y, z) is (-y, z, -x) here (<c>KexToModel</c>).</description></item>
+/// <item><description>Triangles in Godot's order: front faces are clockwise, as an <c>ArrayMesh</c> wants them. glTF's
+/// front faces are counter-clockwise, so <c>GlbWriter</c> and <c>GlbReader</c> swap the second and third index of every
+/// triangle (as Godot's own glTF importer does).</description></item>
+/// <item><description>Matrices and quaternions in System.Numerics' row-vector convention (v' = v * M), the same as the
+/// original's (animation-models.md §2.1). Child to parent: world = local * parentWorld; skin = inverseBind * world.</description></item>
+/// <item><description>No caller scale: the values are those of the original's loader for model scale 1.0. The model
+/// scale of the definition (settlers 1.2, animals and ships from their XML) is applied at run time (assets.md §6.3).</description></item>
+/// <item><description>Names are kept exactly: the game addresses meshes and bones by name (<c>House</c>, <c>GROUND</c>,
+/// construction stages <c>0..N-1</c>, <c>MILFLAG</c>, <c>FIRE_%02d</c>, <c>SLOT_HandR</c>, <c>SLOT_Goods</c>,
+/// <c>ROTATE</c>, <c>ARM_ROTATE</c>, <c>BULLET_POS</c>, <c>boneLink&lt;i&gt;</c>).</description></item>
+/// </list>
+/// </remarks>
 public sealed class SadkModel
 {
     /// <summary>

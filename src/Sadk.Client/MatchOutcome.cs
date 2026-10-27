@@ -3,9 +3,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering;
 
-// The match's end as the HUD tells it to the local player: the original opens its victory or defeat screen from the victory
-// state of its local player (nMenu::Game::Update S 005efea0; players-victory.md §5): the dialogs of menuGameEnd.xml
-// (Hud.GameEndDialog), whose btEnd leaves the match. The debug panel also says it in one line.
+/// <remarks>
+/// <para>
+/// The match's end as the HUD tells it to the local player: the original opens its victory or defeat screen from the victory
+/// state of its local player (nMenu::Game::Update S 005efea0; players-victory.md §5): the dialogs of menuGameEnd.xml
+/// (Hud.GameEndDialog), whose btEnd leaves the match. The debug panel also says it in one line.
+/// </para>
+/// </remarks>
 public sealed partial class MatchView
 {
     readonly Label outcome = new() { Visible = false };
@@ -26,13 +30,25 @@ public sealed partial class MatchView
     /// is kept for this match only. [TODO] S 005efea0: the original opens the victory dialog (screen 3) on a map of type 1 or
     /// 0x65 and the report (screen 0) on any other; the remake's end dialog is the victory in both, as for a real victory.
     /// </summary>
-    void CompleteMapLocally()
+    internal void CompleteMapLocally()
     {
         if (completionShown || outcome.Visible) return;
         completionShown = true;
         outcome.Text = "!core.game.match.victory";
         outcome.Visible = true;
         gameEnd?.Open(true);
+    }
+
+    /// <summary>
+    /// The end-of-game dialogs (<c>menuGameEnd.xml</c>) with the statistics panel they show; leaving through them goes the back
+    /// button's way. Bound as the target of <c>core.game.gameend…</c> until the returned undo.
+    /// </summary>
+    IDisposable InstallGameEnd(MatchContext c, Hud.StatisticsPanel? statistics)
+    {
+        var dialog = gameEnd = new Hud.GameEndDialog(c.PanelUi, c.Render.Document(Hud.GameEndDialog.LayoutFile), statistics);
+        dialog.Leave += () => c.Intents.Emit(c.Back);
+        c.Ui.AddChild(dialog);
+        return c.Handlers.BindGameEnd(dialog);
     }
 
     void ApplyOutcome(SimEvent e)

@@ -154,10 +154,10 @@ public class HudPanelRulesMoreTests
     public void FadesEaseTheInterpolatedAlpha()
     {
         // AnimationAlphaFade::Update S 004d2220: smootherstep of from + (to - from) t, not of t
-        Assert.Equal(UiTips.Smootherstep(0.7f), UiTips.FadeAlpha(0.4f, 1f, 0.5f, eased: true));
-        Assert.Equal(0.7f, UiTips.FadeAlpha(0.4f, 1f, 0.5f, eased: false));
-        Assert.Equal(1f, UiTips.FadeAlpha(0f, 1f, 1f, eased: true));
-        Assert.Equal(0f, UiTips.FadeAlpha(1f, 0f, 1f, eased: true));
+        Assert.Equal(UiFader.Smootherstep(0.7f), UiFader.FadeAlpha(0.4f, 1f, 0.5f, eased: true));
+        Assert.Equal(0.7f, UiFader.FadeAlpha(0.4f, 1f, 0.5f, eased: false));
+        Assert.Equal(1f, UiFader.FadeAlpha(0f, 1f, 1f, eased: true));
+        Assert.Equal(0f, UiFader.FadeAlpha(1f, 0f, 1f, eased: true));
     }
 
     [Fact]

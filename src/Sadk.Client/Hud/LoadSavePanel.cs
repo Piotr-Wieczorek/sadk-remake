@@ -74,7 +74,6 @@ public sealed partial class LoadSavePanel : Control
     readonly Func<string>? defaultName;
     readonly LoadSaveQuestions questions = new();
     bool made;
-    Tween? fade;
 
     public LoadSavePanel() { }
 
@@ -109,7 +108,7 @@ public sealed partial class LoadSavePanel : Control
         // [TODO] S 0060e440: the leftover debug dump of the widget tree to C:\test.txt is not reproduced
         frame.GuiInput += ev =>
         {
-            if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } || fade is { } f && f.IsValid() && f.IsRunning()) return;
+            if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } || UiFader.Of(this).Fading) return;
             frame.AcceptEvent();
             Close();
         };
@@ -231,15 +230,8 @@ public sealed partial class LoadSavePanel : Control
 
     void FadeTo(float alpha)
     {
-        if (alpha > 0f && !Visible)
-        {
-            Visible = true;
-            Modulate = new Color(1, 1, 1, 0);
-        }
-        fade?.Kill();
-        fade = CreateTween();
-        fade.TweenProperty(this, "modulate:a", alpha, FadeSeconds);
-        if (alpha <= 0f) fade.TweenCallback(Callable.From(() => Visible = false));
+        if (alpha > 0f) UiFader.Of(this).In(FadeSeconds);
+        else UiFader.Of(this).Out(FadeSeconds);
     }
 
     /// <summary>
@@ -247,7 +239,7 @@ public sealed partial class LoadSavePanel : Control
     /// </summary>
     public void HideNow()
     {
-        fade?.Kill();
+        UiFader.Of(this).Stop();
         box?.Close();
         Visible = false;
     }

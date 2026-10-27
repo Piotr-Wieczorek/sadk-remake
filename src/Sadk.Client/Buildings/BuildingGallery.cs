@@ -470,13 +470,13 @@ public sealed partial class BuildingGallery : Node3D
     public override void _Process(double delta)
     {
         if (map is null) return;
-        if (source is not null && shownAt < 0) shownAt = PresentationClock.Current.Game;
-        if (source is not null && !demolished && start.Demolish is { } at && PresentationClock.Current.Game - shownAt >= at)
+        if (source is not null && shownAt < 0) shownAt = renderer.Clock.Game;
+        if (source is not null && !demolished && start.Demolish is { } at && renderer.Clock.Game - shownAt >= at)
         {
             demolished = true;
             source.Demolish();
         }
-        if (source is not null && start.PauseAfter is { } pause && PresentationClock.Current.Game - shownAt >= pause && !GetTree().Paused)
+        if (source is not null && start.PauseAfter is { } pause && renderer.Clock.Game - shownAt >= pause && !GetTree().Paused)
             GetTree().Paused = true;
         if (!startedClips && source is not null)
         {
@@ -502,17 +502,17 @@ public sealed partial class BuildingGallery : Node3D
             }
         }
         // effect=<name>: a one-shot in front of every building each second (a strike's HitDamage)
-        if (start.Effect is { } effect && source is not null && layer is { } bl && PresentationClock.Current.Game - lastEffect >= 1
+        if (start.Effect is { } effect && source is not null && layer is { } bl && renderer.Clock.Game - lastEffect >= 1
             && renderer.Layer<Particles.ParticleLayer>() is { } fx)
         {
-            lastEffect = PresentationClock.Current.Game;
+            lastEffect = renderer.Clock.Game;
             int shots = 0;
             foreach (var b in source.Buildings)
                 if (bl.WorldBounds(b.Id) is { } box && fx.OneShot(effect, new Vector3(box.GetCenter().X, box.Position.Y + 2, box.End.Z + 1)) is not null)
                     shots++;
             if (++effectRounds % 5 == 1) GD.Print($"effect {effect}: {shots} one-shots in front of the buildings");
         }
-        sinceReport += PresentationClock.Current.RealDelta;
+        sinceReport += renderer.Clock.RealDelta;
         if (sinceReport < 1) return;
         sinceReport = 0;
         var lines = new List<string>();

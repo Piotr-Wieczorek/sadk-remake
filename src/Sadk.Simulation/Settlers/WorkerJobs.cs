@@ -3,26 +3,27 @@ using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
 using Core.Game.Transport;
 using Core.Game.Village;
+using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
 /// <summary>
 /// The worker's job movies (<c>NSettlers::Worker</c>, ctor S 0065d080) that the producing modes use: <c>ProduceGood</c>,
 /// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>; the
-/// gatherers' and the scholar's movies (<see cref="Gatherers"/>, GathererJobs.cs, DiggingJobs.cs); the catapult's
+/// gatherers' and the scholar's movies (<see cref="Gatherers"/>, <see cref="VillageGathererJobs"/>, <see cref="VillageScholarJobs"/>); the catapult's
 /// <see cref="CatapultAttack"/> (CatapultMovies.cs).
 /// </summary>
 public sealed partial class WorkerMovies
 {
-    internal WorkerMovies(Worker worker, VillageSystem village, ICarryWorld? carry, MilitarySystem? military)
+    internal WorkerMovies(Worker worker, VillageWorkerJobs jobs, VillageSystem village, ICarryWorld? carry, MilitarySystem? military)
     {
-        ProduceGood = new ProduceGood(worker, village);
-        Rest = new Rest(worker, village);
-        IdleOutside = IdleWalk.Outside(worker, () => village.IdlePosition(worker, 0), () => village.IdlePosition(worker, 1),
-            () => worker.LookAt = village.WorkplaceFlagCell(worker));
-        ReturnFromIdle = IdleWalk.Return(worker, () => village.IdlePosition(worker, 0), () => village.WorkCellCentre(worker));
+        ProduceGood = new ProduceGood(worker, jobs);
+        Rest = new Rest(worker, jobs);
+        IdleOutside = IdleWalk.Outside(worker, () => jobs.IdlePosition(worker, 0), () => jobs.IdlePosition(worker, 1),
+            () => worker.LookAt = jobs.WorkplaceFlagCell(worker));
+        ReturnFromIdle = IdleWalk.Return(worker, () => jobs.IdlePosition(worker, 0), () => jobs.WorkCellCentre(worker));
         if (carry is not null)
-            BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, village, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
+            BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, jobs, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
         if (carry is not null) Gatherers = new GathererMovies(worker, village, carry);
         if (military is not null) CatapultAttack = new CatapultAttack(worker, military, () => village.ById(worker.WorkplaceBuilding));
     }
@@ -75,7 +76,7 @@ public sealed partial class WorkerMovies
 /// finishes in that tick. Any other step returns false.
 /// </summary>
 public sealed partial class IdleWalk(SettlerCore owner, int firstStep, int secondStep, bool finishOnSecondStart,
-    Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
+    Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner), ISavedIdleWalk
 {
     /// <summary>
     /// <c>IdleOutside</c>: steps 1 and 0x16, no finished test when leg 2 starts.
@@ -127,5 +128,22 @@ public sealed partial class IdleWalk(SettlerCore owner, int firstStep, int secon
         if (Owner.Movement.IsBusy) return false;
         atEnd?.Invoke();
         return true;
+    }
+
+    /// <summary>
+    /// The original's idle walks (<c>IdleOutside</c> S 0077ae00, <c>ReturnFromIdle</c> S 0077d350,
+    /// <c>LeaveBuildingFromIdle</c> S 0077e490): the tag, <c>MoveToFinePosition</c> (nothing), the step
+    /// (<c>NMovie::Package::Store</c> S 0077dee0: 0 not started, else the running leg's step).
+    /// </summary>
+    public void Save(SaveWriter w, string tag)
+    {
+        w.Section(tag, 0);
+        w.Int32(Step);
+    }
+
+    public void Load(SaveReader r, string tag)
+    {
+        r.Section(tag, 0);
+        Step = r.Int32();
     }
 }

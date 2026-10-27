@@ -6,8 +6,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Hud;
 
-// Page 2 (hud-panels.md §3.1.6): one row per building type of the local tribe (nMenu::StatsBuilding); page 3: the local
-// tribe's tech tree picture.
+/// <remarks>
+/// <para>
+/// Page 2 (hud-panels.md §3.1.6): one row per building type of the local tribe (nMenu::StatsBuilding); page 3: the local tribe's
+/// tech tree picture.
+/// </para>
+/// </remarks>
 public sealed partial class StatisticsPanel
 {
     /// <summary>

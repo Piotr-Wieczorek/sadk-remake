@@ -4,8 +4,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The shared grids of the computer players (ai-player.md §2.2, §4): the resource map (NAI::System+0x84), the low-res resource
-// map (+0x88) and the eight military maps (+0x30), read 2026-10-16.
+/// <remarks>
+/// <para>
+/// The shared grids of the computer players (ai-player.md §2.2, §4): the resource map (NAI::System+0x84), the low-res
+/// resource map (+0x88) and the eight military maps (+0x30), read 2026-10-16.
+/// </para>
+/// </remarks>
 public sealed partial class ComputerPlayerSystem
 {
     MilitaryMap[] militaryMaps = Array.Empty<MilitaryMap>();
@@ -45,7 +49,7 @@ public sealed partial class ComputerPlayerSystem
     /// <summary>
     /// <c>NAI::System::CreatePlayers</c> S 00581830: the eight military maps (unsized, cursor (−1, −1)) and the two resource maps.
     /// </summary>
-    partial void StartShared()
+    void StartShared()
     {
         militaryMaps = Enumerable.Range(0, PlayerTable.SlotCount).Select(i => new MilitaryMap(i)).ToArray();
         ResourceMap = new ResourceMap();
@@ -94,7 +98,7 @@ public sealed partial class ComputerPlayerSystem
     /// <summary>
     /// <c>MilitaryMap::UpdateStep</c> S 00586bb0 of an active slot.
     /// </summary>
-    partial void StepMilitaryMap(int slot)
+    void StepMilitaryMap(int slot)
     {
         if (slot < militaryMaps.Length) militaryMaps[slot].UpdateStep(this);
     }
@@ -103,21 +107,10 @@ public sealed partial class ComputerPlayerSystem
     /// The tail of <c>NAI::System::Tick</c> S 00581a30: when the resource map is initialised, its step, and one low-res resource
     /// cell when <c>(cellsPerStep · tick) &amp; 15 == 0</c> (unsigned).
     /// </summary>
-    partial void StepResourceMaps()
+    void StepResourceMaps()
     {
         if (!ResourceMap.Initialized) return;
         ResourceMap.UpdateStep(this);
         if ((unchecked((uint)ResourceMap.CellsPerStep * AiTick) & 15u) == 0) LowResResourceMap.UpdateStep(ResourceMap);
-    }
-
-    partial void WriteMilitaryMap(ChecksumWriter w, int slot)
-    {
-        if (slot < militaryMaps.Length) militaryMaps[slot].Write(w);
-    }
-
-    partial void WriteResourceMaps(ChecksumWriter w)
-    {
-        ResourceMap.Write(w);
-        LowResResourceMap.Write(w);
     }
 }

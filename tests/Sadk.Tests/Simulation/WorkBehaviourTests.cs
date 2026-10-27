@@ -12,7 +12,8 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The named work behaviours (docs/remake/mods.md §14.1): the base game's twelve under the working modes' names, a mod's
+/// The named work behaviours (docs/remake/mods.md §14.1): the base game's twelve under the working modes' names and its step
+/// list <c>work.steps</c>, a mod's
 /// behaviour added or replacing one by name, the load error of a name nothing registers, the match identity's record of a
 /// mod's behaviours, and the view of their properties the info box reads.
 /// </summary>
@@ -24,12 +25,12 @@ public sealed class WorkBehaviourTests
         new World(catalog, new MatchSetup { Players = new[] { 0, 1 } }).System<VillageSystem>();
 
     [Fact]
-    public void CoreGameRegistersTheTwelveBaseBehavioursAndRecordsNothing()
+    public void CoreGameRegistersTheTwelveBaseBehavioursAndTheStepListAndRecordsNothing()
     {
         var c = SimKit.Catalog(SimKit.CoreGame);
         var modes = Enum.GetValues<BuildingWorkingMode>();
         Assert.Equal(12, modes.Length);
-        Assert.Equal(modes.Select(WorkBehaviourNames.BaseName).Order(StringComparer.Ordinal),
+        Assert.Equal(modes.Select(WorkBehaviourNames.BaseName).Append(StepListWork.Name).Order(StringComparer.Ordinal),
             c.Named.Registry(WorkBehaviourNames.Registry)!.Names);
         foreach (var (name, implementation) in c.Named.Registry(WorkBehaviourNames.Registry)!.Entries)
         {
@@ -86,7 +87,7 @@ public sealed class WorkBehaviourTests
         registry.Freeze();
         var c = SimKit.Catalog(SimKit.CoreGame);
         Assert.Equal(new[] { "[test] the building lostBuilding runs the work behaviour test.missing, which no mod of the set registers" },
-            WorkBehaviourNames.Unresolved(registry, c.Named));
+            WorkBehaviourNames.Unresolved(registry, c.Named).Texts());
         var e = Assert.Throws<InvalidOperationException>(() => VillageOf(c).WorkOf(lost));
         Assert.Contains("test.missing", e.Message);
         Assert.Contains("lost", e.Message);
@@ -96,7 +97,7 @@ public sealed class WorkBehaviourTests
     public void AWrongWorkBehaviourClassIsACatalogError()
     {
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, Mod(typeof(LooseBehaviour)) });
-        Assert.Contains(c.Errors, e => e.Contains("LooseBehaviour") && e.Contains("exactly one named contract"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one named contract"));
     }
 
     // the view the info box reads (SelectionRules.BuildingKind) gives what the working mode tests gave: sacrifice 9, mine

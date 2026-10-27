@@ -19,12 +19,12 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
     /// <summary>
     /// A child's deployment position in the box's own element (<c>&lt;contGoods&gt;&lt;deployment pos&gt;</c>), or null.
     /// </summary>
-    public Vector2? Pos(string child) => BuildMenuLayout.Pair(Own?.Element(child)?.Element("deployment"), "pos");
+    public Vector2? Pos(string child) => UiLayout.Pair(Own?.Element(child)?.Element("deployment"), "pos");
 
     /// <summary>
     /// A child's deployment size, or null.
     /// </summary>
-    public Vector2? ChildSize(string child) => BuildMenuLayout.Pair(Own?.Element(child)?.Element("deployment"), "size");
+    public Vector2? ChildSize(string child) => UiLayout.Pair(Own?.Element(child)?.Element("deployment"), "size");
 
     /// <summary>
     /// A child's text content key (<c>&lt;textGoods&gt;&lt;text content&gt;</c>), or null.
@@ -38,7 +38,7 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
     {
         var e = Own?.Element(child);
         if (sub is not null) e = e?.Element(sub);
-        return BuildMenuLayout.Picture(e?.Element("shape"));
+        return UiLayout.Picture(e?.Element("shape"));
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ public sealed class SelectionLayout
     public ActionPanelLayout? Panel { get; private set; }
 
     /// <summary>
-    /// The layout of a box element (<see cref="SelectionKind.BoxElement"/>), or null when the layout has none.
+    /// The layout of a box element (<see cref="IInfoBox.Element"/>), or null when the layout has none.
     /// </summary>
     public InfoBoxLayout? Box(string? element) => element is not null ? boxes.GetValueOrDefault(element) : null;
 
@@ -124,13 +124,13 @@ public sealed class SelectionLayout
         var frame = selection?.Element("infoboxes");
         if (selection is null || frame is null)
         {
-            l.Problems.Add($"{BuildMenuLayout.LayoutFile}: no <selection><infoboxes>; no info boxes");
+            l.Problems.Add($"{UiLayout.IngameFile}: no <selection><infoboxes>; no info boxes");
             return l;
         }
         var dep = frame.Element("deployment");
-        var size = BuildMenuLayout.Pair(dep, "size") ?? Vector2.Zero;
-        var offset = BuildMenuLayout.Pair(dep, "offset") ?? Vector2.Zero;
-        var picture = BuildMenuLayout.Picture(frame.Element("shape"));
+        var size = UiLayout.Pair(dep, "size") ?? Vector2.Zero;
+        var offset = UiLayout.Pair(dep, "offset") ?? Vector2.Zero;
+        var picture = UiLayout.Picture(frame.Element("shape"));
         var head = frame.Element("headline")?.Element("text");
         var close = BuildMenuLayout.Corner(selection, frame.Element("closeButton"));
         var help = BuildMenuLayout.Corner(selection, frame.Element("helpButton"));
@@ -138,15 +138,15 @@ public sealed class SelectionLayout
         foreach (var box in selection.Elements().Where(e => e.Name.LocalName.StartsWith("infobox", StringComparison.Ordinal) && e != frame))
         {
             var own = box.Element("deployment");
-            l.boxes[box.Name.LocalName] = new InfoBoxLayout(box.Name.LocalName, BuildMenuLayout.Pair(own, "size") ?? size, offset, picture,
+            l.boxes[box.Name.LocalName] = new InfoBoxLayout(box.Name.LocalName, UiLayout.Pair(own, "size") ?? size, offset, picture,
                 (string?)box.Element("headline")?.Element("text")?.Attribute("content") ?? (string?)head?.Attribute("content") ?? "",
-                BuildMenuLayout.Pair(head, "pos") ?? Vector2.Zero, BuildMenuLayout.Font((string?)head?.Attribute("font")) ?? GaramondRole.Chapter,
-                BuildMenuLayout.Colour((string?)head?.Attribute("color")) ?? Colors.White, (string?)head?.Attribute("uppercase") == "true",
+                UiLayout.Pair(head, "pos") ?? Vector2.Zero, UiLayout.Font((string?)head?.Attribute("font")) ?? GaramondRole.Chapter,
+                UiLayout.Colour((string?)head?.Attribute("color")) ?? Colors.White, (string?)head?.Attribute("uppercase") == "true",
                 close, help, Int((string?)box.Attribute("focusedActionButton")) ?? frameFocus, box)
             {
                 HeadlineFontName = (string?)head?.Attribute("font"),
                 HeadlineAlign = ((string?)head?.Attribute("align"))?.ToLowerInvariant() ?? "center",
-                HeadlineOffset = BuildMenuLayout.Pair(head, "offset") ?? Vector2.Zero,
+                HeadlineOffset = UiLayout.Pair(head, "offset") ?? Vector2.Zero,
             };
         }
         l.Panel = ReadPanel(selection, templates, l.Problems);
@@ -159,7 +159,7 @@ public sealed class SelectionLayout
         var icons = selection.Element("actionbuttons");
         if (panel is null || icons is null)
         {
-            problems.Add($"{BuildMenuLayout.LayoutFile}: no <actionbuttonpanel> or <actionbuttons>; no action buttons");
+            problems.Add($"{UiLayout.IngameFile}: no <actionbuttonpanel> or <actionbuttons>; no action buttons");
             return null;
         }
         var pos = new Vector2[4];
@@ -167,35 +167,35 @@ public sealed class SelectionLayout
         for (int i = 0; i < 4; i++)
         {
             var b = panel.Element($"btAction{i + 1}");
-            pos[i] = BuildMenuLayout.Pair(b?.Element("deployment"), "pos") ?? Vector2.Zero;
+            pos[i] = UiLayout.Pair(b?.Element("deployment"), "pos") ?? Vector2.Zero;
             template ??= (string?)b?.Attribute("template");
         }
         // bt_action1 → roundingamebutton: the button's size, its background texture (the icons' atlas) and its highlights
         var root = templates?.Root;
         var bt = template is null ? null : root?.Element(template);
         var round = root?.Element((string?)bt?.Attribute("template") ?? "");
-        var buttonSize = BuildMenuLayout.Pair(round?.Element("deployment"), "size") ?? Vector2.Zero;
+        var buttonSize = UiLayout.Pair(round?.Element("deployment"), "size") ?? Vector2.Zero;
         var iconTexture = (string?)round?.Element("background")?.Attribute("texture") ?? (string?)round?.Element("shape")?.Attribute("texture");
         var highlight = root?.Element((string?)round?.Element("highlightGreen")?.Attribute("template") ?? "");
-        var green = BuildMenuLayout.Picture(highlight?.Element("shape"));
+        var green = UiLayout.Picture(highlight?.Element("shape"));
         // highlightRed overrides the template's picture with its own shape
-        var red = BuildMenuLayout.Picture(round?.Element("highlightRed")?.Element("shape"));
-        var highlightSize = BuildMenuLayout.Pair(highlight?.Element("deployment"), "size") ?? Vector2.Zero;
-        if (round is null || iconTexture is null) problems.Add($"{BuildMenuLayout.TemplatesFile}: no <roundingamebutton> with a background texture; the action buttons have no icons");
+        var red = UiLayout.Picture(round?.Element("highlightRed")?.Element("shape"));
+        var highlightSize = UiLayout.Pair(highlight?.Element("deployment"), "size") ?? Vector2.Zero;
+        if (round is null || iconTexture is null) problems.Add($"{UiLayout.TemplatesFile}: no <roundingamebutton> with a background texture; the action buttons have no icons");
         var failures = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var e in panel.Descendants("actionfailurecodes").Elements())
             if ((string?)e.Attribute("tag") is { } tag) failures[e.Name.LocalName] = tag;
-        return new ActionPanelLayout(BuildMenuLayout.Pair(panel.Element("deployment"), "size") ?? Vector2.Zero,
-            BuildMenuLayout.Picture(panel.Element("shape")), pos, buttonSize, iconTexture is null ? "" : $"game/gfx/{iconTexture}.dds",
-            BuildMenuLayout.Pair(icons, "start") ?? Vector2.Zero, BuildMenuLayout.Pair(icons, "size") ?? Vector2.Zero,
-            BuildMenuLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
+        return new ActionPanelLayout(UiLayout.Pair(panel.Element("deployment"), "size") ?? Vector2.Zero,
+            UiLayout.Picture(panel.Element("shape")), pos, buttonSize, iconTexture is null ? "" : UiLayout.TexturePath(iconTexture),
+            UiLayout.Pair(icons, "start") ?? Vector2.Zero, UiLayout.Pair(icons, "size") ?? Vector2.Zero,
+            UiLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
         {
             MessageBox = panel.Element("messagebox"),
             AttackSlider = panel.Element("attackslider"),
-            Marked = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_marked")),
-            Normal = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping")),
-            CursorOver = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_cursorover")),
-            CursorOverAndPressed = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"),
+            Marked = UiLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_marked")),
+            Normal = UiLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping")),
+            CursorOver = UiLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_cursorover")),
+            CursorOverAndPressed = UiLayout.Region((string?)round?.Element("shape")?.Attribute("texture"),
                 (string?)round?.Attribute("mapping_cursoroverandpressed")),
         };
     }

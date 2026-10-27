@@ -363,7 +363,6 @@ public sealed class CharacterTests
             ["game/settings/ships.xml"] = XDocument.Parse("""
                 <Ships><Freight mesh="freight.KEX"/><Ship tribe="Bavarian" scale="1.0" mesh="s.KEX" model="sm.KEX" idle="i.KEX" move="m.KEX" sink="k.KEX"/></Ships>
                 """),
-            ["game/settings/graphics.xml"] = XDocument.Parse("""<Settings><Animations globalSpeed="1.8"/></Settings>"""),
         };
         var s = CharacterSettings.Load(p => docs.GetValueOrDefault(p));
         Assert.Empty(s.Missing);
@@ -391,7 +390,6 @@ public sealed class CharacterTests
         Assert.Equal(new[] { 1.5f, 1f }, s.Animals.Select(a => a.Scale));
         Assert.Equal("freight.KEX", s.ShipStatusMeshes["Freight"]);
         Assert.Equal(("Bavarian", "i.KEX", "k.KEX"), (s.Ships[0].Tribe, s.Ships[0].Idle, s.Ships[0].Sink));
-        Assert.Equal(1.8f, s.GlobalSpeed);
     }
 
     [Fact]
@@ -401,9 +399,7 @@ public sealed class CharacterTests
         Assert.Null(s.Scale);
         Assert.Null(s.LodRanges);
         Assert.Equal(2, s.Problems.Count);
-        Assert.Equal(4, s.Missing.Count);
-        // g_AnimTimeScale is 1.0 in the program image (S 00884a6c)
-        Assert.Equal(1f, s.GlobalSpeed);
+        Assert.Equal(3, s.Missing.Count);
     }
 
     // ── the shipped data ──────────────────────────────────────────────────────────────────────────────────────────────

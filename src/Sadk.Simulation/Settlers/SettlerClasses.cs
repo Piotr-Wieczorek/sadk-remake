@@ -101,24 +101,6 @@ public sealed partial class Worker : Settler
                 return;
         }
     }
-
-    /// <summary>
-    /// <c>Worker::StoreUntagged</c> S 0065cb00: the workplace, <c>GoToWorkingPlace</c> (<c>EnterBuilding</c>'s state, the
-    /// step), the job movies, then the base; <c>lastWorkTick</c> is left out.
-    /// </summary>
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        w.Int64(WorkplaceBuilding.Value);
-        w.Int32(GoToWorkingPlace.CurrentStep);
-        System.WorkerJobs?.WriteMovies(this, w);
-        WriteBaseUntagged(w);
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        base.WriteState(w);
-        w.UInt32(LastWorkTick);
-    }
 }
 
 /// <summary>
@@ -212,20 +194,6 @@ public sealed partial class Carrier : Settler
                 return;
         }
     }
-
-    /// <summary>
-    /// <c>Carrier::StoreUntagged</c> S 0065aa20: its <c>LeaveBuilding</c> step, the job movies, <c>notYetOnStreet</c>, the
-    /// reserved package, the sending building, then the base.
-    /// </summary>
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        w.Int32(OwnLeaveBuilding.CurrentStep);
-        System.CarrierJobs?.WriteMovies(this, w);
-        w.Bool(NotYetOnStreet);
-        w.Int64(ReservedPackage.Value);
-        w.Int64(SendingBuilding.Value);
-        WriteBaseUntagged(w);
-    }
 }
 
 /// <summary>
@@ -278,14 +246,6 @@ public sealed partial class Constructor : Settler
         // S 0053c360, the ship's side too), then home
         if (ConstructionShip.IsValid) System.UnlinkShipConstructor(this);
         StopAndSetState3();
-    }
-
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        w.Int64(ConstructionShip.Value);
-        w.Int64(Site.Value);
-        System.ConstructorJobs?.WriteMovies(this, w);
-        WriteBaseUntagged(w);
     }
 }
 
@@ -356,13 +316,6 @@ public sealed partial class Specialist : Settler
                 System.SpecialistJobs?.Update(this);
                 return;
         }
-    }
-
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        w.Int64(TargetFlag.Value);
-        System.SpecialistJobs?.WriteMovies(this, w);
-        WriteBaseUntagged(w);
     }
 }
 
@@ -489,14 +442,6 @@ public sealed partial class Npc : Settler
                 return;
         }
     }
-
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        w.Int32(TargetCell.X); w.Int32(TargetCell.Y);
-        w.Int32(TargetFine.X); w.Int32(TargetFine.Y);
-        w.Bool(ActiveFlag);
-        WriteBaseUntagged(w);
-    }
 }
 
 /// <summary>
@@ -595,23 +540,5 @@ public sealed partial class Soldier : Settler
                 if (OwnLeaveBuilding.Update()) StopAndSetState3();
                 return;
         }
-    }
-
-    /// <summary>
-    /// <c>Soldier::StoreUntagged</c> S 00658c30: the movies <c>GoToWorkingPlace</c>, the home reference, <c>LeaveBuilding</c>,
-    /// <c>MoveToAttackBuilding</c>, <c>Fight</c>, <c>ReturnToMilitaryBuilding</c>, <c>MoveToPosition</c> (their steps; the
-    /// leaf movies store nothing); the life points; the bow (its last projectile); the projectile references; the fight state
-    /// (<see cref="SoldierFightState.WriteChecksum"/>); the order building, the paired soldier, the order; then the base.
-    /// </summary>
-    public override void WriteUntagged(ChecksumWriter w)
-    {
-        WriteMilitaryUntagged(w);
-        WriteBaseUntagged(w);
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        base.WriteState(w);
-        w.Int32(RegenCounter);
     }
 }

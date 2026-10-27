@@ -123,7 +123,7 @@ public sealed class StatisticsPanelTests
         Assert.Equal(new Color(1f, 113 / 255f, 66 / 255f, 1f), colours.Of("Wood"));
     }
 
-    const string BuildModeFile = Core.Game.Rendering.BuildMode.BuildingIcons.File;
+    const string BuildModeFile = UiLayout.IconConfigFile;
 
     static World? Open()
     {

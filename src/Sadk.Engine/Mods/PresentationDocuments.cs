@@ -48,8 +48,11 @@ public sealed class PresentationDocuments
     readonly ConcurrentDictionary<string, Lazy<XDocument?>> cache = new(StringComparer.Ordinal);
     readonly Action<string> log;
 
-    public IReadOnlyList<string> Problems => problems;
-    readonly List<string> problems = new();
+    /// <summary>
+    /// What is wrong with the patches (unreadable files, unknown operations, targets that are not there), as errors of the mod
+    /// that wrote them; patches that miss their target are added when the document is built.
+    /// </summary>
+    public Diagnostics Problems { get; } = new();
 
     /// <summary>
     /// <c>mods</c>: the loaded mods in load order with their files (for <c>patches/</c>).
@@ -72,16 +75,16 @@ public sealed class PresentationDocuments
             using var s = files.Open(entry);
             doc = XDocument.Load(s);
         }
-        catch (System.Xml.XmlException e) { problems.Add($"[{modId}] {entry.Path}: {e.Message}"); return; }
+        catch (System.Xml.XmlException e) { Problems.Error(modId, e.Message, entry.Path); return; }
         foreach (var patch in doc.Root?.Name.LocalName == "Patch" ? new[] { doc.Root } : doc.Root?.Elements("Patch") ?? Enumerable.Empty<XElement>())
         {
             var file = (string?)patch.Attribute("file");
-            if (file is null) { problems.Add($"[{modId}] {entry.Path}: <Patch> without file"); continue; }
+            if (file is null) { Problems.Error(modId, "<Patch> without file", entry.Path); continue; }
             foreach (var op in patch.Elements())
             {
                 var name = op.Name.LocalName;
                 var xpath = (string?)op.Attribute("xpath");
-                if (!Ops.Contains(name) || xpath is null) { problems.Add($"[{modId}] {entry.Path}: unknown operation <{name}> or no xpath"); continue; }
+                if (!Ops.Contains(name) || xpath is null) { Problems.Error(modId, $"unknown operation <{name}> or no xpath", entry.Path); continue; }
                 var key = LogicalPath.Key(file);
                 if (!patchesByFile.TryGetValue(key, out var list)) patchesByFile[key] = list = new List<PatchOperation>();
                 list.Add(new PatchOperation(modId, entry.Path, file, name, xpath, op, (bool?)op.Attribute("optional") ?? false));
@@ -179,8 +182,8 @@ public sealed class PresentationDocuments
 
     void Report(PatchOperation op, string what)
     {
-        var line = $"[{op.ModId}] {op.Source}: {op.Op} {op.XPath} on {op.File}: {what}";
-        lock (problems) problems.Add(line);
-        log(line);
+        var problem = new Diagnostic(op.ModId, DiagnosticSeverity.Error, op.Source, $"{op.Op} {op.XPath} on {op.File}: {what}");
+        lock (Problems) Problems.Add(problem);
+        log(problem.ToString());
     }
 }

@@ -12,7 +12,7 @@ namespace Core.Game.AI.Expansion;
 /// <summary>
 /// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.
 /// Four producers each hold one <see cref="ExpansionTarget"/>: 1 the <see cref="AiResourceSystem"/>, 2 the cells' CellExpansion,
-/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (<see cref="AiPlayer.AttackExpansionTarget"/>).
+/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (<see cref="Military.AiMilitarySystem.AttackExpansionTarget"/>).
 /// <see cref="MilitaryBuildingCreation"/> consumes the current target and reports the result.
 /// </summary>
 public sealed class ExpansionSystem
@@ -84,7 +84,7 @@ public sealed class ExpansionSystem
             ConsiderCandidate(1, player.ResourceAi.Target, ref best);
             ConsiderCandidate(2, player.Cells.CellExpansionTarget, ref best);
             ConsiderCandidate(3, player.NeedsArrangement.Target, ref best);
-            ConsiderCandidate(4, player.AttackExpansionTarget, ref best);
+            ConsiderCandidate(4, player.Military.AttackExpansionTarget, ref best);
             return;
         }
         if (Candidate.Kind != 0)
@@ -132,7 +132,7 @@ public sealed class ExpansionSystem
                 player.NeedsArrangement.Target.Kind = 0;
                 break;
             case 4:
-                player.AttackExpansionTarget.Kind = 0;
+                player.Military.AttackExpansionTarget.Kind = 0;
                 break;
         }
         Source = 0;
@@ -188,7 +188,7 @@ public sealed class ExpansionSystem
 
 /// <summary>
 /// <c>NAI::Expedition</c> (<c>ExpansionSystem+0x38</c>; ai-player.md §3.8): expedition ships towards unexplored or free harbours,
-/// through the navy's route interface (<see cref="NavySystem"/>, NavySystem.Expedition.cs). Its only state is the saved
+/// through the navy's route interface (<see cref="NavySystem"/>, <see cref="Expeditions"/>). Its only state is the saved
 /// <see cref="Active"/> byte (ctor S 005a02a0, Store S 005a0240, Load S 005a0280), which <see cref="UpdateShipRoutes"/> does not
 /// read.
 /// </summary>
@@ -394,7 +394,7 @@ public sealed class AiResourceSystem
         var free = player.ResourceAdds.FindNearestUnclaimedCell(player.System.ResourceMap, lowResPos, reference, good);
         if (free.X < 0) return -1000f;
         var freePos = new MapPos(free.X * 4, free.Y * 4);
-        float threat = player.EnemyMinusAllied(0, GridPos.LowResOf(freePos));
+        float threat = player.Military.EnemyMinusAllied(0, GridPos.LowResOf(freePos));
         int distance = HexGrid.Distance(nearest.Centre, freePos);
         float cost = threat * 6.0f + distance * 30.0f;
         if (cost <= 1.0f) cost = 1.0f;

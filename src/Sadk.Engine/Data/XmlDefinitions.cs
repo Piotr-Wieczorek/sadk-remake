@@ -33,8 +33,9 @@ namespace Sadk.Engine.Data;
 /// its items, or whose <c>&lt;Add&gt;</c> children append and <c>&lt;Remove&gt;</c> children remove the items that match what
 /// they state (for a list of references or scalars the text); a map is the same with a <c>key</c> attribute on each child
 /// naming the key's entry, the rest of the child being the value;</description></item>
-/// <item><description>a <see cref="SlotUse"/> (a placement rule, a work behaviour) is an element whose <c>use</c> attribute names the code and
-/// whose other attributes are its parameters.</description></item>
+/// <item><description>a <see cref="SlotUse"/> (a placement rule, a work behaviour) is an element whose <c>use</c> attribute names the code,
+/// whose other attributes are its parameters and whose child elements are its children (<see cref="SlotUse.Children"/>: the
+/// element's name, its attributes and its own children; <c>&lt;Behaviour use="work.steps"&gt;&lt;Find shore="8"/&gt;…</c>).</description></item>
 /// </list>
 /// Every reference must name an entry defined by the end of the mod's XML of the sub-stage. Errors (an unknown kind,
 /// member, entry or key, a bad value, a parent not defined yet) name the file, the line, the entry and the member path;
@@ -65,8 +66,8 @@ public sealed class XmlDefinitions
     readonly DefWalker walker;
     readonly string owner;
     readonly Func<string, Type?> resolveType;
-    readonly List<string> errors = new();
-    readonly List<(Ref Ref, string Where)> references = new();
+    readonly Diagnostics errors = new();
+    readonly List<(Ref Ref, string Source, string Where)> references = new();
     string file = "";
 
     XmlDefinitions(Registry.Registry registry, string owner, Func<string, Type?>? resolveType)
@@ -81,9 +82,9 @@ public sealed class XmlDefinitions
     /// Applies one sub-stage of a mod's XML definitions to the registry: the entries in <see cref="DataSubStage.Definitions"/>,
     /// the <c>&lt;Update&gt;</c> elements in <see cref="DataSubStage.Updates"/>, nothing in the final fixes. <c>files</c> are
     /// the files' names (as errors show them) and contents in the order they apply; <c>resolveType</c> finds a definition
-    /// class by name for a <c>type</c> attribute. The result is every error, empty when all went through.
+    /// class by name for a <c>type</c> attribute. The result is every error (owned by <c>owner</c>, its source <c>file:line</c>), empty when all went through.
     /// </summary>
-    public static IReadOnlyList<string> Apply(Registry.Registry registry, string owner, DataSubStage stage,
+    public static IReadOnlyList<Diagnostic> Apply(Registry.Registry registry, string owner, DataSubStage stage,
         IEnumerable<(string Name, byte[] Content)> files, Func<string, Type?>? resolveType = null)
     {
         var loader = new XmlDefinitions(registry, owner, resolveType);
@@ -104,7 +105,7 @@ public sealed class XmlDefinitions
         }
         catch (XmlException e)
         {
-            errors.Add($"{file}:{e.LineNumber}: not well-formed XML: {e.Message}");
+            errors.Error(owner, $"not well-formed XML: {e.Message}", $"{file}:{e.LineNumber}");
             return;
         }
         if (doc.Root is not { } root || root.Name.LocalName != "Defs")
@@ -362,12 +363,24 @@ public sealed class XmlDefinitions
             Error(el, what, $"{path}: a slot use needs a use attribute naming the code");
             return null;
         }
-        if (el.HasElements || !string.IsNullOrWhiteSpace(el.Value))
-            Error(el, what, $"{path}: a slot use takes its parameters as attributes");
-        var use = new SlotUse { Use = name };
+        return ReadSlotUseBody(el, name, what, path, reserved.Append("use").ToArray());
+    }
+
+    /// <summary>
+    /// A slot use named <paramref name="name"/>: the element's attributes (but <paramref name="reserved"/>) its parameters, its
+    /// child elements its children (each named by its element, recursively), where it stands its <see cref="SlotUse.Source"/>.
+    /// </summary>
+    SlotUse ReadSlotUseBody(XElement el, string name, string what, string path, string[] reserved)
+    {
+        if (el.Nodes().OfType<XText>().Any(t => !string.IsNullOrWhiteSpace(t.Value)))
+            Error(el, what, $"{path}: a slot use takes its parameters as attributes and its children as elements, no text");
+        var use = new SlotUse { Use = name, Source = $"{file}:{Line(el)}" };
         foreach (var a in el.Attributes())
-            if (!a.IsNamespaceDeclaration && a.Name.LocalName != "use" && !reserved.Contains(a.Name.LocalName))
+            if (!a.IsNamespaceDeclaration && !reserved.Contains(a.Name.LocalName))
                 use.SetParameter(a.Name.LocalName, a.Value);
+        int i = 0;
+        foreach (var child in el.Elements())
+            use.Children.Add(ReadSlotUseBody(child, child.Name.LocalName, what, $"{path}[{i++}]", Array.Empty<string>()));
         return use;
     }
 
@@ -703,7 +716,7 @@ public sealed class XmlDefinitions
     static Ref TypedRef(Type target, string key) =>
         (Ref)typeof(Ref<>).MakeGenericType(target).GetMethod(nameof(Ref<Def>.ByKey), new[] { typeof(string) })!.Invoke(null, new object[] { key })!;
 
-    void Note(Ref r, XObject at, string what, string path) => references.Add((r, $"{file}:{Line(at)}: {what}: {path}"));
+    void Note(Ref r, XObject at, string what, string path) => references.Add((r, $"{file}:{Line(at)}", $"{what}: {path}"));
 
     IEnumerable<RegistryKind> Candidates(Ref r) =>
         r.Kinds.Count > 0
@@ -715,12 +728,12 @@ public sealed class XmlDefinitions
     /// </summary>
     void CheckReferences()
     {
-        foreach (var (r, where) in references)
+        foreach (var (r, source, where) in references)
         {
             if (r.IsResolved || r.Key is null) continue;
             bool found = Candidates(r).Any(k => registry.TryGet(k.Name, r.Key, out var e) && (r.TargetType is null || r.TargetType.IsInstanceOfType(e.Definition)));
             if (!found)
-                errors.Add($"{where}: unknown {(r.Kinds.Count > 0 ? string.Join(" or ", r.Kinds) : r.TargetType?.Name ?? "entry")} '{r.Key}'");
+                errors.Error(owner, $"{where}: unknown {(r.Kinds.Count > 0 ? string.Join(" or ", r.Kinds) : r.TargetType?.Name ?? "entry")} '{r.Key}'", source);
         }
     }
 
@@ -729,7 +742,7 @@ public sealed class XmlDefinitions
     static int Line(XObject? at) => at is IXmlLineInfo li && li.HasLineInfo() ? li.LineNumber : 0;
 
     void Error(XObject? at, string what, string message) =>
-        errors.Add(what.Length == 0 ? $"{file}:{Line(at)}: {message}" : $"{file}:{Line(at)}: {what}: {message}");
+        errors.Error(owner, what.Length == 0 ? message : $"{what}: {message}", $"{file}:{Line(at)}");
 
     static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
 

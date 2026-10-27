@@ -21,41 +21,41 @@ public static class LoadOrder
     /// other mod: their asset layers lie directly above the installation, below every mod's. An enabled list that names
     /// them (an old profile, replay or save) is fine.
     /// </summary>
-    public static (List<ModSource> Order, List<string> Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
+    public static (List<ModSource> Order, Diagnostics Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         var set = new Dictionary<string, ModSource>(StringComparer.Ordinal);
         foreach (var id in enabled.Distinct())
         {
             var m = catalog.Mods.FirstOrDefault(x => x.Id == id && x.Origin != ModOrigin.Received);
-            if (m is null) errors.Add($"the enabled mod \"{id}\" is not installed");
+            if (m is null) errors.Error(id, $"the enabled mod \"{id}\" is not installed");
             else set[id] = m;
         }
         foreach (var b in catalog.Mods.Where(x => x.Origin == ModOrigin.BuiltIn)) set[b.Id] = b;
         foreach (var m in set.Values)
         {
             if (!m.Manifest.Engine.Contains(EngineInfo.Version))
-                errors.Add($"{m.Manifest}: needs engine {m.Manifest.Engine}, this is {EngineInfo.Version}");
+                errors.Error(m.Id, $"needs engine {m.Manifest.Engine}, this is {EngineInfo.Version}");
             foreach (var d in m.Manifest.Dependencies)
             {
                 set.TryGetValue(d.Id, out var other);
                 switch (d.Kind)
                 {
                     case DependencyKind.Requires when other is null:
-                        errors.Add(catalog.Find(d.Id) is { } installed
-                            ? $"{m.Manifest} requires {d.Id} {d.Range}, which is installed ({installed.Manifest.Version}) but not enabled"
-                            : $"{m.Manifest} requires {d.Id} {d.Range}, which is not installed");
+                        errors.Error(m.Id, catalog.Find(d.Id) is { } installed
+                            ? $"requires {d.Id} {d.Range}, which is installed ({installed.Manifest.Version}) but not enabled"
+                            : $"requires {d.Id} {d.Range}, which is not installed");
                         break;
                     case DependencyKind.Requires or DependencyKind.Optional when other is not null && !d.Range.Contains(other.Manifest.Version):
-                        errors.Add($"{m.Manifest} {(d.Kind == DependencyKind.Requires ? "requires" : "works with")} {d.Id} {d.Range}, but {other.Manifest} is enabled");
+                        errors.Error(m.Id, $"{(d.Kind == DependencyKind.Requires ? "requires" : "works with")} {d.Id} {d.Range}, but {other.Manifest} is enabled");
                         break;
                     case DependencyKind.Incompatible when other is not null && d.Range.Contains(other.Manifest.Version):
-                        errors.Add($"{m.Manifest} is incompatible with {other.Manifest}");
+                        errors.Error(m.Id, $"is incompatible with {other.Manifest}");
                         break;
                 }
             }
         }
-        if (errors.Count > 0) return (new List<ModSource>(), errors);
+        if (errors.HasErrors) return (new List<ModSource>(), errors);
 
         // topological order: required and present optional dependencies first; ties by ordinal id so every machine
         // computes the same order from the same set. No mod is ordered by its id, refined neither: a mod that must come after
@@ -84,7 +84,7 @@ public static class LoadOrder
         if (order.Count < set.Count)
         {
             var cycle = set.Keys.Where(id => !done.Contains(id)).Order(StringComparer.Ordinal);
-            errors.Add($"the dependencies of these mods form a cycle: {string.Join(", ", cycle)}");
+            errors.Error("", $"the dependencies of these mods form a cycle: {string.Join(", ", cycle)}");
             return (new List<ModSource>(), errors);
         }
         return (order, errors);

@@ -143,7 +143,7 @@ public sealed partial class StreetPreviewNode : Node3D
         loaded = true;
         var rc = renderer.Context;
         var gfx = map.Settings.Street!;
-        var path = gfx.Shader is { } fx ? ShaderMap.Parse(rc.Document("shaders/fx-map.xml")).Find(fx, null)?.ShaderFor(ObjectPass.Blend) : null;
+        var path = gfx.Shader is { } fx ? ShaderMap.Of(rc).Find(fx, null)?.ShaderFor(ObjectPass.Blend) : null;
         if (path is null) return false;
         Shader shader;
         try { shader = rc.Assets.Load<Shader>(path, Sadk.Engine.Assets.AssetKinds.Shader); }

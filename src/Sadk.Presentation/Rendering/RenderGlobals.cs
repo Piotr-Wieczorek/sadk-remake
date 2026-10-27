@@ -72,7 +72,7 @@ public static class RenderGlobals
         new("sadk_fog_smooth", GlobalType.Bool, true),
         new("sadk_mirror_fog", GlobalType.Bool, true),
         new("sadk_view_forward", GlobalType.Vec3, new Vector3(0, 0, -1)),
-        // animation: graphics.xml <Animations globalSpeed>, set by whoever animates
+        // animation: graphics.xml <Animations globalSpeed>, set by the map renderer when it shows a map
         new("sadk_anim_speed", GlobalType.Float, 1f),
         // the characters' looping clips from each one's own start instead of in phase (RenderSettings.CharacterOwnPhase)
         new("sadk_anim_own_phase", GlobalType.Bool, false),

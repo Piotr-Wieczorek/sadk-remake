@@ -153,6 +153,18 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     // ── Exploration (map-resources.md §3.7) ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// <c>NMap::Exploration::HasUnexploredInRadius</c> S 00677670: a cell of the spiral of <c>radius</c> around <c>cell</c>,
+    /// inside the map, that <c>player</c> has not explored; false for a player outside the slots.
+    /// </summary>
+    public bool HasUnexploredInRadius(MapPos cell, int player, int radius)
+    {
+        if (!PlayerTable.IsSlot(player)) return false;
+        foreach (var c in HexGrid.Spiral(cell, radius))
+            if (InMap(c) && !IsExplored(c, player)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// <c>MapModifier::ExploreArea</c> S 00674800 (re-read 2026-10-16): for every active slot 0..7 that is not an enemy of
     /// <c>player</c> (so the player too), the spiral of <c>radius</c> around <c>center</c> is revealed
     /// (<see cref="RevealHexArea"/>) and announced for the rectangle <c>center ± (radius + 1)</c> clamped to the map; then,
@@ -259,25 +271,5 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
         Array.Fill(a, fill);
         Array.Copy(stored, a, Math.Min(cells, stored.Length));
         return a;
-    }
-
-    /// <summary>
-    /// The stored grids and the map info in canonical form (the net tick checksum leaves the map out).
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Int32(Width);
-        w.Int32(Height);
-        w.Int32(WaterLevel);
-        w.Int32s(heights);
-        w.Int32s(patterns);
-        w.UInt32s(gridStates);
-        foreach (var r in resources) { w.Int32(r.Amount); w.Int32(r.Type); }
-        w.Int32s(territory);
-        foreach (var e in exploration) w.Bytes(e);
-        w.Int32s(continents);
-        w.Int32(continentList.Count);
-        w.UInt32(landCells);
-        Info.WriteState(w);
     }
 }

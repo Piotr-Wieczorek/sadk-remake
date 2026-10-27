@@ -171,9 +171,9 @@ public sealed class AiExpansionTests(ITestOutputHelper output)
             Assert.Equal(150, e.Score); // bp_setAiScore(castle, 150)
             Assert.Equal(50, e.Threat); // bp_setAiThreat(castle, 50)
             var player = ai.AiPlayers[castle.Owner];
-            Assert.Equal(e.Threat * 0.5f, player.SumOwnGridValue3x3(0, p));
-            Assert.Equal(e.Threat * 1.0f, player.SumOwnGridValue3x3(0, new GridPos(p.X - 1, p.Y - 1)));
-            Assert.Equal(e.Threat * 0.5f, player.SumOwnGridValue3x3(0, new GridPos(p.X + 1, p.Y + 1)));
+            Assert.Equal(e.Threat * 0.5f, player.Military.SumOwnGridValue3x3(0, p));
+            Assert.Equal(e.Threat * 1.0f, player.Military.SumOwnGridValue3x3(0, new GridPos(p.X - 1, p.Y - 1)));
+            Assert.Equal(e.Threat * 0.5f, player.Military.SumOwnGridValue3x3(0, new GridPos(p.X + 1, p.Y + 1)));
         }
     }
 
@@ -198,7 +198,7 @@ public sealed class AiExpansionTests(ITestOutputHelper output)
         int firstOrder = -1, firstPlaced = -1;
         Run(world, 3000, () =>
         {
-            if (firstOrder < 0 && computer.MilitaryCreation.Order.IsValid) firstOrder = world.Tick;
+            if (firstOrder < 0 && computer.Military.MilitaryCreation.Order.IsValid) firstOrder = world.Tick;
             if (firstPlaced < 0 && village.Buildings.Any(Military)) firstPlaced = world.Tick;
             return village.Buildings.Count(Military) >= 2;
         });

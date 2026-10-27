@@ -3,17 +3,20 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// What the settlers need from the village, the street net and the transport. Those systems are built by other parts of
-// core.game; each implements the interface of its side, and the settler system finds the implementation the way the world
-// finds an INewPlayerHandler: the first system in tick order that implements it (SettlerSystem.Start). With none, the
-// settlers behave as in a world without buildings, flags, streets and packages: every lookup finds nothing, so a settler
-// without a job goes home, finds no home, strays and dies (settlers-jobs.md §3.4).
-
 /// <summary>
 /// The two building lists a settler may go home to (<c>NVillage::System</c>, village-buildings.md §2.2): the depots
 /// (<c>depotBuildings</c>, <c>+0x20</c>, types with <c>bp_setDepot</c>) for every settler but soldiers, the barracks
 /// (<c>casernBuildings</c>, <c>+0x74</c>, types with <c>bp_setCasern</c>) for soldiers (S 005586d0, S 00558700).
 /// </summary>
+/// <remarks>
+/// <para>
+/// What the settlers need from the village, the street net and the transport. Those systems are built by other parts of
+/// core.game; each implements the interface of its side, and the settler system finds the implementation the way the world
+/// finds an INewPlayerHandler: the first system in tick order that implements it (SettlerSystem.Start). With none, the
+/// settlers behave as in a world without buildings, flags, streets and packages: every lookup finds nothing, so a settler
+/// without a job goes home, finds no home, strays and dies (settlers-jobs.md §3.4).
+/// </para>
+/// </remarks>
 public enum HomeList
 {
     Depot = 0,

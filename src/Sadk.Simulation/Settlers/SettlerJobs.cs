@@ -3,16 +3,19 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// The jobs of the settler classes need buildings, streets, transport and the military, which are built elsewhere. Each class
-// runs the generic part of its state machine itself (the active test, the invalid-reference rule that sends it home, the
-// walk to its working place where that is a plain street walk) and hands the rest to the system that implements its job
-// interface, found like the other services (the first system in tick order). Each method names the original's function
-// whose part it is; the job's movies keep the original's step numbers and write their steps into the checksum through
-// WriteMovies, in the order of the class's Store.
-
 /// <summary>
 /// The worker's job (<c>NSettlers::Worker</c>, settlers-jobs.md §3.5), implemented with the village's production.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The jobs of the settler classes need buildings, streets, transport and the military, which are built elsewhere. Each class
+/// runs the generic part of its state machine itself (the active test, the invalid-reference rule that sends it home, the
+/// walk to its working place where that is a plain street walk) and hands the rest to the system that implements its job
+/// interface, found like the other services (the first system in tick order). Each method names the original's function whose
+/// part it is; the job's movies keep the original's step numbers and write their steps into the checksum through WriteMovies,
+/// in the order of the class's Store.
+/// </para>
+/// </remarks>
 public interface IWorkerJobs
 {
     /// <summary>

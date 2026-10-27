@@ -8,12 +8,16 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The settler order system (NVillage::OrderSystem, VillageSystem+0xb8; village-buildings.md §2.6, §3.12), read in Ghidra
-// 2026-10-16: CreateOrder S 00562940, Order::ctor S 00568b80, Update S 005626c0, FindSupplierBuilding S 00562280,
-// BuildingList_FindNearestConnectedWithGood S 00557da0, FindNearestSupplierWithAllGoods S 00558510, CanBuildingSupply
-// S 00562440, SpawnSettlerForOrder S 005624f0, SpawnSettlerOfGood S 00564e00, ConsumeSettlerGood S 00564360,
-// AssignOrderToSettler S 00562580, LinkSettlerToDestination S 00561e20. Soldier goods (categories 1, 2, 4, 5 and the soldier
-// branches of the supplier search) and ships (category 6) come with the military and the navy: no such order is made yet.
+/// <remarks>
+/// <para>
+/// The settler order system (NVillage::OrderSystem, VillageSystem+0xb8; village-buildings.md §2.6, §3.12), read in Ghidra
+/// 2026-10-16: CreateOrder S 00562940, Order::ctor S 00568b80, Update S 005626c0, FindSupplierBuilding S 00562280,
+/// BuildingList_FindNearestConnectedWithGood S 00557da0, FindNearestSupplierWithAllGoods S 00558510, CanBuildingSupply S
+/// 00562440, SpawnSettlerForOrder S 005624f0, SpawnSettlerOfGood S 00564e00, ConsumeSettlerGood S 00564360, AssignOrderToSettler
+/// S 00562580, LinkSettlerToDestination S 00561e20. Soldier goods (categories 1, 2, 4, 5 and the soldier branches of the supplier
+/// search) and ships (category 6) come with the military and the navy: no such order is made yet.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     readonly List<SettlerOrder> orders = new();
@@ -109,7 +113,7 @@ public sealed partial class VillageSystem
             orderIndex[o.IndexPlayer, o.IndexCategory].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
             if (o.IndexCategory == 1) orderIndex[o.IndexPlayer, 2].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
         }
-        if (o.SoldierSlot >= 0) MilitarySys?.OnSlotOrderRemoved(o);
+        if (o.SoldierSlot >= 0) MilitarySys?.Garrisons.OnSlotOrderRemoved(o);
         if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) navy.ShipById(o.Ship)?.ExpeditionOrders.Remove(o);
         o.Building = null;
     }
@@ -307,9 +311,9 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>NNet::System::GetFlagPathCost(from, to, kind)</c> S 00667f30 (kind 0 goods, 1 walking).
     /// </summary>
-    int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
+    internal int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
 
-    Flag? EntranceFlagOf(Building b) =>
+    internal Flag? EntranceFlagOf(Building b) =>
         b.EntranceFlag.IsValid && World.TryGetSystem<StreetNetSystem>(out var net) ? net.FlagById(b.EntranceFlag) : null;
 
     /// <summary>
@@ -350,7 +354,7 @@ public sealed partial class VillageSystem
     {
         ConsumeSettlerGood(supplier, good);
         var type = (good.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
-        return CreateSettler(supplier.Owner, supplier.Entrance, good, type is not (SettlerType.Carrier or SettlerType.Soldier));
+        return Workplaces.CreateSettler(supplier.Owner, supplier.Entrance, good, type is not (SettlerType.Carrier or SettlerType.Soldier));
     }
 
     /// <summary>
@@ -377,7 +381,7 @@ public sealed partial class VillageSystem
         if (!settler.IsValid) return;
         if (order.SoldierSlot >= 0)
         {
-            if (SettlerSys?.ById(settler) is Soldier soldier) MilitarySys?.LinkSlotSoldier(soldier, order);
+            if (SettlerSys?.ById(settler) is Soldier soldier) MilitarySys?.Garrisons.LinkSlotSoldier(soldier, order);
             return;
         }
         // category 6: Settler_LinkShip S 0053bfb0, the settler joins the expedition's units
@@ -395,7 +399,7 @@ public sealed partial class VillageSystem
         }
         if (order.Category == 3)
         {
-            SetDestination(settler, b.Id);
+            Homes.SetDestination(settler, b.Id);
             return;
         }
         switch ((order.Good.Definition as GoodDef)?.SettlerType)
@@ -407,7 +411,7 @@ public sealed partial class VillageSystem
                 LinkBuilder(b, settler);
                 break;
             case SettlerType.Soldier when SettlerSys?.ById(settler) is Soldier soldier && MilitarySys is { } military:
-                military.LinkSoldier(b, soldier);
+                military.Garrisons.LinkSoldier(b, soldier);
                 break;
         }
     }
@@ -417,7 +421,7 @@ public sealed partial class VillageSystem
     /// </summary>
     public void LinkWorker(Building b, EntityId settler)
     {
-        if (b.AddWorker(settler)) SetWorkplace(settler, b.Id);
+        if (b.AddWorker(settler)) Workplaces.SetWorkplace(settler, b.Id);
     }
 
     /// <summary>
@@ -426,7 +430,7 @@ public sealed partial class VillageSystem
     /// </summary>
     public void UnlinkWorker(Building b, EntityId settler)
     {
-        if (b.RemoveWorker(settler)) SetWorkplace(settler, EntityId.None);
+        if (b.RemoveWorker(settler)) Workplaces.SetWorkplace(settler, EntityId.None);
     }
 
     /// <summary>
@@ -435,7 +439,7 @@ public sealed partial class VillageSystem
     public void LinkBuilder(Building b, EntityId settler)
     {
         b.Builder = settler;
-        SetSite(settler, b.Id);
+        Workplaces.SetSite(settler, b.Id);
     }
 
     /// <summary>
@@ -444,15 +448,6 @@ public sealed partial class VillageSystem
     void WriteOrders(ChecksumWriter w)
     {
         w.Int32(orders.Count);
-        foreach (var o in orders)
-        {
-            w.Int64(o.Id.Value);
-            Logic.GoodOrder.WriteId(w, o.Good);
-            w.Int32(o.Tick);
-            w.Int64(o.Building?.Id.Value ?? -1);
-            w.Int64(o.Flag.Value);
-            w.Int64(o.Street.Value);
-            w.Int64(o.Ship.Value);
-        }
+        foreach (var o in orders) o.WriteChecksum(w);
     }
 }

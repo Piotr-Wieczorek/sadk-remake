@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sadk.Formats.Map;
 
 namespace Sadk.Engine.Simulation;
@@ -54,6 +55,13 @@ public interface IWorldView
     /// The registry the world was built from (the game's data, fixed for the match); null for a world without one.
     /// </summary>
     Registry.Registry? Registry { get; }
+
+    /// <summary>
+    /// A configuration record of the registry (kind <see cref="Content.BaseKinds.Config"/>) as <typeparamref name="T"/>; null
+    /// without a registry, without the entry or when the entry is of another type. Read-only data: the caller chooses its
+    /// fallback.
+    /// </summary>
+    T? Config<T>(string key) where T : Registry.Def;
 }
 
 /// <summary>
@@ -80,6 +88,18 @@ public interface IWorldView
 public sealed partial class World : IWorldView
 {
     readonly SimSystem[] systems;
+
+    /// <summary>
+    /// The systems that hold entities, in tick order: the ones <see cref="TryGet{TView}"/> and <see cref="Query"/> ask.
+    /// Entity ids come from one counter (<see cref="Ids"/>) for every system, so an id does not name its system.
+    /// </summary>
+    readonly IEntityProvider[] providers;
+
+    /// <summary>
+    /// <see cref="View{TView}"/>'s answer per view type, found on the first question: the systems are fixed once the world
+    /// is made. Concurrent: the presentation and the simulation may ask from different threads.
+    /// </summary>
+    readonly ConcurrentDictionary<Type, object?> views = new();
     readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
     readonly List<SimEvent> events = new();
     readonly List<string> warnings = new();
@@ -91,7 +111,7 @@ public sealed partial class World : IWorldView
 
     public World(SimulationCatalog catalog, MatchSetup setup, WorldInputs? inputs)
     {
-        if (catalog.Errors.Count > 0) throw new InvalidOperationException($"the simulation catalog has errors: {catalog.Errors[0]}");
+        if (catalog.Diagnostics.HasErrors) throw new InvalidOperationException($"the simulation catalog has errors: {catalog.Diagnostics.Errors.First()}");
         var map = inputs?.Map;
         if (setup.Map is not null && map is null) throw new ArgumentException($"the setup names the map {setup.Map.Path}, but no map was given", nameof(inputs));
         if (setup.Map is null && map is not null) throw new ArgumentException("a map was given, but the setup names none (a replay could not find it)", nameof(inputs));
@@ -110,6 +130,7 @@ public sealed partial class World : IWorldView
             systems[i].Attach(this, catalog.Systems[i].Id);
             byId[catalog.Systems[i].Id] = systems[i];
         }
+        providers = systems.OfType<IEntityProvider>().ToArray();
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
@@ -135,6 +156,14 @@ public sealed partial class World : IWorldView
     /// The registry the world's types come from; null for a world built without one (a world without a map may).
     /// </summary>
     public Registry.Registry? Registry { get; }
+
+    /// <summary>
+    /// A configuration record of the registry (kind <see cref="Content.BaseKinds.Config"/>, e.g.
+    /// <see cref="Content.BaseKinds.GameConfigKey"/>) as <typeparamref name="T"/>; null without a registry, without the entry or
+    /// when the entry is of another type. Callers choose their fallback (the record's constructor defaults, usually).
+    /// </summary>
+    public T? Config<T>(string key) where T : Registry.Def =>
+        Registry is { } r && r.TryGet(Content.BaseKinds.Config, key, out var e) && e.Definition is T c ? c : null;
 
     /// <summary>
     /// The logic tick counter: -1 before tick 0, raised by one before each tick, so the first tick is tick 0
@@ -202,9 +231,15 @@ public sealed partial class World : IWorldView
     /// </summary>
     public SimSystem? SystemById(string id) => byId.GetValueOrDefault(id);
 
-    public TView? View<TView>() where TView : class
+    /// <summary>
+    /// The first system in tick order that offers the view, or null; one dictionary lookup after the first question.
+    /// </summary>
+    public TView? View<TView>() where TView : class =>
+        (TView?)views.GetOrAdd(typeof(TView), static (_, all) => FirstOf<TView>(all), systems);
+
+    static object? FirstOf<TView>(SimSystem[] all) where TView : class
     {
-        foreach (var s in systems)
+        foreach (var s in all)
             if (s is TView v) return v;
         return null;
     }
@@ -213,8 +248,8 @@ public sealed partial class World : IWorldView
 
     public bool TryGet<TView>(EntityId id, out TView view) where TView : class
     {
-        foreach (var s in systems)
-            if (s is IEntityProvider p && p.TryGetEntity(id, out var e) && e is TView v)
+        foreach (var p in providers)
+            if (p.TryGetEntity(id, out var e) && e is TView v)
             {
                 view = v;
                 return true;
@@ -226,8 +261,7 @@ public sealed partial class World : IWorldView
     public void Query(EntityKind kind, GridRect cells, List<EntityId> into)
     {
         int start = into.Count;
-        foreach (var s in systems)
-            if (s is IEntityProvider p) p.Query(kind, cells, into);
+        foreach (var p in providers) p.Query(kind, cells, into);
         into.Sort(start, into.Count - start, Comparer<EntityId>.Default);
     }
 
@@ -278,7 +312,7 @@ public sealed partial class World : IWorldView
         EndLoad();
         Emit(new WorldBuildEnd());
         MapBatch.End();
-        if (newGame || Setup.MapType == 0x65) Run(WorldBuildPhase.Started, build);
+        if (newGame || Setup.MapType == MapTypes.CampaignA2m) Run(WorldBuildPhase.Started, build);
         Run(WorldBuildPhase.Loaded, build);
     }
 

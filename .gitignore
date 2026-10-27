@@ -16,4 +16,6 @@ src/Sadk.Game/mods/
 src/Sadk.Game/engine/
 # the built-in mods' data, copied from src/Base into the game folder
 src/Sadk.Game/base/
+# Godot's source generators for source mods, copied from their package into the game folder's sdk/
+src/Sadk.Game/sdk/
 src/Sadk.Game/profiles/

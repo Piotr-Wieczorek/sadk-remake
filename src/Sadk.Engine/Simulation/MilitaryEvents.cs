@@ -2,14 +2,17 @@ using Sadk.Engine.Registry;
 
 namespace Sadk.Engine.Simulation;
 
-// The military's announcements (military.md §5 "Callbacks raised"; sim-boundary.md §5.1): fights and projectiles appear and
-// go, soldiers enter and leave fights, strikes land, a catapult turns. The original's callback slots are named on each.
-
 /// <summary>
 /// A projectile was launched (the original's callback slot +0x98 "projectile source set", S 00531420, raised only when its
 /// flight time is not 0): an <see cref="EntityAdded"/> of kind <see cref="EntityKind.Projectile"/> with what the presentation
 /// needs to draw its whole flight at once (sim-boundary.md §5.1 <c>ProjectileLaunched</c>).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The military's announcements (military.md §5 "Callbacks raised"; sim-boundary.md §5.1): fights and projectiles appear and go,
+/// soldiers enter and leave fights, strikes land, a catapult turns. The original's callback slots are named on each.
+/// </para>
+/// </remarks>
 /// <param name="Id">The projectile.</param>
 /// <param name="Owner">The shooter's player.</param>
 /// <param name="Cell">The cell it starts from.</param>

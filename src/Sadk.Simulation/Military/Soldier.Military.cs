@@ -118,7 +118,7 @@ public sealed partial class Soldier : ISoldierView
     /// order building's.
     /// </summary>
     public override MapPos WorkingPlaceCell =>
-        Military?.EntranceFlagCell(Building.IsValid ? Building : OrderBuilding) ?? MapPos.None;
+        Military?.Garrisons.EntranceFlagCell(Building.IsValid ? Building : OrderBuilding) ?? MapPos.None;
 
     /// <summary>
     /// Slot 10, <c>Soldier::IsInWorkCycle</c> S 00658860: states 7, 0xd, 0xe, 0xf, 0x21 and 0x28..0x34.
@@ -128,7 +128,7 @@ public sealed partial class Soldier : ISoldierView
     /// <summary>
     /// Slot 8, <c>Soldier::OnEnterBuilding</c> S 00659300.
     /// </summary>
-    public override void OnEnteredBuilding(EntityId building) => Military?.OnSoldierEnteredBuilding(this, building);
+    public override void OnEnteredBuilding(EntityId building) => Military?.SoldierJobs.OnSoldierEnteredBuilding(this, building);
 
     /// <summary>
     /// The cell before this tick's movement (the original reads it before <c>Settler::Update</c>), for the exploration.
@@ -140,38 +140,16 @@ public sealed partial class Soldier : ISoldierView
         return previous;
     }
 
-    int ISoldierView.Level => Military?.LevelOf(this) ?? -1;
+    int ISoldierView.Level => Military?.Garrisons.LevelOf(this) ?? -1;
     int ISoldierView.LifePoints => HitPoints;
     float ISoldierView.LifeRatio => MaxHealth <= 0 ? 1f : (float)HitPoints / MaxHealth;
-    int ISoldierView.Armor => Military?.ArmorOf(this) ?? SoldierGood?.Armor ?? 0;
-    int ISoldierView.HitDamage => Military?.HitDamageOf(this) ?? SoldierGood?.HitDamage ?? 0;
+    int ISoldierView.Armor => Military?.StrikeRules.ArmorOf(this) ?? SoldierGood?.Armor ?? 0;
+    int ISoldierView.HitDamage => Military?.StrikeRules.HitDamageOf(this) ?? SoldierGood?.HitDamage ?? 0;
     bool ISoldierView.InFight => FightState.InFight;
     EntityId ISoldierView.Opponent => FightState.Opponent;
     EntityId ISoldierView.Home => Building;
     bool ISoldierView.Fighting => FightState.IsInFight;
     bool ISoldierView.NotArrived => HasNotArrived;
     EntityId ISoldierView.PairedSoldier => PairedSoldier;
-    bool ISoldierView.PresentInBuilding => Military?.IsPresentInBuilding(this, true) ?? false;
-}
-
-public sealed partial class Soldier
-{
-    // Soldier::StoreUntagged S 00658c30 up to the base: the packages' steps, the home, the life points, the bow, the projectiles,
-    // the fight state, the exchange links
-    void WriteMilitaryUntagged(ChecksumWriter w)
-    {
-        w.Int32(goToWorkingPlace?.CurrentStep ?? 0);
-        w.Int64(Building.Value);
-        w.Int32(OwnLeaveBuilding.CurrentStep);
-        w.Int32(moveToAttackBuilding?.CurrentStep ?? 0);
-        w.Int32(returnToMilitaryBuilding?.CurrentStep ?? 0);
-        w.Int32(HitPoints);
-        w.Int64(LastProjectile?.Id.Value ?? -1);
-        w.Int32(IncomingProjectiles.Count);
-        foreach (var p in IncomingProjectiles) w.Int64(p.Id.Value);
-        FightState.WriteChecksum(w);
-        w.Int64(OrderBuilding.Value);
-        w.Int64(PairedSoldier.Value);
-        w.Int64(Order?.Id.Value ?? -1);
-    }
+    bool ISoldierView.PresentInBuilding => Military?.Garrisons.IsPresentInBuilding(this, true) ?? false;
 }

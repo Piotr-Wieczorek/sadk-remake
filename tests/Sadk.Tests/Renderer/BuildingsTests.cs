@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using Sadk.Formats.Settings;
 using Core.Game.Rendering;
 using Core.Game.Rendering.Buildings;
 using Godot;
@@ -277,7 +278,9 @@ public sealed class BuildingsTests
         Assert.Equal(-70f, saw.LodBias);                 // the root's
         Assert.Equal("[data]\\buildings\\PB_B_Sawmill01\\door_open.KEX", saw.DoorOpen!.File);
         Assert.Equal(2, saw.Working!.Events.Count);
-        Assert.Equal(new ClipEvent("Particle", 9.36f, 7.3f, "SawDust", "sawdust00", null), saw.Working.Events[1]);
+        var sawDust = saw.Working.Events[1];
+        Assert.Equal(("Particle", 9.36f, 7.3f, "SawDust", "sawdust00"), (sawDust.Kind, sawDust.Start, sawDust.Duration, sawDust.Name, sawDust.Slot));
+        Assert.Null(sawDust.Offset);
         Assert.Null(saw.Production);
 
         var castle = d.Find("Bavarian_Castle")!;
@@ -342,11 +345,14 @@ public sealed class BuildingsTests
     [Fact]
     public void TheAnimationSpeedComesFromGraphicsXml()
     {
-        Assert.Equal(1.8f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings><Animations globalSpeed=\"1.8\"/></Settings>")));
-        Assert.Equal(1f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings/>")));
-        var problems = new List<string>();
-        Assert.Equal(1f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings><Animations globalSpeed=\"fast\"/></Settings>"), problems));
-        Assert.Single(problems);
+        static GameSettings Of(string graphics) =>
+            GameSettings.Load(name => name == "graphics.xml" ? XDocument.Parse(graphics) : null);
+        Assert.Equal(1.8f, Of("<Settings><Animations globalSpeed=\"1.8\"/></Settings>").AnimationSpeed);
+        // g_AnimTimeScale is 1.0 in the program image (S 00884a6c)
+        Assert.Equal(1f, Of("<Settings/>").AnimationSpeed);
+        var fast = Of("<Settings><Animations globalSpeed=\"fast\"/></Settings>");
+        Assert.Equal(1f, fast.AnimationSpeed);
+        Assert.Contains(fast.Problems, p => p.Contains("globalSpeed"));
     }
 
     /// <summary>

@@ -31,8 +31,8 @@ public sealed class InfoBoxTests
         if (!MatchKit.Available) return null;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         world.TakeEvents();
-        var selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
-            c => world.Execute(c, 0).Accepted, world.Catalog.Commands);
+        var selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => world.Execute(c, 0).Accepted);
         return (world, selection);
     }
 
@@ -95,11 +95,11 @@ public sealed class InfoBoxTests
         if (Open() is not var (world, _)) return;
         var farm = Finished(world, "farmBav", new MapPos(30, 30));
         Assert.Equal(2, farm.Definition.Production.Product.Amount);     // bp_setGoods(farmBav, corn, 2)
-        int kind = SelectionRules.BuildingKind(world, 0, (IBuildingView)farm);
-        var content = InfoBoxContent.For(world, kind, new SelectionTarget(GameSelection.Building, farm.Id), "");
+        var kind = SelectionRules.BuildingKind(world, 0, (IBuildingView)farm);
+        var content = BaseSelection.Read<ProductionBoxPart>(world, kind, new SelectionTarget(GameSelection.Building, farm.Id));
         Assert.NotNull(content.Product1);
-        Assert.Equal(content.Product0!.Good, content.Product1!.Good);
-        Assert.Equal(farm.Definition.Production.Product.Good!.Entry, content.Product1.Good);
+        Assert.Equal(content.Product0!.Value.Good, content.Product1!.Value.Good);
+        Assert.Equal(farm.Definition.Production.Product.Good!.Entry, content.Product1.Value.Good);
     }
 
     // ── the inputs: either-group expansion and order (items 6, 7) ──────────────────────────────────────────────
@@ -143,15 +143,17 @@ public sealed class InfoBoxTests
         if (Open() is not var (world, _)) return;
         var farm = Finished(world, "farmBav", new MapPos(30, 30));
         var hunter = Finished(world, "hunter", new MapPos(36, 30));
-        int kind = SelectionRules.BuildingKind(world, 0, (IBuildingView)farm);
-        Assert.True(InfoBoxContent.HeadlineFromBuilding(kind));
+        var kind = SelectionRules.BuildingKind(world, 0, (IBuildingView)farm);
         // the production layout's headline is empty; a layout headline would be overwritten too (SetHeadlineFromBuilding)
-        var first = InfoBoxContent.For(world, kind, new SelectionTarget(GameSelection.Building, farm.Id), "!SOMETHING");
-        var second = InfoBoxContent.For(world, kind, new SelectionTarget(GameSelection.Building, hunter.Id), "!SOMETHING");
+        var first = BaseSelection.Read<ProductionBoxPart>(world, kind, new SelectionTarget(GameSelection.Building, farm.Id), "!SOMETHING");
+        var second = BaseSelection.Read<ProductionBoxPart>(world, kind, new SelectionTarget(GameSelection.Building, hunter.Id), "!SOMETHING");
+        Assert.True(first.HeadlineFromBuilding);
         Assert.Equal(farm.Definition.Name, first.Headline);
         Assert.Equal(hunter.Definition.Name, second.Headline);
         // the construction box keeps its layout's headline
-        Assert.False(InfoBoxContent.HeadlineFromBuilding(SelectionKind.Construction));
+        var site = BaseSelection.Read<ConstructionBoxPart>(world, SelectionKind.Construction, new SelectionTarget(GameSelection.Building, farm.Id), "!SOMETHING");
+        Assert.False(site.HeadlineFromBuilding);
+        Assert.Equal("!SOMETHING", site.Headline);
     }
 
     // ── the castle's soldier tab (item 4) ─────────────────────────────────────────────────────────────────────
@@ -162,7 +164,7 @@ public sealed class InfoBoxTests
         if (Open() is not var (world, selection)) return;
         Assert.True(selection.SelectAt(Castle));
         Assert.Equal(SelectionKind.Depot, selection.Kind);
-        var content = InfoBoxContent.For(world, selection.Kind, selection.Target, "");
+        var content = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
         Assert.True(content.SoldiersTab);
         Assert.Equal(2, content.DepotSoldiers.Count);
         var military = world.System<MilitarySystem>();
@@ -184,7 +186,7 @@ public sealed class InfoBoxTests
         }
         // a store that is no castle (no barracks, no territory building): the tab hidden, no lists
         var store = Finished(world, "depotBav", new MapPos(30, 30));
-        var plain = InfoBoxContent.For(world, SelectionKind.Depot, new SelectionTarget(GameSelection.Building, store.Id), "");
+        var plain = BaseSelection.Read<DepotBoxPart>(world, SelectionKind.Depot, new SelectionTarget(GameSelection.Building, store.Id));
         Assert.False(plain.SoldiersTab);
         Assert.Empty(plain.DepotSoldiers);
     }
@@ -208,9 +210,9 @@ public sealed class InfoBoxTests
         if (Open() is not var (world, _)) return;
         var catapult = Finished(world, "catapultBav", new MapPos(30, 30));
         Assert.Equal(SelectionKind.Catapult, SelectionRules.BuildingKind(world, 0, (IBuildingView)catapult));
-        var content = InfoBoxContent.For(world, SelectionKind.Catapult, new SelectionTarget(GameSelection.Building, catapult.Id), "");
+        var content = BaseSelection.Read<CatapultBoxPart>(world, SelectionKind.Catapult, new SelectionTarget(GameSelection.Building, catapult.Id));
         Assert.Equal(catapult.Definition.Name, content.Headline);
-        var c = Assert.IsType<CatapultBoxContent>(content.Catapult);
+        var c = Assert.IsType<CatapultBoxContent>(content.Content);
         Assert.Equal(1f, c.Health);
         Assert.False(c.TargetInMap);
         Assert.Equal(EntityId.None, c.TargetBuilding);
@@ -231,9 +233,9 @@ public sealed class InfoBoxTests
     [InlineData(SelectionKind.Depot, "soldiers1", 3)]
     [InlineData(SelectionKind.Catapult, "stones", 12)]                     // S 00632500; the layout's count="4" follows
     [InlineData(SelectionKind.SacrificeRunning, "goods", 3)]               // S 006369e0 at 00636cab
-    public void GoodListsHaveTheOriginalsButtonCounts(int kind, string member, int buttons)
+    public void GoodListsHaveTheOriginalsButtonCounts(string kind, string member, int buttons)
     {
-        var m = Assert.Single(InfoBoxView.Members(kind)!, x => x.Name == member);
+        var m = Assert.Single(BaseSelection.Box(kind).Members, x => x.Name == member);
         Assert.Equal(InfoBoxView.GoodListKind, m.Kind);
         Assert.Equal(buttons, m.Items);
     }
@@ -241,7 +243,7 @@ public sealed class InfoBoxTests
     [Fact]
     public void LayoutCountsAndRowsGiveTheConstructionSixByTwoAndTheCatapultFour()
     {
-        var path = MatchKit.Conversion is { } conv ? Path.Combine(conv, "data", BuildMenuLayout.LayoutFile) : null;
+        var path = MatchKit.Conversion is { } conv ? Path.Combine(conv, "data", UiLayout.IngameFile) : null;
         if (path is null || !File.Exists(path)) return;
         var selection = XDocument.Load(path).Root!.Element("selection")!;
         var material = selection.Element("infoboxConstruction")!.Element("listMaterial")!;
@@ -284,5 +286,27 @@ public sealed class InfoBoxTests
         site.Construction.RemainingB = 0f;
         site.Construction.RemainingA = 0.5f;
         Assert.Equal(0.75f, InfoBoxContent.ConstructionProgress(world, (IBuildingView)site));
+    }
+
+    // ── the per-frame read (no content record per frame) ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public void AnOpenBoxReadsItsContentIntoItsOwnBuffers()
+    {
+        if (Open() is not var (world, selection)) return;
+        Assert.True(selection.SelectAt(new MapPos(46, 55)));
+        var flag = selection.Target;
+        Assert.True(selection.SelectAt(new MapPos(46, 56)));
+        var castle = selection.Target;
+        foreach (var (box, target) in new[] { (SelectionKind.Flag, flag), (SelectionKind.BuildingDefault, castle) })
+        {
+            var part = BaseSelection.Read<InfoBoxPart>(world, box, target);
+            for (int i = 0; i < 10; i++) part.Update(world, target, 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) part.Update(world, target, 0);
+            // what is left is the views' own reads (a flag's or a building's lookup and the flag's stacks): [TODO] those of the
+            // building and street net views allocate per call
+            Assert.True((GC.GetAllocatedBytesForCurrentThread() - before) / 100 <= 128, $"{box}: {(GC.GetAllocatedBytesForCurrentThread() - before) / 100} bytes per frame");
+        }
     }
 }

@@ -34,7 +34,7 @@ public abstract class GatheringWork : WorkBehaviour
     /// Step 3 of <c>ChooseNextWork</c> S 0065d660 for a gatherer, with its movies; the start result (false: rest). The
     /// worker's own <c>LeaveBuilding</c> handles a start at the idle position.
     /// </summary>
-    public sealed override bool Start(in WorkContext job) => job.Village.GatherersOf(job.Worker) is { } g && Start(job, g);
+    public sealed override bool Start(in WorkContext job) => job.Village.GathererJobs.GatherersOf(job.Worker) is { } g && Start(job, g);
 
     /// <summary>
     /// The start of the gatherer's job.
@@ -44,7 +44,7 @@ public abstract class GatheringWork : WorkBehaviour
     /// <summary>
     /// The gatherer's work states of <c>Worker::Update</c> S 0065d7f0; true when the state was the job's.
     /// </summary>
-    public sealed override bool UpdateJob(in WorkContext job) => job.Village.GatherersOf(job.Worker) is { } g && UpdateJob(job, g);
+    public sealed override bool UpdateJob(in WorkContext job) => job.Village.GathererJobs.GatherersOf(job.Worker) is { } g && UpdateJob(job, g);
 
     /// <summary>
     /// The gatherer's work states, with its movies.
@@ -87,13 +87,13 @@ public abstract class GatheringWork : WorkBehaviour
     /// </summary>
     protected static void BringHomeOrReturn(in WorkContext job, GathererMovies g, bool caught)
     {
-        job.Village.Stamp(job.Worker);
+        job.Village.GathererJobs.Stamp(job.Worker);
         if (!caught)
         {
             job.Worker.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
             return;
         }
-        job.Village.RegisterProductionEvent(job.Building);
+        job.Village.GathererJobs.RegisterProductionEvent(job.Building);
         job.Worker.SetStateAndStartMovie(g.BringGoodHome, SettlerStates.BringGoodHome);
     }
 }
@@ -116,8 +116,8 @@ public sealed class ForestingWork : GatheringWork
     {
         if (job.Worker.State != SettlerStates.Work) return false;
         if (!g.GoAfforest.Update()) return true;
-        job.Village.Stamp(job.Worker);
-        job.Village.RegisterProductionEvent(job.Building);
+        job.Village.GathererJobs.Stamp(job.Worker);
+        job.Village.GathererJobs.RegisterProductionEvent(job.Building);
         job.Worker.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
         return true;
     }
@@ -127,7 +127,7 @@ public sealed class ForestingWork : GatheringWork
     /// </summary>
     public override void FinishWorking(in WorkContext job)
     {
-        if (job.Village.LinkedDeposit(job.Worker) is { } d) job.Village.ResourceSys!.Sow(d);
+        if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is { } d) job.Village.ResourceSys!.Sow(d);
     }
 
     protected override MoviePackage JobMovie(GathererMovies g) => g.GoAfforest;
@@ -168,8 +168,8 @@ public sealed class MiningWork : GatheringWork
     /// </summary>
     public override void FinishWorking(in WorkContext job)
     {
-        if (job.Village.LinkedDeposit(job.Worker) is not { } d) return;
-        job.Village.UnlinkDeposit(job.Building, d);
+        if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is not { } d) return;
+        job.Village.GathererJobs.UnlinkDeposit(job.Building, d);
         job.Village.ResourceSys!.HarvestDepositAt(d.Cell);
     }
 
@@ -212,7 +212,7 @@ public sealed class FarmingWork : GatheringWork
         if (job.Worker.State == SettlerStates.SecondWork)
         {
             if (!g.GoAfforest.Update()) return true;
-            job.Village.Stamp(job.Worker);
+            job.Village.GathererJobs.Stamp(job.Worker);
             job.Worker.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
             return true;
         }
@@ -231,11 +231,11 @@ public sealed class FarmingWork : GatheringWork
     /// </summary>
     public override void FinishWorking(in WorkContext job)
     {
-        if (job.Village.LinkedDeposit(job.Worker) is not { } d) return;
+        if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is not { } d) return;
         var resources = job.Village.ResourceSys!;
         if (d.IsAvailable)
         {
-            job.Village.UnlinkDeposit(job.Building, d);
+            job.Village.GathererJobs.UnlinkDeposit(job.Building, d);
             resources.HarvestDepositAt(d.Cell);
         }
         else resources.Sow(d);
@@ -324,7 +324,7 @@ public sealed class HuntingWork : GatheringWork
         if (!g.GoHunting.Update()) return true;
         if (g.GoHunting.CurrentStep != MovieSteps.Work)
         {
-            job.Village.Stamp(job.Worker);
+            job.Village.GathererJobs.Stamp(job.Worker);
             var b = job.Building;
             if (b.Animal.IsValid && job.Village.ResourceSys?.AnimalById(b.Animal) is { } a) job.Village.ResourceSys.UnlinkHunter(b.Id, a, true);
             job.Worker.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);

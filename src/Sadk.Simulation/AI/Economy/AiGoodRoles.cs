@@ -19,7 +19,7 @@ namespace Core.Game.AI.Economy;
 /// S 005a59d0 (the CellFull mark and the free-production test).</item>
 /// </list>
 /// </summary>
-public sealed class AiGoodRolesDef : ComponentDef
+public sealed class AiGoodRolesDef : AttachedSection
 {
     bool timber, stone, fish, ship;
 
@@ -62,7 +62,7 @@ public sealed class AiGoodRolesDef : ComponentDef
 
     /// <summary>
     /// Attaches the original's roles to the goods its AI code names (<see cref="OriginalRoles"/>) after the property scripts
-    /// created them: one component per good, added to an existing one. The ids the scripts did not create are returned for
+    /// created them: one section per good, added to an existing one. The ids the scripts did not create are returned for
     /// the log.
     /// </summary>
     public static List<int> AttachOriginalRoles(Registry registry)
@@ -90,7 +90,7 @@ public sealed class AiGoodRolesDef : ComponentDef
 public static class EconomyTribe
 {
     /// <summary>
-    /// The good's role component through the registry (null without one).
+    /// The good's role section through the registry (null without one).
     /// </summary>
     public static AiGoodRolesDef? Roles(AiData data, int good) => AiGoodRolesDef.Of(data.Good(good));
 

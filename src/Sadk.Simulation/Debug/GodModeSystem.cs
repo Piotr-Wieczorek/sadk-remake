@@ -1,3 +1,4 @@
+using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -58,7 +59,7 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
 
     /// <summary>
     /// A god's buildings are placed in batch editing, except a ship-building site (size flag <c>SizeShip</c> 0x10, the flag the
-    /// village's and the constructor's own rules test, <see cref="VillageSystem.ShipSiteSize"/>): its construction is the ship's,
+    /// village's and the constructor's own rules test, <see cref="VillageConstructorJobs.ShipSiteSize"/>): its construction is the ship's,
     /// which only a constructor arriving at the site creates (<c>Constructor::UpdateShipConstruction</c> S 0065e770, navy.md
     /// §3.3). Batch editing would complete the site at once, so no constructor would come and the site would stand finished
     /// without a ship: [known] <c>Building::ctor_Place</c> S 0055d980 / <c>Construction::StartWithType</c> S 0055efa0 call
@@ -67,7 +68,7 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     /// ship is created only by S 0065e770 through <c>FindShipPlacement</c> S 005b4370. Built normally, its materials come from
     /// the god's full depots and the ship rises on the slipway (the remake's own exception, accepted by the maintainer).
     /// </summary>
-    bool IVillageBatchEditing.IsBatchEditing(int owner, BuildingDef type) => IsGod(owner) && type.Size != VillageSystem.ShipSiteSize;
+    bool IVillageBatchEditing.IsBatchEditing(int owner, BuildingDef type) => IsGod(owner) && type.Size != VillageConstructorJobs.ShipSiteSize;
 
     /// <summary>
     /// The setup's gods, none in a network match.
@@ -134,15 +135,6 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
             changed = true;
         }
         if (changed) World.Emit(new BuildingStockChanged(b.Id));
-    }
-
-    /// <summary>
-    /// The god flags, while any player is a god (a session without gods hashes as before the mode existed).
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        if (Array.IndexOf(gods, true) < 0) return;
-        foreach (var g in gods) w.Bool(g);
     }
 }
 

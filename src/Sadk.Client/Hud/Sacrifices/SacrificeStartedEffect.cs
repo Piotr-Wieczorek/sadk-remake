@@ -23,7 +23,6 @@ public sealed class SacrificeStartedEffect
 
     readonly Control picture;
     readonly int local;
-    Tween? fade;
 
     /// <param name="picture">the built <c>sacrificestartedeffect</c></param>
     /// <param name="local">the local player</param>
@@ -53,11 +52,16 @@ public sealed class SacrificeStartedEffect
     /// </summary>
     public void Apply(ReadOnlySpan<SimEvent> events)
     {
-        foreach (var e in events)
-        {
-            if (e is SacrificeState s && Concerns(s, local)) Play();
-            else if (e is ScriptUi { Function: "menu.showSacrificeEffect" } u && (u.Player < 0 || u.Player == local)) Play();
-        }
+        foreach (var e in events) Note(e);
+    }
+
+    /// <summary>
+    /// One event of a tick, as <see cref="Apply"/> takes it.
+    /// </summary>
+    public void Note(SimEvent e)
+    {
+        if (e is SacrificeState s && Concerns(s, local)) Play();
+        else if (e is ScriptUi { Function: "menu.showSacrificeEffect" } u && (u.Player < 0 || u.Player == local)) Play();
     }
 
     /// <summary>
@@ -66,13 +70,8 @@ public sealed class SacrificeStartedEffect
     public void Play()
     {
         Plays++;
-        fade?.Kill();
         picture.GetParent()?.MoveChild(picture, -1);
-        picture.Modulate = Colors.White;
-        picture.Visible = true;
-        if (!picture.IsInsideTree()) return;
-        fade = picture.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(picture, "modulate:a", 0f, FadeSeconds);
-        fade.Finished += () => picture.Visible = false;
+        UiFader.Of(picture).Snap(shown: true);
+        if (picture.IsInsideTree()) UiFader.Of(picture).Out((float)FadeSeconds);
     }
 }

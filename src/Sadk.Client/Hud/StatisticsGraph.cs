@@ -18,10 +18,10 @@ public sealed record GraphStyle(string? Texture, float Thickness, float[] Mappin
     /// </summary>
     public static GraphStyle Of(UiElement e)
     {
-        var x = UiElement.Numbers(e.Attr("mappingX"));
-        var y = UiElement.Numbers(e.Attr("mappingY"));
+        var x = UiLayout.Numbers(e.Attr("mappingX"));
+        var y = UiLayout.Numbers(e.Attr("mappingY"));
         return new GraphStyle(e.Attr("texture"), e.Float("lineThickness", 0f), x.Length == 4 ? x : new float[4], y.Length == 2 ? y : new float[2],
-            BuildMode.BuildMenuLayout.Colour(e.Attr("color")) ?? Colors.White, e.Float("smoothingStrength", 0f), e.Int("smoothingIterations", 0),
+            UiLayout.Colour(e.Attr("color")) ?? Colors.White, e.Float("smoothingStrength", 0f), e.Int("smoothingIterations", 0),
             e.Pair("alphaani") ?? Vector2.Zero, e.Pair("lineani") ?? Vector2.Zero, e.Bool("clipping", false));
     }
 }

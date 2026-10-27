@@ -112,6 +112,12 @@ public sealed class ShaderMap
     /// </summary>
     public List<string> Problems { get; } = new();
 
+    /// <summary>
+    /// <c>shaders/fx-map.xml</c> of a render context, parsed once for every layer of every map it shows.
+    /// </summary>
+    public static ShaderMap Of(Sadk.Presentation.Rendering.RenderContext rc) =>
+        rc.Shared(() => Parse(rc.Document("shaders/fx-map.xml")));
+
     public static ShaderMap Parse(XDocument? doc)
     {
         var map = new ShaderMap();

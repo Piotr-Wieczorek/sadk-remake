@@ -125,8 +125,9 @@ public class ProductionSection : DefSection
     public BuildingWorkingMode WorkingMode { get => workingMode; set => Set(ref workingMode, value); }
 
     /// <summary>
-    /// The work behaviour the worker runs, by its registered name and with the parameters it reads (docs/remake/mods.md
-    /// §14.1; core.game's <c>IWorkBehaviour</c>): <c>&lt;Behaviour use="salzfeld.saltWork" workTicks="3500"/&gt;</c>. An
+    /// The work behaviour the worker runs, by its registered name and with the parameters and children it reads
+    /// (docs/remake/mods.md §14.1; core.game's <c>IWorkBehaviour</c>): <c>&lt;Behaviour use="mymod.saltWork" workTicks="3500"/&gt;</c>,
+    /// or core.game's step list <c>&lt;Behaviour use="work.steps"&gt;&lt;Find shore="radius"/&gt;…&lt;/Behaviour&gt;</c>. An
     /// empty use: the base behaviour of <see cref="WorkingMode"/> (<see cref="WorkBehaviourNames.Of"/>). Not in the
     /// original's data: left out of the registry checksum while empty.
     /// </summary>

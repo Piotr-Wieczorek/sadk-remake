@@ -57,11 +57,10 @@ public static class InfoBoxCatapult
 
     /// <summary>
     /// <c>InfoBoxCatapult::Update</c> S 006329f0 for a building whose type is a catapult (property <c>+0xb0</c>; the box resets the
-    /// selection otherwise, which <see cref="SelectionRules"/> never gives this kind): the headline (set by
-    /// <see cref="InfoBoxContent.For"/>), the health, the stones, the worker (<c>GoodButton::SetFromBuildingWorker</c>
-    /// S 006308b0) and the target.
+    /// selection otherwise, which <see cref="SelectionRules"/> never gives this kind): the health, the stones and the target (the
+    /// headline and the worker are the part's, <see cref="CatapultBoxPart"/>).
     /// </summary>
-    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content)
+    public static CatapultBoxContent Content(IWorldView world, IBuildingView b)
     {
         var stones = new List<GoodSlot>();
         var stock = new SortedDictionary<Sadk.Engine.Registry.RegistryEntry, int>(Core.Game.Logic.GoodOrder.Instance);
@@ -73,11 +72,7 @@ public static class InfoBoxCatapult
         var target = world.TryGet<Building>(b.Id, out var building) ? building.Military.Catapult.Target : MapPos.None;
         bool inMap = world.Map is { } map && map.InMap(target);
         var at = inMap ? world.View<VillageSystem>()?.BuildingAt(target)?.Id ?? EntityId.None : EntityId.None;
-        return content with
-        {
-            Worker = InfoBoxContent.WorkerOf(world, b),
-            Catapult = new CatapultBoxContent { Health = b.HitpointRatio, Stones = stones, TargetInMap = inMap, TargetBuilding = at },
-        };
+        return new CatapultBoxContent { Health = b.HitpointRatio, Stones = stones, TargetInMap = inMap, TargetBuilding = at };
     }
 
     /// <summary>
@@ -87,83 +82,130 @@ public static class InfoBoxCatapult
     public static string HealthPercent(float ratio) => $"{(long)((double)ratio * 100.0)}%";
 }
 
-// the catapult box's members
-public sealed partial class InfoBoxView
+/// <summary>
+/// The catapult box (<c>InfoBoxCatapult</c>, kind 0xe; <c>InfoBoxCatapult::Update</c> S 006329f0): <see cref="Content"/> and the
+/// worker (<c>GoodButton::SetFromBuildingWorker</c> S 006308b0).
+/// </summary>
+public sealed class CatapultBoxPart : InfoBoxPart
 {
     /// <summary>
-    /// The match's renderer: the catapult box draws its target with it (<see cref="CatapultTargetPreview"/>); null leaves the
-    /// layout's picture.
+    /// The members (<c>InfoBoxCatapult::ctor</c> S 00632500, the parents read from the disassembly: each member's <c>Create</c>
+    /// argument; <c>stones</c> with 12 buttons under <c>contStones</c>, counts and sorting off; <c>worker</c> under
+    /// <c>contWorker</c>, <c>health</c> under <c>percent</c>, <c>miniIcon</c> under <c>health</c>), in the order its binder loads
+    /// them (<c>LoadFromXml</c> S 00632060).
     /// </summary>
-    public MapRenderer? Renderer { get; set; }
+    public static readonly BoxMember[] Members =
+    {
+        new("target", "picture", null), new("textTarget", "label", "target"), new("textOwner", "label", "target"),
+        new("separator", "picture", null), new("contStones", "picture", null), new("textStones", "label", "contStones"),
+        new("stones", InfoBoxView.GoodListKind, "contStones", Items: InfoBoxCatapult.StoneButtons), new("contWorker", "picture", null),
+        new("textWorker", "label", "contWorker"), new("worker", "goodbutton", "contWorker"), new("percent", "label", null),
+        new("health", "progressbar", "percent"), new("miniIcon", "picture", "health"),
+    };
 
-    CatapultTargetPreview? targetPreview;
     Texture2D? targetPicture;
     EntityId previewTarget = EntityId.None;
 
-    /// <summary>
-    /// The building whose picture the catapult box shows (<c>InfoBoxCatapult+0x4a20</c>), none when it shows the layout's.
-    /// </summary>
-    public EntityId CatapultPreviewTarget => previewTarget;
+    public override bool HeadlineFromBuilding => true;
 
     /// <summary>
-    /// The members of the catapult box (<c>InfoBoxCatapult::ctor</c> S 00632500, the parents read from the disassembly: each
-    /// member's <c>Create</c> argument; <c>stones</c> with 12 buttons under <c>contStones</c>, counts and sorting off;
-    /// <c>worker</c> under <c>contWorker</c>, <c>health</c> under <c>percent</c>, <c>miniIcon</c> under <c>health</c>), in the
-    /// order its binder loads them (<c>LoadFromXml</c> S 00632060).
+    /// The box's content, null without a selected building.
     /// </summary>
-    static IReadOnlyList<BoxMember>? CatapultMembers(int kind) => kind == SelectionKind.Catapult
-        ? new BoxMember[]
-        {
-            new("target", "picture", null), new("textTarget", "label", "target"), new("textOwner", "label", "target"),
-            new("separator", "picture", null), new("contStones", "picture", null), new("textStones", "label", "contStones"),
-            new("stones", GoodListKind, "contStones", Items: InfoBoxCatapult.StoneButtons), new("contWorker", "picture", null),
-            new("textWorker", "label", "contWorker"), new("worker", "goodbutton", "contWorker"), new("percent", "label", null),
-            new("health", "progressbar", "percent"), new("miniIcon", "picture", "health"),
-        }
-        : null;
+    public CatapultBoxContent? Content { get; private set; }
+
+    /// <summary>
+    /// The worker button (<see cref="InfoBoxContent.WorkerOf"/>).
+    /// </summary>
+    public GoodSlot? Worker { get; private set; }
+
+    /// <summary>
+    /// The building whose picture the box shows (<c>InfoBoxCatapult+0x4a20</c>), none when it shows the layout's.
+    /// </summary>
+    public EntityId PreviewTarget => previewTarget;
+
+    public override void Update(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Update(world, target, local);
+        Content = null;
+        Worker = null;
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Content = InfoBoxCatapult.Content(world, b);
+        Worker = InfoBoxContent.WorkerOf(world, b);
+    }
 
     // InfoBoxCatapult::Update S 006329f0
-    void RefreshCatapult(InfoBoxContent content)
+    public override void Refresh()
     {
-        if (content.Catapult is not { } c) return;
-        if (members.GetValueOrDefault("percent") is UiNode { Label: { } text }) text.Text = InfoBoxCatapult.HealthPercent(c.Health);
-        if (members.GetValueOrDefault("health") is UiProgress bar) bar.Value = c.Health;
-        SetFixedEntries("stones", c.Stones);
-        SetWorker("worker", content.Worker);
-        if (members.GetValueOrDefault("target") is not UiNode target || target.ShapeNode is not { } shape) return;
-        targetPicture ??= ShapeTexture(shape);
+        base.Refresh();
+        if (View is not { } view || Content is not { } c) return;
+        if (view.Member("percent") is UiNode { Label: { } text }) text.Text = InfoBoxCatapult.HealthPercent(c.Health);
+        if (view.Member("health") is UiProgress bar) bar.Value = c.Health;
+        view.SetEntries("stones", c.Stones);
+        view.SetWorker("worker", Worker);
+        if (view.Member("target") is not UiNode target || target.ShapeNode is not { } shape) return;
+        targetPicture ??= InfoBoxView.ShapeTexture(shape);
         if (!c.TargetInMap)
         {
             // out of the map: no cached target, the layout's picture again (ui_ingame.dds with the mapping saved at load)
             previewTarget = EntityId.None;
-            SetShapeTexture(shape, targetPicture);
+            InfoBoxView.SetShapeTexture(shape, targetPicture);
             return;
         }
         // a building on the cell that is not the one shown: drawn once into a 128 × 128 picture and bound to the target
         if (!c.TargetBuilding.IsValid || c.TargetBuilding == previewTarget) return;
         previewTarget = c.TargetBuilding;
-        if (Renderer is null) return;
-        if (targetPreview is null)
-        {
-            targetPreview = new CatapultTargetPreview(Renderer);
-            AddChild(targetPreview);
-        }
-        if (targetPreview.Draw(c.TargetBuilding)) SetShapeTexture(shape, targetPreview.GetTexture());
+        if (view.Preview("CatapultTargetPreview", InfoBoxCatapult.PreviewSize) is { } preview && preview.Draw(c.TargetBuilding))
+            InfoBoxView.SetShapeTexture(shape, preview.GetTexture());
+    }
+}
+
+/// <remarks>
+/// <para>
+/// the boxes' previews of the world
+/// </para>
+/// </remarks>
+public sealed partial class InfoBoxView
+{
+    /// <summary>
+    /// The match's renderer: the catapult box draws its target and the ship-route box its ship with it
+    /// (<see cref="CatapultTargetPreview"/>); null leaves the layout's picture.
+    /// </summary>
+    public MapRenderer? Renderer { get; set; }
+
+    readonly Dictionary<string, CatapultTargetPreview> previews = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The view's preview picture of a name (made on the first call, kept as long as the view), null without a renderer.
+    /// </summary>
+    public CatapultTargetPreview? Preview(string name, int size)
+    {
+        if (Renderer is null) return null;
+        if (previews.TryGetValue(name, out var preview)) return preview;
+        preview = new CatapultTargetPreview(Renderer, size) { Name = name };
+        AddChild(preview);
+        previews[name] = preview;
+        return preview;
     }
 
-    static Texture2D? ShapeTexture(Control shape) => shape switch
+    /// <summary>
+    /// The texture a picture widget's shape shows.
+    /// </summary>
+    public static Texture2D? ShapeTexture(Control shape) => shape switch
     {
         TextureRect r => r.Texture,
         NinePatchRect n => n.Texture,
         _ => null,
     };
 
-    // Shape::BindTexture S 004a86d0 maps the whole picture (mapping +0x18 = 0, 0, width, height; size +0x3c/+0x44) and keeps the
-    // borders (+0x80..+0x8c) and the stretch byte (+0x90); UiSprite_RenderToOwnerRect S 004aa310 → Shape::DrawSliced S 004a8f70
-    // then draws the bound picture's corners at their source size and its edges and centre tiled (the layout's <target><shape>
-    // has border 16 and no stretch) [known]. [TODO] S 004a8f70: the last partial tile squeezes the whole source tile into the
-    // remaining width; Godot's TileFit only approximates it
-    static void SetShapeTexture(Control shape, Texture2D? picture)
+    /// <summary>
+    /// <c>Shape::BindTexture</c> S 004a86d0 maps the whole picture (mapping +0x18 = 0, 0, width, height; size +0x3c/+0x44) and keeps
+    /// the borders (+0x80..+0x8c) and the stretch byte (+0x90); <c>UiSprite_RenderToOwnerRect</c> S 004aa310 →
+    /// <c>Shape::DrawSliced</c> S 004a8f70 then draws the bound picture's corners at their source size and its edges and centre
+    /// tiled (the layout's <c>&lt;target&gt;&lt;shape&gt;</c> has border 16 and no stretch) [known].
+    /// <para>[TODO] S 004a8f70: the last partial tile squeezes the whole source tile into the remaining width; Godot's TileFit
+    /// only approximates it.</para>
+    /// </summary>
+    public static void SetShapeTexture(Control shape, Texture2D? picture)
     {
         if (shape is TextureRect r) r.Texture = picture;
         else if (shape is NinePatchRect n) n.Texture = picture;
@@ -199,7 +241,7 @@ public sealed partial class CatapultTargetPreview : SubViewport
     /// Draws the building once; false when it has no render instance (the original then binds nothing).
     /// </summary>
     public bool Draw(EntityId building) =>
-        renderer.Layer<BuildingLayer>()?.WorldBounds(building.Value) is { } box && DrawBounds(box, $"building {building}");
+        renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(building.Value) is { } box && DrawBounds(box, $"building {building}");
 
     /// <summary>
     /// Draws a world box once (<c>S2CG::Scene::RenderPreviewTexture</c> S 00681300 with the box); false while the renderer is not

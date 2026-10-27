@@ -37,7 +37,7 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
         var r = records[id];
         r.Character = character;
         r.Attached = true;
-        r.Bone = Characters?.Get(character)?.Visual?.Link is { } link ? Characters.BoneIndex(character, link) : -1;
+        r.Bone = Characters?.LinkBone(character) ?? -1;
         r.FigureVisible = FigureDrawn(r);
         r.Hidden = !(r.FigureVisible && ExploredAt(character));
         moving.Add(r);
@@ -74,7 +74,7 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
         Refresh(r);
     }
 
-    bool FigureDrawn(ItemRecord r) => Characters?.Get(r.Character) is { Drawn: true };
+    bool FigureDrawn(ItemRecord r) => Characters?.IsDrawn(r.Character) ?? false;
 
     /// <summary>
     /// The movement's byte <c>+0x04</c> (<c>CharacterMovement::Update</c> S 006c57b0): whether the settler's logic cell
@@ -83,7 +83,7 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
     /// (<see cref="Characters.CharacterRecord.Explored"/>, true for a figure the settler feed gave no cell yet). The original
     /// keeps the previous value when the overlay is on but there is no viewing player; the remake answers true there.
     /// </summary>
-    bool ExploredAt(long character) => Characters?.Get(character) is not { } c || c.Explored;
+    bool ExploredAt(long character) => Characters?.IsExplored(character) ?? true;
 
     /// <summary>
     /// The character went away (the figure's destructor): its attached item goes with it.

@@ -3,6 +3,7 @@ using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Rules;
 using Core.Game.Rendering.BuildMode;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -74,7 +75,7 @@ public sealed class PlacementRuleTests
         return m;
     }
 
-    static World Build(int distance = 3) =>
+    internal static World Build(int distance = 3) =>
         new(MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""),
@@ -145,7 +146,7 @@ public sealed class PlacementRuleTests
         // core.game alone registers it with its behaviours: nothing is recorded
         Assert.Null(catalog.Named.Record);
         var h = Types(3);
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         PlacementRules.Check(catalog, h.Registry, errors);
         Assert.Empty(errors);
 
@@ -156,9 +157,9 @@ public sealed class PlacementRuleTests
         bad.Registry.Get<BuildingDef>(BaseKinds.Building, "c").Placement.Rules.Add(new SlotUse(NearWater.Name, ("distance", "far")));
         bad.Registry.Freeze();
         PlacementRules.Check(catalog, bad.Registry, errors);
-        Assert.Contains("[base] building 'a': unknown placement rule 'placement.nearLava'", errors);
-        Assert.Contains(errors, e => e.StartsWith("[base] building 'b': placement rule placement.nearWater:") && e.Contains("distance is missing"));
-        Assert.Contains(errors, e => e.StartsWith("[base] building 'c': placement rule placement.nearWater(distance=far):") && e.Contains("distance=\"far\""));
+        Assert.Contains("[base] building 'a': unknown placement rule 'placement.nearLava'", errors.Texts());
+        Assert.Contains(errors.Texts(), e => e.StartsWith("[base] building 'b': placement rule placement.nearWater:") && e.Contains("distance is missing"));
+        Assert.Contains(errors.Texts(), e => e.StartsWith("[base] building 'c': placement rule placement.nearWater(distance=far):") && e.Contains("distance=\"far\""));
         Assert.Equal(3, errors.Count);
     }
 
@@ -170,12 +171,12 @@ public sealed class PlacementRuleTests
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.LooseRule),
             typeof(SimTestTypes.AbstractRule), typeof(SimTestTypes.RuleWithArgument), typeof(SimTestTypes.NamelessRule),
             typeof(SimTestTypes.TwiceRuleA), typeof(SimTestTypes.TwiceRuleB)) });
-        Assert.Contains(c.Errors, e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one named contract"));
-        Assert.Contains(c.Errors, e => e.StartsWith("[test] SimTestTypes.AbstractRule") && e.Contains("must be concrete"));
-        Assert.Contains(c.Errors, e => e.StartsWith("[test] SimTestTypes.RuleWithArgument") && e.Contains("constructor without parameters"));
-        Assert.Contains(c.Errors, e => e.StartsWith("[test] SimTestTypes.NamelessRule") && e.Contains("needs a name"));
-        Assert.Contains(c.Errors, e => e.StartsWith("[test] SimTestTypes.TwiceRuleB") && e.Contains("test.twice"));
-        Assert.Equal(5, c.Errors.Count);
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one named contract"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.AbstractRule") && e.Contains("must be concrete"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.RuleWithArgument") && e.Contains("constructor without parameters"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.NamelessRule") && e.Contains("needs a name"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.TwiceRuleB") && e.Contains("test.twice"));
+        Assert.Equal(5, c.Diagnostics.Errors.Count());
     }
 
     // a mod's rule under the base name replaces core.game's, and the match records it with the named implementations
@@ -183,7 +184,7 @@ public sealed class PlacementRuleTests
     public void AModsRuleReplacesTheBaseOneAndIsRecorded()
     {
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.EverywhereNearWater)) });
-        Assert.Empty(c.Errors);
+        Assert.Empty(c.Diagnostics.Errors);
         Assert.True(c.Named.TryGet<IPlacementRule>(PlacementRules.Registry, NearWater.Name, out var rule));
         Assert.IsType<SimTestTypes.EverywhereNearWater>(rule);
         Assert.Contains(("placement:placement.nearWater", $"test:{typeof(SimTestTypes.EverywhereNearWater).FullName}"), c.Named.Record!);

@@ -16,9 +16,18 @@ public sealed class TerritoryMapElement
     public EntityId CellId = EntityId.None;
 
     /// <summary>
-    /// +0x10: <c>counters[7]</c> (u32).
+    /// +0x10: <c>counters[7]</c> (u32), indexed by the constants below.
     /// </summary>
     public uint[] Counters { get; } = new uint[7];
+
+    /// <summary>
+    /// The indices of <see cref="Counters"/> (ai-player.md §2.2; the original names none): the failed military building orders at
+    /// the place, the started attacks on a building there that ended without a capture (attack result 2), the catapult orders that
+    /// found no place, the attack results 0 and 1, the caserns (and the casern orders that found no place), the attack results 1,
+    /// the secondary attack targets still standing.
+    /// </summary>
+    public const int FailedMilitaryOrders = 0, AttacksWithoutCapture = 1, FailedCatapultOrders = 2, AttackMisses = 3, Caserns = 4,
+        AttacksNotStarted = 5, StandingSecondaryTargets = 6;
 }
 
 /// <summary>

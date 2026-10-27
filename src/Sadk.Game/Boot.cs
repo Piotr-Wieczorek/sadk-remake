@@ -143,12 +143,12 @@ public partial class Boot : Node
         // the engine's own texts for the screens before the installation is mounted (GameText.Start replaces them)
         GameText.StartEngine(Args.GetValueOrDefault("language") is { Length: > 0 } early ? early : settings.Language);
         var bus = new IntentBus(new ModeHost(this, overlayRoot, world)) { Trace = Args.ContainsKey("trace-intents") };
-        bus.HostMode("engine.shell", () => new ShellMode());
-        bus.HostMode("engine.mods", () => new ModsMode());
-        bus.HostOverlay("engine.options", () => new OptionsOverlay());
-        bus.HostHandler("engine.quit", i => GetTree().Quit(i.Int("code")));
+        bus.HostMode(EngineIds.Shell, () => new ShellMode());
+        bus.HostMode(EngineIds.Mods, () => new ModsMode());
+        bus.HostOverlay(EngineIds.Options, () => new OptionsOverlay());
+        bus.HostHandler(EngineIds.Quit, i => GetTree().Quit(i.Int("code")));
         // the player's language: every translated control follows at once; the choice is kept in settings.xml
-        bus.HostHandler("engine.language", i =>
+        bus.HostHandler(EngineIds.Language, i =>
         {
             GameText.SetLanguage(i.String("code") ?? "");
             settings.Language = GameText.Service?.Language;
@@ -364,7 +364,7 @@ public partial class Boot : Node
 
         // the mods take over: engine.start, then the intents of the command line once the start has settled
         var bus = GameMods.Intents;
-        bus.Emit(new Intent("engine.start", null, IntentTable.Engine));
+        bus.Emit(new Intent(EngineIds.Start, null, IntentTable.Engine));
         await Settle(bus);
         if (Args.TryGetValue("emit", out var emits))
         {

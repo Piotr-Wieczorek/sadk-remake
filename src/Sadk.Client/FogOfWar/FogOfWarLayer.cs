@@ -20,7 +20,7 @@ namespace Core.Game.Rendering.FogOfWar;
 /// shaders show the whole map.
 /// </para>
 /// </summary>
-public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener
+public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
 {
     /// <summary>
     /// The globals the layer sets and <c>fow.gdshaderinc</c> reads: the overlay (R8, bilinear, the original's sampler 3),
@@ -64,10 +64,14 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public FogOfWarGrid? Grid => grid;
 
+    public bool HasViewer => grid is not null;
+
     /// <summary>
     /// Whether the fog of war is shown: a viewing player and the setting on.
     /// </summary>
     public bool Active => grid is not null && renderer is not null && renderer.Settings.FogOfWar;
+
+    public bool IsExplored(int x, int y) => grid is null || grid.IsExplored(x, y);
 
     /// <summary>
     /// Whether a cell is drawn as explored: always without the fog of war.
@@ -86,6 +90,8 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener
     public (int Changes, int Uploads, double Milliseconds) Counters => (changes, uploads, ticks * 1000.0 / Stopwatch.Frequency);
     int changes, uploads;
     long ticks;
+
+    public void ProvideServices(RenderServices services) => services.Provide<IFogOfWar>(this);
 
     public void Show(MapRenderer renderer, MapData map)
     {

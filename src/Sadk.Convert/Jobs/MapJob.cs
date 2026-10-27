@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using Sadk.Formats.Map;
-using Sadk.Formats.Properties;
 using Sadk.Formats.Settings;
 using Sadk.Formats.Text;
 
@@ -18,6 +17,11 @@ namespace Sadk.Convert.Jobs;
 /// Companions are found by the map's internal name (MapInfo +0x24), which the original builds the <c>.lua</c> and <c>.bin</c>
 /// paths from (map-format.md §1.3); in the shipped maps it equals the file name. Cutscenes are
 /// <c>&lt;name&gt;_&lt;k&gt;&lt;label&gt;.lua</c> beside the map (camera-input-cutscenes.md §3.7).
+/// </para>
+/// <para>
+/// The job reads the map's header only. The whole world part is not parsed here: its doodad records' size depends on
+/// the doodad types' lifetimes, a fact of the registry the property scripts build when they run (and mods may change),
+/// so <c>Sadk.Headless verify</c> parses every package with the base game's registry (assets.md §4.2).
 /// </para>
 /// </summary>
 sealed class MapJob : ConversionJob
@@ -44,9 +48,6 @@ sealed class MapJob : ConversionJob
     {
         var s2m = ctx.Read(map);
         var info = S2mReader.ReadInfo(s2m);
-        // the self-check: the whole map parses to its last byte (assets.md §4.2)
-        var props = ctx.Shared("property scripts", () => PropertyScripts.Load(ctx.Install.FullPath("game/scripts/properties")));
-        S2mReader.Parse(s2m, id => (props.Get("dd", id)?.Int("setLifeTime") ?? -1) >= 0);
 
         var name = info.Name;
         if (!name.Equals(Path.GetFileNameWithoutExtension(map), StringComparison.OrdinalIgnoreCase))
@@ -166,9 +167,7 @@ sealed class MapJob : ConversionJob
             string? Table(string file) => install.Get($"game/language/{lang}/{file}")?.Path;
             var briefings = Table("briefings.txt");
             var ui = Table("ui.txt");
-            var deps = new[] { briefings, ui }.OfType<string>()
-                .Concat(install.Files.Select(f => f.Path).Where(p => p.StartsWith("game/scripts/properties/", StringComparison.OrdinalIgnoreCase)))
-                .ToList();
+            var deps = new[] { briefings, ui }.OfType<string>().ToList();
             foreach (var map in unclaimed.Where(p => p.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 var dir = map[..(map.LastIndexOf('/') + 1)];

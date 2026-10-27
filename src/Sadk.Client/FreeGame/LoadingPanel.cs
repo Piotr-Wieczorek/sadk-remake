@@ -176,9 +176,7 @@ public sealed partial class LoadingPanel : Control
     {
         SetProgress(CompletedKey, 1f);
         MouseFilter = MouseFilterEnum.Ignore;
-        var tween = CreateTween();
-        tween.TweenProperty(this, "modulate:a", 0f, FadeOutSeconds);
-        tween.TweenCallback(Callable.From(QueueFree));
+        UiFader.Of(this).Out(FadeOutSeconds, done: QueueFree);
     }
 
     static AtlasTexture? Picture(UiBuilder ui, string? texture, string? mapping) => Mirrored(ui, texture, mapping).Texture;
@@ -186,7 +184,7 @@ public sealed partial class LoadingPanel : Control
     // a mapping with a negative width is the region to its left, drawn mirrored (blackBar0, goldBar0)
     static (AtlasTexture? Texture, bool Flip) Mirrored(UiBuilder ui, string? texture, string? mapping)
     {
-        var m = UiElement.Numbers(mapping);
+        var m = UiLayout.Numbers(mapping);
         if (m.Length != 4) return (null, false);
         bool flip = m[2] < 0;
         var fixedMapping = flip ? $"{m[0] + m[2]} {m[1]} {-m[2]} {m[3]}" : mapping;
@@ -226,7 +224,7 @@ public sealed partial class MatchLoadingView : Node3D
         AddChild(layer);
         var ui = Sadk.Presentation.Ui.UiTheme.Root("Ui");
         layer.AddChild(ui);
-        var builder = new UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
+        var builder = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
         panel = new LoadingPanel(builder, rc.Document(LoadingPanel.LayoutFile), builder.Screen);
         ui.AddChild(panel);
     }

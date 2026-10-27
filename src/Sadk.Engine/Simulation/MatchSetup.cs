@@ -67,8 +67,9 @@ public sealed record MatchSetup
     public MapRef? Map { get; init; }
 
     /// <summary>
-    /// The map type (<c>+0x00</c>, app-shell.md §2.4): 0 a free game, the <c>-map</c> start or a lobby match; 1 a campaign map
-    /// (players from the map's own setup); 0x65 an <c>.a2m</c>; 110 a save.
+    /// The map type (<c>+0x00</c>, app-shell.md §2.4), one of <see cref="MapTypes"/>: <see cref="MapTypes.FreeGame"/> a free
+    /// game, the <c>-map</c> start or a lobby match; <see cref="MapTypes.Campaign"/> a campaign map (players from the map's own
+    /// setup); <see cref="MapTypes.CampaignA2m"/> an <c>.a2m</c>; <see cref="MapTypes.Save"/> a save.
     /// </summary>
     public int MapType { get; init; }
 
@@ -124,9 +125,10 @@ public sealed record MatchSetup
     public static IReadOnlyList<MatchSlot> DefaultSlots { get; } = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray();
 
     /// <summary>
-    /// The map types that create players from the setup (<c>MapType_IsDataDirS2mMap</c> S 0052c270: 0, 1, 2, 100, 0x66).
+    /// The map types of a new game, whose world build creates the players (<c>MapType_IsDataDirS2mMap</c> S 0052c270).
     /// </summary>
-    public static bool IsNewGameType(int mapType) => mapType is 0 or 1 or 2 or 100 or 0x66;
+    public static bool IsNewGameType(int mapType) =>
+        mapType is MapTypes.FreeGame or MapTypes.Campaign or MapTypes.Tutorial or MapTypes.FreeGameAlias or MapTypes.TutorialAlias;
 
     /// <summary>
     /// The version of <see cref="Write"/>'s form.

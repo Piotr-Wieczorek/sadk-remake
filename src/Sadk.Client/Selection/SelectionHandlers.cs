@@ -18,7 +18,7 @@ namespace Core.Game.Rendering.Selection;
 /// <item><description><c>core.game.cancel</c>: a right click on the world.</description></item>
 /// <item><description><c>core.game.confirm {yes}</c>: the confirmation answered.</description></item>
 /// <item><description><c>core.game.uiscript {file}</c>: these intents at their ticks
-/// (<see cref="BuildMode.BuildController.RunScript"/>).</description></item>
+/// (<see cref="BuildMode.UiAutomation.RunScript"/>).</description></item>
 /// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy, widget, ship, route, end, click}</c>: moves the mouse onto
 /// a cell's point (raised by <c>up</c>), onto the first drawn own settler of a type, onto a screen point, onto the centre of
 /// the first shown widget of a name, onto a ship or onto a sea route's buoy (<see cref="PointerParams"/>), for the tooltips in
@@ -35,34 +35,35 @@ namespace Core.Game.Rendering.Selection;
 /// </summary>
 public sealed class SelectionHandlers
 {
-    readonly CurrentMatch match;
-
-    public SelectionHandlers(CurrentMatch match) => this.match = match;
+    /// <summary>
+    /// The match's build mode, bound by its installer while the match runs.
+    /// </summary>
+    internal MatchBinding<BuildMode.BuildController> Build { get; } = new();
 
     [Handler("core.game.select")]
     void Select(CellParams p)
     {
-        if (match.Build is not { } b) return;
+        if (Build.Target is not { } b) return;
         b.Click(new MapPos(p.X, p.Y));
         var s = b.Selection;
-        GD.Print($"core.game.select: ({p.X}, {p.Y}): mode {s.Mode}, kind {s.Kind}, target {s.Target.Kind} {s.Target.Id}, actions [{string.Join(", ", s.Actions)}]");
+        GD.Print($"core.game.select: ({p.X}, {p.Y}): mode {s.Mode}, kind {s.Kind ?? "none"}, target {s.Target.Kind} {s.Target.Id}, actions [{string.Join(", ", s.Actions.Select(x => x ?? "-"))}]");
     }
 
     [Handler("core.game.action")]
     void Action(ActionParams p)
     {
-        if (match.Build is not { } b) return;
-        int action = b.Selection.Press(p.Button - 1);
+        if (Build.Target is not { } b) return;
+        var action = b.Selection.Press(p.Button - 1);
         // a mouse click: after the action, Button::OnClicked S 004b12d0's sound and the panel's OnChildClicked S 005f0550
         if (p.Click) b.Panel?.OnChildClicked();
-        if (p.Confirm && b.Selection.PendingConfirmation != 0) b.Selection.Confirm(true);
-        GD.Print($"core.game.action: button {p.Button}: action {action}, mode {b.Selection.Mode}");
+        if (p.Confirm && b.Selection.PendingConfirmation is not null) b.Selection.Confirm(true);
+        GD.Print($"core.game.action: button {p.Button}: action {action ?? "none"}, mode {b.Selection.Mode}");
     }
 
     [Handler("core.game.street")]
     void Street(CellParams p)
     {
-        if (match.Build is not { } b) return;
+        if (Build.Target is not { } b) return;
         var s = b.Selection;
         if (s.Mode != 1) b.RightClick();
         b.Click(new MapPos(p.X, p.Y));
@@ -71,44 +72,42 @@ public sealed class SelectionHandlers
     }
 
     [Handler("core.game.cancel")]
-    void Cancel() => match.Build?.RightClick();
+    void Cancel() => Build.Target?.RightClick();
 
     [Handler("core.game.confirm")]
-    void Confirm(ConfirmParams p) => match.Build?.Selection.Confirm(p.Yes);
+    void Confirm(ConfirmParams p) => Build.Target?.Selection.Confirm(p.Yes);
 
     [Handler("core.game.uiscript")]
     void Script(ScriptParams p)
     {
-        if (match.Build is not { } b) return;
-        try { GD.Print($"core.game.uiscript: {p.File}: {b.RunScript(p.File)} intents"); }
+        if (Build.Target is not { } b) return;
+        try { GD.Print($"core.game.uiscript: {p.File}: {b.Automation.RunScript(p.File)} intents"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.uiscript: {p.File}: {e.Message}"); }
     }
 
     [Handler("core.game.infoboxtab")]
     void InfoBoxTab(TabParams p)
     {
-        bool clicked = match.Build?.Box?.ClickTab(p.Page) ?? false;
+        bool clicked = Build.Target?.Box.ClickTab(p.Page) ?? false;
         GD.Print($"core.game.infoboxtab: page {p.Page}: {(clicked ? "selected" : "no such shown tab")}");
     }
 
     [Handler("core.game.hover")]
     void Hover(CellParams p)
     {
-        if (match.Build is { } b) b.HoverOverride = p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None;
+        if (Build.Target is { } b) b.HoverOverride = p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None;
     }
 
     [Handler("core.game.pointer")]
     void Pointer(PointerParams p)
     {
-        if (match.Build is not { } b) return;
+        if (Build.Target?.Automation is not { } b) return;
         Vector2? at;
         if (p.Widget.Length > 0)
         {
             // the first shown widget of the name (a layout member's name, or a build menu button's building key)
-            if (b.GetTree().Root.FindChildren(p.Widget, "Control", true, false).OfType<Control>().FirstOrDefault(w => w.IsVisibleInTree()) is { } c)
+            if (b.PointAtWidget(p.Widget) is { } centre)
             {
-                var centre = c.GetGlobalRect().GetCenter();
-                b.GetViewport().WarpMouse(centre);
                 GD.Print($"core.game.pointer: widget {p.Widget} at {centre}");
                 at = centre;
             }
@@ -120,8 +119,7 @@ public sealed class SelectionHandlers
         }
         else if (p.Sx >= 0 && p.Sy >= 0)
         {
-            at = new Vector2(p.Sx, p.Sy);
-            b.GetViewport().WarpMouse(at.Value);
+            at = b.PointAtScreen(new Vector2(p.Sx, p.Sy));
             GD.Print($"core.game.pointer: screen ({p.Sx}, {p.Sy})");
         }
         else if (p.Ship.Length > 0)

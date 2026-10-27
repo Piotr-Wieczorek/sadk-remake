@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Text;
@@ -26,7 +27,7 @@ public partial class ModsScreen : VBoxContainer
         AddChild(UiFonts.Style(new Label { Text = "!engine.mods.title" }, GaramondRole.Head));
         var top = new HBoxContainer();
         var back = new Button { Text = "!engine.mods.back" };
-        back.Pressed += () => intents.Emit("engine.start");
+        back.Pressed += () => intents.Emit(EngineIds.Start);
         var apply = new Button { Text = "!engine.mods.apply" };
         apply.Pressed += Apply;
         top.AddChild(back);
@@ -48,7 +49,8 @@ public partial class ModsScreen : VBoxContainer
                        + (m.ChangesSimulation ? ", " + Locale.Fetch("!engine.mods.simulation") : "") + ")",
                 AutoTranslateMode = AutoTranslateModeEnum.Disabled,
                 ButtonPressed = loaded.Contains(m.Id),
-                TooltipText = $"{m.Manifest.Description}\n{m.Location}" + (m.Manifest.EnabledByDefault ? "\n" + Locale.Fetch("!engine.mods.ondefault") : ""),
+                TooltipText = $"{m.Manifest.Description}\n{m.Location}" + (m.Manifest.EnabledByDefault ? "\n" + Locale.Fetch("!engine.mods.ondefault") : "")
+                              + string.Concat(GameMods.Catalog.Problems.Of(m.Id).Select(p => "\n" + p)),
             };
             boxes[m.Id] = box;
             list.AddChild(box);
@@ -60,7 +62,7 @@ public partial class ModsScreen : VBoxContainer
         }
         AddChild(status);
         var lines = new List<string>();
-        foreach (var p in GameMods.Catalog.Problems) lines.Add($"[color=orange]{p}[/color]");
+        foreach (var p in GameMods.Catalog.Problems.Where(p => !boxes.ContainsKey(p.Owner))) lines.Add($"[color=orange]{p}[/color]");
         if (GameMods.Lingering.Count > 0) lines.Add($"[color=orange]{Locale.Format("!engine.mods.lingering", string.Join(", ", GameMods.Lingering))}[/color]");
         status.Text = string.Join("\n", lines);
     }

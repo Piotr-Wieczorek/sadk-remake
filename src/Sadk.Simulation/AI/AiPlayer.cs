@@ -82,6 +82,12 @@ public sealed partial class AiPlayer
         ShipConstructionEnabled, ForestingEnabled, AttackAllowed;
 
     /// <summary>
+    /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): set when need creation reaches stage 2 (§3.3); the casern
+    /// placement itself is the military half (§3.10).
+    /// </summary>
+    public bool CasernPlacementEnabled { get; internal set; }
+
+    /// <summary>
     /// +0xb0 and +0xc0: the script's forbidden harbour positions and attack exclusions.
     /// </summary>
     public List<MapPos> ForbiddenHarborPositions { get; } = new();
@@ -127,18 +133,6 @@ public sealed partial class AiPlayer
     public float Now => System.Now;
 
     /// <summary>
-    /// TerritoryMap, ResourceSystem, ExpansionSystem, MilitaryBuildingCreation, ConqueredContinents, the resource annotation
-    /// grids (Expansion/).
-    /// </summary>
-    partial void CreateExpansionModules();
-
-    /// <summary>
-    /// DestructionSystem, LockSmith, FoodArrangement, GoodsArrangement, ProductionControl, CellDepotCreation, CellClearing
-    /// (Economy/).
-    /// </summary>
-    partial void CreateEconomyModules();
-
-    /// <summary>
     /// <c>Player::Activate</c> S 00582870: start position and continent, the profile, every module activated and the order
     /// owners registered (ForesterConstruction, ShipConstruction, ConstructionHunter by the construction system's own
     /// <c>Activate</c>, then NeedsConstruction, CellDepotCreation, CellClearing, MilitaryBuildingCreation,
@@ -169,32 +163,6 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>TerritoryMap::Initialize</c> (Expansion/).
-    /// </summary>
-    partial void ActivateTerritory();
-
-    /// <summary>
-    /// CellDepotCreation and CellClearing registered as order owners, in this order (Economy/).
-    /// </summary>
-    partial void RegisterCellOwners();
-
-    /// <summary>
-    /// ExpansionSystem, MilitaryBuildingCreation (registered as an order owner; CatapultConstruction and Casern follow with the
-    /// military half), ResourceSystem, ResourceMapAdds and LowResResourceMapAdds made and initialised (Expansion/).
-    /// </summary>
-    partial void ActivateExpansion();
-
-    /// <summary>
-    /// DestructionSystem, LockSmith, FoodArrangement, GoodsArrangement, ProductionControl (Economy/).
-    /// </summary>
-    partial void ActivateEconomy();
-
-    /// <summary>
-    /// ConqueredContinents (Expansion/); the sacrifice manager follows with the military half.
-    /// </summary>
-    partial void ActivateConquered();
-
-    /// <summary>
     /// <c>Player::Deactivate</c> S 005839a0: every need, production, building mirror, cell and harbour dropped; the player's
     /// buildings stay in the world.
     /// </summary>
@@ -213,10 +181,6 @@ public sealed partial class AiPlayer
         Active = false;
     }
 
-    partial void DeactivateExpansion();
-
-    partial void DeactivateEconomy();
-
     /// <summary>
     /// <c>Player::Update(tick)</c> S 00582af0 (§4): nothing while not enabled; with <c>t = tick + 5 · index</c> (unsigned)
     /// arrangement (13), selection (17), the cells (every tick), then, only with at least one cell: resource system (23),
@@ -232,41 +196,13 @@ public sealed partial class AiPlayer
         Cells.Update(t);
         if (Cells.All.Count == 0) return;
         UpdateExpansion(t);
-        UpdateMilitary(t);
+        Military.Update(t);
         Construction.Tick(t);
         UpdateDestruction(t);
         if (t % 47 == 0) NeedCreation.Update();
         UpdateEconomy(t);
         UpdateConquered(t);
     }
-
-    /// <summary>
-    /// Rows 4 and 5 of §4: the resource system (23) and the expansion system.
-    /// </summary>
-    partial void UpdateExpansion(uint t);
-
-    /// <summary>
-    /// Row 6 of §4: <c>MilitarySystem::Update</c> S 00585380 (MilitaryBuildingCreation 311 in Expansion/, the attack system, the
-    /// attack watches and the limiter in Military/; [TODO] S 00585380: the soldier, weapon, coin, catapult, upgrade and casern
-    /// modules are not ported).
-    /// </summary>
-    partial void UpdateMilitary(uint t);
-
-    /// <summary>
-    /// Row 8 of §4: <c>DestructionSystem::Update</c>.
-    /// </summary>
-    partial void UpdateDestruction(uint t);
-
-    /// <summary>
-    /// Rows 10 to 12 of §4 after need creation: locksmith (337), food and goods arrangement (643), production control (67)
-    /// (Economy/).
-    /// </summary>
-    partial void UpdateEconomy(uint t);
-
-    /// <summary>
-    /// Row 13 of §4: conquered continents (1323) (Expansion/); row 14, the sacrifice manager (647), is the military half's.
-    /// </summary>
-    partial void UpdateConquered(uint t);
 
     // ── Needs and productions ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -337,8 +273,6 @@ public sealed partial class AiPlayer
         n.ResourcePos = GridPos.None;
     }
 
-    partial void ReleaseClaim(AiNeed n);
-
     /// <summary>
     /// <c>NAI_UnlinkNeedResourceSystem</c>: off the resource system's queue (Expansion/).
     /// </summary>
@@ -347,8 +281,6 @@ public sealed partial class AiPlayer
         Dequeue(n);
         n.PlacementPending = false;
     }
-
-    partial void Dequeue(AiNeed n);
 
     /// <summary>
     /// <c>Player::AddProduction(good)</c> S 00584290: a new production (one Unique), active.

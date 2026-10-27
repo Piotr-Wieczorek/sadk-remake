@@ -96,7 +96,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
         if (Setup() is not var (run, home, far, attacker, target, ship)) return;
         var navy = run.Navy;
         // the attack's fight (the castle is a depot: it provides no attackers, so the dispatch itself sends nobody)
-        var fight = run.Military.StartAttack(0, target, 1f);
+        var fight = run.Military.AttackDispatch.StartAttack(0, target, 1f);
         Assert.Empty(fight.Sides[0].Soldiers);
         // SendSoldiersBySea S 00575510: the idle ship is linked to the route and to the fight, which activates its mission
         var chosen = navy.PrepareSeaAttackShip(fight, attacker, target);
@@ -164,7 +164,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
     public void AnEndedFightReleasesItsShips()
     {
         if (Setup() is not var (run, _, _, attacker, target, ship)) return;
-        var fight = run.Military.StartAttack(0, target, 1f);
+        var fight = run.Military.AttackDispatch.StartAttack(0, target, 1f);
         Assert.Equal(ship.Id, run.Navy.PrepareSeaAttackShip(fight, attacker, target));
         // Fight::dtor S 00571790 → NavyLink_UnlinkMilitaryFight S 0053c160 → Finish (the mission still active)
         ((IMilitaryNavy)run.Navy).FightDeleted(fight);

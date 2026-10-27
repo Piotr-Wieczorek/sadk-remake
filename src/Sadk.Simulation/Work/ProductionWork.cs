@@ -27,9 +27,9 @@ public abstract class ProductionWork : WorkBehaviour
     public override bool Start(in WorkContext job)
     {
         var (village, worker, b) = job;
-        var movies = village.MoviesOf(worker);
+        var movies = village.WorkerJobs.MoviesOf(worker);
         if (!village.CanStartProduction(b)) return false;
-        if (village.IsAtIdlePosition(worker)) return worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
+        if (village.WorkerJobs.IsAtIdlePosition(worker)) return worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
         return worker.SetStateAndStartMovie(movies.ProduceGood, SettlerStates.Work);
     }
 
@@ -39,7 +39,7 @@ public abstract class ProductionWork : WorkBehaviour
     /// </summary>
     public override void UpdateWork(in WorkContext job)
     {
-        if (!job.Village.MoviesOf(job.Worker).ProduceGood.Update()) return;
+        if (!job.Village.WorkerJobs.MoviesOf(job.Worker).ProduceGood.Update()) return;
         job.Worker.LastWorkTick = unchecked((uint)job.Village.World.Tick);
         Produced(job);
     }
@@ -69,8 +69,8 @@ public sealed class ProducingWork : ProductionWork
     /// </summary>
     protected override void Produced(in WorkContext job)
     {
-        if (job.Village.MoviesOf(job.Worker).BringGoodOut is { } bringOut) job.Worker.SetStateAndStartMovie(bringOut, SettlerStates.BringGoodOut);
-        else job.Village.RestOrIdleOutside(job.Worker);
+        if (job.Village.WorkerJobs.MoviesOf(job.Worker).BringGoodOut is { } bringOut) job.Worker.SetStateAndStartMovie(bringOut, SettlerStates.BringGoodOut);
+        else job.Village.WorkerJobs.RestOrIdleOutside(job.Worker);
     }
 
     /// <inheritdoc/>
@@ -99,7 +99,7 @@ public sealed class SettlerBreedingWork : ProductionWork
         var produced = b.Definition.Production.ProducedSettler?.Entry;
         if (produced is null || !VillageSystem.CanSupplyGood(b, produced))
         {
-            village.RestOrIdleOutside(worker);
+            village.WorkerJobs.RestOrIdleOutside(worker);
             return;
         }
         if (b.SpawnCooldown == 0)
@@ -130,7 +130,7 @@ public sealed class AnimalBreedingWork : ProductionWork
             if (slot.Good?.Entry is { } good) b.OutputStock.RemoveEntry(good, slot.Amount);
             village.ResourceSys?.SpawnAnimalWalking(produced, b.Cell);
         }
-        village.RestOrIdleOutside(worker);
+        village.WorkerJobs.RestOrIdleOutside(worker);
     }
 
     /// <inheritdoc/>

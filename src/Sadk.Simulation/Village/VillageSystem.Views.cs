@@ -8,9 +8,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The village's read-only views for the interface (sim-boundary.md §4, §6.1): the goods balance of the goods bar and the
-// statistics lists, and the building queries of the statistics panel's buildings tab. They read the village, the player
-// table, the transport, the settlers and the statistics, change nothing and draw no random number.
+/// <remarks>
+/// <para>
+/// The village's read-only views for the interface (sim-boundary.md §4, §6.1): the goods balance of the goods bar and the
+/// statistics lists, and the building queries of the statistics panel's buildings tab. They read the village, the player table,
+/// the transport, the settlers and the statistics, change nothing and draw no random number.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem : IPlayerStockView, IPlayerBuildingsView
 {
     /// <summary>
@@ -70,9 +74,13 @@ public sealed partial class VillageSystem : IPlayerStockView, IPlayerBuildingsVi
         && players[player].BuildingCounts.TryGetValue(type.Id, out var n) ? n : (0, 0);
 
     /// <summary>
-    /// <c>GameQueryHelper::GetAverageBuildingProductivity</c> S 00533160: over the productivity table in ascending building id,
-    /// every entry whose building exists, is of the type, belongs to the player and is finished adds its value (float32) and
-    /// counts one; <c>(sum / count) · 100</c>, 0 when none.
+    /// <c>GameQueryHelper::GetAverageBuildingProductivity</c> S 00533160 (read 2026-10-27): over the productivity table in
+    /// ascending building id, every entry whose building exists, is of the type, belongs to the player and is finished adds its
+    /// value and counts one, both float32 stored after every add; <c>(sum / count) · 100.0</c> (<c>FDIVR; FMUL double</c>
+    /// S 007d8ff0; <c>FSTP float</c>), one float32 rounding of each step at the x87's 24-bit precision
+    /// (<see cref="Logic.X87Single"/>); 0 when none. Its two callers, <c>logic.pl_getBuildingProductivity</c> S 005ad3a0
+    /// (<see cref="MapScript.LogicLibrary.GetBuildingProductivity"/>, truncated) and the statistics panel (S 00643f60), read the
+    /// same float.
     /// </summary>
     public float AverageProductivity(int player, RegistryEntry type)
     {
@@ -113,17 +121,28 @@ public sealed partial class VillageSystem : IPlayerStockView, IPlayerBuildingsVi
     }
 
     /// <summary>
-    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830: the player's
-    /// building of the type nearest to <paramref name="from"/> closer than <c>maxDist + 1</c>, the first of equal distances in
-    /// the village's order.
+    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830 as a view: the id of
+    /// <see cref="NearestBuildingOfType"/>, none for a type that is no building type.
     /// </summary>
-    public EntityId NearestOfType(int player, MapPos from, RegistryEntry type, int maxDist, bool completedOnly)
+    public EntityId NearestOfType(int player, MapPos from, RegistryEntry type, int maxDist, bool completedOnly) =>
+        type.Definition is BuildingDef def ? NearestBuildingOfType(player, from, def, maxDist, completedOnly)?.Id ?? EntityId.None
+        : EntityId.None;
+
+    /// <summary>
+    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830: over the village's
+    /// buildings in vector order, the player's building of the type (finished only with <paramref name="completedOnly"/>) whose
+    /// hex distance to <paramref name="from"/> is below the best so far, which starts at <c>maxDist + 1</c> (int, a signed
+    /// compare): the nearest within <paramref name="maxDist"/>, the first of equal distances; null for none. The computer
+    /// players' site scores (<c>ScoreSite</c> S 00534830, <c>ScoreSupplierProximity</c> S 00532640) and the statistics panel
+    /// (S 00643a90) call it.
+    /// </summary>
+    public Building? NearestBuildingOfType(int player, MapPos from, BuildingDef type, int maxDist, bool completedOnly)
     {
         Building? best = null;
-        long bestD = (long)maxDist + 1;
+        int bestD = maxDist + 1;
         foreach (var b in Buildings)
         {
-            if (b.Owner != player || (completedOnly && !b.Finished) || !ReferenceEquals(b.Definition, type.Definition)) continue;
+            if (b.Owner != player || (completedOnly && !b.Finished) || !ReferenceEquals(b.Definition, type)) continue;
             int d = HexGrid.Distance(b.Cell, from);
             if (d < bestD)
             {
@@ -131,6 +150,6 @@ public sealed partial class VillageSystem : IPlayerStockView, IPlayerBuildingsVi
                 best = b;
             }
         }
-        return best?.Id ?? EntityId.None;
+        return best;
     }
 }

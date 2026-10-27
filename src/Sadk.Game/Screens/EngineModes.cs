@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Presentation.Ui;
 
@@ -30,8 +31,8 @@ public sealed class ShellMode : Mode
             b.Pressed += () => Intents.Emit(key);
             box.AddChild(b);
         }
-        Add("!engine.shell.mods", "engine.mods");
-        Add("!engine.quit", "engine.quit");
+        Add("!engine.shell.mods", EngineIds.Mods);
+        Add("!engine.quit", EngineIds.Quit);
         var center = new CenterContainer();
         center.AddChild(box);
         var panel = new PanelContainer();

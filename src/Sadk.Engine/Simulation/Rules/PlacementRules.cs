@@ -88,7 +88,7 @@ public static class PlacementRules
     /// parameters (<see cref="IPlacementRule.CheckParameters"/>), is an error naming the building's owner, the building and
     /// the rule.
     /// </summary>
-    public static void Check(SimulationCatalog catalog, Registry.Registry registry, List<string> errors)
+    public static void Check(SimulationCatalog catalog, Registry.Registry registry, Diagnostics diagnostics)
     {
         if (!registry.TryGetKind(BaseKinds.Building, out var kind)) return;
         foreach (var e in kind.Entries)
@@ -98,13 +98,13 @@ public static class PlacementRules
             {
                 if (!catalog.Named.TryGet<IPlacementRule>(Registry, use.Use, out var rule))
                 {
-                    errors.Add($"[{e.Owner}] {e}: unknown placement rule '{use.Use}'");
+                    diagnostics.Error(e.Owner, $"unknown placement rule '{use.Use}'", e.ToString());
                     continue;
                 }
                 IEnumerable<string> problems;
                 try { problems = rule.CheckParameters(use).ToList(); }
                 catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
-                foreach (var p in problems) errors.Add($"[{e.Owner}] {e}: placement rule {use}: {p}");
+                foreach (var p in problems) diagnostics.Error(e.Owner, $"placement rule {use}: {p}", e.ToString());
             }
         }
     }

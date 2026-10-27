@@ -1,0 +1,8 @@
+<Defs>
+  <!-- the Bavarian brewery gets a yeast stock of at most 6 units, one unit per 40 ticks of production -->
+  <Update kind="building" key="brauhaus">
+    <Components>
+      <Component use="brewery.yeast" limit="6" every="40"/>
+    </Components>
+  </Update>
+</Defs>

@@ -183,11 +183,11 @@ public sealed class RuleSet
     /// <summary>
     /// Resolves the rules of the given types, owner by owner in load order (within an owner by full name): every class with
     /// <see cref="RuleAttribute"/> whose switch (<see cref="RuleAttribute.Setting"/>) is on becomes the rule's new top
-    /// layer, replacing or wrapping the one below. What is wrong is added to <paramref name="errors"/> with the owner: a class
+    /// layer, replacing or wrapping the one below. What is wrong is added to <paramref name="diagnostics"/> with the owner: a class
     /// that implements no rule interface or two, a constructor of another shape, a wrapper with nothing below it, a setting
     /// that is not a declared bool startup setting, two contracts of one name.
     /// </summary>
-    public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, List<string> errors)
+    public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics)
     {
         var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
         var top = new Dictionary<string, (object Implementation, List<RuleLayer> Layers)>(StringComparer.Ordinal);
@@ -195,45 +195,45 @@ public sealed class RuleSet
             foreach (var t in types.OrderBy(t => t.FullName, StringComparer.Ordinal))
             {
                 if (t.GetCustomAttribute<RuleAttribute>(false) is not { } attribute) continue;
-                var where = $"[{owner}] {t.FullName}";
+                var where = t.FullName ?? t.Name;
                 if (!t.IsClass || t.IsAbstract)
                 {
-                    errors.Add($"{where}: a [Rule] must be a concrete class");
+                    diagnostics.Error(owner, "a [Rule] must be a concrete class", where);
                     continue;
                 }
                 var implemented = t.GetInterfaces().Where(i => NameOf(i) is not null).ToList();
                 if (implemented.Count != 1)
                 {
-                    errors.Add($"{where}: a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {implemented.Count}");
+                    diagnostics.Error(owner, $"a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {implemented.Count}", where);
                     continue;
                 }
                 var contract = implemented[0];
                 var name = NameOf(contract)!;
                 if (contracts.TryGetValue(name, out var known) && known != contract)
                 {
-                    errors.Add($"{where}: the rule {name} is declared by {known.FullName} and by {contract.FullName}");
+                    diagnostics.Error(owner, $"the rule {name} is declared by {known.FullName} and by {contract.FullName}", where);
                     continue;
                 }
                 contracts[name] = contract;
-                if (attribute.Setting is { } setting && !SwitchedOn(setting, owner, where, settings, errors)) continue;
+                if (attribute.Setting is { } setting && !SwitchedOn(setting, owner, where, settings, diagnostics)) continue;
                 var wraps = t.GetConstructor(new[] { contract });
                 var replaces = t.GetConstructor(Type.EmptyTypes);
                 if (wraps is null && replaces is null)
                 {
-                    errors.Add($"{where}: a [Rule] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)");
+                    diagnostics.Error(owner, $"a [Rule] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)", where);
                     continue;
                 }
                 top.TryGetValue(name, out var below);
                 if (wraps is not null && below.Implementation is null)
                 {
-                    errors.Add($"{where} wraps the rule {name}, which no mod before it implements");
+                    diagnostics.Error(owner, $"{where} wraps the rule {name}, which no mod before it implements");
                     continue;
                 }
                 object implementation;
                 try { implementation = wraps is not null ? wraps.Invoke(new[] { below.Implementation }) : replaces!.Invoke(null); }
                 catch (TargetInvocationException e)
                 {
-                    errors.Add($"{where}: its constructor failed: {e.InnerException?.Message ?? e.Message}");
+                    diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
                     continue;
                 }
                 var layers = wraps is not null ? new List<RuleLayer>(below.Layers) : new List<RuleLayer>();
@@ -244,13 +244,13 @@ public sealed class RuleSet
             .Select(kv => new ResolvedRule(kv.Key, contracts[kv.Key], kv.Value.Layers, kv.Value.Implementation)).ToList());
     }
 
-    static bool SwitchedOn(string setting, string owner, string where, ModSettings? settings, List<string> errors)
+    static bool SwitchedOn(string setting, string owner, string where, ModSettings? settings, Diagnostics diagnostics)
     {
         var full = setting.Contains('.') ? setting : $"{owner}.{setting}";
         var declaration = settings?.Declarations.FirstOrDefault(d => d.Name == full);
         if (declaration is not { Scope: SettingScope.Startup, Default: bool })
         {
-            errors.Add($"{where}: its switch {full} is no declared bool startup setting");
+            diagnostics.Error(owner, $"its switch {full} is no declared bool startup setting", where);
             return false;
         }
         return settings!.Get<bool>(full);

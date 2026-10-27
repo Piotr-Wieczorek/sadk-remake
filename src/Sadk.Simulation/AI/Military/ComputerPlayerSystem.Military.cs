@@ -3,10 +3,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The fight hooks of the computer players (ai-player.md §3.13, §4 "Event-driven entries"): the military calls them through
-// IMilitaryAi. Each forwards to the computer player of the fight's attacker (+0x18), then of its defender (+0x1c), when that one
-// is active (bActive), as the original's free functions do; the attack watches, their rolls and the fight history are the
-// player's (AI/Military/AiPlayer.Military.cs).
+/// <remarks>
+/// <para>
+/// The fight hooks of the computer players (ai-player.md §3.13, §4 "Event-driven entries"): the military calls them through
+/// IMilitaryAi. Each forwards to the computer player of the fight's attacker (+0x18), then of its defender (+0x1c), when that
+/// one is active (bActive), as the original's free functions do; the attack watches, their rolls and the fight history are
+/// the player's (AI/Military/AiPlayer.Military.cs).
+/// </para>
+/// </remarks>
 public sealed partial class ComputerPlayerSystem
 {
     /// <summary>
@@ -16,8 +20,8 @@ public sealed partial class ComputerPlayerSystem
     /// </summary>
     public void FightCreated(Fight fight)
     {
-        if (Party(fight.AttackerPlayer) is { } attacker) attacker.AddAttackWatch(fight);
-        if (Party(fight.DefenderPlayer) is { } defender) defender.AddAttackWatch(fight);
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.Military.AddAttackWatch(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.Military.AddAttackWatch(fight);
     }
 
     /// <summary>
@@ -26,8 +30,8 @@ public sealed partial class ComputerPlayerSystem
     /// </summary>
     public void FightRemoved(Fight fight)
     {
-        if (Party(fight.AttackerPlayer) is { } attacker) attacker.RemoveAttackWatch(fight);
-        if (Party(fight.DefenderPlayer) is { } defender) defender.RemoveAttackWatch(fight);
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.Military.RemoveAttackWatch(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.Military.RemoveAttackWatch(fight);
     }
 
     /// <summary>
@@ -37,8 +41,8 @@ public sealed partial class ComputerPlayerSystem
     /// </summary>
     public void RecordFight(Fight fight)
     {
-        if (Party(fight.AttackerPlayer) is { } attacker) attacker.RecordFightStart(fight);
-        if (Party(fight.DefenderPlayer) is { } defender) defender.RecordFightStart(fight);
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.Military.RecordFightStart(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.Military.RecordFightStart(fight);
     }
 
     // [deviation: crash] S 0053bf10: the original indexes players[] with the fight's player unchecked; a non-slot index (none)

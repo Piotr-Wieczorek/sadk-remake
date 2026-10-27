@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Settings;
 using Sadk.Engine.Text;
@@ -441,7 +442,7 @@ public sealed partial class OptionsPanel : Control
             var codes = Languages();
             language.ItemSelected += i =>
             {
-                if (!loading && i >= 0 && i < codes.Count && codes[i] != Locale.Current?.Language) intents.Emit("engine.language", ("code", codes[i]));
+                if (!loading && i >= 0 && i < codes.Count && codes[i] != Locale.Current?.Language) intents.Emit(EngineIds.Language, ("code", codes[i]));
             };
             refreshers.Add(() =>
             {

@@ -2,9 +2,13 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Statistics;
 
-// The counters other subsystems feed (players-victory.md §3.11): the village's produced goods (production delivery, the soldier
-// training and promotion, the worker's released settlers; the package put-down and the good-exchange sacrifice later) and the
-// military's kills.
+/// <remarks>
+/// <para>
+/// The counters other subsystems feed (players-victory.md §3.11): the village's produced goods (production delivery, the
+/// soldier training and promotion, the worker's released settlers; the package put-down and the good-exchange sacrifice
+/// later) and the military's kills.
+/// </para>
+/// </remarks>
 public sealed partial class StatisticsSystem
 {
     /// <summary>

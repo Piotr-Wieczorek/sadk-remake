@@ -9,7 +9,9 @@ namespace Core.Game.Rendering.Particles;
 
 /// <summary>
 /// The scene's effect callbacks in a match (sadk-resurrected docs/sim/particles.md §3.13; docs/remake/renderer.md §16): the
-/// world's events of the published tick records start the original's effects through the particle layer.
+/// world's events of the published tick records start the original's effects through the renderer's particles
+/// (<see cref="IParticles"/>), on the places of its buildings and characters (<see cref="IBuildingPlaces"/>,
+/// <see cref="ICharacterPlaces"/>).
 /// <list type="bullet">
 /// <item><description><see cref="SacrificeState"/> (callback slots +0xa0..+0xb4, <c>S2CG::Scene</c> S 00681850..S 00681930): the
 /// sacrifice building plays one movie at a time (<c>SacrificeBuilding +0x218</c>): the definition's <c>gfxName</c> while a
@@ -70,7 +72,7 @@ public sealed class SceneEffects
     ProjectileLooks? projectileLooks;
     int movies, strikes, buffs;
 
-    /// <param name="renderer">the renderer whose particle, building and character layers show the effects</param>
+    /// <param name="renderer">the renderer showing the map, whose services (renderer.md §2.2) show the effects</param>
     /// <param name="geometry">the shown map's geometry</param>
     /// <param name="viewer">the viewing player (the harbour reveal tests its exploration)</param>
     /// <param name="tickSeconds">the tick length (the back-dating of a movie, time info +8)</param>
@@ -80,11 +82,15 @@ public sealed class SceneEffects
         this.geometry = geometry;
         this.viewer = viewer;
         this.tickSeconds = tickSeconds;
+        // made once the map is shown, when the layers have offered their services
+        Particles = renderer.Services.Get<IParticles>();
+        Buildings = renderer.Services.Get<IBuildingPlaces>();
+        Characters = renderer.Services.Get<ICharacterPlaces>();
     }
 
-    ParticleLayer? Particles => renderer.Layer<ParticleLayer>();
-    BuildingLayer? Buildings => renderer.Layer<BuildingLayer>();
-    CharacterLayer? Characters => renderer.Layer<CharacterLayer>();
+    IParticles? Particles { get; }
+    IBuildingPlaces? Buildings { get; }
+    ICharacterPlaces? Characters { get; }
 
     /// <summary>
     /// The events of one published record, in order, then the building buffs.
@@ -186,7 +192,7 @@ public sealed class SceneEffects
     {
         StopAtBuilding(building);
         if (Particles is not { } particles || Buildings is not { } layer || layer.Node(building) is not { } node) return;
-        double start = EffectMovieTiming.StartTime(PresentationClock.Current.Game, startTick, endTick, tickSeconds);
+        double start = EffectMovieTiming.StartTime(renderer.Clock.Game, startTick, endTick, tickSeconds);
         if (particles.Play(movie, node, link => layer.LinkTransform(building, link) ?? Transform3D.Identity, start) is { } play)
         {
             sacrificeMovies[building] = play;
@@ -215,7 +221,7 @@ public sealed class SceneEffects
             case SacrificeEffectKind.SinkShip:
             case SacrificeEffectKind.HealUnit:
                 // a movie on the character's model, placed in world space at its link when each keyframe starts
-                if (Characters is not { } characters || characters.Get(id) is null) return;
+                if (Characters is not { } characters || characters.Position(id) is null) return;
                 if (particles.Play(name, null, link => CharacterLink(characters, id, link)) is not null) movies++;
                 break;
             case SacrificeEffectKind.RevealBuilding:
@@ -235,11 +241,11 @@ public sealed class SceneEffects
     // a character's link in world space, position and rotation (GetWorldRotationAndPosition S 006c6a60: the bone's node matrix
     // times the character's matrix): the bone's pose of this frame, else the character's own transform, else its sample
     // [inferred: a character not drawn has no posed bones; its latest sample's position, unturned]
-    static Transform3D CharacterLink(CharacterLayer characters, long id, string? link)
+    static Transform3D CharacterLink(ICharacterPlaces characters, long id, string? link)
     {
         int bone = string.IsNullOrEmpty(link) ? -1 : characters.BoneIndex(id, link);
         if (characters.TryAttachment(id, bone, out var world)) return world;
-        return new Transform3D(Basis.Identity, characters.Get(id)?.Current.Position ?? Vector3.Zero);
+        return new Transform3D(Basis.Identity, characters.Position(id) ?? Vector3.Zero);
     }
 
     // ── fights (S 006835e8) ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -248,8 +254,9 @@ public sealed class SceneEffects
     // target vertex (a billboard effect, so the turn shows nothing); started and let go at once
     void OnStrike(StrikeLanded k)
     {
-        if (Particles is not { } particles || !k.Attacker.IsValid || Characters?.Get(k.Attacker.Value) is not { } r) return;
-        var at = r.Drawn ? r.Transform.Origin : r.Current.Position;
+        if (Particles is not { } particles || !k.Attacker.IsValid || Characters?.Position(k.Attacker.Value) is not { } sampled) return;
+        // drawn: the character's own transform this frame (bone -1), else its latest sample
+        var at = Characters.TryAttachment(k.Attacker.Value, -1, out var drawn) ? drawn.Origin : sampled;
         if (particles.OneShot(StrikeEffect, at) is not null) strikes++;
     }
 
@@ -265,7 +272,7 @@ public sealed class SceneEffects
         var flight = flights[p.Id.Value] = new Flight { Added = p, Look = look, Start = start };
         if (look.FlightEffect is null || Particles is not { } particles) return;
         var path = ProjectileFlight.Launch(start, TargetPoint(p, start), p.ImpactTick - tick, p.ProjectileType);
-        double launched = PresentationClock.Current.Game;
+        double launched = renderer.Clock.Game;
         flight.Trail = particles.Start(look.FlightEffect, null, start);
         particles.Follow(flight.Trail, now => path.At((float)(now - launched)));
     }
@@ -306,7 +313,7 @@ public sealed class SceneEffects
     Vector3 SourcePoint(ProjectileAdded p)
     {
         if (p.Source.IsValid && Buildings?.WorldBounds(p.Source.Value) is { } box) return box.GetCenter();
-        if (p.Source.IsValid && Characters?.Get(p.Source.Value) is { } c) return c.Current.Position;
+        if (p.Source.IsValid && Characters?.Position(p.Source.Value) is { } c) return c;
         return geometry.Vertex(p.FinePos.X, p.FinePos.Y);
     }
 
@@ -314,7 +321,7 @@ public sealed class SceneEffects
     Vector3 TargetPoint(ProjectileAdded p, Vector3 start)
     {
         if (p.Target.IsValid && Buildings?.WorldBounds(p.Target.Value) is { } box) return ProjectileFlight.ImpactPoint(box, start);
-        if (p.Target.IsValid && Characters?.Get(p.Target.Value) is { } c) return c.Current.Position;
+        if (p.Target.IsValid && Characters?.Position(p.Target.Value) is { } c) return c;
         return geometry.CellCenter(p.TargetCell);
     }
 

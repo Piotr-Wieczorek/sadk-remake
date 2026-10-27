@@ -5,17 +5,12 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// A timed event of a building clip (<c>EffectScriptMgr::LoadAnimEvents</c>, animation-models.md §3.12): a
-/// <c>&lt;Sound start duration name&gt;</c> or <c>&lt;Particle start duration name slot offset&gt;</c> child of the clip's element.
-/// Times are on the clip file's own time axis.
-/// </summary>
-public sealed record ClipEvent(string Kind, float Start, float? Duration, string Name, string? Slot, string? Offset);
-
-/// <summary>
 /// A state clip of a building type (<c>DoorOpen</c>, <c>DoorClose</c>, <c>Working</c>): an animation-only model file
-/// played on the type's skeleton, and its events.
+/// played on the type's skeleton, and its timed events (<c>EffectScriptMgr::LoadAnimEvents</c> S 006867d0,
+/// animation-models.md §3.12: the <c>&lt;Sound start duration name slot&gt;</c> and
+/// <c>&lt;Particle start duration name slot offset&gt;</c> children of the clip's element, on the clip file's own time axis).
 /// </summary>
-public sealed record BuildingClip(string File, IReadOnlyList<ClipEvent> Events);
+public sealed record BuildingClip(string File, IReadOnlyList<AnimationEvent> Events);
 
 /// <summary>
 /// A <c>&lt;Production&gt;</c> child: the animals shown at a farm by productivity (rendering.md §3.9 "Farm props").
@@ -127,6 +122,12 @@ public sealed class BuildingDescriptors
 
     public BuildingDescriptor? Find(string name) => byName.GetValueOrDefault(name);
 
+    /// <summary>
+    /// <c>game/settings/buildings.xml</c> of a render context, parsed once for every layer of every map it shows.
+    /// </summary>
+    public static BuildingDescriptors Of(Sadk.Presentation.Rendering.RenderContext rc) =>
+        rc.Shared(() => Parse(rc.Document("game/settings/buildings.xml")));
+
     public static BuildingDescriptors Parse(XDocument? doc)
     {
         var d = new BuildingDescriptors();
@@ -172,13 +173,13 @@ public sealed class BuildingDescriptors
         BuildingClip? Clip(XElement? e)
         {
             if (((string?)e?.Attribute("file"))?.Trim() is not { Length: > 0 } file) return null;
-            var events = new List<ClipEvent>();
+            var events = new List<AnimationEvent>();
             foreach (var c in e!.Elements())
             {
                 if (c.Name.LocalName is not ("Sound" or "Particle")) continue;
                 string at = $"{e.Name.LocalName} {file}: <{c.Name.LocalName}>";
-                events.Add(new ClipEvent(c.Name.LocalName, d.Float(c, "start", at) ?? 0, d.Float(c, "duration", at),
-                    ((string?)c.Attribute("name"))?.Trim() ?? "", (string?)c.Attribute("slot"), (string?)c.Attribute("offset")));
+                events.Add(new AnimationEvent(c.Name.LocalName, d.Float(c, "start", at) ?? 0, d.Float(c, "duration", at) ?? 0,
+                    ((string?)c.Attribute("name"))?.Trim() ?? "", (string?)c.Attribute("slot"), d.Offset(c, at)));
             }
             return new BuildingClip(file, events);
         }
@@ -192,6 +193,18 @@ public sealed class BuildingDescriptors
             Enumerable.Range(0, Math.Max(0, count)).Select(i => (string?)p.Attribute(prefix + i)).OfType<string>().ToList();
         return new BuildingProduction((string?)p.Attribute("mesh"), (string?)p.Attribute("model"), (string?)p.Attribute("texture"),
             Float(p, "scale", where) ?? 1, List("anim", anims), List("boneLink", models), List("location", models));
+    }
+
+    // a particle event's offset: three floats (S 006b09f0), a missing one 0; null without the attribute
+    float[]? Offset(XElement e, string where)
+    {
+        if (e.Attribute("offset")?.Value is not { } v) return null;
+        var parts = v.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var o = new float[3];
+        for (int i = 0; i < Math.Min(3, parts.Length); i++)
+            if (float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var f)) o[i] = f;
+            else Problems.Add($"buildings.xml: {where} offset=\"{v}\" is no list of numbers: 0 is used");
+        return o;
     }
 
     float? Float(XElement e, string attribute, string where)

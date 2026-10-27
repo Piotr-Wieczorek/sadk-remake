@@ -6,12 +6,16 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
-// logic.ai_* (lua-runtime.md §3.6 "Computer players", ai-player.md §2.5; addresses lua-surface.md §3.6): the computer players of
-// ComputerPlayerSystem (NAI::System, g_pGameSystem->ai). Every binding returns no value. The "AI guard" A of the original is
-// (unsigned) p < 8 and ai->players[p]->bActive (NAI::Player +0x10), not the player table's entry; only ai_enable tests the
-// player guard P. The switches are bytes of NAI::Player that the AI's modules read (ai-player.md §2.5); the attack limiter
-// (ai_setAllowedAttackCount, ai_setAttackEnable) is the attack budget of the AI military's AttackSystem (MilitarySystem +0x144,
-// §3.12).
+/// <remarks>
+/// <para>
+/// logic.ai_* (lua-runtime.md §3.6 "Computer players", ai-player.md §2.5; addresses lua-surface.md §3.6): the computer
+/// players of ComputerPlayerSystem (NAI::System, g_pGameSystem-&gt;ai). Every binding returns no value. The "AI guard" A of
+/// the original is (unsigned) p &lt; 8 and ai-&gt;players[p]-&gt;bActive (NAI::Player +0x10), not the player table's entry;
+/// only ai_enable tests the player guard P. The switches are bytes of NAI::Player that the AI's modules read (ai-player.md
+/// §2.5); the attack limiter (ai_setAllowedAttackCount, ai_setAttackEnable) is the attack budget of the AI military's
+/// AttackSystem (MilitarySystem +0x144, §3.12).
+/// </para>
+/// </remarks>
 public sealed partial class LogicLibrary
 {
     /// <summary>
@@ -71,7 +75,7 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.ai_allowAttack(p, bool)</c> S 005add70: <c>attackAllowed</c> (+0x9c), which <c>AttackSystem::Update</c> S 00599a90
-    /// tests first (<see cref="AiPlayer.Attack"/>).
+    /// tests first (<see cref="AiMilitarySystem.Attack"/>).
     /// </summary>
     [LuaFunction("ai_allowAttack", Class = BindingClass.Sim)]
     public LuaResult AiAllowAttack(LuaArgs a) => AiSwitch(a, (ai, on) => ai.AttackAllowed = on);
@@ -84,7 +88,7 @@ public sealed partial class LogicLibrary
     [LuaFunction("ai_setAllowedAttackCount", Class = BindingClass.Sim)]
     public LuaResult AiSetAllowedAttackCount(LuaArgs a)
     {
-        if (ActiveAi(a.Int(0)) is { } ai) ai.Attack.Budget = a.Int(1);
+        if (ActiveAi(a.Int(0)) is { } ai) ai.Military.Attack.Budget = a.Int(1);
         return LuaResult.None;
     }
 
@@ -94,7 +98,7 @@ public sealed partial class LogicLibrary
     [LuaFunction("ai_setAttackEnable", Class = BindingClass.Sim)]
     public LuaResult AiSetAttackEnable(LuaArgs a)
     {
-        if (ActiveAi(a.Int(0)) is { } ai) ai.Attack.Budget = a.Bool(1) ? -1 : 0;
+        if (ActiveAi(a.Int(0)) is { } ai) ai.Military.Attack.Budget = a.Bool(1) ? -1 : 0;
         return LuaResult.None;
     }
 

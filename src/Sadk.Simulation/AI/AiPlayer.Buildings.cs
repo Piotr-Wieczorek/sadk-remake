@@ -4,9 +4,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The building mirror (ai-player.md §2.4, §3.1; read 2026-10-16): OnBuildingAdded S 00584030 with NAI::Building::Init
-// S 00596ba0, AddNeedsForInputsOf S 00596af0, NAI_AddBuildingToCell S 005978a0; OnBuildingRemoved S 005836d0 with
-// NAI::Building::Shutdown S 00596d70.
+/// <remarks>
+/// <para>
+/// The building mirror (ai-player.md §2.4, §3.1; read 2026-10-16): OnBuildingAdded S 00584030 with NAI::Building::Init S
+/// 00596ba0, AddNeedsForInputsOf S 00596af0, NAI_AddBuildingToCell S 005978a0; OnBuildingRemoved S 005836d0 with
+/// NAI::Building::Shutdown S 00596d70.
+/// </para>
+/// </remarks>
 public sealed partial class AiPlayer
 {
     /// <summary>
@@ -61,11 +65,6 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>TerritoryMap</c> element <c>counters[4]</c> + 1 at a casern's position (Expansion/).
-    /// </summary>
-    partial void OnCasernAdded(MapPos cell);
-
-    /// <summary>
     /// <c>NAI::Building::UpdateTypeFlags</c> S 00596700.
     /// </summary>
     static void UpdateTypeFlags(AiBuilding b, BuildingDef d)
@@ -103,8 +102,6 @@ public sealed partial class AiPlayer
         if (d.Military.Catapult) OnCatapultRemoved(building.Cell);
         if (d.Depot && d.Military.Casern && d.Military.TerritoryBuilding) Enabled = false;
     }
-
-    partial void OnCatapultRemoved(MapPos cell);
 
     /// <summary>
     /// <c>NAI::Building::Shutdown</c> S 00596d70: out of its cell, every attached need removed from the player, every production

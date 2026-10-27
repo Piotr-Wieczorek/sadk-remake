@@ -114,15 +114,16 @@ public sealed class IntentTable
     readonly Dictionary<string, IntentDeclaration> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<IntentListener>> listeners = new(StringComparer.Ordinal);
     readonly Dictionary<string, IntentRoute> routes = new(StringComparer.Ordinal);
-    readonly List<string> errors = new();
-    readonly List<string> warnings = new();
     readonly HashSet<string> headlessMods = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, IntentDeclaration> Declarations => declarations;
     public IReadOnlyDictionary<string, IntentRoute> Routes => routes;
     public IEnumerable<IntentListener> Listeners => listeners.Values.SelectMany(l => l).OrderBy(l => l.Order);
-    public IReadOnlyList<string> Errors => errors;
-    public IReadOnlyList<string> Warnings => warnings;
+
+    /// <summary>
+    /// What the build found: the errors (the mod set does not load) and the warnings, each with its mod.
+    /// </summary>
+    public Diagnostics Diagnostics { get; } = new();
 
     /// <summary>
     /// The merged and patched document, for reports.
@@ -184,7 +185,7 @@ public sealed class IntentTable
                 var full = $"{e.Name.LocalName} {key}";
                 if (seen.TryGetValue(full, out var first))
                 {
-                    errors.Add($"[{m.ModId}] {e.Name.LocalName} {key} is declared twice: in {first} and in {(string?)e.Attribute("source")}");
+                    Diagnostics.Error(m.ModId, $"{e.Name.LocalName} {key} is declared twice: in {first} and in {(string?)e.Attribute("source")}");
                     return;
                 }
                 seen[full] = (string?)e.Attribute("source") ?? "";
@@ -194,15 +195,15 @@ public sealed class IntentTable
         foreach (var asm in m.Code) FromCode(m.ModId, asm, Add);
         if (m.File?.Root is { } root)
         {
-            if (root.Name.LocalName != "Intents") errors.Add($"[{m.ModId}] {FileName}: the root element must be <Intents>");
+            if (root.Name.LocalName != "Intents") Diagnostics.Error(m.ModId, "the root element must be <Intents>", FileName);
             else
                 foreach (var group in root.Elements())
                 {
                     var g = Groups.FirstOrDefault(x => x.Group == group.Name.LocalName);
-                    if (g.Group is null) { errors.Add($"[{m.ModId}] {FileName}: unknown group <{group.Name.LocalName}>"); continue; }
+                    if (g.Group is null) { Diagnostics.Error(m.ModId, $"unknown group <{group.Name.LocalName}>", FileName); continue; }
                     foreach (var e in group.Elements())
                     {
-                        if (e.Name.LocalName != g.Element) { errors.Add($"[{m.ModId}] {FileName}: <{e.Name.LocalName}> does not belong in <{g.Group}>"); continue; }
+                        if (e.Name.LocalName != g.Element) { Diagnostics.Error(m.ModId, $"<{e.Name.LocalName}> does not belong in <{g.Group}>", FileName); continue; }
                         var copy = new XElement(e);
                         copy.SetAttributeValue("source", FileName);
                         Add(g.Group, copy);
@@ -223,10 +224,7 @@ public sealed class IntentTable
             add("Listeners", OnElement(on, null, $"assembly {asm.GetName().Name}"));
         foreach (var r in asm.GetCustomAttributes<RouteAttribute>())
             add("Routes", new XElement("Route", new XAttribute("key", r.Key), new XAttribute("to", r.To), new XAttribute("source", $"assembly {asm.GetName().Name}")));
-        Type[] types;
-        try { types = asm.GetTypes(); }
-        catch (ReflectionTypeLoadException e) { types = e.Types.OfType<Type>().ToArray(); errors.Add($"[{mod}] {asm.GetName().Name}: {e.LoaderExceptions.FirstOrDefault()?.Message}"); }
-        foreach (var type in types)
+        foreach (var type in AssemblyTypes.LoadableTypes(asm, p => Diagnostics.Error(mod, p)))
         {
             var name = type.FullName ?? type.Name;
             try
@@ -269,7 +267,7 @@ public sealed class IntentTable
                         add("Listeners", OnElement(on, where, where));
                 }
             }
-            catch (InvalidDataException e) { errors.Add($"[{mod}] {name}: {e.Message}"); }
+            catch (InvalidDataException e) { Diagnostics.Error(mod, $"{name}: {e.Message}"); }
         }
     }
 
@@ -325,13 +323,13 @@ public sealed class IntentTable
                 if (kind is not null)
                 {
                     // a declaration: only under the mod's own name, once
-                    if (key is null) { errors.Add($"[{mod}] <{element}> without id ({e.Attribute("source")?.Value})"); continue; }
+                    if (key is null) { Diagnostics.Error(mod, $"<{element}> without id ({e.Attribute("source")?.Value})"); continue; }
                     if (!key.StartsWith(mod + ".", StringComparison.Ordinal))
                     {
-                        errors.Add($"[{mod}] declares {key}, which is outside its own namespace \"{mod}.\" ({e.Attribute("source")?.Value})");
+                        Diagnostics.Error(mod, $"declares {key}, which is outside its own namespace \"{mod}.\" ({e.Attribute("source")?.Value})");
                         continue;
                     }
-                    if (existing is not null || declarations.ContainsKey(key)) { errors.Add($"[{mod}] declares {key} a second time"); continue; }
+                    if (existing is not null || declarations.ContainsKey(key)) { Diagnostics.Error(mod, $"declares {key} a second time"); continue; }
                     into.Add(e);
                     continue;
                 }
@@ -341,11 +339,11 @@ public sealed class IntentTable
                     if (remove) existing.Remove();
                     else existing.ReplaceWith(e);
                 }
-                else if (remove) warnings.Add($"[{mod}] removes the {element.ToLowerInvariant()} {key}, which no earlier mod has");
+                else if (remove) Diagnostics.Warning(mod, $"removes the {element.ToLowerInvariant()} {key}, which no earlier mod has");
                 else
                 {
                     if (element == "On" && key is not null && !key.StartsWith(mod + ".", StringComparison.Ordinal))
-                        errors.Add($"[{mod}] names a listener {key}, which is outside its own namespace and replaces nothing");
+                        Diagnostics.Error(mod, $"names a listener {key}, which is outside its own namespace and replaces nothing");
                     else into.Add(e);
                 }
             }
@@ -370,7 +368,7 @@ public sealed class IntentTable
         {
             var seen = new HashSet<string>(StringComparer.Ordinal) { key };
             for (var k = key; routes.TryGetValue(k, out var r); k = r.To)
-                if (!seen.Add(r.To)) { warnings.Add($"the routes of {key} go round in a circle; they are followed once"); break; }
+                if (!seen.Add(r.To)) { Diagnostics.Warning("", $"the routes of {key} go round in a circle; they are followed once"); break; }
         }
     }
 
@@ -379,15 +377,15 @@ public sealed class IntentTable
         var id = (string?)e.Attribute("id");
         var mod = (string?)e.Attribute("mod") ?? "?";
         var source = (string?)e.Attribute("source") ?? FileName;
-        if (string.IsNullOrEmpty(id)) { errors.Add($"[{mod}] <{e.Name.LocalName}> without id ({source})"); return; }
+        if (string.IsNullOrEmpty(id)) { Diagnostics.Error(mod, $"<{e.Name.LocalName}> without id ({source})"); return; }
         var ps = new List<ParamDeclaration>();
         foreach (var p in e.Elements("Param"))
         {
             var name = (string?)p.Attribute("name");
             var type = (string?)p.Attribute("type") ?? "string";
-            if (name is null || !IntentParams.Types.Contains(type)) { errors.Add($"[{mod}] {id}: <Param> needs a name and a type of {string.Join(", ", IntentParams.Types)}"); continue; }
+            if (name is null || !IntentParams.Types.Contains(type)) { Diagnostics.Error(mod, $"{id}: <Param> needs a name and a type of {string.Join(", ", IntentParams.Types)}"); continue; }
             object? def = null;
-            if ((string?)p.Attribute("default") is { } d && !IntentParams.Convert(type, d, out def)) errors.Add($"[{mod}] {id}: the default \"{d}\" of {name} is no {type}");
+            if ((string?)p.Attribute("default") is { } d && !IntentParams.Convert(type, d, out def)) Diagnostics.Error(mod, $"{id}: the default \"{d}\" of {name} is no {type}");
             ps.Add(new ParamDeclaration(name.ToLowerInvariant(), type, (bool?)p.Attribute("required") ?? false, def));
         }
         Type? cls = null;
@@ -396,27 +394,27 @@ public sealed class IntentTable
         if (kind is IntentKind.Mode or IntentKind.Overlay)
         {
             var className = (string?)e.Attribute("class");
-            if ((string?)e.Attribute("layout") is not null) errors.Add($"[{mod}] {id}: layout= needs the UI format, which does not exist yet; give the class");
-            else if (className is null) errors.Add($"[{mod}] {id}: a {kind.ToString().ToLowerInvariant()} needs its class");
+            if ((string?)e.Attribute("layout") is not null) Diagnostics.Error(mod, $"{id}: layout= needs the UI format, which does not exist yet; give the class");
+            else if (className is null) Diagnostics.Error(mod, $"{id}: a {kind.ToString().ToLowerInvariant()} needs its class");
             else if (src is not null && !src.ClientCodeMissing)
             {
                 cls = FindType(src, className);
                 var expected = kind == IntentKind.Mode ? typeof(Mode) : typeof(Overlay);
-                if (cls is null) errors.Add($"[{mod}] {id}: class {className} not found in the mod's code");
-                else if (!expected.IsAssignableFrom(cls) || cls.IsAbstract) errors.Add($"[{mod}] {id}: {className} is no concrete {expected.Name}");
+                if (cls is null) Diagnostics.Error(mod, $"{id}: class {className} not found in the mod's code");
+                else if (!expected.IsAssignableFrom(cls) || cls.IsAbstract) Diagnostics.Error(mod, $"{id}: {className} is no concrete {expected.Name}");
                 else CheckRecord(mod, id, ps, RecordOf(cls, kind == IntentKind.Mode ? typeof(Mode<>) : typeof(Overlay<>)));
             }
         }
         else if (kind == IntentKind.Handler)
         {
             var where = (string?)e.Attribute("method");
-            if ((string?)e.Attribute("lua") is not null) errors.Add($"[{mod}] {id}: Lua handlers are not implemented yet; give the C# method");
-            else if (where is null) errors.Add($"[{mod}] {id}: a handler needs its method (Namespace.Type::Method)");
+            if ((string?)e.Attribute("lua") is not null) Diagnostics.Error(mod, $"{id}: Lua handlers are not implemented yet; give the C# method");
+            else if (where is null) Diagnostics.Error(mod, $"{id}: a handler needs its method (Namespace.Type::Method)");
             else if (src is not null && !src.ClientCodeMissing)
             {
                 method = FindMethod(src, where);
-                if (method is null) errors.Add($"[{mod}] {id}: method {where} not found in the mod's code");
-                else if (!TakesIntentOrRecord(method, out var record)) errors.Add($"[{mod}] {id}: {where} must take nothing, an Intent or a parameter record");
+                if (method is null) Diagnostics.Error(mod, $"{id}: method {where} not found in the mod's code");
+                else if (!TakesIntentOrRecord(method, out var record)) Diagnostics.Error(mod, $"{id}: {where} must take nothing, an Intent or a parameter record");
                 else CheckRecord(mod, id, ps, record);
             }
         }
@@ -435,12 +433,12 @@ public sealed class IntentTable
         if (record is null) return;
         List<ParamDeclaration> code;
         try { code = IntentParams.Declare(record); }
-        catch (InvalidDataException x) { errors.Add($"[{mod}] {id}: {x.Message}"); return; }
+        catch (InvalidDataException x) { Diagnostics.Error(mod, $"{id}: {x.Message}"); return; }
         foreach (var c in code)
-            if (declared.FirstOrDefault(d => d.Name == c.Name) is not { } d) errors.Add($"[{mod}] {id}: {record.Name} has {c.Name}, which the declaration lacks");
-            else if (d.Type != c.Type) errors.Add($"[{mod}] {id}: {c.Name} is declared {d.Type} but {record.Name} takes {c.Type}");
+            if (declared.FirstOrDefault(d => d.Name == c.Name) is not { } d) Diagnostics.Error(mod, $"{id}: {record.Name} has {c.Name}, which the declaration lacks");
+            else if (d.Type != c.Type) Diagnostics.Error(mod, $"{id}: {c.Name} is declared {d.Type} but {record.Name} takes {c.Type}");
         foreach (var d in declared.Where(d => code.All(c => c.Name != d.Name)))
-            errors.Add($"[{mod}] {id}: the declaration has {d.Name}, which {record.Name} lacks");
+            Diagnostics.Error(mod, $"{id}: the declaration has {d.Name}, which {record.Name} lacks");
     }
 
     static bool TakesIntentOrRecord(MethodInfo m, out Type? record)
@@ -459,15 +457,15 @@ public sealed class IntentTable
         var key = (string?)e.Attribute("key");
         var to = (string?)e.Attribute("to");
         var mod = (string?)e.Attribute("mod") ?? "?";
-        if (key is null || to is null) { errors.Add($"[{mod}] <Route> needs key and to ({e.Attribute("source")?.Value})"); return; }
+        if (key is null || to is null) { Diagnostics.Error(mod, $"<Route> needs key and to ({e.Attribute("source")?.Value})"); return; }
         if (Missing(key, out var from) || Missing(to, out var target))
         {
-            if (!Unchecked(key) && !Unchecked(to)) warnings.Add($"[{mod}] the route {key} → {to} names an intent nobody declares; left out");
+            if (!Unchecked(key) && !Unchecked(to)) Diagnostics.Warning(mod, $"the route {key} → {to} names an intent nobody declares; left out");
             return;
         }
         if (from!.Kind == IntentKind.Event || target!.Kind == IntentKind.Event)
         {
-            warnings.Add($"[{mod}] the route {key} → {to}: events are reacted to by listeners, not routed; left out");
+            Diagnostics.Warning(mod, $"the route {key} → {to}: events are reacted to by listeners, not routed; left out");
             return;
         }
         routes[key] = new IntentRoute(key, to, mod, (string?)e.Attribute("source") ?? FileName);
@@ -481,17 +479,17 @@ public sealed class IntentTable
         var where = (string?)e.Attribute("method");
         var id = (string?)e.Attribute("id");
         var name = id ?? $"{mod}: On {ev}";
-        if (ev is null) { errors.Add($"[{mod}] <On> without event ({e.Attribute("source")?.Value})"); return; }
-        if ((emit is null) == (where is null)) { errors.Add($"[{mod}] the listener {name} needs exactly one of emit and method"); return; }
+        if (ev is null) { Diagnostics.Error(mod, $"<On> without event ({e.Attribute("source")?.Value})"); return; }
+        if ((emit is null) == (where is null)) { Diagnostics.Error(mod, $"the listener {name} needs exactly one of emit and method"); return; }
         if (Missing(ev, out var evDecl))
         {
-            if (!Unchecked(ev)) warnings.Add($"[{mod}] the listener {name} reacts to {ev}, which nobody declares; left out");
+            if (!Unchecked(ev)) Diagnostics.Warning(mod, $"the listener {name} reacts to {ev}, which nobody declares; left out");
             return;
         }
-        if (evDecl!.Kind != IntentKind.Event) { warnings.Add($"[{mod}] the listener {name} reacts to {ev}, which is a {evDecl.Kind.ToString().ToLowerInvariant()}, not an event; left out"); return; }
+        if (evDecl!.Kind != IntentKind.Event) { Diagnostics.Warning(mod, $"the listener {name} reacts to {ev}, which is a {evDecl.Kind.ToString().ToLowerInvariant()}, not an event; left out"); return; }
         if (emit is not null && Missing(emit, out _))
         {
-            if (!Unchecked(emit)) warnings.Add($"[{mod}] the listener {name} emits {emit}, which nobody declares; left out");
+            if (!Unchecked(emit)) Diagnostics.Warning(mod, $"the listener {name} emits {emit}, which nobody declares; left out");
             return;
         }
         MethodInfo? method = null;
@@ -499,10 +497,10 @@ public sealed class IntentTable
         {
             if (!mods.TryGetValue(mod, out var src) || src.ClientCodeMissing) return;
             method = FindMethod(src, where);
-            if (method is null) { errors.Add($"[{mod}] the listener {name}: method {where} not found in the mod's code"); return; }
+            if (method is null) { Diagnostics.Error(mod, $"the listener {name}: method {where} not found in the mod's code"); return; }
             if (!TakesIntentOrRecord(method, out _) || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Intent)))
             {
-                errors.Add($"[{mod}] the listener {name}: {where} must take nothing, an Intent or the event's record and return nothing or an Intent");
+                Diagnostics.Error(mod, $"the listener {name}: {where} must take nothing, an Intent or the event's record and return nothing or an Intent");
                 return;
             }
         }
@@ -512,7 +510,7 @@ public sealed class IntentTable
             int ne = part.IndexOf("!=", StringComparison.Ordinal), eq = part.IndexOf('=');
             if (ne > 0) when.Add(new IntentCondition(part[..ne].Trim(), false, part[(ne + 2)..].Trim()));
             else if (eq > 0) when.Add(new IntentCondition(part[..eq].Trim(), true, part[(eq + 1)..].Trim()));
-            else errors.Add($"[{mod}] the listener {name}: condition \"{part}\" is not name=value or name!=value");
+            else Diagnostics.Error(mod, $"the listener {name}: condition \"{part}\" is not name=value or name!=value");
         }
         var listener = new IntentListener
         {
@@ -531,7 +529,7 @@ public sealed class IntentTable
     {
         if (!declarations.TryGetValue(target, out var d) || d.Owner == Engine || d.Owner == emitter) return;
         if (mods.TryGetValue(emitter, out var src) && !src.Dependencies.Contains(d.Owner))
-            warnings.Add($"[{emitter}] {what} emits {target} of {d.Owner}, which {emitter} does not list as a dependency");
+            Diagnostics.Warning(emitter, $"{what} emits {target} of {d.Owner}, which {emitter} does not list as a dependency");
     }
 
     bool Missing(string id, out IntentDeclaration? d) => !declarations.TryGetValue(id, out d);

@@ -103,7 +103,7 @@ public sealed class SeaSoldierTests(ITestOutputHelper output)
         // a god's building has its first soldier at the door; the rest are ordered from the castle and cross on the ferry
         var guard = PlaceGuardHouse(s, 0, far.Cell, far.Cell, 3, 7);
         var ship = s.Navy.CreateShip(0, home.Exits[0].Cell);
-        int wanted = s.Military.WantedGarrison(guard);
+        int wanted = s.Military.Garrisons.WantedGarrison(guard);
         var riders = new HashSet<EntityId>();
         for (int t = 0; t < 8000 && Present(s, guard) < wanted; t++)
         {
@@ -132,7 +132,7 @@ public sealed class SeaSoldierTests(ITestOutputHelper output)
         var castleFlag = s.Net.FlagById(s.Village.Buildings.First(b => b.Owner == 0).EntranceFlag)!.Cell;
         var g1 = PlaceGuardHouse(s, 0, home.Cell, castleFlag, 3, 10);
         var g2 = PlaceGuardHouse(s, 0, g1.Cell, castleFlag, 4, 10);
-        int wanted = s.Military.WantedGarrison(g1) + s.Military.WantedGarrison(g2);
+        int wanted = s.Military.Garrisons.WantedGarrison(g1) + s.Military.Garrisons.WantedGarrison(g2);
         for (int i = 0; i < 4000 && Present(s, g1) + Present(s, g2) < wanted; i++) s.Step();
         Assert.Equal(wanted, Present(s, g1) + Present(s, g2));
         // an idle ship anchored off the home harbour
@@ -140,10 +140,10 @@ public sealed class SeaSoldierTests(ITestOutputHelper output)
         for (int i = 0; i < 1000 && (ship.Movement.MarkedTile.IsNone || !ship.Movement.LyingStill); i++) s.Step();
         Assert.False(ship.Movement.Route.IsValid);
 
-        var fight = s.Military.StartAttack(0, target, 1f);
+        var fight = s.Military.AttackDispatch.StartAttack(0, target, 1f);
         var attackers = fight.Sides[0].Soldiers.ToList();
-        output.WriteLine($"tick {world.Tick}: {attackers.Count} attackers, target capacity {MilitarySystem.Capacity(target)}");
-        Assert.True(attackers.Count > MilitarySystem.Capacity(target));
+        output.WriteLine($"tick {world.Tick}: {attackers.Count} attackers, target capacity {Garrisons.Capacity(target)}");
+        Assert.True(attackers.Count > Garrisons.Capacity(target));
         Assert.Equal(new[] { ship.Id }, fight.Ships);
         Assert.Equal(attackers.Order(), ship.MilitarySoldiers.Order());
         Assert.All(attackers, id => Assert.Equal(ship.Id, s.Military.SoldierById(id)!.Ship));
@@ -186,7 +186,7 @@ public sealed class SeaSoldierTests(ITestOutputHelper output)
             }
             if (inCaptured + back == attackers.Count(id => s.Military.SoldierById(id) is not null)) break;
         }
-        output.WriteLine($"tick {world.Tick}: {inCaptured} in the captured building, {back} back home; fight {(s.Military.FightById(fight.Id) is { } f ? $"active {f.Active} sides {f.Sides[0].Soldiers.Count}/{f.Sides[1].Soldiers.Count} ships {f.Ships.Count} phase {f.Phase}" : "deleted")}");
+        output.WriteLine($"tick {world.Tick}: {inCaptured} in the captured building, {back} back home; fight {(s.Military.FightController.FightById(fight.Id) is { } f ? $"active {f.Active} sides {f.Sides[0].Soldiers.Count}/{f.Sides[1].Soldiers.Count} ships {f.Ships.Count} phase {f.Phase}" : "deleted")}");
         Assert.True(inCaptured > 0);
         Assert.True(back > 0);
         Assert.All(attackers, id => Assert.False(s.Military.SoldierById(id)?.Ship.IsValid ?? false));

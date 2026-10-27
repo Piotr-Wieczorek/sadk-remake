@@ -50,7 +50,11 @@ public sealed partial class Flag : INetFlag<Flag, Street>
     ulong INetFlag<Flag, Street>.NetContinent(int netKind) => unchecked((ulong)NetContinent(netKind).Value);
 
     // FlagPackageStacks::Init S 0066b640, called by the flag constructor S 0066b010: every capacity from cfg_setFlagPackageLimit
-    partial void InitNetParts(StreetNetSystem net) => Stacks = new FlagStacks<Package>(net.FlagPackageLimit);
+    /// <summary>
+    /// The street net's further parts of a new flag, made where <c>NNet::Flag::ctor</c> S 0066b010 makes them: after the ids,
+    /// before the terrain is flattened (the package stacks with their capacity, <c>FlagPackageStacks::Init</c>).
+    /// </summary>
+    void InitNetParts(StreetNetSystem net) => Stacks = new FlagStacks<Package>(net.FlagPackageLimit);
 
     /// <summary>
     /// <c>NNet::Flag::AddLink</c> S 0066b400: appended.

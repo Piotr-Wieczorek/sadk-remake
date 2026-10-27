@@ -1,5 +1,6 @@
 using System.Globalization;
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Settings;
@@ -131,7 +132,7 @@ public sealed partial class OptionsScreen : Control
         shownTabs.Clear();
         advanced = InterfaceSettings.Current.AdvancedGraphics;
         registry = EngineOptions.Build(GameMods.Current?.Settings, InputSettings.Current.Actions.Where(a => InputMap.HasAction(a)).ToList());
-        foreach (var problem in registry.Problems) GD.PrintErr($"engine.options: {problem}");
+        foreach (var problem in registry.Problems) GD.PrintErr($"{EngineIds.Options}: {problem}");
         foreach (var tab in registry.Shown(advanced))
         {
             var content = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
@@ -245,7 +246,7 @@ public sealed partial class OptionsScreen : Control
             };
             b.Toggled += on =>
             {
-                if (on && code != Locale.Current?.Language) intents.Emit("engine.language", ("code", code));
+                if (on && code != Locale.Current?.Language) intents.Emit(EngineIds.Language, ("code", code));
             };
             languages.AddChild(b);
             // who translated the original's texts into the language (its own table's credit)
@@ -453,7 +454,7 @@ public sealed partial class OptionsScreen : Control
             else if (item == EngineOptions.Language)
             {
                 if (Locale.Current is { BaseLanguage.Length: > 0 } text && text.Language != text.BaseLanguage)
-                    intents.Emit("engine.language", ("code", text.BaseLanguage));
+                    intents.Emit(EngineIds.Language, ("code", text.BaseLanguage));
             }
             else if (mods?.Find(item) is { } d)
             {

@@ -86,7 +86,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportLink_AttachPackageToFlag(pkg, flag)</c> S 0053c980: the flag reference set, the package onto a stack
     /// (<see cref="FlagStacks{TPackage}.Attach"/>: ticket and blocked count 0, the flag's ticket −1), "attached" raised.
     /// </summary>
-    internal void AttachToFlag(Package p, Flag flag)
+    public void AttachToFlag(Package p, Flag flag)
     {
         p.FlagRef = flag;
         flag.Stacks.Attach<MapPos>(p, this);
@@ -98,7 +98,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportLink_DetachPackageFromFlag(pkg, flag)</c> S 0053c9d0: "detached" raised, off its stack, the flag's ticket −1,
     /// ticket and blocked count 0, the flag reference cleared.
     /// </summary>
-    internal void DetachFromFlag(Package p, Flag flag)
+    public void DetachFromFlag(Package p, Flag flag)
     {
         World.Emit(new PackagePile(p.Id, flag.Id, false));
         flag.Stacks.Detach(p);
@@ -109,7 +109,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportLink_LinkCarriedPackage(pkg, settler)</c>: the package's carrier reference and the settler's package
     /// reference (a carried or a claimed package).
     /// </summary>
-    internal void LinkCarried(Package p, Settler s)
+    public void LinkCarried(Package p, Settler s)
     {
         p.Carrier = s.Id;
         s.SetPackage(p.Id, p.Good);
@@ -118,7 +118,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <summary>
     /// <c>TransportLink_UnlinkCarriedPackage(pkg, settler)</c>: both references cleared.
     /// </summary>
-    internal void UnlinkCarried(Package p, Settler s)
+    public void UnlinkCarried(Package p, Settler s)
     {
         if (p.Carrier == s.Id) p.Carrier = EntityId.None;
         if (s.Package == p.Id) s.SetPackage(EntityId.None, null);
@@ -140,7 +140,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportLink_LinkReservedPackage</c>: the carrier's exchange reservation (<c>Carrier+0x1e0</c>) and the partner's
     /// carrier reference.
     /// </summary>
-    internal void LinkReserved(Package p, Carrier c)
+    public void LinkReserved(Package p, Carrier c)
     {
         p.Carrier = c.Id;
         c.ReservedPackage = p.Id;
@@ -149,7 +149,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <summary>
     /// <c>TransportLink_UnlinkReservedPackage</c>: both references cleared.
     /// </summary>
-    internal void UnlinkReserved(Carrier c)
+    public void UnlinkReserved(Carrier c)
     {
         if (PackageById(c.ReservedPackage) is { } p && p.Carrier == c.Id) p.Carrier = EntityId.None;
         c.ReservedPackage = EntityId.None;
@@ -179,7 +179,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <summary>
     /// <c>TransportMovement::ComputeNextHop(fromCell, force)</c> S 0064f3a0: a one-entry cache keyed by the cell and the kind-0
     /// net continent of the owner's flag there; on a miss or when forced, <c>GetNextHopFlagCell(flag at fromCell, target flag,
-    /// 0, penalty)</c> S 006666d0, stored in the cache. None without a flag or a target.
+    /// 0, penalty)</c> S 006666d0 (<see cref="NextHopOf"/>), stored in the cache. None without a flag or a target.
     /// </summary>
     public MapPos ComputeNextHop(Package p, MapPos from, bool force)
     {
@@ -187,7 +187,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
         var netId = flag?.NetContinent(0) ?? EntityId.None;
         if (!force && p.CachedFrom == from && p.CachedFromNet == netId) return p.CachedHop;
         var target = TargetFlagOf(p);
-        var hop = flag is not null && target is not null ? Net.GetNextHopFlagCell(flag, target, 0, true) : MapPos.None;
+        var hop = flag is not null && target is not null ? NextHopOf(p, flag, target) : MapPos.None;
         p.CachedHop = hop;
         p.CachedFrom = from;
         p.CachedFromNet = netId;
@@ -195,10 +195,16 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     }
 
     /// <summary>
+    /// The cell of the package's next flag after <paramref name="from"/> toward <paramref name="target"/>, uncached: the
+    /// next-hop rule <see cref="TransportNames.NextHop"/> (<see cref="NetNextHop"/>, <c>GetNextHopFlagCell</c> S 006666d0).
+    /// </summary>
+    public MapPos NextHopOf(Package p, Flag from, Flag target) => nextHop.NextHop(new NextHopContext(this, p, from, target));
+
+    /// <summary>
     /// <c>TransportMovement::SetNextWaypoint</c> S 0064ef60: the cell stored, <c>hasNextWaypoint = (x != −1)</c>, the next-hop
     /// cache cleared.
     /// </summary>
-    internal void SetNextWaypoint(Package p, MapPos cell)
+    public void SetNextWaypoint(Package p, MapPos cell)
     {
         p.NextWaypoint = cell;
         p.HasNextWaypoint = cell.X != -1;
@@ -211,7 +217,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportMovement::SetNextHop(cell)</c> S 0064f470: <see cref="ComputeNextHop"/> forced, then
     /// <see cref="SetNextWaypoint"/>.
     /// </summary>
-    internal void SetNextHop(Package p, MapPos from) => SetNextWaypoint(p, ComputeNextHop(p, from, true));
+    public void SetNextHop(Package p, MapPos from) => SetNextWaypoint(p, ComputeNextHop(p, from, true));
 
     /// <summary>
     /// <c>TransportTarget::Set</c> S 0064edb0: <c>hasTarget = 1</c>, <c>hasNextWaypoint = 0</c>, the waypoint and the cache
@@ -242,7 +248,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>TransportMovement::OnPlacedOnFlag</c> S 0064f4c0: <c>placedOnFlag = 1</c>, the waypoint cleared; with a target the
     /// next hop from the flag's cell; <c>revalidateCount = 0</c>.
     /// </summary>
-    internal void OnPlacedOnFlag(Package p)
+    public void OnPlacedOnFlag(Package p)
     {
         p.PlacedOnFlag = true;
         p.NextWaypoint = MapPos.None;
@@ -256,7 +262,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <c>ai::transport::TransportMovement::IsNextWaypointTargetFlag</c>: the package has a next waypoint and it is its target
     /// flag's cell.
     /// </summary>
-    internal bool IsNextWaypointTargetFlag(Package p) =>
+    public bool IsNextWaypointTargetFlag(Package p) =>
         p.HasNextWaypoint && TargetFlagOf(p) is { } t && t.Cell == p.NextWaypoint;
 
     /// <summary>

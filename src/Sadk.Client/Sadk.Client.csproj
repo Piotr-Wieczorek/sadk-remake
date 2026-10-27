@@ -16,8 +16,10 @@
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
   </ItemGroup>
-  <!-- the engine's world renderer (Sadk.Presentation.Rendering): MapRenderer and the map layers build on it -->
+  <!-- the engine's world renderer (Sadk.Presentation.Rendering): MapRenderer and the map layers build on it; the layout
+       toolkit (Sadk.Presentation.Ui): every panel is built from the original's layouts with it -->
   <ItemGroup>
     <Using Include="Sadk.Presentation.Rendering" />
+    <Using Include="Sadk.Presentation.Ui" />
   </ItemGroup>
 </Project>

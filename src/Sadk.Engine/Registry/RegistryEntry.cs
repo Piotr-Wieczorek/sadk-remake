@@ -134,16 +134,17 @@ public sealed class RegistryEntry
 }
 
 /// <summary>
-/// Errors of the data stage or the freeze; <c>Errors</c> holds one line per problem, each naming the mod and the entry.
+/// Errors of the data stage or the freeze; <c>Errors</c> holds one diagnostic per problem, each naming the mod (its owner)
+/// and the entry (its source).
 /// </summary>
 [ModApi]
 public sealed class RegistryException : Exception
 {
-    public RegistryException(string message) : this(new[] { message }) { }
+    public RegistryException(string message) : this(new[] { new Diagnostic("", DiagnosticSeverity.Error, null, message) }) { }
 
-    public RegistryException(IReadOnlyList<string> errors)
-        : base(errors.Count == 1 ? errors[0] : $"{errors.Count} registry errors:\n  " + string.Join("\n  ", errors.Take(50)))
+    public RegistryException(IReadOnlyList<Diagnostic> errors)
+        : base(errors.Count == 1 ? errors[0].ToString() : $"{errors.Count} registry errors:\n  " + string.Join("\n  ", errors.Take(50)))
         => Errors = errors;
 
-    public IReadOnlyList<string> Errors { get; }
+    public IReadOnlyList<Diagnostic> Errors { get; }
 }

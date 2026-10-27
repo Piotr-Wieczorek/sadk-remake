@@ -101,22 +101,4 @@ public sealed partial class MapInfoState
     {
         for (int k = 0; k < slots.Length; k++) slots[k] = k < setup.Count ? setup[k] : new MatchSlot(Colour: k);
     }
-
-    internal void WriteState(ChecksumWriter w)
-    {
-        w.String(Name);
-        w.Int32(StartPositions.Count);
-        foreach (var p in StartPositions) { w.Int32(p.X); w.Int32(p.Y); }
-        foreach (var s in slots)
-        {
-            w.Int32((int)s.Kind);
-            w.Int32(s.Tribe);
-            w.Int32(s.Colour);
-            w.Int32(s.Team);
-            w.Int32(s.AiLevel);
-            w.String(s.Name);
-        }
-        w.Int32(WinCondition);
-        w.Int32(MapType);
-    }
 }

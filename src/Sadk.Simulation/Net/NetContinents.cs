@@ -64,19 +64,4 @@ public sealed partial class NetContinentIndex
     /// The cell stored for a net continent, or none.
     /// </summary>
     public MapPos CellOf(EntityId netContinent) => cells.GetValueOrDefault(netContinent, MapPos.None);
-
-    public void WriteState(ChecksumWriter w)
-    {
-        w.Bool(InUse);
-        w.Int32(byNetContinent.Count);
-        foreach (var (id, set) in byNetContinent)
-        {
-            w.Int64(id.Value);
-            w.Int32(set.Count);
-            foreach (var c in set) w.Int32(c);
-            var cell = CellOf(id);
-            w.Int32(cell.X);
-            w.Int32(cell.Y);
-        }
-    }
 }

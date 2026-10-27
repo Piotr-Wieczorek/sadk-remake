@@ -16,9 +16,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
-// logic.pl_* (lua-runtime.md §3.6 "Players"; docs/remake/lua.md §5.2), read in Ghidra 2026-10-16 where the doc leaves a gap:
-// the bindings at S 005acb50..S 005b1000, the fight-list queries S 005738c0 / S 00573930 / S 005739a0, the productivity mean
-// S 00533160, TransferPlayerAssets S 00529040 with RemoveSettlersOfPlayer S 00654bd0 and Street::SpawnCarrier S 00668be0.
+/// <remarks>
+/// <para>
+/// logic.pl_* (lua-runtime.md §3.6 "Players"; docs/remake/lua.md §5.2), read in Ghidra 2026-10-16 where the doc leaves a gap:
+/// the bindings at S 005acb50..S 005b1000, the fight-list queries S 005738c0 / S 00573930 / S 005739a0, the productivity mean
+/// S 00533160, TransferPlayerAssets S 00529040 with RemoveSettlersOfPlayer S 00654bd0 and Street::SpawnCarrier S 00668be0.
+/// </para>
+/// </remarks>
 public sealed partial class LogicLibrary
 {
     /// <summary>
@@ -133,27 +137,17 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.pl_getBuildingProductivity(p, type)</c> S 005ad3a0 over <c>GameQueryHelper::GetAverageBuildingProductivity</c>
-    /// S 00533160: the productivity table in ascending building id; every entry whose building exists, is of the type, belongs to
-    /// the player and is finished adds its value (float32 sum) and counts one (float32); the result <c>(sum / count) · 100</c> in
-    /// float32, 0 when none counted, truncated to an integer (<c>__ftol2_sse</c>).
+    /// <c>logic.pl_getBuildingProductivity(p, type)</c> S 005ad3a0: <c>GameQueryHelper::GetAverageBuildingProductivity</c>
+    /// S 00533160 (<see cref="VillageSystem.AverageProductivity"/>) for the building type of the id, the float32 it stores
+    /// truncated to an integer (<c>__ftol2_sse</c> S 006f2af0); 0 for an id the registry lacks (no building is of it).
     /// </summary>
     [LuaFunction("pl_getBuildingProductivity", Class = BindingClass.Query)]
     public LuaResult GetBuildingProductivity(LuaArgs a)
     {
         if (ActivePlayer(a) is not { } p) return LuaResult.None;
         int type = a.Int(1);
-        float count = 0f, percent = 0f;
-        if (Sys<StatisticsSystem>() is { } statistics && Sys<VillageSystem>() is { } village)
-            foreach (ulong id in statistics.Productivity.Buildings.ToArray())
-            {
-                var b = village.ById(new EntityId(unchecked((long)id)));
-                if (b is null || b.TypeId != type || b.Owner != p.Index || !b.Finished) continue;
-                statistics.Productivity.TryGet(id, out float value);
-                count += 1f;
-                percent += value;
-            }
-        if (count != 0f) percent = percent / count * 100f;
+        float percent = Sys<VillageSystem>() is { } village && World.Registry is { } r && r.TryGetById(BaseKinds.Building, type, out var entry)
+            ? village.AverageProductivity(p.Index, entry) : 0f;
         return LuaResult.Of((int)percent);
     }
 

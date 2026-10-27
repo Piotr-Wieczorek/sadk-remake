@@ -436,7 +436,7 @@ public sealed partial class CharacterGallery : Node3D
     {
         if (layer is null) return;
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        accumulator += PresentationClock.Current.GameDelta;
+        accumulator += renderer.Clock.GameDelta;
         if (accumulator > MaxTicksPerFrame * TickInterval) accumulator = MaxTicksPerFrame * TickInterval;
         while (accumulator >= TickInterval)
         {
@@ -445,7 +445,7 @@ public sealed partial class CharacterGallery : Node3D
             foreach (var (id, from, to, phase) in walkers) layer.Sample(id, tick, WalkerPose(from, to, phase, tick));
         }
         DriverMs += (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        sinceReport += PresentationClock.Current.RealDelta;
+        sinceReport += renderer.Clock.RealDelta;
         if (sinceReport >= 1)
         {
             sinceReport = 0;
@@ -507,7 +507,7 @@ public sealed partial class CharacterGalleryStats : Node
 
     public override void _Process(double delta)
     {
-        double real = PresentationClock.Current.RealDelta;
+        double real = renderer.Clock.RealDelta;
         clock += real;
         var c = layer.TakeCounters();
         double d = gallery.DriverMs;

@@ -1,13 +1,16 @@
 namespace Sadk.Engine.Intents;
 
-// The C# form of a mod's intents (docs/remake/mods.md §11a): each attribute becomes an element of the mod's intents
-// document, next to what its `intents.xml` writes, before the documents of all mods are merged and patched. Both
-// forms are equal; the same id twice within one mod is a load error.
-
 /// <summary>
 /// A mode: replaces the current mode (exactly one at a time). On a class deriving from <c>Mode</c> or <c>Mode&lt;TParams&gt;</c>;
 /// the parameters are <c>TParams</c>'s constructor parameters. <c>Replaces</c> routes another mod's intent here.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The C# form of a mod's intents (docs/remake/mods.md §11a): each attribute becomes an element of the mod's intents document,
+/// next to what its `intents.xml` writes, before the documents of all mods are merged and patched. Both forms are equal; the same
+/// id twice within one mod is a load error.
+/// </para>
+/// </remarks>
 [ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ModeAttribute : Attribute

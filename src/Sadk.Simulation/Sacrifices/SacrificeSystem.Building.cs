@@ -5,10 +5,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
 
-// The sacrifice part of a building (ai::village::VillageSacrifice, quests-sacrifices-stats.md §3.2.2..§3.2.4, §3.2.8), read in
-// Ghidra 2026-10-16: Update S 00561940, CheckCanOrder S 00561240, Order S 00561410, CheckCanStart S 00560f20, Start S 005615e0,
-// OnExpired S 00561870, AbortActive S 00560d70, CancelOrder S 00560e80, GetAbortOrCancelBlockReason S 00560ed0, dtor
-// S 00560cf0; the building's part of Building::Update S 0055e2f0 and Building::dtor S 0055ce70.
+/// <remarks>
+/// <para>
+/// The sacrifice part of a building (ai::village::VillageSacrifice, quests-sacrifices-stats.md §3.2.2..§3.2.4, §3.2.8), read
+/// in Ghidra 2026-10-16: Update S 00561940, CheckCanOrder S 00561240, Order S 00561410, CheckCanStart S 00560f20, Start S
+/// 005615e0, OnExpired S 00561870, AbortActive S 00560d70, CancelOrder S 00560e80, GetAbortOrCancelBlockReason S 00560ed0,
+/// dtor S 00560cf0; the building's part of Building::Update S 0055e2f0 and Building::dtor S 0055ce70.
+/// </para>
+/// </remarks>
 public sealed partial class SacrificeSystem
 {
     /// <summary>
@@ -241,10 +245,10 @@ public sealed partial class SacrificeSystem
     /// </summary>
     public void OnBuildingDestroyed(Building b)
     {
-        if (b.SacrificeResearchRef != -1)
+        if (b.Sacrifice.ResearchRef != -1)
         {
-            if (PlayerTable.IsSlot(b.SacrificeResearchRef)) UnlinkResearch(b, players[b.SacrificeResearchRef].Research);
-            b.SacrificeResearchRef = -1;
+            if (PlayerTable.IsSlot(b.Sacrifice.ResearchRef)) UnlinkResearch(b, players[b.Sacrifice.ResearchRef].Research);
+            b.Sacrifice.ResearchRef = -1;
         }
         if (b.Sacrifice.Active.IsValid && FindRunning(b.Sacrifice.Active) is { } running) RemoveSacrifice(running);
     }

@@ -50,7 +50,7 @@ public sealed class MilitaryComponent
     /// <summary>
     /// <c>+0x64</c>: the owner's defence fraction copied when an attack on this building starts (S 00576500).
     /// </summary>
-    public float DefenceFraction { get; set; } = 0.5f;
+    public float DefenceFraction { get; internal set; } = 0.5f;
 
     /// <summary>
     /// <c>+0x94</c>: the counter of the "not connected" message; 500, never reset (S 005609b0).

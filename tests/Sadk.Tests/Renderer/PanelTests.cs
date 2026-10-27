@@ -61,9 +61,9 @@ public sealed class PanelTests
     [Fact]
     public void BoxMembersAreReadFromTheOriginalsLayout()
     {
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var screen = new Vector2(1024, 768);
         var selection = doc.Root!.Element("selection")!;
         var production = t.Element(selection.Element("infoboxProduction")!);
@@ -95,8 +95,8 @@ public sealed class PanelTests
         var missing = new List<string>();
         foreach (var kind in new[] { SelectionKind.Construction, SelectionKind.Production, SelectionKind.Mine, SelectionKind.Depot, SelectionKind.BuildingDefault })
         {
-            var e = t.Element(selection.Element(SelectionKind.BoxElement(kind)!)!);
-            missing.AddRange(InfoBoxView.Members(kind)!.Where(m => !e.Child(m.Name).Exists).Select(m => $"{e.Name}.{m.Name}"));
+            var e = t.Element(selection.Element(InfoBoxes.ElementOf(kind)!)!);
+            missing.AddRange(BaseSelection.Box(kind).Members.Where(m => !e.Child(m.Name).Exists).Select(m => $"{e.Name}.{m.Name}"));
         }
         Assert.Equal(new[] { "infoboxConstruction.textInProgress", "infoboxConstruction.verticalBar" }, missing);
     }
@@ -106,7 +106,7 @@ public sealed class PanelTests
     {
         var doc = Converted(IngameSettingsPanel.LayoutFile);
         if (doc is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var root = t.Element(doc.Root!);
         Assert.Equal(new Rect2(0, 0, 1024, 768), root.Rect(new Vector2(1024, 768), new Vector2(1024, 768)));
         Assert.Equal(new[] { "closeButton", "tab" }, root.Created().Select(c => c.Name));
@@ -139,9 +139,9 @@ public sealed class PanelTests
     [Fact]
     public void GoodIconsAreFoundByTheNameWithUnderscores()
     {
-        var doc = Converted(BuildingIcons.File);
+        var doc = Converted(UiLayout.IconConfigFile);
         if (doc is null) return;
-        var icons = GoodIcons.Read(doc);
+        var icons = IconConfig.Read(doc).Goods;
         Assert.Equal(new UiPicture("game/gfx/ui_ingame.dds", new Rect2(640, 856, 40, 40)), icons.Of("Food Salt Scots"));
         Assert.NotNull(icons.Of("Wood"));
         Assert.NotNull(icons.Of(InfoBoxContent.ForesterTreeIcon));
@@ -243,12 +243,12 @@ public sealed class PanelTests
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         world.TakeEvents();
         var sent = new List<IGameCommand>();
-        var selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+        var selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c =>
             {
                 sent.Add(c);
                 return world.Execute(c, 0).Accepted;
-            }, world.Catalog.Commands);
+            });
         return (world, selection, sent);
     }
 
@@ -258,7 +258,7 @@ public sealed class PanelTests
         if (Open() is not var (world, selection, sent)) return;
         Assert.True(selection.SelectAt(Castle));
         Assert.Equal(SelectionKind.Depot, selection.Kind);
-        var content = InfoBoxContent.For(world, selection.Kind, selection.Target, "");
+        var content = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
         Assert.True(world.TryGet<IBuildingView>(selection.Target.Id, out var castle));
         var tribe = (TribeDef)world.System<PlayerTable>()[0].Tribe!.Definition!;
         var wares = tribe.Goods.Select(r => r.Entry!).Where(e => e.Definition is GoodDef { Type: GoodType.Ware }).ToList();
@@ -272,7 +272,7 @@ public sealed class PanelTests
         selection.ToggleGoodFlag(good);
         Assert.Equal(new ToggleGoodFlag(selection.Target.Id.Value, good.OriginalId!.Value), Assert.Single(sent));
         Assert.NotEqual(before, castle.GoodFlags.FirstOrDefault(kv => kv.Key == good).Value);
-        var after = InfoBoxContent.For(world, selection.Kind, selection.Target, "");
+        var after = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
         Assert.Equal(!before, after.Flags.TryGetValue(good, out var on) && on);
     }
 
@@ -284,7 +284,7 @@ public sealed class PanelTests
         Assert.True(world.Execute(new PlaceBuilding(wood.OriginalId!.Value, 51, 60), 0).Accepted);
         Assert.True(selection.SelectAt(new MapPos(51, 60)));
         Assert.Equal(SelectionKind.Construction, selection.Kind);
-        var content = InfoBoxContent.For(world, selection.Kind, selection.Target, "!WORKINGPLACE");
+        var content = BaseSelection.Read<ConstructionBoxPart>(world, selection.Kind, selection.Target, "!WORKINGPLACE");
         var site = world.System<VillageSystem>().BuildingAt(new MapPos(51, 60))!;
         // nothing delivered and no street: one entry per open request, amount 0, "not available"
         Assert.Equal(site.Requests.All.Select(r => r.Good), content.List.Select(e => e.Good));
@@ -305,10 +305,10 @@ public sealed class PanelTests
         var type = tribe.Buildings.Select(r => r.Entry!).First(e => e.Definition is BuildingDef { Production: { StockLimit: > 0, Product.Good.Entry.Definition: GoodDef { Costs.Count: > 0 } } });
         var def = (BuildingDef)type.Definition!;
         var b = village.PlaceBuilding(world.System<PlayerTable>()[0], type, new MapPos(30, 30));
-        var content = InfoBoxContent.For(world, SelectionKind.Production, new SelectionTarget(GameSelection.Building, b.Id), "");
+        var content = BaseSelection.Read<ProductionBoxPart>(world, SelectionKind.Production, new SelectionTarget(GameSelection.Building, b.Id));
         var inputs = InfoBoxContent.ProductInputs((GoodDef)def.Production.Product.Good!.Entry!.Definition!);
         Assert.Equal(def.Production.StockLimit * inputs.Count, content.ListSlots);
-        Assert.Equal(def.Production.Product.Good!.Entry, content.Product0!.Good);
+        Assert.Equal(def.Production.Product.Good!.Entry, content.Product0!.Value.Good);
         Assert.Equal(def.Production.Worker?.Entry, content.Worker?.Good);
         Assert.True(content.Worker is null || content.Worker.Value is { Amount: 0, NotAvailable: true });
         Assert.False(content.NoEntry);

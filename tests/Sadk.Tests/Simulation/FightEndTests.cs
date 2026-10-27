@@ -64,7 +64,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
 
     string Describe(Match m, Fight f)
     {
-        var lines = new List<string> { $"fight {f.Id} phase {m.Military.PhaseOf(f)} target {f.Target} ending {f.Ending} end {f.EndCountdown} start {f.StartCountdown}" };
+        var lines = new List<string> { $"fight {f.Id} phase {m.Military.FightController.PhaseOf(f)} target {f.Target} ending {f.Ending} end {f.EndCountdown} start {f.StartCountdown}" };
         for (int side = 0; side < 2; side++)
             foreach (var id in f.Sides[side].Soldiers)
             {
@@ -119,7 +119,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
             own.Add(b!);
         }
         bool AllKind(Building b, int kind) => b.Military.Garrison.All(id => m.Military.SoldierById(id)?.SoldierKind == kind);
-        bool Full(Building b) => b.Military.Garrison.Count == m.Military.WantedGarrison(b)
+        bool Full(Building b) => b.Military.Garrison.Count == m.Military.Garrisons.WantedGarrison(b)
             && b.Military.Garrison.All(id => m.Military.SoldierById(id) is { } s && m.Military.IsPresentInBuilding(s, true));
         m.Run(4000, () => own.All(Full) && (guard1 == castle1 || Full(guard1)) && (helper1 is null || Full(helper1)));
         output.WriteLine($"garrisons at {m.World.Tick}: own {string.Join(", ", own.Select(b => b.Military.Garrison.Count))}, target {guard1.Military.Garrison.Count}, helper {helper1?.Military.Garrison.Count}");
@@ -133,7 +133,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
         if (attackerKind == 1 || defenderKind == 1)
             m.Run(6000, () => own.All(b => AllKind(b, attackerKind)) && own.All(Full) && Full(guard1) && (defenderKind == 0 || AllKind(guard1, 1)));
         output.WriteLine($"kinds at {m.World.Tick}");
-        Assert.Equal(0, m.Military.AttackTargetState(guard1));
+        Assert.Equal(0, m.Military.AttackDispatch.AttackTargetState(guard1));
         Assert.True(m.World.Execute(new StartAttack(guard1.Id.Value, 1f), 0).Accepted);
         var fight = Assert.Single(m.Military.Fights);
         int start = m.World.Tick;
@@ -225,7 +225,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
             foreach (var f in m.Military.Fights)
                 if (!born.ContainsKey(f.Id)) born[f.Id] = m.World.Tick;
             foreach (var id in born.Keys.ToList())
-                if (m.Military.FightById(id) is null)
+                if (m.Military.FightController.FightById(id) is null)
                 {
                     longest = Math.Max(longest, m.World.Tick - born[id]);
                     born.Remove(id);

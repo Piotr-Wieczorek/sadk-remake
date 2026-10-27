@@ -17,7 +17,12 @@ namespace Core.Game.Village;
 /// record follows with the jobs, and the jobs enter the checksum and the state hash; without one (every match of the base
 /// game) the section and the checksum are as they were, and a save without the record has no job.
 /// </para>
-/// The system has no tick of its own.
+/// <para>
+/// The system owns the buildings' component states too (docs/remake/mods.md §14.2; made and removed by the village,
+/// <c>VillageSystem.Components.cs</c>): its tick is theirs, right after the village's update (<see cref="Update"/>), and while
+/// some building has one a third record follows with them, and they enter the checksum and the state hash. Without one (every
+/// match of the base game) nothing of them is written.
+/// </para>
 /// </summary>
 [SimSystem(SystemId, After = "core.game.village", Before = "core.game.streetnet")]
 [SaveSection(SavePart.Extension)]
@@ -44,24 +49,31 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
     }
 
     /// <summary>
-    /// The remake's record (tag <c>Remake Buildings</c> v0): the count, then per building in vector order its id,
-    /// <c>lastRegenTick</c>, whether it is a sacrifice building and, when it is, the free ticket and the target player.
+    /// The components' tick (<see cref="VillageSystem.UpdateComponents"/>).
+    /// </summary>
+    public override void Update() => Village?.UpdateComponents();
+
+    /// <summary>
+    /// The remake's record (tag <c>Remake Buildings</c> v0): the count, then per building in vector order its entry
+    /// (<see cref="Building.SaveRemakeState"/>: its id, <c>lastRegenTick</c>, whether it is a sacrifice building and, when it
+    /// is, the free ticket and the target player).
     /// </summary>
     public void Save(SaveWriter w)
     {
         w.Section("Remake Buildings", 0);
         var buildings = Village?.Buildings ?? Array.Empty<Building>();
         w.Count(buildings.Count);
-        foreach (var b in buildings)
-        {
-            w.Unique(b.Id);
-            w.Int32(b.LastRegenTick);
-            bool sacrifice = Village!.WorkOf(b).IsSacrifice;
-            w.Bool(sacrifice);
-            if (!sacrifice) continue;
-            w.Bool(b.Sacrifice.FreeTicket);
-            w.Int32(b.Sacrifice.TargetPlayer);
-        }
+        foreach (var b in buildings) b.SaveRemakeState(w, Village!.WorkOf(b));
+        SaveJobs(w);
+        SaveComponents(w);
+    }
+
+    /// <summary>
+    /// The record <c>Remake Work Jobs</c> v0, only while a worker has a step job: the count, then per worker its id, the
+    /// behaviour's name, the branch flag, the step, phase, timer, done and cost counters and the targets.
+    /// </summary>
+    void SaveJobs(SaveWriter w)
+    {
         var workers = JobWorkers();
         if (workers.Count == 0) return;
         w.Section("Remake Work Jobs", 0);
@@ -82,10 +94,71 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
     }
 
     /// <summary>
+    /// The record <c>Remake Components</c> v0, only while some building has a component state: the count of such buildings,
+    /// then per building in vector order its id and its count of components, and per component in its type's order the
+    /// component's name and the state's own block (<see cref="SaveWriter.Block"/>, what <see cref="ComponentState.Save"/>
+    /// writes, u32 length first, so a load that does not know the component skips it).
+    /// </summary>
+    void SaveComponents(SaveWriter w)
+    {
+        if (Village is not { } village || !village.AnyComponents()) return;
+        w.Section("Remake Components", 0);
+        w.Count(village.Buildings.Count(b => b.ComponentStates.Count > 0));
+        foreach (var b in village.Buildings)
+        {
+            if (b.ComponentStates.Count == 0) continue;
+            w.Unique(b.Id);
+            w.Count(b.ComponentStates.Count);
+            foreach (var c in b.ComponentStates)
+            {
+                w.String(c.Name);
+                w.Block(c.State.Save);
+            }
+        }
+    }
+
+    /// <summary>
     /// The step jobs (the record <c>Remake Work Jobs</c> of <see cref="Save"/>, without the section), only while a worker has
-    /// one.
+    /// one; then the components (<see cref="WriteComponents"/>).
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
+    {
+        WriteJobs(w);
+        WriteComponents(w, state: false);
+    }
+
+    /// <summary>
+    /// As <see cref="WriteChecksum"/>, with the component states' <see cref="ComponentState.WriteState"/>.
+    /// </summary>
+    public override void WriteState(ChecksumWriter w)
+    {
+        WriteJobs(w);
+        WriteComponents(w, state: true);
+    }
+
+    /// <summary>
+    /// The components as the record <c>Remake Components</c> holds them, without the section and the counts of buildings:
+    /// per building with a state its id and count, per component its name and the state's checksum part (or state hash part);
+    /// nothing while no building has one.
+    /// </summary>
+    void WriteComponents(ChecksumWriter w, bool state)
+    {
+        if (Village is not { } village) return;
+        foreach (var b in village.Buildings)
+        {
+            if (b.ComponentStates.Count == 0) continue;
+            w.Int64(b.Id.Value);
+            w.Int32(b.ComponentStates.Count);
+            foreach (var c in b.ComponentStates)
+            {
+                w.String(c.Name);
+                if (state) c.State.WriteState(w);
+                else c.State.WriteChecksum(w);
+            }
+        }
+    }
+
+    void WriteJobs(ChecksumWriter w)
     {
         foreach (var worker in JobWorkers())
         {
@@ -112,24 +185,59 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
         r.Section("Remake Buildings", 0);
         var village = Village;
         // the id record (12 + 8), the tick (4), the flag (4)
-        for (int n = r.Count(28); n > 0; n--)
+        for (int n = r.Count(28); n > 0; n--) Building.LoadRemakeState(r, id => village?.ById(id), load);
+        if (r.AtSection("Remake Work Jobs")) LoadJobs(r, load, village);
+        if (r.AtSection("Remake Components")) LoadComponents(r, load, village);
+    }
+
+    /// <summary>
+    /// The record <c>Remake Components</c>: each saved state read into a state its type makes for the building
+    /// (<see cref="IComponentType.Create"/>, then <see cref="ComponentState.Load"/> on its block, which it must read to the end).
+    /// A building, or a component its type does not list in this mod set, is skipped with a warning; so is a component the
+    /// building's construction state does not have yet. The components a save does not hold are made after the load
+    /// (<see cref="PostLoad"/>).
+    /// </summary>
+    void LoadComponents(SaveReader r, SaveLoad load, VillageSystem? village)
+    {
+        r.Section("Remake Components", 0);
+        // the id record (12 + 8), the count (4)
+        for (int n = r.Count(24); n > 0; n--)
         {
             var id = r.Unique();
-            int lastRegenTick = r.Int32();
-            bool sacrifice = r.Bool();
-            bool freeTicket = sacrifice && r.Bool();
-            int targetPlayer = sacrifice ? r.Int32() : -1;
-            if (village?.ById(id) is not { } b)
+            var b = village?.ById(id);
+            if (b is null) load.Warn($"the building {id} of the saved components is not in the village");
+            var loaded = new List<BuildingComponent>();
+            // the name (4), the block's length (4)
+            for (int k = r.Count(8); k > 0; k--)
             {
-                load.Warn($"the building {id} of the remake's building state is not in the village");
-                continue;
+                string name = r.String();
+                var block = r.Block();
+                if (b is null) continue;
+                var use = b.Definition.Components.FirstOrDefault(u => u.Use == name);
+                if (use is null || ComponentTypes.Of(World, use) is not { } type)
+                {
+                    load.Warn($"the building {b.Definition.Name} {id} had the component {name}, which its type does not list here");
+                    continue;
+                }
+                var context = new ComponentContext(World, b.Id, use);
+                var state = type.Create(context);
+                state.Load(block, load);
+                block.ExpectEnd($"the component {name} of the building {id}");
+                loaded.Add(new BuildingComponent(use, type, state));
             }
-            b.LastRegenTick = lastRegenTick;
-            if (!sacrifice) continue;
-            b.Sacrifice.FreeTicket = freeTicket;
-            b.Sacrifice.TargetPlayer = targetPlayer;
+            b?.SetComponents(loaded);
         }
-        if (r.Remaining > 0) LoadJobs(r, load, village);
+    }
+
+    /// <summary>
+    /// After the load: every building's components in line with its type (<see cref="VillageSystem.SyncComponents"/>), so the
+    /// states a save does not hold (a save made without the component's mod) are made as for a finished building, and the
+    /// ones it holds stay in the type's order. Nothing for the base game's buildings.
+    /// </summary>
+    public void PostLoad(SaveLoad load)
+    {
+        if (Village is not { } village) return;
+        foreach (var b in village.Buildings) village.SyncComponents(b);
     }
 
     /// <summary>

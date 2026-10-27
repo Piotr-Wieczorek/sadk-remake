@@ -3,11 +3,15 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The village's links to the resources (core.game's ResourceSystem; map-resources.md §3.9, §3.10): the linked deposit and
-// hunted animal of a building, forgotten when the resources break the link.
+/// <remarks>
+/// <para>
+/// The village's links to the resources (core.game's ResourceSystem; map-resources.md §3.9, §3.10): the linked deposit and hunted
+/// animal of a building, forgotten when the resources break the link.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem : IResourceLinkHandler
 {
-    internal ResourceSystem? ResourceSys => World.TryGetSystem<ResourceSystem>(out var r) ? r : null;
+    internal ResourceSystem? ResourceSys { get; private set; }
 
     /// <summary>
     /// A deposit reserved by the building went away (<c>VillageLink_UnlinkDeposit</c>): the building forgets it.

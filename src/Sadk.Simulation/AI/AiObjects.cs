@@ -3,14 +3,17 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The computer player's own objects (ai-player.md §2.4): the mirror of a village building, one unit of output of a product
-// slot, a wanted producer, a harbour. Cross references are object references here; the original keeps Unique references
-// and resolves them in PostLoad (§7), and the state writers below write those Uniques (−1 for none).
-
 /// <summary>
 /// <c>NAI::Building</c> (0x90, ctor S 005968a0; ai-player.md §2.4): one own village building. Its Unique is the village
 /// building's (<c>Building::Init</c> S 00596ba0 copies it, no id is drawn).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The computer player's own objects (ai-player.md §2.4): the mirror of a village building, one unit of output of a product
+/// slot, a wanted producer, a harbour. Cross references are object references here; the original keeps Unique references and
+/// resolves them in PostLoad (§7), and the state writers below write those Uniques (−1 for none).
+/// </para>
+/// </remarks>
 public sealed class AiBuilding
 {
     /// <summary>

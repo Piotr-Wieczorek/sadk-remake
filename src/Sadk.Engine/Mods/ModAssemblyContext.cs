@@ -63,6 +63,25 @@ public sealed class ModAssemblyContext : AssemblyLoadContext
         if (!files.TryGet(LogicalPath.Key(path), out var entry)) return null;
         var bytes = files.ReadAllBytes(entry);
         byte[]? pdb = files.TryGet(LogicalPath.Key(System.IO.Path.ChangeExtension(path, ".pdb")), out var p) ? files.ReadAllBytes(p) : null;
-        return pdb is null ? LoadFromStream(new MemoryStream(bytes)) : LoadFromStream(new MemoryStream(bytes), new MemoryStream(pdb));
+        return LoadFromImage(bytes, pdb);
     }
+
+    readonly Dictionary<string, byte[]> images = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// An assembly from its image and symbols: a source part the game compiled (mods.md §7.5), or a file of the mod
+    /// (<see cref="LoadFromMod"/>). The image is kept by name (<see cref="ImageOf"/>).
+    /// </summary>
+    public Assembly LoadFromImage(byte[] image, byte[]? pdb)
+    {
+        var asm = pdb is null ? LoadFromStream(new MemoryStream(image)) : LoadFromStream(new MemoryStream(image), new MemoryStream(pdb));
+        images[asm.GetName().Name!] = image;
+        return asm;
+    }
+
+    /// <summary>
+    /// The image of an assembly this context loaded, by its name: what a source part that uses it compiles against (its
+    /// own mod's other parts, or a mod that depends on this one).
+    /// </summary>
+    public byte[]? ImageOf(string name) => images.GetValueOrDefault(name);
 }

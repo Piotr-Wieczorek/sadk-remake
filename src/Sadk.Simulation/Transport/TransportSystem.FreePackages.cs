@@ -137,8 +137,8 @@ public sealed partial class TransportSystem
     /// (<see cref="AssignReturnBuilding"/>);</item>
     /// <item>otherwise, with a carrier reference (any settler) whose movement has a next flag (<c>SettlerMovement+0x140</c>):
     /// the owner's flag there, the nearest connected building from it, and the next hop from that flag toward the building's
-    /// flag; on the street of the settler's movement (<c>+0xa0</c>, cached at <c>+0xb8</c>) the building is assigned from that
-    /// flag, else the hop from the street's other end (the start flag <c>+0x38</c> when the heading flag is the end flag
+    /// flag (<see cref="NextHopOf"/>); on the street of the settler's movement (<c>+0xa0</c>, cached at <c>+0xb8</c>) the
+    /// building is assigned from that flag, else the hop from the street's other end (the start flag <c>+0x38</c> when the heading flag is the end flag
     /// <c>+0x58</c>, else the end flag) is tried and, when on the street, assigned from that end.</item>
     /// </list>
     /// </summary>
@@ -183,13 +183,13 @@ public sealed partial class TransportSystem
         if (next.X == -1) return;
         if (Net.FindFlagAt(s.Player, MapGrid.Of(next)) is not { } heading || NearestConnectedDepot(heading, 0) is not { } b) return;
         if (Net.FlagById(b.EntranceFlag) is not { } target || Net.FindStreet(new EntityId(s.Movement.Rough.Path.Street.CurrentStreet)) is not { } street) return;
-        if (street.Path.Contains(Net.GetNextHopFlagCell(heading, target, 0, true)))
+        if (street.Path.Contains(NextHopOf(e.Package, heading, target)))
         {
             AssignReturnBuilding(e, b, heading.Cell);
             return;
         }
         var far = street.End is { } end && end.Cell == heading.Cell ? street.Start : street.End;
         if (far is null) return;
-        if (street.Path.Contains(Net.GetNextHopFlagCell(far, target, 0, true))) AssignReturnBuilding(e, b, far.Cell);
+        if (street.Path.Contains(NextHopOf(e.Package, far, target))) AssignReturnBuilding(e, b, far.Cell);
     }
 }

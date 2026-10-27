@@ -15,13 +15,15 @@ namespace Core.Game.Rendering.Particles;
 /// particles.OneShot("DemolitionDust", worldPos);                        // runs out on its own
 /// ]]></code>
 /// </summary>
-public sealed class ParticleLayer : IMapLayer
+public sealed class ParticleLayer : IMapLayer, IParticles
 {
     readonly List<EffectEmitter> live = new();
     readonly List<MoviePlay> movies = new();
     readonly List<(EffectEmitter Emitter, Func<double, Vector3> Where)> followers = new();
     readonly EmitterBudget budget = new();
     MapRenderer? renderer;
+    // the shown renderer's clock (WorldRenderer.Clock): the emitters' and movies' times
+    PresentationClock clock = new();
     ParticleEffects? effects;
     ParticleDetail detail = ParticleDetail.Faithful;
     uint seeds;
@@ -74,9 +76,12 @@ public sealed class ParticleLayer : IMapLayer
 
     bool ownSounds;
 
+    public void ProvideServices(RenderServices services) => services.Provide<IParticles>(this);
+
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
+        clock = renderer.Clock;
         if (Sounds is null)
         {
             Sounds = Audio.WorldSounds.Of(renderer.Context);
@@ -119,7 +124,7 @@ public sealed class ParticleLayer : IMapLayer
     /// </summary>
     public void Frame(double delta)
     {
-        double now = PresentationClock.Current.Game;
+        double now = clock.Game;
         for (int i = movies.Count - 1; i >= 0; i--)
         {
             var m = movies[i];
@@ -172,7 +177,7 @@ public sealed class ParticleLayer : IMapLayer
         var (share, _, _) = effects.Looks.Budget(detail);
         var setup = EmitterSetup.For(fx.Definition, share);
         if (!budget.TryTake(fx.Name, setup.Amount)) return null;
-        double now = PresentationClock.Current.Game;
+        double now = clock.Game;
         var e = new EffectEmitter { Name = $"{fx.Name} {++started}" };
         e.Configure(fx, setup, shader, NextSeed(), startedAt ?? now);
         if (setup.Lasts is { } lasts) e.EndsAt = e.StartedAt + lasts;
@@ -202,7 +207,7 @@ public sealed class ParticleLayer : IMapLayer
     public void Follow(EffectEmitter? e, Func<double, Vector3> where)
     {
         if (e is null) return;
-        e.Position = where(PresentationClock.Current.Game);
+        e.Position = where(clock.Game);
         followers.Add((e, where));
     }
 
@@ -221,9 +226,9 @@ public sealed class ParticleLayer : IMapLayer
     public MoviePlay? Play(string? movie, Node3D? owner, Func<string?, Transform3D> place, double? startTime = null)
     {
         if (Root is null || effects?.Movies.Get(movie) is not { } m) return null;
-        var play = new MoviePlay(m, owner, place, startTime ?? PresentationClock.Current.Game);
+        var play = new MoviePlay(m, owner, place, startTime ?? clock.Game);
         movies.Add(play);
-        Advance(play, PresentationClock.Current.Game);
+        Advance(play, clock.Game);
         return play;
     }
 
@@ -330,7 +335,7 @@ public sealed class ParticleLayer : IMapLayer
     public void Stop(EffectEmitter? e, bool immediate)
     {
         if (e is null || !GodotObject.IsInstanceValid(e)) return;
-        if (immediate) e.SetEmitting(false, PresentationClock.Current.Game);
+        if (immediate) e.SetEmitting(false, clock.Game);
     }
 
     /// <summary>

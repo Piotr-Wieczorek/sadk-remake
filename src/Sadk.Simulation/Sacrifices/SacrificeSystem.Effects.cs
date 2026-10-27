@@ -46,9 +46,13 @@ public interface ISacrificeScript
     void SacrificeExecute(int definitionId);
 }
 
-// The one-shot effects (quests-sacrifices-stats.md §3.2.7), read in Ghidra 2026-10-16: Sacrifice::UpdateTimedEffects
-// S 00660960, Sacrifice::ApplyEffect S 00660500, give goods S 0065ffc0, heal S 00660270, reveal the target's buildings S 00660190,
-// reveal harbours S 00660100, reveal the map S 00660020, sink ships S 00660360.
+/// <remarks>
+/// <para>
+/// The one-shot effects (quests-sacrifices-stats.md §3.2.7), read in Ghidra 2026-10-16: Sacrifice::UpdateTimedEffects S
+/// 00660960, Sacrifice::ApplyEffect S 00660500, give goods S 0065ffc0, heal S 00660270, reveal the target's buildings S
+/// 00660190, reveal harbours S 00660100, reveal the map S 00660020, sink ships S 00660360.
+/// </para>
+/// </remarks>
 public sealed partial class SacrificeSystem
 {
     /// <summary>
@@ -107,7 +111,7 @@ public sealed partial class SacrificeSystem
                 RevealHarbours(s, e.Arg1);
                 break;
             case SacrificeEffectType.FunctionRunScript:
-                World.Systems.OfType<ISacrificeScript>().FirstOrDefault()?.SacrificeExecute(s.DefinitionId);
+                scriptSide?.SacrificeExecute(s.DefinitionId);
                 break;
             case SacrificeEffectType.FunctionExploreMap:
                 if (World.TryGetSystem<MapSystem>(out var map)) map.ExploreArea(new MapPos(0, 0), RevealMapRadius, s.Owner);
@@ -171,7 +175,7 @@ public sealed partial class SacrificeSystem
     /// </summary>
     void RevealHarbours(RunningSacrifice s, int radius)
     {
-        if (World.Systems.OfType<ISacrificeNavy>().FirstOrDefault() is not { } navy || !World.TryGetSystem<MapSystem>(out var map)) return;
+        if (navySide is not { } navy || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var (id, cell) in navy.Harbours())
         {
             World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealNavyObject, id) { Sacrifice = s.Id, Owner = s.Owner, Cell = cell });
@@ -185,7 +189,7 @@ public sealed partial class SacrificeSystem
     /// </summary>
     void SinkTargetShips(RunningSacrifice s)
     {
-        if (World.Systems.OfType<ISacrificeNavy>().FirstOrDefault() is not { } navy) return;
+        if (navySide is not { } navy) return;
         foreach (var (id, cell) in navy.CompletedShipsOf(s.Target))
         {
             navy.ScheduleSinking(id);

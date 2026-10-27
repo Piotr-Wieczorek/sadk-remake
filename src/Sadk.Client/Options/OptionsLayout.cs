@@ -394,16 +394,14 @@ public static class OptionsLayout
     }
 
     // an original control's x in its base (its order in the original's row)
-    static float OriginalX(XElement? e) =>
-        e?.Element("deployment")?.Attribute("pos")?.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: 2 } p
-        && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : float.MaxValue;
+    static float OriginalX(XElement? e) => UiLayout.Pair(e?.Element("deployment"), "pos")?.X ?? float.MaxValue;
 
     /// <summary>
     /// The page size: <c>tab0</c>'s deployment size of <c>menuIngameSettings.xml</c>'s <c>tab</c> (940 × 670), or 0 × 0 without it.
     /// </summary>
     public static (float Width, float Height) PageSize(XDocument? settings) =>
-        settings?.Root?.Element("tab")?.Element("tab0")?.Element("deployment")?.Attribute("size")?.Value is { } v && Numbers(v) is { Length: 2 } n
-            ? (n[0], n[1]) : (0, 0);
+        settings?.Root?.Element("tab")?.Element("tab0")?.Element("deployment")?.Attribute("size")?.Value is { } v && UiLayout.Pair(v) is { } n
+            ? (n.X, n.Y) : (0, 0);
 
     /// <summary>
     /// The tab control: a copy of <c>menuIngameSettings.xml</c>'s <c>tab</c> (its deployment, its template <c>tabControl</c>) with
@@ -453,7 +451,7 @@ public static class OptionsLayout
         var baseElement = bar.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith("Base", StringComparison.Ordinal));
         if (baseElement is null) return 1;
         foreach (var c in baseElement.Elements().Where(e => e.Attribute("controltype") is not null))
-            if (c.Element("deployment")?.Attribute("pos")?.Value is { } pos && Numbers(pos) is { Length: 2 } p)
+            if (c.Element("deployment")?.Attribute("pos")?.Value is { } pos && UiLayout.Numbers(pos) is { Length: 2 } p)
                 max = Math.Max(max, p[1]);
         return (int)(max / RowStep) + 1;
     }
@@ -685,12 +683,9 @@ public static class OptionsLayout
         return s.FromNumber(Math.Clamp(x, s.Min, s.Max));
     }
 
-    static float[] Numbers(string v) =>
-        v.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => float.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f).ToArray();
-
     static string Pair(float x, float y) => $"{x.ToString(CultureInfo.InvariantCulture)} {y.ToString(CultureInfo.InvariantCulture)}";
 
     static string Number(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
-    static string Printf(string format, double v) => Panels.UiSlider.Printf(format, v);
+    static string Printf(string format, double v) => UiSlider.Printf(format, v);
 }

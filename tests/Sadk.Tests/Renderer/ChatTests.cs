@@ -138,9 +138,9 @@ public sealed class ChatTests
     [Fact]
     public void TheChatsLayoutIsTheMatchsOverLobbyChat()
     {
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var root = t.Element(doc.Root!);
         Assert.Equal("15.0", root.Attr(ChatPanel.FadeOutAttribute));
         var chat = root.Child("chat");

@@ -299,7 +299,7 @@ public sealed partial class MatchCamera : Node
         var deltaMouse = dragging && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - anchor.X) / screen.X, (mouse.Y - anchor.Y) / screen.Y) : Vector2.Zero;
         // GetMoveDelta S 004925c0: the cursor's move since the previous frame in fractions of the screen
         var moved = lastMouseKnown && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - lastMouse.X) / screen.X, (mouse.Y - lastMouse.Y) / screen.Y) : Vector2.Zero;
-        lastDt = (float)PresentationClock.Current.RealDelta;
+        lastDt = (float)renderer.Clock.RealDelta;
         var input = new CameraInput
         {
             Dt = lastDt,

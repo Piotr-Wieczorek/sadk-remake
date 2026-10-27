@@ -158,7 +158,7 @@ public static class WorldPicks
     /// </summary>
     public static Aabb? Bounds(MapRenderer renderer, MapObjectPickList.Entry e) => e.Kind switch
     {
-        MapObjectPickList.BuildingKind => renderer.Layer<BuildingLayer>()?.WorldBounds(e.Id.Value),
+        MapObjectPickList.BuildingKind => renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(e.Id.Value),
         MapObjectPickList.BuoyKind => renderer.Layer<ObjectLayer>()?.Get(new ObjectId(e.Id.Value, e.End)) is { Visual: { } v } r
             ? r.Transform * v.Bounds : null,
         _ => null,

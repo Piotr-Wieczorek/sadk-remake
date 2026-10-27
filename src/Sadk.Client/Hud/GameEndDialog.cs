@@ -107,9 +107,7 @@ public sealed partial class GameEndDialog : Control
         }
         // GameEnded::OnShow S 0061ff20 runs Overlapped::OnShow S 0062e750, which sounds uiDialog0 (on a victory and a defeat)
         Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Dialog);
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        CreateTween().TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        UiFader.Of(this).In(FadeSeconds, from: 0f);
         GetParent()?.MoveChild(this, -1);
     }
 
@@ -118,9 +116,7 @@ public sealed partial class GameEndDialog : Control
     /// </summary>
     public void Close(bool leave)
     {
-        var tween = CreateTween();
-        tween.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        tween.TweenCallback(Callable.From(() => Visible = false));
+        UiFader.Of(this).Out(FadeSeconds);
         if (statistics is null)
         {
             if (leave) Leave?.Invoke();
@@ -147,18 +143,19 @@ public sealed partial class GameEndDialog : Control
 /// </summary>
 public sealed class GameEndHandlers
 {
-    readonly CurrentMatch match;
-
-    public GameEndHandlers(CurrentMatch match) => this.match = match;
+    /// <summary>
+    /// The match's end-of-game dialogs, bound by their installer while the match runs.
+    /// </summary>
+    internal MatchBinding<GameEndDialog> Dialog { get; } = new();
 
     [Handler("core.game.gameend")]
-    void Open(GameEndParams p) => match.GameEnd?.Open(p.Won);
+    void Open(GameEndParams p) => Dialog.Target?.Open(p.Won);
 
     /// <summary>
     /// <c>core.game.gameend.close {leave}</c>: <c>btEnd</c> (leave) or <c>btContinue</c>.
     /// </summary>
     [Handler("core.game.gameend.close")]
-    void Close(GameEndCloseParams p) => match.GameEnd?.Close(p.Leave);
+    void Close(GameEndCloseParams p) => Dialog.Target?.Close(p.Leave);
 }
 
 /// <summary>

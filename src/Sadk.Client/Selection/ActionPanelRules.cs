@@ -42,7 +42,7 @@ public static class ActionPanelRules
     /// <summary>
     /// The buttons shown for the actions on buttons 1..4 (an action of 0 hides its button).
     /// </summary>
-    public static int Visible(IReadOnlyList<int> actions) => actions.Count(a => a != GameActions.None);
+    public static int Visible(IReadOnlyList<string?> actions) => actions.Count(a => a is not null);
 
     /// <summary>
     /// The panel's picture for the visible buttons: the layout's picture with its mapping x moved to the strip of that many
@@ -55,7 +55,7 @@ public static class ActionPanelRules
     /// The button the cursor goes to when the panel opens for a selection kind: the <c>focusedActionButton</c> of the kind's
     /// info box (<c>SetSelectionKind</c> S 00616f40), −1 for a kind without a box.
     /// </summary>
-    public static int FocusButton(SelectionLayout layout, int kind) => layout.Box(SelectionKind.BoxElement(kind))?.FocusedActionButton ?? -1;
+    public static int FocusButton(SelectionLayout layout, string? kind) => layout.Box(InfoBoxes.ElementOf(kind))?.FocusedActionButton ?? -1;
 
     /// <summary>
     /// Where the smart cursor puts the mouse, relative to the panel's top left (<c>PositionAtCursor</c> S 005f0880: the centre

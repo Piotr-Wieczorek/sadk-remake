@@ -3,9 +3,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
 
-// Research (quests-sacrifices-stats.md §3.2.10; game-commands.md §3.4 0x20027, 0x20028), read in Ghidra 2026-10-16:
-// VillageSacrifice::GetResearchState S 005610c0, SacrificeResearch::Start S 0065fae0, Update S 0065ff00, Complete S 0065fde0,
-// Cancel S 0065fbd0, the link S 0053be10 and unlink S 0053be30, the executors S 00782700 and S 007827a0.
+/// <remarks>
+/// <para>
+/// Research (quests-sacrifices-stats.md §3.2.10; game-commands.md §3.4 0x20027, 0x20028), read in Ghidra 2026-10-16:
+/// VillageSacrifice::GetResearchState S 005610c0, SacrificeResearch::Start S 0065fae0, Update S 0065ff00, Complete S
+/// 0065fde0, Cancel S 0065fbd0, the link S 0053be10 and unlink S 0053be30, the executors S 00782700 and S 007827a0.
+/// </para>
+/// </remarks>
 public sealed partial class SacrificeSystem
 {
     /// <summary>
@@ -33,7 +37,7 @@ public sealed partial class SacrificeSystem
         research.Definition = Definition(defId);
         research.Running = true;
         research.StartTick = World.Tick;
-        b.SacrificeResearchRef = research.PlayerIndex;
+        b.Sacrifice.ResearchRef = research.PlayerIndex;
         research.Building = b.Id;
         World.Emit(new SacrificeState(b.Id, SacrificeStateKind.ResearchStarted) { Definition = research.Definition, Owner = b.Owner });
     }
@@ -77,7 +81,7 @@ public sealed partial class SacrificeSystem
     /// </summary>
     static void UnlinkResearch(Building? b, SacrificeResearch research)
     {
-        if (b is not null) b.SacrificeResearchRef = -1;
+        if (b is not null) b.Sacrifice.ResearchRef = -1;
         research.Building = EntityId.None;
         research.Running = false;
     }

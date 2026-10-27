@@ -207,7 +207,7 @@ public sealed partial class WorldTooltip : Control
     public const string SoldierDescription = "!Soldier";
 
     readonly Func<HoverTip?> probe = null!;
-    readonly UiTipPopup popup = new() { Visible = false };
+    readonly UiTipPopup popup = null!;
     Control? current;
     bool shown, soldierProvider;
     string description = "";
@@ -218,9 +218,11 @@ public sealed partial class WorldTooltip : Control
 
     /// <param name="probe">the tip for this frame, or null when the original would not update it (the cell unexplored, a
     /// cinematic)</param>
-    public WorldTooltip(Func<HoverTip?> probe)
+    /// <param name="ui">the builder whose default popup shows the texts (<see cref="UiBuilder.TipLayout"/>)</param>
+    public WorldTooltip(Func<HoverTip?> probe, UiBuilder? ui)
     {
         this.probe = probe;
+        popup = new UiTipPopup(ui) { Visible = false };
         Name = "WorldTooltip";
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);

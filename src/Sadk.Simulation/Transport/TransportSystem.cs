@@ -1,5 +1,7 @@
+using Core.Game.Navy;
 using Core.Game.Net;
 using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -16,8 +18,8 @@ namespace Core.Game.Transport;
 /// </para>
 /// The parts: packages and routing (<c>TransportSystem.Packages.cs</c>), the hand-over at a flag
 /// (<c>TransportSystem.Handover.cs</c>), the needs and the dispatcher (<c>TransportSystem.Needs.cs</c>), the free packages
-/// (<c>TransportSystem.FreePackages.cs</c>), the carriers (<c>TransportSystem.Carriers.cs</c>) and the checksum
-/// (<c>TransportSystem.Checksum.cs</c>).
+/// (<c>TransportSystem.FreePackages.cs</c>), the carriers (<c>TransportSystem.Carriers.cs</c>) and the save, load, checksum and state hash
+/// (<c>TransportSystem.Store.cs</c>).
 /// </summary>
 [SimSystem("core.game.transport", After = "core.game.settlers")]
 public sealed partial class TransportSystem : SimSystem
@@ -58,7 +60,51 @@ public sealed partial class TransportSystem : SimSystem
 
     SettlerSystem Settlers => settlers ??= World.System<SettlerSystem>();
 
-    public override void Start(MatchSetup setup) => Initialised = true;
+    /// <summary>
+    /// <c>Init</c>; the systems beside the transport it asks, each the first of the world's systems that is one (null: none),
+    /// and the carriers' decision points by name from the world's mod set (<see cref="TransportNames"/>): a name no mod
+    /// registers is an <c>InvalidOperationException</c>.
+    /// </summary>
+    public override void Start(MatchSetup setup)
+    {
+        Initialised = true;
+        sacrifices = World.Systems.OfType<IVillageSacrifices>().FirstOrDefault();
+        Navy = World.Systems.OfType<NavySystem>().FirstOrDefault();
+        admission = Named<IFlagAdmission>(TransportNames.FlagAdmissionRegistry, TransportNames.FlagAdmission);
+        nextHop = Named<INextHop>(TransportNames.NextHopRegistry, TransportNames.NextHop);
+        chooser = Named<IPackageChooser>(TransportNames.PackageChooserRegistry, TransportNames.ChoosePackage);
+        streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
+    }
+
+    IVillageSacrifices? sacrifices;
+    IFlagAdmission admission = null!;
+    INextHop nextHop = null!;
+    IPackageChooser chooser = null!;
+    ICarrierBehaviour streetCarrier = null!;
+
+    /// <summary>
+    /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.
+    /// </summary>
+    public IFlagAdmission Admission => admission;
+
+    /// <summary>
+    /// The match's next-hop rule, <see cref="TransportNames.NextHop"/>.
+    /// </summary>
+    public INextHop NextHopRule => nextHop;
+
+    /// <summary>
+    /// The match's package chooser, <see cref="TransportNames.ChoosePackage"/>.
+    /// </summary>
+    public IPackageChooser Chooser => chooser;
+
+    /// <summary>
+    /// The match's street carrier, <see cref="TransportNames.StreetCarrier"/>.
+    /// </summary>
+    public ICarrierBehaviour StreetCarrierBehaviour => streetCarrier;
+
+    T Named<T>(string registry, string name) where T : class =>
+        World.Catalog.Named.TryGet<T>(registry, name, out var implementation) ? implementation
+            : throw new InvalidOperationException($"the transport asks for {name} in {registry}, which no mod of the set registers");
 
     /// <summary>
     /// <c>NTransport::System::Update</c> S 0064cbe0.

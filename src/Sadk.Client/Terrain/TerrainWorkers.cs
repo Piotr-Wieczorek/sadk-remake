@@ -1,0 +1,118 @@
+using Godot;
+
+namespace Core.Game.Rendering.Terrain;
+
+/// <summary>
+/// <see cref="ITerrainWorkers"/> on Godot's <c>WorkerThreadPool</c> (renderer.md §10.4; Godot-first): each work is a group
+/// task. The terrain's background work runs at low priority, so it never holds the threads the engine's own short tasks
+/// wait for, and leaves the main thread its core; only the first picture, which the main thread waits for, runs at high
+/// priority on every thread.
+/// </summary>
+public sealed class GodotTerrainWorkers : ITerrainWorkers
+{
+    /// <summary>
+    /// The one the renderer's layers share (it holds no state of its own).
+    /// </summary>
+    public static GodotTerrainWorkers Shared { get; } = new();
+
+    public ITerrainWork Start(string name, int count, Action<int> item, bool urgent) =>
+        count <= 0 ? new Work(-1, finished: true) : new Work(WorkerThreadPool.AddGroupTask(Callable.From(item), count, -1, urgent, name));
+
+    sealed class Work(long id, bool finished = false) : ITerrainWork
+    {
+        public bool IsCompleted => finished || WorkerThreadPool.IsGroupTaskCompleted(id);
+
+        public void Finish()
+        {
+            if (finished) return;
+            WorkerThreadPool.WaitForGroupTaskCompletion(id);
+            finished = true;
+        }
+    }
+}
+
+/// <summary>
+/// One piece of background work with a result on the renderer's workers (<see cref="ITerrainWorkers"/>: Godot's
+/// <c>WorkerThreadPool</c> at low priority in the game), polled from the main thread: the terrain's baked normals, the ground
+/// decals, the plot cover and the ground occlusion run this way, so all of the renderer's background work shares one pool
+/// and leaves the engine's own tasks and the main thread their cores.
+/// <code><![CDATA[
+/// job = WorkerJob<Image>.Start(GodotTerrainWorkers.Shared, "bake", () => Bake());
+/// // every frame:
+/// if (job is { IsCompleted: true } done) { job = null; if (done.Error is null) Use(done.Result); }
+/// ]]></code>
+/// A job no longer wanted is let go with <see cref="Abandon"/>, so the pool can release it once it has run (Godot's pool needs
+/// every task waited for once).
+/// </summary>
+public sealed class WorkerJob<T>
+{
+    // jobs let go before they ran out, released once they have (on the main thread, with the next job's start or poll)
+    static readonly List<ITerrainWork> abandoned = new();
+    ITerrainWork work = null!;
+    T result = default!;
+    Exception? error;
+    bool finished;
+
+    WorkerJob() { }
+
+    /// <summary>
+    /// Starts <paramref name="run"/> on a worker; an exception it throws is the job's <see cref="Error"/>.
+    /// </summary>
+    public static WorkerJob<T> Start(ITerrainWorkers workers, string name, Func<T> run, bool urgent = false)
+    {
+        Sweep();
+        var job = new WorkerJob<T>();
+        job.work = workers.Start(name, 1, _ =>
+        {
+            try { job.result = run(); }
+            catch (Exception e) { job.error = e; }
+        }, urgent);
+        return job;
+    }
+
+    /// <summary>
+    /// Whether the work has run (then it is released, and its result or error may be read).
+    /// </summary>
+    public bool IsCompleted
+    {
+        get
+        {
+            if (finished) return true;
+            if (!work.IsCompleted) return false;
+            work.Finish();
+            finished = true;
+            Sweep();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// What the work threw, or null; read once it is completed.
+    /// </summary>
+    public Exception? Error => IsCompleted ? error : null;
+
+    /// <summary>
+    /// The work's result; read once it is completed without an error.
+    /// </summary>
+    public T Result => IsCompleted ? result : throw new InvalidOperationException("the work has not run yet");
+
+    /// <summary>
+    /// The result is not wanted any more: the work runs out and is released then.
+    /// </summary>
+    public void Abandon()
+    {
+        if (finished) return;
+        finished = true;
+        abandoned.Add(work);
+    }
+
+    static void Sweep()
+    {
+        for (int i = abandoned.Count - 1; i >= 0; i--)
+        {
+            if (!abandoned[i].IsCompleted) continue;
+            abandoned[i].Finish();
+            abandoned.RemoveAt(i);
+        }
+    }
+}

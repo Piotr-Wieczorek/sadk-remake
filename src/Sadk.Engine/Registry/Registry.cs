@@ -14,7 +14,7 @@ public sealed partial class Registry
     readonly List<RegistryKind> kinds = new();
     readonly Dictionary<string, RegistryKind> kindByName = new(StringComparer.Ordinal);
     readonly DefWalker walker = new();
-    readonly List<string> warnings = new();
+    readonly List<Diagnostic> warnings = new();
 
     public bool IsFrozen { get; private set; }
 
@@ -32,7 +32,7 @@ public sealed partial class Registry
     /// <summary>
     /// Validation warnings of the freeze, one line per problem.
     /// </summary>
-    public IReadOnlyList<string> Warnings => warnings;
+    public IReadOnlyList<Diagnostic> Warnings => warnings;
 
     /// <summary>
     /// The kinds in registration order.
@@ -204,7 +204,7 @@ public sealed partial class Registry
     /// </summary>
     void AssignIds()
     {
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         var assigned = new List<(RegistryEntry Entry, int Id)>();
         foreach (var k in kinds)
         {
@@ -214,9 +214,9 @@ public sealed partial class Registry
                 if (e.OriginalId is not null) continue;
                 int id = IdFromKey(e.Key);
                 if (id == -1)
-                    errors.Add($"{e.Owner}: {e}: its key hashes to the id ffffffff, the original's \"none\"; rename it");
+                    errors.Error(e.Owner, "its key hashes to the id ffffffff, the original's \"none\"; rename it", e.ToString());
                 else if (taken.TryGetValue(id, out var clash))
-                    errors.Add($"{e.Owner}: {e}: its key hashes to the id {(uint)id:x8}, which is already {clash} of {clash.Owner}; rename one");
+                    errors.Error(e.Owner, $"its key hashes to the id {(uint)id:x8}, which is already {clash} of {clash.Owner}; rename one", e.ToString());
                 else
                 {
                     taken[id] = e;
@@ -224,7 +224,7 @@ public sealed partial class Registry
                 }
             }
         }
-        if (errors.Count > 0) throw new RegistryException(errors);
+        if (errors.HasErrors) throw new RegistryException(errors);
         foreach (var (e, id) in assigned)
         {
             e.Id = id;
@@ -241,7 +241,7 @@ public sealed partial class Registry
 
     void ResolveReferences()
     {
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         foreach (var k in kinds)
             foreach (var e in k.entries)
                 walker.ForEachRef(e.Definition, (r, path) =>
@@ -249,9 +249,9 @@ public sealed partial class Registry
                     if (r.IsResolved) return;
                     if (TryResolve(r, out var target)) r.Resolve(target);
                     else if (!r.AllowUnresolved)
-                        errors.Add($"{e.Owner}: {e} ({path}): unknown {DescribeTarget(r)}");
+                        errors.Error(e.Owner, $"unknown {DescribeTarget(r)}", $"{e} ({path})");
                 });
-        if (errors.Count > 0) throw new RegistryException(errors);
+        if (errors.HasErrors) throw new RegistryException(errors);
     }
 
     static string DescribeTarget(Ref r)
@@ -301,8 +301,8 @@ public sealed partial class Registry
                 ctx.Entry = e;
                 e.Definition.Validate(ctx);
             }
-        warnings.AddRange(ctx.Warnings);
-        if (ctx.Errors.Count > 0) throw new RegistryException(ctx.Errors);
+        warnings.AddRange(ctx.Reported.Warnings);
+        if (ctx.Reported.HasErrors) throw new RegistryException(ctx.Reported.Errors.ToList());
     }
 
     /// <summary>

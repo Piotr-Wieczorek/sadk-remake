@@ -28,10 +28,15 @@ public sealed class BuildHandlers
     public BuildHandlers(CurrentMatch match) => this.match = match;
 
     /// <summary>
+    /// The match's build mode, bound by its installer while the match runs.
+    /// </summary>
+    internal MatchBinding<BuildController> Build { get; } = new();
+
+    /// <summary>
     /// Sends the placement command, as the original's <c>nGame::System::SendPlaceBuilding</c> S 007818b0 queues it.
     /// </summary>
     [Handler("core.game.build")]
-    void Build(BuildParams p)
+    void Place(BuildParams p)
     {
         if (match.Host is not { } host) return;
         var result = host.Submit(p.Command());
@@ -39,18 +44,18 @@ public sealed class BuildHandlers
     }
 
     [Handler("core.game.infomap")]
-    void InfoMap() => match.Build?.ToggleInfoMap();
+    void InfoMap() => Build.Target?.ToggleInfoMap();
 
     [Handler(BuildController.ProductivityAction)]
-    void Productivity() => match.Build?.ToggleInfoLayer(InfoMaps.InfoMapRules.Productivity);
+    void Productivity() => Build.Target?.ToggleInfoLayer(InfoMaps.InfoMapRules.Productivity);
 
     [Handler(BuildController.MilitaryAction)]
-    void Military() => match.Build?.ToggleInfoLayer(InfoMaps.InfoMapRules.Military);
+    void Military() => Build.Target?.ToggleInfoLayer(InfoMaps.InfoMapRules.Military);
 
     [Handler("core.game.buildmenu")]
     void Menu(BuildMenuParams p)
     {
-        if (match.Build is not { } b) return;
+        if (Build.Target is not { } b) return;
         if (p.X >= 0 && p.Y >= 0)
         {
             b.Click(new MapPos(p.X, p.Y));

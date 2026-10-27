@@ -210,7 +210,7 @@ public sealed partial class SelectionRing : MeshInstance3D
         var w = selection;
         var t = w.Target;
         var want = new List<SelectionRingRules.Marker>();
-        var world = renderer.Layer<BuildingLayer>();
+        var world = renderer.Services.Get<IBuildingPlaces>();
         if (w.SceneTarget.Kind is GameSelection.Ship or GameSelection.ShipRoute)
             want = SelectionRingRules.NavyMarkers(w.World, w.SceneTarget, local, ShipAt, c => map.Geometry.CellCenter(c)) ?? new();
         else if (t.Kind == GameSelection.Building && world?.WorldBounds(t.Id.Value) is { } box)

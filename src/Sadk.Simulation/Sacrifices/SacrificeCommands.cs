@@ -3,16 +3,19 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
 
-// The five sacrifice commands (game-commands.md §3.4, executors S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0). Each
-// looks the building up by its unique id and needs its type's working mode 9; the executors check no owner (the component's
-// owner is used, not the sender) and fail silently. Here a command the original would ignore is refused with the reason, so the
-// sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8).
-
 /// <summary>
 /// <c>0x20024 GE_Sacrifice_Order</c> (<c>EventInt64_1Integer</c>: building, sacrifice id; sender <c>SacrificeButton::OnClicked</c>
 /// S 0062f390): <c>CheckCanOrder(id) == 0</c> → <c>Order(id, free = false)</c> (<see cref="SacrificeSystem.Order"/>). A sacrifice id the
 /// registry lacks is refused (the original would read a missing record).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The five sacrifice commands (game-commands.md §3.4, executors S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0).
+/// Each looks the building up by its unique id and needs its type's working mode 9; the executors check no owner (the
+/// component's owner is used, not the sender) and fail silently. Here a command the original would ignore is refused with the
+/// reason, so the sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8).
+/// </para>
+/// </remarks>
 [GameCommand("core.game.ordersacrifice", Original = 0x20024)]
 public sealed record OrderSacrifice(long Building, int Sacrifice) : IGameCommand
 {

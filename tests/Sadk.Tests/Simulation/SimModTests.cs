@@ -89,6 +89,6 @@ public sealed class SimModTests : IDisposable
     {
         kit.CodeMod("othermod", "SimMod");
         var e = Assert.Throws<ModLoadException>(() => Load("othermod"));
-        Assert.Contains(e.Errors, x => x.Contains("simmod.add") && x.Contains("outside its own namespace"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("simmod.add") && x.Contains("outside its own namespace"));
     }
 }

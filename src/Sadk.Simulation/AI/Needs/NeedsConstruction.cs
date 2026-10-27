@@ -123,16 +123,10 @@ public sealed partial class NeedsConstruction : IOrderOwner
         g.Ai.Priority.FirstOrDefault(kv => ReferenceEquals(kv.Key.Entry?.Definition, tribe)).Value;
 
     /// <summary>
-    /// <c>ProductionControl::IsProductionWanted</c> (§3.9), the economy's.
+    /// <c>ProductionControl::IsProductionWanted</c> S 0058bb80 (§3.9), the economy's, as <c>SelectConstruction</c> S 00593190
+    /// asks it.
     /// </summary>
-    bool IsProductionWanted(GoodDef g)
-    {
-        bool wanted = true;
-        ProductionWanted(g, ref wanted);
-        return wanted;
-    }
-
-    partial void ProductionWanted(GoodDef g, ref bool wanted);
+    bool IsProductionWanted(GoodDef g) => player.ProductionControl.IsProductionWanted(g);
 
     /// <summary>
     /// <c>NeedsConstruction::GetAverageProductivity</c> S 00592fa0: the mean productivity statistic of the buildings of the
@@ -188,15 +182,12 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// </summary>
     bool TryStartRequest(AiCell cell, AiNeed need)
     {
-        bool special = false;
-        if (need.ResourcePos.X >= 0) IsSpecialResource(need, ref special);
+        bool special = need.ResourcePos.X >= 0 && IsSpecialResource(need);
         if (!special && need.EnableFields && !need.EnableDeposits) return false;
         Order.SetCell(ProducerType(need.GoodId, special), cell.Pos, 10, player.Now);
         Target = need.Id;
         return true;
     }
-
-    partial void IsSpecialResource(AiNeed need, ref bool special);
 
     /// <summary>
     /// Slot 1 S 00592b10: the order and the target reset.

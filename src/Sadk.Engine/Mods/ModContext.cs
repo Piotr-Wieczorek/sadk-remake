@@ -98,10 +98,14 @@ public sealed class ModContext
 
     /// <summary>
     /// A Lua library for every new state of a context (<c>properties</c> for the data stage, <c>logic</c> for matches): a class
-    /// with <c>[LuaLibrary]</c> and <c>[LuaFunction]</c> attributes (lua.md §10), installed as a global table.
+    /// with <c>[LuaLibrary]</c> and <c>[LuaFunction]</c> attributes (lua.md §10), installed as a global table. A binding whose
+    /// class the context may not have (<see cref="BindingClasses.AllowedIn"/>) fails the mod's load, naming the binding.
     /// </summary>
-    public void AddLuaLibrary(LuaContext context, LuaLibrary library) =>
+    public void AddLuaLibrary(LuaContext context, LuaLibrary library)
+    {
+        LuaBinder.CheckClasses(library, context);
         LuaLibraries.Add((context, new LuaLibraryEntry(library.TableName, Id, state => state.Install(library))));
+    }
 
     /// <summary>
     /// A library installed by code of its own (a table built by hand).

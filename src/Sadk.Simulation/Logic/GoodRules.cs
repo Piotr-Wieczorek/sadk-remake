@@ -5,7 +5,7 @@ namespace Core.Game.Logic;
 
 /// <summary>
 /// The rules the original ties to single goods by comparing a <b>literal good id</b> in the code (tribes-content.md, the
-/// table of ids the code names). The remake has no such special cases: each rule is a flag on the good, a component the
+/// table of ids the code names). The remake has no such special cases: each rule is a flag on the good, an attached section the
 /// data stage attaches, so a mod can give the rule to another good or take it away.
 /// <list type="bullet">
 /// <item><see cref="DoubledByCornSacrifice"/>: <c>corn</c> 0x17626a03 in <c>SacrificePlayerTableRef::GetEntryWithModifiers</c>
@@ -24,12 +24,12 @@ namespace Core.Game.Logic;
 /// rule).</item>
 /// </list>
 /// <para>
-/// core.game's data stage attaches the component to those goods right after the original's property scripts have run
+/// core.game's data stage attaches the section to those goods right after the original's property scripts have run
 /// (<see cref="AttachOriginalRules"/>), so a converted installation behaves as the original; a mod's later stage can move a
 /// rule to another good or take it away.
 /// </para>
 /// </summary>
-public sealed class GoodRulesDef : ComponentDef
+public sealed class GoodRulesDef : AttachedSection
 {
     bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater, foundOnBuildableGround,
         drawnAsDonkey;
@@ -107,7 +107,7 @@ public sealed class GoodRulesDef : ComponentDef
 
     /// <summary>
     /// Attaches the original's rules to the goods its code names (<see cref="OriginalRules"/>), after its property scripts
-    /// created them: one component per good, added to an existing one. A good the scripts did not create gets nothing; the
+    /// created them: one section per good, added to an existing one. A good the scripts did not create gets nothing; the
     /// names of the missing ids are returned for the log.
     /// </summary>
     public static List<int> AttachOriginalRules(Registry registry)

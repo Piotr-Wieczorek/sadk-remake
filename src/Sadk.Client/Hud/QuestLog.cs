@@ -44,7 +44,7 @@ public sealed class QuestBook
 
     /// <summary>
     /// <c>QuestLog::RebuildList</c> S 005ea100: the slots in use (kind ≠ 2) that are visible, taken in slot order and sorted by
-    /// <c>std::_Sort_QuestByKindOrder</c> S 005e9bc0 (<see cref="Panels.MsvcSort"/>) with <c>less(a, b)</c> = kind 0 against any
+    /// <c>std::_Sort_QuestByKindOrder</c> S 005e9bc0 (<see cref="MsvcSort"/>) with <c>less(a, b)</c> = kind 0 against any
     /// other kind decides (main quests first), else the tick they were filled, unsigned (<c>Quest +0x54</c>). [known] With 32 or
     /// fewer the sort is the stable insertion sort, so ties stay in slot order; with more the partition reorders ties as the
     /// original's does.
@@ -52,7 +52,7 @@ public sealed class QuestBook
     public IReadOnlyList<QuestChanged> Listed()
     {
         var list = slots.Values.Where(s => s.Kind != 2 && s.Visible).OrderBy(s => s.Slot).ToList();
-        Panels.MsvcSort.Sort(list, ListedBefore);
+        MsvcSort.Sort(list, ListedBefore);
         return list;
     }
 
@@ -189,16 +189,7 @@ public sealed partial class QuestLogPanel : Control
     public void Close()
     {
         // Panel_HideIfActive_vt2c S 0060e390: faded out over 0.2 s (FadeOut S 0049fe70)
-        if (!panel.Visible) return;
-        fade?.Kill();
-        closing = true;
-        fade = panel.CreateTween();
-        fade.TweenProperty(panel, "modulate:a", 0f, FadeSeconds);
-        fade.TweenCallback(Callable.From(() =>
-        {
-            panel.Visible = false;
-            closing = false;
-        }));
+        UiFader.Of(panel).Out(FadeSeconds);
     }
 
     /// <summary>
@@ -207,16 +198,7 @@ public sealed partial class QuestLogPanel : Control
     /// </summary>
     public void Open()
     {
-        if (!panel.Visible || closing)
-        {
-            float from = panel.Visible ? panel.Modulate.A : 0f;
-            fade?.Kill();
-            closing = false;
-            panel.Visible = true;
-            panel.Modulate = new Color(1, 1, 1, from);
-            fade = panel.CreateTween();
-            fade.TweenProperty(panel, "modulate:a", 1f, FadeSeconds);
-        }
+        if (!UiFader.Of(panel).IsOpen) UiFader.Of(panel).In(FadeSeconds);
         panel.GetParent()?.MoveChild(panel, -1);
         Rebuild();
     }
@@ -226,13 +208,10 @@ public sealed partial class QuestLogPanel : Control
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
-    Tween? fade;
-    bool closing;
-
     /// <summary>
     /// A fade of the log runs.
     /// </summary>
-    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
+    public bool Fading => UiFader.Of(panel).Fading;
 
     /// <summary>
     /// The log is visible, also while it fades out (<c>btQuests</c> closes it then, else opens it).

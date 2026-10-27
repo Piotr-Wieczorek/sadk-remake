@@ -230,8 +230,10 @@ public sealed class SacrificePlayerData
 }
 
 /// <summary>
-/// The sacrifice part of a building (<c>ai::village::VillageSacrifice</c>, 0x38 bytes, ctor S 00560bd0; §3.2.2): allocated for
-/// every building, used by buildings of working mode 9.
+/// The sacrifice part of a building (<c>ai::village::VillageSacrifice</c>, 0x38 bytes, ctor S 00560bd0; §3.2.2; the building's
+/// +0x128, <see cref="Building.Sacrifice"/>): allocated for every building, used by buildings of working mode 9, with the
+/// building's research reference (+0x12c). The rules are the sacrifice system's (SacrificeSystem.Building.cs); its save, load,
+/// checksum and state parts are the building record's (Building.Store.cs).
 /// </summary>
 public sealed class VillageSacrifice
 {
@@ -266,6 +268,13 @@ public sealed class VillageSacrifice
     /// +0x18: the running sacrifice (<c>NLogic::ReferenceSacrifice</c>); none when no sacrifice runs here.
     /// </summary>
     public EntityId Active { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// Building +0x12c, beside the component: the reference to a research running in the building; its id is the researching
+    /// player's index (the research's <c>playerIndex</c>), −1 for none. It may stay set on a building whose research was moved
+    /// elsewhere by command 0x20027 (game-commands.md §3.4).
+    /// </summary>
+    public int ResearchRef { get; internal set; } = -1;
 
     public static int Spent => 0;
     public static int Running => 1;

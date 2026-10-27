@@ -423,7 +423,7 @@ public sealed class PropertiesBindingsTests
         h.Create("bakery", "bp_create", "00000001");
         h.Call("bp_setWorker", G("bakery"), G("good_baker"));   // a nil global: id 0
         var e = Assert.Throws<RegistryException>(() => h.Registry.Freeze());
-        Assert.Contains("building 'bakery' (Production.Worker): unknown good with id 00000000", e.Errors.Single());
+        Assert.Contains("building 'bakery' (Production.Worker): unknown good with id 00000000", e.Errors.Single().ToString());
     }
 
     [Fact]
@@ -455,8 +455,8 @@ public sealed class PropertiesBindingsTests
         h.Create("scots", "tp_create", "497ffda3");
         h.Registry.Freeze();
         Assert.Equal(4, h.Registry.Warnings.Count);
-        Assert.Contains(h.Registry.Warnings, w => w.Contains("tribe 'scots' has no ship speed"));
-        Assert.Contains(h.Registry.Warnings, w => w.Contains("tribe 'scots' has no level 0 soldier of kind 1"));
+        Assert.Contains(h.Registry.Warnings.Texts(), w => w.Contains("tribe 'scots' has no ship speed"));
+        Assert.Contains(h.Registry.Warnings.Texts(), w => w.Contains("tribe 'scots' has no level 0 soldier of kind 1"));
     }
 
     [Fact]

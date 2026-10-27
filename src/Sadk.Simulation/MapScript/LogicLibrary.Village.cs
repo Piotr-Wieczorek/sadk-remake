@@ -7,10 +7,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
-// logic.vi_* (lua-runtime.md §3.6 "Buildings"; read in Ghidra 2026-10-16). "The building at the cell" is the building anchored
-// on it (object layer 1, NVillage::System::FindBuildingAtOrNearest(cell, 0) S 00558890: VillageSystem.BuildingAt); "finished"
-// is both construction floats <= 0 (Building.Finished). The guards run in the original's order: the cell first, then the
-// player, so a failed guard pushes no value.
+/// <remarks>
+/// <para>
+/// logic.vi_* (lua-runtime.md §3.6 "Buildings"; read in Ghidra 2026-10-16). "The building at the cell" is the building
+/// anchored on it (object layer 1, NVillage::System::FindBuildingAtOrNearest(cell, 0) S 00558890: VillageSystem.BuildingAt);
+/// "finished" is both construction floats &lt;= 0 (Building.Finished). The guards run in the original's order: the cell
+/// first, then the player, so a failed guard pushes no value.
+/// </para>
+/// </remarks>
 public sealed partial class LogicLibrary
 {
     /// <summary>

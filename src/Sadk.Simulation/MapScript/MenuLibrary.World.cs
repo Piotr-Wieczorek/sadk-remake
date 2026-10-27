@@ -11,12 +11,16 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
-// The menu functions that change the simulation (lua-runtime.md §3.7; lua.md §5.3), read in Ghidra 2026-10-16: addResource
-// S 005d9970, clearResources S 005d9c30, createBuilding S 005d9a30, createBuildingWithSettler S 005d9ac0, createStreet S 005dada0,
-// the lock maps (players-victory.md §3.10) and the sacrifice offers (quests-sacrifices-stats.md §3.2.12). The original runs them
-// without guards: a player index of 8 or more, a player without a finished depot or an unknown id dereferences garbage or null.
-// [deviation: crash]: the remake raises a Lua error there instead (lua.md §2.7), which aborts the calling callback at the
-// statement.
+/// <remarks>
+/// <para>
+/// The menu functions that change the simulation (lua-runtime.md §3.7; lua.md §5.3), read in Ghidra 2026-10-16: addResource S
+/// 005d9970, clearResources S 005d9c30, createBuilding S 005d9a30, createBuildingWithSettler S 005d9ac0, createStreet S
+/// 005dada0, the lock maps (players-victory.md §3.10) and the sacrifice offers (quests-sacrifices-stats.md §3.2.12). The
+/// original runs them without guards: a player index of 8 or more, a player without a finished depot or an unknown id
+/// dereferences garbage or null. [deviation: crash]: the remake raises a Lua error there instead (lua.md §2.7), which aborts
+/// the calling callback at the statement.
+/// </para>
+/// </remarks>
 public sealed partial class MenuLibrary
 {
     /// <summary>
@@ -116,7 +120,7 @@ public sealed partial class MenuLibrary
             {
                 var good = Entry(BaseKinds.Good, a.Int(4), "soldier good");
                 if (settlers.CreateSettler(owner.Index, cell, good, false) is not Soldier soldier) continue;
-                military.LinkSoldier(b, soldier);
+                military.Garrisons.LinkSoldier(b, soldier);
             }
         village.ActivateTerritoryFromScript(b);
         return LuaResult.None;

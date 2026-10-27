@@ -7,7 +7,11 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// A new game's start buildings (Game_CreatePlayersFromDescriptor S 005abb60 step 7; players-victory.md §3.4).
+/// <remarks>
+/// <para>
+/// A new game's start buildings (Game_CreatePlayersFromDescriptor S 005abb60 step 7; players-victory.md §3.4).
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem : INewPlayerHandler
 {
     WorldBuild? build;

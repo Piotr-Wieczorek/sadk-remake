@@ -26,7 +26,7 @@ public sealed class SimulationCatalogTests
                          "core.game.abortexpedition", "core.game.abortsacrifice", "core.game.abortsacrificeresearch",
                          "core.game.assignship", "core.game.attack",
                          "core.game.cancelstreet", "core.game.cancelupgrade", "core.game.cheat.explore", "core.game.cheat.jackpot",
-                         "core.game.cinematicfinished", "core.game.continueconstruction",
+                         "core.game.cinematicfinished", "core.game.componentaction", "core.game.continueconstruction",
                          "core.game.createflag", "core.game.debug.godmode", "core.game.debug.spawnsettlers", "core.game.defensefactor",
                          "core.game.destroybuilding", "core.game.distributionreset", "core.game.distributionweight",
                          "core.game.extendstreet", "core.game.farfactor", "core.game.foundcolony", "core.game.mediumfactor",
@@ -50,7 +50,7 @@ public sealed class SimulationCatalogTests
     public void AModInsertsASystemBetweenTwoNamedOnes()
     {
         var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Between)) });
-        Assert.Empty(c.Errors);
+        Assert.Empty(c.Diagnostics.Errors);
         Assert.Equal(new[] { "a.first", "b.between", "a.second", "a.third" }, c.Systems.Select(s => s.Id));
     }
 
@@ -58,16 +58,16 @@ public sealed class SimulationCatalogTests
     public void AnOpenOrderIsRefused()
     {
         var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Open)) });
-        Assert.Contains(c.Errors, e => e.Contains("is open") && e.Contains("b.open") && e.Contains("a.second"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("is open") && e.Contains("b.open") && e.Contains("a.second"));
         Assert.Empty(c.Systems);
     }
 
     [Fact]
     public void ACircleAMissingAnchorAndAForeignNamespaceAreRefused()
     {
-        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Circle)) }).Errors, e => e.Contains("before and after each other"));
-        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Nowhere)) }).Errors, e => e.Contains("a.missing"));
-        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("b", typeof(Foreign)) }).Errors, e => e.Contains("outside its own namespace"));
+        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Circle)) }).Diagnostics.Errors.Texts(), e => e.Contains("before and after each other"));
+        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Nowhere)) }).Diagnostics.Errors.Texts(), e => e.Contains("a.missing"));
+        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("b", typeof(Foreign)) }).Diagnostics.Errors.Texts(), e => e.Contains("outside its own namespace"));
     }
 
 
@@ -75,10 +75,10 @@ public sealed class SimulationCatalogTests
     public void CommandIdsAndOriginalIdsAreUniqueAndFieldsMustBeWritable()
     {
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("b", typeof(Once), typeof(Twice), typeof(MySpeed), typeof(Loose), typeof(NoCommand)) });
-        Assert.Contains(c.Errors, e => e.Contains("b.twice a second time"));
-        Assert.Contains(c.Errors, e => e.Contains("0x20023") && e.Contains("core.game.speed"));
-        Assert.Contains(c.Errors, e => e.Contains("b.object") && e.Contains("Anything"));
-        Assert.Contains(c.Errors, e => e.Contains("must implement IGameCommand"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("b.twice a second time"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("0x20023") && e.Contains("core.game.speed"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("b.object") && e.Contains("Anything"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("must implement IGameCommand"));
     }
 
     [Fact]

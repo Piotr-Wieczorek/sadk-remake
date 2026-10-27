@@ -170,16 +170,8 @@ public sealed partial class NeedsArrangement
             return false;
         }
         if (n.PlacementPending) return false;
-        bool placed = false;
-        PlaceResourceNeed(n, ref placed);
-        return placed;
+        return PlaceResourceNeed(n);
     }
-
-    /// <summary>
-    /// The resource-bound branch of S 00593ea0 (§3.4 step 3): <c>ResourceMapAdds::FindBestOwnedCellInLowResCell</c> per
-    /// acceptable cell, the claim and the cell, or the need handed to the resource system (Expansion/).
-    /// </summary>
-    partial void PlaceResourceNeed(AiNeed n, ref bool placed);
 
     /// <summary>
     /// <c>NeedsArrangement::AreInputsSupplied</c> S 00593aa0: a good with inputs and <c>aiNeedsCosts</c> needs every input as

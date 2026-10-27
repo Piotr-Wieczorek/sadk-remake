@@ -66,6 +66,7 @@ public sealed partial class MessageListView : Control
         this.texture = texture;
         model = new MessageListModel(store);
         MouseFilter = MouseFilterEnum.Ignore;
+        ui.Adopt(this);
         alphaMin = e.Float("alphaMin", 0.1f);
         scaleMax = e.Float("scaleMax", 5f);
         scaleTime = e.Float("scaleTime", 0.3f);
@@ -206,7 +207,7 @@ public sealed partial class MessageListView : Control
             var m = shown[i];
             rowIds[i] = m.Id;
             var (x, y, w, h) = MessageTypes.Icon(m.Type);
-            if (texture($"game/gfx/{MessageTypes.IconTexture}.dds") is { } atlas)
+            if (texture(UiLayout.TexturePath(MessageTypes.IconTexture)) is { } atlas)
                 icon.TextureNormal = new AtlasTexture { Atlas = atlas, Region = new Rect2(x, y, w, h), FilterClip = true };
             icon.Visible = text.Visible = true;
             text.Text = Title(m);

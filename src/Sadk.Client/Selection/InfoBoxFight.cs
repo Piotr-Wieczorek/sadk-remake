@@ -43,18 +43,15 @@ public static class InfoBoxFight
     /// <c>InfoBoxFight::Update</c> S 006382e0 for the selected building's active fight (the box closes without one,
     /// <see cref="MenuSelection"/>), with <c>Show</c> S 00637cc0's local name.
     /// </summary>
-    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content, int local)
+    public static FightBoxContent? Content(IWorldView world, IBuildingView b, int local)
     {
-        if (SelectionRules.ActiveFightOf(world, b.Id) is not { } f) return content;
-        return content with
+        if (SelectionRules.ActiveFightOf(world, b.Id) is not { } f) return null;
+        return new FightBoxContent
         {
-            Fight = new FightBoxContent
-            {
-                LocalName = DisplayName(world, local, local),
-                OpponentName = DisplayName(world, f.DefenderPlayer, local),
-                Attackers = (f.CountByKind(0, 0), f.CountByKind(0, 1)),
-                Defenders = f.StartCountdown == 0 ? (f.CountByKind(1, 0), f.CountByKind(1, 1)) : null,
-            },
+            LocalName = DisplayName(world, local, local),
+            OpponentName = DisplayName(world, f.DefenderPlayer, local),
+            Attackers = (f.CountByKind(0, 0), f.CountByKind(0, 1)),
+            Defenders = f.StartCountdown == 0 ? (f.CountByKind(1, 0), f.CountByKind(1, 1)) : null,
         };
     }
 
@@ -78,42 +75,53 @@ public static class InfoBoxFight
     public static float Smoother(float t) => ((t * 6f - 15f) * t + 10f) * t * t * t;
 }
 
-// the fight box's members
-public sealed partial class InfoBoxView
+/// <summary>
+/// The fight box (<c>InfoBoxFight</c>, kind 7): <see cref="Content"/>, its members made by its own constructor and binder.
+/// </summary>
+public sealed class FightBoxPart : InfoBoxPart
 {
     /// <summary>
     /// <c>InfoBoxFight+0x44a8..+0x44b4</c>: the counts last shown (sword and bow of side 0, then of side 1), −1 from the
     /// constructor and for an unknown side; a count that differs pulses. The original's box lives as long as the game screen, so
-    /// they survive the box being hidden and shown again.
+    /// they survive the box being hidden and shown again (the view keeps them, <see cref="InfoBoxView.Keep{T}"/>).
     /// </summary>
-    readonly int[] fightCounts = { -1, -1, -1, -1 };
+    public sealed class Counts
+    {
+        public readonly int[] Shown = { -1, -1, -1, -1 };
+    }
 
     /// <summary>
-    /// The counts the fight box showed last (<see cref="fightCounts"/>), for the tests.
+    /// The box's content, null without the selected building's active fight.
     /// </summary>
-    public IReadOnlyList<int> FightCounts => fightCounts;
+    public FightBoxContent? Content { get; private set; }
+
+    public override void Update(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Update(world, target, local);
+        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxFight.Content(world, b, local) : null;
+    }
 
     // InfoBoxFight::ctor S 00637d60 and BindChildControls S 00637a10: textVS on the box; per side the picture invisibleL / R on the
     // box, the tactic button (btTactic), the picture container under the side's picture, the soldier buttons soldier0 / soldier1
     // under it with a flash (goodFlashIcon) each, the name label (the element <name>) under the side's picture. Both sides load
     // the same elements tactic, container, soldier0/1, flash0/1 and name.
-    void BuildFight(UiElement box, Vector2 size)
+    public override void Build(UiElement box, Vector2 size)
     {
-        ui!.Kinds.TryAdd(UiFlash.Kind, () => new UiFlash());
-        element = box;
-        membersKind = SelectionKind.Fight;
+        if (View is not { Builder: { } ui, Body: { } body } view) return;
+        ui.Kinds.TryAdd(UiFlash.Kind, () => new UiFlash());
+        view.BuildMembers(box, Array.Empty<BoxMember>(), size);
         Control? Add(string key, string name, Control parent, Vector2 parentSize, string kind)
         {
             var e = box.Child(name);
             if (!e.Exists) return null;
-            var c = ui!.Build(e, parent, parentSize, kind);
-            members[key] = c;
+            var c = ui.Build(e, parent, parentSize, kind);
+            view.AddMember(key, c);
             return c;
         }
-        Add("textVS", "textVS", body!, size, "label");
+        Add("textVS", "textVS", body, size, "label");
         for (int side = 0; side < 2; side++)
         {
-            if (Add($"invisible{side}", side == 0 ? "invisibleL" : "invisibleR", body!, size, "picture") is not { } half) continue;
+            if (Add($"invisible{side}", side == 0 ? "invisibleL" : "invisibleR", body, size, "picture") is not { } half) continue;
             // the tactic button under the side's picture [known]: S 00637d60 creates tacticButtons[side] (+0xdb0 + side × 0x500)
             // through vtbl+0x90 with the parent invisiblePics[side] (+0x17b0 + side × 0x288), 00637f85..00637f9a; every update
             // hides them
@@ -133,47 +141,49 @@ public sealed partial class InfoBoxView
 
     // InfoBoxFight::Show S 00637cc0 (the left name) and Update S 006382e0 (the right name, the tactic buttons hidden, the counts
     // with their pulses)
-    void RefreshFight(InfoBoxContent content)
+    public override void Refresh()
     {
-        if (content.Fight is not { } f) return;
-        SetName("name0", f.LocalName);
-        SetName("name1", f.OpponentName);
+        base.Refresh();
+        if (View is not { } view || Content is not { } f) return;
+        var counts = view.Keep<Counts>(Box.Name).Shown;
+        SetName(view, "name0", f.LocalName);
+        SetName(view, "name1", f.OpponentName);
         for (int side = 0; side < 2; side++)
-            if (members.GetValueOrDefault($"tactic{side}") is { } tactic)
+            if (view.Member($"tactic{side}") is { } tactic)
                 tactic.Visible = false;
-        SetCount(0, 0, f.Attackers.Sword, true);
-        SetCount(0, 1, f.Attackers.Bow, true);
+        SetCount(view, counts, 0, 0, f.Attackers.Sword, true);
+        SetCount(view, counts, 0, 1, f.Attackers.Bow, true);
         if (f.Defenders is { } d)
         {
-            SetCount(1, 0, d.Sword, true);
-            SetCount(1, 1, d.Bow, true);
+            SetCount(view, counts, 1, 0, d.Sword, true);
+            SetCount(view, counts, 1, 1, d.Bow, true);
         }
         else
         {
             // the unknown side: "?" and the cache −1, no pulse
-            SetCount(1, 0, -1, false);
-            SetCount(1, 1, -1, false);
+            SetCount(view, counts, 1, 0, -1, false);
+            SetCount(view, counts, 1, 1, -1, false);
         }
     }
 
-    void SetName(string key, (string Text, bool IsKey) name)
+    static void SetName(InfoBoxView view, string key, (string Text, bool IsKey) name)
     {
-        if (members.GetValueOrDefault(key) is not UiNode { Label: { } label }) return;
+        if (view.Member(key) is not UiNode { Label: { } label }) return;
         // Text::SetText(…, false): set untranslated; a key is translated first (Player_GetDisplayName)
-        label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        label.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
         label.Text = name.IsKey ? TranslationServer.Translate(name.Text).ToString() : name.Text;
     }
 
-    void SetCount(int side, int kind, int count, bool known)
+    void SetCount(InfoBoxView view, int[] counts, int side, int kind, int count, bool known)
     {
         int i = side * 2 + kind;
-        if (members.GetValueOrDefault($"soldier{side}{kind}") is UiButton { Label: { } label } button)
+        if (view.Member($"soldier{side}{kind}") is UiButton { Label: { } label } button)
         {
-            label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            label.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
             label.Text = known ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?";
-            if (known && count != fightCounts[i]) PulseSoldierCount(side, kind, button);
+            if (known && count != counts[i]) PulseSoldierCount(view, side, kind, button);
         }
-        fightCounts[i] = known ? count : -1;
+        counts[i] = known ? count : -1;
     }
 
     // InfoBoxFight::PulseSoldierCount S 00638180: the flash started, the counter's running animations dropped and a scaler from
@@ -183,9 +193,9 @@ public sealed partial class InfoBoxView
     // (+0x254), placed only by Button::LayoutCaption S 004afa10 (callers Create 004b056f and LoadFromXml 004b025e, not the
     // scaler), and Text::Draw S 004b43c0 draws it at the owner's absolute position + its pos + offset, unscaled; here the label
     // keeps the place UiButton gave it (top-left anchored, re-placed only when its text resizes it)
-    void PulseSoldierCount(int side, int kind, UiButton button)
+    void PulseSoldierCount(InfoBoxView view, int side, int kind, UiButton button)
     {
-        var flash = members.GetValueOrDefault($"flash{side}{kind}") as UiFlash;
+        var flash = view.Member($"flash{side}{kind}") as UiFlash;
         flash?.Start();
         if (pulses.Remove(button, out var running) && running.IsValid()) running.Kill();
         if (!button.HasMeta(PulseBaseMeta)) button.SetMeta(PulseBaseMeta, new Rect2(button.Position, button.Size));

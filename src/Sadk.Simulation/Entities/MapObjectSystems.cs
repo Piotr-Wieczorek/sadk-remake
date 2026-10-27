@@ -72,8 +72,7 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
     public override void Update()
     {
         if (spawns.Count == 0) return;
-        int updateTime = World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e) && e.Definition is GameConfigDef c
-            ? c.SpawnPointUpdateTime : new GameConfigDef().SpawnPointUpdateTime;
+        int updateTime = (World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef()).SpawnPointUpdateTime;
         long tick = (uint)World.Tick;
         foreach (var s in spawns.ToArray())
         {
@@ -122,13 +121,6 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
             if (map.InMap(c)) map.AddResourceAt(c, type, 1);
         World.Emit(new SpawnTriggered(s.Id));
     }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(spawns.Count);
-        foreach (var s in spawns) { w.Int64(s.Id.Value); w.Int32(s.TypeId); w.Int32(s.Cell.X); w.Int32(s.Cell.Y); }
-    }
 }
 
 /// <summary>
@@ -154,11 +146,5 @@ public sealed partial class AmbientSystem : SimSystem
         if (phase != WorldBuildPhase.LoadMap) return;
         Initialized = true;
         foreach (var a in build.Map.Ambients) ambients.Add(new Ambient(a.Type, StoredIds.Of(a.Cell)));
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Int32(ambients.Count);
-        foreach (var a in ambients) { w.Int32(a.Sound); w.Int32(a.Cell.X); w.Int32(a.Cell.Y); }
     }
 }

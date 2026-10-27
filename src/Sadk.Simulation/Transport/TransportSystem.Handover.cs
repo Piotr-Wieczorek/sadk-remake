@@ -31,7 +31,11 @@ public sealed partial class TransportSystem
     PackageChoice<Flag, Package>? choice;
     CarryWorld? carry;
 
-    PackageChoice<Flag, Package> Choice => choice ??= new PackageChoice<Flag, Package>(
+    /// <summary>
+    /// The package choice's rules over the transport's flags (streets-transport.md §3.8, §3.9): a flag's stacks, a package
+    /// awaiting pickup toward a flag (<c>IsAwaitingPickup</c> S 0064f600), the owner's rank of a good.
+    /// </summary>
+    public PackageChoice<Flag, Package> Choice => choice ??= new PackageChoice<Flag, Package>(
         f => f.Stacks,
         (p, f) => p.HasTarget && p.HasNextWaypoint && !p.Carrier.IsValid && p.NextWaypoint == f.Cell,
         (f, good) => RankOf(f.Owner, good));
@@ -42,69 +46,22 @@ public sealed partial class TransportSystem
     /// </summary>
     public ICarryWorld Carry => carry ??= new CarryWorld(this);
 
-    Package? PackageOf(Settler s) => PackageById(s.Package);
+    /// <summary>
+    /// The package in the settler's hands or claimed by him (<c>settler +0x30</c>), or null.
+    /// </summary>
+    public Package? PackageOf(Settler s) => PackageById(s.Package);
 
     Flag? OwnFlagAt(Settler s, MapPos cell) => Net.FindFlagAt(s.Player, cell);
 
     /// <summary>
     /// <c>Transport_CarrierTryPlacePackageOnFlag(settler, flag)</c> S 0064dae0: may the settler walk on and put his package
-    /// down here. In order:
-    /// <list type="number">
-    /// <item>A carrier with an exchange reservation: true when the swap is still allowed (<see cref="CanSwap"/>); else the
-    /// reservation is dropped.</item>
-    /// <item>With a next waypoint: true when the package has a building target, its next waypoint is its target flag and that
-    /// is this flag (it will be carried into the building); for a carrier, true when an exchange partner is found at this end
-    /// of his street (<c>FindSwapPackageAtStreetEnd</c> S 0064d750), which is reserved.</item>
-    /// <item>The flag cannot take it (<see cref="FlagStacks{TPackage}.CannotTakePackage"/>): blocked count +1, ticket
-    /// <c>+= 19 − rank</c>, every 180th time (the package's own count, so per package) the message <c>"!flag blocked"</c>
-    /// (type 3, an empty argument) to the owner at the flag's cell, posted or refreshed
-    /// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270: a pending one on the flag's cell only gets its 600 again, so a
-    /// jammed flag keeps one row); false.</item>
-    /// <item>Not registered on a flag: a higher ticket than the flag's announces itself (false), another one waits (false),
-    /// the announced one is attached now.</item>
-    /// <item>True.</item>
-    /// </list>
+    /// down here; false without a package or a flag, else the flag admission <see cref="TransportNames.FlagAdmission"/>
+    /// (<see cref="FlagAdmission"/>).
     /// </summary>
     public bool TryPlacePackageOnFlag(Settler settler, Flag? flag)
     {
         if (PackageOf(settler) is not { } p || flag is null) return false;
-        if (settler is Carrier c && PackageById(c.ReservedPackage) is { } partner)
-        {
-            if (CanSwap(p, partner, flag)) return true;
-            UnlinkReserved(c);
-        }
-        if (p.HasNextWaypoint)
-        {
-            if (p.TargetBuilding is not null && IsNextWaypointTargetFlag(p) && p.NextWaypoint == flag.Cell) return true;
-            if (settler is Carrier carrier && FindSwapPackageAtStreetEnd(carrier, flag) is { } swap)
-            {
-                LinkReserved(swap, carrier);
-                return true;
-            }
-        }
-        var stacks = flag.Stacks;
-        if (stacks.CannotTakePackage(p))
-        {
-            // AddFlagFullWaitTick S 006513b0
-            p.BlockedCount++;
-            p.Ticket += FlagStacks<Package>.TicketBase - RankOf(p.Owner, p.Good);
-            // PlayerMessages_SendOrRefreshToPlayer S 005c0270 (empty argument): a listed "!flag blocked" on the flag's cell is
-            // refreshed, not listed again
-            if (p.BlockedCount % FlagStacks<Package>.BlockedMessagePeriod == 0)
-                World.Emit(new MessagePosted(p.Owner, FlagBlockedMessage, FlagBlockedMessageType, flag.Cell) { Args = new[] { "" }, Refresh = true });
-            return false;
-        }
-        if (p.FlagRef is null)
-        {
-            if (stacks.LastServedTicket < p.Ticket)
-            {
-                stacks.LastServedTicket = p.Ticket;
-                return false;
-            }
-            if (p.Ticket != stacks.LastServedTicket) return false;
-            AttachToFlag(p, flag);
-        }
-        return true;
+        return admission.TryPlace(new FlagAdmissionContext(this, settler, p, flag));
     }
 
     /// <summary>
@@ -115,13 +72,14 @@ public sealed partial class TransportSystem
 
     /// <summary>
     /// <c>FindSwapPackageAtStreetEnd(carrier, flag)</c> S 0064d750: the best exchange partner on <paramref name="flag"/> that
-    /// goes to the other end of the carrier's street.
+    /// goes to the other end of the carrier's street (the package chooser's <see cref="IPackageChooser.ChooseExchange"/>);
+    /// null without his street, its two flags or a package in his hands.
     /// </summary>
-    Package? FindSwapPackageAtStreetEnd(Carrier c, Flag flag)
+    public Package? FindSwapPackageAtStreetEnd(Carrier c, Flag flag)
     {
         if (Net.FindStreet(c.Street) is not { Start: { } a, End: { } b } || PackageOf(c) is not { } carried) return null;
         var other = ReferenceEquals(flag, a) ? b : a;
-        return Choice.FindBestSwapPackageOnFlag(flag, other, carried);
+        return chooser.ChooseExchange(new ExchangeChoiceContext(this, c, carried, flag, other));
     }
 
     /// <summary>
@@ -137,13 +95,15 @@ public sealed partial class TransportSystem
     }
 
     /// <summary>
-    /// <c>NTransport::System::CarrierChoosePackageOnStreet(carrier)</c> S 0064d8d0 (<see cref="PackageChoice{TFlag, TPackage}.ChooseOnStreet"/>).
+    /// <c>NTransport::System::CarrierChoosePackageOnStreet(carrier)</c> S 0064d8d0: the package chooser's
+    /// <see cref="IPackageChooser.ChooseOnStreet"/> with the carrier's street, its two flags and the owner's flag on his cell;
+    /// null without the street or its two flags.
     /// </summary>
     public Package? ChoosePackageOnStreet(Carrier c)
     {
-        if (Net.FindStreet(c.Street) is not { Start: { } a, End: { } b }) return null;
+        if (Net.FindStreet(c.Street) is not { Start: { } a, End: { } b } street) return null;
         var on = OwnFlagAt(c, c.Cell);
-        return Choice.ChooseOnStreet(a, b, on);
+        return chooser.ChooseOnStreet(new StreetChoiceContext(this, c, street, a, b, on));
     }
 
     /// <summary>
@@ -306,7 +266,7 @@ public sealed partial class TransportSystem
         if (Village.BuildingById(w.WorkplaceBuilding) is not { } b) return;
         if (!Village.WorkOf(b).PutsDownExtraUnits) return;
         if (Core.Game.Village.Kernels.ProductionRules.ProductOutput(b.Definition, 0, b.Owner,
-            World.Systems.OfType<IVillageSacrifices>().FirstOrDefault()?.CornDoublingFlag(b.Owner) ?? 0,
+            sacrifices?.CornDoublingFlag(b.Owner) ?? 0,
             productAmount ??= World.Rules.Get<IProductAmountRule>()) is not { } output) return;
         if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(w.Owner, output.Good, output.Amount);
         if (OwnFlagAt(w, w.Cell) is not { } flag) return;

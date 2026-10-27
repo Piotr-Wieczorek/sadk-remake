@@ -28,7 +28,7 @@ public sealed class SettingsPanelTests
     {
         // templates.xml <slider>: 130 × 18, leftUp 17 wide at x 0 offset −1, rightDown 17 wide right-aligned offset 2, a
         // throttle 10 wide: GetTrackStart S 004cf720 = −1 + 17, GetTrackEnd S 004cf820 = 130 − 17 + 2 − 10
-        var templates = Converted(BuildMenuLayout.TemplatesFile);
+        var templates = Converted(UiLayout.TemplatesFile);
         if (templates is null) return;
         var t = new UiTemplates(templates);
         var slider = t.Element(XDocument.Parse("<root><s template=\"slider\"/></root>").Root!.Element("s")!);
@@ -148,7 +148,7 @@ public sealed class SettingsPanelTests
     [Fact]
     public void PlayerColoursComeFromIconconfig()
     {
-        var doc = Converted(BuildingIcons.File);
+        var doc = Converted(UiLayout.IconConfigFile);
         if (doc is null) return;
         var e = doc.Root!.Element("PlayerColors")!;
         var table = UiPlayerColours.Read(doc);

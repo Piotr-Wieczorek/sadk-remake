@@ -163,7 +163,7 @@ public static class OriginalOptions
     /// The autosave interval an entry stores: <c>atol(entry text) · 60</c> seconds, the text as shown (translated; S 005e5bd0
     /// case 25).
     /// </summary>
-    public static int AutosaveSecondsOf(string shownText) => unchecked(Panels.CrtNumbers.Atol(shownText) * 60);
+    public static int AutosaveSecondsOf(string shownText) => unchecked(CrtNumbers.Atol(shownText) * 60);
 
     /// <summary>
     /// The entry an autosave interval shows: the first whose text's number is <c>interval / 60</c> (integer division), or
@@ -172,7 +172,7 @@ public static class OriginalOptions
     public static int? AutosaveEntry(int seconds, IReadOnlyList<string> shownTexts)
     {
         for (int i = 0; i < shownTexts.Count; i++)
-            if (Panels.CrtNumbers.Atol(shownTexts[i]) == seconds / 60) return i;
+            if (CrtNumbers.Atol(shownTexts[i]) == seconds / 60) return i;
         return null;
     }
 

@@ -127,28 +127,4 @@ public sealed partial class PlayerStatistics
         list.Add(value);
         if (list.Count > Cap) list.RemoveAt(0);
     }
-
-    /// <summary>
-    /// <c>"LogicPlayerStatistics"</c> v4 (S 0053ab60) as a canonical stream: active, the eight series, the histories (good,
-    /// elements), coin count, kill count, region size.
-    /// </summary>
-    public void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        foreach (var s in series)
-        {
-            w.Int32(s.Count);
-            foreach (int v in s) w.Int32(v);
-        }
-        w.Int32(histories.Count);
-        foreach (var (good, h) in histories)
-        {
-            GoodOrder.WriteId(w, good);
-            w.Int32(h.Count);
-            foreach (int v in h) w.Int32(v);
-        }
-        w.Int32(CoinCount);
-        w.Int32(KillCount);
-        w.Int32(RegionSize);
-    }
 }

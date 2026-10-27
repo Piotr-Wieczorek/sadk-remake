@@ -241,7 +241,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Assert.Equal(0, r.Sacrifices.ResearchState(flame, Id(def)));
         Assert.True(r.Do(new StartSacrificeResearch(flame.Id.Value, Id(def))).Accepted);
         int start = r.World.Tick;
-        Assert.Equal(0, flame.SacrificeResearchRef);
+        Assert.Equal(0, flame.Sacrifice.ResearchRef);
         Assert.Equal("research-running-here", r.Do(new StartSacrificeResearch(flame.Id.Value, Id(def))).Reason);
         Assert.Equal("research-running-here", r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Reason);
         r.Tick(D(def).ResearchDuration - 1);
@@ -249,7 +249,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         r.Tick();
         Assert.Equal(start + D(def).ResearchDuration, r.World.Tick);
         Assert.False(r.Sacrifices.PlayerData(0).Research.Running);
-        Assert.Equal(-1, flame.SacrificeResearchRef);
+        Assert.Equal(-1, flame.Sacrifice.ResearchRef);
         Assert.Contains(r.Of<MessagePosted>(), m => m.Event.MessageKey == "!Sacrifice Researched" && m.Event.Cell == flame.Cell);
         Assert.Contains(r.Of<SacrificeState>(), e => e.Event.State == SacrificeStateKind.ResearchEnded && e.Tick == r.World.Tick);
         Assert.Equal(3, r.Sacrifices.ResearchState(flame, Id(def)));

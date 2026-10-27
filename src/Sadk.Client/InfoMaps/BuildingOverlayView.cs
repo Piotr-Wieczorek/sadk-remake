@@ -40,9 +40,9 @@ public sealed class BuildingOverlayLayout
     {
         var root = templatesDoc?.Root;
         Element = templates.Element(root?.Element("overlayBuilding") ?? new System.Xml.Linq.XElement("overlayBuilding"));
-        Green = BuildMenuLayout.Colour(Element.Attr("textColGreen")) ?? Colors.White;
-        Orange = BuildMenuLayout.Colour(Element.Attr("textColOrange")) ?? Colors.White;
-        Red = BuildMenuLayout.Colour(Element.Attr("textColRed")) ?? Colors.White;
+        Green = UiLayout.Colour(Element.Attr("textColGreen")) ?? Colors.White;
+        Orange = UiLayout.Colour(Element.Attr("textColOrange")) ?? Colors.White;
+        Red = UiLayout.Colour(Element.Attr("textColRed")) ?? Colors.White;
         var d = InfoMapRules.DefaultLift;
         Lift = (Element.Float("offsetSmall", d.Small), Element.Float("offsetMedium", d.Medium), Element.Float("offsetLarge", d.Large));
         (Vector2, Vector2, int) Layout(string prefix) =>

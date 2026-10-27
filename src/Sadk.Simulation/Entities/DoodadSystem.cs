@@ -226,9 +226,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// </summary>
     public Doodad? AddSkeletonAt(FinePos v)
     {
-        if (World.Registry is not { } r || !r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
-            || e.Definition is not GameConfigDef { SettlerSkeletonDoodad.Entry: { } skeleton })
-            return null;
+        if (World.Config<GameConfigDef>(BaseKinds.GameConfigKey) is not { SettlerSkeletonDoodad.Entry: { } skeleton }) return null;
         return FindAt(v) is null ? Add(skeleton, v) : null;
     }
 
@@ -281,21 +279,4 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     }
 
     void IMapBatchHandler.CheckDoodadsAt(FinePos v) => RemoveObstructedAt(v);
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        foreach (var c in classes)
-        {
-            w.Int32(c.Count);
-            foreach (var d in c.Values)
-            {
-                w.Int64(d.Id.Value);
-                w.Int32(d.TypeId);
-                w.Int32(d.FinePos.X); w.Int32(d.FinePos.Y);
-                w.Int32(d.Cell.X); w.Int32(d.Cell.Y);
-                w.Int32(d.Lifetime);
-            }
-        }
-    }
 }

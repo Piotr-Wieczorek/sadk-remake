@@ -66,7 +66,7 @@ public sealed partial class UiSacrificeButton : UiButton
     /// </summary>
     public bool QuestionMarkShown => questionMark?.Visible ?? false;
 
-    internal override void Setup(UiBuilder ui, UiElement e)
+    public override void Setup(UiBuilder ui, UiElement e)
     {
         base.Setup(ui, e);
         // SacrificeButton::OnClicked S 0062f390 orders or researches without Button::OnClicked: no click sound

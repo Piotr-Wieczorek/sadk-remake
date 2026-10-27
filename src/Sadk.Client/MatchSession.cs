@@ -16,6 +16,7 @@ public sealed partial class MatchSession : Node
     readonly SimDriver driver = new();
     readonly CurrentMatch match = null!;
     readonly IntentEmitter intents = null!;
+    readonly Action<string>? hotkeyClick;
     readonly int ticks;
     readonly string? log;
 
@@ -29,7 +30,8 @@ public sealed partial class MatchSession : Node
     /// <param name="intents">where its keys emit</param>
     /// <param name="ticks">an unattended run's tick count (0: it runs on)</param>
     /// <param name="log">where the unattended run writes its command log (null: not written)</param>
-    public MatchSession(SimHost host, CurrentMatch match, IntentEmitter intents, int ticks = 0, string? log = null)
+    /// <param name="hotkeyClick">clicks a HUD button for its hotkey (the game screen's frame; null without one)</param>
+    public MatchSession(SimHost host, CurrentMatch match, IntentEmitter intents, int ticks = 0, string? log = null, Action<string>? hotkeyClick = null)
     {
         Name = "MatchSession";
         ProcessMode = ProcessModeEnum.Always;
@@ -38,6 +40,7 @@ public sealed partial class MatchSession : Node
         this.intents = intents;
         this.ticks = ticks;
         this.log = log;
+        this.hotkeyClick = hotkeyClick;
         driver.Host = host;
     }
 
@@ -88,7 +91,7 @@ public sealed partial class MatchSession : Node
             GetViewport().SetInputAsHandled();
             if (!match.TakesKey(action)) return;
             // btSpeed's hotkey v clicks it while it is shown and enabled (HandleHotkey S 0049ffc0); the pause is no button
-            if (action == CurrentMatch.SpeedAction) match.Hud?.HotkeyClick("btSpeed");
+            if (action == CurrentMatch.SpeedAction) hotkeyClick?.Invoke("btSpeed");
             intents.Emit(intent);
             return;
         }

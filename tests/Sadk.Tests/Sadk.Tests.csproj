@@ -17,7 +17,7 @@
     <ProjectReference Include="../../src/Sadk.Session/Sadk.Session.csproj" />
     <ProjectReference Include="../../src/Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.TestTargets/Sadk.TestTargets.csproj" />
-    <!-- the test commands and systems: apart, so a built-in test mod's catalog does not take them in -->
+    <!-- the test commands and systems: apart, so a catalog that takes in an assembly takes in only them -->
     <ProjectReference Include="../SimTestTypes/SimTestTypes.csproj" />
     <!-- test mods: built, then copied into testmods/<name>/bin, where the tests load them like player mods -->
     <ProjectReference Include="../TestMods/PatchMod/PatchMod.csproj" ReferenceOutputAssembly="false" />
@@ -25,30 +25,46 @@
     <ProjectReference Include="../TestMods/GodotSimMod/GodotSimMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/IntentMod/IntentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TribeMod/TribeMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/VikingsMod/VikingsMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SplitMod.Client/SplitMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SimMod/SimMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/SelectionMod/SelectionMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/HudMod/HudMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
     <!-- the refined mod's rules and settings (src/Mods/Refined), tested against core.game's -->
     <ProjectReference Include="../../src/Mods/Refined/Refined.csproj" />
-    <!-- the Salzfeld (src/Mods/Salzfeld), the step library's first user, loaded as the game loads it from its mods/ folder -->
-    <ProjectReference Include="../../src/Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
   </Target>
+  <!-- the game's mods without code (the Salzfeld, src/Mods/Salzfeld, the step list's first user) into the game's mods/
+       folder, where the tests load them as the game does -->
+  <Import Project="../../src/Mods/DataMods.targets" />
+  <ItemGroup>
+    <!-- the coded Salzfeld behaviour: a source mod's file the Salzfeld tests compile, not the tests' code -->
+    <Compile Remove="Simulation/SalzfeldSource/**" />
+    <None Include="Simulation/SalzfeldSource/**" />
+  </ItemGroup>
   <ItemGroup>
     <!-- data-only test mods: their package folders copied as they are -->
     <None Include="../TestMods/XmlDefsMod/**" LinkBase="testmods/XmlDefsMod" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the HUD mod's layout patch, next to its assembly -->
+    <None Include="../TestMods/HudMod/patches/**" LinkBase="testmods/HudMod/patches" CopyToOutputDirectory="PreserveNewest" />
+    <!-- a code mod's data (its assembly goes to testmods/ComponentMod/bin with the other test mods') -->
+    <None Include="../TestMods/ComponentMod/mod.xml" LinkBase="testmods/ComponentMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TestMods/ComponentMod/defs/**" LinkBase="testmods/ComponentMod/defs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Sadk.Presentation.Rendering" />
+    <Using Include="Sadk.Presentation.Ui" />
   </ItemGroup>
 </Project>

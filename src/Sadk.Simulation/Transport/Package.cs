@@ -89,7 +89,7 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     public EntityId CachedFromNet { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// +0x98: the ship whose cargo holds the package (<see cref="NavySystem"/>, NavySystem.Cargo.cs); none otherwise.
+    /// +0x98: the ship whose cargo holds the package (<see cref="ShipCargo"/>); none otherwise.
     /// </summary>
     public EntityId CargoShip { get; internal set; } = EntityId.None;
 

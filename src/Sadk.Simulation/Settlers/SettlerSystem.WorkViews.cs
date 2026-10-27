@@ -9,9 +9,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// What the settlers' render logics read of the logic settlers every logic tick (ISettlerWorkView, animation-models.md §3.10):
-// the workplace's references by its working mode, the builder's site or ship, the ship a waiting settler faces, the rough path,
-// the work animation's speed. Reads only: no state written, no random draw.
+/// <remarks>
+/// <para>
+/// What the settlers' render logics read of the logic settlers every logic tick (ISettlerWorkView, animation-models.md
+/// §3.10): the workplace's references by its working mode, the builder's site or ship, the ship a waiting settler faces, the
+/// rough path, the work animation's speed. Reads only: no state written, no random draw.
+/// </para>
+/// </remarks>
 public sealed partial class SettlerSystem : ISettlerWorkView
 {
     VillageSystem? workVillage;
@@ -78,7 +82,7 @@ public sealed partial class SettlerSystem : ISettlerWorkView
     float? ISettlerWorkView.WorkAnimSpeed(EntityId worker)
     {
         FindWorkSystems();
-        return ById(worker) is Worker { IsAwayFromWorkplace: false } w && workVillage is { } village ? village.WorkAnimSpeedFactor(w) : null;
+        return ById(worker) is Worker { IsAwayFromWorkplace: false } w && workVillage is { } village ? village.WorkerJobs.WorkAnimSpeedFactor(w) : null;
     }
 
     // the logic's cells read as map positions, without a copy (valid until the next advance)

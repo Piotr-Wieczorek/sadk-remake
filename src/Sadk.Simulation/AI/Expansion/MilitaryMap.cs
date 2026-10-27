@@ -148,13 +148,7 @@ public sealed class MilitaryMap
                         threatCatapult += t;
                     }
                 }
-                if (navy is not null)
-                    foreach (var h in navy.Harbours)
-                        if (h.Cell == c)
-                        {
-                            if (h.Owner == Slot) harbors.Add(c);
-                            break;
-                        }
+                if (navy?.HarbourAt(c) is { } h && h.Owner == Slot) harbors.Add(c);
             }
         var e = At(pos);
         e.ScoreCatapult = scoreCatapult;

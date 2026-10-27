@@ -6,11 +6,16 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
 
-// Running sacrifices (quests-sacrifices-stats.md §3.2.4..§3.2.9), read in Ghidra 2026-10-16: SacrificePlayerData::StartSacrifice
-// S 006624f0, RemoveSacrifice S 006620a0, UpdateSacrifices S 006621f0, SacrificePlayerTable::RecomputeModifiers S 00662fb0,
-// ApplySacrificesToAllPlayers S 00661ec0, SacrificeRegenerations_RemoveExpired S 00662720, the territory toggle
-// (StartToggleEffects S 00661cf0, StopToggleEffects S 00661d60, Logic_RecalcTerritoryForPlayer S 00538d10,
-// NVillage::System::RefreshTerritoryForPlayer S 00558800, TerritoryUpdater::Refresh S 00565300).
+/// <remarks>
+/// <para>
+/// Running sacrifices (quests-sacrifices-stats.md §3.2.4..§3.2.9), read in Ghidra 2026-10-16:
+/// SacrificePlayerData::StartSacrifice S 006624f0, RemoveSacrifice S 006620a0, UpdateSacrifices S 006621f0,
+/// SacrificePlayerTable::RecomputeModifiers S 00662fb0, ApplySacrificesToAllPlayers S 00661ec0,
+/// SacrificeRegenerations_RemoveExpired S 00662720, the territory toggle (StartToggleEffects S 00661cf0, StopToggleEffects S
+/// 00661d60, Logic_RecalcTerritoryForPlayer S 00538d10, NVillage::System::RefreshTerritoryForPlayer S 00558800,
+/// TerritoryUpdater::Refresh S 00565300).
+/// </para>
+/// </remarks>
 public sealed partial class SacrificeSystem
 {
     /// <summary>

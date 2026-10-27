@@ -46,14 +46,14 @@ public sealed class SelectionTests
         var world = MatchKit.Build(map);
         world.TakeEvents();
         var s = new Session { World = world };
-        s.Selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+        s.Selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c =>
             {
                 s.Sent.Add(c);
                 var r = world.Execute(c, 0);
                 s.Results.Add(r);
                 return r.Accepted;
-            }, world.Catalog.Commands);
+            });
         return s;
     }
 
@@ -78,8 +78,8 @@ public sealed class SelectionTests
         Assert.True(s.Selection.SelectAt(CastleFlag));
         Assert.Equal(GameSelection.Flag, s.Selection.Target.Kind);
         Assert.Equal(SelectionKind.Flag, s.Selection.Kind);
-        Assert.Equal(new[] { GameActions.FlagDestroy, GameActions.FlagBuildStreet, 0, 0 }, s.Selection.Actions);
-        Assert.Equal("infoboxFlag", SelectionKind.BoxElement(s.Selection.Kind));
+        Assert.Equal(new string?[] { GameActions.FlagDestroy, GameActions.FlagBuildStreet, null, null }, s.Selection.Actions);
+        Assert.Equal("infoboxFlag", InfoBoxes.ElementOf(s.Selection.Kind));
     }
 
     [Fact]
@@ -90,11 +90,11 @@ public sealed class SelectionTests
         Assert.True(s.Selection.SelectAt(Castle));
         Assert.Equal(GameSelection.Building, s.Selection.Target.Kind);
         Assert.Equal(SelectionKind.Depot, s.Selection.Kind);
-        Assert.Equal(new[] { GameActions.BuildingDestroy, 0, 0, 0 }, s.Selection.Actions);
+        Assert.Equal(new string?[] { GameActions.BuildingDestroy, null, null, null }, s.Selection.Actions);
         // the enemy's castle: a territory building of an enemy → the attack (6), no box
         Assert.True(s.Selection.SelectAt(EnemyCastle));
         Assert.Equal(SelectionKind.Attack, s.Selection.Kind);
-        Assert.Null(SelectionKind.BoxElement(s.Selection.Kind));
+        Assert.Null(InfoBoxes.ElementOf(s.Selection.Kind));
         Assert.Equal(GameActions.AttackBegin, s.Selection.Actions[0]);
         // the enemy's flag is not selectable (only the local player's flags are)
         Assert.NotEqual(GameSelection.Flag, SelectionRules.Pick(s.World, 0, new MapPos(68, 55)).Kind);
@@ -107,7 +107,7 @@ public sealed class SelectionTests
         var free = Target(s.World, 4);
         Assert.False(s.Selection.SelectAt(free));
         Assert.Equal(SelectionKind.None, s.Selection.Kind);
-        Assert.Equal(new[] { 0, 0, 0, 0 }, s.Selection.Actions);
+        Assert.Equal(new string?[] { null, null, null, null }, s.Selection.Actions);
     }
 
     [Fact]
@@ -118,9 +118,9 @@ public sealed class SelectionTests
         Assert.True(s.World.Execute(new PlaceBuilding(wood.OriginalId!.Value, 51, 60), 0).Accepted);
         Assert.True(s.Selection.SelectAt(new MapPos(51, 60)));
         Assert.Equal(SelectionKind.Construction, s.Selection.Kind);
-        Assert.Equal(new[] { GameActions.BuildingDestroy, GameActions.ConstructionPause, 0, 0 }, s.Selection.Actions);
+        Assert.Equal(new string?[] { GameActions.BuildingDestroy, GameActions.ConstructionPause, null, null }, s.Selection.Actions);
         // the content: the box's headline, the building, a fresh site at 0 %
-        var content = InfoBoxContent.For(s.World, s.Selection.Kind, s.Selection.Target, "!WORKINGPLACE");
+        var content = BaseSelection.Read<ConstructionBoxPart>(s.World, s.Selection.Kind, s.Selection.Target, "!WORKINGPLACE");
         Assert.Equal("!WORKINGPLACE", content.Headline);
         Assert.Same(wood.Definition, content.Building);
         Assert.Equal(0f, content.Progress);
@@ -141,7 +141,7 @@ public sealed class SelectionTests
         Assert.Equal(GameSelection.Street, s.Selection.Target.Kind);
         Assert.Equal(street.Id, s.Selection.Target.Id);
         Assert.Equal(SelectionKind.Street, s.Selection.Kind);
-        Assert.Equal(new[] { GameActions.StreetDestroy, GameActions.FlagCreate, 0, 0 }, s.Selection.Actions);
+        Assert.Equal(new string?[] { GameActions.StreetDestroy, GameActions.FlagCreate, null, null }, s.Selection.Actions);
         // the street's remove button asks first, then sends 0x20009 with the street's id
         Assert.Equal(GameActions.StreetDestroy, s.Selection.Press(0));
         Assert.Empty(s.Sent);
@@ -163,13 +163,13 @@ public sealed class SelectionTests
         var (available, code) = s.Selection.Availability(GameActions.FlagDestroy);
         Assert.False(available);
         Assert.Equal(2, code);
-        Assert.Equal(0, s.Selection.Press(0));
+        Assert.Null(s.Selection.Press(0));
         Assert.Empty(s.Sent);
         // a flag of its own: removal asks, then 0x20005 with the flag's id
         var cell = Target(s.World, 4);
         Assert.False(s.Selection.SelectAt(cell));
         s.Selection.SelectCell(cell);
-        Assert.Equal(new[] { GameActions.FlagCreate, 0, 0, 0 }, s.Selection.Actions);
+        Assert.Equal(new string?[] { GameActions.FlagCreate, null, null, null }, s.Selection.Actions);
         Assert.True(s.Selection.Availability(GameActions.FlagCreate).Available);
         Assert.Equal(GameActions.FlagCreate, s.Selection.Press(0));
         Assert.Equal(new CreateFlag(cell.X, cell.Y), s.Sent[^1]);
@@ -195,24 +195,17 @@ public sealed class SelectionTests
         s.Selection.Press(0);
         s.Selection.Confirm(false);
         Assert.Empty(s.Sent);
-        Assert.Equal(0, s.Selection.PendingConfirmation);
+        Assert.Null(s.Selection.PendingConfirmation);
     }
 
     [Fact]
-    public void BuildingCommandsGoByOriginalIdOrStayUnavailable()
+    public void BuildingButtonsSendTheirTypedCommands()
     {
         if (Open() is not { } s) return;
         s.Selection.SelectAt(Castle);
-        // 0x20003 is sent by the original's id through the registry; without such a command the button is unavailable
-        bool known = s.World.Catalog.Commands.TryGetByOriginal(0x20003, out _);
-        if (!known) Assert.Equal((false, -1), s.Selection.Availability(GameActions.BuildingDestroy));
-        foreach (uint original in new uint[] { 0x20003, 0x2000A, 0x20029, 0x2002A })
-            if (OriginalCommands.ForEntity(s.World.Catalog.Commands, original, 5) is { } made)
-                Assert.Equal(original, s.World.Catalog.Commands.Of(made).Original);
-        if (!known) return;
         // the castle is a headquarters type: block reason 1, nothing sent
         Assert.Equal((false, 1), s.Selection.Availability(GameActions.BuildingDestroy));
-        Assert.Equal(0, s.Selection.Press(0));
+        Assert.Null(s.Selection.Press(0));
         Assert.Empty(s.Sent);
         // a site of its own: destroy asks, then sends 0x20003 with its id; pause sends 0x20029
         Assert.True(MatchKit.Registry.TryGet(BaseKinds.Building, "woodCutter", out var wood));
@@ -226,10 +219,10 @@ public sealed class SelectionTests
         Assert.Equal(GameActions.BuildingDestroy, s.Selection.Press(0));
         s.Selection.Confirm(true);
         Assert.Equal(0x20003u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
-        Assert.Equal(OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x20003, site.Value), s.Sent[^1]);
-        Assert.Null(OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x7fff_fff0, 1));
-        // a command of that shape is made with the id: the street net's 0x20009 takes one 64-bit id too
-        Assert.Equal(new CoreRemoveStreet(77), OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x20009, 77));
+        Assert.Equal(new DestroyBuilding(site.Value), s.Sent[^1]);
+        Assert.Equal(new PauseConstruction(site.Value), s.Sent[0]);
+        // an action that is not registered is unavailable and does nothing
+        Assert.Equal((false, -1), s.Selection.Availability("no.such.action"));
     }
 
     // ── street placement ─────────────────────────────────────────────────────────────────────────────────────────
@@ -286,7 +279,7 @@ public sealed class SelectionTests
         Assert.Equal(StreetClick.LastWaypoint, sel.ClickInStreetMode(to));
         Assert.Equal(3, sel.Mode);
         Assert.Equal(SelectionKind.Street, sel.Kind);
-        Assert.Equal(new[] { GameActions.StreetDestroy, GameActions.FlagCreate, 0, 0 }, sel.Actions);
+        Assert.Equal(new string?[] { GameActions.StreetDestroy, GameActions.FlagCreate, null, null }, sel.Actions);
         // create flag: 0x20004 at the cell, then the placement cancelled without 0x20007 (deferred)
         Assert.Equal(GameActions.FlagCreate, sel.Press(1));
         Assert.Equal(new CreateFlag(to.X, to.Y), s.Sent[^1]);
@@ -439,14 +432,14 @@ public sealed class SelectionTests
     {
         if (Open() is not { } s) return;
         var target = SelectionRules.Pick(s.World, 0, CastleFlag);
-        var content = InfoBoxContent.For(s.World, SelectionKind.Flag, target, "!FLAG");
+        var content = BaseSelection.Read<FlagBoxPart>(s.World, SelectionKind.Flag, target, "!FLAG");
         Assert.Equal("!FLAG", content.Headline);
         Assert.Equal("!Infobox_Flag_Help", content.Help);
         var stacks = new List<FlagStackView>();
         Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
         Assert.Equal(stacks.Count(t => t.Good is not null && t.Count > 0), content.Goods.Count);
         Assert.Equal(stacks.Sum(t => t.Count), content.List.Count);
-        Assert.Null(content.Progress);
+        Assert.Null(content.Building);
     }
 
     [Fact]
@@ -460,7 +453,7 @@ public sealed class SelectionTests
         // three of one good, one of another: four buttons, one per package, amount 1, the package as the unit
         var put = new[] { goods[0], goods[1], goods[0], goods[0] }.Select(g => transport.PutPackageOnFlag(flag, g)).ToList();
         var target = SelectionRules.Pick(s.World, 0, CastleFlag);
-        var list = InfoBoxContent.For(s.World, SelectionKind.Flag, target, "!FLAG").List;
+        var list = BaseSelection.Read<FlagBoxPart>(s.World, SelectionKind.Flag, target, "!FLAG").List;
         Assert.Equal(4, list.Count);
         Assert.All(list, e => Assert.Equal(1, e.Amount));
         Assert.Equal(put.Select(p => p.Id).OrderBy(i => i.Value), list.Select(e => e.Unit!.Value).OrderBy(i => i.Value));
@@ -472,7 +465,7 @@ public sealed class SelectionTests
         Assert.Equal(stacks.SelectMany(t => t.Packages), list.Select(e => e.Unit!.Value));
         Assert.Equal(3, list.Count(e => e.Good == goods[0]));
         // the box: contGoods, the caption and the list on it, 12 buttons, counts off (InfoBoxFlag::ctor S 00638850)
-        var members = InfoBoxView.Members(SelectionKind.Flag)!;
+        var members = BaseSelection.Box(SelectionKind.Flag).Members;
         Assert.Equal(new[] { "contGoods", "textGoods", "listGoods" }, members.Select(m => m.Name));
         Assert.Equal(12, members.Single(m => m.Name == "listGoods").Items);
         Assert.All(members.Skip(1), m => Assert.Equal("contGoods", m.Parent));
@@ -492,15 +485,16 @@ public sealed class SelectionTests
     public void EveryKindFillsItsButtonsWithoutGaps()
     {
         // SetSelectionKind S 00616f40 fills from button 1 on; the picture shows exactly the circles of the buttons in use
-        foreach (int kind in Enumerable.Range(-1, 0x16))
+        BaseSelection.Ensure();
+        foreach (var kind in OriginalInfoBoxes.All.Select(b => b.Name).Append(SelectionKind.None))
             foreach (bool inMap in new[] { true, false })
                 foreach (bool enabled in new[] { true, false })
                     foreach (bool upgrading in new[] { true, false })
                     {
                         var a = SelectionRules.Actions(kind, inMap, enabled, upgrading);
                         int n = ActionPanelRules.Visible(a);
-                        Assert.All(a.Take(n), x => Assert.NotEqual(GameActions.None, x));
-                        Assert.All(a.Skip(n), x => Assert.Equal(GameActions.None, x));
+                        Assert.All(a.Take(n), x => Assert.NotNull(SelectionActions.Find(x)));
+                        Assert.All(a.Skip(n), Assert.Null);
                     }
         Assert.Equal(2, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.Flag, true)));
         Assert.Equal(1, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.CreateBuilding, true)));
@@ -511,23 +505,25 @@ public sealed class SelectionTests
     [Fact]
     public void SmartCursorGoesToTheBoxesFocusedButton()
     {
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var l = SelectionLayout.Read(doc, Converted(BuildMenuLayout.TemplatesFile));
+        var l = SelectionLayout.Read(doc, Converted(UiLayout.TemplatesFile));
         var panel = l.Panel!;
         // the panel's picture strips of ui_ingame3 (mapping 0 496 96 131)
         Assert.Equal(new Rect2(288, 496, 96, 131), ActionPanelRules.Picture(panel.Picture, 1)!.Region);
         Assert.Equal(new Rect2(0, 496, 96, 131), ActionPanelRules.Picture(panel.Picture, 4)!.Region);
         // the shipped focusedActionButton per box: the flag's "build street", the street's and the cell boxes' "create flag"
-        var expected = new Dictionary<int, int>
+        var expected = new Dictionary<string, int>
         {
             [SelectionKind.Flag] = 1, [SelectionKind.Street] = 1, [SelectionKind.CreateBuilding] = 0, [SelectionKind.CreateFlag] = 0,
         };
-        foreach (int kind in Enumerable.Range(-1, 0x16))
+        BaseSelection.Ensure();
+        Assert.Equal(-1, ActionPanelRules.FocusButton(l, SelectionKind.None));
+        foreach (var kind in OriginalInfoBoxes.All.Select(b => b.Name))
         {
             int focus = ActionPanelRules.FocusButton(l, kind);
             Assert.Equal(expected.GetValueOrDefault(kind, -1), focus);
-            if (focus >= 0) Assert.NotEqual(GameActions.None, SelectionRules.Actions(kind, true)[focus]);
+            if (focus >= 0) Assert.NotNull(SelectionRules.Actions(kind, true)[focus]);
         }
         Assert.Equal(GameActions.FlagBuildStreet, SelectionRules.Actions(SelectionKind.Flag, true)[ActionPanelRules.FocusButton(l, SelectionKind.Flag)]);
         Assert.Equal(GameActions.FlagCreate, SelectionRules.Actions(SelectionKind.CreateBuilding, true)[ActionPanelRules.FocusButton(l, SelectionKind.CreateBuilding)]);
@@ -614,20 +610,21 @@ public sealed class SelectionTests
     [InlineData(GameActions.BuildingDestroy, 960, 384)]
     [InlineData(GameActions.ConstructionPause, 624, 288)]
     [InlineData(GameActions.ConstructionResume, 576, 288)]
-    public void ActionIconsComeFromTheOriginalsTable(int action, int x, int y) =>
-        Assert.Equal(new Rect2(x, y, 44, 45), GameActions.IconRect(action, new Vector2(576, 288), new Vector2(48, 48), new Vector2(44, 45)));
+    public void ActionIconsComeFromTheOriginalsTable(string action, int x, int y) =>
+        Assert.Equal(new Rect2(x, y, 44, 45), GameActions.Original.Single(a => a.Name == action).IconRect(new Vector2(576, 288), new Vector2(48, 48), new Vector2(44, 45)));
 
     [Fact]
     public void RedAndConfirmationSetsAreTheOriginals()
     {
-        var red = Enumerable.Range(0, GameActions.Count).Where(GameActions.IsRed);
-        var confirm = Enumerable.Range(0, GameActions.Count).Where(GameActions.NeedsConfirmation);
+        var red = GameActions.Original.Where(a => a.Red).Select(a => a.Original!.Value);
+        var confirm = GameActions.Original.Where(a => a.Confirm).Select(a => a.Original!.Value);
         Assert.Equal(new[] { 2, 4, 8, 12, 21, 23, 28, 30 }, red);
         Assert.Equal(new[] { 4, 8, 12, 21, 23, 28 }, confirm);
-        Assert.Equal(GameActions.Count, GameActions.Names.Count);
-        Assert.Equal(GameActions.Count, GameActions.Tooltips.Count);
-        Assert.Equal("!REMOVE FLAG", GameActions.Tooltips[GameActions.FlagDestroy]);
-        Assert.Equal("Action_Flag_Create", GameActions.Names[GameActions.FlagCreate]);
+        // the original's actions 1..30 in g_ActionNames order, each with its g_IngameCommandNames tooltip
+        Assert.Equal(Enumerable.Range(1, 30), GameActions.Original.Select(a => a.Original!.Value));
+        Assert.Equal(30, GameActions.Original.Select(a => a.Name).Distinct().Count());
+        Assert.Equal("!REMOVE FLAG", GameActions.Original.Single(a => a.Name == GameActions.FlagDestroy).Tooltip);
+        Assert.Equal("Action_Flag_Create", GameActions.Original.Single(a => a.Original == 29).Name);
     }
 
     static XDocument? Converted(string path) =>
@@ -636,9 +633,9 @@ public sealed class SelectionTests
     [Fact]
     public void BoxesAndPanelAreReadFromTheOriginalsFiles()
     {
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var l = SelectionLayout.Read(doc, Converted(BuildMenuLayout.TemplatesFile));
+        var l = SelectionLayout.Read(doc, Converted(UiLayout.TemplatesFile));
         Assert.Empty(l.Problems);
         var flag = l.Box("infoboxFlag")!;
         Assert.Equal(new Vector2(340, 184), flag.Size);
@@ -660,14 +657,14 @@ public sealed class SelectionTests
         Assert.Equal("game/gfx/ui_ingame.dds", p.IconTexture);
         Assert.Equal(new Vector2(576, 288), p.IconStart);
         Assert.Equal(new Vector2(48, 48), p.IconSpacing);
-        Assert.Equal("!FlagDestroyFailure_isCastlesFlag", GameActions.FailureText(p.FailureTexts, GameActions.FlagDestroy, 2));
-        Assert.Equal("!FlagCreateFailure_InvalidPosition", GameActions.FailureText(p.FailureTexts, GameActions.FlagCreate, 0));
+        Assert.Equal("!FlagDestroyFailure_isCastlesFlag", new SelectionAction(GameActions.FlagDestroy).FailureText(p.FailureTexts, 2));
+        Assert.Equal("!FlagCreateFailure_InvalidPosition", new SelectionAction(GameActions.FlagCreate).FailureText(p.FailureTexts, 0));
         Assert.NotNull(p.HighlightGreen);
         Assert.NotNull(p.HighlightRed);
         // an unavailable button's marked picture: roundingamebutton's mapping_marked on its shape's texture (S 00623470)
         Assert.Equal(new UiPicture("game/gfx/ui_ingame.dds", new Rect2(530, 284, 44, 45)), p.Marked);
         // every box element a kind names is in the layout
-        foreach (var kind in Enumerable.Range(0, 0x14))
-            if (SelectionKind.BoxElement(kind) is { } element) Assert.True(l.Box(element) is not null, element);
+        foreach (var box in OriginalInfoBoxes.All)
+            if (box.Element is { } element) Assert.True(l.Box(element) is not null, element);
     }
 }

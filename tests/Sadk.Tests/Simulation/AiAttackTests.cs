@@ -78,9 +78,9 @@ public sealed class AiAttackTests(ITestOutputHelper output)
     public void TheSoldierStrengthWeighsHealthArmourAndDamage()
     {
         // max 100, B 10, C 4, wait 20, blocking 30: 30 · 4 + (100 · 4 / 20 + 110) = 120 + 130 = 250
-        Assert.Equal(250f, AiPlayer.SoldierStrength(100, 10, 4, 20, 30, 100));
+        Assert.Equal(250f, AiMilitarySystem.SoldierStrength(100, 10, 4, 20, 30, 100));
         // half health: 0.5 · 0.8 + 0.2 = 0.6
-        Assert.Equal(250f * (0.5f * 0.8f + 0.2f), AiPlayer.SoldierStrength(100, 10, 4, 20, 30, 50));
+        Assert.Equal(250f * (0.5f * 0.8f + 0.2f), AiMilitarySystem.SoldierStrength(100, 10, 4, 20, 30, 50));
     }
 
     /// <summary>
@@ -114,14 +114,14 @@ public sealed class AiAttackTests(ITestOutputHelper output)
             + $"{fight.Sides[0].Soldiers.Count} soldiers");
         var attacker = ai.AiPlayers[fight.AttackerPlayer];
         var defender = ai.AiPlayers[fight.DefenderPlayer];
-        Assert.Contains(fight.TargetCell, attacker.Attack.Execution.Primary.Concat(attacker.Attack.Execution.Secondary));
-        Assert.Contains(attacker.Attack.Selection.Targets, t => t.IsSet && t.Player == fight.DefenderPlayer);
-        Assert.True(attacker.AttackWatches[fight.Id] is { Initialized: true, Handled: false });
-        Assert.True(defender.AttackWatches.ContainsKey(fight.Id));
+        Assert.Contains(fight.TargetCell, attacker.Military.Attack.Execution.Primary.Concat(attacker.Military.Attack.Execution.Secondary));
+        Assert.Contains(attacker.Military.Attack.Selection.Targets, t => t.IsSet && t.Player == fight.DefenderPlayer);
+        Assert.True(attacker.Military.AttackWatches[fight.Id] is { Initialized: true, Handled: false });
+        Assert.True(defender.Military.AttackWatches.ContainsKey(fight.Id));
         Assert.NotEmpty(fight.Sides[0].Soldiers);
         host.Step(fight.StartCountdown + 1);
-        Assert.Contains(attacker.FightHistory, r => r is { WeDefend: 0 } && r.Opponent == fight.DefenderPlayer && r.Pos == fight.TargetCell);
-        Assert.Contains(defender.FightHistory, r => r is { WeDefend: 1 } && r.Opponent == fight.AttackerPlayer && r.Pos == fight.TargetCell);
+        Assert.Contains(attacker.Military.FightHistory, r => r is { WeDefend: 0 } && r.Opponent == fight.DefenderPlayer && r.Pos == fight.TargetCell);
+        Assert.Contains(defender.Military.FightHistory, r => r is { WeDefend: 1 } && r.Opponent == fight.AttackerPlayer && r.Pos == fight.TargetCell);
     }
 
     /// <summary>
@@ -189,7 +189,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
         Assert.NotEmpty(placed);
         for (int t = 0; t < 4000 && (military.Availability(0, target.Id) != 0 || placed.Sum(b => b.Military.Garrison.Count) < 3 * placed.Count); t += 100)
             Run(100);
-        output.WriteLine($"garrisons {string.Join(" ", placed.Select(b => b.Military.Garrison.Count))}, target state {military.AttackTargetState(target)}, "
+        output.WriteLine($"garrisons {string.Join(" ", placed.Select(b => b.Military.Garrison.Count))}, target state {military.AttackDispatch.AttackTargetState(target)}, "
             + $"availability {military.Availability(0, target.Id)}");
         Assert.Equal(0, military.Availability(0, target.Id));
 
@@ -197,7 +197,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
         Assert.True(world.Execute(new StartAttack(target.Id.Value, 1f), 0).Accepted);
         Assert.Equal(2, world.Random.Draws - draws);
         var fight = Assert.Single(military.Fights);
-        var watch = ai.AttackWatches[fight.Id];
+        var watch = ai.Military.AttackWatches[fight.Id];
         Assert.True(watch is { Initialized: true, Handled: false });
         Assert.Equal(world.System<PlayerTable>()[1].Military.DefenseFactor, target.Military.DefenceFraction);
 
@@ -207,14 +207,14 @@ public sealed class AiAttackTests(ITestOutputHelper output)
             Run(1);
             if (watch.Handled || !military.Fights.Contains(fight)) break;
             if (fight.StartCountdown != 0 || village.ById(fight.Target)?.Owner != 1) continue;
-            float ratio = ai.LiveStrengthRatio(military, fight, 1);
+            float ratio = ai.Military.LiveStrengthRatio(military, fight, 1);
             if (!(ratio < 0.5f)) continue;
             int chance = ai.Profile!.Battle.DestroyLostBuildingChance;
             if (burnIt)
                 while (!((int)(NextOf(world.Random.State) % 100) < chance)) world.Random.Next();
             uint state = world.Random.State;
             draws = world.Random.Draws;
-            ai.EvaluateAttackWatch(watch);
+            ai.Military.EvaluateAttackWatch(watch);
             Assert.Equal(1, world.Random.Draws - draws);
             Assert.True(watch.Handled);
             bool burn = (int)(NextOf(state) % 100) < chance;
@@ -247,8 +247,8 @@ public sealed class AiAttackTests(ITestOutputHelper output)
         var world = MatchKit.Build(map, TwoComputers(map, 2), catalog);
         var host = MatchKit.GameSpeedHost(world);
         var ai = world.System<ComputerPlayerSystem>();
-        for (int t = 0; t < 15000 && !ai.AiPlayers.Any(p => p.AttackWatches.Count > 0); t += 50) host.Step(50);
-        Assert.Contains(ai.AiPlayers, p => p.AttackWatches.Count > 0);
+        for (int t = 0; t < 15000 && !ai.AiPlayers.Any(p => p.Military.AttackWatches.Count > 0); t += 50) host.Step(50);
+        Assert.Contains(ai.AiPlayers, p => p.Military.AttackWatches.Count > 0);
         var bytes = host.Save();
         var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
         var loadedHost = MatchKit.GameSpeedHost(loaded);
@@ -257,10 +257,10 @@ public sealed class AiAttackTests(ITestOutputHelper output)
         var la = loaded.System<ComputerPlayerSystem>();
         for (int p = 0; p < 2; p++)
         {
-            Assert.Equal(ai.AiPlayers[p].AttackWatches.Keys, la.AiPlayers[p].AttackWatches.Keys);
-            Assert.Equal(ai.AiPlayers[p].FightHistory.Count, la.AiPlayers[p].FightHistory.Count);
-            Assert.Equal(ai.AiPlayers[p].Attack.Budget, la.AiPlayers[p].Attack.Budget);
-            Assert.Equal(ai.AiPlayers[p].Limiter.NextTick, la.AiPlayers[p].Limiter.NextTick);
+            Assert.Equal(ai.AiPlayers[p].Military.AttackWatches.Keys, la.AiPlayers[p].Military.AttackWatches.Keys);
+            Assert.Equal(ai.AiPlayers[p].Military.FightHistory.Count, la.AiPlayers[p].Military.FightHistory.Count);
+            Assert.Equal(ai.AiPlayers[p].Military.Attack.Budget, la.AiPlayers[p].Military.Attack.Budget);
+            Assert.Equal(ai.AiPlayers[p].Military.Limiter.NextTick, la.AiPlayers[p].Military.Limiter.NextTick);
         }
         for (int t = 0; t < 300; t++)
         {

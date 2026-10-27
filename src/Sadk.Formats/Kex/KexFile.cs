@@ -2,11 +2,15 @@ using System.Numerics;
 
 namespace Sadk.Formats.Kex;
 
-// The game's binary scene format ("KScene", exported from 3ds Max). Layout and semantics:
-// sadk-resurrected/docs/asset-formats.md §2 and docs/sim/animation-models.md §2-§3.
-// Everything is kept in the file's own coordinate system (right-handed, Z up) and the file's row-vector
-// matrix convention (v' = v * M); converting to an engine is the caller's job.
 
+/// <summary>
+/// The game's binary scene format ("KScene", exported from 3ds Max). Layout and semantics:
+/// sadk-resurrected/docs/asset-formats.md §2 and docs/sim/animation-models.md §2-§3.
+/// <para>
+/// Everything is kept in the file's own coordinate system (right-handed, Z up) and the file's row-vector
+/// matrix convention (v' = v * M); converting to an engine is the caller's job.
+/// </para>
+/// </summary>
 public sealed class KexFile
 {
     public string Name = "";
@@ -20,10 +24,18 @@ public sealed class KexFile
 public sealed class KexMesh
 {
     public string Name = "", ExportName = "";
-    public uint[] Indices = Array.Empty<uint>();      // triangle list
+
+    /// <summary>
+    /// Triangle list.
+    /// </summary>
+    public uint[] Indices = Array.Empty<uint>();
     public int VertexCount;
     public List<KexStream> Streams { get; } = new();
-    public List<string> BoneNames { get; } = new();    // stream 13 indexes into this list
+
+    /// <summary>
+    /// Stream 13 indexes into this list.
+    /// </summary>
+    public List<string> BoneNames { get; } = new();
     public List<KexMaterial> Materials { get; } = new();
 
     public KexStream? Stream(KexStreamType type) => Streams.Find(s => s.Type == type);
@@ -57,10 +69,16 @@ public sealed class KexStream
 public sealed class KexMaterial
 {
     public string Name = "", ExportName = "";
-    public uint StartIndex, TriangleCount;              // the material's range in the mesh's index list
+
+    /// <summary>
+    /// The material's range in the mesh's index list.
+    /// </summary>
+    public uint StartIndex, TriangleCount;
     public List<(string Usage, string File)> Textures { get; } = new();
 
-    // The exporter stored the artist's absolute path; the game keeps only the part after the last backslash.
+    /// <summary>
+    /// The texture file of a usage. The exporter stored the artist's absolute path; the game keeps only the part after the last backslash.
+    /// </summary>
     public string? TextureFile(string usage)
     {
         var t = Textures.Find(x => x.Usage == usage);
@@ -77,8 +95,16 @@ public struct KexBoneKey
 {
     public BoneKeyFlags Flags;
     public Vector3 Position;
-    public Quaternion Rotation;                         // stored (x, y, z, w)
-    public Mat3 Matrix;                                 // scale / shear, row-vector convention
+
+    /// <summary>
+    /// Stored (x, y, z, w).
+    /// </summary>
+    public Quaternion Rotation;
+
+    /// <summary>
+    /// Scale / shear, row-vector convention.
+    /// </summary>
+    public Mat3 Matrix;
 }
 
 public sealed class KexSkeleton
@@ -91,16 +117,36 @@ public sealed class KexSkeleton
 public sealed class KexBone
 {
     public string Name = "";
-    public KexBoneKey Key;                              // local transform (bind pose)
-    public float[] InverseBind = new float[16];         // row-major, row vectors, translation in 12..14
-    public int Parent;                                  // -1 = root; always smaller than the bone's own index
+
+    /// <summary>
+    /// Local transform (bind pose).
+    /// </summary>
+    public KexBoneKey Key;
+
+    /// <summary>
+    /// Row-major, row vectors, translation in 12..14.
+    /// </summary>
+    public float[] InverseBind = new float[16];
+
+    /// <summary>
+    /// -1 = root; always smaller than the bone's own index.
+    /// </summary>
+    public int Parent;
 }
 
 public sealed class KexAnimation
 {
     public string Name = "", ExportName = "";
-    public float Length;                                // seconds
-    public int KeyCount;                                // the same for every track, evenly spaced
+
+    /// <summary>
+    /// Seconds.
+    /// </summary>
+    public float Length;
+
+    /// <summary>
+    /// The same for every track, evenly spaced.
+    /// </summary>
+    public int KeyCount;
     public List<KexTrack> Tracks { get; } = new();
 }
 

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Commands and systems the simulation tests hand to catalogs by type. They live apart from Sadk.Tests, because a
-       built-in test mod's simulation code is the assembly of its entry type, and every [GameCommand] and [SimSystem] of
-       that assembly would join its catalog. -->
+       catalog that takes in an assembly takes in every [GameCommand] and [SimSystem] of it. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

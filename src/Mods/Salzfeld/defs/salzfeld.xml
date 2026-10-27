@@ -1,14 +1,25 @@
 <Defs>
   <!-- The Salt Works: a copy of the Bavarians' Oxen Breeding (its model, size, costs, worker and doors) that states what
-       differs. Its worker runs salzfeld.saltWork (SaltWork.cs) with the ticks given here: fetchTicks at the water,
-       workTicks inside, a cycle of about ten times a salt mine's. It takes no goods (IgnoreGoodCosts: the salt's recipe is
-       the salt mine's fish) and keeps no input stock (StockLimit -1), so its panel is the original's plain production box,
-       as the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
+       differs. Its worker runs core.game's step list (work.steps): the nearest shore cell within the working radius, the
+       walk there, a moment at the water (the handling clip stands in for fetching water, which has no clip of its own), the
+       walk home, a long work inside, a cycle of about ten times a salt mine's, then one unit of the product; without a shore
+       in reach it rests for the rest time. A sacrifice that speeds up the production speeds up both acts. It takes no goods
+       (IgnoreGoodCosts: the salt's recipe is the salt mine's fish) and keeps no input stock (StockLimit -1), so its panel is
+       the original's plain production box, as the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
   <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="salzfeld.saltworks" GfxName="Saltworks" GfxBreeding="false">
     <Production WorkingMode="Producing" StockLimit="-1" RestTime="400" WorkingRadius="8" IgnoreGoodCosts="true"
                 ProducedSettler="">
       <Product Good="saltBav" Amount="1"/>
-      <Behaviour use="salzfeld.saltWork" fetchTicks="30" workTicks="3500"/>
+      <Behaviour use="work.steps">
+        <Find shore="radius"/>
+        <WalkTo target="found"/>
+        <Act kind="handling" ticks="30"/>
+        <WalkTo target="door"/>
+        <Act kind="work" ticks="3500"/>
+        <Produce/>
+        <Otherwise/>
+        <Rest ticks="rest"/>
+      </Behaviour>
     </Production>
     <Placement>
       <Rules><Rule use="placement.nearWater" distance="6"/></Rules>

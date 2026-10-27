@@ -6,8 +6,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Entities;
 
-// Animals (map-resources.md §3.10): the state machine, the roam scheduler and search, the movement (NResources::Movement
-// on NMovement::Base, not the settlers' ai::movement::Movement), creation, removal and the hunters' interface.
+/// <remarks>
+/// <para>
+/// Animals (map-resources.md §3.10): the state machine, the roam scheduler and search, the movement (NResources::Movement on
+/// NMovement::Base, not the settlers' ai::movement::Movement), creation, removal and the hunters' interface.
+/// </para>
+/// </remarks>
 public sealed partial class ResourceSystem
 {
     static readonly AnimalDef DefaultAnimal = new();

@@ -59,7 +59,7 @@ public interface IJobFactory
 /// </summary>
 public static class JobKinds
 {
-    public static readonly Dictionary<string, int> Versions = new()
+    public static readonly IReadOnlyDictionary<string, int> Versions = new Dictionary<string, int>
     {
         ["texture"] = 3,   // 2: BC1 with alpha → BC7 (was BC3), uncompressed normal maps → BC5 where the rules allow
                            // 3: terrain-only normal maps → BC5 regardless of their stored z, BC7 chains completed with the alpha weight

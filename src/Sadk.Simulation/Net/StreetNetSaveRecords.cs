@@ -4,7 +4,7 @@ namespace Core.Game.Net;
 
 /// <summary>
 /// The reference containers the street net's records share (save-format.md §2.1): each is a tag, a u32 count and one
-/// reference (<c>logic UniqueId</c>) per element, in vector order.
+/// reference (<c>logic UniqueId</c>) per element, in vector order; in the checksum the count and the ids.
 /// </summary>
 internal static class StreetNetSaveRecords
 {
@@ -27,6 +27,15 @@ internal static class StreetNetSaveRecords
         w.Section(tag, 0);
         w.Count(ids.Count);
         foreach (var id in ids) w.Unique(id);
+    }
+
+    /// <summary>
+    /// A reference container in the checksum (the tag left out): the i32 count and each reference's id.
+    /// </summary>
+    public static void Refs(ChecksumWriter w, List<EntityId> ids)
+    {
+        w.Int32(ids.Count);
+        foreach (var id in ids) w.Int64(id.Value);
     }
 
     static void ReadRefs(SaveReader r, string tag, List<EntityId> into)

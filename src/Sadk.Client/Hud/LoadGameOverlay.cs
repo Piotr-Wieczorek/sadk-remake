@@ -27,7 +27,7 @@ public sealed class LoadGameOverlay : Overlay<LoadGameParams>
     protected override object? Open(LoadGameParams p)
     {
         var rc = new RenderContext(ctx);
-        var ui = new UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
+        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
         var panel = new LoadSavePanel(ui, rc.Document(LoadSavePanel.LayoutFile), () => CurrentMatch.SaveFolder);
         panel.LoadRequested += path => Intents.Emit(LoadSavePanel.LoadIntent(path, p.Back));
         // made hidden; it fades in once it is in the tree, and the overlay closes when it has faded out

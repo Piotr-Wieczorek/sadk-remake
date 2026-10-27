@@ -3,16 +3,19 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Net;
 
-// The street net's commands (game-commands.md §3.4 "Flags and streets", streets-transport.md §5). Each keeps the original's
-// id; the original's executors fail silently, so a command is refused exactly where the original's executor does nothing.
-// The local feedback the original gives by direct calls into its street placement mode comes from StreetPlannerChanged.
-
 /// <summary>
 /// <c>0x20004 GE_Flag_Create</c> (<c>Event2Integer</c>: x, y; <c>HandleCreateFlag</c> S 00783690): a flag for the sender
 /// (<see cref="StreetNetSystem.LogicPlaceFlag"/>, which splits a street passing the cell); then, when the sender's planner has
 /// a street under construction that can be completed now, it is built (<c>BuildPlannedStreet</c>): this is how a street ends
 /// on a free cell. Refused when the sender is no player slot or <c>CanPlaceFlagAt(cell, sender, false)</c> fails.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The street net's commands (game-commands.md §3.4 "Flags and streets", streets-transport.md §5). Each keeps the original's
+/// id; the original's executors fail silently, so a command is refused exactly where the original's executor does nothing.
+/// The local feedback the original gives by direct calls into its street placement mode comes from StreetPlannerChanged.
+/// </para>
+/// </remarks>
 [GameCommand("core.game.createflag", Original = 0x20004)]
 public sealed record CreateFlag(int X, int Y) : IGameCommand
 {

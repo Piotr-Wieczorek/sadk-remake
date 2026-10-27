@@ -114,3 +114,50 @@ static class VillageCommandChecks
     public static CommandResult Exists(CommandContext ctx, long building) =>
         ctx.World.System<VillageSystem>().ById(new EntityId(building)) is null ? CommandResult.Refused("no-such-building") : CommandResult.Ok;
 }
+
+/// <summary>
+/// <c>0x2000F GE_Military_Upgrade</c> (<c>EventInt64</c>: building unique; sender <c>SendStartUpgrade</c> S 00781470, action
+/// 5; <c>HandleStartUpgrade</c> S 00781540): start the building's upgrade (<see cref="VillageUpgrades.Start"/>) when
+/// <c>Upgrade::GetBlockReason</c> is 0. No owner check. The original ignores a blocked command silently; here it is refused
+/// with the reason (<c>blocked-&lt;n&gt;</c>), so the sender learns it.
+/// </summary>
+[GameCommand("core.game.startupgrade", Original = 0x2000F)]
+public sealed record StartUpgrade(long Building) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        var exists = VillageCommandChecks.Exists(ctx, Building);
+        if (!exists.Accepted) return exists;
+        var village = ctx.World.System<VillageSystem>();
+        int reason = village.Upgrades.BlockReason(village.ById(new EntityId(Building))!);
+        return reason == 0 ? CommandResult.Ok : CommandResult.Refused($"blocked-{reason}");
+    }
+
+    public void Execute(CommandContext ctx)
+    {
+        var village = ctx.World.System<VillageSystem>();
+        if (village.ById(new EntityId(Building)) is { } b && village.Upgrades.BlockReason(b) == 0) village.Upgrades.Start(b);
+    }
+}
+
+/// <summary>
+/// <c>0x20010 GE_Military_CancelUpgrade</c> (<c>EventInt64</c>: building unique; sender action 30; <c>HandleCancelUpgrade</c>
+/// S 007815d0): cancel the building's running upgrade (<see cref="VillageUpgrades.Cancel"/>). No owner check. A building
+/// without a running upgrade ignores it in the original; here it is refused (<c>not-upgrading</c>).
+/// </summary>
+[GameCommand("core.game.cancelupgrade", Original = 0x20010)]
+public sealed record CancelUpgrade(long Building) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        var exists = VillageCommandChecks.Exists(ctx, Building);
+        if (!exists.Accepted) return exists;
+        return ctx.World.System<VillageSystem>().ById(new EntityId(Building))!.Upgrade.Active ? CommandResult.Ok : CommandResult.Refused("not-upgrading");
+    }
+
+    public void Execute(CommandContext ctx)
+    {
+        var village = ctx.World.System<VillageSystem>();
+        if (village.ById(new EntityId(Building)) is { Upgrade.Active: true } b) village.Upgrades.Cancel(b);
+    }
+}

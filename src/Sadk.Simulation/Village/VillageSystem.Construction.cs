@@ -6,10 +6,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// A construction site (NVillage::Construction, village-buildings.md §2.4, §3.4): the builder request of every tick, the calls
-// the builder's movies make (NMovie::ConstructBuilding S 0077daf0, NMovie::Construct S 0077fb50 / S 0077fe70), the pause and
-// the continue. The arithmetic is the kernels' (ConstructionSite, ConstructWork); this file binds them to the building, the
-// orders, the requests and the events.
+/// <remarks>
+/// <para>
+/// A construction site (NVillage::Construction, village-buildings.md §2.4, §3.4): the builder request of every tick, the calls
+/// the builder's movies make (NMovie::ConstructBuilding S 0077daf0, NMovie::Construct S 0077fb50 / S 0077fe70), the pause and the
+/// continue. The arithmetic is the kernels' (ConstructionSite, ConstructWork); this file binds them to the building, the orders,
+/// the requests and the events.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     /// <summary>
@@ -19,7 +23,7 @@ public sealed partial class VillageSystem
     /// building's own construction by <c>Building::Update</c> S 0055e2f0 and for the upgrade's by <c>Upgrade::Update</c>
     /// S 00567590; <see cref="Building.Builder"/> is then that construction's builder.
     /// </summary>
-    void UpdateConstructionSite(Building b, ConstructionSite site)
+    internal void UpdateConstructionSite(Building b, ConstructionSite site)
     {
         if (!site.IsUnderConstruction || b.Builder.IsValid || site.Paused) return;
         if (OwnerTribeDef(b)?.Constructor?.Entry is not { } constructor || b.HasOrderFor(constructor)) return;
@@ -74,9 +78,11 @@ public sealed partial class VillageSystem
         if (step.BuildingCompleted) OnBuildWorkDone(b);
         if (step.SiteCompleted)
         {
-            // Construction::Complete S 0055ef00: the requests cleared; the kernel zeroed the fractions and the site stock
+            // Construction::Complete S 0055ef00: the requests cleared; the kernel zeroed the fractions and the site stock; then the
+            // remake's components of the finished building (mods.md §14.2)
             b.Requests.ClearAll();
             World.Emit(new BuildingStockChanged(b.Id));
+            SyncComponents(b);
         }
         if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && (wasUnderConstruction || step.SiteCompleted))
             AnnounceConstruction(b);
@@ -111,11 +117,11 @@ public sealed partial class VillageSystem
     /// <c>Construction::ReleaseBuilder</c>: the bound builder unlinked (its site cleared), or the open orders for the owner
     /// tribe's constructor good cancelled (<c>CancelOrdersForGood</c> S 0055bcd0).
     /// </summary>
-    void ReleaseBuilder(Building b)
+    internal void ReleaseBuilder(Building b)
     {
         if (b.Builder.IsValid)
         {
-            SetSite(b.Builder, EntityId.None);
+            Workplaces.SetSite(b.Builder, EntityId.None);
             b.Builder = EntityId.None;
         }
         else if (OwnerTribeDef(b)?.Constructor?.Entry is { } constructor) CancelOrdersForGood(b, constructor);
@@ -149,7 +155,7 @@ public sealed partial class VillageSystem
     /// requests cleared, the builder released, the site stock put on the entrance flag until the flag is full for a good, the
     /// site paused.
     /// </summary>
-    void AbortAndReturnGoods(Building b)
+    internal void AbortAndReturnGoods(Building b)
     {
         var site = b.EffectiveConstruction;
         b.Requests.ClearAll();
@@ -182,7 +188,7 @@ public sealed partial class VillageSystem
     /// or the input stock of any other; then one open request for the good is cancelled (<c>NeedGoods::CancelRequest</c>
     /// S 0064e3a0). During an upgrade every delivered unit is therefore credited twice, to the upgrade's site and to the
     /// finished building's input (or output) stock (§3.19, live 2026-10-12); the stock clamp of the completion cuts the
-    /// entries but not the total (<see cref="CompleteUpgrade"/>).
+    /// entries but not the total (<see cref="VillageUpgrades.Update"/>).
     /// </summary>
     public void CollectGoods(Building b, RegistryEntry good)
     {
@@ -192,5 +198,16 @@ public sealed partial class VillageSystem
         else b.InputStock.AddOne(good);
         b.Requests.CancelRequest(good);
         World.Emit(new BuildingStockChanged(b.Id));
+    }
+
+    /// <summary>
+    /// The effective construction announced after a change: <see cref="UpgradeChanged"/> for the upgrade's,
+    /// <see cref="ConstructionChanged"/> for the building's own.
+    /// </summary>
+    void AnnounceConstruction(Building b)
+    {
+        var site = b.EffectiveConstruction;
+        if (b.Upgrade.Active) World.Emit(new UpgradeChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
+        else World.Emit(new ConstructionChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
     }
 }

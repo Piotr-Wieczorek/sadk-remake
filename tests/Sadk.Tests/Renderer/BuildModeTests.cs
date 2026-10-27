@@ -274,9 +274,9 @@ public sealed class BuildModeTests
     [Fact]
     public void LayoutIsReadFromTheOriginalsFiles()
     {
-        var layout = Converted(BuildMenuLayout.LayoutFile);
+        var layout = Converted(UiLayout.IngameFile);
         if (layout is null) return;
-        var l = BuildMenuLayout.Read(layout, Converted(BuildMenuLayout.TemplatesFile));
+        var l = BuildMenuLayout.Read(layout, Converted(UiLayout.TemplatesFile));
         Assert.Empty(l.Problems);
         Assert.Equal(new Vector2(518, 198), l.Size);
         Assert.Equal(new Vector2(6, 6), l.ItemsOffset);
@@ -294,8 +294,8 @@ public sealed class BuildModeTests
     [Fact]
     public void EveryMenuBuildingHasAnIcon()
     {
-        if (!MatchKit.Available || Converted(BuildingIcons.File) is not { } doc) return;
-        var icons = BuildingIcons.Read(doc);
+        if (!MatchKit.Available || Converted(UiLayout.IconConfigFile) is not { } doc) return;
+        var icons = Core.Game.Rendering.Panels.IconConfig.Read(doc).Buildings;
         var missing = new List<string>();
         foreach (var tribe in MatchKit.Registry.Kind(BaseKinds.Tribe).Entries.Select(e => (TribeDef)e.Definition))
             foreach (var m in BuildMenuModel.For(tribe, 0))

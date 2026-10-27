@@ -74,7 +74,7 @@ public sealed partial class CurrentMatch
         {
             var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
             var path = Path.Combine(SaveFolder, name + SaveGame.FileExtension);
-            host.SaveFile(path, MessageArchive);
+            host.SaveFile(path, MessageArchive.Target);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

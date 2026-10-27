@@ -10,9 +10,13 @@ namespace Core.Game.Map;
 /// </summary>
 public readonly record struct TerritorySource(MapPos Cell, int Player, int Radius);
 
-// Territory (NMap::Territory with ai::map::MapModifier, map-resources.md §3.6): the owner grid recomputed around a source
-// that comes or goes, then the border bits, the construction flags, the announcement and the street and building checks
-// around it.
+/// <remarks>
+/// <para>
+/// Territory (NMap::Territory with ai::map::MapModifier, map-resources.md §3.6): the owner grid recomputed around a source
+/// that comes or goes, then the border bits, the construction flags, the announcement and the street and building checks
+/// around it.
+/// </para>
+/// </remarks>
 public sealed partial class MapSystem
 {
     readonly List<TerritorySource> sourceScratch = new();

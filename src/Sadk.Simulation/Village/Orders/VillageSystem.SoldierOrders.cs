@@ -1,4 +1,3 @@
-using Core.Game.Logic;
 using Core.Game.Military;
 using Core.Game.Net;
 using Core.Game.Settlers;
@@ -9,23 +8,18 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-public sealed partial class Building
-{
-    /// <summary>
-    /// <c>SettlerSpawn+0x10</c>: the remembered life points of stocked soldiers below their health, per soldier good in signed
-    /// good-id order (village-buildings.md §3.11).
-    /// </summary>
-    public SortedDictionary<RegistryEntry, List<int>> WoundedMemory { get; } = new(GoodOrder.Instance);
-}
-
-// The soldier side of the settler orders (village-buildings.md §2.6, §3.11, §3.12; military.md §3.2, §3.3), read in Ghidra
-// 2026-10-16: the slot orders (MilitaryOrderSlot::CreateSoldierOrder S 00568970), the soldier branches of the supplier search
-// (OrderSystem_FindSupplierBuilding S 00562280, FindNearestSupplierWithAnyGood S 00558330, the acceptable goods S 005619d0),
-// the supply test (S 00562440, S 005643c0), the soldier spawn (SpawnSoldierForOrder S 00565020, TakeSettlerValue S 00564c90),
-// the stored soldiers' memory (RememberSettlerValue S 00564c40, SettlerSpawn::Update S 00564780, HasHealthySettler S 005648d0).
+/// <remarks>
+/// <para>
+/// The soldier side of the settler orders (village-buildings.md §2.6, §3.11, §3.12; military.md §3.2, §3.3), read in Ghidra
+/// 2026-10-16: the slot orders (MilitaryOrderSlot::CreateSoldierOrder S 00568970), the soldier branches of the supplier search
+/// (OrderSystem_FindSupplierBuilding S 00562280, FindNearestSupplierWithAnyGood S 00558330, the acceptable goods S 005619d0), the
+/// supply test (S 00562440, S 005643c0), the soldier spawn (SpawnSoldierForOrder S 00565020, TakeSettlerValue S 00564c90), the
+/// stored soldiers' memory (RememberSettlerValue S 00564c40, SettlerSpawn::Update S 00564780, HasHealthySettler S 005648d0).
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
-    MilitarySystem? MilitarySys => World.TryGetSystem<MilitarySystem>(out var m) ? m : null;
+    MilitarySystem? MilitarySys { get; set; }
 
     /// <summary>
     /// A player message of the military (type 1) with the building type's name, at the building's anchor.
@@ -240,7 +234,7 @@ public sealed partial class VillageSystem
         foreach (var o in entry.Orders)
         {
             if (o.SlotBuilding is not { } b || TargetFlag(o) is not { } f || f.NetContinent(1) != node.NetContinent(1)) continue;
-            if (MilitarySystem.ProximityZoneA(b) != zone) continue;
+            if (Garrisons.ProximityZoneA(b) != zone) continue;
             var slot = b.Military.Slots[0];
             int a = b.Military.EnemyDistanceA;
             if (a != -1) slot.LoadWeight += 1f / (a * a) / slot.Orders.Count;
@@ -258,7 +252,7 @@ public sealed partial class VillageSystem
     void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node)
     {
         if (SelectOrder(entry, node, 4) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
-        if (MilitarySys is { } military && military.SoldierById(order.SlotSoldier) is { } old) military.ReleaseSoldier(b, old);
+        if (MilitarySys is { } military && military.SoldierById(order.SlotSoldier) is { } old) military.Garrisons.ReleaseSoldier(b, old);
     }
 
     /// <summary>
@@ -266,7 +260,7 @@ public sealed partial class VillageSystem
     /// building.
     /// </summary>
     bool HasPresentSoldier(Building b) =>
-        MilitarySys is { } military && b.Military.Garrison.Any(id => military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, true));
+        MilitarySys is { } military && b.Military.Garrison.Any(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true));
 
     /// <summary>
     /// <c>Player_CountStockedSoldiersOfClass</c> S 005324d0: the player's stock of the kind's soldier goods over all levels.

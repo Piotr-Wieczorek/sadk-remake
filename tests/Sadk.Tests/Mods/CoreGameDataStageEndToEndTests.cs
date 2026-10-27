@@ -16,11 +16,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     readonly ModTestKit kit = new();
     public void Dispose() => kit.Dispose();
 
-    static string? Conversion() =>
-        Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/sadk-remake/converted"))
-            ? Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/sadk-remake/converted"))
-                .FirstOrDefault(d => File.Exists(Path.Combine(d, "data/game/scripts/properties/data.lua")))
-            : null;
+    static string? Conversion() => TestPaths.Conversion();
 
     static VirtualFileSystem Install(string conversion)
     {
@@ -54,8 +50,8 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         {
             new ModSource
             {
-                Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0) },
-                Origin = ModOrigin.BuiltIn, Location = Path.Combine(kit.Root, "core.game"), BuiltInEntryTypes = new[] { typeof(Core.Game.CoreGameMod) },
+                Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0), SimulationAssemblies = new[] { "Sadk.Simulation.dll" } },
+                Origin = ModOrigin.BuiltIn, Location = Path.Combine(kit.Root, "core.game"),
             },
         }, kit.ModsFolder, Array.Empty<string>());
         var (order, errors) = LoadOrder.Resolve(catalog, new[] { "brewery-tweak", "core.game" });

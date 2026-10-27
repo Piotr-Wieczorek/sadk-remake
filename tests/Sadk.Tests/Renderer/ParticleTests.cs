@@ -267,10 +267,69 @@ public sealed class ParticleTests
         Assert.Equal(effect, BuildingRules.DemolitionDust(size));
 
     [Fact]
-    public void AClipEventsOffsetIsTurnedIntoGodotsAxes()
+    public void ABuildingClipEventsOffsetIsThreeNumbers()
     {
-        Assert.Equal(new Godot.Vector3(0.5f, 1, -2), BuildingLayer.ClipEventOffset("0.5 1 2"));
-        Assert.Equal(Godot.Vector3.Zero, BuildingLayer.ClipEventOffset(null));
+        var d = BuildingDescriptors.Parse(System.Xml.Linq.XDocument.Parse("""
+            <Buildings><Building name="A" mesh="a.KEX"><Working file="w.KEX">
+              <Particle start="1" name="Smoke" offset="0.5 1 2"/><Particle start="2" name="Dust" offset="3"/><Particle start="3" name="Fire"/>
+            </Working></Building></Buildings>
+            """));
+        var events = d.Find("A")!.Working!.Events;
+        Assert.Equal(new[] { 0.5f, 1, 2 }, events[0].Offset);
+        Assert.Equal(new[] { 3f, 0, 0 }, events[1].Offset);
+        Assert.Null(events[2].Offset);
+        Assert.Equal(0f, events[2].Duration);
+        Assert.Empty(d.Problems);
+    }
+
+    // ── EventBase::Tick (S 006b00f0) ──
+
+    sealed class Recorded : Core.Game.Rendering.Clips.ClipEvent
+    {
+        public readonly List<string> Log = new();
+        public int Updates = int.MaxValue;
+        public double At;
+
+        public Recorded(float start, float duration) : base(start, duration) { }
+
+        protected override void Begin(double now, float localTime, float rate)
+        {
+            Log.Add($"start {localTime}");
+            At = rate > 0 ? now - (localTime - Start) / rate : now;
+        }
+
+        protected override bool Update(float localTime)
+        {
+            Log.Add($"update {localTime}");
+            return --Updates > 0;
+        }
+
+        protected override void Destroy() => Log.Add("destroy");
+    }
+
+    [Fact]
+    public void AClipEventStartsOnceAtItsTimeWhileEnabledAndUpdatesInTheSameTick()
+    {
+        var e = new Recorded(1.0f, 0) { Updates = 2 };
+        var late = new Recorded(5.0f, 0);
+        var runner = new Core.Game.Rendering.Clips.ClipEventRunner(new[] { e, late });
+        runner.Tick(9.75, 0.5f, 2, true);
+        Assert.Empty(e.Log);
+        Assert.False(runner.Due(0.5f));
+        Assert.True(runner.Due(1.5f));
+        runner.Tick(10, 1.5f, 2, false);                        // due, but the visual is not enabled
+        Assert.Empty(e.Log);
+        runner.Tick(10, 1.5f, 2, true);
+        Assert.Equal(new[] { "start 1.5", "update 1.5" }, e.Log);
+        Assert.Equal(10 - 0.5 / 2, e.At, 6);                    // dated to its own moment: start / rate after the clip's start
+        runner.Tick(10.25, 2f, 2, true);
+        Assert.False(e.Active);                                 // its update said so
+        runner.Tick(10.75, 3f, 2, true);
+        Assert.Equal(3, e.Log.Count);
+        Assert.Empty(late.Log);
+        runner.End();                                           // RemoveAnimation: every event's destructor
+        Assert.Equal("destroy", e.Log[^1]);
+        Assert.Equal(new[] { "destroy" }, late.Log);
     }
 
     static PfxCurve[] Constant() => Enumerable.Range(0, 4).Select(_ => new PfxCurve(0, new[] { 1f })).ToArray();

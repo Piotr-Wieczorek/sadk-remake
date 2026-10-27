@@ -73,14 +73,14 @@ public sealed class NavyTests(ITestOutputHelper output)
         var path = new[] { new MapPos(0, 0), new MapPos(1, 0), new MapPos(2, 0), new MapPos(3, 0), new MapPos(4, 0) };
         var cells = new List<MapPos>();
         // from comes first in the path: walked back from the end
-        NavySystem.ExtractSegment(path, path[1], path[3], cells);
+        ShipNavigation.ExtractSegment(path, path[1], path[3], cells);
         Assert.Equal(new[] { path[3], path[2], path[1] }, cells);
         cells.Clear();
-        NavySystem.ExtractSegment(path, path[3], path[1], cells);
+        ShipNavigation.ExtractSegment(path, path[3], path[1], cells);
         Assert.Equal(new[] { path[1], path[2], path[3] }, cells);
         // a ship off the route: path[1] .. the end (MapPosVector_ExtractSegment S 005bd900, navy.md §3.4)
         cells.Clear();
-        NavySystem.ExtractSegment(path, new MapPos(9, 9), path[1], cells);
+        ShipNavigation.ExtractSegment(path, new MapPos(9, 9), path[1], cells);
         Assert.Equal(path.Skip(1), cells);
     }
 
@@ -96,7 +96,7 @@ public sealed class NavyTests(ITestOutputHelper output)
             float constructTime = 30f;
             int n = 1f - ship.RemainingFrame < 1f ? 4 : 8;
             float perStroke = 1f / (n * constructTime);
-            for (int stroke = 0; stroke < (int)constructTime + 1; stroke++) NavySystem.AddWork(ship, perStroke);
+            for (int stroke = 0; stroke < (int)constructTime + 1; stroke++) Shipyards.AddWork(ship, perStroke);
             visits++;
         }
         Assert.Equal(12, visits);

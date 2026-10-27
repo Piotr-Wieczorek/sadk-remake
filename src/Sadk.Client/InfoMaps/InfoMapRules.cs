@@ -176,7 +176,7 @@ public static class InfoMapRules
     {
         var colours = ImagePlayerColours.ToArray();
         for (int i = 0; i < PlayerColourNames.Length; i++)
-            if (BuildMode.BuildMenuLayout.Colour((string?)node?.Attribute(PlayerColourNames[i])) is { } c) colours[i] = c;
+            if (UiLayout.Colour((string?)node?.Attribute(PlayerColourNames[i])) is { } c) colours[i] = c;
         return colours;
     }
 

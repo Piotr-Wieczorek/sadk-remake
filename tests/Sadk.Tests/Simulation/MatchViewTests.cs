@@ -139,7 +139,7 @@ public sealed class MatchViewTests
                 if (cells.Count > 0) routes++;
                 if (s is Worker w)
                 {
-                    float? speed = w.IsAwayFromWorkplace ? null : village.WorkAnimSpeedFactor(w);
+                    float? speed = w.IsAwayFromWorkplace ? null : village.WorkerJobs.WorkAnimSpeedFactor(w);
                     Assert.Equal(speed, work.WorkAnimSpeed(s.Id));
                     if (speed is not null) animated++;
                     var b = village.ById(w.WorkplaceBuilding);

@@ -248,21 +248,4 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
         if (line.StartsWith("Lua error in ", StringComparison.Ordinal) || line.StartsWith("Lua internal error", StringComparison.Ordinal))
             ReportOnce("error:" + line, line);
     }
-
-    /// <summary>
-    /// The script-owned state for the full state hash, in the save's order (<c>GameScript_Store</c> S 005b0f30): the flag,
-    /// the path, the store in key order, the quest slots. The original's net checksum takes none of it.
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(EventsEnabled);
-        w.String(ScriptPath);
-        w.Int32(Data.Count);
-        foreach (var (key, value) in Data)
-        {
-            w.String(key);
-            w.Int32(value);
-        }
-        Quests.WriteState(w);
-    }
 }

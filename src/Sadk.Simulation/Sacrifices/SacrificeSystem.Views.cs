@@ -6,8 +6,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
 
-// What the panels, the presentation and (later) the map scripts read of the sacrifices, and the system's state in the save's
-// order (quests-sacrifices-stats.md §3.2.1, §3.2.12, §7).
+/// <remarks>
+/// <para>
+/// What the panels, the presentation and (later) the map scripts read of the sacrifices, and the system's state in the save's
+/// order (quests-sacrifices-stats.md §3.2.1, §3.2.12, §7).
+/// </para>
+/// </remarks>
 public sealed partial class SacrificeSystem : ISacrificesView
 {
     RunningSacrificeInfo Info(RunningSacrifice s) =>
@@ -137,74 +141,5 @@ public sealed partial class SacrificeSystem : ISacrificesView
     {
         players[player].AddedOffers[defId] = true;
         if (notify && Definition(defId) is { } e) Send(player, "!New Sacrifice available", DefOf(e).Name);
-    }
-
-    /// <summary>
-    /// The state in the save's order (<c>NSacrifice::System::Store</c> S 0065f500, <c>SacrificePlayerData::Store</c> S 00662b40,
-    /// <c>Sacrifice::Store</c> S 00661050, <c>SacrificeResearch::Store</c> S 0065fc10; §7): <c>initialized</c>; per player the running
-    /// sacrifices <c>{owner, definition id, id, start tick, building, fired bits, target}</c>, the cool-downs, the research
-    /// (<c>running</c>, then start tick, building and definition when running; the researched ids; the player index), the
-    /// dependencies, the free tickets. Then what the save leaves out: the pause, its start tick, the cinematic flag, the
-    /// rebuilt modifier tables and the lock maps. The original's net checksum takes none of it (logic-core.md §3.6): the
-    /// building's part is in the village's checksum (<see cref="Building.WriteSacrificeChecksum"/>).
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        foreach (var p in players)
-        {
-            w.Int32(p.Sacrifices.Count);
-            foreach (var s in p.Sacrifices)
-            {
-                w.Int32(s.Owner);
-                w.Int32(s.DefinitionId);
-                w.Int64(s.Id.Value);
-                w.Int32(s.StartTick);
-                w.Int64(s.Building.Value);
-                w.Int32(s.Fired.Length);
-                foreach (bool f in s.Fired) w.Bool(f);
-                w.Int32(s.Target);
-            }
-            w.Int32(p.Regenerations.Count);
-            foreach (var (id, start) in p.Regenerations)
-            {
-                w.Int32(id);
-                w.Int32(start);
-            }
-            var r = p.Research;
-            w.Bool(r.Running);
-            if (r.Running)
-            {
-                w.Int32(r.StartTick);
-                w.Int64(r.Building.Value);
-                w.Int32(r.Definition?.Id ?? -1);
-            }
-            w.Int32(r.Researched.Count);
-            foreach (int id in r.Researched.Keys) w.Int32(id);
-            w.Int32(r.PlayerIndex);
-            w.Bool(p.DependenciesFlag0D);
-            w.Int32(p.Dependencies.Count);
-            foreach (var (id, flag) in p.Dependencies)
-            {
-                w.Int32(id);
-                w.Bool(flag);
-            }
-            w.Int32(p.FreeTickets);
-        }
-        w.Bool(Paused);
-        w.Int32(PauseStartTick);
-        w.Bool(CinematicActive);
-        foreach (var p in players)
-        {
-            p.Modifiers.WriteState(w);
-            w.Int32(p.Locks.Count);
-            foreach (var (id, locked) in p.Locks)
-            {
-                w.Int32(id);
-                w.Bool(locked);
-            }
-            w.Int32(p.AddedOffers.Count);
-            foreach (int id in p.AddedOffers.Keys) w.Int32(id);
-        }
     }
 }

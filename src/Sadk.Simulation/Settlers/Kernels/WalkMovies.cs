@@ -2,13 +2,16 @@ using Core.Game.Map.Kernels;
 
 namespace Core.Game.Settlers.Kernels;
 
-// The leaf walks finish when the movement is not busy (SettlerMovement::IsBusy false: S 00777c50, S 007780f0, the
-// forwarding Update S 00777590 of MoveToWorkingPlace) and keep no state of their own (settlers-jobs.md §3.5.5).
-
 /// <summary>
 /// <c>NMovie::MoveToPosition</c> (vftable S 0083451c): a free walk to a cell, <c>MoveToCell(cell, astarMode false)</c>
 /// (S 00777ac0); finished when the movement is not busy (S 00777c50).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The leaf walks finish when the movement is not busy (SettlerMovement::IsBusy false: S 00777c50, S 007780f0, the forwarding
+/// Update S 00777590 of MoveToWorkingPlace) and keep no state of their own (settlers-jobs.md §3.5.5).
+/// </para>
+/// </remarks>
 public sealed class MoveToPosition(SettlerCore owner) : Movie(owner), IArgMovie<GridCell>
 {
     /// <summary>

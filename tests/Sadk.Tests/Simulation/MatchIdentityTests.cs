@@ -67,7 +67,7 @@ public sealed class MatchIdentityTests
         values.Declare("refined", new global::Refined.RefinedSettings());
         values.SetValues(settings.Select(s => ($"refined.{s.Name}", s.Value)));
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.Refined }, values, matchSet);
-        Assert.Empty(c.Errors);
+        Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
 

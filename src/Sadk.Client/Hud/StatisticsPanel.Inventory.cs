@@ -6,8 +6,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Hud;
 
-// Page 1 (hud-panels.md §3.1.5): the goods list and the soldier list (nMenu::StatsGoodList, rows nMenu::StatsGoodInfo) in
-// contInventory, and the inventory graph (nMenu::StatsGraphInventory) in contGraphInventory.
+/// <remarks>
+/// <para>
+/// Page 1 (hud-panels.md §3.1.5): the goods list and the soldier list (nMenu::StatsGoodList, rows nMenu::StatsGoodInfo) in
+/// contInventory, and the inventory graph (nMenu::StatsGraphInventory) in contGraphInventory.
+/// </para>
+/// </remarks>
 public sealed partial class StatisticsPanel
 {
     /// <summary>
@@ -158,8 +162,7 @@ public sealed partial class StatisticsPanel
     {
         if (!PlayerTable.IsSlot(local) || World.View<IPlayersView>()?.PlayerOf(local).Tribe is not { } tribe) return new List<List<RegistryEntry?>>();
         // the registry's military configuration, its constructor defaults without one (as the village reads it)
-        var config = World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e) && e.Definition is MilitaryConfigDef c
-            ? c : new MilitaryConfigDef();
+        var config = World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
         return StatisticsRules.SoldierRowGoods(config, tribe);
     }
 

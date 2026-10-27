@@ -4,9 +4,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map;
 
-// The full territory recomputation (map-resources.md §3.6 "Full recomputation"), read in Ghidra 2026-10-16:
-// MapModifier::RecalcTerritoryAll S 00672f10, NMap::Territory::RecalcAll S 0067a3b0, RecalcFullMap S 00679ac0,
-// MapModifier::RefreshTerritoryAll S 00672eb0. Its only caller is the sacrifices' territory toggle (effect type 14).
+/// <remarks>
+/// <para>
+/// The full territory recomputation (map-resources.md §3.6 "Full recomputation"), read in Ghidra 2026-10-16:
+/// MapModifier::RecalcTerritoryAll S 00672f10, NMap::Territory::RecalcAll S 0067a3b0, RecalcFullMap S 00679ac0,
+/// MapModifier::RefreshTerritoryAll S 00672eb0. Its only caller is the sacrifices' territory toggle (effect type 14).
+/// </para>
+/// </remarks>
 public sealed partial class MapSystem
 {
     /// <summary>

@@ -97,41 +97,23 @@ public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, strin
         var (dimTexture, dimRegion) = Shape(pause.Element("shape"));
         var (barTexture, barRegion) = Shape(bar?.Element("shape"));
         var size = ((string?)bar?.Element("deployment")?.Attribute("size"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var font = (string?)text?.Attribute("font") is { } f && Enum.TryParse<GaramondRole>(f.Split('_')[0], ignoreCase: true, out var role) ? role : GaramondRole.Head;
+        var font = UiLayout.Font((string?)text?.Attribute("font")) ?? GaramondRole.Head;
         return new PausePanelLayout(dimTexture, dimRegion, barTexture, barRegion, size is { Length: 2 } ? size : new[] { "0", "0" },
-                                    (string?)text?.Attribute("content") ?? "", font, Colour((string?)text?.Attribute("color")));
+                                    (string?)text?.Attribute("content") ?? "", font, UiLayout.Colour((string?)text?.Attribute("color")) ?? Colors.White);
     }
 
     static (string? Texture, Rect2 Region) Shape(XElement? shape)
     {
         if (shape is null) return (null, default);
-        var m = Numbers((string?)shape.Attribute("mapping"));
+        var m = UiLayout.Numbers((string?)shape.Attribute("mapping"));
         var texture = (string?)shape.Attribute("texture");
-        // a layout's texture is looked up in [data]\gfx\ (ingame-ui.md §3.1.6)
-        return (texture is null ? null : $"game/gfx/{texture}.dds", m.Length == 4 ? new Rect2(m[0], m[1], m[2], m[3]) : default);
+        return (texture is null ? null : UiLayout.TexturePath(texture), m.Length == 4 ? new Rect2(m[0], m[1], m[2], m[3]) : default);
     }
-
-    static Color Colour(string? text)
-    {
-        var c = Numbers(text);
-        return c.Length == 4 ? new Color(c[0], c[1], c[2], c[3]) : Colors.White;
-    }
-
-    static float[] Numbers(string? text) =>
-        (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
-            .Where(v => !float.IsNaN(v)).ToArray();
 
     /// <summary>
-    /// A deployment token on a screen axis (ingame-ui.md §3.1.5): <c>N%</c> a fraction of the axis, <c>Npx</c> or a bare
-    /// number pixels (the original's are real pixels: it has no virtual resolution).
+    /// A deployment token on a screen axis (<see cref="UiLayout.Measure"/>), 0 when it is no number.
     /// </summary>
-    public static float Measure(string token, float axis)
-    {
-        if (token.EndsWith('%') && float.TryParse(token[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var p)) return p / 100f * axis;
-        var t = token.EndsWith("px", StringComparison.Ordinal) ? token[..^2] : token;
-        return float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
-    }
+    public static float Measure(string token, float axis) => UiLayout.Measure(token, axis) ?? 0;
 }
 
 /// <summary>
@@ -264,8 +246,6 @@ public sealed partial class PausePanelView : Control
 
     static Tween Timed(Tween t) => t.SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
 
-    static float Smootherstep(float a) => ((a * 6f - 15f) * a + 10f) * a * a * a;
-
     /// <summary>
     /// Shows the panel and fades it in from 0.
     /// </summary>
@@ -281,7 +261,7 @@ public sealed partial class PausePanelView : Control
         }
         Ready -= FadeIn;
         fade = Timed(CreateTween());
-        fade.TweenMethod(Callable.From<float>(a => PanelAlpha = Smootherstep(a)), 0f, 1f, FadeSeconds);
+        fade.TweenMethod(Callable.From<float>(a => PanelAlpha = UiFader.Smootherstep(a)), 0f, 1f, FadeSeconds);
     }
 
     /// <summary>
@@ -297,7 +277,7 @@ public sealed partial class PausePanelView : Control
             return;
         }
         fade = Timed(CreateTween());
-        fade.TweenMethod(Callable.From<float>(a => PanelAlpha = Smootherstep(1 - a)), 0f, 1f, FadeSeconds);
+        fade.TweenMethod(Callable.From<float>(a => PanelAlpha = UiFader.Smootherstep(1 - a)), 0f, 1f, FadeSeconds);
         fade.Finished += () =>
         {
             Visible = false;

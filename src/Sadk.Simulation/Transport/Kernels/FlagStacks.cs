@@ -349,24 +349,6 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
         if (!IsFullForGood(carried.Good)) return true;
         return FindStackOf(partner) is { Count: 1 };
     }
-
-    /// <summary>
-    /// <c>FlagPackageStacks::Store</c> without its tags: the byte <c>active</c>, then per stack the capacity, the filter and
-    /// the package ids (<c>packageId</c>). <see cref="LastServedTicket"/> belongs to the flag's own record and is not
-    /// written here.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w, Func<TPackage, ulong> packageId)
-    {
-        w.Bool(Active);
-        foreach (var s in stacks)
-        {
-            w.UInt32((uint)s.Capacity);
-            if (s.GoodFilter is null) w.Int32(-1);
-            else GoodOrder.WriteId(w, s.GoodFilter);
-            w.Int32(s.Count);
-            foreach (var p in s.Packages) w.UInt64(packageId(p));
-        }
-    }
 }
 
 /// <summary>

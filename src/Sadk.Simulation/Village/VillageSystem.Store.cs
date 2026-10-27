@@ -1,0 +1,279 @@
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Transport;
+using Core.Game.Village.Orders;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Village;
+
+/// <remarks>
+/// <para>
+/// The village's section of the logic part (save-format.md §3.3 item 3, village-buildings.md §7): NVillage::System::Store S
+/// 00557cc0 with StoreBuildings S 00557a20, StoreRemains S 00557b60 and OrderSystem::Store S 00561f90; the load mirrors them and
+/// System::PostLoad S 00559cd0 re-registers, indexes and announces (save-format.md §3.6 step 2). Read in Ghidra 2026-10-16.
+/// </para>
+/// </remarks>
+[SaveSection(SavePart.Logic, After = "core.game.players")]
+public sealed partial class VillageSystem : ISaveSection
+{
+    List<(Building Building, Building.LoadLinks Links)>? loaded;
+
+    /// <summary>
+    /// <c>NVillage::System::Store</c> S 00557cc0 (<c>VillageSystem</c> v0): <c>flagBC</c>; the buildings (i32 count, per building
+    /// in vector order its type's property id, its owner and its record, <see cref="Building.Save"/>); the remains (i32 count,
+    /// per remains in ascending id the remains type's and the building type's property ids and the record,
+    /// <see cref="Remains.Save"/>); the order system.
+    /// </summary>
+    public void Save(SaveWriter w)
+    {
+        w.Section("VillageSystem", 0);
+        w.Bool(Initialized);
+        w.Int32(buildings.Count);
+        foreach (var b in buildings)
+        {
+            w.Entry(b.Type);
+            w.Int32(b.Owner);
+            b.Save(w, WorkOf(b));
+        }
+        w.Int32(remains.Count);
+        foreach (var r in remains.Values)
+        {
+            w.Entry(r.Type);
+            w.Entry(r.BuildingType);
+            r.Save(w);
+        }
+        SaveOrders(w);
+    }
+
+    /// <summary>
+    /// <c>OrderSystem::Store</c> S 00561f90 (<c>Order System</c> v1): the enabled flag (the remake has none: always set), the
+    /// count, each order's record (<see cref="SettlerOrder.Save"/>).
+    /// </summary>
+    void SaveOrders(SaveWriter w)
+    {
+        w.Section("Order System", 1);
+        w.Bool(true);
+        w.Count(orders.Count);
+        foreach (var o in orders) o.Save(w);
+    }
+
+    /// <summary>
+    /// <c>NVillage::System::Load</c>: the system cleared, the buildings made with their stored type and owner (<c>ctor_Load</c>:
+    /// the components of a placement without an id, the soldier training the owner's) and read
+    /// (<see cref="Building.Load"/>), the entrance cell computed from the owner's tribe (village-buildings.md §7), the remains
+    /// (S 00559b90, S 00563fc0), the orders (<c>OrderSystem::Load</c> S 005629c0, <c>Order::Load</c> S 00568f90: v0 of
+    /// <c>Order System</c> has one more count after the orders; <c>Village Order</c> v1 one slot without a count, v0 none). The
+    /// orders' building references and the order containers of the buildings and the military slots are the village's own and
+    /// resolved here; the index is rebuilt in the post-load.
+    /// </summary>
+    public void Load(SaveReader r, SaveLoad load)
+    {
+        buildings.Clear();
+        byId.Clear();
+        depotBuildings.Clear();
+        territoryBuildings.Clear();
+        catapultBuildings.Clear();
+        casernBuildings.Clear();
+        sacrificeBuildings.Clear();
+        remains.Clear();
+        orders.Clear();
+        foreach (var bucket in orderIndex) bucket.Clear();
+        loaded = new();
+
+        r.Section("VillageSystem", 0);
+        Initialized = r.Bool();
+        var players = World.System<PlayerTable>();
+        int count = r.Int32();
+        if (count < 0) throw r.Fail($"{count} buildings");
+        for (int i = 0; i < count; i++)
+        {
+            var type = r.Entry(BaseKinds.Building) ?? throw r.Fail("a building without a type");
+            int owner = r.Int32();
+            if (!PlayerTable.IsSlot(owner)) throw r.Fail($"a building of the player {owner}");
+            var player = players[owner];
+            var b = new Building { Type = type, TypeId = type.Id, Owner = owner };
+            b.Requests.Transport = TransportSys;
+            CreateTraining(b, player);
+            var links = b.Load(r, load.Registry, WorkOf(b));
+            var tribe = b.Tribe;
+            b.Tribe = player.Tribe;
+            b.Entrance = EntrancePosition(b);
+            b.Tribe = tribe;
+            if (!byId.TryAdd(b.Id, b)) throw r.Fail($"the building id {b.Id} twice");
+            buildings.Add(b);
+            loaded.Add((b, links));
+        }
+
+        count = r.Int32();
+        if (count < 0) throw r.Fail($"{count} remains");
+        for (int i = 0; i < count; i++)
+        {
+            var type = r.Entry(BaseKinds.Remains) ?? throw r.Fail("remains without a type");
+            var buildingType = r.Entry(BaseKinds.Building);
+            var rem = Remains.Load(r, type, buildingType, load.Registry);
+            if (!remains.TryAdd(rem.Id, rem)) throw r.Fail($"the remains id {rem.Id} twice");
+        }
+
+        LoadOrders(r, load);
+        var byOrderId = orders.ToDictionary(o => o.Id);
+        foreach (var (b, links) in loaded)
+        {
+            b.Orders.Clear();
+            foreach (var id in links.Orders)
+                if (byOrderId.TryGetValue(id, out var o)) b.Orders.Add(o);
+                else load.Warn($"building {b.Id}: its order {id} is not in the order system");
+            for (int slot = 0; slot < b.Military.Slots.Length; slot++)
+            {
+                var list = b.Military.Slots[slot].Orders;
+                list.Clear();
+                foreach (var id in links.SlotOrders[slot])
+                    if (byOrderId.TryGetValue(id, out var o)) list.Add(o);
+                    else load.Warn($"building {b.Id}: the order {id} of its military slot {slot} is not in the order system");
+            }
+        }
+    }
+
+    void LoadOrders(SaveReader r, SaveLoad load)
+    {
+        int version = r.Section("Order System", 0, 1);
+        r.Bool();
+        int n = r.Count(40);
+        for (int i = 0; i < n; i++) orders.Add(SettlerOrder.Load(r, ById, load));
+        if (version == 0) r.UInt32();
+    }
+
+    /// <summary>
+    /// The open order with an id, or null (the other systems' relinks resolve their order references with it: a soldier's
+    /// order, military.md §7).
+    /// </summary>
+    public SettlerOrder? OrderById(EntityId id) => orders.Find(o => o.Id == id);
+
+    /// <summary>
+    /// The sacrifices' territory bonus of every building (the table's value, <see cref="Building.TerritoryBonus"/>).
+    /// </summary>
+    public void Relink(SaveLoad load)
+    {
+        foreach (var b in buildings) b.TerritoryBonus = Sacrifices?.TerritoryBonus(b.Owner) ?? 0;
+    }
+
+    /// <summary>
+    /// <c>NVillage::System::PostLoad</c> S 00559cd0: per building in vector order its post-load (the anchor marked in object layer
+    /// 1 and "building added", S 0055c260; the ware requests checked against the transport's needs of the building, which hold the
+    /// serving packages) and its category lists (<c>IndexBuilding</c>); every remains object; the order system (the street
+    /// orders' target flags, the index rebuilt from the order vector, S 005625c0). Then the presentation's state events: a
+    /// paused site, a running upgrade, the production and the training of a finished building.
+    /// </summary>
+    public void PostLoad(SaveLoad load)
+    {
+        var map = World.System<MapSystem>();
+        var transport = TransportSys;
+        foreach (var (b, links) in loaded ?? new())
+        {
+            if (map.InMap(b.Cell)) map.SetObject(b.Cell, CellLayer.Building, b.Id);
+            PairRequests(b, links, transport, load);
+            IndexBuilding(b);
+        }
+        var net = World.TryGetSystem<StreetNetSystem>(out var n) ? n : null;
+        foreach (var o in orders)
+        {
+            int player = -1;
+            if (o.Building is { } b) player = b.Owner;
+            else if (o.Street.IsValid)
+            {
+                if (net?.FindStreet(o.Street)?.Start is { } flag)
+                {
+                    o.StreetFlag = flag.Id;
+                    player = flag.Owner;
+                }
+                else load.Warn($"order {o.Id}: its street {o.Street} or the street's flag is not loaded");
+            }
+            else if (o.SlotBuilding is { } slotBuilding) player = slotBuilding.Owner;
+            else if (o.Flag.IsValid)
+            {
+                if (net?.FlagById(o.Flag) is { } flag) player = flag.Owner;
+                else load.Warn($"order {o.Id}: its flag {o.Flag} is not loaded");
+            }
+            IndexOrder(o, player);
+        }
+        foreach (var b in buildings)
+        {
+            World.Emit(b.Added(AddReason.Loaded));
+            if (b.Construction.IsUnderConstruction)
+            {
+                if (b.Construction.Paused) World.Emit(new ConstructionChanged(b.Id, b.Construction.RemainingA, b.Construction.RemainingB, true));
+                continue;
+            }
+            if (b.Upgrade.Active)
+            {
+                World.Emit(new UpgradeStarted(b.Id, b.Upgrade.Target));
+                World.Emit(new UpgradeChanged(b.Id, b.Upgrade.Site.RemainingA, b.Upgrade.Site.RemainingB, b.Upgrade.Site.Paused));
+            }
+            World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
+            if (b.Definition.Military.Casern && b.Training is not null) World.Emit(new TrainingChanged(b.Id));
+        }
+        foreach (var r in remains.Values) World.Emit(r.Added(AddReason.Loaded));
+        loaded = null;
+    }
+
+    /// <summary>
+    /// A building's ware requests hold their own package references (<c>NeedGoods::Load</c>); the transport's needs of the
+    /// building are its own record and are not paired with them (<see cref="WareRequest"/>). Checked only: a request whose
+    /// package no need of the building is served by is reported.
+    /// </summary>
+    static void PairRequests(Building b, Building.LoadLinks links, TransportSystem? transport, SaveLoad load)
+    {
+        var requests = b.Requests.All;
+        if (requests.Count == 0) return;
+        if (transport is null)
+        {
+            load.Warn($"building {b.Id}: {requests.Count} ware requests without a transport system");
+            return;
+        }
+        var served = transport.NeedsOf(b).Where(n => n.Serving is not null).Select(n => n.Serving!.Id).ToHashSet();
+        for (int i = 0; i < requests.Count; i++)
+            if (requests[i].Assigned && !served.Contains(requests[i].Package))
+                load.Warn($"building {b.Id}: ware request {i} ({requests[i].Good.Key}) holds package {links.RequestPackages[i]}, which no need of the building is served by");
+    }
+
+    // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>NVillage::System</c>'s part of the lockstep checksum (village-buildings.md §7): the buildings in vector order, each its
+    /// type id, owner and record (<see cref="Building.WriteChecksum"/>, <c>Building::StoreForChecksum</c> S 0055c690); then the
+    /// remains in ascending id, each its type's and its building type's ids and record (<see cref="Remains.WriteChecksum"/>);
+    /// then the settler orders in vector order (<see cref="SettlerOrder.WriteChecksum"/>). The order of the save
+    /// (<see cref="Save"/>).
+    /// </summary>
+    public override void WriteChecksum(ChecksumWriter w)
+    {
+        w.Int32(buildings.Count);
+        foreach (var b in buildings)
+        {
+            w.Int32(b.TypeId);
+            w.Int32(b.Owner);
+            b.WriteChecksum(w, WorkOf(b));
+        }
+        w.Int32(remains.Count);
+        foreach (var r in remains.Values)
+        {
+            w.Int32(r.TypeId);
+            w.Int32(r.BuildingType?.Id ?? -1);
+            r.WriteChecksum(w);
+        }
+        WriteOrders(w);
+    }
+
+    /// <summary>
+    /// The whole state: <c>flagBC</c>, the checksum, then per building in vector order its remainder
+    /// (<see cref="Building.WriteState"/>) and per order its remainder (<see cref="SettlerOrder.WriteState"/>).
+    /// </summary>
+    public override void WriteState(ChecksumWriter w)
+    {
+        w.Bool(Initialized);
+        WriteChecksum(w);
+        foreach (var b in buildings) b.WriteState(w, WorkOf(b));
+        foreach (var o in orders) o.WriteState(w);
+    }
+}

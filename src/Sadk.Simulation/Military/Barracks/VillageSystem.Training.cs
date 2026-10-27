@@ -4,9 +4,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The village's side of the soldier training (military.md §3.4): the component made at placement and switched off for the
-// headquarters, the casern branches of the production calls (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0,
-// OnProductionFinished S 00565f80, RequestAllInputs S 00565a70) and the two switches of commands 0x20018 / 0x20019.
+/// <remarks>
+/// <para>
+/// The village's side of the soldier training (military.md §3.4): the component made at placement and switched off for the
+/// headquarters, the casern branches of the production calls (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0,
+/// OnProductionFinished S 00565f80, RequestAllInputs S 00565a70) and the two switches of commands 0x20018 / 0x20019.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     /// <summary>

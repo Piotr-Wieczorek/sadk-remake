@@ -322,7 +322,7 @@ public sealed partial class EnvironmentRig : Node3D
         {
             // the focal distance eases toward the eye distance at focusSpeed 3 (PostProcessor::BeginScene S 00696d20)
             // real time: the focus follows the camera, which the player moves also while the game is paused
-            float dt = (float)PresentationClock.Current.RealDelta;
+            float dt = (float)renderer.Clock.RealDelta;
             focal = focal < 0 ? renderer.EyeDistance : focal + (renderer.EyeDistance - focal) * MathF.Min(1, 3f * dt);
             depthOfField.DofBlurFarDistance = focal;
             depthOfField.DofBlurNearDistance = MathF.Max(focal, 0.1f);

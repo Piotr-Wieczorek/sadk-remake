@@ -20,6 +20,12 @@ public interface IWorldLayer
     string Name { get; }
 
     /// <summary>
+    /// Offers what the layer serves to the renderer's other layers (<see cref="WorldRenderer.Services"/>, renderer.md §2.2),
+    /// before any layer of the world is shown: <c>services.Provide&lt;IFogOfWar&gt;(this)</c>. A layer offers nothing by default.
+    /// </summary>
+    void ProvideServices(RenderServices services) { }
+
+    /// <summary>
     /// Builds the layer's picture of the world the renderer shows (a world-specific renderer hands its world out, as
     /// <c>MapRenderer.Map</c> does).
     /// </summary>
@@ -112,7 +118,7 @@ public static class WorldLayers
 /// derives from it (core.game's <c>MapRenderer</c> for match maps, later the lobby's village), shows its world and calls
 /// <see cref="ShowLayersStepwise"/> and <see cref="ClearLayers"/>; any mod may draw with it.
 /// <para>
-/// Time is the game's <see cref="PresentationClock"/>. The renderer keeps working while the game is paused
+/// Time is the renderer's <see cref="Clock"/>, the game's <see cref="PresentationClock"/> by default. The renderer keeps working while the game is paused
 /// (<c>ProcessMode.Always</c>), so the player can look around: the environment, the fog and the mirror follow the
 /// camera. Nodes a layer adds inherit that; what Godot animates for a layer (an <c>AnimationPlayer</c>, particles, a
 /// tween) goes under <see cref="Animated"/>, which pauses with the game.
@@ -151,6 +157,20 @@ public partial class WorldRenderer : Node3D
     /// The renderer's layers, in the order they are shown.
     /// </summary>
     public IReadOnlyList<IWorldLayer> Layers => layers;
+
+    /// <summary>
+    /// What the layers offer one another while a world is shown (renderer.md §2.2): a layer resolves the services it uses in
+    /// its <c>Show</c>, by interface, never another layer by its type.
+    /// </summary>
+    public RenderServices Services { get; } = new();
+
+    /// <summary>
+    /// The clock the renderer and its layers run on: the layers' frame step, the clips' and effects' times. The game's
+    /// presentation clock by default, which <see cref="ClockDriver"/> advances; a renderer on a clock of its own (a gallery's,
+    /// a test's) is advanced by whoever made it. The shaders' time globals (<c>sadk_time</c>) stay the game clock's, so what a
+    /// shader times by itself (the characters' skinning) follows the game clock in any renderer.
+    /// </summary>
+    public PresentationClock Clock { get; init; } = PresentationClock.Current;
 
     /// <summary>
     /// Whether a world is shown.
@@ -291,16 +311,19 @@ public partial class WorldRenderer : Node3D
     }
 
     /// <summary>
-    /// Adds a layer to this renderer only; it is shown at once when a world is shown already.
+    /// Adds a layer to this renderer only; it is shown at once when a world is shown already (what it offers then reaches the
+    /// layers shown after it: the others resolved theirs when the world was shown).
     /// </summary>
     public void AddLayer(IWorldLayer layer)
     {
         layers.Add(layer);
-        if (IsShowing) layer.Show(this);
+        if (!IsShowing) return;
+        layer.ProvideServices(Services);
+        layer.Show(this);
     }
 
     /// <summary>
-    /// Takes a layer away from this renderer.
+    /// Takes a layer away from this renderer (what it offered stays the service until a world is shown again).
     /// </summary>
     public void RemoveLayer(IWorldLayer layer)
     {
@@ -310,12 +333,14 @@ public partial class WorldRenderer : Node3D
     }
 
     /// <summary>
-    /// The first layer of a type, or null.
+    /// The first layer of a type, or null: for the code that made the renderer and drives its layers (a match, a gallery).
+    /// A layer finds what it needs of another through <see cref="Services"/>.
     /// </summary>
     public T? Layer<T>() where T : class, IWorldLayer => layers.OfType<T>().FirstOrDefault();
 
     /// <summary>
-    /// Shows the world: every layer in order, then the settings applied. A world-specific renderer runs this to its end once
+    /// Shows the world: the layers' services offered (theirs, then the world kind's registrations, <see cref="WorldServices"/>),
+    /// every layer shown in order, then the settings applied. A world-specific renderer runs this to its end once
     /// its world is set. It yields each layer before its <c>Show</c> runs, so a caller can draw a frame between them (the
     /// loading panel's bar; the original reports a step before it does the work); nothing is shown until the enumeration
     /// is moved on.
@@ -324,6 +349,8 @@ public partial class WorldRenderer : Node3D
     {
         ClearLayers();
         IsShowing = true;
+        foreach (var l in layers) l.ProvideServices(Services);
+        WorldServices.ApplyAll(WorldKind, this, Services);
         foreach (var l in layers)
         {
             yield return l;
@@ -336,12 +363,14 @@ public partial class WorldRenderer : Node3D
     }
 
     /// <summary>
-    /// Takes the world's picture away: every layer in reverse order, the mirror requests, the environment back to neutral.
+    /// Takes the world's picture away: every layer in reverse order, the services, the mirror requests, the environment back to
+    /// neutral.
     /// </summary>
     protected void ClearLayers()
     {
         if (!IsShowing) return;
         for (int i = layers.Count - 1; i >= 0; i--) layers[i].Clear();
+        Services.Clear();
         Mirror.Clear();
         Environment.Reset();
         IsShowing = false;
@@ -413,7 +442,7 @@ public partial class WorldRenderer : Node3D
     /// </summary>
     protected virtual void ReportWorldProblems(List<string> lines) { }
 
-    public override void _Process(double delta) => Step(PresentationClock.Current.GameDelta);
+    public override void _Process(double delta) => Step(Clock.GameDelta);
 
     /// <summary>
     /// The layers' per-frame work, then the environment's: every frame with the clock's game step, and once with 0 when

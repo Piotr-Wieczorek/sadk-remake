@@ -3,7 +3,11 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map;
 
-// What the presentation reads of the map's info record and asks of the building placement (sim-boundary.md §6.1).
+/// <remarks>
+/// <para>
+/// What the presentation reads of the map's info record and asks of the building placement (sim-boundary.md §6.1).
+/// </para>
+/// </remarks>
 public sealed partial class MapSystem : IMapInfoView, IBuildingPlacementQueries
 {
     string IMapInfoView.Name => Info.Name;

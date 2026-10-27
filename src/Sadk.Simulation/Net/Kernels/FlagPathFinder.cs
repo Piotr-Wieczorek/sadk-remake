@@ -341,26 +341,4 @@ public sealed partial class PathCostCache
     /// The number of stored pairs of one player and kind.
     /// </summary>
     public int Count(int player, int netKind) => caches[Index(player, netKind)].Values.Sum(i => i.Count);
-
-    /// <summary>
-    /// The order of <c>NNet::System::Store</c> item 4: the 16 caches in index order; per cache the outer count, per outer
-    /// entry (ascending) the id, the inner count and per inner entry (ascending) the id and the cost.
-    /// </summary>
-    public void WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
-    {
-        foreach (var cache in caches)
-        {
-            w.UInt32((uint)cache.Count);
-            foreach (var (from, inner) in cache)
-            {
-                w.UInt64(from);
-                w.UInt32((uint)inner.Count);
-                foreach (var (to, cost) in inner)
-                {
-                    w.UInt64(to);
-                    w.Int32(cost);
-                }
-            }
-        }
-    }
 }

@@ -3,11 +3,13 @@
 #
 #   tools/export-game.sh <output folder> windows|linux [windows|linux]
 #
-# Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
+# Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies (Roslyn
+# among them, about 9.5 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
 # mounted above the installation, below every mod), mods/ (refined, salzfeld, tools.assetbrowser, tools.mapviewer, built with the export) and sdk/ (README.md, Mod.props, Godot's source
-# generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
+# generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
+# checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
@@ -32,7 +34,7 @@ mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
 cp "$repo/Directory.Build.props" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux \
-    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles \
+    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
     --exclude=settings.xml \
     src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
     src/Sadk.Client src/Sadk.MainMenu src/Sadk.Game src/Base src/Mods src/Sdk) \

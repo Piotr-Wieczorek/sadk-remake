@@ -5,6 +5,9 @@
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- packages' translated messages stay out of the builds and the export (Roslyn's alone are 13 folders): the game and
+         its tools report in English -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.

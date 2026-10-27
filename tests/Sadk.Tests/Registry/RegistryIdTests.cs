@@ -59,9 +59,9 @@ public sealed class RegistryIdTests
         r.Define("thing", "mod-x.brew", new ThingDef(), "mod-x");
         var e = Assert.Throws<RegistryException>(() => r.Freeze());
         Assert.Single(e.Errors);
-        Assert.Contains("thing 'mod-x.brew'", e.Errors[0]);
-        Assert.Contains("thing 'brauhaus'", e.Errors[0]);
-        Assert.Contains("mod-x", e.Errors[0]);
+        Assert.Contains("thing 'mod-x.brew'", e.Errors[0].ToString());
+        Assert.Contains("thing 'brauhaus'", e.Errors[0].ToString());
+        Assert.Contains("mod-x", e.Errors[0].ToString());
         Assert.False(r.IsFrozen);
     }
 
@@ -75,9 +75,9 @@ public sealed class RegistryIdTests
         r.Define("thing", "m.c798200", new ThingDef(), "mod-b");
         var e = Assert.Throws<RegistryException>(() => r.Freeze());
         Assert.Single(e.Errors);
-        Assert.Contains("'m.c368724'", e.Errors[0]);
-        Assert.Contains("'m.c798200'", e.Errors[0]);
-        Assert.Contains("f409e8ed", e.Errors[0]);
+        Assert.Contains("'m.c368724'", e.Errors[0].ToString());
+        Assert.Contains("'m.c798200'", e.Errors[0].ToString());
+        Assert.Contains("f409e8ed", e.Errors[0].ToString());
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public sealed class RegistryIdTests
         r.Define("thing", "m.n248369nE", new ThingDef(), "mod-x");
         var e = Assert.Throws<RegistryException>(() => r.Freeze());
         Assert.Single(e.Errors);
-        Assert.Contains("mod-x: thing 'm.n248369nE'", e.Errors[0]);
-        Assert.Contains("ffffffff", e.Errors[0]);
+        Assert.Contains("[mod-x] thing 'm.n248369nE'", e.Errors[0].ToString());
+        Assert.Contains("ffffffff", e.Errors[0].ToString());
     }
 
     [Fact]

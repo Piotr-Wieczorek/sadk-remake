@@ -49,12 +49,12 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         if (!MatchKit.Available) return null;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         Run? run = null;
-        var selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+        var selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c =>
             {
                 run!.Sent.Add(c);
                 return world.Execute(c, 0).Accepted;
-            }, world.Catalog.Commands);
+            });
         run = new Run { World = world, Selection = selection };
         foreach (var e in world.TakeEvents()) run.Feed.Apply(e);
         return run;
@@ -133,17 +133,16 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         Assert.False(flag.Bow);
         Assert.True(flag.Military);
         Assert.Equal(1 + flag.Soldiers, BuildingRules.FlagMesh(flag));
-        Assert.Equal(MilitarySystem.ProximityZoneA(site), flag.Zone);
+        Assert.Equal(Garrisons.ProximityZoneA(site), flag.Zone);
 
         // the military box (kind 3): the slots of the HP-scaled capacity, the garrison's soldiers, the border icon's zone
         Assert.True(r.Selection.SelectAt(GuardHouse));
         Assert.Equal(SelectionKind.TerritoryBuilding, r.Selection.Kind);
-        var content = InfoBoxContent.For(world, r.Selection.Kind, r.Selection.Target, "");
-        var box = content.Military!;
-        Assert.Equal(MilitarySystem.Capacity(site), box.Capacity);
+        var box = BaseSelection.Read<MilitaryBoxPart>(world, r.Selection.Kind, r.Selection.Target).Content!;
+        Assert.Equal(Garrisons.Capacity(site), box.Capacity);
         Assert.Equal(site.Military.Garrison.Count + site.Orders.Count, box.Soldiers.Count);
         Assert.All(box.Soldiers.Take(site.Military.Garrison.Count), s => Assert.True(s is { Amount: 1, Max: 1, NotAvailable: false } && s.Progress >= 0));
-        Assert.Equal(MilitarySystem.ProximityZoneA(site), box.Zone);
+        Assert.Equal(Garrisons.ProximityZoneA(site), box.Zone);
         Assert.Equal("100%", InfoBoxMilitary.HealthPercent(box.Health));
 
         // the kind toggle: button 3 shows 14 "set to bowmen" (kind 0); available while every soldier is a swordsman in no fight
@@ -191,8 +190,7 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         Assert.NotNull(barracks);
         Assert.True(r.Selection.SelectAt(barracks!.Cell));
         // the box's content does not depend on the construction; the kind of the finished barracks is 2
-        var content = InfoBoxContent.For(world, SelectionKind.Casern, r.Selection.Target, "");
-        var box = content.Military!;
+        var box = BaseSelection.Read<MilitaryBoxPart>(world, SelectionKind.Casern, r.Selection.Target).Content!;
         var config = world.System<MilitarySystem>().Config;
         for (int kind = 0; kind < 2; kind++)
         {

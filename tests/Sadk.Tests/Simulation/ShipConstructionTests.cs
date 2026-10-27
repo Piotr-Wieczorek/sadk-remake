@@ -128,16 +128,16 @@ public sealed class ShipConstructionTests
         Assert.Equal(0.06f, ShipFrames.Lift(0));
         Assert.Equal((MathF.Sin(ShipSwell.Step) + 1) * 0.06f, ShipFrames.Lift(ShipSwell.Step));
         // the frame phase: the stage follows remainingFrame, the hull stays cut
-        NavySystem.AddWork(ship, 0.5f);
+        Shipyards.AddWork(ship, 0.5f);
         Step(world, feed);
         Assert.Equal(24, frames.Stage[id]);
         Assert.Equal(24, feed.StageOf(id));
         Assert.Equal(0f, feed.ClipOfHull(id));
-        NavySystem.AddWork(ship, 0.5f);
+        Shipyards.AddWork(ship, 0.5f);
         Step(world, feed);
         Assert.Equal(Subsets, frames.Stage[id]);
         // the main phase: the fade value 1 − remainingMain, eased from the previous tick's over the tick after the write
-        NavySystem.AddWork(ship, 0.4f);
+        Shipyards.AddWork(ship, 0.4f);
         Step(world, feed);
         Assert.Equal(0.4f, feed.ClipOfHull(id), 5);
         feed.Frame(world.Tick, 0.5f);
@@ -149,7 +149,7 @@ public sealed class ShipConstructionTests
         Assert.Equal(-1.4f, hulls.Values[id], 5);
         // finished (!Ship constructed): the frame goes, the hull is whole and rocks with the swell (it sets out for an
         // anchorage at once: the swell of way)
-        NavySystem.AddWork(ship, 1f);
+        Shipyards.AddWork(ship, 1f);
         Step(world, feed);
         Assert.True(ship.Finished);
         Assert.False(feed.IsUnfinished(id));

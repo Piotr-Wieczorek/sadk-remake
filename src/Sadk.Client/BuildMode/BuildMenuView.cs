@@ -40,8 +40,10 @@ public sealed partial class BuildMenuView : Control
     /// <param name="icons">the building icons</param>
     /// <param name="texture">loads a texture by its logical path; null when it is missing</param>
     /// <param name="fadeIn">the frame's <c>fadeInTime</c></param>
-    public BuildMenuView(BuildMenuLayout layout, BuildingIcons icons, Func<string, Texture2D?> texture, float fadeIn)
+    /// <param name="ui">the builder whose default tip popup the buttons' tips show in; null: their text alone</param>
+    public BuildMenuView(BuildMenuLayout layout, BuildingIcons icons, Func<string, Texture2D?> texture, float fadeIn, UiBuilder? ui = null)
     {
+        ui?.Adopt(this);
         this.layout = layout;
         this.icons = icons;
         this.texture = texture;
@@ -169,16 +171,13 @@ public sealed partial class BuildMenuView : Control
             tabs[t].Button.Position = new Vector2(x[t], layout.TabButtons[t].Pos.Y);
         }
         SelectTab(firstTab);
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        var tween = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        tween.TweenProperty(this, "modulate:a", 1f, Math.Max(fadeIn, 0.001f));
+        UiFader.Of(this).In(fadeIn, from: 0f);
     }
 
     /// <summary>
     /// Hides the menu.
     /// </summary>
-    public void Close() => Visible = false;
+    public void Close() => UiFader.Of(this).Snap(shown: false);
 
     /// <summary>
     /// Marks a button (the type-first placement's chosen type, <c>Button::SetMarked</c>) and clears the others.

@@ -149,8 +149,8 @@ public sealed class CommandCodecTests
         Assert.Equal(OriginalEventClass.EventInt64_1Integer, c.Commands.Of(typeof(Attack)).OriginalLayout!.EventClass);
         Assert.Equal(OriginalEventClass.Event3Integer, c.Commands.Of(typeof(Place)).OriginalLayout!.EventClass);
         // a string fits no class; the 64-bit id must come first
-        Assert.Contains(c.Errors, e => e.Contains("x.rename") && e.Contains("fit no event class"));
-        Assert.Contains(c.Errors, e => e.Contains("x.wrongorder") && e.Contains("fit no event class"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("x.rename") && e.Contains("fit no event class"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("x.wrongorder") && e.Contains("fit no event class"));
         var w = new SimBinaryWriter();
         c.Commands.WriteOriginal(w, new Attack(0x1122334455667788, 0.5f), 7, 1);
         // the id low dword first, then the fraction's bits

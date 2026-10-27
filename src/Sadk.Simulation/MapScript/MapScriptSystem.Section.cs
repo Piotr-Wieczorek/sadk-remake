@@ -20,9 +20,13 @@ public sealed record GameScriptSection(bool EventsEnabled, string ScriptPath, IR
 public sealed record QuestSlotState(int Kind, string Id, bool Finished, bool Failed, MapPos Marker, string Text, bool Visible,
     int StartTick, int TextChangedTick);
 
-// The hook for the save (lua-runtime.md §7): GameScript_Store S 005b0f30 and GameScript_Load S 005b2780 as data. A load runs
-// the script's top-level chunk again (the MapScript build phase), then restores this section with the logic part, then
-// onLoaded (the Loaded phase); onStarted does not run again.
+/// <remarks>
+/// <para>
+/// The hook for the save (lua-runtime.md §7): GameScript_Store S 005b0f30 and GameScript_Load S 005b2780 as data. A load runs
+/// the script's top-level chunk again (the MapScript build phase), then restores this section with the logic part, then
+/// onLoaded (the Loaded phase); onStarted does not run again.
+/// </para>
+/// </remarks>
 public sealed partial class MapScriptSystem
 {
     /// <summary>

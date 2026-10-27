@@ -48,9 +48,9 @@ public sealed class TooltipTests
         Assert.Equal(0.07f, UiTips.HoverSeconds);
         Assert.Equal(0.2f, UiTips.FadeSeconds);
         Assert.Equal(200f, UiTipLayout.WrapWidth);
-        Assert.Equal(0f, UiTips.Smootherstep(0f));
-        Assert.Equal(1f, UiTips.Smootherstep(1f));
-        Assert.Equal(0.5f, UiTips.Smootherstep(0.5f), 5);
+        Assert.Equal(0f, UiFader.Smootherstep(0f));
+        Assert.Equal(1f, UiFader.Smootherstep(1f));
+        Assert.Equal(0.5f, UiFader.Smootherstep(0.5f), 5);
     }
 
     static XDocument? Converted(string path) =>
@@ -59,7 +59,7 @@ public sealed class TooltipTests
     [Fact]
     public void DefaultTipIsTheTemplatesFrame()
     {
-        var doc = Converted(BuildMenuLayout.TemplatesFile);
+        var doc = Converted(UiLayout.TemplatesFile);
         if (doc is null) return;
         var tip = UiTipLayout.Read(doc, new UiTemplates(doc))!;
         Assert.Equal(new Vector2(20, 12), tip.Border);
@@ -83,7 +83,7 @@ public sealed class TooltipTests
     {
         // the castle's flag: the world tip shows "Hauptquartier" and then, without closing, "Fahne" in the same popup; the
         // text block is made for each text alone (S 004c5e30), never wider for the text shown before it
-        var doc = Converted(BuildMenuLayout.TemplatesFile);
+        var doc = Converted(UiLayout.TemplatesFile);
         if (doc is null) return;
         var tip = UiTipLayout.Read(doc, new UiTemplates(doc))!;
         var fahne = new Vector2(37, 21);
@@ -119,7 +119,7 @@ public sealed class TooltipTests
         // the shipped box: two buttons of 110 with 24 between them, centred on the container
         Assert.Equal(new[] { -122f, 12f }, UiMessageBoxRules.ButtonX(2, 110, 24));
         Assert.Equal(new[] { -55f }, UiMessageBoxRules.ButtonX(1, 110, 24));
-        var doc = Converted(BuildMenuLayout.TemplatesFile);
+        var doc = Converted(UiLayout.TemplatesFile);
         if (doc is null) return;
         var box = new UiTemplates(doc).Template(UiMessageBoxRules.Template)!;
         Assert.Equal((int)UiMessageBoxMode.YesNo, box.Int("type", -1));
@@ -311,7 +311,7 @@ public sealed class TooltipTests
     [Fact]
     public void RichTipTemplatesAreInTheLayouts()
     {
-        var doc = Converted(BuildMenuLayout.TemplatesFile);
+        var doc = Converted(UiLayout.TemplatesFile);
         if (doc is null) return;
         var t = new UiTemplates(doc);
         foreach (var (kind, size) in new[] { (RichTipKinds.Good, new Vector2(260, 134)), (RichTipKinds.Building, new Vector2(246, 200)),

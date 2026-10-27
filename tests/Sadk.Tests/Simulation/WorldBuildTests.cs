@@ -274,7 +274,7 @@ public sealed class WorldBuildTests
         m.Info.PlayerController[0] = 2;
         m.Info.PlayerController[1] = 1;
         m.Info.Players[1] = (0x101, 2, -1, 2);
-        var world = Small(Types(), SmallSetup() with { MapType = 1 }, m);
+        var world = Small(Types(), SmallSetup() with { MapType = MapTypes.Campaign }, m);
         var players = world.System<PlayerTable>();
         Assert.Equal(new[] { 0, 1 }, players.ActivePlayers.Select(p => p.Index));
         Assert.Equal(("COMPUTER", false), (players[1].Name, players[1].NameIsKey));
@@ -362,7 +362,7 @@ public sealed class WorldBuildTests
     {
         var setup = SmallSetup(i => new MatchSlot((SlotKind)(i % 4), 0x101 + i, i, i - 1, i % 3, $"p{i}")) with
         {
-            MapType = 1, StartResources = 0, RevealMap = true, WinCondition = 3, GameSeed = 0xABCDEF, NetTickLength = 4, Network = true,
+            MapType = MapTypes.Campaign, StartResources = 0, RevealMap = true, WinCondition = 3, GameSeed = 0xABCDEF, NetTickLength = 4, Network = true,
         };
         var w = new SimBinaryWriter();
         setup.Write(w);

@@ -1,6 +1,7 @@
 using Core.Game.AI;
 using Core.Game.Net;
 using Core.Game.Sacrifices;
+using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
@@ -25,13 +26,17 @@ public interface IVillageNavy
     (float RemainingMain, float RemainingFrame)? SiteShip(Building site);
 }
 
-// The seams the other systems ask of the navy (navy.md §5.4, §5.5): the street net's flag and sea street destructors, the
-// sacrifices' harbours and ships.
-public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
+/// <remarks>
+/// <para>
+/// The seams the other systems ask of the navy (navy.md §5.4, §5.5): the street net's flag and sea street destructors, the
+/// sacrifices' harbours and ships, the village's ship-building sites and the settlers' ship builders.
+/// </para>
+/// </remarks>
+public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy, IVillageNavy, ISettlerShips
 {
     /// <summary>
     /// The last two parts of <c>NNet::Flag::dtor</c> S 0066a8d0: the queued settlers unlinked (<see cref="FlagQueue.FlagDestroyed"/>),
-    /// then the harbour (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour loses it (<see cref="DetachFlag"/>),
+    /// then the harbour (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour loses it (<see cref="HarbourLinks.DetachFlag"/>),
     /// then <c>Flag::UnlinkNavyObject</c> S 00669eb0: the computer players told while the flag still holds its harbour
     /// (<c>AIPlayers_NotifyHarborRemoved</c> S 0053be70, <see cref="INavyAi"/>), then the flag's harbour reference cleared.
     /// </summary>
@@ -40,7 +45,7 @@ public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
         Net?.Queue.FlagDestroyed(flag);
         if (HarbourById(flag.Harbour) is { } h && h.Flag == flag.Id)
         {
-            DetachFlag(h);
+            HarbourLinks.DetachFlag(h);
             Ai?.HarborRemoved(flag);
         }
         flag.Harbour = EntityId.None;
@@ -49,7 +54,7 @@ public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
     /// <summary>
     /// The last step of <c>NNet::Street::dtor</c> S 00669210 for a sea street: the ship route's street reference cleared.
     /// </summary>
-    void IStreetNetHooks.SeaStreetRemoved(Street street) => SeaStreetRemoved(street);
+    void IStreetNetHooks.SeaStreetRemoved(Street street) => SeaRoutes.SeaStreetRemoved(street);
 
     IReadOnlyList<(EntityId Id, MapPos Cell)> ISacrificeNavy.Harbours() => harbours.Select(h => (h.Id, h.Cell)).ToArray();
 
@@ -60,4 +65,10 @@ public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
     {
         if (ShipById(ship) is { } s) ScheduleSinking(s);
     }
+
+    void IVillageNavy.ShipSiteRemoved(Building site) => Shipyards.ShipSiteRemoved(site);
+
+    (float RemainingMain, float RemainingFrame)? IVillageNavy.SiteShip(Building site) => Shipyards.SiteShip(site);
+
+    void ISettlerShips.UnlinkShipConstructor(Constructor builder) => Shipyards.UnlinkShipConstructor(builder);
 }

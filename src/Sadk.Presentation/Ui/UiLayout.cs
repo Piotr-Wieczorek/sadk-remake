@@ -1,0 +1,103 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Godot;
+
+namespace Sadk.Presentation.Ui;
+
+/// <summary>
+/// A picture of the layout: a texture of <c>game/gfx/</c> and a region of it in pixels (ingame-ui.md §3.1.6), with the
+/// nine-patch border a <c>&lt;shape border&gt;</c> gives.
+/// </summary>
+public sealed record UiPicture(string Texture, Rect2 Region, int Border = 0);
+
+/// <summary>
+/// The primitives of the original's layout files (ingame-ui.md §3.1): the files every screen reads, a picture's texture path
+/// and region, number pairs, fonts and colours as the attributes write them. <see cref="UiElement"/> reads an element with its
+/// templates; this reads single attributes of plain <see cref="XElement"/>s.
+/// </summary>
+public static class UiLayout
+{
+    /// <summary>
+    /// The in-match layout (<c>menuingame.xml</c>).
+    /// </summary>
+    public const string IngameFile = "game/ui/layout/menuingame.xml";
+
+    /// <summary>
+    /// The templates every layout's <c>template="X"</c> may name (<see cref="UiTemplates"/>).
+    /// </summary>
+    public const string TemplatesFile = "game/ui/layout/templates.xml";
+
+    /// <summary>
+    /// The icons of buildings and goods (<c>iconconfig.xml</c>, <c>nMenu::IconConfig::LoadFromXml</c> S 0061236d).
+    /// </summary>
+    public const string IconConfigFile = "game/ui/layout/iconconfig.xml";
+
+    /// <summary>
+    /// A shape's picture (<c>&lt;shape texture mapping border&gt;</c>), or null without a shape or an empty region.
+    /// </summary>
+    public static UiPicture? Picture(XElement? shape) =>
+        shape is null ? null : Region((string?)shape.Attribute("texture"), (string?)shape.Attribute("mapping"),
+                                      int.TryParse((string?)shape.Attribute("border"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b) ? b : 0);
+
+    /// <summary>
+    /// A region of a layout texture (looked up in <c>[data]\gfx\</c>, ingame-ui.md §3.1.6) from its mapping
+    /// <c>"x y w h"</c>; null without a texture or for a region with no extent, which draws nothing.
+    /// </summary>
+    public static UiPicture? Region(string? texture, string? mapping, int border = 0)
+    {
+        var m = Numbers(mapping);
+        if (texture is null || m.Length != 4 || m[2] <= 0 || m[3] <= 0) return null;
+        return new UiPicture(TexturePath(texture), new Rect2(m[0], m[1], m[2], m[3]), border);
+    }
+
+    /// <summary>
+    /// A layout texture's logical path: <c>game/gfx/&lt;name&gt;.dds</c>. A name that already ends in <c>.dds</c> (only the
+    /// statistics' tech tree pictures, <c>menuStatistics.xml</c> <c>techtree_bavaria.dds</c>) is taken as it is [inferred: the
+    /// original's code also loads interface textures by names with the extension, <c>ui_ingame4.dds</c> S 007e5b20, so both
+    /// forms resolve there].
+    /// </summary>
+    public static string TexturePath(string texture) =>
+        texture.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? $"game/gfx/{texture}" : $"game/gfx/{texture}.dds";
+
+    /// <summary>
+    /// A pair of numbers (<c>"24 6"</c>) of an attribute, or null.
+    /// </summary>
+    public static Vector2? Pair(XElement? e, string attribute) => Pair((string?)e?.Attribute(attribute));
+
+    /// <summary>
+    /// A pair of numbers (<c>"24 6"</c>), or null.
+    /// </summary>
+    public static Vector2? Pair(string? text) => Numbers(text) is { Length: 2 } v ? new Vector2(v[0], v[1]) : null;
+
+    /// <summary>
+    /// A layout font's Garamond role (<c>Chapter_Garamond</c> → <see cref="GaramondRole.Chapter"/>), or null.
+    /// </summary>
+    public static GaramondRole? Font(string? font) =>
+        font is not null && Enum.TryParse<GaramondRole>(font.Split('_')[0], ignoreCase: true, out var role) ? role : null;
+
+    /// <summary>
+    /// A colour of four numbers (<c>"r g b a"</c>, 0..1), or null.
+    /// </summary>
+    public static Color? Colour(string? text) => Numbers(text) is { Length: 4 } c ? new Color(c[0], c[1], c[2], c[3]) : null;
+
+    /// <summary>
+    /// A deployment token on a screen axis (ingame-ui.md §3.1.5): <c>N%</c> a fraction of the axis, <c>Npx</c> or a bare number
+    /// pixels (the original's are real pixels: it has no virtual resolution); null when it is no number.
+    /// </summary>
+    public static float? Measure(string token, float axis)
+    {
+        if (token.EndsWith('%') && float.TryParse(token[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var p)) return p / 100f * axis;
+        if (token.EndsWith("px", StringComparison.Ordinal)) token = token[..^2];
+        return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    /// <summary>
+    /// The numbers of an attribute, split at blanks; a token that is no number is left out.
+    /// </summary>
+    public static float[] Numbers(string? text) =>
+        (text ?? "").Split(Blanks, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
+            .Where(v => !float.IsNaN(v)).ToArray();
+
+    static readonly char[] Blanks = { ' ', '\t', '\n', '\r' };
+}

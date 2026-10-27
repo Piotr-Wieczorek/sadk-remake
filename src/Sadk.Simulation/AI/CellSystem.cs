@@ -99,16 +99,6 @@ public sealed partial class CellSystem
         ActivateEconomySteps();
     }
 
-    /// <summary>
-    /// CellExpansion (Expansion/).
-    /// </summary>
-    partial void ActivateExpansionStep();
-
-    /// <summary>
-    /// CellDepotCreation and CellClearing with their cursors (Economy/); the player registers them as order owners.
-    /// </summary>
-    partial void ActivateEconomySteps();
-
     internal void Clear()
     {
         foreach (var c in cells.ToList()) RemoveCell(c);
@@ -137,16 +127,6 @@ public sealed partial class CellSystem
     }
 
     /// <summary>
-    /// <c>TerritoryMap::OnCellAdded</c> S 00591260 (Expansion/).
-    /// </summary>
-    partial void CellAdded(AiCell c);
-
-    /// <summary>
-    /// <c>TerritoryMap::OnCellRemoved</c> (Expansion/).
-    /// </summary>
-    partial void CellRemoved(AiCell c);
-
-    /// <summary>
     /// <c>CellSystem::RemoveCell</c>: its needs and productions detached, out of the vector and the map.
     /// </summary>
     public void RemoveCell(AiCell c)
@@ -171,21 +151,6 @@ public sealed partial class CellSystem
         if (t % 5 == 0) UpdateValidator();
         if (t % 53 == 0) UpdateClearing();
     }
-
-    /// <summary>
-    /// <c>CellExpansion::Update</c> S 0059e1c0 (Expansion/).
-    /// </summary>
-    partial void UpdateExpansion();
-
-    /// <summary>
-    /// <c>CellDepotCreation::Update</c> S 0059e4c0 (Economy/).
-    /// </summary>
-    partial void UpdateDepotCreation();
-
-    /// <summary>
-    /// <c>CellClearing::Update</c> S 0059d500 (Economy/).
-    /// </summary>
-    partial void UpdateClearing();
 
     /// <summary>
     /// <c>CellValidator::Update</c> S 0059df90 (read 2026-10-16): the cursor advanced; no cell there and a corner owned
@@ -265,24 +230,4 @@ public sealed partial class CellSystem
         for (int y = y0; y < y1; y++) if (Hit(x1 - 1, y)) return new MapPos(x1 - 1, y);
         return MapPos.None;
     }
-
-    /// <summary>
-    /// <c>CellSystem::Store</c> S 0058acd0 (ai-player.md §7): active; CellDepotCreation; CellExpansion; the cell count and every
-    /// cell; CellValidator; CellClearing.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        WriteDepotCreation(w);
-        WriteExpansion(w);
-        w.UInt32((uint)cells.Count);
-        foreach (var c in cells) c.Write(w);
-        w.Bool(Active);
-        Validator.Write(w);
-        WriteClearing(w);
-    }
-
-    partial void WriteDepotCreation(ChecksumWriter w);
-    partial void WriteExpansion(ChecksumWriter w);
-    partial void WriteClearing(ChecksumWriter w);
 }

@@ -27,7 +27,7 @@ public sealed partial class ReturnToMilitaryBuilding : MoviePackage
     public override bool Start()
     {
         if (!soldier.Building.IsValid) return false;
-        var flagCell = soldier.Military?.EntranceFlagCell(soldier.Building) ?? MapPos.None;
+        var flagCell = soldier.Military?.Garrisons.EntranceFlagCell(soldier.Building) ?? MapPos.None;
         return StartStep(walk, MovieSteps.MoveToPosition, MapGrid.Of(flagCell));
     }
 
@@ -41,6 +41,24 @@ public sealed partial class ReturnToMilitaryBuilding : MoviePackage
             StartStep(enter, MovieSteps.EnterHome);
         }
         return false;
+    }
+
+    /// <summary>
+    /// <c>ReturnToMilitaryBuilding::Store</c> S 00779720: the tag <c>Movie ReturnToMilitaryBuilding</c> v0,
+    /// <c>EnterBuilding</c>, <c>MoveToPosition</c> (nothing), the step.
+    /// </summary>
+    public override void Save(SaveWriter w)
+    {
+        w.Section("Movie ReturnToMilitaryBuilding", 0);
+        enter.Save(w);
+        SaveStep(w);
+    }
+
+    public override void Load(SaveReader r)
+    {
+        r.Section("Movie ReturnToMilitaryBuilding", 0);
+        enter.Load(r);
+        LoadStep(r);
     }
 }
 
@@ -64,7 +82,7 @@ public sealed partial class MoveToAttackBuilding : MoviePackage
     }
 
     MapPos TargetFlagCell() =>
-        soldier.FightState.AttackedBuilding.IsValid ? soldier.Military?.EntranceFlagCell(soldier.FightState.AttackedBuilding) ?? MapPos.None : MapPos.None;
+        soldier.FightState.AttackedBuilding.IsValid ? soldier.Military?.Garrisons.EntranceFlagCell(soldier.FightState.AttackedBuilding) ?? MapPos.None : MapPos.None;
 
     /// <inheritdoc/>
     public override bool Start()
@@ -87,6 +105,14 @@ public sealed partial class MoveToAttackBuilding : MoviePackage
         }
         return CurrentStep == MovieSteps.MoveToPosition && walk.Update();
     }
+
+    /// <summary>
+    /// <c>MoveToAttackBuilding::Store</c> S 00779bf0: the tag <c>Movie MoveToAttackBuilding</c> v0, <c>MoveToPosition</c>
+    /// (nothing), the step (the remake's <c>ReturnToLogicGrid</c> leaf keeps nothing).
+    /// </summary>
+    public override void Save(SaveWriter w) => SaveStepOnly(w, "Movie MoveToAttackBuilding");
+
+    public override void Load(SaveReader r) => LoadStepOnly(r, "Movie MoveToAttackBuilding");
 }
 
 /// <summary>
@@ -102,7 +128,7 @@ public sealed class StrikeMovie(Soldier owner) : Movie(owner)
     /// <inheritdoc/>
     public override bool Start()
     {
-        owner.Military?.StartStrike(owner);
+        owner.Military?.StrikeRules.StartStrike(owner);
         return true;
     }
 
@@ -120,7 +146,7 @@ public sealed class StrikeMovie(Soldier owner) : Movie(owner)
             from = elapsed - k;
         }
         else from = elapsed - 1.0f;
-        owner.Military?.TryApplyStrike(owner, from, elapsed);
+        owner.Military?.StrikeRules.TryApplyStrike(owner, from, elapsed);
         if (timer.Remaining <= 0f)
         {
             owner.FightState.StrikeHits = false;

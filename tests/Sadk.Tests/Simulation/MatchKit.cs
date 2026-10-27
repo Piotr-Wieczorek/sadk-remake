@@ -30,14 +30,7 @@ static class MatchKit
 
     public static string? Conversion
     {
-        get
-        {
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/sadk-remake/converted");
-            return Directory.Exists(root)
-                ? Directory.GetDirectories(root).Order(StringComparer.Ordinal)
-                    .FirstOrDefault(d => File.Exists(Path.Combine(d, "data/game/scripts/properties/data.lua")) && Directory.Exists(Path.Combine(d, "data/maps")))
-                : null;
-        }
+        get => TestPaths.Conversion(withMaps: true);
     }
 
     sealed record Loaded(Sadk.Engine.Registry.Registry Registry, VirtualFileSystem Vfs, IReadOnlyList<CreateCall> Creates);
@@ -113,7 +106,7 @@ static class MatchKit
         values.Declare("refined", new global::Refined.RefinedSettings());
         values.SetValues(settings.Select(s => ($"refined.{s.Name}", s.Value)));
         var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.Refined }, values);
-        Assert.Empty(c.Errors);
+        Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
 

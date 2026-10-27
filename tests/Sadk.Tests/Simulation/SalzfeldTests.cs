@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Core.Game;
 using Core.Game.AI;
 using Core.Game.AI.Construction;
@@ -19,12 +20,13 @@ using Sadk.Tests.Mods;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The Salzfeld (docs/remake/mods.md §14, the acceptance scenario) as the game loads it: the shipped mod package from the
-/// game's <c>mods/</c> folder (built by src/Mods/Salzfeld) through the mod loader after the built-in core.game, on the
-/// converted installation. Placed only near water; a whole cycle in a match on MP_2P_ladybird_isle (player 0 a Bavarian with
-/// god mode's instant build); a save in the work phase that loads and finishes the cycle in step with the uninterrupted
-/// match; the computer player's site test; and the base game without the mod: nothing recorded, no job written or hashed.
-/// Skipped without a conversion.
+/// The Salzfeld (docs/remake/mods.md §14, the acceptance scenario) as the game loads it: the shipped mod package, data only
+/// (its worker runs core.game's step list <c>work.steps</c>), from the game's <c>mods/</c> folder (copied there from
+/// src/Mods/Salzfeld, src/Mods/DataMods.targets) through the mod loader after the built-in core.game, on the converted
+/// installation. Placed only near water; a whole cycle in a match on MP_2P_ladybird_isle (player 0 a Bavarian with god mode's
+/// instant build), and the same cycle from the coded behaviour as a source mod; a save in the work phase that loads and
+/// finishes the cycle in step with the uninterrupted match; the computer player's site test; and the base game without the
+/// mod: nothing recorded, no job written or hashed. Skipped without a conversion.
 /// </summary>
 [Collection("harmony")]
 public sealed class SalzfeldTests
@@ -45,13 +47,20 @@ public sealed class SalzfeldTests
     /// <summary>
     /// core.game and the mods the game's mods folder holds, <paramref name="enabled"/> switched on.
     /// </summary>
-    static ModSet? Load(params string[] enabled)
+    static ModSet? Load(params string[] enabled) => Load(GameMods(), null, enabled);
+
+    /// <summary>
+    /// core.game and the mods of <paramref name="mods"/>, <paramref name="enabled"/> switched on; source mods compiled into
+    /// <paramref name="cache"/> (the user data's cache when null).
+    /// </summary>
+    static ModSet? Load(string mods, string? cache, params string[] enabled)
     {
         if (!MatchKit.Available || MatchKit.Conversion is not { } conversion) return null;
-        var catalog = ModCatalog.Scan(new[] { ModTestKit.CoreGame() }, GameMods(), Array.Empty<string>());
+        var catalog = ModCatalog.Scan(new[] { ModTestKit.CoreGame() }, mods, Array.Empty<string>());
         var (order, errors) = LoadOrder.Resolve(catalog, enabled);
         Assert.Empty(errors);
-        return ModSet.Load(new ModHost { Vfs = Install(conversion), AssetLoaders = new AssetLoaders(), Log = _ => { } }, order);
+        var host = new ModHost { Vfs = Install(conversion), AssetLoaders = new AssetLoaders(), Log = _ => { } };
+        return ModSet.Load(cache is null ? host : new ModHost { Vfs = host.Vfs, AssetLoaders = host.AssetLoaders, Log = host.Log, Sources = new SourceCompiler(cache) }, order);
     }
 
     /// <summary>
@@ -110,7 +119,12 @@ public sealed class SalzfeldTests
             var d = entry.As<BuildingDef>();
             var ox = set.Registry.Get<BuildingDef>("building", "oxenBreeding");
             Assert.Equal((ox.Size, "Saltworks", false), (d.Size, d.GfxName, d.GfxBreeding));
-            Assert.Equal(("salzfeld.saltWork", 30, 3500), (d.Production.Behaviour.Use, d.Production.Behaviour.Int("fetchTicks", 0), d.Production.Behaviour.Int("workTicks", 0)));
+            Assert.Equal(StepListWork.Name, d.Production.Behaviour.Use);
+            Assert.Equal(new[]
+            {
+                "<Find shore=\"radius\"/>", "<WalkTo target=\"found\"/>", "<Act kind=\"handling\" ticks=\"30\"/>", "<WalkTo target=\"door\"/>",
+                "<Act kind=\"work\" ticks=\"3500\"/>", "<Produce/>", "<Otherwise/>", "<Rest ticks=\"rest\"/>",
+            }, d.Production.Behaviour.Children.Select(c => c.ToElement()));
             Assert.Equal(("saltBav", 1), (d.Production.Product.Good!.Key, d.Production.Product.Amount));
             Assert.Null(d.Production.ProducedSettler);
             Assert.Equal((-1, 400, 8, true, BuildingWorkingMode.Producing),
@@ -125,14 +139,16 @@ public sealed class SalzfeldTests
             Assert.Equal(@"[data]\buildings\PB_B_Cowbreeder01.KEX", (string?)descriptor.Attribute("mesh"));
             Assert.Null(descriptor.Element("Production"));
             Assert.NotNull(set.Documents.Get("game/ui/layout/iconconfig.xml")!.Root!.Element("Buildings")!.Element(Key));
-            // the behaviour by its name; the match records it with the placement rules and core.game's behaviours
+            // a data-only mod: no code of its own; its building's behaviour and rule are core.game's, so the match records no
+            // named implementation (its registry checksum tells it from the base game)
+            var salzfeld = set.Mods.Single(m => m.Id == "salzfeld");
+            Assert.Empty(salzfeld.Code);
+            Assert.False(Directory.Exists(Path.Combine(GameMods(), "salzfeld", "bin")));
             var named = set.Simulation!.Named;
-            Assert.True(named.TryGet<IWorkBehaviour>(WorkBehaviourNames.Registry, "salzfeld.saltWork", out var work));
-            Assert.Equal("Salzfeld.SaltWork", work.GetType().FullName);
-            Assert.IsAssignableFrom<StepBehaviour>(work);
-            Assert.Contains(named.Record!, p => p == ("workBehaviour:salzfeld.saltWork", "salzfeld:Salzfeld.SaltWork"));
-            Assert.Contains(named.Record!, p => p == ("placement:placement.nearWater", $"core.game:{typeof(NearWater).FullName}"));
-            Assert.True(set.Mods.Single(m => m.Id == "salzfeld").ChangesSimulation);
+            Assert.True(named.TryGet<IWorkBehaviour>(WorkBehaviourNames.Registry, StepListWork.Name, out var work));
+            Assert.IsType<StepListWork>(work);
+            Assert.Null(named.Record);
+            Assert.True(salzfeld.ChangesSimulation);
         }
         finally { set.Unload(); }
     }
@@ -231,6 +247,8 @@ public sealed class SalzfeldTests
         var map = c.World.System<MapSystem>();
         int before = c.Building.OutputStock.GetCount(salt);
         c.RunUntil(x => x.Produced >= 0, 12000);
+        // the measured cycle, the same from the step list and from the coded behaviour
+        Assert.Equal((88, 212, 3712), (c.FetchStart, c.WorkStart, c.Produced));
         // the walk to the nearest shore cell within the working radius, the handling there for fetchTicks
         Assert.NotEqual(MapPos.None, c.Shore);
         Assert.Equal(map.NearestShoreCell(HexGrid.Step(c.Building.Cell, 1), 8), c.Shore);
@@ -249,6 +267,63 @@ public sealed class SalzfeldTests
             $"stock {c.Building.OutputStock.GetCount(salt)}, carried {c.Worker!.CarriedGood}");
         Assert.Null(c.Worker!.StepJob);
         Assert.Equal(1f, c.World.System<VillageSystem>().WorkOf(c.Building).Progress(new WorkContext(c.World.System<VillageSystem>(), c.Worker, c.Building)));
+    }
+
+    /// <summary>
+    /// The coded form of the Salt Works' job (<c>SalzfeldSource/SaltWork.cs</c>, a <see cref="StepBehaviour"/> named
+    /// <c>salzfeld.saltWork</c>), beside this file and not part of the test assembly.
+    /// </summary>
+    static string SaltWorkSource([CallerFilePath] string here = "") =>
+        Path.Combine(Path.GetDirectoryName(here)!, "SalzfeldSource", "SaltWork.cs");
+
+    /// <summary>
+    /// The Salzfeld as a source mod (mods.md §7.5) with the job as code: the shipped package, <c>SaltWork.cs</c> under
+    /// <c>src/</c>, the manifest naming that folder as simulation sources and the definition naming
+    /// <c>salzfeld.saltWork</c> with its ticks in place of the step list. The game compiles it, and its worker runs the same
+    /// cycle; the set unloads and its code is collected.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AsASourceModItsWorkerRunsTheSameCycle()
+    {
+        if (!MatchKit.Available) return;
+        var scratch = Path.Combine(Path.GetTempPath(), "sadk-salzfeld-sources-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var shipped = Path.Combine(GameMods(), "salzfeld");
+            var mod = Path.Combine(scratch, "mods", "salzfeld");
+            foreach (var file in Directory.EnumerateFiles(shipped, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(shipped, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(mod, relative))!);
+                File.Copy(file, Path.Combine(mod, relative));
+            }
+            Directory.CreateDirectory(Path.Combine(mod, "src"));
+            File.Copy(SaltWorkSource(), Path.Combine(mod, "src", "SaltWork.cs"));
+            var manifest = File.ReadAllText(Path.Combine(mod, "mod.xml"));
+            Assert.DoesNotContain("<Assemblies>", manifest);
+            File.WriteAllText(Path.Combine(mod, "mod.xml"), manifest.Replace("</Mod>",
+                "  <Assemblies><SimulationSources name=\"Salzfeld\">src/</SimulationSources></Assemblies>\n</Mod>"));
+            var defs = Path.Combine(mod, "defs", "salzfeld.xml");
+            var steps = new Regex("<Behaviour use=\"work\\.steps\">.*?</Behaviour>", RegexOptions.Singleline);
+            Assert.Matches(steps, File.ReadAllText(defs));
+            File.WriteAllText(defs, steps.Replace(File.ReadAllText(defs), "<Behaviour use=\"salzfeld.saltWork\" fetchTicks=\"30\" workTicks=\"3500\"/>"));
+            if (Load(Path.Combine(scratch, "mods"), Path.Combine(scratch, "cache"), "salzfeld") is not { } set) return;
+            UnloadResult unloaded;
+            try { SourceModCycle(set); }
+            finally { unloaded = set.Unload(); }
+            Assert.True(unloaded.Clean, $"still loaded: {string.Join(", ", unloaded.StillLoaded)}");
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void SourceModCycle(ModSet set)
+    {
+        var code = Assert.Single(set.Mods.Single(m => m.Id == "salzfeld").Code);
+        Assert.Equal(("Salzfeld", ""), (code.GetName().Name, code.Location));   // compiled and loaded from memory, not bin/
+        Assert.Contains(set.Simulation!.Named.Record!, p => p == ("workBehaviour:salzfeld.saltWork", "salzfeld:Salzfeld.SaltWork"));
+        WholeCycle(set);
     }
 
     [Heavy]

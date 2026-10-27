@@ -39,31 +39,17 @@ public sealed class ModSource
     /// </summary>
     public required string Location { get; init; }
 
-    /// <summary>
-    /// Entry point types of a built-in mod (its code is compiled with the game, mods.md §2).
-    /// </summary>
-    public IReadOnlyList<Type> BuiltInEntryTypes { get; init; } = Array.Empty<Type>();
-
-    /// <summary>
-    /// A built-in mod that has client code (Godot) which a host without it (the headless runner) cannot hand over: the
-    /// mod is then loaded as a mod whose client assemblies are not loaded, and its client-side intents are not checked.
-    /// </summary>
-    public bool BuiltInClientCode { get; init; }
-
     public string Id => Manifest.Id;
 
     /// <summary>
-    /// A built-in mod from its folder (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, laid out as a mod's folder) and the entry
-    /// point types the host hands over; the manifest is the folder's <c>mod.xml</c>, so the id and version a match, a
-    /// replay or a save records stay those of the mod the base game was before it moved into the engine.
+    /// A built-in mod from its folder (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, laid out as a mod's folder). The manifest
+    /// is the folder's <c>mod.xml</c>, so the id and version a match, a replay or a save records stay those of the mod the
+    /// base game was before it moved into the engine; its <c>&lt;Assemblies&gt;</c> name the game's own assemblies, which the
+    /// loader finds in the engine's load context and then treats as a mod's: entry points, the Godot check, intents and
+    /// systems (mods.md §11a). A host without client code (the headless runner) loads the mod without its client
+    /// assemblies, as every mod's.
     /// </summary>
-    public static ModSource BuiltIn(string folder, params Type[] entryTypes) => BuiltIn(folder, false, entryTypes);
-
-    /// <summary>
-    /// A built-in mod as <see cref="BuiltIn(string, Type[])"/>; <paramref name="clientCode"/>: it has client code the host
-    /// leaves out or hands over (<see cref="BuiltInClientCode"/>).
-    /// </summary>
-    public static ModSource BuiltIn(string folder, bool clientCode, params Type[] entryTypes)
+    public static ModSource BuiltIn(string folder)
     {
         var path = Path.Combine(folder, "mod.xml");
         return new ModSource
@@ -71,8 +57,6 @@ public sealed class ModSource
             Manifest = ModManifest.Parse(File.ReadAllText(path), path),
             Origin = ModOrigin.BuiltIn,
             Location = Path.GetFullPath(folder),
-            BuiltInEntryTypes = entryTypes,
-            BuiltInClientCode = clientCode || entryTypes.Any(t => typeof(IClientMod).IsAssignableFrom(t)),
         };
     }
     public bool IsZip => Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
@@ -88,7 +72,7 @@ public sealed class ModSource
 
     bool ReadChangesSimulation()
     {
-        if (HasSimulationCode) return true;
+        if (Manifest.HasSimulationCode) return true;
         try
         {
             using var files = OpenFiles();
@@ -102,19 +86,70 @@ public sealed class ModSource
 
     /// <summary>
     /// The rule of mods.md §2 over the mod's files (<see cref="OpenFiles"/>): the mod changes the simulation when it has
-    /// simulation code (a simulation assembly; a built-in mod's simulation entry point), a data-stage script
+    /// simulation code (a simulation assembly or simulation sources), a data-stage script
     /// (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c> only
     /// declares settings), XML definitions (<c>defs/*.xml</c>) or a Lua library under <c>scripts/</c> (map scripts of a match require them). The catalog
     /// (<see cref="ChangesSimulation"/>) and a loaded set's match set (<see cref="LoadedMod.ChangesSimulation"/>) both ask it.
     /// </summary>
     public bool ChangesSimulationIn(VfsLayer files) =>
-        HasSimulationCode
+        Manifest.HasSimulationCode
         || ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
         || ModSet.DefinitionFiles(files).Any()
         || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
 
-    bool HasSimulationCode =>
-        Origin == ModOrigin.BuiltIn ? BuiltInEntryTypes.Any(t => typeof(IMod).IsAssignableFrom(t)) : Manifest.SimulationAssemblies.Count > 0;
+    string? contentHash;
+
+    /// <summary>
+    /// The mod's content hash (mods.md §9.1, <see cref="ContentHashOf"/>), read once, on the first question; empty when the
+    /// files cannot be read (the load reports it).
+    /// </summary>
+    public string ContentHash => contentHash ??= ReadContentHash();
+
+    string ReadContentHash()
+    {
+        try
+        {
+            using var files = OpenFiles();
+            return ContentHashOf(Manifest, files);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>
+    /// The hash (SHA-256, hex) of the files of a mod that reach the simulation (mods.md §9.1): <c>mod.xml</c>, <c>data/</c>,
+    /// <c>defs/</c>, <c>scripts/</c>, the simulation assemblies, the sources of the simulation parts
+    /// (<see cref="SourceCompiler.FilesOf"/>) and the libraries in <c>bin/</c> that simulation code may load (not a declared
+    /// client assembly, nor a stale build of a source part). Client code and assets are left out: peers may differ in them.
+    /// A source mod's hash is that of its sources: its build is deterministic (<see cref="SourceCompiler"/>), so the same
+    /// sources run the same code everywhere, and the cached build in the user data is no file of the mod.
+    /// </summary>
+    public static string ContentHashOf(ModManifest manifest, VfsLayer files)
+    {
+        var parts = manifest.SimulationSources.Concat(manifest.ClientSources).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var client = manifest.ClientAssemblies.Select(LogicalPath.Key).ToHashSet(StringComparer.Ordinal);
+        var keys = new SortedSet<string>(StringComparer.Ordinal) { "mod.xml" };
+        foreach (var e in files.Entries)
+            if (e.Key.StartsWith("data/", StringComparison.Ordinal) || e.Key.StartsWith("defs/", StringComparison.Ordinal)
+                || e.Key.StartsWith("scripts/", StringComparison.Ordinal)
+                || (e.Key.StartsWith("bin/", StringComparison.Ordinal) && e.Key.EndsWith(".dll", StringComparison.Ordinal) && e.Key.IndexOf('/', 4) < 0
+                    && !client.Contains(e.Key) && !parts.Contains(Path.GetFileNameWithoutExtension(e.Key))))
+                keys.Add(e.Key);
+        foreach (var a in manifest.SimulationAssemblies) keys.Add(LogicalPath.Key(a));
+        foreach (var part in manifest.SimulationSources)
+            foreach (var e in SourceCompiler.FilesOf(manifest, files, part)) keys.Add(e.Key);
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (var key in keys)
+        {
+            if (!files.TryGet(key, out var entry)) continue;
+            var bytes = files.ReadAllBytes(entry);
+            hash.AppendData(System.Text.Encoding.UTF8.GetBytes($"{key}\0{bytes.Length}\0"));
+            hash.AppendData(bytes);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
 
     /// <summary>
     /// The whole mod as a layer of its own (manifest, <c>bin/</c>, <c>data/</c>, <c>assets/</c>, <c>patches/</c>, <c>scripts/</c>, <c>maps/</c>);
@@ -131,16 +166,14 @@ public sealed class ModSource
 
 /// <summary>
 /// Every mod the game can see (docs/remake/mods.md §4, maintainer's choice 2026-10-15: the player's mods live in the
-/// game folder's <c>mods/</c>). Unreadable manifests and duplicate ids are problems, not exceptions: the mods screen
-/// lists them and the other mods stay usable.
+/// game folder's <c>mods/</c>). Unreadable manifests and duplicate ids are problems (diagnostics), not exceptions: the mods
+/// screen lists them and the other mods stay usable.
 /// </summary>
 public sealed class ModCatalog
 {
     readonly List<ModSource> mods = new();
-    readonly List<string> problems = new();
-
     public IReadOnlyList<ModSource> Mods => mods;
-    public IReadOnlyList<string> Problems => problems;
+    public Diagnostics Problems { get; } = new();
 
     public ModSource? Find(string id) => mods.Find(m => m.Id == id);
 
@@ -177,14 +210,14 @@ public sealed class ModCatalog
         {
             if (!File.Exists(Path.Combine(location, "mod.xml")) && Directory.Exists(location) && origin != ModOrigin.Development)
                 return;   // a folder that is no mod (a mod's leftovers, notes): not worth a problem line
-            problems.Add($"{location}: {e.Message}");
+            Problems.Error("", e.Message, location);
             return;
         }
         var name = Path.GetFileName(location.TrimEnd('/', '\\'));
         // only a zip's extension goes: ids have dots ("core.mainmenu")
         var stem = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
         if (origin == ModOrigin.Player && !stem.Equals(manifest.Id, StringComparison.Ordinal))
-            problems.Add($"{location}: the folder is named \"{name}\" but the mod's id is \"{manifest.Id}\"; the id counts");
+            Problems.Warning(manifest.Id, $"the folder is named \"{name}\" but the mod's id is \"{manifest.Id}\"; the id counts", location);
         Add(new ModSource { Manifest = manifest, Origin = origin, Location = Path.GetFullPath(location) });
     }
 
@@ -196,13 +229,13 @@ public sealed class ModCatalog
         if (i < 0) { mods.Add(source); return; }
         var existing = mods[i];
         if (existing.Origin == ModOrigin.BuiltIn)
-            problems.Add($"{source.Location}: \"{source.Id}\" is a built-in mod's id; ignored");
+            Problems.Error(source.Id, $"\"{source.Id}\" is a built-in mod's id; ignored", source.Location);
         else if (source.Origin == ModOrigin.Development)
         {
-            problems.Add($"{source.Id}: the development folder {source.Location} is used instead of {existing.Location}");
+            Problems.Warning(source.Id, $"the development folder {source.Location} is used instead of {existing.Location}");
             mods[i] = source;
         }
-        else problems.Add($"{source.Location}: a second mod with the id \"{source.Id}\" ({existing.Location}); ignored");
+        else Problems.Error(source.Id, $"a second mod with the id \"{source.Id}\" ({existing.Location}); ignored", source.Location);
     }
 
     static ModManifest ReadManifest(string location)

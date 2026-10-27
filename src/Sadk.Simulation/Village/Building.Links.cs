@@ -3,9 +3,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// Two reference lists of a building that its components keep for others (read in Ghidra 2026-10-16): the packages returning to
-// a depot (ReturningGoodSystem, Depot+0x5c) and the settlers whose home reference names the building (BuildingOrderingComp
-// +0x04). Both are saved with the building (Building.Save.cs) and released when it is destroyed (VillageSystem.Removal.cs).
+/// <remarks>
+/// <para>
+/// Two reference lists of a building that its components keep for others (read in Ghidra 2026-10-16): the packages returning to a
+/// depot (ReturningGoodSystem, Depot+0x5c) and the settlers whose home reference names the building (BuildingOrderingComp +0x04).
+/// Both are saved with the building (Building.Store.cs) and released when it is destroyed (VillageSystem.Removal.cs).
+/// </para>
+/// </remarks>
 public sealed partial class Building
 {
     /// <summary>

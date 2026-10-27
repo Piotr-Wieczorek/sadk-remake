@@ -2,7 +2,11 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The lists the map script changes (ai-player.md §2.5; logic.ai_forbidHarborPosition and its kin, LogicLibrary.Ai.cs).
+/// <remarks>
+/// <para>
+/// The lists the map script changes (ai-player.md §2.5; logic.ai_forbidHarborPosition and its kin, LogicLibrary.Ai.cs).
+/// </para>
+/// </remarks>
 public sealed partial class AiPlayer
 {
     /// <summary>

@@ -22,9 +22,9 @@ public sealed record QuestLineStyle(Color Colour, Color Finished, Color Unfinish
     /// The style of a <c>quest</c> element (its template included).
     /// </summary>
     public static QuestLineStyle Read(UiElement e) => new(
-        BuildMode.BuildMenuLayout.Colour(e.Attr("color")) ?? new Color(0, 0, 0, 0),
-        BuildMode.BuildMenuLayout.Colour(e.Attr("finishedColor")) ?? new Color(0, 0, 0, 0),
-        BuildMode.BuildMenuLayout.Colour(e.Attr("unfinishedColor")) ?? new Color(0, 0, 0, 0),
+        UiLayout.Colour(e.Attr("color")) ?? new Color(0, 0, 0, 0),
+        UiLayout.Colour(e.Attr("finishedColor")) ?? new Color(0, 0, 0, 0),
+        UiLayout.Colour(e.Attr("unfinishedColor")) ?? new Color(0, 0, 0, 0),
         e.Attr("inactiveOpacity") is { } o ? (float)CrtNumbers.Atof(o) : 0.4f,
         e.Attr("inactiveDelay") is { } d ? CrtNumbers.Atol(d) : 300);
     // [known] inactiveOpacity through GetAttrFloat S 006e7bd0 (_atof S 006f5820, stored as a float), inactiveDelay through

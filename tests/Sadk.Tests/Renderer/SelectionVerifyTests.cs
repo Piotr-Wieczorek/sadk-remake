@@ -15,7 +15,7 @@ public sealed class SelectionVerifyTests
     [Fact]
     public void RunningSacrificeProgressLiesUnderTheTimeLabel()
     {
-        var members = InfoBoxView.Members(SelectionKind.SacrificeRunning)!;
+        var members = BaseSelection.Box(SelectionKind.SacrificeRunning).Members;
         Assert.Equal("time", members.Single(m => m.Name == "progress").Parent);
         Assert.Null(members.Single(m => m.Name == "time").Parent);
         Assert.Equal("contSacrifice", members.Single(m => m.Name == "sacrifice").Parent);
@@ -31,7 +31,7 @@ public sealed class SelectionVerifyTests
               <Sacrifices><Rain_Dance texture="ui_buffs" pos="4 4" size="41 41"/></Sacrifices>
             </IconConfig>
             """);
-        var icons = GoodIcons.Read(doc);
+        var icons = Core.Game.Rendering.Panels.IconConfig.Read(doc).Goods;
         Assert.NotNull(icons.Of("Food Salt Scots"));
         Assert.Null(icons.Of("food salt scots"));
         Assert.NotNull(icons.OfSacrifice("Rain Dance"));

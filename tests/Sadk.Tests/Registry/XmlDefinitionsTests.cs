@@ -50,7 +50,8 @@ public sealed class XmlDefinitionsTests
 
     static IReadOnlyList<string> Apply(Registry r, DataSubStage stage, string xml, string name = "defs/test.xml") =>
         XmlDefinitions.Apply(r, "salzfeld", stage, new[] { (name, Encoding.UTF8.GetBytes(xml)) },
-            n => n is "SaltworksDef" or "Sadk.Tests.Registry.XmlDefinitionsTests+SaltworksDef" ? typeof(SaltworksDef) : null);
+            n => n is "SaltworksDef" or "Sadk.Tests.Registry.XmlDefinitionsTests+SaltworksDef" ? typeof(SaltworksDef) : null)
+            .Select(d => $"{d.Source}: {d.Message}").ToList();
 
     const string Salzfeld = """
         <Defs>
@@ -172,6 +173,45 @@ public sealed class XmlDefinitionsTests
         Assert.Equal((1, "cow", BuildingWorkingMode.AnimalBreeding, 2.5f),
             (plain.Size, plain.Production.ProducedSettler!.Key, plain.Production.WorkingMode, plain.Production.ProductionTime));
         Assert.Equal(new[] { BaseKinds.Good }, plain.Production.ProducedSettler.Kinds);
+    }
+
+    [Fact]
+    public void ASlotUsesChildElementsAreItsChildrenInOrderWithWhereTheyStand()
+    {
+        var r = Base();
+        Assert.Empty(Apply(r, DataSubStage.Definitions, """
+            <Defs>
+              <Building key="salzfeld.saltworks" parent="oxenBreeding">
+                <Production>
+                  <Behaviour use="work.steps">
+                    <Find shore="radius"/>
+                    <Act kind="work" ticks="3500"><Note text="nested"/></Act>
+                    <Otherwise/>
+                  </Behaviour>
+                </Production>
+              </Building>
+              <Building key="salzfeld.copy" parent="salzfeld.saltworks"/>
+            </Defs>
+            """, "defs/steps.xml"));
+        var b = r.Get<BuildingDef>(BaseKinds.Building, "salzfeld.saltworks").Production.Behaviour;
+        Assert.Equal(("work.steps", "defs/steps.xml:4"), (b.Use, b.Source));
+        Assert.Empty(b.Parameters);
+        Assert.Equal(new[] { "<Find shore=\"radius\"/>", "<Act kind=\"work\" ticks=\"3500\"/>", "<Otherwise/>" }, b.Children.Select(c => c.ToElement()));
+        Assert.Equal(new[] { "defs/steps.xml:5", "defs/steps.xml:6", "defs/steps.xml:7" }, b.Children.Select(c => c.Source));
+        Assert.Equal("radius", b.Children[0].Get("shore"));
+        var nested = Assert.Single(b.Children[1].Children);
+        Assert.Equal(("Note", "nested"), (nested.Use, nested.Get("text")));
+        // a parent's use is copied deeply, children and all (without where it was written)
+        var copy = r.Get<BuildingDef>(BaseKinds.Building, "salzfeld.copy").Production.Behaviour;
+        Assert.NotSame(b, copy);
+        Assert.Equal(b.Children.Select(c => c.ToElement()), copy.Children.Select(c => c.ToElement()));
+        Assert.NotSame(b.Children[1], copy.Children[1]);
+        Assert.Single(copy.Children[1].Children);
+        Assert.Null(copy.Source);
+        // text is no part of a use
+        Assert.Contains(Apply(Base(), DataSubStage.Definitions, """
+            <Defs><Building key="x" parent="oxenBreeding"><Production><Behaviour use="work.steps">text</Behaviour></Production></Building></Defs>
+            """), e => e.StartsWith("defs/test.xml:1: ") && e.Contains("no text"));
     }
 
     [Fact]

@@ -23,7 +23,7 @@ public sealed class PlotCoverLayer : IMapLayer
     PlotCoverTexels? texels;
     ImageTexture? texture;
     TexelRect pending = TexelRect.Empty;
-    Task<Image>? job;
+    Terrain.WorkerJob<Image>? job;
 
     public string Name => "core.game.plotcover";
 
@@ -53,6 +53,7 @@ public sealed class PlotCoverLayer : IMapLayer
         texels = null;
         texture = null;
         // a running job is left to finish unseen
+        job?.Abandon();
         job = null;
         pending = TexelRect.Empty;
         RenderGlobals.Set(OnGlobal, false);
@@ -64,7 +65,7 @@ public sealed class PlotCoverLayer : IMapLayer
         if (job is { IsCompleted: true } done)
         {
             job = null;
-            if (done.IsFaulted) GD.PrintErr($"core.game.plotcover: rastering the plots failed: {done.Exception}");
+            if (done.Error is { } e) GD.PrintErr($"core.game.plotcover: rastering the plots failed: {e}");
             else Upload(done.Result);
         }
         if (job is not null || pending.IsEmpty) return;
@@ -73,7 +74,7 @@ public sealed class PlotCoverLayer : IMapLayer
         var t = texels;
         // the plots that reach the rectangle, taken on the main thread; the job owns the texels until it is done
         var shapes = map.PlotCover.Shapes.Where(s => t.TexelsOf(s.Box).Overlaps(rect)).ToList();
-        job = Task.Run(() =>
+        job = Terrain.WorkerJob<Image>.Start(Terrain.GodotTerrainWorkers.Shared, "plot cover", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             t.Raster(shapes, rect);

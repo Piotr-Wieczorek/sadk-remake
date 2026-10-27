@@ -69,6 +69,27 @@ public static class MapLayers
 }
 
 /// <summary>
+/// The services a mod puts over the map layers' (<see cref="WorldServices"/> for the world kind <see cref="MapRenderer.Kind"/>,
+/// renderer.md §2.2): core.game's layers offer the fog of war (<see cref="FogOfWar.IFogOfWar"/>), the ground occlusion
+/// (<see cref="Terrain.IGroundOcclusion"/>), the particles (<see cref="Particles.IParticles"/>) and the places of the
+/// buildings and characters (<see cref="Buildings.IBuildingPlaces"/>, <see cref="Characters.ICharacterPlaces"/>); a mod wraps
+/// or replaces one for every map shown while its registration stands:
+/// <code><![CDATA[
+/// ctx.Own(MapServices.Register<IFogOfWar>((renderer, fog) => new RevealAll(fog)));
+/// ]]></code>
+/// </summary>
+public static class MapServices
+{
+    /// <summary>
+    /// Registers a map service: <paramref name="create"/> gets the map renderer and the service in place (null when none is)
+    /// and returns the renderer's, or null to leave the one in place.
+    /// </summary>
+    [ModApi]
+    public static IDisposable Register<T>(Func<MapRenderer, T?, T?> create) where T : class =>
+        WorldServices.Register<T>(MapRenderer.Kind, (renderer, current) => create((MapRenderer)renderer, current));
+}
+
+/// <summary>
 /// core.game's map renderer (docs/remake/renderer.md): the engine's <see cref="WorldRenderer"/> for one match map. Its
 /// picture is made by the map layers (<see cref="IMapLayer"/>, <see cref="MapLayers"/>), plus any added to it. The map
 /// view mode uses it, and so may any other mod (a map editor): make it with a <see cref="RenderContext"/>, add it to the
@@ -129,6 +150,8 @@ public sealed partial class MapRenderer : WorldRenderer
         RenderGlobals.Set("sadk_height_scale", g.HeightScale);
         RenderGlobals.Set("sadk_map_rect", new Vector4(x0, x1, z0, z1));
         RenderGlobals.Set("sadk_pixel_light", Settings.PixelLight);
+        // every clip's speed (g_AnimTimeScale S 00884a6c), read once per context
+        RenderGlobals.Set("sadk_anim_speed", Context.GameSettings().AnimationSpeed);
         // the mirror reflects about the water plane
         Environment.MirrorPlaneY = g.WaterY;
         SetView(new Vector3(0, GroundHeight(0, 0), 0), EyeDistance);

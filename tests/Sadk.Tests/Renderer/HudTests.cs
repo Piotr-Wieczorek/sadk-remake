@@ -29,9 +29,9 @@ public sealed class HudTests
     [Fact]
     public void FrameWidgetsStandWhereTheOriginalsLayoutPutsThem()
     {
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var root = t.Element(doc.Root!);
         // the minimap: 188 × 188, bottom right, offset −35 −38; its border 244 × 244 centred in it, offset 4 5
         var miniMap = root.Child("miniMap");
@@ -78,7 +78,7 @@ public sealed class HudTests
 
         var stats = Converted(StatisticsPanel.LayoutFile);
         if (stats is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var root = t.Element(stats.Root!);
         var graph = root.Child("graphPlayers");
         Assert.Equal(new Vector2(821, 320), graph.Rect(Screen, Screen).Size);
@@ -310,9 +310,9 @@ public sealed class HudTests
     public void QuestLineColoursTheProgressAroundItsSlash()
     {
         // QuestInfo::Update S 00627ee0 with l_quest's colours; the panel 400 x 180 bottom right, offset 0 -300, seven lines
-        var doc = Converted(BuildMenuLayout.LayoutFile);
+        var doc = Converted(UiLayout.IngameFile);
         if (doc is null) return;
-        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var t = new UiTemplates(Converted(UiLayout.TemplatesFile));
         var info = t.Element(doc.Root!).Child("questInfo");
         Assert.Equal(new Rect2(1024 - 400, 768 - 180 - 300, 400, 180), info.Rect(Screen, Screen));
         var quests = info.Layers.SelectMany(l => l.Elements("quest")).Select(t.Element).ToList();

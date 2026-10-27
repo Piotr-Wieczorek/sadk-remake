@@ -4,8 +4,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Navy;
 
-// The ships (navy.md §3.2, §3.6, §3.7, §3.8): creation and deletion, the state machine of Ship::Update S 005bb500 (read
-// 2026-10-16), condition and sinking, idle ships taking up ferry service.
+/// <remarks>
+/// <para>
+/// The ships (navy.md §3.2, §3.6, §3.7, §3.8): creation and deletion, the state machine of Ship::Update S 005bb500 (read
+/// 2026-10-16), condition and sinking, idle ships taking up ferry service, the change of owner.
+/// </para>
+/// </remarks>
 public sealed partial class NavySystem
 {
     /// <summary>
@@ -21,7 +25,7 @@ public sealed partial class NavySystem
         s.Movement.Cell = cell;
         s.Movement.Target = cell;
         s.SyncCell();
-        if (Map.InMap(cell) && IsWaterCellAtPlayerCoast(cell, player, false)) MarkTile(s, cell);
+        if (Map.InMap(cell) && Coast.IsWaterCellAtPlayerCoast(cell, player, false)) Navigation.MarkTile(s, cell);
         s.Id = World.Ids.NewId();
         // Construction::SetBuildPosition S 005ba640 zeroes the work in batch editing (the debug tool only); ctor: ClearRemainingWork
         if (buildCell is { } b) s.BuildCell = b;
@@ -76,16 +80,16 @@ public sealed partial class NavySystem
         s.Constructor = EntityId.None;
         s.Shipyard = EntityId.None;
         var m = s.Movement;
-        if (HarbourById(m.TargetHarbour) is { } h) UnlinkMovementDocking(s, h);
-        if (RouteById(m.Route) is { } r) UnlinkMovementRoute(s, r);
+        if (HarbourById(m.TargetHarbour) is { } h) HarbourLinks.UnlinkMovementDocking(s, h);
+        if (RouteById(m.Route) is { } r) SeaRoutes.UnlinkMovementRoute(s, r);
         if (!m.LyingStill)
         {
             m.Interpolator.Reset();
-            ClearPath(m);
+            ShipNavigation.ClearPath(m);
         }
-        if (!m.MarkedTile.IsNone) UnmarkTile(s);
-        ReleaseAllCargo(s);
-        ReleaseAndDeactivateExpedition(s);
+        if (!m.MarkedTile.IsNone) Navigation.UnmarkTile(s);
+        Cargo.ReleaseAll(s);
+        Expeditions.ReleaseAndDeactivate(s);
     }
 
     /// <summary>
@@ -112,17 +116,17 @@ public sealed partial class NavySystem
         var m = s.Movement;
         if (!m.Route.IsValid && s.State != ShipStates.SearchShipRoute && s.State != ShipStates.SinkScheduled)
         {
-            UnassignPendingSettlers(s);
-            if (s.ExpeditionActive) ReleaseAndDeactivateExpedition(s);
+            Cargo.UnassignPendingSettlers(s);
+            if (s.ExpeditionActive) Expeditions.ReleaseAndDeactivate(s);
             if (s.MilitaryActive) FinishMilitary(s);
             s.State = ShipStates.SearchShipRoute;
         }
         var previous = m.Cell;
-        UpdateMovement(s);
+        Navigation.UpdateMovement(s);
         if (!m.LyingStill)
         {
-            if (m.Cell != previous && HasUnexploredInRadius(m.Cell, s.Owner, 3)) Map.ExploreArea(m.Cell, 3, s.Owner);
-            if (s.State == ShipStates.Unloading && Phase(s, 11)) AssignWaitingSettlers(s);
+            if (m.Cell != previous && Map.HasUnexploredInRadius(m.Cell, s.Owner, 3)) Map.ExploreArea(m.Cell, 3, s.Owner);
+            if (s.State == ShipStates.Unloading && Phase(s, 11)) Cargo.AssignWaitingSettlers(s);
             return;
         }
         if (s.State == ShipStates.SinkScheduled)
@@ -153,7 +157,7 @@ public sealed partial class NavySystem
                     return;
                 }
                 if (m.MarkedTile.IsNone) return;
-                DisembarkOneSettler(s);
+                Cargo.DisembarkOneSettler(s);
                 if (s.StateCountdown > 100)
                 {
                     s.StateCountdown = 0;
@@ -174,42 +178,42 @@ public sealed partial class NavySystem
                 if (HarbourById(r.Opposite(here.Id)) is not { } there) return;
                 var hereFlag = Net?.FlagById(here.Flag);
                 var thereFlag = Net?.FlagById(there.Flag);
-                if ((hereFlag is not null && thereFlag is not null && HasPendingCargoFor(hereFlag, thereFlag)) || !IsCargoEmpty(s))
+                if ((hereFlag is not null && thereFlag is not null && Cargo.HasPendingCargoFor(hereFlag, thereFlag)) || !Cargo.IsEmpty(s))
                 {
                     s.State = ShipStates.Loading;
                     return;
                 }
-                if (hereFlag is not null && thereFlag is not null && HasPendingCargoFor(thereFlag, hereFlag))
+                if (hereFlag is not null && thereFlag is not null && Cargo.HasPendingCargoFor(thereFlag, hereFlag))
                 {
-                    MoveToHarbour(s, there);
+                    Navigation.MoveToHarbour(s, there);
                     s.State = ShipStates.Unloading;
                 }
                 return;
             }
             case ShipStates.Loading:
-                if (LoadAtHarbour(s) || UnloadOnePackage(s, true)) return;
+                if (Cargo.LoadAtHarbour(s) || Cargo.UnloadOnePackage(s, true)) return;
                 if (s.StateCountdown <= Config.WaitTime)
                 {
-                    s.StateCountdown += IsCargoFull(s) ? Config.WaitTime + 1 : 1;
+                    s.StateCountdown += Cargo.IsFull(s) ? Config.WaitTime + 1 : 1;
                     return;
                 }
-                if (!IsCargoEmpty(s))
+                if (!Cargo.IsEmpty(s))
                 {
-                    SailToOppositeRouteEnd(s);
+                    Navigation.SailToOppositeRouteEnd(s);
                     s.State = ShipStates.Unloading;
                     return;
                 }
                 s.State = ShipStates.WaitForPassengers;
                 return;
             case ShipStates.Unloading:
-                if (!UnloadStep(s))
+                if (!Cargo.UnloadStep(s))
                 {
                     s.State = ShipStates.WaitForPassengers;
                     s.StateCountdown = 100;
                 }
                 return;
             case ShipStates.Expedition:
-                if (UpdateExpedition(s)) s.State = m.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
+                if (Expeditions.Update(s)) s.State = m.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
                 return;
             case ShipStates.MilitaryMission:
                 if (UpdateMilitary(s))
@@ -219,15 +223,6 @@ public sealed partial class NavySystem
                 }
                 return;
         }
-    }
-
-    // NMap::Exploration::HasUnexploredInRadius S 00677670
-    bool HasUnexploredInRadius(MapPos cell, int player, int radius)
-    {
-        if (!PlayerTable.IsSlot(player)) return false;
-        foreach (var c in HexGrid.Spiral(cell, radius))
-            if (Map.InMap(c) && !Map.IsExplored(c, player)) return true;
-        return false;
     }
 
     /// <summary>
@@ -265,18 +260,23 @@ public sealed partial class NavySystem
         if (!s.Movement.LyingStill) s.Movement.Interrupted = true;
     }
 
+    /// <summary>
+    /// <c>NNavy::Ship::IsSinkingOrSunk</c> S 005ac8d0: the ship's state is 6 (sinking), 7 (sunk) or 8 (sinking scheduled).
+    /// </summary>
+    public static bool IsSinkingOrSunk(Ship s) => s.State is ShipStates.Sinking or ShipStates.Sunk or ShipStates.SinkScheduled;
+
     // ── Idle ships take up ferry service (§3.8) ────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// <c>Ship::ReturnToOwnHarbor</c> S 005bab60: the nearest own harbour with an own-to-own route for the ship
-    /// (<see cref="FindNearestHomeHarbour"/>); found: the ship linked to that route (which may build the sea street), sent to the
-    /// harbour, state 3.
+    /// (<see cref="FindNearestHomeHarbour"/>); found: the ship linked to that route (<see cref="SeaRoutes.LinkMovementRoute"/>,
+    /// which may build the sea street), sent to the harbour, state 3.
     /// </summary>
     void ReturnToOwnHarbour(Ship s)
     {
         if (FindNearestHomeHarbour(s) is not { } found) return;
-        LinkMovementRoute(s, found.Route);
-        MoveToHarbour(s, found.Harbour);
+        SeaRoutes.LinkMovementRoute(s, found.Route);
+        Navigation.MoveToHarbour(s, found.Harbour);
         s.State = ShipStates.Unloading;
     }
 
@@ -303,7 +303,7 @@ public sealed partial class NavySystem
 
     /// <summary>
     /// <c>Harbor::FindOwnRouteForShip</c> S 005b4c50: the first exit whose route has both ends owned by the ship's player and passes
-    /// <see cref="CanPlayerAssignShip"/> (the original's water-body test compares the ship's cell with itself: always true).
+    /// <see cref="SeaRoutes.CanPlayerAssignShip"/> (the original's water-body test compares the ship's cell with itself: always true).
     /// </summary>
     HarbourExit? FindOwnRouteForShip(Harbour h, Ship s)
     {
@@ -311,19 +311,19 @@ public sealed partial class NavySystem
         {
             if (RouteById(e.Route) is not { } r) continue;
             if (HarbourById(r.HarbourA)?.Owner != s.Owner || HarbourById(r.HarbourB)?.Owner != s.Owner) continue;
-            if (CanPlayerAssignShip(r, s.Owner)) return e;
+            if (SeaRoutes.CanPlayerAssignShip(r, s.Owner)) return e;
         }
         return null;
     }
 
     /// <summary>
     /// <c>NNavy::System::FindNearestIdleShipAtHarborExit(player, exitCell)</c> S 005b3450: the exit's route must pass
-    /// <see cref="CanPlayerAssignShip"/>; of the player's ships that are finished, have no route, lie still, hold an anchorage and
+    /// <see cref="SeaRoutes.CanPlayerAssignShip"/>; of the player's ships that are finished, have no route, lie still, hold an anchorage and
     /// stand on the exit cell's water body, the nearest by hex distance (limit 100000, the first in vector order on ties).
     /// </summary>
     public Ship? FindNearestIdleShipAtHarbourExit(int player, HarbourExit exit)
     {
-        if (RouteById(exit.Route) is not { } r || !CanPlayerAssignShip(r, player)) return null;
+        if (RouteById(exit.Route) is not { } r || !SeaRoutes.CanPlayerAssignShip(r, player)) return null;
         Ship? best = null;
         int bestDistance = 100000;
         int body = Map.InMap(exit.Cell) ? Map.ContinentAt(exit.Cell) : -1;
@@ -355,7 +355,43 @@ public sealed partial class NavySystem
             settler.Ship = EntityId.None;
             return;
         }
-        if (ship.ExpeditionActive || settler is not Soldier soldier) UnlinkShipUnit(settler, ship);
+        if (ship.ExpeditionActive || settler is not Soldier soldier) Expeditions.UnlinkShipUnit(settler, ship);
         else UnlinkMilitarySoldier(soldier);
+    }
+
+    // ── A change of owner (navy.md §3.2, "Ownership transfer") ──────────────────────────────────────────────────────
+
+    // Read 2026-10-16: TransferShipsOfPlayer S 005b44e0 and its one caller, NLogic::System::TransferPlayerAssets S 00529040 (the
+    // script's pl_changePlayer, Lua binding S 005ad4e0), which hands over the buildings, removes the old owner's settlers, re-places
+    // flags and streets for the new owner and, last, the ships.
+
+    /// <summary>
+    /// <c>NNavy::System::TransferShipsOfPlayer(from, to)</c> S 005b44e0, the last step of <c>TransferPlayerAssets</c> S 00529040: every
+    /// ship of <paramref name="from"/> in vector order is erased (<see cref="EraseShip"/>, the loop going on at the erase position); an
+    /// unfinished one is simply gone, a finished one is re-created for <paramref name="to"/> on its cell (<see cref="CreateShip"/>: a
+    /// new id and name number, no cargo, state 0, appended at the end, where the loop meets it again and skips it). Route, cargo,
+    /// expedition and mission are not carried over. The temporary <c>NLogic::Stock</c> the original makes and resets has no effect.
+    /// <para>
+    /// With <paramref name="from"/> equal to <paramref name="to"/> the original never ends (each re-created ship is met again as a
+    /// ship of <paramref name="from"/>); the remake does nothing then.
+    /// </para>
+    /// </summary>
+    public void TransferShipsOfPlayer(int from, int to)
+    {
+        if (from == to) return;
+        for (int i = 0; i < ships.Count;)
+        {
+            var s = ships[i];
+            if (s.Owner != from)
+            {
+                i++;
+                continue;
+            }
+            // unfinished: Construction +0x48 or +0x4c above 0
+            bool unfinished = s.RemainingMain > 0f || s.RemainingFrame > 0f;
+            var cell = s.Movement.Cell;
+            EraseShip(s.Id);
+            if (!unfinished) CreateShip(to, cell);
+        }
     }
 }

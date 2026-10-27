@@ -1,0 +1,229 @@
+using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Transport;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Village;
+
+/// <summary>
+/// Building upgrades (<c>NVillage::Upgrade</c>, village-buildings.md §3.13, §3.19; game-commands.md 0x2000F, 0x20010), read in
+/// Ghidra 2026-10-16, owned by the <see cref="VillageSystem"/>: <c>GetBlockReason</c> S 005670c0, <c>Start</c> S 005671a0,
+/// <c>Update</c> S 00567590, <c>Complete</c> S 005672c0, <c>Cancel</c> S 00567320, <c>Building::SetType</c> S 0055c110,
+/// <c>Hitpoints::RescaleToTypeMax</c> S 0055b990, <c>Construction::dtor</c> S 0055e8c0, the executors
+/// <c>HandleStartUpgrade</c> S 00781540 and <c>HandleCancelUpgrade</c> S 007815d0 (<see cref="StartUpgrade"/>,
+/// <see cref="CancelUpgrade"/>).
+/// </summary>
+/// <param name="village">The village: the building's construction, blocking, territory, hit points and components.</param>
+/// <param name="transport">The transport that puts a cancelled upgrade's refund on the flag; null without one.</param>
+public sealed class VillageUpgrades(VillageSystem village, TransportSystem? transport) : IUpgradeQueries
+{
+    World World => village.World;
+
+    /// <summary>
+    /// <c>NVillage::Upgrade::GetBlockReason</c> S 005670c0, tested in this order:
+    /// <list type="number">
+    /// <item><description>4: the building's <c>variantKey</c> differs from its owner's tribe (a conquered building of another
+    /// tribe);</description></item>
+    /// <item><description>3: the building's own construction has work left or a builder still bound, or an upgrade runs;</description></item>
+    /// <item><description>1: the type has no <c>upgrade</c>;</description></item>
+    /// <item><description>2: the target's size mask differs and <c>CanPlaceBuildingTypeAt(target, anchor, owner,
+    /// ignoreCentre = true)</c> S 005301c0 fails;</description></item>
+    /// <item><description>0: the upgrade can start.</description></item>
+    /// </list>
+    /// </summary>
+    public int BlockReason(Building b)
+    {
+        int ownerTribe = PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].TribeId : -1;
+        if (b.VariantKey != ownerTribe) return 4;
+        if (b.Construction.IsUnderConstruction || b.OwnBuilder.IsValid || b.Upgrade.Active) return 3;
+        if (TargetOf(b) is not { } target) return 1;
+        var targetDef = (BuildingDef)target.Definition;
+        if (targetDef.Size != b.Definition.Size
+            && !World.System<MapSystem>().Query.CanPlaceBuildingTypeAt(targetDef, b.Cell, b.Owner, ignoreCentre: true))
+            return 2;
+        return 0;
+    }
+
+    /// <summary>
+    /// The type's <c>upgrade</c> (<c>BuildingProperty+0xe8</c>, <c>bp_setUpgrade</c>), or null for −1 or an unresolved reference.
+    /// </summary>
+    static RegistryEntry? TargetOf(Building b) => b.Definition.Military.Upgrade is { IsResolved: true } r ? r.Entry : null;
+
+    /// <inheritdoc/>
+    public int GetUpgradeBlockReason(EntityId building) => village.ById(building) is { } b ? BlockReason(b) : -1;
+
+    /// <summary>
+    /// <c>NVillage::Upgrade::Start</c> S 005671a0 (command 0x2000f after a block reason of 0):
+    /// <list type="number">
+    /// <item><description><c>bActive</c> set, the target taken from the type's <c>upgrade</c>;</description></item>
+    /// <item><description>a new construction (1/1, typed with the building's current type by its constructor S 0055e460) and a
+    /// new bulldozing helper;</description></item>
+    /// <item><description><c>Bulldozing::Begin(target)</c> S 00568040: the ground levelled for the target's size and
+    /// <c>StartWithType(target)</c> on the effective construction, now the upgrade's: the <b>full</b> cost of the target
+    /// requested, one request per unit into the building's single request list
+    /// (<see cref="VillageSystem.BeginBulldozing"/>);</description></item>
+    /// <item><description>the footprint blocking cleared with the old size mask and set with the target's
+    /// (<c>BlockingState_Clear</c> S 00566e90, <c>Blocking::Set</c> S 00566fc0);</description></item>
+    /// <item><description>the construction flags within radius 4 of the anchor invalidated (S 005323b0);</description></item>
+    /// <item><description>"upgrade started" (<see cref="UpgradeStarted"/>, callback slot +0x10).</description></item>
+    /// </list>
+    /// No owner check (the executor S 00781540 tests only the block reason).
+    /// </summary>
+    public void Start(Building b)
+    {
+        var target = TargetOf(b)!;
+        var up = b.Upgrade;
+        up.Active = true;
+        up.Target = target;
+        up.Site = new ConstructionSite();
+        up.SiteTypeEntry = b.Type;
+        up.Builder = EntityId.None;
+        up.BulldozingType = target;
+        var map = World.System<MapSystem>();
+        village.BeginBulldozing(b, target, map);
+        VillageSystem.SetBlocking(b.Cell, b.BlockingSize, map, false);
+        b.BlockingSize = ((BuildingDef)target.Definition).Size;
+        VillageSystem.SetBlocking(b.Cell, b.BlockingSize, map, true);
+        World.MapBatch.InvalidateConstructionAround(b.Cell, map.Width, map.Height);
+        World.Emit(new UpgradeStarted(b.Id, target));
+    }
+
+    /// <summary>
+    /// <c>NVillage::Upgrade::Update</c> S 00567590, first in the finished branch of <c>Building::Update</c> S 0055e2f0: while an
+    /// upgrade runs and its construction has work left, the builder request (<c>Construction::Update</c> S 0055ea90,
+    /// <see cref="VillageSystem.UpdateConstructionSite"/>); once no work is left and no builder is bound any more, the completion
+    /// (<see cref="Complete"/>). The builder finishes the last unit in the settlers' step and leaves the site in the same
+    /// update, so the completion comes in the village step of the next tick.
+    /// </summary>
+    internal void Update(Building b)
+    {
+        var up = b.Upgrade;
+        if (!up.Active) return;
+        if (up.Site.IsUnderConstruction)
+        {
+            village.UpdateConstructionSite(b, up.Site);
+            return;
+        }
+        if (!up.Builder.IsValid) Complete(b);
+    }
+
+    /// <summary>
+    /// <c>NVillage::Upgrade::Complete</c> S 005672c0: the upgrade's construction deleted (<c>Construction::dtor</c> S 0055e8c0:
+    /// its site stock reset, the builder released) and the bulldozing helper; <c>bActive</c> cleared; the building's type
+    /// replaced by the target (<see cref="SetType"/>); the hit points rescaled to the new type (<see cref="RescaleHitpoints"/>,
+    /// which clamps the input stock, §3.19); the target cleared.
+    /// </summary>
+    void Complete(Building b)
+    {
+        var up = b.Upgrade;
+        var target = up.Target!;
+        DeleteSite(b);
+        up.Active = false;
+        SetType(b, target);
+        RescaleHitpoints(b);
+        up.Target = null;
+    }
+
+    /// <summary>
+    /// The upgrade's construction and bulldozing deleted (<c>Construction::dtor</c> S 0055e8c0, while the upgrade is still the
+    /// effective construction): the site stock reset (<c>Stock::Reset</c>: what is left in it is gone), the builder released
+    /// (<see cref="VillageSystem.ReleaseBuilder"/>: a bound builder unlinked, else the open constructor orders cancelled).
+    /// </summary>
+    void DeleteSite(Building b)
+    {
+        var up = b.Upgrade;
+        up.Site.Stock.Reset();
+        village.ReleaseBuilder(b);
+        up.Site = new ConstructionSite();
+        up.SiteTypeEntry = null;
+        up.BulldozingType = null;
+        up.Builder = EntityId.None;
+        World.Emit(new BuildingStockChanged(b.Id));
+    }
+
+    /// <summary>
+    /// <c>Building::SetType</c> S 0055c110: the property replaced; "building removed" raised with <c>destroyed</c> set for the
+    /// call (<see cref="BuildingRemoved"/>, reason <see cref="RemoveReason.TypeChanged"/>; the receivers read the building's
+    /// property, already the new type), then "building added" (<see cref="AddReason.TypeChanged"/>), in that order in the same
+    /// tick (sim-boundary.md §5.2); then an active territory updater is activated again for the new type
+    /// (<see cref="VillageSystem.ActivateTerritory"/>: the new range's source, the sight). The building keeps its id, its
+    /// category lists, its own construction (still typed with the old type) and its stocks. Last, the remake's components follow
+    /// the new type (<see cref="VillageSystem.SyncComponents"/>, mods.md §14.2: kept by name, the new type's made, the ones it
+    /// lacks dropped).
+    /// </summary>
+    void SetType(Building b, RegistryEntry type)
+    {
+        b.MaxHitpoints = b.MaxHitpoints;   // Hitpoints+0x0c keeps the old type's value until the rescale
+        b.Type = type;
+        b.TypeId = type.Id;
+        b.Destroyed = true;
+        World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, RemoveReason.TypeChanged, false, true, b.Tribe));
+        b.Destroyed = false;
+        World.Emit(b.Added(AddReason.TypeChanged));
+        if (b.TerritoryActive)
+        {
+            b.TerritoryActive = false;
+            village.ActivateTerritory(b, World.System<MapSystem>());
+        }
+        village.SyncComponents(b);
+    }
+
+    /// <summary>
+    /// <c>Hitpoints::RescaleToTypeMax</c> S 0055b990 (disassembly: <c>FILD hp; FIDIV max; FSTP float; FLD; FIMUL health;
+    /// __ftol2_sse</c>): <c>hitpoints = trunc(float(hp / maxHitpoints) × newHealth)</c>, <c>maxHitpoints = newHealth</c>, then
+    /// the change handler (<see cref="VillageSystem.OnHitpointsChanged"/>: input requests rebalanced, the input stock clamped to
+    /// the new type's scaled stock limit without changing its total, a building below 1 hit point removed).
+    /// </summary>
+    void RescaleHitpoints(Building b)
+    {
+        int health = b.Definition.Health;
+        float ratio = (float)b.Hitpoints / b.MaxHitpoints;
+        b.Hitpoints = Ftol(ratio * health);
+        b.MaxHitpoints = health;
+        village.OnHitpointsChanged(b);
+    }
+
+    /// <summary>
+    /// <c>__ftol2_sse</c> S 006f2af0: truncation toward 0; NaN and values outside the 32-bit range give the integer indefinite
+    /// 0x80000000 (a type without hit points divides by 0 here).
+    /// </summary>
+    static int Ftol(float v) => float.IsNaN(v) || v >= 2147483648f || v < -2147483648f ? int.MinValue : (int)v;
+
+    /// <summary>
+    /// <c>NVillage::Upgrade::Cancel</c> S 00567320 (command 0x20010 while an upgrade runs):
+    /// <list type="number">
+    /// <item><description>a site not yet paused is aborted (<see cref="VillageSystem.AbortAndReturnGoods"/>: requests cleared,
+    /// builder released, the site stock onto the entrance flag until the flag is full for a good), even one without work
+    /// left;</description></item>
+    /// <item><description>the refund of the upgrade's construction (<c>CollectReturnedGoods</c> S 0055e510 with its fractions and
+    /// the target's lists; <b>no</b> halving) spilled onto the entrance flag (<c>SpillGoodsOntoFlag</c> S 0064d9d0, stopping
+    /// at the first full stack);</description></item>
+    /// <item><description>the construction and the bulldozing deleted (<see cref="DeleteSite"/>): units of the site stock
+    /// that did not fit on the flag are deleted with it (<c>Construction::dtor</c> S 0055e8c0 resets the stock first);</description></item>
+    /// <item><description><c>bActive</c> cleared, the target cleared, "upgrade cancelled" (<see cref="UpgradeCancelled"/>, slot
+    /// +0x14).</description></item>
+    /// </list>
+    /// The blocking keeps the target's size mask (<see cref="Building.BlockingSize"/>). No owner check.
+    /// </summary>
+    public void Cancel(Building b)
+    {
+        var up = b.Upgrade;
+        if (!up.Active) return;
+        if (!up.Site.Paused) village.AbortAndReturnGoods(b);
+        var type = up.SiteType;
+        var refund = RemovalSpill.CollectReturnedGoods(type.Construction.FrameCost, type.Construction.Cost, up.Site.RemainingA, up.Site.RemainingB);
+        if (village.EntranceFlagOf(b) is { } flag && transport is not null)
+        {
+            var goods = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
+            foreach (var (good, n) in refund.Entries) goods[good] = n;
+            RemovalSpill.Spill(goods, g => flag.Stacks.IsFullForGood(g), g => transport.PutPackageOnFlag(flag, g));
+        }
+        DeleteSite(b);
+        up.Active = false;
+        up.Target = null;
+        World.Emit(new UpgradeCancelled(b.Id));
+    }
+}

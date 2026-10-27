@@ -3,6 +3,7 @@ using Core.Game.Settlers.Kernels;
 using Core.Game.Village;
 using Sadk.Engine;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Work;
@@ -26,14 +27,19 @@ namespace Core.Game.Work;
 /// code in its order, with its random draws; a mod that adds or replaces a behaviour makes the match remake-only (§9.4), and
 /// the match records it (<see cref="NamedImplementations.Record"/>).
 /// </para>
+/// <para>
+/// A behaviour that reads its use's parameters or children checks them when the mod set loads
+/// (<see cref="ISlotUseCheck.CheckParameters"/>, run by <see cref="WorkBehaviourNames.Check"/> for every type that names it),
+/// so that a malformed definition is a load error and the tick reads the use without failing.
+/// </para>
 /// </summary>
 [ModApi]
 [NamedContract(WorkBehaviourNames.Registry)]
-public interface IWorkBehaviour
+public interface IWorkBehaviour : ISlotUseCheck
 {
     /// <summary>
     /// Step 3 of <c>ChooseNextWork</c> S 0065d660, after a depot ware went out and with production on: start the next work.
-    /// False when nothing started: the worker rests or idles outside (<see cref="VillageSystem.RestOrIdleOutside"/>).
+    /// False when nothing started: the worker rests or idles outside (<see cref="Settlers.VillageWorkerJobs.RestOrIdleOutside"/>).
     /// </summary>
     bool Start(in WorkContext job);
 
@@ -170,12 +176,15 @@ public sealed class WorkBehaviourAttribute(string name) : NamedAttribute(name);
 /// <summary>
 /// The base class of work behaviours: every member answers as a building whose worker has no job of its own (the original's
 /// <c>default</c> branches): nothing starts, no state is the job's, a release and a finished <c>BringGoodOut</c> rest
-/// (<see cref="VillageSystem.RestOrIdleOutside"/>), the work animation is kind 4 and changes nothing, the product is slot 0's,
-/// the progress is 1, nothing is faced, and every property is false.
+/// (<see cref="Settlers.VillageWorkerJobs.RestOrIdleOutside"/>), the work animation is kind 4 and changes nothing, the product is slot 0's,
+/// the progress is 1, nothing is faced, every property is false, and every use's parameters are accepted.
 /// </summary>
 [ModApi]
 public abstract class WorkBehaviour : IWorkBehaviour
 {
+    /// <inheritdoc/>
+    public virtual IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
     /// <inheritdoc/>
     public virtual bool Start(in WorkContext job) => false;
 
@@ -189,10 +198,10 @@ public abstract class WorkBehaviour : IWorkBehaviour
     public virtual void UpdateSecondWork(in WorkContext job) { }
 
     /// <inheritdoc/>
-    public virtual void Release(in WorkContext job) => job.Village.RestOrIdleOutside(job.Worker);
+    public virtual void Release(in WorkContext job) => job.Village.WorkerJobs.RestOrIdleOutside(job.Worker);
 
     /// <inheritdoc/>
-    public virtual void BringOutFinished(in WorkContext job) => job.Village.RestOrIdleOutside(job.Worker);
+    public virtual void BringOutFinished(in WorkContext job) => job.Village.WorkerJobs.RestOrIdleOutside(job.Worker);
 
     /// <inheritdoc/>
     public virtual int WorkActionKind(in WorkContext job, bool grown) => ActionKinds.Work;

@@ -70,7 +70,6 @@ public sealed partial class ChatPanel : Control, IUiWidget
     UiElement? tabTemplate, tabActiveTemplate;
     Control output = null!;
     Label probe = null!;
-    Tween? fade;
     IChatTransport? transport;
     Func<bool> offline = () => true;
     int activeChannel = -1, outputX, outputY, outputWidth = 238, outputHeight = 15, lineSpacing = 2;
@@ -113,7 +112,7 @@ public sealed partial class ChatPanel : Control, IUiWidget
     /// <summary>
     /// A fade-out runs.
     /// </summary>
-    public bool Fading => fade is { } t && t.IsValid() && t.IsRunning();
+    public bool Fading => UiFader.Of(this).Fading;
 
     /// <summary>
     /// The active channel's log, or null.
@@ -313,10 +312,7 @@ public sealed partial class ChatPanel : Control, IUiWidget
     /// </summary>
     public void ShowOpaque()
     {
-        if (fade is { } t && t.IsValid()) t.Kill();
-        fade = null;
-        Modulate = Colors.White;
-        Visible = true;
+        UiFader.Of(this).Snap(shown: true);
     }
 
     /// <summary>
@@ -326,18 +322,7 @@ public sealed partial class ChatPanel : Control, IUiWidget
     /// </summary>
     public void FadeOut(float seconds)
     {
-        if (!Visible) return;
-        if (fade is { } t && t.IsValid()) t.Kill();
-        // the interface's time is the wall clock's, whatever the game speed (AlphaFade::Update S 004d2220, the frame's seconds)
-        var tween = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        tween.TweenProperty(this, "modulate:a", 0f, seconds).From(Modulate.A).SetTrans(Tween.TransitionType.Linear);
-        tween.TweenCallback(Callable.From(() =>
-        {
-            Visible = false;
-            Modulate = Colors.White;
-            fade = null;
-        }));
-        fade = tween;
+        UiFader.Of(this).Out(seconds, done: () => Modulate = Colors.White);
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

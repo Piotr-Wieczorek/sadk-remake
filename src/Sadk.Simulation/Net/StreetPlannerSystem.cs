@@ -52,16 +52,4 @@ public sealed partial class StreetPlannerSystem : SimSystem
         var path = planner.TakePath();
         return World.System<StreetNetSystem>().BuildStreet(player, path, type);
     }
-
-    /// <summary>
-    /// The planners in the remake's canonical form (state, street under construction).
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        foreach (var p in planners)
-        {
-            w.Int32(p.State);
-            w.Int64(p.StreetId.Value);
-        }
-    }
 }

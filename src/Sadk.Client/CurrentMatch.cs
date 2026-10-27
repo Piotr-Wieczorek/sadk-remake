@@ -47,32 +47,10 @@ public sealed partial class CurrentMatch
     public ISimHost? Host { get; private set; }
 
     /// <summary>
-    /// The match's build mode (the build menu, the placement clicks, the info-map overlay), set by the match's view; null
-    /// outside a match.
+    /// The save adapter of the match's message list (sim-boundary.md §7), bound by the match while it runs: what a save writes
+    /// into the local player's <c>Messages</c> record (<see cref="SaveMatch"/>).
     /// </summary>
-    public BuildMode.BuildController? Build { get; internal set; }
-
-    /// <summary>
-    /// The match's in-game settings panel (transport priorities, goods distribution, military sliders); null outside a match.
-    /// </summary>
-    public Panels.IngameSettingsPanel? Settings { get; internal set; }
-
-    /// <summary>
-    /// The match's game screen frame (the selection picture's buttons, the minimap, the message list, the statistics); null
-    /// outside a match.
-    /// </summary>
-    public Hud.HudFrame? Hud { get; internal set; }
-
-    /// <summary>
-    /// The save adapter of the match's message list (sim-boundary.md §7): what a save writes into the local player's
-    /// <c>Messages</c> record; null outside a match.
-    /// </summary>
-    public Messages.LocalMessageArchive? MessageArchive { get; internal set; }
-
-    /// <summary>
-    /// The match's end-of-game dialogs (<c>menuGameEnd.xml</c>); null outside a match.
-    /// </summary>
-    public Hud.GameEndDialog? GameEnd { get; internal set; }
+    internal MatchBinding<Messages.LocalMessageArchive> MessageArchive { get; } = new();
 
     /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
@@ -223,16 +201,5 @@ public sealed partial class CurrentMatch
     {
         var declared = actions.Where(a => InputActions.Declare(a.Action, a.Events)).Select(a => a.Action).ToList();
         return new Undo(() => { foreach (var a in declared) InputActions.Remove(a); });
-    }
-
-    sealed class Undo : IDisposable
-    {
-        Action? undo;
-        public Undo(Action undo) => this.undo = undo;
-        public void Dispose()
-        {
-            undo?.Invoke();
-            undo = null;
-        }
     }
 }

@@ -335,9 +335,4 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     bool IVictoryView.HasWon(int player) => PlayerTable.IsSlot(player) && Conditions.Won[player];
 
     int IVictoryView.StateTimeOf(int player) => PlayerTable.IsSlot(player) ? Conditions.StateTime[player] : 0;
-
-    /// <summary>
-    /// The full state hash only: the original hashes no victory state (players-victory.md §8).
-    /// </summary>
-    public override void WriteState(ChecksumWriter w) => Conditions.WriteState(w);
 }

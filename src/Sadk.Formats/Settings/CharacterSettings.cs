@@ -88,8 +88,8 @@ public sealed record ShipGfx(string Tribe, float Scale, string? Frame, string? M
 /// <summary>
 /// The character documents as the original reads them (animation-models.md §6): <c>character\settler_config.xml</c> (the
 /// tunables of <c>&lt;Characters&gt;</c>, the character definitions, the skeleton list and the donkey),
-/// <c>character\settler_animations.xml</c>, <c>settings\animals.xml</c>, <c>settings\ships.xml</c> and from
-/// <c>settings\graphics.xml</c> <c>&lt;Animations globalSpeed&gt;</c>.
+/// <c>character\settler_animations.xml</c>, <c>settings\animals.xml</c> and <c>settings\ships.xml</c>. The clips' global speed
+/// is <see cref="GameSettings.AnimationSpeed"/>.
 /// <para>
 /// Values the files do not give stay null and are named in <see cref="Problems"/>, unless the executable has a default of
 /// its own, which is applied with its address (the remake's rule, renderer.md §1 item 12).
@@ -157,12 +157,6 @@ public sealed class CharacterSettings
     public Dictionary<string, string> ShipStatusMeshes { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// <c>graphics.xml &lt;Animations globalSpeed&gt;</c>: <c>g_AnimTimeScale</c> S 00884a6c, 1.0 in the program image when the
-    /// element is absent (animation-models.md §6.5).
-    /// </summary>
-    public float GlobalSpeed = 1f;
-
-    /// <summary>
     /// The documents that were not there.
     /// </summary>
     public List<string> Missing { get; } = new();
@@ -180,9 +174,8 @@ public sealed class CharacterSettings
 
     /// <summary>
     /// Reads the documents through <paramref name="documents"/>, which gets the logical paths <c>game/character/settler_config.xml</c>,
-    /// <c>game/character/settler_animations.xml</c>, <c>game/settings/animals.xml</c>, <c>game/settings/ships.xml</c> and
-    /// <c>game/settings/graphics.xml</c> (the game passes the mod set's merged presentation documents) and returns null for
-    /// a missing one.
+    /// <c>game/character/settler_animations.xml</c>, <c>game/settings/animals.xml</c> and <c>game/settings/ships.xml</c> (the
+    /// game passes the mod set's merged presentation documents) and returns null for a missing one.
     /// </summary>
     public static CharacterSettings Load(Func<string, XDocument?> documents)
     {
@@ -217,9 +210,6 @@ public sealed class CharacterSettings
                 s.Ships.Add(new ShipGfx(Attr(e, "tribe") ?? "", Float(e, "scale") ?? 1f, Attr(e, "frame"), Attr(e, "mesh"),
                     Attr(e, "model"), Attr(e, "idle"), Attr(e, "move"), Attr(e, "sink")));
             }
-        if (Root("game/settings/graphics.xml") is { } graphics
-            && graphics.Descendants("Animations").FirstOrDefault() is { } speed && Float(speed, "globalSpeed") is { } gs)
-            s.GlobalSpeed = gs;
         return s;
     }
 

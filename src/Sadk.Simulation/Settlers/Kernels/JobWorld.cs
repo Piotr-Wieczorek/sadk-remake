@@ -3,14 +3,17 @@ using Sadk.Engine.Content;
 
 namespace Core.Game.Settlers.Kernels;
 
-// The village, street-net and transport sides of the job movies, implemented by the integration. Each method is the
-// original's function named in its comment; the movies call them at the original's points and in its order, and the
-// methods with side effects (the flag test, package creation) must have exactly the original's effects. Ids are unique
-// ids; a negative id is "none".
-
 /// <summary>
 /// The owner's flags (<c>NNet::System::FindFlagAt(owner player, cell)</c>).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The village, street-net and transport sides of the job movies, implemented by the integration. Each method is the
+/// original's function named in its comment; the movies call them at the original's points and in its order, and the methods
+/// with side effects (the flag test, package creation) must have exactly the original's effects. Ids are unique ids; a
+/// negative id is "none".
+/// </para>
+/// </remarks>
 public interface IFlagWorld
 {
     /// <summary>

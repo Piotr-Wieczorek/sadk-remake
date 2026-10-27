@@ -1,6 +1,8 @@
 using Godot;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
@@ -8,8 +10,8 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// The info box of the selection (<c>nMenu::InfoBox</c> and its kinds, ingame-ui.md §3.6): the shared frame at the bottom
 /// centre with the box's own size, its headline, the close button (resets the selection, hotkey Esc) and the help button,
-/// then the kind's content (<see cref="InfoBoxContent"/>): the flag, construction, production, mine, store and default boxes
-/// built from their elements' members (<see cref="Members"/>); the street and create-flag boxes are the frame only. It fades in over the frame's
+/// then the box's own part (<see cref="IInfoBox"/>, <see cref="InfoBoxPart"/>): its members built from its element, its content
+/// read and written every frame; the street and create-flag boxes are the frame only. It fades in over the frame's
 /// <c>fadeInTime</c> and fades out over <c>fadeOutTime</c> (<see cref="Hide"/>); the original's move-in, move-out and zoom are not
 /// reproduced. The create-building box is the build menu's
 /// (<see cref="BuildMenuView"/>).
@@ -24,7 +26,12 @@ public sealed partial class InfoBoxView : Control
     readonly UiBuilder? ui;
     Control? body;
     Label? headlineLabel;
-    bool builtNoEntry;
+    InfoBoxPart? part;
+    IInfoBox? builtBox;
+    int builtVariant;
+    int builtSections;
+    ComponentSectionsView? sections;
+    SelectionTarget shownTarget;
     string shown = "";
 
     public InfoBoxView() { }
@@ -47,6 +54,7 @@ public sealed partial class InfoBoxView : Control
         Name = "InfoBox";
         Visible = false;
         ui?.Kinds.TryAdd(UiSacrificeButton.Kind, () => new UiSacrificeButton());
+        ui?.Adopt(this);
         MouseFilter = MouseFilterEnum.Stop;
     }
 
@@ -72,25 +80,44 @@ public sealed partial class InfoBoxView : Control
     public string Headline { get; private set; } = "";
 
     /// <summary>
-    /// Shows the box for this content, or hides it when the kind has no box (null layout).
+    /// The shown box's part, null when hidden.
     /// </summary>
-    public void Show(InfoBoxLayout? box, InfoBoxContent content)
+    public InfoBoxPart? Part => Visible ? part : null;
+
+    /// <summary>
+    /// Shows the box <paramref name="info"/> with its layout for the selected object, its content read from the world's views
+    /// now; hides it when there is no box, no layout of it or no shown instance (<see cref="IInfoBox.Open"/>).
+    /// </summary>
+    public void Show(IInfoBox? info, InfoBoxLayout? box, IWorldView world, SelectionTarget target, int local)
     {
-        if (box is null)
+        if (info is null || box is null)
         {
             Hide();
             return;
         }
         // SetSelectionKind S 00616f40: another kind's box hides the active one (its animation, InfoBox::Hide S 00631bc0) and opens
         if (Visible && shown != box.Element) Hide();
-        bool fresh = !Visible || builtNoEntry != content.NoEntry;
-        if (fresh) Build(box, content);
-        Refresh(content);
-        if (!fresh) return;
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        var tween = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        tween.TweenProperty(this, "modulate:a", 1f, Math.Max(fadeIn, 0.001f));
+        if (!Visible || part is null || part.Box != info)
+        {
+            part = info.Open();
+            if (part is null)
+            {
+                Hide();
+                return;
+            }
+            part.Init(info, box.Headline, this);
+        }
+        part.Update(world, target, local);
+        shownTarget = target;
+        // a new box or another shape of its members builds it again; it fades in unless it showed already with that shape (another
+        // box of the same element keeps its place, as the original's one box object of the element does); another shape of the
+        // components' sections builds it again without a fade
+        bool fade = !Visible || builtVariant != part.Variant;
+        if (fade || builtBox != info || builtSections != ComponentSectionsView.Shape(part.Sections)) Build(box, part);
+        part.Refresh();
+        sections?.Refresh(this, part.Sections);
+        if (!fade) return;
+        UiFader.Of(this).In(fadeIn, from: 0f);
     }
 
     /// <summary>
@@ -137,20 +164,26 @@ public sealed partial class InfoBoxView : Control
             body.Reparent(ghost, false);
             IgnoreMouse(body);
             Closing = ghost;
-            var tween = ghost.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-            tween.TweenProperty(ghost, "modulate:a", 0f, Math.Max(FadeOutTime, 0.001f));
-            if (MoveOutTime > FadeOutTime) tween.TweenInterval(MoveOutTime - FadeOutTime);
-            tween.TweenCallback(Callable.From(() =>
+            // faded out, then ended when the mover stops (the longer of the two times)
+            void End()
             {
                 if (Closing == ghost) Closing = null;
                 ghost.QueueFree();
-            }));
+            }
+            UiFader.Of(ghost).Out(FadeOutTime, done: () =>
+            {
+                if (MoveOutTime > FadeOutTime) ghost.GetTree().CreateTimer(MoveOutTime - FadeOutTime, true, false, true).Timeout += End;
+                else End();
+            });
             body = null;
             headlineLabel = null;
+            sections = null;
             ClearMembers();
         }
         Visible = false;
         shown = "";
+        part = null;
+        builtBox = null;
     }
 
     static void IgnoreMouse(Control c)
@@ -160,14 +193,21 @@ public sealed partial class InfoBoxView : Control
             if (child is Control cc) IgnoreMouse(cc);
     }
 
-    void Build(InfoBoxLayout box, InfoBoxContent content)
+    void Build(InfoBoxLayout box, InfoBoxPart content)
     {
         body?.QueueFree();
         ClearMembers();
         shown = box.Element;
-        builtNoEntry = content.NoEntry;
-        // the production box without its input column is narrower (S 00635312: width − contWorker.x + contEntry.x)
-        var size = content.NoEntry && ui is not null && box.Own is { } narrowed ? new Vector2(NoEntryWidth(ui.Templates.Element(narrowed), box.Size.X), box.Size.Y) : box.Size;
+        builtBox = content.Box;
+        builtVariant = content.Variant;
+        builtSections = ComponentSectionsView.Shape(content.Sections);
+        sections = null;
+        // the box's own size (the production box without its input column is narrower), taller by the components' sections
+        // when its element has their slot (a remake addition, mods.md §14.2)
+        var size = ui is not null && box.Own is { } own ? content.SizeOf(ui.Templates.Element(own), box.Size) : box.Size;
+        var slot = ui is not null && box.Own is { } withSlot && content.Sections.Count > 0 ? ComponentSectionsView.SlotOf(ui, withSlot) : null;
+        float ownHeight = size.Y;
+        if (slot is not null) size.Y += ComponentSectionsView.Height(slot, content.Sections);
         layoutSize = size;
         shownBox = box;
         corners.Clear();
@@ -212,23 +252,22 @@ public sealed partial class InfoBoxView : Control
         }
         body.AddChild(help);
 
-        if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
-            BuildMembers(ui.Templates.Element(own), table, content, size);
-        else if (ui is not null && content.Kind == SelectionKind.Fight && box.Own is { } fight)
-            BuildFight(ui.Templates.Element(fight), size);
+        // the box's own members in its own size: the sections only add to the frame below them
+        if (ui is not null && box.Own is { } members) content.Build(ui.Templates.Element(members), new Vector2(size.X, ownHeight));
+        if (slot is not null)
+            sections = ComponentSectionsView.Build(this, ui!, slot, body, content.Sections, ownHeight, size, () => shownTarget.Id, c => Selection?.Send(c));
     }
 
-    // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the
-    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members; the running sacrifice box writes its own
-    // headline (InfoBoxSacrificeRunning::Update S 00636d80, RefreshSacrifice) and keeps it otherwise
-    void Refresh(InfoBoxContent content)
+    /// <summary>
+    /// The headline written (a text key): the boxes' per-frame updates make it follow the selected object
+    /// (<c>InfoBox::SetHeadlineFromBuilding</c> S 006312f0, <see cref="InfoBoxPart.Refresh"/>).
+    /// </summary>
+    [ModApi]
+    public void SetHeadline(string headline)
     {
-        if (headlineLabel is not null && content.Headline != Headline && content.Kind != SelectionKind.SacrificeRunning)
-        {
-            headlineLabel.Text = content.Headline;
-            Headline = content.Headline;
-        }
-        RefreshMembers(content);
+        if (headlineLabel is null || headline == Headline) return;
+        headlineLabel.Text = headline;
+        Headline = headline;
     }
 
     Vector2 layoutSize;
@@ -255,10 +294,15 @@ public sealed partial class InfoBoxView : Control
     public float Width => Size.X;
 
     /// <summary>
+    /// The box's size as its layout and its part give it when it was built.
+    /// </summary>
+    public Vector2 LayoutSize => layoutSize;
+
+    /// <summary>
     /// <c>Deployment::SetWidth</c> on the box (<c>InfoBoxShipRoute::Update</c> S 0063cb70): the frame takes the width, centred as
     /// its deployment aligns it, and the corner buttons move with its right edge.
     /// </summary>
-    void SetBoxWidth(float width)
+    public void SetBoxWidth(float width)
     {
         if (Size.X == width) return;
         Place(new Vector2(width, Size.Y));
@@ -303,21 +347,41 @@ public sealed partial class InfoBoxView : Control
     // the box's close button (closeButton), null before the box is built
     TextureButton? closeButton;
 
-    AtlasTexture? Picture(UiPicture? p) =>
-        p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;
+    readonly Dictionary<UiPicture, AtlasTexture> pictures = new();
+
+    /// <summary>
+    /// A picture of the layout's textures, null for none; one texture per picture for as long as the view lives, so the boxes'
+    /// per-frame writes make none.
+    /// </summary>
+    [ModApi]
+    public AtlasTexture? Picture(UiPicture? p)
+    {
+        if (p is null) return null;
+        if (pictures.TryGetValue(p, out var made)) return made;
+        if (texture(p.Texture) is not { } atlas) return null;
+        made = new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true };
+        pictures[p] = made;
+        return made;
+    }
 }
 
 /// <summary>
-/// The goods icons of <c>iconconfig.xml &lt;Goods&gt;</c> (<c>nMenu::IconConfig</c>): a child per good, named after the good's
-/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name with its spaces made <c>_</c>,
+/// The goods icons of <c>iconconfig.xml &lt;Goods&gt;</c> (<see cref="Panels.IconConfig"/>, <c>nMenu::IconConfig</c>): a child per
+/// good, named after the good's name. Looked up by the good's name with its spaces made <c>_</c>,
 /// case-sensitive and exact [known] (<c>XmlDoc::FindChild</c> S 006e7980: the first child whose name has the same length and
 /// the same bytes, <c>Mem_Compare3Way</c> S 00408080, no case folding; the <c>&lt;Sacrifices&gt;</c> group the same).
 /// </summary>
 public sealed class GoodIcons
 {
-    readonly Dictionary<string, UiPicture> icons = new(StringComparer.Ordinal);
-    readonly Dictionary<string, UiPicture> sacrifices = new(StringComparer.Ordinal);
-    System.Xml.Linq.XElement? root;
+    readonly IReadOnlyDictionary<string, UiPicture> icons, sacrifices;
+    readonly System.Xml.Linq.XElement? root;
+
+    internal GoodIcons(System.Xml.Linq.XElement? root, IReadOnlyDictionary<string, UiPicture> icons, IReadOnlyDictionary<string, UiPicture> sacrifices)
+    {
+        this.root = root;
+        this.icons = icons;
+        this.sacrifices = sacrifices;
+    }
 
     public int Count => icons.Count;
 
@@ -326,29 +390,6 @@ public sealed class GoodIcons
     /// S 007f13bc; applied by <c>GoodButton::Clear</c> S 006309b0).
     /// </summary>
     public const string EmptyGood = "EmptyGood";
-
-    public static GoodIcons Read(System.Xml.Linq.XDocument? doc)
-    {
-        var g = new GoodIcons { root = doc?.Root };
-        foreach (var e in doc?.Root?.Element("Goods")?.Elements() ?? Enumerable.Empty<System.Xml.Linq.XElement>())
-        {
-            var texture = (string?)e.Attribute("texture");
-            var pos = BuildMenuLayout.Pair(e, "pos");
-            var size = BuildMenuLayout.Pair(e, "size");
-            if (texture is null || pos is null || size is null) continue;
-            g.icons.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos.Value, size.Value)));
-        }
-        // the sacrifices' icons (S 00611320: the group <Sacrifices>, a child per sacrifice named like its name)
-        foreach (var e in doc?.Root?.Element("Sacrifices")?.Elements() ?? Enumerable.Empty<System.Xml.Linq.XElement>())
-        {
-            var texture = (string?)e.Attribute("texture");
-            var pos = BuildMenuLayout.Pair(e, "pos");
-            var size = BuildMenuLayout.Pair(e, "size");
-            if (texture is null || pos is null || size is null) continue;
-            g.sacrifices.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos.Value, size.Value)));
-        }
-        return g;
-    }
 
     /// <summary>
     /// A good's icon by its name: the element is the name with every space made <c>_</c> (<c>IconConfig::LoadFromXml</c>
@@ -368,10 +409,5 @@ public sealed class GoodIcons
     /// <c>&lt;BorderDist&gt;&lt;dist0&gt;</c>, <c>IconConfig::borderDistIcon0</c>), with its <c>texture</c>, <c>pos</c> and
     /// <c>size</c>; null when the file has none.
     /// </summary>
-    public UiPicture? Icon(string section, string name)
-    {
-        if (root?.Element(section)?.Element(name) is not { } e || (string?)e.Attribute("texture") is not { } texture) return null;
-        return BuildMenuLayout.Pair(e, "pos") is { } pos && BuildMenuLayout.Pair(e, "size") is { } size
-            ? new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos, size)) : null;
-    }
+    public UiPicture? Icon(string section, string name) => Panels.IconConfig.Entry(root?.Element(section)?.Element(name));
 }

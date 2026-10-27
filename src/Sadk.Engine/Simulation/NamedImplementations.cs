@@ -119,11 +119,11 @@ public sealed class NamedImplementations
 
     /// <summary>
     /// The named implementations of the given types, owner by owner in load order (within an owner by full name). What is
-    /// wrong is added to <paramref name="errors"/> with the owner: a class without a name, one that is not concrete, implements no named contract
+    /// wrong is added to <paramref name="diagnostics"/> with the owner: a class without a name, one that is not concrete, implements no named contract
     /// or two, has no public constructor without parameters or whose constructor fails; a name an owner registers twice; two
     /// contracts of one registry.
     /// </summary>
-    public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, List<string> errors)
+    public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, Diagnostics diagnostics)
     {
         var registries = new Dictionary<string, NamedRegistry<NamedImplementation>>(StringComparer.Ordinal);
         var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
@@ -132,45 +132,45 @@ public sealed class NamedImplementations
             foreach (var t in types.OrderBy(t => t.FullName, StringComparer.Ordinal))
             {
                 if (t.GetCustomAttribute<NamedAttribute>(false) is not { } attribute) continue;
-                var where = $"[{owner}] {t.FullName}";
+                var where = t.FullName ?? t.Name;
                 if (string.IsNullOrEmpty(attribute.Name))
                 {
-                    errors.Add($"{where}: a [{Short(attribute)}] class needs a name");
+                    diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a name", where);
                     continue;
                 }
                 if (!t.IsClass || t.IsAbstract)
                 {
-                    errors.Add($"{where}: a [{Short(attribute)}] class must be concrete");
+                    diagnostics.Error(owner, $"a [{Short(attribute)}] class must be concrete", where);
                     continue;
                 }
                 var implemented = t.GetInterfaces().Where(i => i.GetCustomAttribute<NamedContractAttribute>(false) is not null).ToList();
                 if (implemented.Count != 1)
                 {
-                    errors.Add($"{where}: a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {implemented.Count}");
+                    diagnostics.Error(owner, $"a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {implemented.Count}", where);
                     continue;
                 }
                 var registry = implemented[0].GetCustomAttribute<NamedContractAttribute>(false)!.Registry;
                 if (contracts.TryGetValue(registry, out var known) && known != implemented[0])
                 {
-                    errors.Add($"{where}: the registry {registry} is declared by {known.FullName} and by {implemented[0].FullName}");
+                    diagnostics.Error(owner, $"the registry {registry} is declared by {known.FullName} and by {implemented[0].FullName}", where);
                     continue;
                 }
                 contracts[registry] = implemented[0];
                 if (all.Find(i => i.Registry == registry && i.Name == attribute.Name && i.Owner == owner) is { } twice)
                 {
-                    errors.Add($"{where} registers {attribute.Name} in {registry}, which {twice.Type.FullName} of the same mod registers");
+                    diagnostics.Error(owner, $"{where} registers {attribute.Name} in {registry}, which {twice.Type.FullName} of the same mod registers");
                     continue;
                 }
                 if (t.GetConstructor(Type.EmptyTypes) is not { } constructor)
                 {
-                    errors.Add($"{where}: a [{Short(attribute)}] class needs a public constructor without parameters");
+                    diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a public constructor without parameters", where);
                     continue;
                 }
                 object instance;
                 try { instance = constructor.Invoke(null); }
                 catch (TargetInvocationException e)
                 {
-                    errors.Add($"{where}: its constructor failed: {e.InnerException?.Message ?? e.Message}");
+                    diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
                     continue;
                 }
                 var implementation = new NamedImplementation(registry, attribute.Name, owner, t, instance);

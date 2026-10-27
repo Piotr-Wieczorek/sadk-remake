@@ -4,8 +4,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// The work progress the production box's product fans show (InfoBoxProduction::Update S 00635c50). A presentation read: no
-// rule of the simulation reads it, so its float arithmetic changes no state.
+/// <remarks>
+/// <para>
+/// The work progress the production box's product fans show (InfoBoxProduction::Update S 00635c50). A presentation read: no
+/// rule of the simulation reads it, so its float arithmetic changes no state.
+/// </para>
+/// </remarks>
 public sealed partial class Worker
 {
     /// <summary>

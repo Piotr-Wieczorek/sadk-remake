@@ -99,19 +99,9 @@ public static class InfoBoxMilitary
     public const int CompanyLevels = 3;
 
     /// <summary>
-    /// The box's content for the selected building.
-    /// </summary>
-    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content) => content.Kind switch
-    {
-        SelectionKind.TerritoryBuilding => content with { Military = Territory(world, b) },
-        SelectionKind.Casern => content with { Military = Casern(world, b, content.Building) },
-        _ => content,
-    };
-
-    /// <summary>
     /// <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0.
     /// </summary>
-    static MilitaryBoxContent Territory(IWorldView world, IBuildingView b)
+    public static MilitaryBoxContent Territory(IWorldView world, IBuildingView b)
     {
         if (!world.TryGet<IMilitaryBuildingView>(b.Id, out var m)) return new MilitaryBoxContent { Health = b.HitpointRatio };
         var soldiers = new List<GoodSlot>();
@@ -133,7 +123,7 @@ public static class InfoBoxMilitary
     /// player's own barracks, so it is the owner's). The lock state of a soldier good (<c>Player::IsLocked(3, good)</c>) is asked
     /// and its answer dropped [known: no store follows the call], so it is left out.
     /// </summary>
-    static MilitaryBoxContent Casern(IWorldView world, IBuildingView b, BuildingDef? def)
+    public static MilitaryBoxContent Casern(IWorldView world, IBuildingView b, BuildingDef? def)
     {
         var company = new GoodSlot?[2 * CompanyLevels];
         var arrows = new bool[2 * CompanyLevels];
@@ -204,196 +194,145 @@ public static class InfoBoxMilitary
     public static string HealthPercent(float ratio) => InfoBoxContent.Percent(ratio);
 }
 
-// the military and barracks boxes' members
-public sealed partial class InfoBoxView
+/// <summary>
+/// The military box (<c>InfoBoxTerritoryBuilding</c>, kind 3; <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0) and the
+/// barracks box (<c>InfoBoxCasern</c>, kind 2; <c>InfoBoxCasern::Update</c> S 0063b590): <see cref="Content"/>.
+/// </summary>
+public sealed class MilitaryBoxPart : InfoBoxPart
 {
     static readonly string[] CompanyNames = { "compStd0", "compStd1", "compStd2", "compBow0", "compBow1", "compBow2" };
+    readonly bool casern;
     readonly HashSet<Control> wired = new();
+    int shownZone = int.MinValue;
+
+    /// <param name="casern">the barracks box, else the military box</param>
+    public MilitaryBoxPart(bool casern) => this.casern = casern;
 
     /// <summary>
     /// The members of the military box (<c>InfoBoxTerritoryBuilding::ctor</c> S 0063a050, read from the disassembly: each
     /// member's parent is the argument of its <c>Create</c>; <c>settlerList</c> is made with 12 buttons under
-    /// <c>contSoldiers</c>) and of the barracks box (<c>InfoBoxCasern::ctor</c> S 0063aec0; every button loads the shared
-    /// element <c>buttons</c> first and every container <c>containers</c>, <c>BindChildControls</c> S 0063a8c0). The barracks
-    /// box's parents [known] (disassembly of S 0063aec0): the six company GoodButtons are created through vtbl+8
-    /// (<c>GoodButton::Create</c> S 00630370) under <c>contCompany</c> (0063b1bf..0063b258); <c>costStd</c>, <c>costBow</c>,
-    /// <c>costBoth0</c>, <c>costBoth1</c> through the PictureButton's vtbl+0x90 under <c>contCosts</c> (0063b344, 0063b3a3,
-    /// 0063b402, 0063b461); <c>upgrade</c> through vtbl+0x90 under <c>contUpgrade</c> (0063b555).
+    /// <c>contSoldiers</c>).
+    /// </summary>
+    public static readonly BoxMember[] TerritoryMembers =
+    {
+        new("health", "progressbar", null), new("textHealth", "label", null), new("contSoldiers", "picture", null),
+        new("textSoldiers", "label", "contSoldiers"), new("settlerList", InfoBoxView.GoodListKind, "contSoldiers"),
+        new("contBorderDist", "picture", null), new("textBorderDist", "label", "contBorderDist"),
+        new("borderDist", "picture", "contBorderDist"), new("textNumSoldiers", "label", null),
+    };
+
+    /// <summary>
+    /// The members of the barracks box (<c>InfoBoxCasern::ctor</c> S 0063aec0; every button loads the shared element
+    /// <c>buttons</c> first and every container <c>containers</c>, <c>BindChildControls</c> S 0063a8c0). The parents [known]
+    /// (disassembly of S 0063aec0): the six company GoodButtons are created through vtbl+8 (<c>GoodButton::Create</c> S 00630370)
+    /// under <c>contCompany</c> (0063b1bf..0063b258); <c>costStd</c>, <c>costBow</c>, <c>costBoth0</c>, <c>costBoth1</c> through
+    /// the PictureButton's vtbl+0x90 under <c>contCosts</c> (0063b344, 0063b3a3, 0063b402, 0063b461); <c>upgrade</c> through
+    /// vtbl+0x90 under <c>contUpgrade</c> (0063b555).
     /// <para>[TODO] S 0063aec0: those five cost and upgrade buttons are plain PictureButtons (kind 0xc), not GoodButtons as built
     /// here; a sixth PictureButton (+0xc7f0, 0063b074) is constructed but never created or bound.</para>
     /// </summary>
-    static IReadOnlyList<BoxMember>? MilitaryMembers(int kind) => kind switch
+    public static readonly BoxMember[] CasernMembers =
     {
-        SelectionKind.TerritoryBuilding => new BoxMember[]
-        {
-            new("health", "progressbar", null), new("textHealth", "label", null), new("contSoldiers", "picture", null),
-            new("textSoldiers", "label", "contSoldiers"), new("settlerList", GoodListKind, "contSoldiers"),
-            new("contBorderDist", "picture", null), new("textBorderDist", "label", "contBorderDist"),
-            new("borderDist", "picture", "contBorderDist"), new("textNumSoldiers", "label", null),
-        },
-        SelectionKind.Casern => new BoxMember[]
-        {
-            new("contCompany", "picture", null) { Style = "containers" }, new("textCompany", "label", "contCompany"),
-            new("compStd0", "goodbutton", "contCompany") { Style = "buttons" }, new("compStd1", "goodbutton", "contCompany") { Style = "buttons" },
-            new("compStd2", "goodbutton", "contCompany") { Style = "buttons" }, new("compBow0", "goodbutton", "contCompany") { Style = "buttons" },
-            new("compBow1", "goodbutton", "contCompany") { Style = "buttons" }, new("compBow2", "goodbutton", "contCompany") { Style = "buttons" },
-            new("contCosts", "picture", null) { Style = "containers" }, new("textCosts", "label", "contCosts"),
-            new("costStd", "goodbutton", "contCosts") { Style = "buttons" }, new("costBow", "goodbutton", "contCosts") { Style = "buttons" },
-            new("costBoth0", "goodbutton", "contCosts") { Style = "buttons" }, new("costBoth1", "goodbutton", "contCosts") { Style = "buttons" },
-            new("contUpgrade", "picture", null) { Style = "containers" }, new("textUpgrade", "label", "contUpgrade"),
-            new("upgrade", "goodbutton", "contUpgrade") { Style = "buttons" },
-        },
-        _ => null,
+        new("contCompany", "picture", null) { Style = "containers" }, new("textCompany", "label", "contCompany"),
+        new("compStd0", "goodbutton", "contCompany") { Style = "buttons" }, new("compStd1", "goodbutton", "contCompany") { Style = "buttons" },
+        new("compStd2", "goodbutton", "contCompany") { Style = "buttons" }, new("compBow0", "goodbutton", "contCompany") { Style = "buttons" },
+        new("compBow1", "goodbutton", "contCompany") { Style = "buttons" }, new("compBow2", "goodbutton", "contCompany") { Style = "buttons" },
+        new("contCosts", "picture", null) { Style = "containers" }, new("textCosts", "label", "contCosts"),
+        new("costStd", "goodbutton", "contCosts") { Style = "buttons" }, new("costBow", "goodbutton", "contCosts") { Style = "buttons" },
+        new("costBoth0", "goodbutton", "contCosts") { Style = "buttons" }, new("costBoth1", "goodbutton", "contCosts") { Style = "buttons" },
+        new("contUpgrade", "picture", null) { Style = "containers" }, new("textUpgrade", "label", "contUpgrade"),
+        new("upgrade", "goodbutton", "contUpgrade") { Style = "buttons" },
     };
 
-    void RefreshMilitary(InfoBoxContent content)
+    public override bool HeadlineFromBuilding => true;
+
+    /// <summary>
+    /// The box's content (<see cref="InfoBoxMilitary.Territory"/>, <see cref="InfoBoxMilitary.Casern"/>), null without a
+    /// selected building.
+    /// </summary>
+    public MilitaryBoxContent? Content { get; private set; }
+
+    public override void Update(IWorldView world, SelectionTarget target, int local)
     {
-        if (content.Military is not { } m) return;
-        if (content.Kind == SelectionKind.TerritoryBuilding) RefreshTerritory(m);
-        else if (content.Kind == SelectionKind.Casern) RefreshCasern(m);
+        base.Update(world, target, local);
+        Content = null;
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Content = casern ? InfoBoxMilitary.Casern(world, b, Building) : InfoBoxMilitary.Territory(world, b);
+    }
+
+    public override void Refresh()
+    {
+        base.Refresh();
+        if (View is not { } view || Content is not { } m) return;
+        if (casern) RefreshCasern(view, m);
+        else RefreshTerritory(view, m);
     }
 
     // InfoBoxTerritoryBuilding::Update S 0063a4b0
-    void RefreshTerritory(MilitaryBoxContent m)
+    void RefreshTerritory(InfoBoxView view, MilitaryBoxContent m)
     {
-        if (members.GetValueOrDefault("settlerList") is UiGoodList list)
+        if (view.Member("settlerList") is UiGoodList list)
         {
             if (list.Items.Count != InfoBoxMilitary.SoldierButtons) list.SetCount(InfoBoxMilitary.SoldierButtons);
-            var key = "soldiers|" + m.Capacity + "|" + string.Join(",", m.Soldiers.Select(e =>
-                $"{e.Good?.Key}:{e.Amount}:{e.Moving}:{e.Fighting}:{e.Upgrading}:{e.NotAvailable}:{e.Progress:0.###}"));
-            if (key != listKey)
-            {
-                listKey = key;
-                // the first capacity buttons shown, the entries written (the rest cleared), the buttons capacity..11 hidden
-                list.SetEntries(m.Soldiers, Look);
+            // the first capacity buttons shown, the entries written (the rest cleared), the buttons capacity..11 hidden
+            if (view.SetEntries("settlerList", m.Soldiers, m.Capacity))
                 for (int i = 0; i < list.Items.Count; i++) list.Items[i].Visible = i < m.Capacity;
-            }
         }
         // borderDistIcon0..2 by the zone, the empty good icon while it is −1
-        if (members.GetValueOrDefault("borderDist") is UiNode dist)
+        if (view.Member("borderDist") is UiNode dist && m.Zone != shownZone)
         {
-            var icon = m.Zone is >= 0 and <= 2 ? goods.Icon("BorderDist", $"dist{m.Zone}") : goods.Of("EmptyGood");
-            SetPicture(dist, Picture(icon));
+            shownZone = m.Zone;
+            var icon = m.Zone is >= 0 and <= 2 ? view.Goods.Icon("BorderDist", $"dist{m.Zone}") : view.Goods.Of("EmptyGood");
+            InfoBoxView.SetPicture(dist, view.Picture(icon));
         }
-        if (members.GetValueOrDefault("health") is UiProgress bar) bar.Value = m.Health;
-        if (members.GetValueOrDefault("textHealth") is UiNode { Label: { } health }) health.Text = InfoBoxMilitary.HealthPercent(m.Health);
+        if (view.Member("health") is UiProgress bar) bar.Value = m.Health;
+        if (view.Member("textHealth") is UiNode { Label: { } health }) health.Text = InfoBoxMilitary.HealthPercent(m.Health);
         // the box formats its soldierCountFormat (+0x271c), which only the constructor writes (empty), into the label each
         // frame [known: no other writer], so the layout's "!IS BEING ATTACKED BY %u SOLDIERS" never shows
-        if (members.GetValueOrDefault("textNumSoldiers") is UiNode { Label: { } attacked }) attacked.Text = "";
+        if (view.Member("textNumSoldiers") is UiNode { Label: { } attacked }) attacked.Text = "";
     }
 
     // InfoBoxCasern::Update S 0063b590 and its button polling S 0063abc0
-    void RefreshCasern(MilitaryBoxContent m)
+    void RefreshCasern(InfoBoxView view, MilitaryBoxContent m)
     {
         for (int i = 0; i < CompanyNames.Length; i++)
         {
-            if (members.GetValueOrDefault(CompanyNames[i]) is not UiGoodButton b) continue;
+            if (view.Member(CompanyNames[i]) is not UiGoodButton b) continue;
             if (wired.Add(b)) b.Pressed += () => OnCompanyPressed(b);
             var entry = i < m.Company.Count ? m.Company[i] : null;
             b.Visible = entry is not null;
             if (entry is not { } slot) continue;
-            var (icon, tip) = Look(slot);
-            b.Set(slot, true, icon, tip);
+            if (b.Entry != slot)
+            {
+                var (icon, tip) = view.Look(slot);
+                b.Set(slot, true, icon, tip);
+            }
             b.SetArrow(i < m.CompanyArrows.Count && m.CompanyArrows[i]);
         }
-        SetCost("costStd", m.CostStd);
-        SetCost("costBow", m.CostBow);
+        SetCost(view, "costStd", m.CostStd);
+        SetCost(view, "costBow", m.CostBow);
         for (int i = 0; i < m.CostBoth.Count; i++)
         {
-            SetCost($"costBoth{i}", m.CostBoth[i]);
-            if (members.GetValueOrDefault($"costBoth{i}") is { } both) both.Visible = true;
+            SetCost(view, $"costBoth{i}", m.CostBoth[i]);
+            if (view.Member($"costBoth{i}") is { } both) both.Visible = true;
         }
-        if (m.CostBoth.Count != 2 && members.GetValueOrDefault("costBoth1") is { } second) second.Visible = false;
-        SetCost("upgrade", m.Upgrade);
+        if (m.CostBoth.Count != 2 && view.Member("costBoth1") is { } second) second.Visible = false;
+        SetCost(view, "upgrade", m.Upgrade);
     }
 
     // a company button's click (S 0063abc0): 0x2001E for its soldier good
     void OnCompanyPressed(UiGoodButton b)
     {
-        if (b.Entry?.Good is { } good) Selection?.ToggleGoodFlag(good);
+        if (b.Entry?.Good is { } good) View?.Selection?.ToggleGoodFlag(good);
     }
 
     // a cost button: the good's icon, "%u/%u" and the good's name (IconConfig::ApplyGoodIconToChild468, Tip::SetDescription)
-    void SetCost(string name, CostButton? cost)
+    static void SetCost(InfoBoxView view, string name, CostButton? cost)
     {
-        if (cost is not { } c || members.GetValueOrDefault(name) is not UiGoodButton b) return;
-        var (icon, tip) = Look(new GoodSlot(c.Good));
+        if (cost is not { } c || view.Member(name) is not UiGoodButton b) return;
+        var (icon, tip) = view.Look(new GoodSlot(c.Good));
         if (b.Icon is not null) b.Icon.Texture = icon ?? b.DefaultIcon;
         if (b.Label is not null) b.Label.Text = c.Text;
         b.TooltipText = tip ?? "";
-    }
-}
-
-// the military and barracks actions (13, 14, 15..20)
-public sealed partial class MenuSelection
-{
-    /// <summary>
-    /// <c>ActionButton::RefreshAvailability</c> S 00623da0 for 13 / 14: <c>CanToggleSoldierKind</c> with the code of
-    /// <c>GetToggleSoldierKindBlockReason</c> S 0055fe50. The barracks toggles (15..20) are never disabled: they swap
-    /// (<see cref="ShownMilitaryAction"/>).
-    /// </summary>
-    (bool Available, int Code)? MilitaryAvailability(int action)
-    {
-        switch (action)
-        {
-            case GameActions.MilitarySetToSwordsMen:
-            case GameActions.MilitarySetToBowMen:
-                if (commands is null || !commands.TryGetByOriginal(0x20012, out _)) return (false, -1);
-                int code = world().View<IMilitaryQueries>()?.ToggleSoldierKindBlockReason(Target.Id) ?? -1;
-                return (code == 0, code);
-            case >= GameActions.CasernEnableTrainingSword and <= GameActions.CasernDisableUpgrading:
-                return commands is not null && commands.TryGetByOriginal(action >= GameActions.CasernEnableUpgrading ? 0x20019u : 0x20018u, out _)
-                    ? (true, 0) : (false, -1);
-            default:
-                return AttackAvailability(action);
-        }
-    }
-
-    /// <summary>
-    /// The barracks' swaps of <c>RefreshAvailability</c> S 00623da0: 15 / 16 by the sword slot's switch
-    /// (<c>SoldierTrainingSlot+4</c> of <c>+0x124 → +4</c>: off 15, on 16), 17 / 18 by the bow slot's, 19 / 20 by the
-    /// promotion's (<c>+0x124 → +0x14</c>). 13 / 14 do not swap: <c>SetSelectionKind</c> chose one by the kind at selection.
-    /// </summary>
-    int ShownMilitaryAction(int action)
-    {
-        if (action is < GameActions.CasernEnableTrainingSword or > GameActions.CasernDisableUpgrading) return action;
-        if (Target.Kind != GameSelection.Building || !world().TryGet<ISoldierTrainingView>(Target.Id, out var t)) return action;
-        return action switch
-        {
-            GameActions.CasernEnableTrainingSword or GameActions.CasernDisableTrainingSword =>
-                t.TrainingEnabled(0) ? GameActions.CasernDisableTrainingSword : GameActions.CasernEnableTrainingSword,
-            GameActions.CasernEnableTrainingBow or GameActions.CasernDisableTrainingBow =>
-                t.TrainingEnabled(1) ? GameActions.CasernDisableTrainingBow : GameActions.CasernEnableTrainingBow,
-            _ => t.UpgradeEnabled ? GameActions.CasernDisableUpgrading : GameActions.CasernEnableUpgrading,
-        };
-    }
-
-    /// <summary>
-    /// <c>ExecuteAction</c> S 00623730: 13 / 14 send <c>0x20012</c> for the selected building, 15 / 16 <c>0x20018</c> with
-    /// slot 0, 17 / 18 with slot 1, 19 / 20 <c>0x20019</c>; none tests anything first.
-    /// </summary>
-    bool ExecuteMilitary(int action)
-    {
-        switch (action)
-        {
-            case GameActions.MilitarySetToSwordsMen:
-            case GameActions.MilitarySetToBowMen:
-                SendOriginal(0x20012, Target.Id);
-                return true;
-            case GameActions.CasernEnableTrainingSword:
-            case GameActions.CasernDisableTrainingSword:
-                Send(new ToggleCasernTraining(Target.Id.Value, 0));
-                return true;
-            case GameActions.CasernEnableTrainingBow:
-            case GameActions.CasernDisableTrainingBow:
-                Send(new ToggleCasernTraining(Target.Id.Value, 1));
-                return true;
-            case GameActions.CasernEnableUpgrading:
-            case GameActions.CasernDisableUpgrading:
-                SendOriginal(0x20019, Target.Id);
-                return true;
-            default:
-                return ExecuteAttack(action);
-        }
     }
 }

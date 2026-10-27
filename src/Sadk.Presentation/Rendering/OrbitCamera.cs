@@ -151,7 +151,7 @@ public sealed partial class OrbitCamera : Node
         var move = new Vector3(Axis(CameraActions.Left, CameraActions.Right), 0, Axis(CameraActions.Forward, CameraActions.Back));
         float turn = Axis(CameraActions.TurnRight, CameraActions.TurnLeft);
         if (move == Vector3.Zero && turn == 0) return;
-        float dt = (float)PresentationClock.Current.RealDelta;
+        float dt = (float)renderer.Clock.RealDelta;
         Yaw += turn * dt * 1.5f;
         Pan(move * dt * Distance * 0.8f);
     }

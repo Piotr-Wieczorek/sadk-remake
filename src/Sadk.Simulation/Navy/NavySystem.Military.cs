@@ -6,14 +6,18 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Navy;
 
-// The ship side of sea attacks (navy.md §2.9, §3.11; navy-and-military.md §5): the harbour finders the military asks
-// (IMilitaryNavy), the ship choice of AttackConnector::SendSoldiersBySea, the links of a ship to its route, its fight and its
-// soldiers, and the mission (NNavy::Military). Read 2026-10-16: S 005b6090, S 005b48c0, S 005b5f50, S 005b65d0, S 005b4fe0,
-// S 005b5e00, S 005b47d0, S 00575510, S 005ba250, S 005b9f30, S 005b9eb0, S 005ba190, S 005b9cd0, S 005b6970, S 0053c0d0,
-// S 0053c100, S 0053c130, S 0053c160, S 0053c070, S 0053c0a0, S 00571500.
+/// <remarks>
+/// <para>
+/// The ship side of sea attacks (navy.md §2.9, §3.11; navy-and-military.md §5): the harbour finders the military asks
+/// (IMilitaryNavy), the ship choice of AttackConnector::SendSoldiersBySea, the links of a ship to its route, its fight and its
+/// soldiers, and the mission (NNavy::Military). Read 2026-10-16: S 005b6090, S 005b48c0, S 005b5f50, S 005b65d0, S 005b4fe0, S
+/// 005b5e00, S 005b47d0, S 00575510, S 005ba250, S 005b9f30, S 005b9eb0, S 005ba190, S 005b9cd0, S 005b6970, S 0053c0d0, S
+/// 0053c100, S 0053c130, S 0053c160, S 0053c070, S 0053c0a0, S 00571500.
+/// </para>
+/// </remarks>
 public sealed partial class NavySystem : IMilitaryNavy
 {
-    MilitarySystem? Military => World.TryGetSystem<MilitarySystem>(out var m) ? m : null;
+    MilitarySystem? Military { get; set; }
 
     Soldier? SoldierOf(EntityId id) => Settlers?.ById(id) as Soldier;
 
@@ -107,6 +111,12 @@ public sealed partial class NavySystem : IMilitaryNavy
     }
 
     /// <summary>
+    /// The range of the own harbour connected to the landing harbour (<c>FindOwnHarborConnectedToTargetHarbor</c>: <c>PUSH 0x19</c> at
+    /// S 005b65f9).
+    /// </summary>
+    public const int ConnectedHarbourRange = 25;
+
+    /// <summary>
     /// <c>HarborList::FindOwnHarborConnectedToTargetHarbor</c> S 005b65d0: <c>H1</c> = the landing harbour at the target
     /// (<see cref="FindNearestWithPlayerShipRoute"/>), then the player's harbour connected to it nearest to
     /// <paramref name="from"/> within 25 (<see cref="FindNearestConnectedTo"/>).
@@ -116,7 +126,7 @@ public sealed partial class NavySystem : IMilitaryNavy
         int status = 0;
         // [deviation: crash] S 005b65d0: the original passes H1 on unchecked; a missing landing harbour connects to nothing
         if (FindNearestWithPlayerShipRoute(target, player, targetOwner, militaryActive, ref status) is not { } h1) return null;
-        return FindNearestConnectedTo(from, player, h1, 25);
+        return FindNearestConnectedTo(from, player, h1, ConnectedHarbourRange);
     }
 
     MapPos IMilitaryNavy.FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status) =>
@@ -220,8 +230,19 @@ public sealed partial class NavySystem : IMilitaryNavy
         {
             var id = fight.Ships[^1];
             if (ShipById(id) is { } s) UnlinkMilitaryFight(fight, s);
-            else fight.Ships.RemoveAt(fight.Ships.Count - 1);
+            else fight.RemoveLastShip();
         }
+    }
+
+    /// <summary>
+    /// The mission states of <c>NNavy::Military</c> (<c>Military +0x40</c>, <c>NNavy::Military::Update</c> S 005ba250,
+    /// navy-and-military.md §5.3; the original names none): sail to the end the ship's player owns, unload, board the attackers,
+    /// sail to the end the defender owns, land them, board the returning soldiers, sail back, land them.
+    /// </summary>
+    public static class MilitaryStates
+    {
+        public const int SailToOwnEnd = 0, Unload = 1, BoardAttackers = 2, SailToDefender = 3, LandAttackers = 4, BoardReturning = 5,
+            SailBack = 6, LandReturning = 7;
     }
 
     // ── Links ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -231,7 +252,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     /// </summary>
     static void ActivateMilitary(Ship s)
     {
-        s.MilitaryState = 0;
+        s.MilitaryState = MilitaryStates.SailToOwnEnd;
         s.MilitaryActive = true;
     }
 
@@ -253,7 +274,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     void LinkMilitaryFight(Fight f, Ship s)
     {
         s.MilitaryFight = f.Id;
-        f.Ships.Add(s.Id);
+        f.AddShip(s.Id);
         if (!s.MilitaryActive) ActivateMilitary(s);
     }
 
@@ -266,16 +287,16 @@ public sealed partial class NavySystem : IMilitaryNavy
         s.MilitaryFight = EntityId.None;
         if (f is not null)
         {
-            f.Ships.Remove(s.Id);
+            f.RemoveShip(s.Id);
             foreach (var id in s.MilitarySoldiers.ToArray())
-                if (SoldierOf(id) is { } soldier && soldier.FightState.Fight == f) Military?.UnlinkFromFight(soldier, f);
+                if (SoldierOf(id) is { } soldier && soldier.FightState.Fight == f) Military?.FightController.UnlinkFromFight(soldier, f);
         }
         if (s.MilitaryActive) FinishMilitary(s);
     }
 
     /// <summary>
     /// <c>NavyLink_UnlinkMilitaryRoute</c> S 0053c100: the ship out of the route's list first, then the route cleared, then a mission
-    /// still active finished (the reverse of <see cref="UnlinkMovementRoute"/>).
+    /// still active finished (the reverse of <see cref="SeaRoutes.UnlinkMovementRoute"/>).
     /// </summary>
     void UnlinkMilitaryRoute(ShipRoute r, Ship s)
     {
@@ -293,7 +314,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     void FinishMilitary(Ship s)
     {
         s.MilitaryActive = false;
-        if (s.MilitaryFight.IsValid) UnlinkMilitaryFight(Military?.FightById(s.MilitaryFight), s);
+        if (s.MilitaryFight.IsValid) UnlinkMilitaryFight(Military?.FightController.FightById(s.MilitaryFight), s);
         while (s.MilitarySoldiers.Count > 0)
         {
             var id = s.MilitarySoldiers[^1];
@@ -367,49 +388,49 @@ public sealed partial class NavySystem : IMilitaryNavy
         var route = RouteById(s.Movement.Route);
         switch (s.MilitaryState)
         {
-            case 0:
+            case MilitaryStates.SailToOwnEnd:
                 // [known] S 005ba250 case 0 is unchecked: GetEndHarborOwnedBy S 005b6970 returns null when no end is the owner's (and
                 // reads a null route), and MoveToHarbor S 005b97f0 dereferences it (harbor+0x18, FindDockingPositionOf), so the original
                 // crashes. It can happen: a harbour exit (UnlinkMovementsOfPlayer S 005b70a0 -> NavyLink_UnlinkMovementRoute S 0053c3f0)
                 // takes the ship off its route without finishing the mission. [deviation: crash] S 005ba250: the ship stays where it
                 // is.
                 if (route is not null && EndHarbourOwnedBy(route, s.Owner) is { } own) MoveToHarbour(s, own);
-                s.MilitaryState = 1;
+                s.MilitaryState = MilitaryStates.Unload;
                 return false;
-            case 1:
-                if (!UnloadStep(s)) s.MilitaryState = 2;
+            case MilitaryStates.Unload:
+                if (!UnloadStep(s)) s.MilitaryState = MilitaryStates.BoardAttackers;
                 return false;
-            case 2:
-                if (AllSoldiersLeftFight(s)) s.MilitaryState = 7;
-                else if (BoardSettlersAtHarbour(s, false)) s.MilitaryState = 3;
+            case MilitaryStates.BoardAttackers:
+                if (AllSoldiersLeftFight(s)) s.MilitaryState = MilitaryStates.LandReturning;
+                else if (BoardSettlersAtHarbour(s, false)) s.MilitaryState = MilitaryStates.SailToDefender;
                 return false;
-            case 3:
+            case MilitaryStates.SailToDefender:
             {
                 // [known] the fight read (S 005ba250, Generic_GetDword18 of +0x20, then +0x1c) is unchecked but cannot be reached while
                 // the mission is active: the Fight dtor unlinks it through NavyLink_UnlinkMilitaryFight S 0053c160 -> Military::Finish
                 // S 005ba190 (here: DeleteFight -> FightDeleted -> UnlinkMilitaryFight -> FinishMilitary). A null route here (harbour
                 // exit, S 005b70a0 / S 0053c3f0) is a crash in the original; [deviation: crash] S 005ba250: the remake goes to 7. The
                 // original goes to 7 only when the defender owns no route end.
-                var fight = Military?.FightById(s.MilitaryFight);
+                var fight = Military?.FightController.FightById(s.MilitaryFight);
                 if (route is not null && fight is not null && EndHarbourOwnedBy(route, fight.DefenderPlayer) is { } enemy)
                 {
                     MoveToHarbour(s, enemy);
-                    s.MilitaryState = 4;
+                    s.MilitaryState = MilitaryStates.LandAttackers;
                 }
-                else s.MilitaryState = 7;
+                else s.MilitaryState = MilitaryStates.LandReturning;
                 return false;
             }
-            case 4:
-                if (AllSoldiersLeftFight(s) || !DisembarkOneSettler(s, out _)) s.MilitaryState = 5;
+            case MilitaryStates.LandAttackers:
+                if (AllSoldiersLeftFight(s) || !DisembarkOneSettler(s, out _)) s.MilitaryState = MilitaryStates.BoardReturning;
                 return false;
-            case 5:
-                if (BoardSettlersAtHarbour(s, true)) s.MilitaryState = 6;
+            case MilitaryStates.BoardReturning:
+                if (BoardSettlersAtHarbour(s, true)) s.MilitaryState = MilitaryStates.SailBack;
                 return false;
-            case 6:
+            case MilitaryStates.SailBack:
                 SailToOppositeRouteEnd(s);
-                s.MilitaryState = 7;
+                s.MilitaryState = MilitaryStates.LandReturning;
                 return false;
-            case 7:
+            case MilitaryStates.LandReturning:
                 if (!DisembarkOneSettler(s, out var left))
                 {
                     if (s.MilitaryActive) FinishMilitary(s);

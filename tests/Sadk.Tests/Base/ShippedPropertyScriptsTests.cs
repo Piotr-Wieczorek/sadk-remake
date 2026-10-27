@@ -97,6 +97,31 @@ public sealed class ShippedPropertyScriptsTests
         Assert.Equal(8, r.Db.Signs.Goods.Count);
     }
 
+    /// <summary>
+    /// The doodad lifetimes decide the size of a map's doodad records (<see cref="Sadk.Engine.Simulation.MatchMaps.Parse"/>):
+    /// the 25 resource and water signs live 3000 ticks, the empty sign 30000, every other doodad type is permanent; with them every
+    /// shipped map parses to its last byte and names no type the registry lacks (what <c>Sadk.Headless verify</c>
+    /// checks on the converted packages).
+    /// </summary>
+    [InstallationFact]
+    public void TheDoodadLifetimesParseEveryShippedMap()
+    {
+        var r = Shared.Value;
+        var lifetimes = r.Registry.Entries(BaseKinds.Doodad).Select(e => (e.Key, e.As<DoodadDef>().LifeTime)).Where(d => d.LifeTime >= 0).ToList();
+        Assert.Equal(25, lifetimes.Count(d => d.LifeTime == 3000));
+        Assert.Equal(new[] { ("doodad_emptySign", 30000) }, lifetimes.Where(d => d.LifeTime != 3000));
+        Assert.All(lifetimes, d => Assert.Contains("Sign", d.Key));
+        var maps = Directory.EnumerateFiles(Path.Combine(InstallationFactAttribute.Root, "data", "game", "maps"), "*.s2m", SearchOption.AllDirectories).ToList();
+        Assert.Equal(31, maps.Count);
+        foreach (var path in maps)
+        {
+            var map = Sadk.Engine.Simulation.MatchMaps.Parse(SadkContainer.ReadFile(path), r.Registry);
+            Assert.All(map.Deposits, d => Assert.True(r.Registry.TryGetById(BaseKinds.Deposit, d.PropertyId, out _)));
+            Assert.All(map.Doodads.SelectMany(l => l), d => Assert.True(r.Registry.TryGetById(BaseKinds.Doodad, d.PropertyId, out _)));
+            Assert.All(map.Spawns, s => Assert.True(r.Registry.TryGetById(BaseKinds.SpawnPointType, s.PropertyId, out _)));
+        }
+    }
+
     [InstallationFact]
     public void KeysAreTheGlobalsAndDefinitionOrderIsTheCreateOrder()
     {

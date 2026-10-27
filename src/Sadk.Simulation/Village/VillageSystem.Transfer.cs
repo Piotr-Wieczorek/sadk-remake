@@ -8,9 +8,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// Ownership change (village-buildings.md §3.16, military.md §3.8 "Re-binding on transfer"): TransferBuildingOwnership S 0055a210,
-// Building::ctor_Transfer S 0055d4e0, ConquerBuilding S 0055a890, TransferAllBuildingsOfPlayer S 0055aac0. The military is its
-// only in-match caller (a capture); the script's vi_changePlayerOfBuilding and the player transfer come with the scripts.
+/// <remarks>
+/// <para>
+/// Ownership change (village-buildings.md §3.16, military.md §3.8 "Re-binding on transfer"): TransferBuildingOwnership S
+/// 0055a210, Building::ctor_Transfer S 0055d4e0, ConquerBuilding S 0055a890, TransferAllBuildingsOfPlayer S 0055aac0. The
+/// military is its only in-match caller (a capture); the script's vi_changePlayerOfBuilding and the player transfer come with the
+/// scripts.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     /// <summary>
@@ -20,7 +25,8 @@ public sealed partial class VillageSystem
     /// for the new owner (<c>ctor_Transfer</c>: fresh components, a new id, the old variant, the footprint blocked, the territory
     /// active at once), appended, its flag attached, completed, indexed, its productivity reset when it has a product and is not a
     /// catapult; <c>!Military Building conquered.</c> to the new owner; the attackers linked, the hit points restored, the fight
-    /// re-attached (the defender stays the old owner). Returns the new building.
+    /// re-attached (the defender stays the old owner). The remake's components (mods.md §14.2) go over to the new building with
+    /// their states, before its construction completes. Returns the new building.
     /// </summary>
     public Building? TransferBuildingOwnership(Building old, int newOwner, bool notify)
     {
@@ -30,6 +36,7 @@ public sealed partial class VillageSystem
         if (notify) PostMessage(old.Owner, "!Lost Military Building to enemy.", 1, old);
         old.Destroyed = true;
         old.RemovalReason = RemoveReason.Transferred;
+        var components = old.TakeComponents();
         RemoveBuilding(old, false);
         var attackers = removedAttackers;
         if (World.TryGetSystem<StreetNetSystem>(out var net) && net.FlagById(flagId) is { } oldFlag) net.RemoveFlag(oldFlag.Id);
@@ -48,6 +55,7 @@ public sealed partial class VillageSystem
         foreach (var c in b.FootprintCells)
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         b.ConstructionType = type;
+        b.SetComponents(components);
         ActivateTerritory(b, map);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Transferred));
@@ -63,7 +71,7 @@ public sealed partial class VillageSystem
             statistics.Productivity.Reset(Unique(b));
         if (notify) PostMessage(newOwner, "!Military Building conquered.", 1, b);
         b.Hitpoints = hitpoints;
-        MilitarySys?.Rebind(b, attackers, fight);
+        MilitarySys?.FightController.Rebind(b, attackers, fight);
         RecountStocks(owner);
         return b;
     }
@@ -89,7 +97,7 @@ public sealed partial class VillageSystem
         if (MilitarySys is { } military && OwnerTribe(old) is { } oldTribe)
             foreach (int level in SoldierTable.LevelRange(MilitaryConfig, oldTribe, old.SoldierKind, false))
             {
-                int n = old.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, false) && military.LevelOf(s) == level);
+                int n = old.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, false) && military.Garrisons.LevelOf(s) == level);
                 counts.Add((level, n));
             }
         var b = TransferBuildingOwnership(old, newOwner, false);
@@ -103,7 +111,7 @@ public sealed partial class VillageSystem
         if (hadWorker) SpawnWorker(b);
         if (MilitarySys is { } m2)
             foreach (var (level, n) in counts)
-                for (int i = 0; i < n; i++) m2.SpawnSoldier(b, level);
+                for (int i = 0; i < n; i++) m2.Garrisons.SpawnSoldier(b, level);
         output.MoveAllTo(b.OutputStock);
         input.MoveAllTo(b.InputStock);
         return b;

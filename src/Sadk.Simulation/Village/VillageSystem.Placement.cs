@@ -23,29 +23,24 @@ public interface IAnimalRemover
     void RemoveAllAnimalsAt(MapPos cell);
 }
 
-// Placing a building (NVillage::System::PlaceBuilding S 0055a090 with Building::ctor_Place S 0055d980, Bulldozing S 00568040,
-// Construction::StartWithType S 0055efa0 and the territory updater; village-buildings.md §3.2..§3.4, §3.14), each re-read in
-// Ghidra 2026-10-16. The original's batch-editing branch (NLogic::Edit, the editor and script placement) is taken per owner,
-// for the remake's god mode (IVillageBatchEditing, Debug/GodModeSystem.cs); every other placement takes the normal branch, as
-// the start buildings and the command do.
+/// <remarks>
+/// <para>
+/// Placing a building (NVillage::System::PlaceBuilding S 0055a090 with Building::ctor_Place S 0055d980, Bulldozing S 00568040,
+/// Construction::StartWithType S 0055efa0 and the territory updater; village-buildings.md §3.2..§3.4, §3.14), each re-read in
+/// Ghidra 2026-10-16. The original's batch-editing branch (NLogic::Edit, the editor and script placement) is taken per owner, for
+/// the remake's god mode (IVillageBatchEditing, Debug/GodModeSystem.cs); every other placement takes the normal branch, as the
+/// start buildings and the command do.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     IVillageBatchEditing? batchEditing;
-    bool batchEditingResolved;
 
     /// <summary>
     /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner and the type: false without a system that
     /// answers it.
     /// </summary>
-    bool IsBatchEditing(int owner, BuildingDef type)
-    {
-        if (!batchEditingResolved)
-        {
-            batchEditingResolved = true;
-            batchEditing = World.Systems.OfType<IVillageBatchEditing>().FirstOrDefault();
-        }
-        return batchEditing?.IsBatchEditing(owner, type) == true;
-    }
+    bool IsBatchEditing(int owner, BuildingDef type) => batchEditing?.IsBatchEditing(owner, type) == true;
 
     /// <summary>
     /// <c>NVillage::System::PlaceBuilding(owner, type, cell)</c> S 0055a090, without a placement test (callers make it):
@@ -94,7 +89,8 @@ public sealed partial class VillageSystem
     /// building is occupied (in batch editing <see cref="PlaceBatchEdited"/> instead), the headquarters' soldier training
     /// switched off (<see cref="SwitchOffHeadquartersTraining"/>; the training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
     /// the "building added" event, then the computer players' hook (<c>AIPlayers_NotifyBuildingAdded</c> S 0053bdd0 at the
-    /// constructor's end, <see cref="IVillageAi"/>: the owner's active computer player mirrors it and draws its ids).
+    /// constructor's end, <see cref="IVillageAi"/>: the owner's active computer player mirrors it and draws its ids). Last, the
+    /// remake's components a type makes on its construction site (<see cref="SyncComponents"/>, mods.md §14.2).
     /// </summary>
     Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
     {
@@ -121,6 +117,7 @@ public sealed partial class VillageSystem
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         Ai?.BuildingAdded(b);
+        SyncComponents(b);
         return b;
     }
 
@@ -143,7 +140,7 @@ public sealed partial class VillageSystem
         else if (d.Military.TerritoryBuilding)
         {
             if (d.Depot) AddInitialStock(b, owner);
-            else if (World.TryGetSystem<MilitarySystem>(out var military)) military.SpawnSoldier(b, 0);
+            else if (World.TryGetSystem<MilitarySystem>(out var military)) military.Garrisons.SpawnSoldier(b, 0);
         }
     }
 
@@ -183,7 +180,7 @@ public sealed partial class VillageSystem
     /// the neighbour in direction 4 and stepping in the directions 0..5 (the neighbours in directions 4, 5, 0, 1, 2, 3; the
     /// test is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
     /// </summary>
-    void BeginBulldozing(Building b, RegistryEntry type, MapSystem map)
+    internal void BeginBulldozing(Building b, RegistryEntry type, MapSystem map)
     {
         if (!IsGroundLevel(b.Cell, map)) map.LevelCellToAverageHeight(b.Cell, 2);
         World.MapBatch.Begin();
@@ -246,7 +243,9 @@ public sealed partial class VillageSystem
     /// <c>Construction::Complete</c> S 0055ef00 on the effective construction: the depot's ware requests cleared, both fractions
     /// 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0).
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0); then
+    /// the remake's components of the finished building (<see cref="SyncComponents"/>, mods.md §14.2; none for the original's
+    /// types).
     /// </summary>
     void CompleteConstruction(Building b)
     {
@@ -258,6 +257,7 @@ public sealed partial class VillageSystem
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
         if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
+        SyncComponents(b);
     }
 
     /// <summary>
@@ -293,7 +293,7 @@ public sealed partial class VillageSystem
         if (d.Production.WorkerLimit == 0) return true;
         if (b.WorkerCount <= 0) return false;
         for (int i = 0; i < b.WorkerCount && i < b.WorkerSlots.Count; i++)
-            if (b.WorkerSlots[i].IsValid && !HasNotArrived(b.WorkerSlots[i])) return true;
+            if (b.WorkerSlots[i].IsValid && !Workplaces.HasNotArrived(b.WorkerSlots[i])) return true;
         return false;
     }
 
@@ -304,7 +304,7 @@ public sealed partial class VillageSystem
     /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
     /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
     /// </summary>
-    void ActivateTerritory(Building b, MapSystem map)
+    internal void ActivateTerritory(Building b, MapSystem map)
     {
         var d = b.Definition;
         if (d.Military.TerritoryRange > 0)

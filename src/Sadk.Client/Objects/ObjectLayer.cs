@@ -43,9 +43,6 @@ public sealed class MapObjectRecord
     public ObjectView? View { get; internal set; }
 
     internal ObjectBatch? Batch, ShadowBatch;
-
-    // its visibility notifier and the notifier's instance in the world's scenario (renderer.md §4.7)
-    internal Rid Notifier, NotifierInstance;
 }
 
 /// <summary>
@@ -76,9 +73,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     readonly Dictionary<(ObjectVisual Visual, (int, int) Region, bool Shadow), ObjectBatch> batches = new();
     readonly Dictionary<(int, int), MapObjectRegion> regions = new();
     readonly Dictionary<ObjectId, MapObjectNode> inspected = new();
-    // notifiers not yet in the world's scenario (it is known once the renderer is in the tree), and objects whose
-    // notifier has not answered yet
-    readonly List<MapObjectRecord> unplaced = new(), unsettled = new();
+    // the objects' visibility notifiers (renderer.md §4.7)
+    NotifierSet<MapObjectRecord>? notifiers;
     MapRenderer? renderer;
     MapData? map;
     MapObjectPlacer? placer;
@@ -92,7 +88,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     int regionBlocks = 1;
     bool blendedFoliage, useVisibility;
     // the ground's baked occlusion, told what each object occludes (renderer.md §25 item 1)
-    Terrain.GroundOcclusionLayer? occlusion;
+    Terrain.IGroundOcclusion? occlusion;
     const string OcclusionSource = "objects";
     // the terrain surface the objects were placed on (the terrain layer sets it from the terrain detail)
     Terrain.SurfaceMode heightMode;
@@ -100,8 +96,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     float sortedYaw = float.NaN;
     Vector2 sortedDirection;
     bool regionsDirty, mirrorDirty;
-    // the direction the sunlight travels that the notifier boxes were made for
-    Vector3 lightTravel;
     // this frame's visibility changes, batch uploads and bookkeeping time (Stopwatch ticks), for the statistics
     int changes, uploads;
     long bookkeeping;
@@ -139,15 +133,16 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         heightMode = map.Geometry.HeightMode;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
         useVisibility = renderer.Settings.ObjectVisibility;
-        objectVisuals = MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml"));
-        visuals = new ObjectVisuals(rc, map.Settings, ShaderMap.Parse(rc.Document("shaders/fx-map.xml")), objectVisuals, blendedFoliage,
+        objectVisuals = MapObjectVisuals.Of(rc);
+        visuals = new ObjectVisuals(rc, map.Settings, ShaderMap.Of(rc), objectVisuals, blendedFoliage,
             renderer.Settings.Reflections);
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
-        occlusion = renderer.Layer<Terrain.GroundOcclusionLayer>();
-        lightTravel = LightTravel();
+        occlusion = renderer.Services.Get<Terrain.IGroundOcclusion>();
+        notifiers = new NotifierSet<MapObjectRecord>(RenderLayers.Objects, renderer.Environment.Sun,
+            r => (r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y), Apply);
         // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
-        decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Parse(rc.Document("visuals/buildings.xml")).DecalShader,
+        decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Of(rc).DecalShader,
             renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, decalLog.Add);
 
         var registry = map.Registry;
@@ -206,9 +201,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         decals = null;
         decalBlocks.Clear();
         decalLog.Clear();
-        foreach (var r in records.Values) FreeNotifier(r);
-        unplaced.Clear();
-        unsettled.Clear();
+        notifiers?.Clear();
+        notifiers = null;
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         visuals?.Free();
@@ -233,9 +227,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (renderer is null || map is null) return;
         long start = Stopwatch.GetTimestamp();
         var scenario = renderer.GetWorld3D().Scenario;
-        FollowLight();
-        PlaceNotifiers(scenario);
-        SettleViews();
+        notifiers?.Frame(scenario);
         SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
         decals?.Finish();
         foreach (var b in batches.Values)
@@ -274,7 +266,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         var (withVisual, inView, inBatches) = Visibility();
         lines.Add(useVisibility
             ? $"  visibility (a notifier each, renderer.md §4.7): {inView} of {withVisual} in view, {inBatches} in batches"
-              + (unsettled.Count + unplaced.Count > 0 ? $", {unsettled.Count + unplaced.Count} not answered yet" : "")
+              + (notifiers is { Pending: > 0 } n ? $", {n.Pending} not answered yet" : "")
             : $"  visibility: off, all {inBatches} in batches");
         lines.Add("  by kind: " + string.Join(", ", records.Values.GroupBy(r => r.Kind).OrderBy(k => k.Key, StringComparer.Ordinal)
             .Select(k => $"{k.Key} {k.Count()}")));
@@ -326,6 +318,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public (int Changes, int Uploads, double Milliseconds) TakeCounters()
     {
+        bookkeeping += notifiers?.TakeReportTicks() ?? 0;
         var result = (changes, uploads, bookkeeping * 1000.0 / Stopwatch.Frequency);
         changes = uploads = 0;
         bookkeeping = 0;
@@ -443,7 +436,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         {
             Id = id, Element = element, Visual = visual, Source = source,
             Kind = visual?.Kind ?? objectVisuals?.KindOfType(e?.Type) ?? ShaderMap.PlainKind,
-            View = visual is null || !useVisibility ? null : new ObjectView(),
         };
         if (colour is { } c) r.Colour = c;
         records[id] = r;
@@ -462,7 +454,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     {
         if (!records.Remove(id, out var r)) return false;
         Leave(r);
-        FreeNotifier(r);
+        notifiers?.Untrack(r);
         occlusion?.RemoveOccluder(new(OcclusionSource, id.Entity, id.Sub));
         // Harborplace::dtor S 006db700: the decal goes with the instance
         if (decals?.Remove(id) == true) decalBlocks.Remove(id);
@@ -490,7 +482,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
                 r.Batch?.Update(id, transform, r.Colour, r.Custom);
                 r.ShadowBatch?.Update(id, transform, r.Colour, r.Custom);
             }
-            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
+            notifiers?.Refit(r);
             if (r.Visual?.Fx.Mirror == true) mirrorDirty = true;
         }
         if (inspected.TryGetValue(id, out var node)) PutNode(node, r);
@@ -568,7 +560,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
                 r.ShadowBatch.Join(transform);
             }
             if (Slotted(r)) Slot(r);
-            if (r.View is not null) PlaceNotifier(r);
+            if (useVisibility && notifiers is not null) r.View = notifiers.Track(r);
             if (v.Fx.Mirror) mirrorDirty = true;
         }
         RegionNode(r.Region);
@@ -655,65 +647,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
 
     // ── Visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────
 
-    // an object's notifier: made once, its box set wherever the object goes; it reaches the world's scenario in Frame
-    void PlaceNotifier(MapObjectRecord r)
-    {
-        if (!r.Notifier.IsValid)
-        {
-            r.Notifier = RenderingServer.VisibilityNotifierCreate();
-            RenderingServer.VisibilityNotifierSetCallbacks(r.Notifier,
-                Callable.From(() => Changed(r, r.View!.Enter())), Callable.From(() => Changed(r, r.View!.Exit())));
-            unplaced.Add(r);
-        }
-        RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
-    }
-
-    void FreeNotifier(MapObjectRecord r)
-    {
-        if (r.NotifierInstance.IsValid) RenderingServer.FreeRid(r.NotifierInstance);
-        if (r.Notifier.IsValid) RenderingServer.FreeRid(r.Notifier);
-        r.NotifierInstance = r.Notifier = default;
-    }
-
-    // notifiers made since the last frame join the world (on the objects' layer, which the main and the mirror camera
-    // both see); each is settled once a frame has been drawn with it
-    void PlaceNotifiers(Rid scenario)
-    {
-        if (unplaced.Count == 0) return;
-        ulong settleAfter = (ulong)Godot.Engine.GetFramesDrawn() + 2;
-        foreach (var r in unplaced)
-        {
-            if (!r.Notifier.IsValid || r.NotifierInstance.IsValid) continue;
-            r.NotifierInstance = RenderingServer.InstanceCreate2(r.Notifier, scenario);
-            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Objects);
-            r.View!.SettleAfter = settleAfter;
-            unsettled.Add(r);
-        }
-        unplaced.Clear();
-    }
-
-    // an object whose notifier was tested in a drawn frame without reporting it in view leaves its batches
-    void SettleViews()
-    {
-        if (unsettled.Count == 0) return;
-        ulong drawn = (ulong)Godot.Engine.GetFramesDrawn();
-        unsettled.RemoveAll(r =>
-        {
-            if (r.View is not { } v || !r.Notifier.IsValid) return true;
-            Apply(r, v.Settle(drawn));
-            return v.Settled;
-        });
-    }
-
-    // a notifier's report, after the frame was drawn
-    void Changed(MapObjectRecord r, ViewChange change)
-    {
-        if (!records.TryGetValue(r.Id, out var current) || current != r) return;
-        long start = Stopwatch.GetTimestamp();
-        Apply(r, change);
-        bookkeeping += Stopwatch.GetTimestamp() - start;
-    }
-
     void Apply(MapObjectRecord r, ViewChange change)
     {
         // while every object is held, the view's state alone changes; ReleaseAll slots by it
@@ -721,26 +654,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         changes++;
         if (change == ViewChange.Show) Slot(r);
         else Unslot(r);
-    }
-
-    Aabb NotifierBox(MapObjectRecord r) =>
-        NotifierBoxes.For(r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y, lightTravel);
-
-    Vector3 LightTravel()
-    {
-        var sun = renderer!.Environment.Sun;
-        var basis = sun.IsInsideTree() ? sun.GlobalTransform.Basis : sun.Transform.Basis;
-        return -basis.Z;
-    }
-
-    // the boxes reach along the shadows: a turned sun rebuilds them
-    void FollowLight()
-    {
-        var travel = LightTravel();
-        if (travel.DistanceSquaredTo(lightTravel) < 1e-4f) return;
-        lightTravel = travel;
-        foreach (var r in records.Values)
-            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
     }
 
     (int X, int Y) RegionOf(Vector3 p) => map!.Geometry.RegionOf(p, regionBlocks);

@@ -1,6 +1,5 @@
 using Core.Game.Rendering.Audio;
 using Godot;
-using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -78,10 +77,8 @@ public sealed class FootstepClock
 }
 
 /// <summary>
-/// The sounds of the characters (sadk-resurrected <c>docs/sim/audio.md</c> §3.9): the footsteps of the figures the settler feed
-/// marks as walking (<see cref="FootstepClock"/>), and the <c>&lt;Sound&gt;</c> events of the clips they play
-/// (<see cref="ClipSounds"/>, <c>SoundEvent</c> S 006b0550, S 006b01f0), made once per play of a clip, ticked by the clip's
-/// time and destroyed with the next clip or the character.
+/// The footsteps of the figures the settler feed marks as walking (sadk-resurrected <c>docs/sim/audio.md</c> §3.9,
+/// <see cref="FootstepClock"/>); the clips' <c>&lt;Sound&gt;</c> events are <see cref="CharacterClipEvents"/>.
 /// </summary>
 internal sealed class CharacterSounds
 {
@@ -92,7 +89,6 @@ internal sealed class CharacterSounds
     }
 
     readonly Dictionary<long, Figure> figures = new();
-    readonly Dictionary<long, ClipSounds> clips = new();
     float interval = -1;
 
     /// <summary>
@@ -110,51 +106,18 @@ internal sealed class CharacterSounds
     }
 
     /// <summary>
-    /// A clip starts on a character: its old events go (their destructors), the clip's sound events are made.
+    /// The character goes: its footsteps.
     /// </summary>
-    public void Begin(CharacterLayer layer, WorldSounds? sounds, CharacterRecord r, CharacterAnimation? clip)
-    {
-        End(r.Id);
-        if (sounds is null || clip is null) return;
-        var events = clip.Events.Where(e => e.Kind == "Sound").Select(e => (e.Start, e.Duration, e.Name, e.Slot));
-        if (ClipSounds.Of(sounds, events, slot => Where(layer, r.Id, slot)) is { } set) clips[r.Id] = set;
-    }
+    public void Remove(long id) => figures.Remove(id);
+
+    public void Clear() => figures.Clear();
 
     /// <summary>
-    /// The character goes, or its clip changes: its events' sources go.
+    /// Every frame: the footsteps and the proximity of the drawn figures, in the order of <c>CCharacterMgr::Update</c>
+    /// S 00692a30 (the figure's update with its step, then its camera distance).
     /// </summary>
-    public void End(long id)
+    public void Tick(WorldSounds? sounds, IReadOnlyList<CharacterRecord> drawn, Vector3 eye, float dt, float globalSpeed)
     {
-        if (clips.Remove(id, out var set)) set.End();
-    }
-
-    /// <summary>
-    /// The character goes: its events and its footsteps.
-    /// </summary>
-    public void Remove(long id)
-    {
-        End(id);
-        figures.Remove(id);
-    }
-
-    public void Clear()
-    {
-        foreach (var set in clips.Values) set.End();
-        clips.Clear();
-        figures.Clear();
-    }
-
-    /// <summary>
-    /// Every frame: the clips' events by each clip's time (<c>EventBase::Tick</c> S 006b00f0, started only while the character is
-    /// drawn [inferred: the character's enabled flag]), then the footsteps and the proximity of the drawn figures, in the order
-    /// of <c>CCharacterMgr::Update</c> S 00692a30 (the figure's update with its step, then its camera distance).
-    /// </summary>
-    public void Tick(CharacterLayer layer, WorldSounds? sounds, IReadOnlyList<CharacterRecord> drawn, Vector3 eye, double now, float dt,
-        float globalSpeed)
-    {
-        foreach (var (id, set) in clips)
-            if (layer.Get(id) is { } r)
-                set.Tick((float)((now - r.ClipStart) * globalSpeed * r.Speed), r.Drawn);
         if (figures.Count == 0) return;
         // 0.5 / g_AnimTimeScale, computed once (S 0088d524)
         if (interval < 0) interval = FootstepClock.StepSeconds / globalSpeed;
@@ -170,16 +133,5 @@ internal sealed class CharacterSounds
             }
             f.Steps.UpdateProximity(true, (at - eye).LengthSquared());
         }
-    }
-
-    // the event's world transform: its slot's bone, else the character's own (EventBase::GetWorldTransform)
-    static Func<Vector3?> Where(CharacterLayer layer, long id, string? slot)
-    {
-        int bone = string.IsNullOrEmpty(slot) ? -1 : layer.BoneIndex(id, slot);
-        return () =>
-        {
-            if (layer.Get(id) is not { } r) return null;
-            return layer.TryAttachment(id, bone, out var world) ? world.Origin : r.Current.Position;
-        };
     }
 }

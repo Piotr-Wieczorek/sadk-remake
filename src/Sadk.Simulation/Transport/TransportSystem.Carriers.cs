@@ -36,10 +36,10 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// </summary>
     internal void Claim(Package p, Carrier c) => LinkCarried(p, c);
 
-    // "carrying" (S 0065a770): the package reference is valid and the package is not lying on a flag
-    bool HoldsInHand(Settler s) => PackageOf(s) is { PlacedOnFlag: false };
-
-    bool IsNextHopOnStreet(Carrier c, Package p) => Net.FindStreet(c.Street) is { } s && s.Path.Contains(GetNextWaypoint(p));
+    /// <summary>
+    /// "Carrying" (S 0065a770): the settler's package reference is valid and the package is not lying on a flag.
+    /// </summary>
+    public bool HoldsInHand(Settler s) => PackageOf(s) is { PlacedOnFlag: false };
 
     // ── ICarrierJobs ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -82,137 +82,10 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     }
 
     /// <summary>
-    /// <c>Carrier::UpdateStreetTransport</c> S 0065b200 (streets-transport.md §3.8, settlers-jobs.md §3.6.2).
+    /// <c>Carrier::UpdateStreetTransport</c> S 0065b200 (streets-transport.md §3.8, settlers-jobs.md §3.6.2): the carrier
+    /// behaviour <see cref="TransportNames.StreetCarrier"/> (<see cref="StreetCarrier"/>) with his movies and his street.
     /// </summary>
-    void ICarrierJobs.UpdateStreetTransport(Carrier c)
-    {
-        var m = MoviesOf(c);
-        var street = Net.FindStreet(c.Street);
-        switch (c.State)
-        {
-            case SettlerStates.Ready:
-                c.SetStateAndStartMovie(c.OwnLeaveBuilding, SettlerStates.CarrierLeaveBuilding);
-                return;
-            case SettlerStates.CarrierLeaveBuilding:
-                if (c.OwnLeaveBuilding.Update()) c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                return;
-            case SettlerStates.ToPackageTargetOrNpcWalk:
-                if (m.GoToPackageTarget.Update())
-                {
-                    if (PackageOf(c) is { HasTargetReference: true } p && IsAtDestinationFlag(c, p))
-                        c.SetStateAndStartMovie(m.EnterBuilding, SettlerStates.CarrierEnterOrReturnFromIdle);
-                    else c.SetStateAndStartMovie(m.PutDownPackage, SettlerStates.CarrierPutDown);
-                    return;
-                }
-                if (m.GoToPackageTarget.IsFlagFullWaitExceeded) GiveUp(c, m);
-                return;
-            case SettlerStates.CarrierEnterOrReturnFromIdle:
-                if (m.EnterBuilding.Update()) c.State = SettlerStates.CarrierDeliver;
-                return;
-            case SettlerStates.CarrierDeliver:
-                if (PackageOf(c) is { HasTargetReference: true } delivered)
-                {
-                    if (street is not null) street.Traffic.TrafficCount++;
-                    DeliverPackage(delivered);
-                }
-                c.SetStateAndStartMovie(c.OwnLeaveBuilding, SettlerStates.CarrierLeaveAfterDelivery);
-                return;
-            case SettlerStates.CarrierLeaveAfterDelivery:
-                if (!c.OwnLeaveBuilding.Update()) return;
-                if (HoldsInHand(c)) c.SetStateAndStartMovie(m.PutDownPackage, SettlerStates.CarrierPutDown);
-                else c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                return;
-            case SettlerStates.CarrierWaitForPackage:
-            {
-                if (!m.WaitForPackage.Update()) return;
-                if (PackageOf(c) is not { } p)
-                {
-                    c.StopAndSetState3();
-                    return;
-                }
-                if (!IsNextHopOnStreet(c, p))
-                {
-                    UnlinkCarried(p, c);
-                    return;
-                }
-                var flagCell = p.FlagRef?.Cell ?? MapPos.None;
-                if (flagCell == c.Cell) c.SetStateAndStartMovie(m.Pickup, SettlerStates.CarrierPickup);
-                else if (street is not null && street.Path.Contains(c.Cell))
-                {
-                    c.SetStateAndStartMovie(m.MoveToStreetPosition, MapGrid.Of(flagCell), SettlerStates.CarrierToPackageFlag);
-                    c.Movement.CancelRoute();
-                }
-                return;
-            }
-            case SettlerStates.CarrierToPackageFlag:
-            {
-                if (!m.MoveToStreetPosition.Update()) return;
-                if (PackageOf(c) is { PlacedOnFlag: true } p)
-                {
-                    if (p.FlagRef?.Cell == c.Cell)
-                    {
-                        c.SetStateAndStartMovie(m.Pickup, SettlerStates.CarrierPickup);
-                        return;
-                    }
-                    UnlinkCarried(p, c);
-                }
-                c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                return;
-            }
-            case SettlerStates.CarrierPickup:
-            {
-                if (!m.Pickup.Update()) return;
-                if (PackageOf(c) is not { } p) c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                else if (!IsNextHopOnStreet(c, p)) c.SetStateAndStartMovie(m.PutDownPackage, SettlerStates.CarrierPutDown);
-                else if (!c.SetStateAndStartMovie(m.GoToPackageTarget, SettlerStates.ToPackageTargetOrNpcWalk))
-                    c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                return;
-            }
-            case SettlerStates.CarrierPutDown:
-            {
-                if (!m.PutDownPackage.Update()) return;
-                if (street is not null) street.Traffic.TrafficCount++;
-                if (!HoldsInHand(c) || PackageOf(c) is not { } p)
-                {
-                    c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-                    return;
-                }
-                if (GetNextWaypoint(p) != c.Cell || street is null)
-                {
-                    c.SetStateAndStartMovie(m.GoToPackageTarget, SettlerStates.ToPackageTargetOrNpcWalk);
-                    return;
-                }
-                // back onto the street: path index 1, or size − 2 on the last cell
-                int index = c.Cell == street.LastCell ? street.Path.Count - 2 : 1;
-                c.Movement.StartStreetMoveTo(MapGrid.Of(street.Path[index]));
-                c.State = SettlerStates.CarrierStepBackOrNpcFineWalk;
-                return;
-            }
-            case SettlerStates.CarrierStepBackOrNpcFineWalk:
-                if (!c.Movement.IsBusy) c.SetStateAndStartMovie(m.GoToPackageTarget, SettlerStates.ToPackageTargetOrNpcWalk);
-                return;
-        }
-    }
-
-    // NTransport::System::IsCarrierAtPackageDestinationFlag S 0064d280: a building target (its reference, id hi at package +0xd4;
-    // a ship's package is put down at the harbour flag), the next waypoint is the target flag and the carrier stands on it
-    bool IsAtDestinationFlag(Carrier c, Package p) =>
-        p.TargetBuilding is not null && IsNextWaypointTargetFlag(p) && GetNextWaypoint(p) == c.Cell;
-
-    /// <summary>
-    /// The give-up of state 0x12 (S 0065b200, S 0077a0c0): the depot nearest by walking-net path cost from the owner's flag on
-    /// the carrier's cell (<c>BuildingList_FindNearestReachable(list +0x20, player, cell, 100, mode 0, kind 1)</c> S 00557fe0,
-    /// whose mode 0 ignores the 100) gets one unit of the good; the package is discarded either way; the carrier waits again.
-    /// </summary>
-    void GiveUp(Carrier c, CarrierMovies m)
-    {
-        if (PackageOf(c) is { } p)
-        {
-            if (OwnFlagAt(c, c.Cell) is { } flag && NearestConnectedDepot(flag, 1) is { } b) Village.AddToStock(b, p.Good);
-            DiscardPackage(p);
-        }
-        c.SetStateAndStartMovie(m.WaitForPackage, SettlerStates.CarrierWaitForPackage);
-    }
+    void ICarrierJobs.UpdateStreetTransport(Carrier c) => streetCarrier.Update(new CarrierContext(this, c, MoviesOf(c), Net.FindStreet(c.Street)));
 
     /// <summary>
     /// The street swap of <c>GoToPackageTarget::Update</c> S 0077a2f0 (streets-transport.md §3.10), tried at the % 200 phase
@@ -222,7 +95,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// reservations are dropped, ticket and blocked count reset, a loaded partner's package advanced and his movie restarted,
     /// and this movie restarted.
     /// </summary>
-    internal void TryStreetSwap(Carrier c, Package p, Street street, Flag flag, MapPos target)
+    public void TryStreetSwap(Carrier c, Package p, Street street, Flag flag, MapPos target)
     {
         if (!p.HasTargetReference) return;
         var hop = ComputeNextHop(p, target, false);

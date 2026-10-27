@@ -90,6 +90,68 @@ public sealed class SoldierFightState
     public bool IsInFight => Fight is not null || InFight;
 
     /// <summary>
+    /// <c>SoldierFightState::Store</c> S 0065b8b0: the tag <c>Settlers Fight</c> v3, the fight reference and, in the original
+    /// only when it is valid, int <c>+4</c>, the attackers (<c>ReferencesSoldier::Store</c> S 0053d500: the tag
+    /// <c>Soldiers Container</c> v0, count, references), the defended building, byte retarget, the opponent, the attacked
+    /// building, cells A and B, vertex C, byte left fight, the groups that target the soldier (<c>Logic ReferncesFightGroup</c>
+    /// v0), the group reference, bytes strike hits and in fight. The remake writes the fields also without a fight (a
+    /// soldier on its way to attack a building holds the building before any fight exists): appended in the same place.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Settlers Fight", 3);
+        w.Unique(Fight?.Id ?? EntityId.None);
+        w.Int32(Unused04);
+        w.Section("Soldiers Container", 0);
+        w.Count(Attackers.Count);
+        foreach (var a in Attackers) w.Unique(a);
+        w.Unique(DefendedBuilding);
+        w.Bool(Retarget);
+        w.Unique(Opponent);
+        w.Unique(AttackedBuilding);
+        w.Cell(CellA);
+        w.Cell(CellB);
+        w.Fine(CellC);
+        w.Bool(LeftFight);
+        w.Section("Logic ReferncesFightGroup", 0);
+        w.Count(TargetedBy.Count);
+        foreach (var g in TargetedBy) w.Unique(g.Id);
+        w.Unique(Group?.Id ?? EntityId.None);
+        w.Bool(StrikeHits);
+        w.Bool(InFight);
+    }
+
+    /// <summary>
+    /// The load of <see cref="Save"/>: the fields; the fight, the groups that target the soldier and the group come back as ids
+    /// for the soldier's relink.
+    /// </summary>
+    internal void Load(SaveReader r, out EntityId fight, out List<EntityId> targetedBy, out EntityId group)
+    {
+        r.Section("Settlers Fight", 3);
+        fight = r.Unique();
+        Unused04 = r.Int32();
+        r.Section("Soldiers Container", 0);
+        Attackers.Clear();
+        int n = r.Count(20);
+        for (int i = 0; i < n; i++) Attackers.Add(r.Unique());
+        DefendedBuilding = r.Unique();
+        Retarget = r.Bool();
+        Opponent = r.Unique();
+        AttackedBuilding = r.Unique();
+        CellA = r.Cell();
+        CellB = r.Cell();
+        CellC = r.Fine();
+        LeftFight = r.Bool();
+        r.Section("Logic ReferncesFightGroup", 0);
+        n = r.Count(20);
+        targetedBy = new List<EntityId>(n);
+        for (int i = 0; i < n; i++) targetedBy.Add(r.Unique());
+        group = r.Unique();
+        StrikeHits = r.Bool();
+        InFight = r.Bool();
+    }
+
+    /// <summary>
     /// <c>StoreUntagged</c> S 0065ba40: int <c>+4</c> first, then the fight reference and the rest whatever the validity;
     /// <c>leftFight</c> as an int.
     /// </summary>

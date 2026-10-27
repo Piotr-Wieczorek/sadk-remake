@@ -4,8 +4,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Hud;
 
-// Page 0 (hud-panels.md §3.1.4, §3.1.6): the player rows playerInfo0..5 (nMenu::StatsPlayerInfo) and the player graph
-// (nMenu::StatsGraphPlayers).
+/// <remarks>
+/// <para>
+/// Page 0 (hud-panels.md §3.1.4, §3.1.6): the player rows playerInfo0..5 (nMenu::StatsPlayerInfo) and the player graph
+/// (nMenu::StatsGraphPlayers).
+/// </para>
+/// </remarks>
 public sealed partial class StatisticsPanel
 {
     sealed class PlayerRow
@@ -74,8 +78,8 @@ public sealed partial class StatisticsPanel
                 Avatar = ui.Build(e.Child("avatar"), c, c.Size, "picture"),
                 TextFriendly = e.Attr("textFriendly") ?? "",
                 TextInWar = e.Attr("textInWar") ?? "",
-                ColRed = BuildMode.BuildMenuLayout.Colour(e.Attr("colRed")) ?? Colors.Red,
-                ColGreen = BuildMode.BuildMenuLayout.Colour(e.Attr("colGreen")) ?? Colors.Green,
+                ColRed = UiLayout.Colour(e.Attr("colRed")) ?? Colors.Red,
+                ColGreen = UiLayout.Colour(e.Attr("colGreen")) ?? Colors.Green,
             };
             if (row.Button is { } b)
             {

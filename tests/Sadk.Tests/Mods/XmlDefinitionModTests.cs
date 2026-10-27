@@ -67,7 +67,7 @@ public sealed class XmlDefinitionModTests : IDisposable
     static List<string> LoadErrors(ModTestKit kit, Func<ModSet> load)
     {
         try { load().Unload(); }
-        catch (ModLoadException x) { return x.Errors.ToList(); }
+        catch (ModLoadException x) { return x.Errors.Texts(); }
         Assert.Fail("no error; log:\n" + string.Join("\n", kit.Log));
         return null!;
     }

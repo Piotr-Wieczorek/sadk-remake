@@ -39,7 +39,7 @@ public sealed class MapPartSectionTests
             new SimulationSource("core.game", Array.Empty<System.Reflection.Assembly>(),
                 typeof(PlayerTable).Assembly.GetTypes().Where(t => t != typeof(NavySystem)).Append(typeof(SimTestTypes.NoNavy)).ToList()),
         });
-        Assert.True(withoutNavy.Errors.Count == 0, string.Join("\n", withoutNavy.Errors));
+        Assert.False(withoutNavy.Diagnostics.HasErrors, string.Join("\n", withoutNavy.Diagnostics));
         Assert.DoesNotContain(withoutNavy.Systems, s => s.Type == typeof(NavySystem));
         var world = MatchKit.Build(map, catalog: withoutNavy);
         var part = world.ExportMapPart(world.StartClock);

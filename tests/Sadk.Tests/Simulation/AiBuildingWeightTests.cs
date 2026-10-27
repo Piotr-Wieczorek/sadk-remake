@@ -126,14 +126,14 @@ public sealed class AiBuildingWeightTests(ITestOutputHelper output)
     {
         float elevenTwelfths = BitConverter.Int32BitsToSingle(0x3f6aaaaa);
         float belowHalf = BitConverter.Int32BitsToSingle(0x3effffff);
-        Assert.Equal(6, MilitarySystem.ScaledAttackerCount(6, elevenTwelfths));
+        Assert.Equal(6, AttackDispatch.ScaledAttackerCount(6, elevenTwelfths));
         Assert.Equal(5, (int)(6 * (double)elevenTwelfths + 0.5));
-        Assert.Equal(1, MilitarySystem.ScaledAttackerCount(1, belowHalf));
+        Assert.Equal(1, AttackDispatch.ScaledAttackerCount(1, belowHalf));
         Assert.Equal(0, (int)(1 * (double)belowHalf + 0.5));
-        Assert.Equal(3, MilitarySystem.ScaledAttackerCount(5, 0.5f));
-        Assert.Equal(2, MilitarySystem.ScaledAttackerCount(3, 0.5f));
-        Assert.Equal(7, MilitarySystem.ScaledAttackerCount(7, 1f));
-        Assert.Equal(0, MilitarySystem.ScaledAttackerCount(0, 1f));
-        Assert.Equal(0, MilitarySystem.ScaledAttackerCount(1, 0.25f));
+        Assert.Equal(3, AttackDispatch.ScaledAttackerCount(5, 0.5f));
+        Assert.Equal(2, AttackDispatch.ScaledAttackerCount(3, 0.5f));
+        Assert.Equal(7, AttackDispatch.ScaledAttackerCount(7, 1f));
+        Assert.Equal(0, AttackDispatch.ScaledAttackerCount(0, 1f));
+        Assert.Equal(0, AttackDispatch.ScaledAttackerCount(1, 0.25f));
     }
 }

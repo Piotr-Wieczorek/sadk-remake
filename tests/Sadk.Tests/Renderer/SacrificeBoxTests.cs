@@ -34,14 +34,14 @@ public sealed class SacrificeBoxTests
         var world = MatchKit.Build(loaded, setup);
         world.TakeEvents();
         var session = new Session { World = world };
-        session.Selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+        session.Selection = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c =>
             {
                 session.Sent.Add(c);
                 var r = world.Execute(c, 0);
                 session.Results.Add(r);
                 return r.Accepted;
-            }, world.Catalog.Commands);
+            });
         return session;
     }
 
@@ -68,7 +68,7 @@ public sealed class SacrificeBoxTests
     }
 
     static SacrificeBoxContent Box(Session s, Building site) =>
-        InfoBoxContent.For(s.World, s.Selection.Kind, new SelectionTarget(GameSelection.Building, site.Id), "").Sacrifice!;
+        BaseSelection.Read<SacrificeBoxPart>(s.World, s.Selection.Kind, new SelectionTarget(GameSelection.Building, site.Id)).Content!;
 
     // ── the offers ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -101,7 +101,7 @@ public sealed class SacrificeBoxTests
         var site = PlaceSite(s.World);
         Assert.True(s.Selection.SelectAt(site.Cell));
         Assert.Equal(SelectionKind.SacrificeSelect, s.Selection.Kind);
-        Assert.Equal("infoboxSacrificeSelect", SelectionKind.BoxElement(s.Selection.Kind));
+        Assert.Equal("infoboxSacrificeSelect", InfoBoxes.ElementOf(s.Selection.Kind));
         var box = Box(s, site);
         var offers = s.View.Offers(0);
         var plain = offers.Where(e => ((SacrificeDef)e.Definition).ResearchDuration <= 0).Take(InfoBoxSacrifice.PerRow).ToList();
@@ -168,7 +168,7 @@ public sealed class SacrificeBoxTests
         // the select box no longer fits: the selection's kind becomes the running box's (ResetAndRefresh)
         s.Selection.Update();
         Assert.Equal(SelectionKind.SacrificeRunning, s.Selection.Kind);
-        Assert.Equal("infoboxSacrificeRunning", SelectionKind.BoxElement(s.Selection.Kind));
+        Assert.Equal("infoboxSacrificeRunning", InfoBoxes.ElementOf(s.Selection.Kind));
         var preparing = Box(s, site);
         Assert.Equal("!PREPARING SACRIFICE", preparing.Title);
         Assert.Null(preparing.Time);
@@ -252,7 +252,7 @@ public sealed class SacrificeBoxTests
         Assert.Equal(new SelectionTarget(GameSelection.Building, site.Id), s.Selection.Target);
         Assert.Equal(SelectionKind.SacrificeSelect, s.Selection.Kind);
         Assert.Equal(site.Cell, s.Selection.Cell);
-        Assert.Equal(new[] { 4, GameActions.SacrificeAbortSacrifice, GameActions.SacrificeStart, GameActions.SacrificeAbortResearch },
+        Assert.Equal(new string?[] { GameActions.BuildingDestroy, GameActions.SacrificeAbortSacrifice, GameActions.SacrificeStart, GameActions.SacrificeAbortResearch },
             s.Selection.Actions);
     }
 

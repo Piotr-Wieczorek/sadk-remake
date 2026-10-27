@@ -5,8 +5,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The village's operations that only map scripts reach directly (lua-runtime.md §3.7: menu.createBuilding S 005d9a30,
-// menu.createBuildingWithSettler S 005d9ac0), kept beside the bindings.
+/// <remarks>
+/// <para>
+/// The village's operations that only map scripts reach directly (lua-runtime.md §3.7: menu.createBuilding S 005d9a30,
+/// menu.createBuildingWithSettler S 005d9ac0), kept beside the bindings.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     /// <summary>

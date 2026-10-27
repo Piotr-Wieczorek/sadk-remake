@@ -85,7 +85,7 @@ public sealed class ModSetTests : IDisposable
         var vfs = new VirtualFileSystem();
         var (order, _) = LoadOrder.Resolve(kit.Catalog(), new[] { "godotsim" });
         var e = Assert.Throws<ModLoadException>(() => ModSet.Load(kit.Host(vfs, new AssetLoaders()), order));
-        Assert.Contains(e.Errors, x => x.Contains("[godotsim]") && x.Contains("must not reference Godot"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("[godotsim]") && x.Contains("must not reference Godot"));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class DataStageTests : IDisposable
         try { ModSet.Load(kit.Host(new VirtualFileSystem(), new AssetLoaders()), order); }
         catch (ModLoadException x) { e = x; }
         Assert.True(e is not null, "no error; log:\n" + string.Join("\n", kit.Log));
-        Assert.Contains(e!.Errors, x => x.Contains("[c]") && x.Contains("c/data/data.lua:3") && x.Contains("broken on purpose"));
+        Assert.Contains(e!.Errors.Texts(), x => x.Contains("[c]") && x.Contains("c/data/data.lua:3") && x.Contains("broken on purpose"));
     }
 
     [Fact]

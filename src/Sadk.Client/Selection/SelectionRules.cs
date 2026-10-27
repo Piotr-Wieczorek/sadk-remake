@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -7,6 +8,7 @@ namespace Core.Game.Rendering.Selection;
 /// What the game's own selection holds (<c>ai::game::Selection</c> +0x04, game-commands.md §2.4): presentation state in the
 /// remake, never simulation state (sim-boundary.md §7).
 /// </summary>
+[ModApi]
 public enum GameSelection
 {
     None = 0,
@@ -21,6 +23,7 @@ public enum GameSelection
 /// <summary>
 /// The selected object: its kind and id.
 /// </summary>
+[ModApi]
 public readonly record struct SelectionTarget(GameSelection Kind, EntityId Id)
 {
     public static SelectionTarget None => new(GameSelection.None, EntityId.None);
@@ -29,59 +32,56 @@ public readonly record struct SelectionTarget(GameSelection Kind, EntityId Id)
 }
 
 /// <summary>
-/// The selection kinds of <c>MenuSelection</c> (<c>MenuSelection_ComputeSelectionKind</c> S 006156a0, ingame-ui.md §3.6): the
-/// key of the info box shown and of the actions on the four buttons; −1 none.
+/// The names of the base game's info boxes (<see cref="InfoBoxes"/>): the selection kinds of <c>MenuSelection</c>
+/// (<c>MenuSelection_ComputeSelectionKind</c> S 006156a0, ingame-ui.md §3.6, <c>MenuSelection +0x40</c>), each with the original's
+/// number; <see cref="None"/> (−1) no box.
 /// </summary>
+[ModApi]
 public static class SelectionKind
 {
-    public const int None = -1;
-    public const int ShipRoute = 0;
-    public const int Ship = 1;
-    public const int Casern = 2;
-    public const int TerritoryBuilding = 3;
-    public const int Construction = 4;
-    public const int Flag = 5;
-    public const int Attack = 6;
-    public const int Fight = 7;
-    public const int SacrificeSelect = 8;
-    public const int SacrificeRunning = 9;
-    public const int Production = 0xa;
-    public const int ProductionPlain = 0xb;
-    public const int CreateBuilding = 0xc;
-    public const int Depot = 0xd;
-    public const int Catapult = 0xe;
-    public const int Mine = 0xf;
-    public const int BuildingDefault = 0x10;
-    public const int BuildingDefaultScholar = 0x11;
-    public const int Street = 0x12;
-    public const int CreateFlag = 0x13;
-    public const int SacrificePanelSelect = 0x14;
-
-    /// <summary>
-    /// The layout element of each kind's info box (<c>CreateInfoBoxes</c> S 006167b0), null for a kind without one (6, the
-    /// attack slider only).
-    /// </summary>
-    public static string? BoxElement(int kind) => kind switch
-    {
-        ShipRoute => "infoboxShipRoute",
-        Ship => "infoboxShip",
-        Casern => "infoboxCasern",
-        TerritoryBuilding => "infoboxTerritoryBuilding",
-        Construction => "infoboxConstruction",
-        Flag => "infoboxFlag",
-        Fight => "infoboxFight",
-        SacrificeSelect => "infoboxSacrificeSelect",
-        SacrificeRunning => "infoboxSacrificeRunning",
-        Production or ProductionPlain => "infoboxProduction",
-        Mine => "infoboxMine",
-        CreateBuilding => "infoboxCreateBuilding",
-        Depot => "infoboxDepot",
-        Catapult => "infoboxCatapult",
-        BuildingDefault or BuildingDefaultScholar => "infoboxBuildingDefault",
-        Street => "infoboxStreet",
-        CreateFlag => "infoboxCreateFlag",
-        _ => null,
-    };
+    public const string? None = null;
+    /// <summary>0</summary>
+    public const string ShipRoute = "core.game.shipRoute";
+    /// <summary>1</summary>
+    public const string Ship = "core.game.ship";
+    /// <summary>2</summary>
+    public const string Casern = "core.game.casern";
+    /// <summary>3</summary>
+    public const string TerritoryBuilding = "core.game.territoryBuilding";
+    /// <summary>4</summary>
+    public const string Construction = "core.game.construction";
+    /// <summary>5</summary>
+    public const string Flag = "core.game.flag";
+    /// <summary>6: the attack slider, no box</summary>
+    public const string Attack = "core.game.attack";
+    /// <summary>7</summary>
+    public const string Fight = "core.game.fight";
+    /// <summary>8</summary>
+    public const string SacrificeSelect = "core.game.sacrificeSelect";
+    /// <summary>9</summary>
+    public const string SacrificeRunning = "core.game.sacrificeRunning";
+    /// <summary>0xa</summary>
+    public const string Production = "core.game.production";
+    /// <summary>0xb</summary>
+    public const string ProductionPlain = "core.game.productionPlain";
+    /// <summary>0xc: the build menu's box</summary>
+    public const string CreateBuilding = "core.game.createBuilding";
+    /// <summary>0xd</summary>
+    public const string Depot = "core.game.depot";
+    /// <summary>0xe</summary>
+    public const string Catapult = "core.game.catapult";
+    /// <summary>0xf</summary>
+    public const string Mine = "core.game.mine";
+    /// <summary>0x10</summary>
+    public const string BuildingDefault = "core.game.buildingDefault";
+    /// <summary>0x11</summary>
+    public const string BuildingDefaultScholar = "core.game.buildingDefaultScholar";
+    /// <summary>0x12</summary>
+    public const string Street = "core.game.street";
+    /// <summary>0x13</summary>
+    public const string CreateFlag = "core.game.createFlag";
+    /// <summary>0x14: the sacrifice panel's selection, no box</summary>
+    public const string SacrificePanelSelect = "core.game.sacrificePanelSelect";
 }
 
 /// <summary>
@@ -165,9 +165,10 @@ public static class SelectionRules
     /// <c>MenuSelection_ComputeSelectionKind</c> S 006156a0 (ingame-ui.md §3.6) for the selected object: a flag or street of the
     /// local player 5 / 0x12; a building by <see cref="BuildingKind"/>; a ship of the local player 1; a sea route 0 when its
     /// harbour A is set and the local player's, or else its harbour B is set and the local player's (a harbour's owner, <c>Harbor
-    /// +0x08</c>); −1 otherwise.
+    /// +0x08</c>); none (−1) otherwise. The kinds are the base boxes' names (<see cref="SelectionKind"/>, their numbers
+    /// there).
     /// </summary>
-    public static int Compute(IWorldView world, int local, SelectionTarget target)
+    public static string? Compute(IWorldView world, int local, SelectionTarget target)
     {
         switch (target.Kind)
         {
@@ -197,7 +198,7 @@ public static class SelectionRules
     /// player, else 6; another player's: none; own: 4 while an upgrade runs, else 3 when no construction is pending), then every
     /// other building of the local player by its type's flags.
     /// </summary>
-    public static int BuildingKind(IWorldView world, int local, IBuildingView b)
+    public static string? BuildingKind(IWorldView world, int local, IBuildingView b)
     {
         var def = b.Type?.Definition as BuildingDef;
         bool own = b.Owner == local;
@@ -260,35 +261,49 @@ public static class SelectionRules
     }
 
     /// <summary>
-    /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), 0 = hidden.
+    /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), null = hidden.
     /// <paramref name="cellInMap"/> is whether the menu selection's cell lies inside the map (kind 0xc);
     /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11); <paramref name="upgrading"/> adds the
     /// upgrade's cancel (30) to the construction box; <paramref name="soldierKind"/> is the military building's wanted kind
     /// (<c>Military+0x68</c>): 1 (bowmen) puts 13 "set to swordsmen" on button 3, else 14 "set to bowmen".
     /// </summary>
-    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true, bool upgrading = false, int soldierKind = 0)
+    public static string?[] Actions(string? kind, bool cellInMap, bool productionEnabled = true, bool upgrading = false, int soldierKind = 0)
     {
-        int toggle = productionEnabled ? GameActions.ProductionPause : GameActions.ProductionResume;
+        string toggle = productionEnabled ? GameActions.ProductionPause : GameActions.ProductionResume;
         return kind switch
         {
-            SelectionKind.ShipRoute => new[] { 1, 2, 3, 0 },
-            SelectionKind.Casern => new[] { 4, 15, 17, 19 },
-            SelectionKind.TerritoryBuilding => new[] { 4, 5, soldierKind == 1 ? GameActions.MilitarySetToSwordsMen : GameActions.MilitarySetToBowMen, 0 },
-            SelectionKind.Construction => new[] { 4, 6, upgrading ? GameActions.UpgradeCancel : 0, 0 },
-            SelectionKind.Flag => new[] { 8, 9, 0, 0 },
-            SelectionKind.Attack => new[] { 11, 0, 0, 0 },
-            SelectionKind.Fight => new[] { 12, 0, 0, 0 },
-            SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning => new[] { 4, 23, 22, 21 },
-            SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => new[] { 4, toggle, 0, 0 },
-            SelectionKind.CreateBuilding => new[] { cellInMap ? GameActions.FlagCreate : 0, 0, 0, 0 },
-            SelectionKind.Depot => new[] { 4, 0, 0, 0 },
-            SelectionKind.Catapult => new[] { 4, 26, 0, 0 },
-            SelectionKind.BuildingDefault => new[] { 4, 0, 0, 0 },
-            SelectionKind.BuildingDefaultScholar => new[] { 4, toggle, 0, 0 },
-            SelectionKind.Street => new[] { 28, 29, 0, 0 },
-            SelectionKind.CreateFlag => new[] { 29, 0, 0, 0 },
-            SelectionKind.SacrificePanelSelect => new[] { 23, 22, 21, 0 },
-            _ => new[] { 0, 0, 0, 0 },
+            SelectionKind.ShipRoute => new[] { GameActions.ShipRouteStartExpedition, GameActions.ShipRouteStopExpedition, GameActions.ShipRouteFinishExpedition, null },
+            SelectionKind.Casern => new[] { GameActions.BuildingDestroy, GameActions.CasernEnableTrainingSword, GameActions.CasernEnableTrainingBow, GameActions.CasernEnableUpgrading },
+            SelectionKind.TerritoryBuilding => new[] { GameActions.BuildingDestroy, GameActions.BuildingUpgrade, soldierKind == 1 ? GameActions.MilitarySetToSwordsMen : GameActions.MilitarySetToBowMen, null },
+            SelectionKind.Construction => new[] { GameActions.BuildingDestroy, GameActions.ConstructionPause, upgrading ? GameActions.UpgradeCancel : null, null },
+            SelectionKind.Flag => new[] { GameActions.FlagDestroy, GameActions.FlagBuildStreet, null, null },
+            SelectionKind.Attack => new[] { GameActions.AttackBegin, null, null, null },
+            SelectionKind.Fight => new[] { GameActions.FightRetreat, null, null, null },
+            SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning =>
+                new[] { GameActions.BuildingDestroy, GameActions.SacrificeAbortSacrifice, GameActions.SacrificeStart, GameActions.SacrificeAbortResearch },
+            SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => new[] { GameActions.BuildingDestroy, toggle, null, null },
+            SelectionKind.CreateBuilding => new[] { cellInMap ? GameActions.FlagCreate : null, null, null, null },
+            SelectionKind.Depot => new[] { GameActions.BuildingDestroy, null, null, null },
+            SelectionKind.Catapult => new[] { GameActions.BuildingDestroy, GameActions.CatapultPause, null, null },
+            SelectionKind.BuildingDefault => new[] { GameActions.BuildingDestroy, null, null, null },
+            SelectionKind.BuildingDefaultScholar => new[] { GameActions.BuildingDestroy, toggle, null, null },
+            SelectionKind.Street => new[] { GameActions.StreetDestroy, GameActions.FlagCreate, null, null },
+            SelectionKind.CreateFlag => new[] { GameActions.FlagCreate, null, null, null },
+            SelectionKind.SacrificePanelSelect => new[] { GameActions.SacrificeAbortSacrifice, GameActions.SacrificeStart, GameActions.SacrificeAbortResearch, null },
+            _ => new string?[4],
         };
+    }
+
+    /// <summary>
+    /// <see cref="Actions(string?, bool, bool, bool, int)"/> for the menu selection's object now: its cell, and of a selected
+    /// building its production switch, its upgrade and its military's wanted soldier kind (<c>Military+0x68</c>).
+    /// </summary>
+    public static string?[] ActionsFor(string? kind, MenuSelection selection)
+    {
+        var w = selection.World;
+        IBuildingView? target = null;
+        if (selection.Target.Kind == GameSelection.Building && w.TryGet<IBuildingView>(selection.Target.Id, out var t)) target = t;
+        int soldierKind = target is not null && w.TryGet<IMilitaryBuildingView>(selection.Target.Id, out var m) ? m.SoldierKind : 0;
+        return Actions(kind, selection.CellInMap(selection.Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false, soldierKind);
     }
 }

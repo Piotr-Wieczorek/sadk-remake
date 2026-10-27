@@ -5,15 +5,18 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Military;
 
-// What the military asks of the systems that are built beside it (military.md §3.9, §4: the spec's seams). Each side is an
-// interface; the military uses the first system in tick order that implements it, as the village does with its seams. Without
-// one the military behaves as the original in a world without that subsystem: every factor 1.0, no peace time, no cinematic,
-// no harbour.
-
 /// <summary>
 /// The sacrifices' side of the military (<c>SacrificeModifiers</c> S 006634f0, military.md §3.9) and the cinematic flag
 /// (<c>GameSystem+0xec</c>). The sacrifice system implements it (branch <c>game/sacrifices</c>).
 /// </summary>
+/// <remarks>
+/// <para>
+/// What the military asks of the systems that are built beside it (military.md §3.9, §4: the spec's seams). Each side is an
+/// interface; the military uses the first system in tick order that implements it, as the village does with its seams.
+/// Without one the military behaves as the original in a world without that subsystem: every factor 1.0, no peace time, no
+/// cinematic, no harbour.
+/// </para>
+/// </remarks>
 public interface IMilitarySacrifices
 {
     /// <summary>
@@ -135,52 +138,28 @@ public interface IMilitaryAi
 
 public sealed partial class MilitarySystem
 {
-    IMilitarySacrifices? sacrifices;
-    IMilitaryNavy? navy;
-    IMilitaryAi? ai;
-    bool seamsResolved;
-
+    /// <summary>
+    /// The seams, each the first of the world's systems that implements it (null: none), taken once at the set-up
+    /// (<see cref="Start"/>, when every system of the world exists).
+    /// </summary>
     void ResolveSeams()
     {
-        if (seamsResolved) return;
-        seamsResolved = true;
-        sacrifices = World.Systems.OfType<IMilitarySacrifices>().FirstOrDefault();
-        navy = World.Systems.OfType<IMilitaryNavy>().FirstOrDefault();
-        ai = World.Systems.OfType<IMilitaryAi>().FirstOrDefault();
+        Sacrifices = World.Systems.OfType<IMilitarySacrifices>().FirstOrDefault();
+        Navy = World.Systems.OfType<IMilitaryNavy>().FirstOrDefault();
+        Ai = World.Systems.OfType<IMilitaryAi>().FirstOrDefault();
     }
 
     /// <summary>
     /// The sacrifices' seam (<see cref="IMilitarySacrifices"/>); null = neutral.
     /// </summary>
-    public IMilitarySacrifices? Sacrifices
-    {
-        get
-        {
-            ResolveSeams();
-            return sacrifices;
-        }
-    }
+    public IMilitarySacrifices? Sacrifices { get; private set; }
 
     /// <summary>
     /// The navy's seam (<see cref="IMilitaryNavy"/>); null = no harbours.
     /// </summary>
-    internal IMilitaryNavy? Navy
-    {
-        get
-        {
-            ResolveSeams();
-            return navy;
-        }
-    }
+    internal IMilitaryNavy? Navy { get; private set; }
 
-    IMilitaryAi? Ai
-    {
-        get
-        {
-            ResolveSeams();
-            return ai;
-        }
-    }
+    internal IMilitaryAi? Ai { get; private set; }
 
-    bool IsPeaceTime(int player) => PlayerTable.IsSlot(player) && (Sacrifices?.IsPeaceTime(player) ?? false);
+    internal bool IsPeaceTime(int player) => PlayerTable.IsSlot(player) && (Sacrifices?.IsPeaceTime(player) ?? false);
 }

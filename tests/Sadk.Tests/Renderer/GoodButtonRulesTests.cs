@@ -94,6 +94,7 @@ public sealed class GoodButtonRulesTests
         public void Query(EntityKind kind, GridRect cells, List<EntityId> into) { }
         public MatchSetup Setup => null!;
         public Sadk.Engine.Registry.Registry? Registry => null;
+        public T? Config<T>(string key) where T : Sadk.Engine.Registry.Def => null;
     }
 
     static EntityId Id(long v) => new(v);

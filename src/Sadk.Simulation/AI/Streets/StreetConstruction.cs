@@ -68,12 +68,24 @@ public sealed class StreetConstruction
     public int BestCost2 { get; private set; } = 1000;
 
     /// <summary>
+    /// The street plans of <see cref="StrategyStep"/> and <see cref="BestStrategy"/> (<c>BuildStreetTo</c> S 005a3050,
+    /// ai-player.md §3.7; the original names none): none (after a retry), a direct plan, a plan to a flag-capable cell of the
+    /// target's street, a plan between the flags then from the target's flag or from the source's flag, a plan between the flags
+    /// then to a flag-capable cell of the path, a direct plan with water streets, and the last step that builds the best variant.
+    /// </summary>
+    public static class Strategies
+    {
+        public const int None = 0, Direct = 1, ToTargetStreet = 2, ViaTargetFlag = 3, ViaSourceFlag = 4, ViaPathCell = 5,
+            WaterStreet = 6, Build = 7;
+    }
+
+    /// <summary>
     /// +0x50 / +0x54: the constructor leaves both at 7, so the first target found after activation is put on the tried list
     /// once before it is evaluated.
     /// </summary>
-    public int BestStrategy { get; private set; } = 7;
+    public int BestStrategy { get; private set; } = Strategies.Build;
 
-    public int StrategyStep { get; private set; } = 7;
+    public int StrategyStep { get; private set; } = Strategies.Build;
 
     /// <summary>
     /// +0x58: the target found by the previous search.
@@ -164,7 +176,7 @@ public sealed class StreetConstruction
         }
         if (found.Cell == LastTarget)
         {
-            if (StrategyStep != 7)
+            if (StrategyStep != Strategies.Build)
             {
                 StrategyStep++;
                 if (EvaluateStrategy(flag, found))
@@ -211,8 +223,8 @@ public sealed class StreetConstruction
 
     void ResetStrategy()
     {
-        BestStrategy = 0;
-        StrategyStep = 0;
+        BestStrategy = Strategies.None;
+        StrategyStep = Strategies.None;
         BestCost = 1000;
         BestCost2 = 1000;
         Via = MapPos.None;
@@ -244,7 +256,7 @@ public sealed class StreetConstruction
         var sys = System;
         switch (StrategyStep)
         {
-            case 1:
+            case Strategies.Direct:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.Begin(to);
@@ -260,7 +272,7 @@ public sealed class StreetConstruction
                 plan.End();
                 return false;
             }
-            case 2:
+            case Strategies.ToTargetStreet:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.Begin(to);
@@ -289,11 +301,11 @@ public sealed class StreetConstruction
                 plan.End();
                 return false;
             }
-            case 3:
-            case 4:
+            case Strategies.ViaTargetFlag:
+            case Strategies.ViaSourceFlag:
             {
                 var plan = new AiStreetPlan(sys);
-                var second = StrategyStep == 3 ? to : from;
+                var second = StrategyStep == Strategies.ViaTargetFlag ? to : from;
                 plan.PlanBetweenFlags(from, to);
                 int length = plan.PathLength;
                 if (plan.Valid && length <= BestCost)
@@ -309,7 +321,7 @@ public sealed class StreetConstruction
                 plan.Reset();
                 return false;
             }
-            case 5:
+            case Strategies.ViaPathCell:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.PlanBetweenFlags(from, to);
@@ -335,7 +347,7 @@ public sealed class StreetConstruction
                 plan.Reset();
                 return false;
             }
-            case 6:
+            case Strategies.WaterStreet:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.Begin(to);
@@ -351,7 +363,7 @@ public sealed class StreetConstruction
                 plan.End();
                 return false;
             }
-            case 7:
+            case Strategies.Build:
             {
                 bool built = BuildBest(from, to);
                 BestStrategy = 0;
@@ -367,12 +379,12 @@ public sealed class StreetConstruction
         var sys = System;
         switch (BestStrategy)
         {
-            case 1:
+            case Strategies.Direct:
                 return sys.BuildStreetTo(from, to.Cell, StreetType.Land);
-            case 2:
+            case Strategies.ToTargetStreet:
                 return sys.BuildStreetTo(from, Via, StreetType.Land);
-            case 3:
-            case 4:
+            case Strategies.ViaTargetFlag:
+            case Strategies.ViaSourceFlag:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.PlanBetweenFlags(from, to);
@@ -381,12 +393,12 @@ public sealed class StreetConstruction
                 {
                     Net.RemoveStreet(plan.Street!.Id);
                     sys.BuildStreetTo(from, to.Cell, StreetType.Land);
-                    built = sys.BuildStreetTo(BestStrategy == 3 ? to : from, plan.EndCell, StreetType.Land);
+                    built = sys.BuildStreetTo(BestStrategy == Strategies.ViaTargetFlag ? to : from, plan.EndCell, StreetType.Land);
                 }
                 plan.Reset();
                 return built;
             }
-            case 5:
+            case Strategies.ViaPathCell:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.PlanBetweenFlags(from, to);
@@ -404,7 +416,7 @@ public sealed class StreetConstruction
                 plan.Reset();
                 return built;
             }
-            case 6:
+            case Strategies.WaterStreet:
             {
                 var plan = new AiStreetPlan(sys);
                 plan.Begin(to);

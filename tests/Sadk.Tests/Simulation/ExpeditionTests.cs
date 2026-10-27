@@ -72,7 +72,7 @@ public sealed class ExpeditionTests(ITestOutputHelper output)
         for (int t = 0; t < 12000 && waiting < 0; t++)
         {
             run.Step();
-            if (ship.ExpeditionState == NavySystem.ExpeditionStates.WaitingForOrders) waiting = run.World.Tick;
+            if (ship.ExpeditionState == ExpeditionStates.WaitingForOrders) waiting = run.World.Tick;
         }
         output.WriteLine($"assigned at tick {start}, waiting for orders at tick {waiting}");
         Assert.True(waiting > 0, $"the expedition did not arrive: state {ship.ExpeditionState}, units {ship.ExpeditionUnits.Count}, cargo {ship.Packages.Count} packages {ship.Settlers.Count} settlers");

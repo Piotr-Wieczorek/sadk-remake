@@ -2,10 +2,13 @@ using Core.Game.AI;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Military;
 using Core.Game.Net;
 using Core.Game.Settlers;
+using Core.Game.Settlers.Kernels;
 using Core.Game.Transport;
 using Core.Game.Village;
+using Core.Game.Village.Kernels;
 using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -14,15 +17,20 @@ namespace Core.Game.Navy;
 
 /// <summary>
 /// Step 14 of the tick: the navy (<c>NNavy::System</c>, 0x68 bytes, vftable S 007eb3d0, navy.md): the ships in creation order, the
-/// map's sea routes and harbours. One file per concern: harbours and their flags (NavySystem.Harbours.cs), routes and sea streets
-/// (NavySystem.Routes.cs), movement (NavySystem.Movement.cs), the ship state machine (NavySystem.Ships.cs), cargo
-/// (NavySystem.Cargo.cs), ship building (NavySystem.Construction.cs), the seams of the other systems (NavySeams.cs).
+/// map's sea routes and harbours. The system keeps the three lists, the tick order, the ships' life and state machine
+/// (NavySystem.Ships.cs), the save sections and the checksum (NavySystem.Store.cs, Ship.Store.cs) and the seams (NavySeams.cs,
+/// NavySystem.Queries.cs); the rules are
+/// its parts (<see cref="NavyPart"/>): the harbours' flags and docking positions (<see cref="HarbourLinks"/>), the water and coast
+/// queries (<see cref="CoastQueries"/>), the sea-route network (<see cref="SeaRoutes"/>), the ships' movement
+/// (<see cref="ShipNavigation"/>), their cargo (<see cref="ShipCargo"/>), the expeditions (<see cref="Expeditions"/>) and the
+/// ship-building sites (<see cref="Shipyards"/>); the sea attacks' side is NavySystem.Military.cs. The system's public members are
+/// the navy's entry points for the other systems; where a rule lives in a part they hand over to it.
 /// <para>
 /// The world build loads the routes and harbours of the map (a map holds no ships) and announces them third in the post-load,
 /// after the village and the street net (<c>NNavy::System::PostLoad</c> S 005b3a90: routes, then harbours). Each tick
 /// (<c>NNavy::System::Update</c> S 005b39d0) every ship is updated in vector order and a ship that reached state 7 is destroyed
 /// at once, its successor moving into its slot and running in the same pass; then every harbour places its flag
-/// (<see cref="PlaceFlagAndRevealExitsForCellOwner"/>). The net tick checksum is <c>StoreUntagged</c> S 005b36a0.
+/// (<see cref="HarbourLinks.PlaceFlagAndRevealExitsForCellOwner"/>). The net tick checksum is <c>StoreUntagged</c> S 005b36a0.
 /// </para>
 /// </summary>
 [SimSystem("core.game.navy", After = "core.game.military")]
@@ -37,9 +45,52 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     readonly SortedDictionary<EntityId, Ship> shipById = new();
     ShipConfigDef? config;
     MapSystem? map;
-    AStar? search;
-    ShipStepCost? stepCost;
-    FloodFill? flood;
+
+    public NavySystem()
+    {
+        HarbourLinks = new HarbourLinks(this);
+        Coast = new CoastQueries(this);
+        SeaRoutes = new SeaRoutes(this);
+        Navigation = new ShipNavigation(this);
+        Cargo = new ShipCargo(this);
+        Expeditions = new Expeditions(this);
+        Shipyards = new Shipyards(this);
+    }
+
+    /// <summary>
+    /// The harbours' flags and docking positions.
+    /// </summary>
+    public HarbourLinks HarbourLinks { get; }
+
+    /// <summary>
+    /// The water and coast queries and the navy's map searches.
+    /// </summary>
+    public CoastQueries Coast { get; }
+
+    /// <summary>
+    /// The routes' ships, the sea streets and the landmasses they connect.
+    /// </summary>
+    public SeaRoutes SeaRoutes { get; }
+
+    /// <summary>
+    /// The ships' movement: steps, paths, route legs, docking and anchorage.
+    /// </summary>
+    public ShipNavigation Navigation { get; }
+
+    /// <summary>
+    /// The ships' cargo: loading, unloading, boarding and disembarking.
+    /// </summary>
+    public ShipCargo Cargo { get; }
+
+    /// <summary>
+    /// The expeditions and the route commands.
+    /// </summary>
+    public Expeditions Expeditions { get; }
+
+    /// <summary>
+    /// The ship-building sites.
+    /// </summary>
+    public Shipyards Shipyards { get; }
 
     /// <summary>
     /// +0x0c: set when the map's navy section was read; saved, not hashed.
@@ -64,50 +115,53 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// The registry's ship configuration (<c>ShipConfig</c>, <c>sh_*</c>); its constructor defaults (S 005556c0) without one.
     /// </summary>
-    public ShipConfigDef Config => config ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.ShipConfigKey, out var e)
-        && e.Definition is ShipConfigDef c ? c : new ShipConfigDef();
+    public ShipConfigDef Config => config ??= World.Config<ShipConfigDef>(BaseKinds.ShipConfigKey) ?? new ShipConfigDef();
 
     internal MapSystem Map => map ??= World.System<MapSystem>();
 
-    internal StreetNetSystem? Net => World.TryGetSystem<StreetNetSystem>(out var n) ? n : null;
+    internal StreetNetSystem? Net { get; private set; }
 
-    internal VillageSystem? Village => World.TryGetSystem<VillageSystem>(out var v) ? v : null;
+    internal VillageSystem? Village { get; private set; }
 
-    internal TransportSystem? Transport => World.TryGetSystem<TransportSystem>(out var t) ? t : null;
+    internal TransportSystem? Transport { get; private set; }
 
-    internal SettlerSystem? Settlers => World.TryGetSystem<SettlerSystem>(out var s) ? s : null;
+    internal SettlerSystem? Settlers { get; private set; }
 
     internal PlayerTable Players => World.System<PlayerTable>();
-
-    INavyAi? ai;
-    bool aiResolved;
 
     /// <summary>
     /// The computer players' side (<see cref="INavyAi"/>); null = no computer players.
     /// </summary>
-    INavyAi? Ai
+    internal INavyAi? Ai { get; private set; }
+
+    /// <summary>
+    /// The systems beside the navy it asks, each the first of the world's systems that is one (null: none), taken once at the
+    /// set-up, when every system of the world exists.
+    /// </summary>
+    public override void Start(MatchSetup setup)
     {
-        get
-        {
-            if (!aiResolved)
-            {
-                aiResolved = true;
-                ai = World.Systems.OfType<INavyAi>().FirstOrDefault();
-            }
-            return ai;
-        }
+        var systems = World.Systems;
+        Net = systems.OfType<StreetNetSystem>().FirstOrDefault();
+        Village = systems.OfType<VillageSystem>().FirstOrDefault();
+        Transport = systems.OfType<TransportSystem>().FirstOrDefault();
+        Settlers = systems.OfType<SettlerSystem>().FirstOrDefault();
+        Military = systems.OfType<MilitarySystem>().FirstOrDefault();
+        Ai = systems.OfType<INavyAi>().FirstOrDefault();
     }
-
-    // pPathfinderA (+0x10), the free ship movement's A*; made for the map on first use as NNavy::System::Init S 005b3360 does
-    AStar Search => search ??= new AStar(Map.Grid);
-
-    ShipStepCost StepCost => stepCost ??= new ShipStepCost(Map);
-
-    FloodFill Flood => flood ??= new FloodFill(Map.Grid);
 
     public ShipRoute? RouteById(EntityId id) => id.IsValid ? routeById.GetValueOrDefault(id) : null;
 
     public Harbour? HarbourById(EntityId id) => id.IsValid ? harbourById.GetValueOrDefault(id) : null;
+
+    /// <summary>
+    /// <c>HarborList::FindAtPos(pos)</c> S 005b5d20: the first harbour in list order whose cell is the position; null for none.
+    /// </summary>
+    public Harbour? HarbourAt(MapPos cell)
+    {
+        foreach (var h in harbours)
+            if (h.Cell == cell) return h;
+        return null;
+    }
 
     /// <summary>
     /// <c>NNavy::System::FindShipByUnique</c> S 005b3810.
@@ -124,8 +178,121 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         return null;
     }
 
-    // the 64-bit phase test of the ship functions: (tick + unique id) % n, signed (__allrem)
-    bool Phase(Ship s, int n) => unchecked((long)(uint)World.Tick + s.Id.Value) % n == 0;
+    /// <summary>
+    /// <c>ShipRouteList::FindByPathCell</c>: the first route in list order whose path holds the cell, or null.
+    /// </summary>
+    public ShipRoute? FindRouteByPathCell(MapPos cell)
+    {
+        foreach (var r in routes)
+            if (r.Path.Contains(cell)) return r;
+        return null;
+    }
+
+    /// <summary>
+    /// The flag of the ship's harbour (ship +0x24 → +0x60 → harbour +0x38): the target flag of the ship's orders and requests.
+    /// </summary>
+    public Flag? HarbourFlagOf(EntityId ship) =>
+        ShipById(ship) is { } s && HarbourById(s.Movement.TargetHarbour) is { } h ? Net?.FlagById(h.Flag) : null;
+
+    /// <summary>
+    /// The message type of the navy's player messages: the expedition's (<c>Expedition::Update</c> S 005b8ac0,
+    /// <c>Expedition::GatherCargo</c> S 005b8470), <c>!Ship constructed</c> (<c>ConstructShip::Update</c> S 0077d6c0) and
+    /// <c>!No Place for Ship found!</c> (<c>Constructor::UpdateShipConstruction</c> S 0065e770).
+    /// </summary>
+    public static int ShipMessageType => 6;
+
+    /// <summary>
+    /// <c>Ship::GetNameKey</c> S 005bb8b0: <c>"!" + tribe name + "ShipName" + number</c>.
+    /// </summary>
+    public string ShipNameKey(Ship s) =>
+        $"!{(PlayerTable.IsSlot(s.Owner) ? Players[s.Owner].TribeDef?.Name : null) ?? ""}ShipName{s.ShipNumber}";
+
+    /// <summary>
+    /// The 64-bit phase test of the ship functions: <c>(tick + unique id) % n == 0</c>, signed (<c>__allrem</c>).
+    /// </summary>
+    internal bool Phase(Ship s, int n) => unchecked((long)(uint)World.Tick + s.Id.Value) % n == 0;
+
+    // ── Entry points of the other systems into the parts ───────────────────────────────────────────────────────────
+
+    /// <inheritdoc cref="HarbourLinks.AttachFlag"/>
+    public void AttachFlag(Harbour h, Flag flag) => HarbourLinks.AttachFlag(h, flag);
+
+    /// <inheritdoc cref="CoastQueries.IsFreeWaterCell"/>
+    internal bool IsFreeWaterCell(MapPos c) => Coast.IsFreeWaterCell(c);
+
+    /// <inheritdoc cref="CoastQueries.FindShipPlacement"/>
+    public (MapPos Water, MapPos Shore) FindShipPlacement(MapPos origin, int radius, int player) => Coast.FindShipPlacement(origin, radius, player);
+
+    /// <inheritdoc cref="SeaRoutes.HasPlayerShip"/>
+    public bool HasPlayerShip(ShipRoute r, int player) => SeaRoutes.HasPlayerShip(r, player);
+
+    /// <inheritdoc cref="SeaRoutes.PlayerShipOn"/>
+    public Ship? PlayerShipOn(ShipRoute r, int player) => SeaRoutes.PlayerShipOn(r, player);
+
+    /// <inheritdoc cref="SeaRoutes.AreContinentsConnectedForPlayer"/>
+    public bool AreContinentsConnectedForPlayer(int player, int a, int b) => SeaRoutes.AreContinentsConnectedForPlayer(player, a, b);
+
+    /// <inheritdoc cref="ShipNavigation.MoveToTile"/>
+    public void MoveToTile(Ship s, MapPos target) => Navigation.MoveToTile(s, target);
+
+    /// <inheritdoc cref="Expeditions.LinkShipUnit"/>
+    public void LinkShipUnit(Settler settler, EntityId ship) => Expeditions.LinkShipUnit(settler, ship);
+
+    /// <inheritdoc cref="Expeditions.GetAssignShipBlockReason"/>
+    public int GetAssignShipBlockReason(ShipRoute r, int player) => Expeditions.GetAssignShipBlockReason(r, player);
+
+    /// <inheritdoc cref="Expeditions.AssignNearestIdleShip"/>
+    public bool AssignNearestIdleShip(ShipRoute r, int player) => Expeditions.AssignNearestIdleShip(r, player);
+
+    /// <inheritdoc cref="Expeditions.HasActivePlayerExpedition"/>
+    public bool HasActivePlayerExpedition(ShipRoute r, int player) => Expeditions.HasActivePlayerExpedition(r, player);
+
+    /// <inheritdoc cref="Expeditions.IsPlayerExpeditionWaitingForOrders"/>
+    public bool IsPlayerExpeditionWaitingForOrders(ShipRoute r, int player) => Expeditions.IsPlayerExpeditionWaitingForOrders(r, player);
+
+    /// <inheritdoc cref="Expeditions.OrderPlayerExpeditionFoundColony"/>
+    public void OrderPlayerExpeditionFoundColony(ShipRoute r, int player) => Expeditions.OrderPlayerExpeditionFoundColony(r, player);
+
+    /// <inheritdoc cref="Expeditions.GetFoundColonyBlockReason"/>
+    public int GetFoundColonyBlockReason(ShipRoute r, int player) => Expeditions.GetFoundColonyBlockReason(r, player);
+
+    /// <inheritdoc cref="Shipyards.UpdateShipConstruction"/>
+    public void UpdateShipConstruction(Constructor builder, Building site, GoToConstructionPlace walk) =>
+        Shipyards.UpdateShipConstruction(builder, site, walk);
+
+    /// <inheritdoc cref="Shipyards.WriteShipMovie"/>
+    public void WriteShipMovie(Constructor builder, ChecksumWriter w) => Shipyards.WriteShipMovie(builder, w);
+
+    /// <inheritdoc cref="Shipyards.ExistingShipMovieOf"/>
+    internal ConstructShip? ExistingShipMovieOf(Constructor builder) => Shipyards.ExistingShipMovieOf(builder);
+
+    /// <inheritdoc cref="Shipyards.ShipMovieForLoad"/>
+    internal ConstructShip ShipMovieForLoad(Constructor builder) => Shipyards.ShipMovieForLoad(builder);
+
+    // ── The sea attacks' calls into the parts (NavySystem.Military.cs) ────────────────────────────────────────────────
+    // They go when the mission becomes a part of its own (S 005ba250 and the NavyLink_*Military* functions).
+
+    void AddRouteShip(ShipRoute r, Ship s) => SeaRoutes.AddRouteShip(r, s);
+
+    void RemoveRouteShip(ShipRoute r, Ship s) => SeaRoutes.RemoveRouteShip(r, s);
+
+    void SetRoute(Ship s, ShipRoute r) => Navigation.SetRoute(s, r);
+
+    void ClearRoute(Ship s) => Navigation.ClearRoute(s);
+
+    bool MoveToHarbour(Ship s, Harbour h) => Navigation.MoveToHarbour(s, h);
+
+    void SailToOppositeRouteEnd(Ship s) => Navigation.SailToOppositeRouteEnd(s);
+
+    bool UnloadStep(Ship s) => Cargo.UnloadStep(s);
+
+    bool DisembarkOneSettler(Ship s, out Settler? left) => Cargo.DisembarkOneSettler(s, out left);
+
+    void EnterShip(Settler settler, bool unlinkFromFlag) => Cargo.EnterShip(settler, unlinkFromFlag);
+
+    static bool IsAboard(SettlerMovement m) => ShipCargo.IsAboard(m);
+
+    static void LinkCargoSettler(Ship s, Settler settler) => ShipCargo.LinkCargoSettler(s, settler);
 
     // ── World build ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -181,7 +348,8 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// <c>NNavy::System::Update</c> S 005b39d0 (navy.md §4): every ship in vector order (<see cref="UpdateShip"/>); a ship in state
     /// 7 afterwards is destroyed and erased, the next ship moving into its slot and updated in the same pass. Then
-    /// <c>HarborList::PlaceFlagsAndRevealExitsForCellOwners</c> S 005b61e0 for every harbour in list order.
+    /// <c>HarborList::PlaceFlagsAndRevealExitsForCellOwners</c> S 005b61e0 for every harbour in list order
+    /// (<see cref="HarbourLinks.PlaceFlagAndRevealExitsForCellOwner"/>).
     /// </summary>
     public override void Update()
     {
@@ -189,7 +357,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         {
             var s = ships[i];
             UpdateShip(s);
-            s.CargoEmptyCache = IsCargoEmpty(s);
+            s.CargoEmptyCache = Cargo.IsEmpty(s);
             if (s.State == ShipStates.Sunk && i < ships.Count && ReferenceEquals(ships[i], s))
             {
                 ships.RemoveAt(i);
@@ -199,7 +367,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
             }
             if (i < ships.Count && ReferenceEquals(ships[i], s)) i++;
         }
-        foreach (var h in harbours) PlaceFlagAndRevealExitsForCellOwner(h);
+        foreach (var h in harbours) HarbourLinks.PlaceFlagAndRevealExitsForCellOwner(h);
     }
 
     // ── Entities, motion ───────────────────────────────────────────────────────────────────────────────────────────
@@ -243,132 +411,5 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         }
     }
 
-    // ── Checksum ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// <c>NNavy::System::StoreUntagged</c> S 005b36a0 (navy.md §7), without the <c>initialized</c> byte: the ship count, per ship the
-    /// owner's index and <c>Ship::StoreUntagged</c> S 005bb1a0 (unique, movement, state, counter, expedition, name number, cargo,
-    /// condition, military; no construction record), then the routes and the harbours (the remake's form of
-    /// <c>ShipRouteList::StoreUntagged</c> and <c>HarborList::StoreUntagged</c>: ids, ends, ships, street, path; type, owner, cell,
-    /// exits with their docking positions, flag).
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w) => Write(w, false);
-
     // the ships, routes and harbours; full = the Store form (each ship's construction record after its unique id)
-    void Write(ChecksumWriter w, bool full)
-    {
-        w.UInt32((uint)ships.Count);
-        foreach (var s in ships)
-        {
-            w.Int32(s.Owner);
-            WriteShip(s, w, full, Transport);
-        }
-        w.Int32(routes.Count);
-        foreach (var r in routes)
-        {
-            w.Int64(r.Id.Value);
-            w.Int64(r.HarbourA.Value);
-            w.Int64(r.HarbourB.Value);
-            w.Int32(r.Ships.Count);
-            foreach (var id in r.Ships) w.Int64(id.Value);
-            w.Int64(r.Street.Value);
-            w.Int32(r.Path.Count);
-            foreach (var c in r.Path) { w.Int32(c.X); w.Int32(c.Y); }
-        }
-        w.Int32(harbours.Count);
-        foreach (var h in harbours)
-        {
-            w.Int64(h.Id.Value);
-            w.Int32(h.TypeId);
-            w.Int32(h.Owner);
-            w.Int32(h.Cell.X); w.Int32(h.Cell.Y);
-            w.Int32(h.Exits.Count);
-            foreach (var e in h.Exits)
-            {
-                w.Int32(e.Cell.X); w.Int32(e.Cell.Y);
-                w.Int64(e.Route.Value);
-                w.Int32(e.Docks.Count);
-                foreach (var d in e.Docks) { w.Int32(d.Cell.X); w.Int32(d.Cell.Y); w.Int64(d.Ship.Value); }
-            }
-            w.Int64(h.Flag.Value);
-        }
-    }
-
-    // Ship::StoreUntagged S 005bb1a0 with Movement::StoreUntagged (the Navy Movement record of §7: path, interrupted, anchorage,
-    // harbour, route, cooldown, state, then NMovement::Base: cells and interpolator)
-    static void WriteShip(Ship s, ChecksumWriter w, bool full, TransportSystem? transport)
-    {
-        w.Int64(s.Id.Value);
-        if (full)
-        {
-            // Construction::Store (tag "NavyConstruction" version 2): remainingWork1, remainingWork2, constructor, buildCell, site
-            w.Single(s.RemainingMain);
-            w.Single(s.RemainingFrame);
-            w.Int64(s.Constructor.Value);
-            w.Int32(s.BuildCell.X); w.Int32(s.BuildCell.Y);
-            w.Int64(s.Shipyard.Value);
-        }
-        var m = s.Movement;
-        w.Int32(m.Path.Count);
-        foreach (var c in m.Path) { w.Int32(c.X); w.Int32(c.Y); }
-        w.UInt32(m.PathIndex);
-        w.Bool(m.PathValid);
-        w.Bool(m.PathNew);
-        w.Bool(m.Interrupted);
-        w.Int32(m.MarkedTile.X); w.Int32(m.MarkedTile.Y);
-        w.Int64(m.TargetHarbour.Value);
-        w.Int64(m.Route.Value);
-        w.Int32(m.AnchorSearchCooldown);
-        w.Int32(m.State);
-        w.Int32(m.Cell.X); w.Int32(m.Cell.Y);
-        w.Int32(m.Target.X); w.Int32(m.Target.Y);
-        w.Int32(m.Next.X); w.Int32(m.Next.Y);
-        w.Single(m.Interpolator.Progress);
-        w.Single(m.Interpolator.CarryOver);
-        w.Single(m.Interpolator.StepRate);
-        w.Int32(s.State);
-        w.Int32(s.StateCountdown);
-        // Expedition::Store S 005b7d30: bActive, the orders, the goods requests (good and package), the units, the state
-        w.Bool(s.ExpeditionActive);
-        w.Int32(s.ExpeditionOrders.Count);
-        foreach (var o in s.ExpeditionOrders) w.Int64(o.Id.Value);
-        var requests = transport?.NeedsOf(s.Id) ?? Array.Empty<NeedGood>();
-        w.Int32(requests.Count);
-        foreach (var n in requests)
-        {
-            Logic.GoodOrder.WriteId(w, n.Good);
-            w.Int64(n.Serving?.Id.Value ?? -1);
-        }
-        w.Int32(s.ExpeditionUnits.Count);
-        foreach (var u in s.ExpeditionUnits) w.Int64(u.Value);
-        w.Int32(s.ExpeditionState);
-        w.UInt32(s.ShipNumber);
-        w.Int32(s.Packages.Count);
-        foreach (var p in s.Packages) w.Int64(p.Value);
-        w.Int32(s.Settlers.Count);
-        foreach (var p in s.Settlers) w.Int64(p.Value);
-        w.Int32(s.Condition);
-        w.Bool(s.MilitaryActive);
-        w.Int32(s.MilitarySoldiers.Count);
-        foreach (var u in s.MilitarySoldiers) w.Int64(u.Value);
-        w.Int64(s.MilitaryFight.Value);
-        w.Int32(s.MilitaryState);
-    }
-
-    /// <summary>
-    /// The whole state in the order of <c>NNavy::System::Store</c> S 005b35d0 (navy.md §7): the <c>initialized</c> byte, then per ship
-    /// the owner's index and <c>Ship::Store</c> S 005bb060 (the checksum's record with the construction record after the unique id),
-    /// the routes, the harbours; then what the original does not save: the ships' sinking timers (navy.md §7, "Not saved").
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        Write(w, true);
-        foreach (var s in ships)
-        {
-            w.Int32(s.SinkTimerId);
-            w.Int32(s.SinkTimerLeft);
-            w.Int32(s.SinkTimerInitial);
-        }
-    }
 }

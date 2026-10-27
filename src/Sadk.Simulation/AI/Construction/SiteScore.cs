@@ -60,7 +60,7 @@ public static class SiteScore
         {
             int maxDist = 4 - (planter ? 1 : 0);
             var farm = FirstFarmType(ai, player);
-            var near = farm is null ? null : NearestOwnBuildingOfType(ai, player, pos, farm, maxDist);
+            var near = farm is null ? null : ai.Village.NearestBuildingOfType(player, pos, farm, maxDist, false);
             if (near is not null && near.Cell != pos)
             {
                 if (!territory) score = HexGrid.Distance(near.Cell, pos) > maxDist / 2 ? score * 0.2f : 0f;
@@ -119,7 +119,7 @@ public static class SiteScore
             var home = ai.Village.FindNearest(player, pos, HomeList.Depot, -2, HomeSearch.ByDistance);
             if (home.Id.IsValid) at = home.Anchor;
         }
-        else if (NearestOwnBuildingOfType(ai, player, pos, producer, 1000, false) is { } b) at = b.Cell;
+        else if (ai.Village.NearestBuildingOfType(player, pos, producer, 1000, false) is { } b) at = b.Cell;
         if (at is not { } cell) return 0.1f;
         float v = 15.0f - HexGrid.Distance(cell, pos);
         return 1.0f <= v ? v : 1.0f;
@@ -251,27 +251,6 @@ public static class SiteScore
     /// </summary>
     static BuildingDef? FirstFarmType(ComputerPlayerSystem ai, int player) =>
         ai.Players[player].TribeDef is { } t ? AiData.BuildingsOf(t).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Farming) : null;
-
-    /// <summary>
-    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830: the nearest own
-    /// building of the type closer than <c>maxDist + 1</c> (the first of equal distances in the village's order).
-    /// </summary>
-    static Building? NearestOwnBuildingOfType(ComputerPlayerSystem ai, int player, MapPos pos, BuildingDef type, int maxDist, bool completedOnly = false)
-    {
-        Building? best = null;
-        int bestD = maxDist + 1;
-        foreach (var b in ai.Village.Buildings)
-        {
-            if (b.Owner != player || (completedOnly && !b.Finished) || !ReferenceEquals(b.Definition, type)) continue;
-            int d = HexGrid.Distance(b.Cell, pos);
-            if (d < bestD)
-            {
-                bestD = d;
-                best = b;
-            }
-        }
-        return best;
-    }
 }
 
 /// <summary>

@@ -8,9 +8,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
-// logic.map_* (lua-runtime.md §3.6 "Map", §3.6.1, §3.6.2; read in Ghidra 2026-10-16). Cells are column and row; the spiral
-// functions walk the original's hex spiral (HexGrid.Spiral, the order of S 005af910, S 005b1290, S 005afaa0), the rectangle
-// functions the bounding rectangle of their two corners, x outer, y inner, ascending.
+/// <remarks>
+/// <para>
+/// logic.map_* (lua-runtime.md §3.6 "Map", §3.6.1, §3.6.2; read in Ghidra 2026-10-16). Cells are column and row; the spiral
+/// functions walk the original's hex spiral (HexGrid.Spiral, the order of S 005af910, S 005b1290, S 005afaa0), the rectangle
+/// functions the bounding rectangle of their two corners, x outer, y inner, ascending.
+/// </para>
+/// </remarks>
 public sealed partial class LogicLibrary
 {
     /// <summary>

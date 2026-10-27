@@ -126,12 +126,13 @@ public static class InfoBoxSacrifice
     public const uint MaxShownTicks = 100000;
 
     /// <summary>
-    /// The box's content for the selected sacrifice building.
+    /// The content of the select box (<paramref name="select"/>) or the running box for the selected sacrifice building; null
+    /// without the sacrifices' view or the building's state.
     /// </summary>
-    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content)
+    public static SacrificeBoxContent? Content(IWorldView world, IBuildingView b, bool select)
     {
-        if (world.View<ISacrificesView>() is not { } view || view.BuildingState(b.Id) is not { } state) return content;
-        if (content.Kind == SelectionKind.SacrificeSelect)
+        if (world.View<ISacrificesView>() is not { } view || view.BuildingState(b.Id) is not { } state) return null;
+        if (select)
         {
             // S 00637340: the offers into two rows by research duration, 8 each, the rest dropped
             var row0 = new List<SacrificeButtonLook>();
@@ -142,9 +143,9 @@ public static class InfoBoxSacrifice
                 var row = d.ResearchDuration > 0 ? row1 : row0;
                 if (row.Count < PerRow) row.Add(Look(view, b, def, state.State));
             }
-            return content with { Sacrifice = new SacrificeBoxContent { Row0 = row0, Row1 = row1 } };
+            return new SacrificeBoxContent { Row0 = row0, Row1 = row1 };
         }
-        if (state.Definition is not { Definition: SacrificeDef sd } entry) return content;
+        if (state.Definition is not { Definition: SacrificeDef sd } entry) return null;
         // S 00636d80: the button, the costs against both stocks, then the headline by the state
         var stock = new Dictionary<RegistryEntry, int>();
         foreach (var (good, n) in b.InputStock.Concat(b.OutputStock)) stock[good] = stock.GetValueOrDefault(good) + n;
@@ -160,7 +161,7 @@ public static class InfoBoxSacrifice
             box = box with { Title = "!SACRIFICE", Time = time, Progress = progress };
         }
         else if (state.State == 3) box = box with { Title = "!PREPARING SACRIFICE" };
-        return content with { Sacrifice = box };
+        return box;
     }
 
     /// <summary>
@@ -208,62 +209,90 @@ public static class InfoBoxSacrifice
     }
 }
 
-// the sacrifice boxes' members
-public sealed partial class InfoBoxView
+/// <summary>
+/// The sacrifice boxes (<c>InfoBoxSacrificeSelect</c>, kind 8, <c>Update</c> S 00637340; <c>InfoBoxSacrificeRunning</c>, kind 9,
+/// <c>Update</c> S 00636d80): <see cref="Content"/>.
+/// </summary>
+public sealed class SacrificeBoxPart : InfoBoxPart
 {
+    readonly bool select;
+
+    /// <param name="select">the select box, else the running box</param>
+    public SacrificeBoxPart(bool select) => this.select = select;
+
     /// <summary>
-    /// The members of the sacrifice boxes: the select box's are all created by the layout (<c>controltype</c>; its constructor
-    /// S 00637258 makes none, the buttons are bound by name, S 006375f0); the running box's constructor S 006369e0 makes
-    /// <c>contSacrifice</c>, <c>sacrifice</c>, <c>arrow</c> (under <c>contSacrifice</c>), <c>contGoods</c>, <c>goods</c>,
-    /// <c>contDesc</c>, <c>descLong</c> (under <c>contDesc</c>), <c>time</c> and <c>progress</c> (under <c>time</c>) [known,
-    /// disassembly of S 006369e0]: <c>sacrifice</c> through its vtbl+8 (<c>SacrificeButton::Create</c> S 0062f8e0) under
-    /// <c>contSacrifice</c> (00636c36); <c>goods</c> through vtbl+0x84 (<c>GoodList::InitWithItemCount</c> S 0064ab20, 3 items)
-    /// under <c>contGoods</c> (00636cad); <c>time</c> on the box (00636d2a); <c>progress</c> through the ProgressBar's vtbl+8
-    /// (<c>ProgressBar::InitAndAttachToParent</c> S 004bd220) with the parent <c>time</c> (00636d2f..00636d38), so its deployment
-    /// is relative to the time label.
+    /// The members of the select box: all created by the layout (<c>controltype</c>; its constructor S 00637258 makes none, the
+    /// buttons are bound by name, S 006375f0).
     /// </summary>
-    static IReadOnlyList<BoxMember>? SacrificeMembers(int kind) => kind switch
+    public static readonly BoxMember[] SelectMembers =
     {
-        SelectionKind.SacrificeSelect => new BoxMember[]
-        {
-            new("cont0", "picture", null), new("cont1", "picture", null), new("separator0", "picture", null), new("contBuffs", "picture", null),
-        },
-        SelectionKind.SacrificeRunning => new BoxMember[]
-        {
-            new("contSacrifice", "picture", null), new("sacrifice", UiSacrificeButton.Kind, "contSacrifice"), new("arrow", "picture", "contSacrifice"),
-            new("contGoods", "picture", null), new("goods", GoodListKind, "contGoods", Items: InfoBoxSacrifice.RunningCostButtons), new("contDesc", "picture", null),
-            new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", "time"),
-        },
-        _ => null,
+        new("cont0", "picture", null), new("cont1", "picture", null), new("separator0", "picture", null), new("contBuffs", "picture", null),
     };
 
-    void RefreshSacrifice(InfoBoxContent content)
+    /// <summary>
+    /// The members of the running box: its constructor S 006369e0 makes <c>contSacrifice</c>, <c>sacrifice</c>, <c>arrow</c>
+    /// (under <c>contSacrifice</c>), <c>contGoods</c>, <c>goods</c>, <c>contDesc</c>, <c>descLong</c> (under <c>contDesc</c>),
+    /// <c>time</c> and <c>progress</c> (under <c>time</c>) [known, disassembly of S 006369e0]: <c>sacrifice</c> through its vtbl+8
+    /// (<c>SacrificeButton::Create</c> S 0062f8e0) under <c>contSacrifice</c> (00636c36); <c>goods</c> through vtbl+0x84
+    /// (<c>GoodList::InitWithItemCount</c> S 0064ab20, 3 items) under <c>contGoods</c> (00636cad); <c>time</c> on the box
+    /// (00636d2a); <c>progress</c> through the ProgressBar's vtbl+8 (<c>ProgressBar::InitAndAttachToParent</c> S 004bd220) with the
+    /// parent <c>time</c> (00636d2f..00636d38), so its deployment is relative to the time label.
+    /// </summary>
+    public static readonly BoxMember[] RunningMembers =
     {
-        if (content.Kind is not (SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning) || content.Sacrifice is not { } s) return;
-        if (content.Kind == SelectionKind.SacrificeSelect)
+        new("contSacrifice", "picture", null), new("sacrifice", UiSacrificeButton.Kind, "contSacrifice"), new("arrow", "picture", "contSacrifice"),
+        new("contGoods", "picture", null), new("goods", InfoBoxView.GoodListKind, "contGoods", Items: InfoBoxSacrifice.RunningCostButtons),
+        new("contDesc", "picture", null), new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", "time"),
+    };
+
+    /// <summary>
+    /// The box's content (<see cref="InfoBoxSacrifice.Content"/>), null without a selected sacrifice building.
+    /// </summary>
+    public SacrificeBoxContent? Content { get; private set; }
+
+    public override void Update(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Update(world, target, local);
+        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxSacrifice.Content(world, b, select) : null;
+    }
+
+    // the running box's headline written last (null: the layout's text still stands)
+    sealed class RunningHeadline
+    {
+        public string? Text;
+    }
+
+    const string ProgressStartedMeta = "sacrifice_progress";
+
+    public override void Refresh()
+    {
+        // the running box writes its own headline (InfoBoxSacrificeRunning::Update S 00636d80) and keeps it otherwise
+        if (select) base.Refresh();
+        if (View is not { } view || Content is not { } s) return;
+        if (select)
         {
             for (int row = 0; row < 2; row++)
             {
                 var looks = row == 0 ? s.Row0 : s.Row1;
-                var cont = members.GetValueOrDefault($"cont{row}");
+                var cont = view.Member($"cont{row}");
                 for (int col = 0; col < InfoBoxSacrifice.PerRow; col++)
                 {
                     if (cont?.GetNodeOrNull<UiSacrificeButton>($"sacrifice_{row}_{col}") is not { } button) continue;
                     // S 00637340: a button shows only with a sacrifice
                     button.Visible = col < looks.Count;
-                    if (col < looks.Count) SetSacrificeButton(button, looks[col]);
+                    if (col < looks.Count) SetSacrificeButton(view, button, looks[col]);
                 }
             }
             return;
         }
-        if (s.Sacrifice is { } look && members.GetValueOrDefault("sacrifice") is UiSacrificeButton b) SetSacrificeButton(b, look);
-        if (members.GetValueOrDefault("goods") is UiGoodList list)
+        if (s.Sacrifice is { } look && view.Member("sacrifice") is UiSacrificeButton b) SetSacrificeButton(view, b, look);
+        if (view.Member("goods") is UiGoodList list)
         {
             // the running box's constructor leaves the list's counts on (the layout gives no collapse)
             list.ShowCounts = true;
             // its 3 buttons all shown, the costs on them and the rest drawn empty (GoodList::SetFromGoodPairs into SetEntries
             // S 00649100)
-            SetFixedEntries("goods", s.Costs);
+            view.SetEntries("goods", s.Costs);
             if (s.BlankCounts)
                 foreach (var item in list.Items)
                     if (item.Label is { } l) l.Text = "";
@@ -271,19 +300,16 @@ public sealed partial class InfoBoxView
         // the running box is one object for the whole game (MenuSelection's box per kind, SetSelectionKind S 00616f40) whose
         // headline only Update S 00636d80 writes, in three cases; otherwise (a spent site, state 0) it keeps the text written last,
         // in any earlier showing, at first the layout's (Show S 00631a50, UpdateDescription S 00636950 and UpdateHelpText
-        // S 006316e0 leave it); the remake builds the box anew on each showing, so the text written last is kept here
-        if (s.Title is { } title) runningHeadline = title;
-        if (runningHeadline is { } kept && headlineLabel is not null && headlineLabel.Text != kept)
-        {
-            headlineLabel.Text = kept;
-            Headline = kept;
-        }
-        if (members.GetValueOrDefault("time") is UiNode time)
+        // S 006316e0 leave it); the remake builds the box anew on each showing, so the view keeps the text written last
+        var kept = view.Keep<RunningHeadline>(Box.Name);
+        if (s.Title is { } title) kept.Text = title;
+        if (kept.Text is { } text) view.SetHeadline(text);
+        if (view.Member("time") is UiNode time)
         {
             time.Visible = s.Time is not null;
             if (s.Time is { } t && time.Label is { } tl) tl.Text = t;
         }
-        if (members.GetValueOrDefault("progress") is UiProgress bar)
+        if (view.Member("progress") is UiProgress bar)
         {
             // the bar starts at the constructor's value 0 (nUi::ProgressBar::ctor S 004bd280, +0x760) and is written only while
             // the sacrifice runs
@@ -298,133 +324,27 @@ public sealed partial class InfoBoxView
 
     /// <summary>
     /// The select box's button <c>sacrifice_&lt;row&gt;_&lt;column&gt;</c> clicked, as a left click on it does when it shows and is
-    /// enabled; false when it does not.
+    /// enabled; false when it does not (or this is the running box).
     /// </summary>
     public bool ClickSacrifice(int row, int column)
     {
-        if (membersKind != SelectionKind.SacrificeSelect
-            || members.GetValueOrDefault($"cont{row}")?.GetNodeOrNull<UiSacrificeButton>($"sacrifice_{row}_{column}") is not { Visible: true, Disabled: false, Look: { } look })
+        if (!select || View is not { } view
+            || view.Member($"cont{row}")?.GetNodeOrNull<UiSacrificeButton>($"sacrifice_{row}_{column}") is not { Visible: true, Disabled: false, Look: { } look })
             return false;
-        Selection?.SacrificeButtonClicked(look.Definition);
+        view.Selection?.SacrificeButtonClicked(look.Definition);
         return true;
     }
 
-    const string ProgressStartedMeta = "sacrifice_progress";
-
-    // the running box's headline written last (null: the layout's text still stands)
-    string? runningHeadline;
-
-    void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
+    static void SetSacrificeButton(InfoBoxView view, UiSacrificeButton button, SacrificeButtonLook look)
     {
-        button.Set(look, Picture(goods.OfSacrifice(look.Name)));
-        if (ui is { } builder) button.TipMaker ??= def => new SacrificeTip(builder, def, good => Picture(goods.Of(good.Name)));
+        button.Set(look, view.Picture(view.Goods.OfSacrifice(look.Name)));
+        if (view.Builder is { } builder) button.TipMaker ??= def => new SacrificeTip(builder, def, good => view.Picture(view.Goods.Of(good.Name)));
         if (button.Wired) return;
         button.Wired = true;
         button.Pressed += () =>
         {
-            if (button.Look is { } l) Selection?.SacrificeButtonClicked(l.Definition);
+            if (button.Look is { } l) view.Selection?.SacrificeButtonClicked(l.Definition);
         };
-    }
-}
-
-// the sacrifice actions (21, 22, 23), the sacrifice buttons and the boxes' refresh
-public sealed partial class MenuSelection
-{
-    /// <summary>
-    /// Action 22 on a sacrifice that targets other players (<c>sf_setTarget</c> not <c>Target_Owner</c>): the target chooser
-    /// opens (<c>SacrificeTargetPanel::ShowTargetChoice</c>, ingame-ui.md §3.8.9) for the building and the ordered definition.
-    /// </summary>
-    public event Action<EntityId, RegistryEntry>? SacrificeTargetRequested;
-
-    /// <summary>
-    /// <c>ActionButton::RefreshAvailability</c> S 00623da0 for the sacrifice actions (game-commands.md §5.1): 21 while the owner's
-    /// research runs (S 005611b0; code 1 otherwise), 22 when <c>CheckCanStart</c> is 0 (its code otherwise), 23 when
-    /// <c>GetAbortOrCancelBlockReason</c> is 0 (its code otherwise).
-    /// </summary>
-    (bool Available, int Code)? SacrificeAvailability(int action)
-    {
-        if (action is not (GameActions.SacrificeAbortResearch or GameActions.SacrificeStart or GameActions.SacrificeAbortSacrifice)) return null;
-        var w = world();
-        if (w.View<ISacrificesView>() is not { } view || !w.TryGet<IBuildingView>(Target.Id, out var b)) return (false, -1);
-        switch (action)
-        {
-            case GameActions.SacrificeAbortResearch:
-                return view.ResearchOf(b.Owner) is not null ? (true, 0) : (false, 1);
-            case GameActions.SacrificeStart:
-            {
-                int code = view.CheckCanStart(b.Id);
-                // the target chooser (Hud.SacrificeTargetPanel, ShowTargetChoice S 00627210) handles SacrificeTargetRequested in a
-                // match; without a handler a sacrifice aimed at other players cannot be started from the button
-                if (code == 0 && SacrificeTargetRequested is null
-                    && view.BuildingState(b.Id) is { Definition.Definition: SacrificeDef { Target: not SacrificeTarget.Owner } })
-                    return (false, 0);
-                return (code == 0, code);
-            }
-            default:
-            {
-                int code = view.AbortOrCancelBlockReason(b.Id);
-                return (code == 0, code);
-            }
-        }
-    }
-
-    /// <summary>
-    /// <c>ActionButton::ExecuteAction</c> S 00623730 for the sacrifice actions: 21 <c>0x20028</c>, 23 <c>0x20025</c>, 22 the target
-    /// chooser for a definition whose target (<c>SacrificeProperty+0x7c</c>) is not 0, else <c>0x20026</c> with the owner's index.
-    /// </summary>
-    void ExecuteSacrifice(int action)
-    {
-        long id = Target.Id.Value;
-        switch (action)
-        {
-            case GameActions.SacrificeAbortResearch:
-                Send(new AbortSacrificeResearch(id));
-                break;
-            case GameActions.SacrificeAbortSacrifice:
-                Send(new AbortSacrifice(id));
-                break;
-            case GameActions.SacrificeStart:
-            {
-                var w = world();
-                if (!w.TryGet<IBuildingView>(Target.Id, out var b) || w.View<ISacrificesView>()?.BuildingState(Target.Id) is not { Definition: { } def }) return;
-                if (def.Definition is SacrificeDef { Target: not SacrificeTarget.Owner }) SacrificeTargetRequested?.Invoke(Target.Id, def);
-                else Send(new StartOrderedSacrifice(id, b.Owner));
-                break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The target chooser's choice (<c>SacrificeTargetPanel::OnChildClicked</c> S 00626c20): <c>0x20026</c> for the building and the
-    /// chosen player.
-    /// </summary>
-    public void StartSacrificeAgainst(EntityId building, int player) => Send(new StartOrderedSacrifice(building.Value, player));
-
-    /// <summary>
-    /// A sacrifice button of the selected site clicked (<c>SacrificeButton::OnClicked</c> S 0062f390): <c>0x20024</c> when the
-    /// sacrifice can be ordered (<c>CheckCanOrder</c> = 0), else <c>0x20027</c> when its research can start
-    /// (<c>GetResearchState</c> = 0), else nothing.
-    /// </summary>
-    public void SacrificeButtonClicked(RegistryEntry def)
-    {
-        if (Target.Kind != GameSelection.Building || world().View<ISacrificesView>() is not { } view) return;
-        if (view.CheckCanOrder(Target.Id, def) == 0) Send(new OrderSacrifice(Target.Id.Value, def.Id));
-        else if (view.ResearchState(Target.Id, def) == 0) Send(new StartSacrificeResearch(Target.Id.Value, def.Id));
-    }
-
-    /// <summary>
-    /// The sacrifice boxes' per-frame test (S 00637340, S 00636d80): when the site's state no longer fits the box (an order made
-    /// the select box's site busy, a finished sacrifice made the running box's site ready), <c>ResetAndRefresh</c> S 00617db0
-    /// closes the confirmation and the action panel and sets the kind of the game's selection again, without opening the panel.
-    /// </summary>
-    void RefreshSacrificeKind()
-    {
-        if (Kind is not (SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning) || Target.Kind != GameSelection.Building) return;
-        int kind = SelectionRules.Compute(world(), Local, Target);
-        if (kind == Kind) return;
-        PendingConfirmation = 0;
-        PanelClosed?.Invoke();
-        SetKind(kind, refreshPanel: false);
     }
 }
 
@@ -438,14 +358,15 @@ public sealed partial class MenuSelection
 /// </summary>
 public sealed class SacrificeHandlers
 {
-    readonly CurrentMatch match;
-
-    public SacrificeHandlers(CurrentMatch match) => this.match = match;
+    /// <summary>
+    /// The match's build mode, bound by its installer while the match runs.
+    /// </summary>
+    internal MatchBinding<BuildMode.BuildController> Build { get; } = new();
 
     [Handler("core.game.sacrifice")]
     void Click(SacrificeButtonParams p)
     {
-        bool clicked = match.Build?.Box?.ClickSacrifice(p.Row, p.Column) ?? false;
+        bool clicked = Build.Target?.Box.Part is SacrificeBoxPart box && box.ClickSacrifice(p.Row, p.Column);
         GD.Print($"core.game.sacrifice: row {p.Row}, column {p.Column}: {(clicked ? "clicked" : "no such button")}");
     }
 }

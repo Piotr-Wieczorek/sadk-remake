@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering.Objects;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Container;
 using Sadk.Formats.Map;
-using Sadk.Formats.Properties;
 using Sadk.Formats.Settings;
 using Sadk.Tests.Lua;
 
@@ -243,18 +243,22 @@ public sealed class MapObjectsTests
 
     /// <summary>
     /// The shipped map MP_2P_steinfjord: the testbed viewer's report for it is "4838 objects drawn" with no missing
-    /// element, with the gfx names of the original's property scripts.
+    /// element, with the gfx names of the registry the original's property scripts build.
     /// </summary>
     [InstallationFact]
     public void SteinfjordPlacesWhatTheViewerDraws()
     {
         var data = Path.Combine(InstallationFactAttribute.Root, "data");
-        var props = PropertyScripts.Load(Path.Combine(data, "game", "scripts", "properties"));
+        var registry = Base.ShippedPropertyScriptsTests.FrozenRegistry();
         var settings = GameSettings.Load(data);
-        var map = S2mReader.Load(Path.Combine(data, "game", "maps", "Freegamemaps", "MP_2P_steinfjord.s2m"),
-            id => (props.Get("dd", id)?.Int("setLifeTime") ?? -1) >= 0);
+        var map = MatchMaps.Parse(SadkContainer.ReadFile(Path.Combine(data, "game", "maps", "Freegamemaps", "MP_2P_steinfjord.s2m")), registry);
         var visuals = MapObjectVisuals.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "visuals", "map-objects.xml")));
-        var names = new PlacementNames(id => props.Get("dp", id)?.GfxName, id => props.Get("dd", id)?.GfxName, id => props.Get("sp", id)?.GfxName,
+        string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
+            registry.TryGetById(kind, id, out var e) && e.Definition is T d ? gfx(d) : null;
+        var names = new PlacementNames(
+            id => Gfx<DepositDef>(BaseKinds.Deposit, id, d => d.GfxName),
+            id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
+            id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
             visuals.Fixed("seaRouteEnd"), visuals.Fixed("harbor"));
         var r = MapObjectPlacement.Place(map, settings.Elements, names, FlatGrid(map), settings.StreetWidth);
         Assert.Equal(4838, r.Objects.Count(o => !o.MeshNone));

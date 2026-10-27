@@ -3,8 +3,12 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The buildings' buff tests as the presentation reads them (IBuildingBuffsView; S2CG::Building::Update S 006abcf0): reads
-// only, no state written, no random draw.
+/// <remarks>
+/// <para>
+/// The buildings' buff tests as the presentation reads them (IBuildingBuffsView; S2CG::Building::Update S 006abcf0): reads only,
+/// no state written, no random draw.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem : IBuildingBuffsView
 {
     /// <summary>

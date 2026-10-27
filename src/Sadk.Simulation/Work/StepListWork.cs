@@ -1,0 +1,262 @@
+using System.Globalization;
+using Core.Game.Settlers.Kernels;
+using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+
+namespace Core.Game.Work;
+
+/// <summary>
+/// <c>work.steps</c> (docs/remake/mods.md §14.1): a <see cref="StepBehaviour"/> whose job is the step list a definition writes
+/// as the children of its behaviour, so a linear job without decisions needs no code. The remake's own: no type of the
+/// original uses it.
+/// <code><![CDATA[
+/// <Behaviour use="work.steps">
+///   <Find shore="radius"/>
+///   <WalkTo target="found"/>
+///   <Act kind="handling" ticks="30"/>
+///   <WalkTo target="door"/>
+///   <Act kind="work" ticks="3500"/>
+///   <Produce/>
+///   <Otherwise/>
+///   <Rest ticks="rest"/>
+/// </Behaviour>
+/// ]]></code>
+/// The steps, in their written order (names and parameters compared without case), each one <see cref="Job"/> builder call:
+/// <list type="bullet">
+/// <item><description><c>&lt;Find shore="n|radius"/&gt;</c>: a target by one of the step library's queries, named by the
+/// step's one parameter, its value the query's argument (<see cref="Job.Find"/>). <c>shore</c>: the nearest shore cell
+/// within that many cells (<see cref="TargetQueries.NearestShore"/>); <c>radius</c> is the building's
+/// <see cref="ProductionSection.WorkingRadius"/>. Nothing found: the step cannot be done.</description></item>
+/// <item><description><c>&lt;WalkTo target="found|door"/&gt;</c>: a walk to the target of the last <c>Find</c> before it, or
+/// home (<see cref="Job.WalkTo"/>).</description></item>
+/// <item><description><c>&lt;Act kind="…" ticks="n"/&gt;</c>: the worker's action timer for that many ticks
+/// (<see cref="Job.Act"/>); the kind names an <see cref="ActionKinds"/> value, the clip the presentation plays:
+/// <c>handlingFirstHalf</c> (2), <c>handling</c> (3, a pick-up's or put-down's second half), <c>work</c> (4),
+/// <c>alternativeWork</c> (5).</description></item>
+/// <item><description><c>&lt;Carry good="key"/&gt;</c>: a unit of the good in the worker's hands (<see cref="Job.Carry"/>).</description></item>
+/// <item><description><c>&lt;Deliver/&gt;</c>: the carried unit into the input stock (<see cref="Job.Deliver"/>).</description></item>
+/// <item><description><c>&lt;Produce good="key" amount="n"/&gt;</c>: units into the output stock (<see cref="Job.Produce(RegistryEntry, int)"/>);
+/// without <c>good</c> the building's product (<see cref="ProductionSection.Product"/>, its amount unless <c>amount</c> says
+/// otherwise), with it 1 unit unless <c>amount</c> says otherwise.</description></item>
+/// <item><description><c>&lt;Rest ticks="n|rest"/&gt;</c>: a wait (<see cref="Job.Rest"/>); <c>rest</c> is the building's
+/// <see cref="ProductionSection.RestTime"/>.</description></item>
+/// <item><description><c>&lt;Otherwise/&gt;</c>: the steps after it run instead of the rest when a step cannot be done
+/// (<see cref="Job.Otherwise"/>); at most once, with steps before and after it.</description></item>
+/// </list>
+/// A job that needs another query, a decision or a loop is a coded <see cref="StepBehaviour"/>, whose <see cref="Job.Find"/>
+/// takes any <see cref="ITargetQuery"/>.
+/// <para>
+/// The list is checked when the mod set loads and when a world starts (<see cref="CheckParameters"/>, run by
+/// <see cref="WorkBehaviourNames.Check"/>): an unknown step, kind, query or good, a
+/// missing or malformed parameter, a parameter the step does not take, a <c>WalkTo target="found"</c> without a <c>Find</c>
+/// before it, a misplaced <c>Otherwise</c>, each a load error naming the file, the line, the step's number and the step. The
+/// plan (<see cref="Plan"/>) reads the checked list anew for every job and on a load, a function of the definition only.
+/// </para>
+/// <para>
+/// The acts scale with the production speed (<see cref="ScalesWithProductionSpeed"/>, as the coded behaviours of the step
+/// library may choose): a sacrifice that speeds up the owner's production shortens every <c>Act</c>, not the walks and rests,
+/// as it shortens a producing building's production time (<c>GetProductionDuration</c> S 00565ed0).
+/// </para>
+/// </summary>
+[WorkBehaviour(Name)]
+public sealed class StepListWork : StepBehaviour
+{
+    public const string Name = "work.steps";
+
+    /// <summary>
+    /// The <c>kind</c> names of <c>&lt;Act&gt;</c>.
+    /// </summary>
+    static readonly (string Name, int Kind)[] ActKinds =
+    {
+        ("handlingFirstHalf", ActionKinds.HandlingFirstHalf),
+        ("handling", ActionKinds.HandlingSecondHalf),
+        ("work", ActionKinds.Work),
+        ("alternativeWork", ActionKinds.AlternativeWork),
+    };
+
+    /// <summary>
+    /// The queries of <c>&lt;Find&gt;</c>: the step library's own, by the parameter that names them.
+    /// </summary>
+    static readonly (string Name, Func<int, ITargetQuery> Query)[] Queries =
+    {
+        ("shore", TargetQueries.NearestShore),
+    };
+
+    /// <summary>
+    /// The building's step list as a job. The list was checked when the mod set loaded and when the world started
+    /// (<see cref="CheckParameters"/>), so the plan meets no problem; one would throw.
+    /// </summary>
+    protected override Job Plan(in WorkContext job)
+    {
+        var production = job.Building.Definition.Production;
+        return Read(production.Behaviour, production, job.Village.World.Registry!, problems: null);
+    }
+
+    /// <summary>
+    /// The problems of the step list (see the class), each <c>file:line: step n &lt;Step …/&gt;: what is wrong</c>.
+    /// </summary>
+    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
+    {
+        var problems = new List<string>();
+        Read(use, production: null, registry, problems);
+        return problems;
+    }
+
+    /// <inheritdoc/>
+    public override bool ScalesWithProductionSpeed => true;
+
+    /// <summary>
+    /// The one reading of a step list: with <paramref name="problems"/> the load's check, which collects every problem (the
+    /// building's values, <paramref name="production"/>, are not known then); without it the plan, which throws on the first.
+    /// </summary>
+    static Job Read(SlotUse use, ProductionSection? production, Registry registry, List<string>? problems)
+    {
+        var job = new Job();
+        JobTarget? found = null;
+        int otherwiseAt = -1;
+        void Problem(string message)
+        {
+            if (problems is null) throw new InvalidOperationException($"{use.Use}: {message}");
+            problems.Add(message);
+        }
+        if (use.Parameters.Count > 0) Problem($"{use.Source}{(use.Source is null ? "" : ": ")}takes no parameters, only steps as child elements");
+        if (use.Children.Count == 0) Problem($"{use.Source}{(use.Source is null ? "" : ": ")}has no steps");
+        for (int i = 0; i < use.Children.Count; i++)
+        {
+            var step = use.Children[i];
+            string where = $"{(step.Source is null ? "" : step.Source + ": ")}step {i + 1} {step.ToElement()}";
+            bool ok = true;
+            void Fail(string message)
+            {
+                ok = false;
+                Problem($"{where}: {message}");
+            }
+            if (step.Children.Count > 0) Fail("a step has no child elements");
+            switch (step.Use.ToLowerInvariant())
+            {
+                case "find":
+                    if (step.Parameters.Count != 1)
+                    {
+                        Fail($"names one query as its parameter ({QueryNames()})");
+                        break;
+                    }
+                    var q = step.Parameters[0];
+                    var query = Queries.FirstOrDefault(x => string.Equals(x.Name, q.Name, StringComparison.OrdinalIgnoreCase)).Query;
+                    if (query is null) Fail($"no query {q.Name}; the step library's queries: {QueryNames()}");
+                    int radius = Count(step, q.Name, "radius", production?.WorkingRadius, Fail);
+                    if (!ok) break;
+                    job.Find(query!(radius), out var target);
+                    found = target;
+                    break;
+                case "walkto":
+                    Only(step, Fail, "target");
+                    var to = step.Get("target");
+                    if (string.Equals(to, "door", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (ok) job.WalkTo(JobTarget.Door);
+                    }
+                    else if (string.Equals(to, "found", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (found is null) Fail("target=\"found\" needs a Find before it");
+                        else if (ok) job.WalkTo(found.Value);
+                    }
+                    else Fail(to is null ? "the parameter target is missing (found or door)" : $"target=\"{to}\" is neither found nor door");
+                    break;
+                case "act":
+                    Only(step, Fail, "kind", "ticks");
+                    var kindName = step.Get("kind");
+                    var kind = ActKinds.FirstOrDefault(k => string.Equals(k.Name, kindName, StringComparison.OrdinalIgnoreCase));
+                    if (kind.Name is null)
+                        Fail($"{(kindName is null ? "the parameter kind is missing" : $"kind=\"{kindName}\" is no action kind")} ({string.Join(", ", ActKinds.Select(k => k.Name))})");
+                    int ticks = Count(step, "ticks", null, null, Fail);
+                    if (ok) job.Act(kind.Kind, ticks);
+                    break;
+                case "carry":
+                    Only(step, Fail, "good");
+                    var carried = Good(step, registry, required: true, Fail);
+                    if (ok) job.Carry(carried!);
+                    break;
+                case "deliver":
+                    Only(step, Fail);
+                    if (ok) job.Deliver();
+                    break;
+                case "produce":
+                    Only(step, Fail, "good", "amount");
+                    var good = Good(step, registry, required: false, Fail);
+                    int? amount = step.Get("amount") is null ? null : Count(step, "amount", null, null, Fail);
+                    if (!ok || production is null) break;
+                    if (good is not null) job.Produce(good, amount ?? 1);
+                    else job.Produce(amount is { } n ? production.Product with { Amount = n } : production.Product);
+                    break;
+                case "rest":
+                    Only(step, Fail, "ticks");
+                    int rest = Count(step, "ticks", "rest", production?.RestTime, Fail);
+                    if (ok) job.Rest(rest);
+                    break;
+                case "otherwise":
+                    Only(step, Fail);
+                    if (otherwiseAt >= 0) Fail($"a second Otherwise (the first is step {otherwiseAt + 1})");
+                    else if (i == 0) Fail("no steps before it");
+                    else if (i == use.Children.Count - 1) Fail("no steps after it");
+                    else if (ok)
+                    {
+                        otherwiseAt = i;
+                        job.Otherwise();
+                    }
+                    break;
+                default:
+                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Produce, Rest, Otherwise)");
+                    break;
+            }
+        }
+        return job;
+    }
+
+    static string QueryNames() => string.Join(", ", Queries.Select(q => q.Name));
+
+    /// <summary>
+    /// Every parameter of <paramref name="step"/> is one of <paramref name="names"/>.
+    /// </summary>
+    static void Only(SlotUse step, Action<string> fail, params string[] names)
+    {
+        foreach (var p in step.Parameters)
+            if (!names.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+                fail(names.Length == 0 ? $"takes no parameter {p.Name}" : $"takes no parameter {p.Name} ({string.Join(", ", names)})");
+    }
+
+    /// <summary>
+    /// A whole number, 0 or more, of the parameter <paramref name="name"/> (required), or <paramref name="word"/> for the
+    /// building's <paramref name="value"/> (0 while the building is not known: the load's check).
+    /// </summary>
+    static int Count(SlotUse step, string name, string? word, int? value, Action<string> fail)
+    {
+        var v = step.Get(name);
+        if (v is null)
+        {
+            fail($"the parameter {name} is missing");
+            return 0;
+        }
+        if (word is not null && string.Equals(v, word, StringComparison.OrdinalIgnoreCase)) return value ?? 0;
+        if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out int n)) return n;
+        fail($"{name}=\"{v}\" is not a whole number, 0 or more{(word is null ? "" : $", nor {word}")}");
+        return 0;
+    }
+
+    /// <summary>
+    /// The good the parameter <c>good</c> names, by its key; null when the step leaves it out (<paramref name="required"/>:
+    /// a problem) or names none of the registry's goods.
+    /// </summary>
+    static RegistryEntry? Good(SlotUse step, Registry registry, bool required, Action<string> fail)
+    {
+        var key = step.Get("good");
+        if (key is null)
+        {
+            if (required) fail("the parameter good is missing");
+            return null;
+        }
+        if (registry.TryGet(BaseKinds.Good, key, out var good)) return good;
+        fail($"good=\"{key}\" is no good");
+        return null;
+    }
+}

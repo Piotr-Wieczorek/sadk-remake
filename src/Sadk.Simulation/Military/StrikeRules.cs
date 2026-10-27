@@ -1,0 +1,177 @@
+using Core.Game.Map;
+using Core.Game.Map.Kernels;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Settlers.Kernels;
+using Core.Game.Statistics;
+using Core.Game.Village;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Military;
+
+/// <summary>
+/// The strike of a soldier (military.md §3.7), owned by <see cref="MilitarySystem"/>: its start with the hit roll
+/// (<c>NMovie::Fight::Start</c> S 007798d0), its hit (<c>TryApplyStrike</c> S 00779980), and the combat formulas: the strike value
+/// (<c>Fight::ComputeSoldierStrikeValue</c> S 005721a0), the hit threshold, the group multiplier
+/// (<c>FightGroup::GetStrikeMultiplier</c> S 005735b0), the damage taken (<c>Soldier::TakeDamage</c> S 00659260).
+/// </summary>
+public sealed class StrikeRules : MilitaryPart
+{
+    internal StrikeRules(MilitarySystem military) : base(military) { }
+
+    // the sibling parts it uses
+    FightController FightController => Military.FightController;
+
+    ProjectileList ProjectileList => Military.ProjectileList;
+
+    /// <summary>
+    /// The moving-target penalty of the hit threshold (S 007798d0).
+    /// </summary>
+    public const int MovingPenalty = 50;
+
+    /// <summary>
+    /// The superiority per extra group member, the f32 0.2 widened (S 007e6d70).
+    /// </summary>
+    public const double Superiority = 0.2f;
+
+    /// <summary>
+    /// The strike value's rounding, the f32 0.99 widened (S 007dee80).
+    /// </summary>
+    public const double StrikeRounding = 0.99f;
+
+    // ── strike (military.md §3.7) ──────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>NMovie::Fight::Start</c> S 007798d0: duration, threshold, one draw <c>% 100</c>, the hit flag, the timer (kind 4).
+    /// </summary>
+    internal void StartStrike(Soldier s)
+    {
+        var good = s.SoldierGood;
+        int attackTime = good?.AttackTime ?? 0;
+        int duration = s.SoldierKind == 0 ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
+        bool moving = SoldierById(s.FightState.Opponent) is { } o && o.Movement.IsBusy;
+        int threshold = HitThreshold(good?.BlockingChance ?? 0, moving, s.SoldierKind == 1, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f);
+        int roll = (int)(World.Random.Next() % 100);
+        if (threshold < roll) s.FightState.StrikeHits = true;
+        s.Timer.Start(ActionKinds.Work, duration);
+    }
+
+    /// <summary>
+    /// <c>NMovie::Fight::TryApplyStrike</c> S 00779980: a hit time of the good in <c>(from, to]</c> fires: a sword soldier with the
+    /// hit flag and an opponent deals its strike value (<see cref="TakeDamage"/>, the strike event at its figure); a bow shoots
+    /// at its opponent (<see cref="ProjectileList.Shoot"/>), the projectile unlinked at once when the hit flag is clear.
+    /// </summary>
+    internal void TryApplyStrike(Soldier s, float from, float to)
+    {
+        var good = s.SoldierGood;
+        if (good is null) return;
+        bool fires = false;
+        foreach (int h in good.HitTimes)
+            if (from < h && h <= to)
+            {
+                fires = true;
+                break;
+            }
+        if (!fires || SoldierById(s.FightState.Opponent) is not { } o) return;
+        if (s.SoldierKind == 0)
+        {
+            if (!s.FightState.StrikeHits || s.FightState.Fight is not { } f) return;
+            int value = StrikeValue(f, s);
+            int dealt = TakeDamage(o, s.Player, value);
+            World.Emit(new StrikeLanded(s.Id, o.Id, s.FinePos, dealt));
+            return;
+        }
+        ProjectileList.Shoot(s, o, !s.FightState.StrikeHits);
+    }
+
+    /// <summary>
+    /// <c>Soldier::GetHitDamage</c> S 00658f20 (<c>SacrificeModifiers::GetSoldierHitDamage</c> S 00663610): the good's hit damage
+    /// times its owner's damage bonus, + 0.5, truncated.
+    /// </summary>
+    public int HitDamageOf(Soldier s) => (int)((s.SoldierGood?.HitDamage ?? 0) * (double)(Sacrifices?.SoldierDamageFactor(s.Player) ?? 1f) + 0.5);
+
+    /// <summary>
+    /// <c>Soldier::GetArmor</c> S 00658f00 (<c>SacrificeModifiers::GetArmorForProperty</c> S 00663370): the good's armour times its
+    /// owner's armour bonus, + 0.5, truncated.
+    /// </summary>
+    public int ArmorOf(Soldier s) => (int)((s.SoldierGood?.Armor ?? 0) * (double)(Sacrifices?.SoldierArmorFactor(s.Player) ?? 1f) + 0.5);
+
+    /// <summary>
+    /// <c>Fight::ComputeSoldierStrikeValue</c> S 005721a0: <c>trunc(f32(base × m) + 0.99)</c>, <c>base</c> the hit damage times the
+    /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a sword soldier in a group, else 1.
+    /// </summary>
+    public int StrikeValue(Fight f, Soldier s)
+    {
+        var good = s.SoldierGood!;
+        int baseValue = HitDamageOf(s);
+        float m = 1f;
+        if (FightController.GroupContaining(f, FightController.SideOf(f, s), s) is { } g)
+        {
+            int standing = 0;
+            foreach (var id in g.Members)
+                if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
+            var target = SoldierById(g.Target);
+            m = StrikeMultiplier(s.SoldierKind, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null);
+        }
+        return StrikeValue(baseValue, m);
+    }
+
+    /// <summary>
+    /// <c>trunc(f32(base × m) + 0.99)</c> (S 005721a0).
+    /// </summary>
+    public static int StrikeValue(int baseValue, float m)
+    {
+        float product = (float)(baseValue * (double)m);
+        return (int)(product + StrikeRounding);
+    }
+
+    /// <summary>
+    /// The hit threshold of a strike (S 007798d0): the striker's blocking chance, +50 against a moving opponent; a bow's
+    /// <c>threshold − trunc(hitChanceFactor × 100) + 100</c>. The strike hits when the threshold is below the roll <c>% 100</c>.
+    /// </summary>
+    public static int HitThreshold(int blockingChance, bool opponentMoving, bool bow, float archerHitChanceFactor)
+    {
+        int threshold = blockingChance + (opponentMoving ? MovingPenalty : 0);
+        if (bow) threshold = threshold - (int)(archerHitChanceFactor * 100.0) + 100;
+        return threshold;
+    }
+
+    /// <summary>
+    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow; for a sword with <paramref name="standing"/> members not
+    /// moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
+    /// <c>(A + (D − A) × f) / D</c> (<c>D</c> the striker's hit damage, <c>A</c> the target's armor).
+    /// </summary>
+    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid)
+    {
+        if (kind == 1) return 1f;
+        double r = Math.Max(standing, 1);
+        float f = (float)((Math.Max((r - 1) * Superiority, 0) + 1) / r);
+        if (!targetValid) return f;
+        double d = hitDamage, a = targetArmor ?? 0;
+        return (float)((a + (d - a) * f) / d);
+    }
+
+    /// <summary>
+    /// <c>Soldier::TakeDamage</c> S 00659260: armor <c>trunc(armor × factor + 0.5)</c>, <c>max(1, value − armor)</c> taken (not
+    /// while the cinematic flag is set); below 1 life point afterwards the attacker's player is credited a kill
+    /// (<see cref="StatisticsSystem.AddKill"/>, whatever the soldier's life points before, so an overkill counts again) and the
+    /// fight state is released. Returns the net damage.
+    /// </summary>
+    public int TakeDamage(Soldier victim, int attackerPlayer, int value)
+    {
+        int armor = ArmorOf(victim);
+        int net = value - armor;
+        if (net < 1) net = 1;
+        victim.Damage(net);
+        LifeChanged(victim);
+        if (victim.HitPoints < 1)
+        {
+            if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
+            if (victim.FightState.IsInFight) FightController.ReleaseAll(victim);
+        }
+        return net;
+    }
+
+    internal void LifeChanged(Soldier s) =>
+        World.Emit(new SoldierLifeChanged(s.Id, s.HitPoints, s.MaxHealth <= 0 ? 1f : (float)s.HitPoints / s.MaxHealth));
+}

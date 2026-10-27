@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The components' panel sections in the building info boxes (docs/remake/mods.md §14.2), a remake addition to the original's
+     layouts: the slot <ComponentSections/> in every box a building shows, below the box's own members (the box grows by the
+     selected building's sections; a building without inspectable components shows the box as before), and the section
+     template it names (src/Sadk.Client/Selection/ComponentSectionsView.cs). A mod restyles the sections by patching the
+     template: the margins and line heights are its attributes, its children the elements of a title, a text, a value, a bar,
+     a good's picture and a button. -->
+<Patches>
+  <Patch file="game/ui/layout/menuingame.xml">
+    <Add xpath="/*/selection/infoboxProduction"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxMine"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxCatapult"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxBuildingDefault"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxDepot"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxTerritoryBuilding"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxCasern"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxConstruction"><ComponentSections template="componentSection"/></Add>
+  </Patch>
+  <Patch file="game/ui/layout/templates.xml">
+    <Add xpath="/templates">
+      <componentSection left="24" right="24" top="-8" bottom="18" gap="6" titleHeight="22" rowHeight="22" goodHeight="30" buttonHeight="26">
+        <title><text font="Subline_Garamond"/></title>
+        <text><text font="Body_Arial"/></text>
+        <value><text font="Body_Arial"/></value>
+        <bar template="progressbarBlue"/>
+        <good><deployment size="28 28"/></good>
+        <button template="button"><deployment alignx="none" aligny="none" offset="0 0"/></button>
+      </componentSection>
+    </Add>
+  </Patch>
+</Patches>

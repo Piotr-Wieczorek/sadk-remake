@@ -1,0 +1,26 @@
+namespace Core.Game.Military;
+
+/// <summary>
+/// <c>FightGroupSizePlan::Init</c> S 00578aa0 (military.md §3.6.2): <c>own</c> soldiers against <c>enemy</c> targets at
+/// <c>ratio = own / enemy</c> (f32): floor and ceil of the ratio (both 1 below 1); for swords from 6 up both 6 with one ceil group
+/// per enemy; else <c>ceilGroups = own − floor × enemy</c> when positive and <c>floorGroups = (own − ceilGroups × ceil) / floor</c>
+/// (unsigned division).
+/// </summary>
+public readonly record struct FightGroupSizePlan(int Floor, int Ceil, int CeilGroups, int FloorGroups)
+{
+    /// <summary>
+    /// The sword group cap (S 00578aa0).
+    /// </summary>
+    public const int SwordCap = 6;
+
+    public static FightGroupSizePlan Create(int kind, int own, int enemy)
+    {
+        float ratio = (float)own / enemy;
+        int floor = (int)MathF.Floor(ratio), ceil = (int)MathF.Ceiling(ratio);
+        if (ratio < 1f) floor = ceil = 1;
+        if (kind == 0 && floor >= SwordCap) return new FightGroupSizePlan(SwordCap, SwordCap, enemy, 0);
+        int ceilGroups = own > floor * enemy ? own - floor * enemy : 0;
+        int floorGroups = (int)((uint)(own - ceilGroups * ceil) / (uint)floor);
+        return new FightGroupSizePlan(floor, ceil, ceilGroups, floorGroups);
+    }
+}

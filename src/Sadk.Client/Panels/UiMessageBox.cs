@@ -125,7 +125,6 @@ public sealed partial class UiMessageBox : Control
     readonly List<Key> hotkeys = new();
     readonly float fadeIn = UiMessageBoxRules.DefaultFade, fadeOut = UiMessageBoxRules.DefaultFade, spread;
     Label? title, text;
-    Tween? fade;
 
     public UiMessageBox() { }
 
@@ -230,11 +229,7 @@ public sealed partial class UiMessageBox : Control
             parent.MoveChild(this, -1);
             Position = layout.Rect(parent is Control c ? c.Size : GetViewportRect().Size, ui.Screen).Position;
         }
-        fade?.Kill();
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 1f, Math.Max(fadeIn, 0.001f));
+        UiFader.Of(this).In(fadeIn, from: 0f);
         if (CoreGameSettings.SmartCursor && buttons.Count > 0)
             Callable.From(() =>
             {
@@ -247,11 +242,7 @@ public sealed partial class UiMessageBox : Control
     /// </summary>
     public void Close()
     {
-        if (!Visible) return;
-        fade?.Kill();
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 0f, Math.Max(fadeOut, 0.001f));
-        fade.TweenCallback(Callable.From(() => Visible = false));
+        UiFader.Of(this).Out(fadeOut);
     }
 
     /// <summary>

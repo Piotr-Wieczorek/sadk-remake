@@ -117,33 +117,26 @@ public static class InfoBoxShips
     public const string NoShip = "!NO SHIP";
 
     /// <summary>
-    /// The content of the ship box (kind 1) or the ship-route box (kind 0) for the selected ship or route; the headline is the
-    /// shown ship's name key (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0), <c>!NO SHIP</c> for a route without one of the local
-    /// player's.
+    /// The content of the ship box (<paramref name="route"/> false) or the ship-route box for the selected ship or route, and the
+    /// headline: the shown ship's name key (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0), <c>!NO SHIP</c> for a route without one of
+    /// the local player's, else <paramref name="headline"/>; null content without a selected ship or route.
     /// </summary>
-    public static InfoBoxContent Content(IWorldView world, int kind, SelectionTarget target, string headline, int local)
+    public static (ShipBoxContent? Content, string Headline) Content(IWorldView world, bool route, SelectionTarget target, string headline, int local)
     {
         var navy = world.View<INavyQueries>();
-        var empty = Array.Empty<(RegistryEntry, int)>();
-        if (kind == SelectionKind.Ship)
+        if (!route)
         {
-            var content = new InfoBoxContent(kind, headline, ShipHelp, null, null, empty);
-            if (target.Kind != GameSelection.Ship || !world.TryGet<IShipView>(target.Id, out var ship)) return content;
-            return content with
+            if (target.Kind != GameSelection.Ship || !world.TryGet<IShipView>(target.Id, out var ship)) return (null, headline);
+            return (new ShipBoxContent
             {
-                Headline = navy?.ShipNameKey(target.Id) ?? headline,
-                Ship = new ShipBoxContent
-                {
-                    Ship = target.Id, Goods = CountGoods(world, ship.Packages), Settlers = CountSettlers(world, ship.CargoSettlers),
-                },
-            };
+                Ship = target.Id, Goods = CountGoods(world, ship.Packages), Settlers = CountSettlers(world, ship.CargoSettlers),
+            }, navy?.ShipNameKey(target.Id) ?? headline);
         }
-        var routeContent = new InfoBoxContent(kind, headline, RouteHelp, null, null, empty);
         // the route: the selected one, or the route of a selected ship
         var routeId = target.Kind == GameSelection.ShipRoute ? target.Id
             : target.Kind == GameSelection.Ship && world.TryGet<IShipView>(target.Id, out var selected) ? selected.Route : EntityId.None;
-        if (!world.TryGet<IShipRouteView>(routeId, out var route)) return routeContent;
-        foreach (var id in route.Ships)
+        if (!world.TryGet<IShipRouteView>(routeId, out var shipRoute)) return (null, headline);
+        foreach (var id in shipRoute.Ships)
         {
             if (!world.TryGet<IShipView>(id, out var s) || s.Owner != local) continue;
             var mode = s.ExpeditionActive ? ShipRouteMode.Expedition : s.MilitaryActive ? ShipRouteMode.Military : ShipRouteMode.Transport;
@@ -154,9 +147,9 @@ public static class InfoBoxShips
                 ShipRouteMode.Military => box with { Soldiers = CountSettlers(world, s.MilitarySoldiers) },
                 _ => box with { ExpeditionGoods = ExpeditionGoods(world, s, navy?.ShipRequests(id)), ExpeditionSettler = ExpeditionSettler(world, s) },
             };
-            return routeContent with { Headline = navy?.ShipNameKey(id) ?? headline, Ship = box };
+            return (box, navy?.ShipNameKey(id) ?? headline);
         }
-        return routeContent with { Headline = NoShip, Ship = new ShipBoxContent() };
+        return (new ShipBoxContent(), NoShip);
     }
 
     /// <summary>
@@ -238,114 +231,124 @@ public static class InfoBoxShips
     }
 }
 
-// the ship boxes' members
-public sealed partial class InfoBoxView
+/// <summary>
+/// The ship box (<c>InfoBoxShip</c>, kind 1; <c>InfoBoxShip::Update</c> S 0063c100) and the ship-route box
+/// (<c>InfoBoxShipRoute</c>, kind 0; <c>InfoBoxShipRoute::Update</c> S 0063cb70): <see cref="Content"/>.
+/// </summary>
+public sealed class ShipBoxPart : InfoBoxPart
 {
+    readonly bool route;
+
+    /// <param name="route">the ship-route box, else the ship box</param>
+    public ShipBoxPart(bool route) => this.route = route;
+
     /// <summary>
     /// The members of the ship box (<c>InfoBoxShip::ctor</c> S 0063c360: the tab control with two pages, the cargo's goods and
-    /// settlers with 20 buttons each on its pages, counting; bound by <c>BindChildControls</c> S 0063c090) and of the ship-route
-    /// box (<c>InfoBoxShipRoute::ctor</c> S 0063d280, read from its disassembly: <c>picShip</c>, then <c>textState</c> and
-    /// <c>textShip</c> under it, the tab control with <c>itemContainer</c> and <c>settlerContainer</c> (14 buttons each) on its
-    /// pages, <c>expCont</c> with <c>expGoods</c> (3 buttons), <c>expSettler</c>, <c>expTextBuildGoods</c> and
-    /// <c>expTextSettlers</c> under it, <c>militaryCont</c> with <c>militarySoldiers</c> (6 buttons) under it).
+    /// settlers with 20 buttons each on its pages, counting; bound by <c>BindChildControls</c> S 0063c090).
     /// </summary>
-    static IReadOnlyList<BoxMember>? ShipMembers(int kind) => kind switch
+    public static readonly BoxMember[] ShipMembers =
     {
-        SelectionKind.Ship => new BoxMember[]
-        {
-            new("tabControl", "tabcontrol", null),
-            new("itemContainer", GoodListKind, "tabControl:0", Items: InfoBoxShips.ShipListButtons) { Counts = true },
-            new("settlerContainer", GoodListKind, "tabControl:1", Items: InfoBoxShips.ShipListButtons) { Counts = true },
-        },
-        SelectionKind.ShipRoute => new BoxMember[]
-        {
-            new("picShip", "picture", null), new("textState", "label", "picShip"), new("textShip", "label", "picShip"),
-            new("tabControl", "tabcontrol", null),
-            new("itemContainer", GoodListKind, "tabControl:0", Items: InfoBoxShips.RouteListButtons) { Counts = true },
-            new("settlerContainer", GoodListKind, "tabControl:1", Items: InfoBoxShips.RouteListButtons) { Counts = true },
-            new("expCont", "picture", null),
-            new("expGoods", GoodListKind, "expCont", Items: InfoBoxShips.ExpeditionGoodButtons) { Counts = true },
-            new("expSettler", "goodbutton", "expCont"), new("expTextBuildGoods", "label", "expCont"),
-            new("expTextSettlers", "label", "expCont"), new("militaryCont", "picture", null),
-            new("militarySoldiers", GoodListKind, "militaryCont", Items: InfoBoxShips.SoldierButtons) { Counts = true },
-        },
-        _ => null,
+        new("tabControl", "tabcontrol", null),
+        new("itemContainer", InfoBoxView.GoodListKind, "tabControl:0", Items: InfoBoxShips.ShipListButtons) { Counts = true },
+        new("settlerContainer", InfoBoxView.GoodListKind, "tabControl:1", Items: InfoBoxShips.ShipListButtons) { Counts = true },
     };
 
-    readonly Dictionary<string, string> shipListKeys = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The members of the ship-route box (<c>InfoBoxShipRoute::ctor</c> S 0063d280, read from its disassembly: <c>picShip</c>,
+    /// then <c>textState</c> and <c>textShip</c> under it, the tab control with <c>itemContainer</c> and <c>settlerContainer</c>
+    /// (14 buttons each) on its pages, <c>expCont</c> with <c>expGoods</c> (3 buttons), <c>expSettler</c>,
+    /// <c>expTextBuildGoods</c> and <c>expTextSettlers</c> under it, <c>militaryCont</c> with <c>militarySoldiers</c> (6 buttons)
+    /// under it).
+    /// </summary>
+    public static readonly BoxMember[] RouteMembers =
+    {
+        new("picShip", "picture", null), new("textState", "label", "picShip"), new("textShip", "label", "picShip"),
+        new("tabControl", "tabcontrol", null),
+        new("itemContainer", InfoBoxView.GoodListKind, "tabControl:0", Items: InfoBoxShips.RouteListButtons) { Counts = true },
+        new("settlerContainer", InfoBoxView.GoodListKind, "tabControl:1", Items: InfoBoxShips.RouteListButtons) { Counts = true },
+        new("expCont", "picture", null),
+        new("expGoods", InfoBoxView.GoodListKind, "expCont", Items: InfoBoxShips.ExpeditionGoodButtons) { Counts = true },
+        new("expSettler", "goodbutton", "expCont"), new("expTextBuildGoods", "label", "expCont"),
+        new("expTextSettlers", "label", "expCont"), new("militaryCont", "picture", null),
+        new("militarySoldiers", InfoBoxView.GoodListKind, "militaryCont", Items: InfoBoxShips.SoldierButtons) { Counts = true },
+    };
+
+    /// <summary>
+    /// The box's content (<see cref="InfoBoxShips.Content"/>), null without a selected ship or route.
+    /// </summary>
+    public ShipBoxContent? Content { get; private set; }
+
+    // InfoBoxShipRoute::ClearField1b08 S 0063c570 (UpdateDescription, when the box opens): the ship picture is drawn again
     EntityId previewShip = EntityId.None;
-    CatapultTargetPreview? shipPreview;
 
     /// <summary>
     /// The ship the route box's picture shows (<c>InfoBoxShipRoute +0x1b08</c>), none before the first.
     /// </summary>
     public EntityId PreviewShip => previewShip;
 
-    // InfoBoxShip::Update S 0063c100 / InfoBoxShipRoute::Update S 0063cb70
-    void RefreshShips(InfoBoxContent content)
+    public override void Update(IWorldView world, SelectionTarget target, int local)
     {
-        if (content.Ship is not { } c) return;
-        if (content.Kind == SelectionKind.Ship)
+        base.Update(world, target, local);
+        Help = route ? InfoBoxShips.RouteHelp : InfoBoxShips.ShipHelp;
+        (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local);
+    }
+
+    // InfoBoxShip::Update S 0063c100 / InfoBoxShipRoute::Update S 0063cb70
+    public override void Refresh()
+    {
+        base.Refresh();
+        if (View is not { } view || Content is not { } c) return;
+        if (!route)
         {
-            SetCountedList("itemContainer", c.Goods);
-            SetCountedList("settlerContainer", c.Settlers);
-            if (members.GetValueOrDefault("tabControl") is { } shipTabs) shipTabs.Visible = true;
+            view.SetEntries("itemContainer", c.Goods);
+            view.SetEntries("settlerContainer", c.Settlers);
+            if (view.Member("tabControl") is { } shipTabs) shipTabs.Visible = true;
             return;
         }
-        if (members.GetValueOrDefault("textState") is UiNode { Label: { } state }) state.Text = c.StateKey;
-        var picShip = members.GetValueOrDefault("picShip");
-        var tabs = members.GetValueOrDefault("tabControl");
-        var exp = members.GetValueOrDefault("expCont");
-        var military = members.GetValueOrDefault("militaryCont");
+        if (view.Member("textState") is UiNode { Label: { } state }) state.Text = c.StateKey;
+        var picShip = view.Member("picShip");
+        var tabs = view.Member("tabControl");
+        var exp = view.Member("expCont");
+        var military = view.Member("militaryCont");
         if (c.Mode == ShipRouteMode.None)
         {
             // no ship of the local player: the headline !NO SHIP, the picture and the three parts hidden
-            foreach (var m in new[] { picShip, tabs, exp, military })
-                if (m is not null) m.Visible = false;
+            if (picShip is not null) picShip.Visible = false;
+            if (tabs is not null) tabs.Visible = false;
+            if (exp is not null) exp.Visible = false;
+            if (military is not null) military.Visible = false;
             return;
         }
         if (c.Ship != previewShip && picShip is UiNode pic && pic.ShapeNode is { } shape)
         {
             // drawn once per ship into a 128 × 128 picture (RenderShipPreview S 0068cb60: the ship's world box framed as the
             // selection picture frames an object), bound to picShip; the cache is reset when the box opens (S 0063c570)
-            if (Renderer?.Layer<CharacterLayer>() is { } characters
-                && WorldPicks.ShipBounds(characters, c.Ship.Value, Sadk.Presentation.Rendering.PresentationClock.Current.Game) is { } box)
-            {
-                if (shipPreview is null)
-                {
-                    shipPreview = new CatapultTargetPreview(Renderer, InfoBoxShips.PreviewSize) { Name = "ShipPreview" };
-                    AddChild(shipPreview);
-                }
-                if (shipPreview.DrawBounds(box, $"ship {c.Ship}")) SetShapeTexture(shape, shipPreview.GetTexture());
-            }
+            if (view.Renderer?.Layer<CharacterLayer>() is { } characters
+                && WorldPicks.ShipBounds(characters, c.Ship.Value, view.Renderer.Clock.Game) is { } box
+                && view.Preview("ShipPreview", InfoBoxShips.PreviewSize) is { } preview
+                && preview.DrawBounds(box, $"ship {c.Ship}"))
+                InfoBoxView.SetShapeTexture(shape, preview.GetTexture());
             previewShip = c.Ship;
         }
-        var (transport, expedition, sea) = element is { } e ? InfoBoxShips.Widths(e, layoutSize.X) : (layoutSize.X, layoutSize.X, layoutSize.X);
+        var size = view.LayoutSize;
+        var (transport, expedition, sea) = view.Element is { } e ? InfoBoxShips.Widths(e, size.X) : (size.X, size.X, size.X);
         switch (c.Mode)
         {
             case ShipRouteMode.Transport:
-                SetCountedList("itemContainer", c.Goods);
-                SetCountedList("settlerContainer", c.Settlers);
-                SetBoxWidth(transport);
+                view.SetEntries("itemContainer", c.Goods);
+                view.SetEntries("settlerContainer", c.Settlers);
+                view.SetBoxWidth(transport);
                 ShowPart(tabs, exp, military);
                 break;
             case ShipRouteMode.Military:
-                SetCountedList("militarySoldiers", c.Soldiers);
-                SetBoxWidth(sea);
+                view.SetEntries("militarySoldiers", c.Soldiers);
+                view.SetBoxWidth(sea);
                 ShowPart(military, tabs, exp);
                 break;
             default:
-                SetCountedList("expGoods", c.ExpeditionGoods);
-                if (members.GetValueOrDefault("expSettler") is UiGoodButton settler)
-                {
-                    if (c.ExpeditionSettler is { } s)
-                    {
-                        var (icon, tip) = Look(s);
-                        settler.Set(s, false, icon, tip);
-                    }
-                    else settler.Clear();
-                }
-                SetBoxWidth(expedition);
+                view.SetEntries("expGoods", c.ExpeditionGoods);
+                view.SetWorker("expSettler", c.ExpeditionSettler);
+                view.SetBoxWidth(expedition);
                 ShowPart(exp, tabs, military);
                 break;
         }
@@ -358,15 +361,5 @@ public sealed partial class InfoBoxView
         if (hidden1 is not null) hidden1.Visible = false;
         if (hidden2 is not null) hidden2.Visible = false;
         if (shown is not null) shown.Visible = true;
-    }
-
-    // a list written in full when its entries change (GoodList::SetEntries S 00649100), one key per list
-    void SetCountedList(string name, IReadOnlyList<GoodSlot> entries)
-    {
-        if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Max}:{e.Arrow}:{e.NotAvailable}:{e.Moving}:{e.Unit?.Value}"));
-        if (shipListKeys.TryGetValue(name, out var old) && old == key) return;
-        shipListKeys[name] = key;
-        list.SetEntries(entries, Look);
     }
 }

@@ -45,6 +45,12 @@ public sealed class BuildingLooks
     /// </summary>
     public List<string> Problems { get; } = new();
 
+    /// <summary>
+    /// <c>visuals/buildings.xml</c> of a render context, parsed once for every layer of every map it shows.
+    /// </summary>
+    public static BuildingLooks Of(Sadk.Presentation.Rendering.RenderContext rc) =>
+        rc.Shared(() => Parse(rc.Document("visuals/buildings.xml")));
+
     public static BuildingLooks Parse(XDocument? doc)
     {
         var l = new BuildingLooks();

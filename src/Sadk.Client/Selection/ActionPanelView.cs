@@ -11,7 +11,7 @@ namespace Core.Game.Rendering.Selection;
 /// (<c>PositionAtCursor</c> S 005f0880), the smart cursor then putting the mouse on the box's focused button
 /// (<see cref="ActionPanelRules"/>). The picture is the strip with as many circles as buttons are shown, and the panel hides
 /// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
-/// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="GameActions.Tooltips"/>) or, when unavailable, the failure
+/// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="SelectionAction.Tooltip"/>) or, when unavailable, the failure
 /// text of its code; an unavailable button is disabled and marked (<c>ActionButton::SetAvailability</c> S 00623470: the
 /// <c>mapping_marked</c> picture of <c>roundingamebutton</c> over its icon, its disabled colour white, so the icon is not
 /// dimmed). Over the icon the button's own shape draws its state picture (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
@@ -42,12 +42,12 @@ public sealed partial class ActionPanelView : Control
     readonly TextureRect[] rings = new TextureRect[4];
     readonly TextureRect[] states = new TextureRect[4];
     AtlasTexture? markedPicture, normalPicture, cursorOverPicture, pressedPicture;
-    readonly int[] shownAction = new int[4];
+    readonly string?[] shownAction = new string?[4];
     TextureRect? background;
     int backgroundCount = -1;
     readonly UiBuilder? ui;
     UiMessageBox? confirmBox;
-    bool entered, confirmShown, closing;
+    bool entered, confirmShown;
 
     public ActionPanelView() { }
 
@@ -55,7 +55,8 @@ public sealed partial class ActionPanelView : Control
     /// <param name="selection">the selection whose actions it shows</param>
     /// <param name="texture">loads a texture by its logical path</param>
     /// <param name="press">what a button press does (emits <c>core.game.action</c>)</param>
-    /// <param name="ui">builds the confirmation's message box from the layout (with <c>templates.xml</c>); null: no confirmation box</param>
+    /// <param name="ui">builds the confirmation's message box from the layout (with <c>templates.xml</c>) and gives the buttons'
+    /// tips its default popup; null: no confirmation box, the tips show their text alone</param>
     public ActionPanelView(ActionPanelLayout layout, MenuSelection selection, Func<string, Texture2D?> texture, Action<int> press, UiBuilder? ui = null)
     {
         this.ui = ui;
@@ -67,6 +68,7 @@ public sealed partial class ActionPanelView : Control
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
         Size = layout.Size;
+        ui?.Adopt(this);
     }
 
     /// <summary>
@@ -80,9 +82,9 @@ public sealed partial class ActionPanelView : Control
     public UiMessageBox? ConfirmBox => confirmBox;
 
     /// <summary>
-    /// A button's action as shown (0 hidden) and whether it is enabled.
+    /// A button's action as shown (null hidden) and whether it is enabled.
     /// </summary>
-    public (int Action, bool Enabled) Button(int i) => (shownAction[i], buttons[i] is { } b && b.Visible && !b.Disabled);
+    public (string? Action, bool Enabled) Button(int i) => (shownAction[i], buttons[i] is { } b && b.Visible && !b.Disabled);
 
     /// <summary>
     /// A right press on the panel or one of its buttons after the panel's own handling: <c>OnMouseButton1Down</c> S 005f06f0
@@ -111,7 +113,7 @@ public sealed partial class ActionPanelView : Control
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
             // named as the layout's btAction1..4, so a pointer can find them
-            var b = new Panels.UiTipButton
+            var b = new UiTipButton
             {
                 Name = $"btAction{i + 1}", Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
@@ -219,7 +221,6 @@ public sealed partial class ActionPanelView : Control
         Position = new Vector2(Math.Clamp(pos.X, 0, Math.Max(0, view.X - layout.Size.X)), Math.Clamp(pos.Y, 0, Math.Max(0, view.Y - layout.Size.Y)));
         // Open S 005f04e0: the running fade stopped (a fade-out too), then a linear fade-in from 0
         UiTips.ClearAnimations(this);
-        closing = false;
         Visible = true;
         entered = false;
         Refresh();
@@ -240,17 +241,16 @@ public sealed partial class ActionPanelView : Control
     /// <summary>
     /// The panel is fading out.
     /// </summary>
-    public bool Closing => closing;
+    public bool Closing => UiFader.Of(this).Closing;
 
     /// <summary>
     /// <c>CloseUnlessConfirming</c> S 005f0510: the panel fades out over 0.2 s (linear) unless a confirmation waits for its answer.
     /// </summary>
     public void CloseUnlessConfirming()
     {
-        if (!Visible || Confirming || closing) return;
-        closing = true;
+        if (!Visible || Confirming || Closing) return;
         UiTips.ClearAnimations(this);
-        UiTips.FadeOut(this, eased: false, done: () => closing = false);
+        UiTips.FadeOut(this, eased: false);
     }
 
     /// <summary>
@@ -262,23 +262,25 @@ public sealed partial class ActionPanelView : Control
         int visible = 0;
         for (int i = 0; i < 4; i++)
         {
-            int action = selection.ShownAction(i);
-            if (action != 0) visible++;
+            var action = selection.ShownAction(i);
+            var known = SelectionActions.Find(action);
+            if (action is not null) visible++;
             var b = buttons[i];
-            b.Visible = action != 0;
-            if (action == 0)
+            b.Visible = action is not null;
+            if (action is null)
             {
-                shownAction[i] = 0;
+                shownAction[i] = null;
                 continue;
             }
             var (available, code) = selection.Availability(action);
             if (shownAction[i] != action)
             {
                 shownAction[i] = action;
-                var icon = Picture(new UiPicture(layout.IconTexture, GameActions.IconRect(action, layout.IconStart, layout.IconSpacing, layout.IconSize)));
+                var icon = Picture(known?.Picture ?? new UiPicture(layout.IconTexture, (known?.IconRect(layout.IconStart, layout.IconSpacing, layout.IconSize)
+                    ?? new Rect2(layout.IconStart, layout.IconSize))));
                 b.TextureNormal = icon;
                 b.TextureDisabled = icon;
-                rings[i].Texture = Picture(GameActions.IsRed(action) ? layout.HighlightRed : layout.HighlightGreen);
+                rings[i].Texture = Picture(known is { Red: true } ? layout.HighlightRed : layout.HighlightGreen);
             }
             // SetAvailability S 00623470: enabled or not, marked when not (SetMarked(!enabled)), the disabled colour white
             b.Disabled = !available;
@@ -286,8 +288,8 @@ public sealed partial class ActionPanelView : Control
             var picture = ActionPanelRules.State(!available, b.IsPressed(), b.IsHovered(), markedPicture, pressedPicture, cursorOverPicture, normalPicture);
             states[i].Texture = picture;
             states[i].Visible = picture is not null;
-            b.TooltipText = available ? GameActions.Tooltips[action]
-                : GameActions.FailureText(layout.FailureTexts, action, code) ?? GameActions.Tooltips[action];
+            string tooltip = known?.Tooltip ?? "";
+            b.TooltipText = available ? tooltip : known?.FailureText(layout.FailureTexts, code) ?? tooltip;
         }
         // the attack slider shown for kind 6 (SetSelectionKind S 00616f40)
         if (attackSlider is not null) attackSlider.Visible = selection.AttackSlider.Visible;
@@ -299,7 +301,7 @@ public sealed partial class ActionPanelView : Control
         }
         // the confirmation opens (MessageBox2::Show S 0062c0d0: with the smart cursor the mouse goes to its first button) and
         // closes with the answer
-        bool confirming = selection.PendingConfirmation != 0;
+        bool confirming = selection.PendingConfirmation is not null;
         if (confirming && !confirmShown) confirmBox?.Open();
         else if (!confirming && confirmShown) confirmBox?.Close();
         confirmShown = confirming;
@@ -359,9 +361,8 @@ public sealed partial class ActionPanelView : Control
         // S 00622c50); the ring here hides when the cursor leaves
         Refresh();
         if (Confirming) return;
-        closing = true;
         UiTips.ClearAnimations(this);
-        UiTips.FadeOut(this, eased: false, done: () => closing = false);
+        UiTips.FadeOut(this, eased: false);
     }
 
     AtlasTexture? Picture(UiPicture? p) =>

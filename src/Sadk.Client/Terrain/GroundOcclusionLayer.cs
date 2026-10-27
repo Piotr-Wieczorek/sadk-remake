@@ -18,18 +18,13 @@ namespace Core.Game.Rendering.Terrain;
 /// the bake's arrays while it runs; its image is uploaded whole on the main thread (Godot updates a texture only whole).
 /// </para>
 /// </summary>
-public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
+public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroundOcclusion
 {
     /// <summary>
     /// The globals the occlusion's readers use (declared by core.game when it loads).
     /// </summary>
     public const string TextureGlobal = "sadk_ground_occlusion", MappingGlobal = "sadk_ground_occlusion_map",
         StrengthGlobal = "sadk_ground_occlusion_strength";
-
-    /// <summary>
-    /// Which reporter an occluder belongs to and its id there (a map object's entity and sub id, a building's entity).
-    /// </summary>
-    public readonly record struct Key(string Source, long Id, int Sub = 0);
 
     MapRenderer? renderer;
     MapData? map;
@@ -39,13 +34,13 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
     float strength;
     SurfaceMode heightMode;
     int generation;
-    readonly Dictionary<Key, Occluder> occluders = new();
+    readonly Dictionary<OccluderKey, Occluder> occluders = new();
     // gathered on the main thread for the next job: heights sampled since, the texels whose terrain occlusion they reach,
     // the texels to compose, and whether the whole map is to be baked
     readonly List<(TexelRect Rect, float[] Values)> pendingHeights = new();
     TexelRect pendingTerrain = TexelRect.Empty, pendingCompose = TexelRect.Empty;
     bool pendingAll;
-    Task<Result>? job;
+    WorkerJob<Result>? job;
 
     sealed record Result(int Generation, Image Image, double Milliseconds, bool Whole, int Texels);
 
@@ -82,6 +77,8 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
         return c;
     }
 
+    public void ProvideServices(RenderServices services) => services.Provide<IGroundOcclusion>(this);
+
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
@@ -106,6 +103,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
     void Drop()
     {
         generation++;
+        job?.Abandon();
         job = null;
         bake = null;
         texture = null;
@@ -133,6 +131,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
                 {
                     // a job on the old bake is left to finish unseen
                     generation++;
+                    job?.Abandon();
                     job = null;
                     bake = GroundOcclusion.For(map.Geometry);
                 }
@@ -158,7 +157,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// An object occludes the ground (or occludes it otherwise: it moved, grew or changed); null takes its occluder away.
     /// </summary>
-    public void SetOccluder(Key key, Occluder? occluder)
+    public void SetOccluder(OccluderKey key, Occluder? occluder)
     {
         if (occluder is not { } o)
         {
@@ -177,7 +176,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// An object's occluder goes.
     /// </summary>
-    public void RemoveOccluder(Key key)
+    public void RemoveOccluder(OccluderKey key)
     {
         if (occluders.Remove(key, out var old)) Dirty(old);
     }
@@ -227,9 +226,9 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
     {
         if (job is not { IsCompleted: true } done) return;
         job = null;
-        if (done.IsFaulted)
+        if (done.Error is { } e)
         {
-            GD.PrintErr($"occlusion: baking failed: {done.Exception}");
+            GD.PrintErr($"occlusion: baking failed: {e}");
             return;
         }
         var r = done.Result;
@@ -273,7 +272,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
             pendingTerrain = pendingCompose = TexelRect.Empty;
             // the whole surface is sampled on the worker: a height change while it runs samples its texels on the main thread
             // and the next job puts them in and computes their reach again
-            job = Task.Run(() =>
+            job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 b.Bake(objects);
@@ -286,7 +285,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener
         var (terrainRect, composeRect) = (pendingTerrain, pendingCompose);
         pendingHeights.Clear();
         pendingTerrain = pendingCompose = TexelRect.Empty;
-        job = Task.Run(() =>
+        job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var (rect, values) in heights) b.SetHeights(rect, values);

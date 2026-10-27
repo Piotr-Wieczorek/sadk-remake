@@ -2,17 +2,20 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
-// The original's first commands (game-commands.md §3.4): the game speed and the player's military settings, the ones the
-// in-game settings panel sends. Each keeps the original's id, so it maps to the original's command event; each is checked
-// again where it runs. Where the original checks nothing and a bad value would write outside the player table or stop the
-// clock, the command is refused instead (game-commands.md §9).
-
 /// <summary>
 /// <c>0x20023 GE_Logic_SpeedUp</c> (<c>Event1Integer</c>): the game speed. The speed button sends <c>floor(current) % 3 + 1</c>
 /// (<c>SendCycleGameSpeedCommand</c> S 00782950); on execution the network manager packs <c>speed</c> times as many logic ticks
 /// into a net tick and the game sets its time scale (S 0040e560, S 00782a20), here both through the world's session values.
 /// The original's receiver has no range check; a speed below 1 is refused.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The original's first commands (game-commands.md §3.4): the game speed and the player's military settings, the ones the
+/// in-game settings panel sends. Each keeps the original's id, so it maps to the original's command event; each is checked
+/// again where it runs. Where the original checks nothing and a bad value would write outside the player table or stop the
+/// clock, the command is refused instead (game-commands.md §9).
+/// </para>
+/// </remarks>
 [GameCommand("core.game.speed", Original = 0x20023)]
 public sealed record SetGameSpeed(int Speed) : IGameCommand
 {

@@ -10,7 +10,7 @@ namespace Core.Game.Navy;
 /// <summary>
 /// The flag queue (settlers-jobs.md §3.8.5, §3.8.6; streets-transport.md §3.13): settlers that wait at a flag, in the flag's
 /// waiting list (<c>Flag +0x188</c>) with a parking spot from its <c>FlagParking</c> (<c>Flag +0x19c</c>), until a ship takes
-/// them (<c>NavyCargo::LoadAtHarbor</c>, NavySystem.Cargo.cs) or their route changes. The street walk kernel calls it at the
+/// them (<c>NavyCargo::LoadAtHarbor</c>, <see cref="ShipCargo.LoadAtHarbour"/>) or their route changes. The street walk kernel calls it at the
 /// original's points (<see cref="IFlagQueue"/>); the street net hands it out (<see cref="ISettlerStreets.FlagQueue"/>).
 /// <para>
 /// Read 2026-10-16: <c>AdvanceStreetRoute</c> S 00657b80, <c>StreetLink_LinkWaitingSettler</c> S 0053c780 /
@@ -310,7 +310,7 @@ public sealed class FlagQueue : IFlagQueue
         if (walker.Owner is not Settler owner) return;
         if (Net.FlagById(new EntityId(walker.WaitFlag)) is { } flag) UnlinkWaitingSettler(flag, owner);
         else walker.DetachFromFlag();
-        if (walker.Ship >= 0 && Navy?.ShipById(new EntityId(walker.Ship)) is { } ship) NavySystem.UnlinkCargoSettler(ship, owner);
+        if (walker.Ship >= 0 && Navy?.ShipById(new EntityId(walker.Ship)) is { } ship) ShipCargo.UnlinkCargoSettler(ship, owner);
     }
 
     /// <inheritdoc/>
@@ -323,7 +323,7 @@ public sealed class FlagQueue : IFlagQueue
             if (Net.FlagById(new EntityId(walker.WaitFlag)) is { } flag) UnlinkWaitingSettler(flag, owner);
             else walker.DetachFromFlag();
         }
-        if (walker.Ship >= 0 && Navy?.ShipById(new EntityId(walker.Ship)) is { } ship) NavySystem.UnlinkCargoSettler(ship, owner);
+        if (walker.Ship >= 0 && Navy?.ShipById(new EntityId(walker.Ship)) is { } ship) ShipCargo.UnlinkCargoSettler(ship, owner);
     }
 
     /// <summary>

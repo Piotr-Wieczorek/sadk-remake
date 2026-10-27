@@ -1,6 +1,7 @@
 using Core.Game.Entities;
 using Core.Game.Logic;
 using Core.Game.Map;
+using Core.Game.Sacrifices;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -89,6 +90,14 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// +0x28: the worker-request ticker (period 100).
     /// </summary>
     public Ticker Ticker { get; } = new(100);
+
+    VillageSacrifice? sacrifice;
+
+    /// <summary>
+    /// +0x128: the sacrifice component (<see cref="VillageSacrifice"/>), used by buildings of working mode 9, with the research
+    /// reference +0x12c.
+    /// </summary>
+    public VillageSacrifice Sacrifice => sacrifice ??= new VillageSacrifice(this);
 
     /// <summary>
     /// +0x138: the footprint fell outside the owner's territory; removed in the next update.

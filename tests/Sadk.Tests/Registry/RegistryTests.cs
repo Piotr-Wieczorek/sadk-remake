@@ -52,7 +52,7 @@ public sealed class RegistryTests
         public string File { get => file; set => Set(ref file, value); }
     }
 
-    public class YeastDef : ComponentDef
+    public class YeastDef : AttachedSection
     {
         int amount;
 
@@ -130,10 +130,10 @@ public sealed class RegistryTests
         r.Define("thing", "a", a, "brewery-yeast");
         var e = Assert.Throws<RegistryException>(() => r.Freeze());
         Assert.Single(e.Errors);
-        Assert.Contains("brewery-yeast", e.Errors[0]);
-        Assert.Contains("thing 'a'", e.Errors[0]);
-        Assert.Contains("Ranks[0].Key", e.Errors[0]);
-        Assert.Contains("'ghost'", e.Errors[0]);
+        Assert.Contains("brewery-yeast", e.Errors[0].ToString());
+        Assert.Contains("thing 'a'", e.Errors[0].ToString());
+        Assert.Contains("Ranks[0].Key", e.Errors[0].ToString());
+        Assert.Contains("'ghost'", e.Errors[0].ToString());
         Assert.False(r.IsFrozen);
     }
 
@@ -182,12 +182,12 @@ public sealed class RegistryTests
         r.Define("thing", "light", new ThingDef { Weight = 0 }, "base");
         r.Freeze();
         Assert.Single(r.Warnings);
-        Assert.Contains("weightless", r.Warnings[0]);
+        Assert.Contains("weightless", r.Warnings[0].ToString());
 
         var bad = NewRegistry();
         bad.Define("thing", "neg", new ThingDef { Weight = -1 }, "mod-x");
         var e = Assert.Throws<RegistryException>(() => bad.Freeze());
-        Assert.Contains("mod-x: thing 'neg': weight is negative", e.Errors[0]);
+        Assert.Contains("[mod-x] thing 'neg': weight is negative", e.Errors[0].ToString());
     }
 
     static Registry Sample(Action<ThingDef>? change = null, string model = "box")

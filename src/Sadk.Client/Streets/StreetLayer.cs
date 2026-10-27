@@ -138,6 +138,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     ShaderMaterial? buoyMaterial;
     Mesh? buoyMesh;
     MapRenderer? renderer;
+    // the fog of war the door paths hide with, resolved when a map is shown
+    FogOfWar.IFogOfWar? fog;
     GeometryInstance3D.ShadowCastingSetting buoyCast = GeometryInstance3D.ShadowCastingSetting.On;
 
     // the buoys' casting at the shadow quality level (ShadowCasters.Buoys)
@@ -200,6 +202,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     {
         this.renderer = renderer;
         this.map = map;
+        fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
         var rc = renderer.Context;
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
@@ -209,7 +212,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
             log.Add("graphics.xml: no usable <Street>: streets are not drawn");
         else
         {
-            var shaderMap = ShaderMap.Parse(rc.Document("shaders/fx-map.xml"));
+            var shaderMap = ShaderMap.Of(rc);
             var path = gfx.Shader is { } fx ? shaderMap.Find(fx, null)?.ShaderFor(ObjectPass.Blend) : null;
             Shader? shader = null;
             if (path is null) log.Add($"shaders/fx-map.xml: no blended shader for {gfx.Shader ?? "<Street shader>"}: streets are not drawn");
@@ -304,6 +307,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         buoyMesh = null;
         map = null;
         renderer = null;
+        fog = null;
     }
 
     public void Report(List<string> lines)
@@ -374,7 +378,6 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     void ApplyHidden(DoorRecord d)
     {
         if (d.Node is null) return;
-        var fog = renderer?.Layer<FogOfWar.FogOfWarLayer>();
         d.Node.Visible = fog is null || fog.ShowsBlockOf(d.Spawn.Anchor.X, d.Spawn.Anchor.Y);
     }
 

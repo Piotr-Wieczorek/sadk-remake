@@ -2,14 +2,9 @@ using System.Globalization;
 using System.Xml.Linq;
 using Godot;
 using Sadk.Presentation.Ui;
+using static Sadk.Presentation.Ui.UiLayout;
 
 namespace Core.Game.Rendering.BuildMode;
-
-/// <summary>
-/// A picture of the layout: a texture of <c>game/gfx/</c> and a region of it in pixels (ingame-ui.md §3.1.6), with the
-/// nine-patch border a <c>&lt;shape border&gt;</c> gives.
-/// </summary>
-public sealed record UiPicture(string Texture, Rect2 Region, int Border = 0);
 
 /// <summary>
 /// What the build menu takes from the original's layouts (ingame-ui.md §3.1, §3.8.10): the info box frame every info box
@@ -22,13 +17,6 @@ public sealed record UiPicture(string Texture, Rect2 Region, int Border = 0);
 /// </summary>
 public sealed class BuildMenuLayout
 {
-    /// <summary>
-    /// The layouts read.
-    /// </summary>
-    public const string LayoutFile = "game/ui/layout/menuingame.xml";
-
-    public const string TemplatesFile = "game/ui/layout/templates.xml";
-
     public List<string> Problems { get; } = new();
 
     /// <summary>
@@ -111,14 +99,14 @@ public sealed class BuildMenuLayout
         var box = selection?.Element("infoboxCreateBuilding");
         if (frame is null || box is null)
         {
-            l.Problems.Add($"{LayoutFile}: no <selection><infoboxes> or <infoboxCreateBuilding>; the build menu has no layout");
+            l.Problems.Add($"{IngameFile}: no <selection><infoboxes> or <infoboxCreateBuilding>; the build menu has no layout");
             return l;
         }
         var dep = frame.Element("deployment");
         l.Size = Pair(dep, "size") ?? Vector2.Zero;
         l.Offset = Pair(dep, "offset") ?? Vector2.Zero;
         l.Frame = Picture(frame.Element("shape"));
-        if (l.Frame is null) l.Problems.Add($"{LayoutFile}: <infoboxes><shape> missing; the box has no frame picture");
+        if (l.Frame is null) l.Problems.Add($"{IngameFile}: <infoboxes><shape> missing; the box has no frame picture");
 
         // the frame's headline gives place and font; the box's own headline its text
         var head = frame.Element("headline")?.Element("text");
@@ -183,84 +171,24 @@ public sealed class BuildMenuLayout
     }
 
     static XElement? Template(XDocument? templates, string? name) => name is null ? null : templates?.Root?.Element(name);
-
-    internal static UiPicture? Picture(XElement? shape) =>
-        shape is null ? null : Region((string?)shape.Attribute("texture"), (string?)shape.Attribute("mapping"),
-                                      int.TryParse((string?)shape.Attribute("border"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b) ? b : 0);
-
-    // a layout's texture is looked up in [data]\gfx\ (ingame-ui.md §3.1.6); a region with no extent draws nothing
-    internal static UiPicture? Region(string? texture, string? mapping, int border = 0)
-    {
-        var m = Numbers(mapping);
-        if (texture is null || m.Length != 4 || m[2] <= 0 || m[3] <= 0) return null;
-        return new UiPicture(TexturePath(texture), new Rect2(m[0], m[1], m[2], m[3]), border);
-    }
-
-    /// <summary>
-    /// A layout texture's logical path: <c>game/gfx/&lt;name&gt;.dds</c>. A name that already ends in <c>.dds</c> (only the
-    /// statistics' tech tree pictures, <c>menuStatistics.xml</c> <c>techtree_bavaria.dds</c>) is taken as it is [inferred: the
-    /// original's code also loads interface textures by names with the extension, <c>ui_ingame4.dds</c> S 007e5b20, so both
-    /// forms resolve there].
-    /// </summary>
-    internal static string TexturePath(string texture) =>
-        texture.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? $"game/gfx/{texture}" : $"game/gfx/{texture}.dds";
-
-    internal static Vector2? Pair(XElement? e, string attribute)
-    {
-        var v = Numbers((string?)e?.Attribute(attribute));
-        return v.Length == 2 ? new Vector2(v[0], v[1]) : null;
-    }
-
-    internal static GaramondRole? Font(string? font) =>
-        font is not null && Enum.TryParse<GaramondRole>(font.Split('_')[0], ignoreCase: true, out var role) ? role : null;
-
-    internal static Color? Colour(string? text)
-    {
-        var c = Numbers(text);
-        return c.Length == 4 ? new Color(c[0], c[1], c[2], c[3]) : null;
-    }
-
-    static float[] Numbers(string? text) =>
-        (text ?? "").Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
-            .Where(v => !float.IsNaN(v)).ToArray();
 }
 
 /// <summary>
-/// The building icons of <c>iconconfig.xml &lt;Buildings&gt;</c> (<c>nMenu::IconConfig::LoadFromXml</c> S 0061236d): a child per
-/// building, named after the building's lower-case name (<see cref="BuildMenuModel.IconKey"/>), with <c>texture</c>,
-/// <c>pos</c> and <c>size</c>. A building without one gets the default icon in the original (with "no building config for
-/// '%s' found" printed); the remake reports it and shows the button without an icon.
+/// The building icons of <c>iconconfig.xml &lt;Buildings&gt;</c> (<see cref="Panels.IconConfig"/>; <c>nMenu::IconConfig::LoadFromXml</c>
+/// S 0061236d): a child per building, named after the building's lower-case name (<see cref="BuildMenuModel.IconKey"/>). A
+/// building without one gets the default icon in the original (with "no building config for '%s' found" printed); the remake
+/// reports it and shows the button without an icon.
 /// </summary>
 public sealed class BuildingIcons
 {
-    public const string File = "game/ui/layout/iconconfig.xml";
+    readonly IReadOnlyDictionary<string, UiPicture> icons;
 
-    readonly Dictionary<string, UiPicture> icons = new(StringComparer.Ordinal);
+    internal BuildingIcons(IReadOnlyDictionary<string, UiPicture> icons) => this.icons = icons;
 
     public int Count => icons.Count;
-
-    public static BuildingIcons Read(XDocument? doc)
-    {
-        var b = new BuildingIcons();
-        foreach (var e in doc?.Root?.Element("Buildings")?.Elements() ?? Enumerable.Empty<XElement>())
-        {
-            var texture = (string?)e.Attribute("texture");
-            var pos = Split((string?)e.Attribute("pos"));
-            var size = Split((string?)e.Attribute("size"));
-            if (texture is null || pos.Length != 2 || size.Length != 2) continue;
-            b.icons[e.Name.LocalName] = new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos[0], pos[1], size[0], size[1]));
-        }
-        return b;
-    }
 
     /// <summary>
     /// A building's icon, or null when the file has none for it.
     /// </summary>
     public UiPicture? Of(Sadk.Engine.Content.BuildingDef building) => icons.GetValueOrDefault(BuildMenuModel.IconKey(building));
-
-    static float[] Split(string? text) =>
-        (text ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
-            .Where(v => !float.IsNaN(v)).ToArray();
 }

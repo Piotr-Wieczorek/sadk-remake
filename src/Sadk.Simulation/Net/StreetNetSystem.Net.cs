@@ -19,9 +19,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     public int FlagPackageLimit => Config.FlagPackageLimit;
 
-    GameConfigDef Config =>
-        World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e) && e.Definition is GameConfigDef c
-            ? c : DefaultConfig;
+    GameConfigDef Config => World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? DefaultConfig;
 
     static readonly GameConfigDef DefaultConfig = new();
 }

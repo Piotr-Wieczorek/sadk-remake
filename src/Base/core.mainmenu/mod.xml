@@ -1,6 +1,9 @@
-<!-- Built into the engine (src/Base): always loaded, never listed on the mods screen; its code is Sadk.Client
-     (MainMenu/), which the host hands to the mod loader. -->
+<!-- Built into the engine (src/Base): always loaded, never listed on the mods screen; its code is the game's own
+     Sadk.MainMenu, which the mod loader finds in the engine's load context and loads as a mod's. -->
 <Mod id="core.mainmenu" version="0.1.0">
   <Title>Main menu</Title>
   <Description>The main menu: the entries other mods add with core.mainmenu.addmenuitem, the settings (the engine's options screen), the mods screen and quit. A first stub until the original's menu layout can be read.</Description>
+  <Assemblies>
+    <Client>Sadk.MainMenu.dll</Client>
+  </Assemblies>
 </Mod>

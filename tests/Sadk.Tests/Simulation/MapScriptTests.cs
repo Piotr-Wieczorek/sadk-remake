@@ -303,8 +303,8 @@ public sealed class MapScriptTests
         Assert.True(ai.GamePlayer.Military.IgnoresDistanceTo(0));
         Assert.False(ai.IsEnemy(0));
         // the attack budget of the AI military's AttackSystem (S 005ade50): the last count; slot 0 (a human) fails the guard
-        Assert.Equal(4, ai.Attack.Budget);
-        Assert.Equal(-1, Ai(run, 0).Attack.Budget);
+        Assert.Equal(4, ai.Military.Attack.Budget);
+        Assert.Equal(-1, Ai(run, 0).Military.Attack.Budget);
         Assert.Empty(run.Script.Reports);
 
         run.Step(1);
@@ -531,14 +531,14 @@ public sealed class MapScriptTests
             """));
         var ai = run.World.System<ComputerPlayerSystem>().AiPlayers[1];
         Assert.True(ai.Active);
-        Assert.NotEmpty(ai.MilitaryCreation.Ranking.Types);
+        Assert.NotEmpty(ai.Military.MilitaryCreation.Ranking.Types);
         Assert.NotEqual(-1, ai.ProductionControl.Cursor);
         run.Step(41);
         Assert.False(ai.Active);
-        Assert.Empty(ai.MilitaryCreation.Ranking.Types);
-        Assert.False(ai.MilitaryCreation.Order.IsValid);
-        Assert.Equal(0, ai.MilitaryCreation.Target.Kind);
-        Assert.False(ai.MilitaryCreation.Active);
+        Assert.Empty(ai.Military.MilitaryCreation.Ranking.Types);
+        Assert.False(ai.Military.MilitaryCreation.Order.IsValid);
+        Assert.Equal(0, ai.Military.MilitaryCreation.Target.Kind);
+        Assert.False(ai.Military.MilitaryCreation.Active);
         Assert.Equal((0, 0, 0), (ai.Expansion.Current.Kind, ai.Expansion.Candidate.Kind, ai.Expansion.Source));
         Assert.False(ai.Expansion.Expedition.Active || ai.Expansion.Active);
         Assert.False(ai.Destruction.Active || ai.NeedCreation.Active || ai.LockSmith.Active);

@@ -4,34 +4,21 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Military;
 
 /// <summary>
-/// <c>FightGroupSizePlan::Init</c> S 00578aa0 (military.md §3.6.2): <c>own</c> soldiers against <c>enemy</c> targets at
-/// <c>ratio = own / enemy</c> (f32): floor and ceil of the ratio (both 1 below 1); for swords from 6 up both 6 with one ceil group
-/// per enemy; else <c>ceilGroups = own − floor × enemy</c> when positive and <c>floorGroups = (own − ceilGroups × ceil) / floor</c>
-/// (unsigned division).
+/// The assignment pass of a fight (<c>FightAssigner::Update</c> S 00577ec0; military.md §3.6.2), owned by
+/// <see cref="MilitarySystem"/>: the target kinds, the trim to the group size plan (<see cref="FightGroupSizePlan"/>), the retarget
+/// to the attackers, the counter-attack, joining a group and the new group.
 /// </summary>
-public readonly record struct FightGroupSizePlan(int Floor, int Ceil, int CeilGroups, int FloorGroups)
+public sealed class FightAssigner : MilitaryPart
 {
-    /// <summary>
-    /// The sword group cap (S 00578aa0).
-    /// </summary>
-    public const int SwordCap = 6;
+    internal FightAssigner(MilitarySystem military) : base(military) { }
 
-    public static FightGroupSizePlan Create(int kind, int own, int enemy)
-    {
-        float ratio = (float)own / enemy;
-        int floor = (int)MathF.Floor(ratio), ceil = (int)MathF.Ceiling(ratio);
-        if (ratio < 1f) floor = ceil = 1;
-        if (kind == 0 && floor >= SwordCap) return new FightGroupSizePlan(SwordCap, SwordCap, enemy, 0);
-        int ceilGroups = own > floor * enemy ? own - floor * enemy : 0;
-        int floorGroups = (int)((uint)(own - ceilGroups * ceil) / (uint)floor);
-        return new FightGroupSizePlan(floor, ceil, ceilGroups, floorGroups);
-    }
-}
+    // the sibling parts it uses
+    FightCellSearch FightCellSearch => Military.FightCellSearch;
 
-// The assignment pass (FightAssigner::Update S 00577ec0; military.md §3.6.2): target kinds, trim, retarget to attackers,
-// counter-attack, join, new group.
-public sealed partial class MilitarySystem
-{
+    FightController FightController => Military.FightController;
+
+    Garrisons Garrisons => Military.Garrisons;
+
     /// <summary>
     /// The score weights of <c>MilitaryFightAssign_PickBestTargetInGroup</c> S 00577340.
     /// </summary>
@@ -44,7 +31,7 @@ public sealed partial class MilitarySystem
     int Score(Soldier c, MapPos p)
     {
         int health = c.MaxHealth <= 0 ? 1 : c.MaxHealth;
-        return c.HitPoints * ScoreHealth / health + ScoreDistance * (HexGrid.Distance(c.Cell, p) + (IsPresentInBuilding(c, true) ? ScoreInBuilding : 0));
+        return c.HitPoints * ScoreHealth / health + ScoreDistance * (HexGrid.Distance(c.Cell, p) + (Garrisons.IsPresentInBuilding(c, true) ? ScoreInBuilding : 0));
     }
 
     Soldier? PickBest(IEnumerable<Soldier> candidates, MapPos p)
@@ -61,12 +48,6 @@ public sealed partial class MilitarySystem
             }
         }
         return best;
-    }
-
-    IEnumerable<Soldier> SideSoldiers(Fight f, int side)
-    {
-        foreach (var id in f.Sides[side].Soldiers.ToArray())
-            if (SoldierById(id) is { } s) yield return s;
     }
 
     static bool Conforms(FightGroup g, FightGroupSizePlan plan, ref int ceilSeen, ref int floorSeen)
@@ -87,9 +68,9 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>FightAssigner::Update</c> S 00577ec0.
     /// </summary>
-    void Assign(Fight f)
+    internal void Assign(Fight f)
     {
-        for (int side = 0; side < 2; side++) f.TargetKind[side] = f.Sides[1 - side].CountByKind[0] == 0 ? 1 : 0;
+        for (int side = 0; side < 2; side++) f.SetTargetKind(side, f.Sides[1 - side].CountByKind[0] == 0 ? 1 : 0);
         Trim(f);
         RetargetToAttackers(f);
         for (int kind = 0; kind < 2; kind++)
@@ -108,7 +89,7 @@ public sealed partial class MilitarySystem
                 var plan = FightGroupSizePlan.Create(kind, own, enemy);
                 int ceilSeen = 0, floorSeen = 0;
                 var remaining = new List<FightGroup>();
-                foreach (var g in f.Groups[side].Where(g => g.Kind == kind).ToArray())
+                foreach (var g in f.GroupsOf(side).Where(g => g.Kind == kind).ToArray())
                 {
                     if (Conforms(g, plan, ref ceilSeen, ref floorSeen) || g.Members.Count < plan.Floor) continue;
                     remaining.Add(g);
@@ -139,7 +120,7 @@ public sealed partial class MilitarySystem
             if (g.Members.Count <= size) return;
             if (SoldierById(id) is not { } m || m.FightState.LeftFight) continue;
             if (m.FightState.TargetedBy.Any(t => t.Kind == targetKind)) continue;
-            UnlinkMember(g, m);
+            FightController.UnlinkMember(g, m);
             if (m.FightState.Opponent.IsValid) m.FightState.Retarget = true;
         }
     }
@@ -148,12 +129,12 @@ public sealed partial class MilitarySystem
     void RetargetToAttackers(Fight f)
     {
         for (int side = 0; side < 2; side++)
-            foreach (var g in f.Groups[side].ToArray())
+            foreach (var g in f.GroupsOf(side).ToArray())
             {
                 if (g.Members.Count <= 1 || g.Kind != f.TargetKind[1 - side]) continue;
                 if (SoldierById(g.Target) is not { } t) continue;
                 var tf = t.FightState;
-                if (tf.Fight != f || tf.Group is null || !tf.Opponent.IsValid || IsPresentInBuilding(t, true) || t.Movement.IsBusy
+                if (tf.Fight != f || tf.Group is null || !tf.Opponent.IsValid || Garrisons.IsPresentInBuilding(t, true) || t.Movement.IsBusy
                     || tf.CellB.X == -1 || tf.Retarget) continue;
                 var members = g.Members.Select(SoldierById).OfType<Soldier>();
                 if (PickBest(members, tf.CellB) is not { } picked || picked.Id == tf.Opponent) continue;
@@ -162,7 +143,7 @@ public sealed partial class MilitarySystem
                 if (tf.Group is { } tg && tg.Target == old && SoldierById(old) is { } oldSoldier)
                 {
                     oldSoldier.FightState.TargetedBy.Remove(tg);
-                    LinkGroupTarget(tg, picked);
+                    FightController.LinkGroupTarget(tg, picked);
                 }
             }
     }
@@ -172,7 +153,7 @@ public sealed partial class MilitarySystem
         int own = f.Sides[side].CountByKind[kind], enemy = f.Sides[1 - side].CountByKind[f.TargetKind[side]];
         if (own <= 0 || enemy <= 0) return;
         var plan = FightGroupSizePlan.Create(kind, own, enemy);
-        var unassigned = SideSoldiers(f, side).Where(s => s.SoldierKind == kind && !s.FightState.LeftFight && s.FightState.Group is null).ToList();
+        var unassigned = FightController.SideSoldiers(f, side).Where(s => s.SoldierKind == kind && !s.FightState.LeftFight && s.FightState.Group is null).ToList();
         int targetKind = f.TargetKind[side];
         // counter-attack: an enemy group of the target kind targets the soldier
         foreach (var s in unassigned.ToArray())
@@ -182,15 +163,15 @@ public sealed partial class MilitarySystem
             unassigned.Remove(s);
             var members = enemyGroup.Members.Select(SoldierById).OfType<Soldier>().Where(m => !m.FightState.LeftFight);
             if (PickBest(members, s.Cell) is not { } enemySoldier) continue;
-            var g = CreateGroup(f, side, kind, FindFreeGroupCell(f, side, kind, enemyGroup.Cell));
-            LinkMember(g, s);
-            LinkGroupTarget(g, enemySoldier);
+            var g = FightController.CreateGroup(f, side, kind, FightCellSearch.FindFreeGroupCell(f, side, kind, enemyGroup.Cell));
+            FightController.LinkMember(g, s);
+            FightController.LinkGroupTarget(g, enemySoldier);
         }
         foreach (var s in unassigned)
         {
             if (FindJoinableGroup(f, side, kind, plan, s) is { } join)
             {
-                LinkMember(join, s);
+                FightController.LinkMember(join, s);
                 if (kind == 0 && join.Members.Count == 2 && SoldierById(join.Target) is { SoldierKind: 0 } target)
                 {
                     if (target.FightState.Opponent.IsValid) target.FightState.Retarget = true;
@@ -198,14 +179,14 @@ public sealed partial class MilitarySystem
                 }
                 continue;
             }
-            var candidates = SideSoldiers(f, 1 - side).Where(t => t.SoldierKind == targetKind && !t.FightState.LeftFight
+            var candidates = FightController.SideSoldiers(f, 1 - side).Where(t => t.SoldierKind == targetKind && !t.FightState.LeftFight
                 && !t.FightState.TargetedBy.Any(g => g.Kind == kind) && (t.FightState.Group is null || f.TargetKind[1 - side] != kind)).ToList();
             if (candidates.Count == 0) continue;
-            var cell = FindFreeGroupCell(f, side, kind, MapPos.None);
+            var cell = FightCellSearch.FindFreeGroupCell(f, side, kind, MapPos.None);
             if (PickBest(candidates, cell) is not { } pick) continue;
-            var group = CreateGroup(f, side, kind, cell);
-            LinkMember(group, s);
-            LinkGroupTarget(group, pick);
+            var group = FightController.CreateGroup(f, side, kind, cell);
+            FightController.LinkMember(group, s);
+            FightController.LinkGroupTarget(group, pick);
         }
     }
 
@@ -218,7 +199,7 @@ public sealed partial class MilitarySystem
     {
         int ceilSeen = 0, floorSeen = 0;
         var open = new List<FightGroup>();
-        foreach (var g in f.Groups[side])
+        foreach (var g in f.GroupsOf(side))
             if (g.Kind == kind && !Conforms(g, plan, ref ceilSeen, ref floorSeen)) open.Add(g);
         FightGroup? best = null;
         int bestDistance = int.MaxValue;

@@ -18,7 +18,7 @@ namespace Sadk.Engine.Registry;
 /// </summary>
 internal sealed class DefWalker
 {
-    internal sealed record Member(string Name, PropertyInfo Property, bool Presentation, bool OmitWhenEmpty)
+    internal sealed record Member(string Name, PropertyInfo Property, bool Presentation, bool OmitWhenEmpty, string Canonical)
     {
         /// <summary>
         /// Whether a definition's own code (or a mod's) may set the member: a public setter, <c>init</c> included.
@@ -35,8 +35,8 @@ internal sealed class DefWalker
         m = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && p.GetCustomAttribute<RegistryIgnoreAttribute>() is null)
             .Select(p => new Member(p.Name, p, p.GetCustomAttribute<PresentationAttribute>() is not null,
-                p.GetCustomAttribute<OmitWhenEmptyAttribute>() is not null))
-            .OrderBy(p => p.Name, StringComparer.Ordinal)
+                p.GetCustomAttribute<OmitWhenEmptyAttribute>() is not null, p.GetCustomAttribute<CanonicalNameAttribute>()?.Name ?? p.Name))
+            .OrderBy(p => p.Canonical, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal)
             .ToArray();
         members[type] = m;
         return m;
@@ -91,7 +91,7 @@ internal sealed class DefWalker
     /// <summary>
     /// The canonical serialisation of <c>root</c> without its <c>[Presentation]</c> fields and its empty <c>[OmitWhenEmpty]</c>
     /// fields, fed into <c>hash</c>: tagged values, little-endian integers, floats as their bits, strings as UTF-8 with their
-    /// length, members by name in ordinal order with their names, references as kind and key. The same definition gives the
+    /// length, members by name in ordinal order with their names (a <see cref="CanonicalNameAttribute"/>'s name for its member), references as kind and key. The same definition gives the
     /// same bytes on every machine.
     /// </summary>
     public void WriteCanonical(object? root, IncrementalHash hash) => Write(root, new Sink(hash), 0);
@@ -162,7 +162,7 @@ internal sealed class DefWalker
             if (m.Presentation) continue;
             var v = m.Property.GetValue(value);
             if (m.OmitWhenEmpty && IsEmpty(v, depth + 1)) continue;
-            written.Add((m.Name, v));
+            written.Add((m.Canonical, v));
         }
         s.Tag(9);
         // the type's own name, without namespace and generic arguments: the checksum covers data, so moving a type to

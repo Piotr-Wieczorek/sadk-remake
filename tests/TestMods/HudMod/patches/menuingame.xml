@@ -1,0 +1,8 @@
+<!-- the mod's button right of the minimap's border top, in the picture of btInfoMap1 -->
+<Patch file="game/ui/layout/menuingame.xml">
+  <Add xpath="/menuingame">
+    <hudmod.btHello template="bt_infomap1" pos="196 20">
+      <tip description="Hello"/>
+    </hudmod.btHello>
+  </Add>
+</Patch>

@@ -10,7 +10,7 @@ namespace Sadk.Tests.Lua;
 /// </summary>
 public sealed class InstallationFactAttribute : FactAttribute
 {
-    public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_game");
+    public static string Root => TestPaths.Install;
 
     public InstallationFactAttribute()
     {

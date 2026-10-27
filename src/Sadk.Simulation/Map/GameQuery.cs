@@ -116,7 +116,7 @@ public sealed class GameQuery
     /// <summary>
     /// <c>GameQueryHelper::SumOwnBuildingWeightAround(building)</c> S 005327f0 ([known]: disassembly S 005328a4..005328bd;
     /// ai-player.md §3.13): the defensive weight the attack execution orders its candidates by
-    /// (<c>AttackExecution::Update</c> S 005a0dd0, <see cref="AI.AiPlayer.UpdateAttackExecution"/>). The original's spiral
+    /// (<c>AttackExecution::Update</c> S 005a0dd0, <see cref="AI.Military.AiMilitarySystem.UpdateAttackExecution"/>). The original's spiral
     /// of rings 0..10 around the building's anchor (the walk of <see cref="HexGrid.Spiral(MapPos, int)"/>, each cell once
     /// with its ring as the counter), for every in-map cell whose building lookup <c>FindBuildingAtOrNearest(cell, 0)</c>
     /// S 00558890 finds a building of the same owner, adds <c>aiScore / (ring − 3 &gt; 1.0 ? ring − 3 : 1.0)</c> (the double

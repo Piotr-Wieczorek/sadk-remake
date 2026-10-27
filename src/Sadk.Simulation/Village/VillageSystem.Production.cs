@@ -8,11 +8,15 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The production of a finished building (NVillage::Production; village-buildings.md §3.7, §3.8): the calls the worker's
-// movies make (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0, GetProductionDuration S 00565ed0,
-// OnProductionFinished S 00565f80), the input requests and the switch. The rules are the kernels' (ProductionRules,
-// MineRules); this file binds them to the building, its owner, the map's resource cells and the statistics. Barracks hand
-// all of it to the soldier-training component (Military/Barracks/VillageSystem.Training.cs).
+/// <remarks>
+/// <para>
+/// The production of a finished building (NVillage::Production; village-buildings.md §3.7, §3.8): the calls the worker's movies
+/// make (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0, GetProductionDuration S 00565ed0, OnProductionFinished S
+/// 00565f80), the input requests and the switch. The rules are the kernels' (ProductionRules, MineRules); this file binds them to
+/// the building, its owner, the map's resource cells and the statistics. Barracks hand all of it to the soldier-training
+/// component (Military/Barracks/VillageSystem.Training.cs).
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     /// <summary>
@@ -55,6 +59,18 @@ public sealed partial class VillageSystem
     }
 
     int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
+
+    /// <summary>
+    /// <c>NVillage::Production::ProducesGoods</c> S 00565550: product slot 0 is set and the type is not a catapult (whose slot 0
+    /// is its ammunition).
+    /// </summary>
+    public static bool ProducesGoods(BuildingDef d) => d.Production.Product.Good is not null && !d.Military.Catapult;
+
+    /// <summary>
+    /// The mining good of the type's product (<c>GoodProperty +0xbc</c>, S 00553070): the ground resource or deposit good its
+    /// gatherer or mine takes.
+    /// </summary>
+    public static RegistryEntry? ProductMiningGood(BuildingDef d) => MiningGoodOf(d);
 
     /// <summary>
     /// <c>Production::StartProductionCycle</c> S 005657c0 (<see cref="ProductionRules.Start"/>): the cycle runs; the recipe

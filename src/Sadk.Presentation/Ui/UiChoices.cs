@@ -1,0 +1,490 @@
+using Godot;
+
+namespace Sadk.Presentation.Ui;
+
+/// <summary>
+/// A widget a screen builds itself through <see cref="UiBuilder.Kinds"/>: set up from its element once it stands in its parent.
+/// </summary>
+public interface IUiWidget
+{
+    void Setup(UiBuilder ui, UiElement e);
+}
+
+/// <summary>
+/// A combo box of a layout (<c>ComboBoxNew</c>, template <c>comboboxSettings</c>; ingame-ui.md §3.1.9): its box (the shape,
+/// a nine-slice), the chosen entry's text on it (the header button's caption, fitted with <c>...</c>), the member <c>button</c> (the arrow) and a drop-down of the member <c>item</c>,
+/// one per entry, <c>dropdownoffset</c> below the box's top. The entries are the layout's <c>string0..</c> (<c>size</c> of them,
+/// text keys) and those code adds; <c>selection</c> is chosen first. The drop-down goes into <see cref="PopupLayer"/> (the
+/// screen's last child, so it draws over the rows below and takes the clicks first) and closes on a choice or a click
+/// elsewhere. The original's keyboard handling of the list is left out.
+/// </summary>
+public sealed partial class UiCombo : Control, IUiWidget
+{
+    readonly List<string> entries = new();
+    UiBuilder? ui;
+    UiElement? element;
+    Label? text;
+    Control? dropdown;
+    float dropOffset;
+    int selected = -1;
+
+    /// <summary>
+    /// The font size of the chosen text and the drop-down's rows (the layout's <c>Body_Arial</c>); null keeps the theme's.
+    /// </summary>
+    public int? FontSize
+    {
+        get => fontSize;
+        set
+        {
+            fontSize = value;
+            if (text is not null && value is { } size) text.AddThemeFontSizeOverride("font_size", size);
+        }
+    }
+
+    int? fontSize;
+
+    /// <summary>
+    /// Where the drop-down opens: the screen's top control (the combo itself when unset).
+    /// </summary>
+    public Control? PopupLayer { get; set; }
+
+    /// <summary>
+    /// The entries' texts (text keys or plain text).
+    /// </summary>
+    public IReadOnlyList<string> Entries => entries;
+
+    /// <summary>
+    /// The chosen entry, −1 none.
+    /// </summary>
+    public int Selected
+    {
+        get => selected;
+        set
+        {
+            selected = value >= 0 && value < entries.Count ? value : -1;
+            Fit();
+        }
+    }
+
+    // the width the chosen text is fitted to (SetSelectedIndex S 004cb350)
+    int fitWidth = int.MaxValue;
+
+    /// <summary>
+    /// The chosen entry's text as <c>Text::SetTextFitted</c> S 004b4e60 fits it: the whole text when it is no wider than the
+    /// width, else its longest beginning with <c>...</c> appended that is; null when not even one character with <c>...</c>
+    /// fits (the original then leaves the text as it was).
+    /// </summary>
+    public static string? FitText(string text, int maxWidth, Func<string, float> width)
+    {
+        if (width(text) <= maxWidth) return text;
+        for (int keep = text.Length - 1; keep > 0; keep--)
+        {
+            var candidate = text[..keep] + "...";
+            if (width(candidate) <= maxWidth) return candidate;
+        }
+        return null;
+    }
+
+    void Fit()
+    {
+        if (text is null) return;
+        string full = selected >= 0 ? Sadk.Engine.Text.Locale.Localize(entries[selected]) : "";
+        var font = text.GetThemeFont("font");
+        int size = text.GetThemeFontSize("font_size");
+        text.Text = font is null ? full : FitText(full, fitWidth, t => font.GetStringSize(t, HorizontalAlignment.Left, -1, size).X) ?? text.Text;
+    }
+
+    /// <summary>
+    /// The player chose an entry: its index.
+    /// </summary>
+    public event Action<int>? ItemSelected;
+
+    /// <summary>
+    /// The player can open it (the original's enable state, drawn greyed when off).
+    /// </summary>
+    public bool Enabled
+    {
+        get => enabled;
+        set
+        {
+            enabled = value;
+            Modulate = value ? Colors.White : new Color(0.5f, 0.5f, 0.5f, 1f);
+            if (!value) CloseDropdown();
+        }
+    }
+
+    bool enabled = true;
+
+    /// <summary>
+    /// The caption's x in a button of <paramref name="type"/> and <paramref name="width"/> (<c>LayoutCaption</c> S 004afa10): 32
+    /// pixels for the types 4 and 5, else half the width.
+    /// </summary>
+    public static float CaptionX(int type, float width) => type is 4 or 5 ? 32f : width * 0.5f;
+
+    /// <summary>
+    /// The width the chosen entry is fitted to (<c>SetSelectedIndex</c> S 004cb350, 004cb3a4-004cb45d): each term truncated
+    /// on its own.
+    /// </summary>
+    public static int FitWidth(float box, float button, float captionX) => (int)box - (int)button - (int)captionX;
+
+    public void Setup(UiBuilder builder, UiElement e)
+    {
+        ui = builder;
+        element = e;
+        MouseFilter = MouseFilterEnum.Stop;
+        builder.Shape(this, e.Child("shape"), e);
+        dropOffset = e.Float("dropdownoffset", Size.Y);
+        var button = e.Child("button");
+        // the chosen entry is the header button's caption (SetSelectedIndex S 004cb350 sets the button's text): in the font the
+        // button names (the layouts' Body_Arial), at the caption's point (LayoutCaption S 004afa10: the button's centre, 0.001
+        // of the screen height higher, then the text's offset; comboboxSettings: 7.5 from the box's left), fitted to the box's
+        // width less the button's and less the caption's x in the button. [known] SetSelectedIndex S 004cb350 fits to
+        // ftol(box w) − ftol(button w) − ftol(button +0x26c), and +0x26c is the caption Text's pos.x (button +0x254 + 0x18), which
+        // LayoutCaption S 004afa10 sets to half the button's width (Deployment::GetHalfSize S 004bbe50), or 32 pixels for the
+        // button types 4 and 5 (004afb87, 32.0 @007df104); the button's type is its "type" attribute, 12 when absent
+        // (Button::LoadFromXml S 004afed0)
+        // [TODO] S 004afa10: the other types' caption fonts and colours (types 0 to 11) are not ported (their place is); no
+        // shipped combo box button has a type
+        var font = button.Attr("font") ?? e.Child("item").Child("text").Attr("font");
+        text = new Label
+        {
+            Name = "Choice", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+        };
+        UiFonts.StyleLayout(text, font);
+        AddChild(text);
+        var br = button.Rect(Size, builder.Screen);
+        var caption = button.Text();
+        // the header button's caption at the button's place in the box, at the caption's point of its type
+        // (TextPlacement.CaptionPoint: LayoutCaption S 004afa10, then Text::Draw S 004b43c0)
+        int style = button.Int("type", 12);
+        float captionX = CaptionX(style, br.Size.X);
+        var offset = caption?.Offset ?? Vector2.Zero;
+        UiBuilder.Anchor(text, screen => TextPlacement.Point(br.Position, Vector2.Zero, screen) + TextPlacement.CaptionPoint(br.Size, style, offset, screen),
+            caption?.Align ?? "left");
+        fitWidth = FitWidth(Size.X, br.Size.X, captionX);
+        text.ThemeChanged += Fit;
+        if (button.Exists)
+        {
+            var arrow = (UiButton)builder.Build(button, this, Size, "button");
+            arrow.Name = "button";
+            if (arrow.Label is not null) arrow.Label.Visible = false;
+            if (button.Tip is { Length: > 0 } tip) TooltipText = tip;
+            arrow.Pressed += Toggle;
+        }
+        int size = e.Int("size", 0);
+        for (int i = 0; i < size; i++) entries.Add(e.Attr($"string{i}") ?? "");
+        Selected = e.Int("selection", 0);
+    }
+
+    /// <summary>
+    /// Adds an entry (the original's code-added entries: the computer levels, the player's name).
+    /// </summary>
+    public void Add(string entry)
+    {
+        entries.Add(entry);
+        if (selected < 0) Selected = 0;
+    }
+
+    /// <summary>
+    /// Removes every entry.
+    /// </summary>
+    public void Clear()
+    {
+        entries.Clear();
+        Selected = -1;
+    }
+
+    /// <summary>
+    /// The player chooses entry <paramref name="index"/> (a click on its row, or an unattended run).
+    /// </summary>
+    public void Choose(int index)
+    {
+        CloseDropdown();
+        if (index < 0 || index >= entries.Count) return;
+        Selected = index;
+        ItemSelected?.Invoke(index);
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
+        AcceptEvent();
+        // the header is the combo box's button: Button::OnMouseButton0Up S 004aecf0 clicks on the release over it, only while it
+        // is enabled; the click sounds uiClick0 first (Button::OnClicked S 004b12d0), then the list opens or closes
+        if (mb.Pressed || !new Rect2(Vector2.Zero, Size).HasPoint(mb.Position)) return;
+        if (!enabled && dropdown is null) return;
+        Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        Toggle();
+    }
+
+    void Toggle()
+    {
+        if (dropdown is not null) { CloseDropdown(); return; }
+        if (!enabled || ui is null || element is null || entries.Count == 0) return;
+        var layer = PopupLayer ?? this;
+        // a full-screen catcher below the rows: a click beside them closes the drop-down
+        var catcher = new Control { Name = "ComboDropdown", MouseFilter = MouseFilterEnum.Stop };
+        catcher.SetAnchorsPreset(LayoutPreset.FullRect);
+        catcher.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true }) CloseDropdown();
+        };
+        layer.AddChild(catcher);
+        dropdown = catcher;
+        var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
+        var template = element.Child("item");
+        var rows = new List<Control>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            int index = i;
+            var row = (UiButton)ui.Build(template, catcher, Size, "button");
+            rows.Add(row);
+            row.Name = $"item{i}";
+            row.Visible = true;
+            row.Position = at + new Vector2(0, i * row.Size.Y);
+            if (row.Size.X < Size.X) row.Size = new Vector2(Size.X, row.Size.Y);
+            // the item's text where the layout puts it (UiButton's caption); a layout without one gets a left-aligned label
+            var label = row.Label ?? Fallback(row);
+            label.Text = entries[i];
+            if (fontSize is { } fs) label.AddThemeFontSizeOverride("font_size", fs);
+            row.Pressed += () => Choose(index);
+        }
+        LiftAboveScreenBottom(layer, rows);
+    }
+
+    /// <summary>
+    /// <c>DropDownMenu::LayoutItems</c> S 004b29c0: a list whose last row would reach below the screen's bottom moves up, every
+    /// row by the overflow (the original: when the box's top plus <c>dropdownoffset</c> plus the rows' heights pass 1.0 of the
+    /// screen, each row's y gains <c>1.0 − listEnd − boxTop</c>), so its last row ends on the screen's bottom.
+    /// </summary>
+    public static void LiftAboveScreenBottom(Control layer, IReadOnlyList<Control> rows)
+    {
+        if (rows.Count == 0) return;
+        var last = rows[^1];
+        float overflow = layer.GetGlobalRect().Position.Y + last.Position.Y + last.Size.Y - layer.GetViewportRect().Size.Y;
+        if (overflow <= 0) return;
+        foreach (var row in rows) row.Position -= new Vector2(0, overflow);
+    }
+
+    /// <summary>
+    /// The label of a row whose layout gives no text: left-aligned, 6 pixels in [the remake's own].
+    /// </summary>
+    internal static Label Fallback(Control row)
+    {
+        var label = UiBuilder.Text(row, new UiText("", null, null, "left", Vector2.Zero, Vector2.Zero, false), centred: true);
+        label.HorizontalAlignment = HorizontalAlignment.Left;
+        label.Position = new Vector2(6, label.Position.Y);
+        return label;
+    }
+
+    void CloseDropdown()
+    {
+        if (dropdown is null) return;
+        dropdown.QueueFree();
+        dropdown = null;
+    }
+
+    public override void _ExitTree() => CloseDropdown();
+}
+
+/// <summary>
+/// A list box of a layout (<c>nUi::ListBox2</c>, <c>listbox2</c>; ingame-ui.md §3.1.9), as <c>ListBox2::LoadFromXml</c> S 004b8c00
+/// reads it: its shape, the member <c>container</c> (the rows' parent: only its x counts, its height becomes the rows' summed
+/// height), the row template <c>item</c>, the member <c>slider</c> (<see cref="UiSliderEx"/>; the list's index slider exists
+/// without it too) and <c>itemSpacing</c>.
+/// <list type="bullet">
+/// <item>Rows (<c>LayoutItems</c> S 004b8880, after every add) stand one under the other by their own heights, each at its own
+/// x; the slider's count follows (<see cref="ListBox2Rules.Count"/>). Nothing is laid out for an empty list.</item>
+/// <item>Every frame (<c>ListBox2::Update</c> S 004b8590) the container moves to <see cref="ListBox2Rules.ScrollY"/> and each row
+/// is shown or hidden by <see cref="ListBox2Rules.Shown"/>.</item>
+/// <item>The list cuts its rows to its own rectangle only with <c>clipping="true"</c> (<c>Object::ApplyClipRect</c> S 004a58a0);
+/// the container's size cuts nothing.</item>
+/// <item>The wheel over the list or one of its rows steps the slider (<c>ListBox2::OnMouseWheel</c> S 004b80e0,
+/// <c>Button::OnMouseWheel</c> S 004aed50).</item>
+/// </list>
+/// A click selects a row (its marked picture), a double click activates it.
+/// </summary>
+public sealed partial class UiList : Control, IUiWidget
+{
+    readonly List<Control> items = new();
+    readonly List<UiButton> rows = new();
+    UiBuilder? ui;
+    UiElement? element;
+    Control? container;
+    float itemSpacing;
+    int selected = -1;
+
+    public IReadOnlyList<UiButton> Rows => rows;
+
+    /// <summary>
+    /// The list's rows in order (text rows and rows added by <see cref="AddItem"/>).
+    /// </summary>
+    public IReadOnlyList<Control> Items => items;
+
+    /// <summary>
+    /// The list's index slider (<c>ListBox2 +0x930</c>).
+    /// </summary>
+    public SliderExState Scroll { get; private set; } = new();
+
+    /// <summary>
+    /// The member <c>slider</c>, when the layout has one.
+    /// </summary>
+    public UiSliderEx? Slider { get; private set; }
+
+    /// <summary>
+    /// The owner runs <see cref="Step"/> itself (in the original's order of its own update); else the list does every frame.
+    /// </summary>
+    public bool StepsByOwner { get; set; }
+
+    /// <summary>
+    /// The selected row, −1 none.
+    /// </summary>
+    public int Selected => selected;
+
+    /// <summary>
+    /// A row was selected: its index.
+    /// </summary>
+    public event Action<int>? RowSelected;
+
+    /// <summary>
+    /// A row was activated (double click): its index.
+    /// </summary>
+    public event Action<int>? RowActivated;
+
+    public void Setup(UiBuilder builder, UiElement e)
+    {
+        ui = builder;
+        element = e;
+        MouseFilter = MouseFilterEnum.Pass;
+        ClipContents = e.Bool("clipping", false);
+        builder.Shape(this, e.Child("shape"), e);
+        var c = e.Child("container");
+        var cr = c.Exists ? c.Rect(Size, builder.Screen) : new Rect2(Vector2.Zero, Size);
+        container = new Control { Name = "container", Position = cr.Position, Size = new Vector2(cr.Size.X, 0), MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(container);
+        // GetAttrFloat (atof) S 006e7bd0
+        itemSpacing = e.Attr("itemSpacing") is { } sp ? (float)CrtNumbers.Atof(sp) : 0f;
+        if (e.Child("slider") is { Exists: true } s && builder.Build(s, this, Size, "sliderex") is UiSliderEx slider)
+        {
+            Slider = slider;
+            Scroll = slider.State;
+        }
+    }
+
+    /// <summary>
+    /// Removes every row (<c>ClearItems</c> S 004b84d0: the slider is left as it is).
+    /// </summary>
+    public void Clear()
+    {
+        foreach (var r in items) r.QueueFree();
+        items.Clear();
+        rows.Clear();
+        selected = -1;
+    }
+
+    /// <summary>
+    /// Adds a row of the list's template showing <paramref name="text"/> in <paramref name="colour"/>
+    /// (<c>AddTextItem</c> S 004b90a0).
+    /// </summary>
+    public UiButton Add(string text, Color colour)
+    {
+        if (ui is null || element is null || container is null) throw new InvalidOperationException("the list is not set up");
+        int index = rows.Count;
+        var row = (UiButton)ui.Build(element.Child("item"), container, Size, "button");
+        row.Name = $"row{index}";
+        // the row's background under its pictures, so the hover and marked pictures show over it
+        if (row.Icon is not null) row.Icon.ShowBehindParent = true;
+        var label = row.Label ?? UiCombo.Fallback(row);
+        label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        label.Text = text;
+        label.SelfModulate = colour;
+        row.Pressed += () => Select(index);
+        row.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true }) RowActivated?.Invoke(index);
+        };
+        rows.Add(row);
+        Append(row);
+        return row;
+    }
+
+    /// <summary>
+    /// Adds a row made by the owner (<c>AddItem</c> S 004b9070: parented to the container, laid out).
+    /// </summary>
+    public void AddItem(Control row)
+    {
+        if (container is null) throw new InvalidOperationException("the list is not set up");
+        if (row.GetParent() is { } p) p.RemoveChild(row);
+        container.AddChild(row);
+        Append(row);
+    }
+
+    void Append(Control row)
+    {
+        items.Add(row);
+        // Button::OnMouseWheel S 004aed50: the wheel over a row scrolls its list
+        row.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
+            {
+                Scroll.StepValue(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1, notify: true);
+                row.AcceptEvent();
+            }
+        };
+        Layout();
+    }
+
+    /// <summary>
+    /// <c>LayoutItems</c> S 004b8880.
+    /// </summary>
+    public void Layout()
+    {
+        if (items.Count == 0 || container is null) return;
+        float total = 0f;
+        foreach (var r in items)
+        {
+            r.Position = new Vector2(r.Position.X, total);
+            total += r.Size.Y;
+        }
+        container.Size = new Vector2(container.Size.X, total);
+        Scroll.SetCount(ListBox2Rules.Count(total, Size.Y, items[0].Size.Y));
+    }
+
+    /// <summary>
+    /// <c>ListBox2::Update</c> S 004b8590: the container scrolled by the slider, the rows outside the list hidden.
+    /// </summary>
+    public void Step()
+    {
+        if (container is null) return;
+        if (items.Count > 0)
+            container.Position = new Vector2(container.Position.X,
+                ListBox2Rules.ScrollY(Scroll.Value, Scroll.Count, itemSpacing, items[0].Size.Y, ui?.Screen.Y ?? 768f));
+        foreach (var r in items) r.Visible = ListBox2Rules.Shown(container.Position.Y + r.Position.Y, r.Size.Y, Size.Y);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!StepsByOwner) Step();
+    }
+
+    public override void _GuiInput(InputEvent ev)
+    {
+        // ListBox2::OnMouseWheel S 004b80e0
+        if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
+        {
+            Scroll.StepValue(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1, notify: true);
+            AcceptEvent();
+        }
+    }
+
+    /// <summary>
+    /// Selects a row: its marked picture, the others' normal one.
+    /// </summary>
+    public void Select(int index)
+    {
+        if (index < 0 || index >= rows.Count) return;
+        selected = index;
+        for (int i = 0; i < rows.Count; i++) rows[i].Marked = i == index;
+        RowSelected?.Invoke(index);
+    }
+}

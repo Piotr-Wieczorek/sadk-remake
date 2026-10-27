@@ -7,17 +7,20 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// The scholars' digging (settlers-jobs.md §3.5.5 GoDigging, §3.10; map-resources.md §3.8 "Geologist"), read in Ghidra
-// 2026-10-16: the scholar hut's worker (working mode 11: Worker::TryStartDiggingJob S 0065cd10, UpdateDiggingJob S 0065ccc0)
-// and the Specialist sent to a flag (Specialist::Update S 0065eec0). Both run GoDigging: up to ten digs, each a search for a
-// diggable cell near the settler's target, a walk there, an 80-tick dig and a resource sign.
-
 /// <summary>
 /// <c>NMovie::SearchScholarDiggingPosition</c> (<c>Start</c> S 007794b0, <c>Update</c> the constant true): the flood fill of
 /// <see cref="ResourceSystem.FindDigPlace"/> from the owner's target cell (virtual slot 11: a worker's workplace flag, a
 /// specialist's target flag) within 5 cells; when it stopped with a candidate, <b>one draw</b> <c>rnd % count</c> picks it.
 /// The result is (−1, −1) otherwise; the start succeeds with a result.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The scholars' digging (settlers-jobs.md §3.5.5 GoDigging, §3.10; map-resources.md §3.8 "Geologist"), read in Ghidra
+/// 2026-10-16: the scholar hut's worker (working mode 11: Worker::TryStartDiggingJob S 0065cd10, UpdateDiggingJob S 0065ccc0)
+/// and the Specialist sent to a flag (Specialist::Update S 0065eec0). Both run GoDigging: up to ten digs, each a search for a
+/// diggable cell near the settler's target, a walk there, an 80-tick dig and a resource sign.
+/// </para>
+/// </remarks>
 public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(owner)
 {
     readonly List<MapPos> candidates = new();
@@ -46,6 +49,22 @@ public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(
 
     /// <inheritdoc/>
     public override bool Update() => true;
+
+    /// <summary>
+    /// <c>SearchScholarDiggingPosition::Store</c> S 00778120: the tag <c>Movie SearchScholarDiggingPosition</c> v0, the result
+    /// cell. The candidate list is scratch.
+    /// </summary>
+    public override void Save(SaveWriter w)
+    {
+        w.Section("Movie SearchScholarDiggingPosition", 0);
+        w.Cell(Result);
+    }
+
+    public override void Load(SaveReader r)
+    {
+        r.Section("Movie SearchScholarDiggingPosition", 0);
+        Result = r.Cell();
+    }
 }
 
 /// <summary>
@@ -267,7 +286,7 @@ public sealed partial class GoDigging : MoviePackage
         var registry = world.Registry;
         GoodDef? def = null;
         if (good != -1 && registry is not null && registry.TryGetById(BaseKinds.Good, good, out var entry)) def = entry.Definition as GoodDef;
-        if (registry is not null && registry.TryGet(BaseKinds.Config, BaseKinds.SignTableKey, out var signs) && signs.Definition is SignTableDef table
+        if (world.Config<SignTableDef>(BaseKinds.SignTableKey) is { } table
             && HasSigns(table, good == -1 ? null : def) && table.Lookup(good == -1 ? null : def, amount)?.Entry is { } sign)
             world.System<DoodadSystem>().AddAtCell(sign, cell);
         if (good != -1)
@@ -305,6 +324,37 @@ public sealed partial class GoDigging : MoviePackage
         w.Int32(DigsRemaining);
         w.Int32(CurrentStep);
     }
+
+    /// <summary>
+    /// <c>GoDigging::Store</c> S 0077af60: the tag <c>MovieGoDigging</c> v0, the dig cell, <c>SearchScholarDiggingPosition</c>,
+    /// <c>MoveToPosition</c> and <c>DigForResources</c> (nothing), <c>LeaveBuilding</c>, int digs remaining, the step. The
+    /// dig cell's reservation in the map's object layer 4 is not stored: <see cref="RestoreDigReservation"/> sets it again in
+    /// the post-load (<c>Worker::PostLoad</c> S 0065cac0, <c>RestoreDigReservation</c> S 0077b1d0).
+    /// </summary>
+    public override void Save(SaveWriter w)
+    {
+        w.Section("MovieGoDigging", 0);
+        w.Cell(DigCell);
+        Search.Save(w);
+        LeaveBuilding.Save(w);
+        w.Int32(DigsRemaining);
+        SaveStep(w);
+    }
+
+    public override void Load(SaveReader r)
+    {
+        r.Section("MovieGoDigging", 0);
+        DigCell = r.Cell();
+        Search.Load(r);
+        LeaveBuilding.Load(r);
+        DigsRemaining = r.Int32();
+        LoadStep(r);
+    }
+
+    /// <summary>
+    /// The post-load's reservation of the dig cell (map object layer 4 holds the settler's id).
+    /// </summary>
+    internal void RestoreDigReservation() => Reserve(DigCell);
 }
 
 /// <summary>

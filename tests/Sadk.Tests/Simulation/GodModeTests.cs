@@ -142,7 +142,7 @@ public sealed class GodModeTests(ITestOutputHelper output)
         var guard = Place(world, GuardHouse, GuardHouseCell);
         Connect(world, GuardHouseCell);
         var military = world.System<MilitarySystem>();
-        int wanted = military.WantedGarrison(guard);
+        int wanted = military.Garrisons.WantedGarrison(guard);
         int Present(World w) => guard.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, true));
         var events = Run(world, 1500, done: w => Present(w) == wanted && guard.Military.Garrison.Count == wanted);
         output.WriteLine($"guard house: {Present(world)} of {wanted} present after tick {world.Tick}");

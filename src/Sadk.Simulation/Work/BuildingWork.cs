@@ -16,28 +16,28 @@ namespace Core.Game.Work;
 public sealed class CatapultWork : WorkBehaviour
 {
     /// <summary>
-    /// <c>Worker::TryStartCatapultAttack</c> S 0065d410 (<see cref="Village.VillageSystem.TryStartCatapultAttack"/>).
+    /// <c>Worker::TryStartCatapultAttack</c> S 0065d410 (<see cref="Settlers.VillageWorkerJobs.TryStartCatapultAttack"/>).
     /// </summary>
     public override bool Start(in WorkContext job) =>
-        job.Village.TryStartCatapultAttack(job.Worker, job.Building, job.Village.MoviesOf(job.Worker));
+        job.Village.WorkerJobs.TryStartCatapultAttack(job.Worker, job.Building, job.Village.WorkerJobs.MoviesOf(job.Worker));
 
     /// <summary>
     /// State 0x1d of S 0065d7f0, mode 5: the attack finished → stamp, <c>Rest</c> in state 0x1e.
     /// </summary>
     public override void UpdateWork(in WorkContext job)
     {
-        var movies = job.Village.MoviesOf(job.Worker);
+        var movies = job.Village.WorkerJobs.MoviesOf(job.Worker);
         if (movies.CatapultAttack?.Update() != true) return;
         job.Worker.LastWorkTick = unchecked((uint)job.Village.World.Tick);
         job.Worker.SetStateAndStartMovie(movies.Rest, SettlerStates.SecondWork);
     }
 
     /// <summary>
-    /// State 0x1e of S 0065d7f0, mode 5: the rest finished → <see cref="Village.VillageSystem.ChooseNextWork"/>.
+    /// State 0x1e of S 0065d7f0, mode 5: the rest finished → <see cref="Settlers.VillageWorkerJobs.ChooseNextWork"/>.
     /// </summary>
     public override void UpdateSecondWork(in WorkContext job)
     {
-        if (job.Village.MoviesOf(job.Worker).Rest.Update()) job.Village.ChooseNextWork(job.Worker);
+        if (job.Village.WorkerJobs.MoviesOf(job.Worker).Rest.Update()) job.Village.WorkerJobs.ChooseNextWork(job.Worker);
     }
 }
 
@@ -45,18 +45,18 @@ public sealed class CatapultWork : WorkBehaviour
 /// Working mode 11 (<c>BuildingWorkingMode_Scholar</c>): the scholar digs (DiggingJobs.cs).
 /// <list type="table">
 /// <listheader><term>Function</term><description>Address, state</description></listheader>
-/// <item><term>ChooseNextWork mode 11, the dig start</term><description>S 0065d660, complete (<see cref="Village.VillageSystem.TryStartDigging"/>)</description></item>
-/// <item><term>Worker::UpdateDiggingJob</term><description>S 0065ccc0, complete (<see cref="Village.VillageSystem.UpdateDigging"/>)</description></item>
+/// <item><term>ChooseNextWork mode 11, the dig start</term><description>S 0065d660, complete (<see cref="Settlers.VillageScholarJobs.TryStartDigging"/>)</description></item>
+/// <item><term>Worker::UpdateDiggingJob</term><description>S 0065ccc0, complete (<see cref="Settlers.VillageScholarJobs.UpdateDigging"/>)</description></item>
 /// </list>
 /// </summary>
 [WorkBehaviour(WorkBehaviourNames.Scholar)]
 public sealed class ScholarWork : WorkBehaviour
 {
     /// <inheritdoc/>
-    public override bool Start(in WorkContext job) => job.Village.TryStartDigging(job.Worker);
+    public override bool Start(in WorkContext job) => job.Village.ScholarJobs.TryStartDigging(job.Worker);
 
     /// <inheritdoc/>
-    public override bool UpdateJob(in WorkContext job) => job.Village.UpdateDigging(job.Worker);
+    public override bool UpdateJob(in WorkContext job) => job.Village.ScholarJobs.UpdateDigging(job.Worker);
 
     /// <inheritdoc/>
     public override bool IsScholar => true;
@@ -84,7 +84,7 @@ public sealed class IdlingWork : WorkBehaviour
     }
 
     /// <inheritdoc/>
-    public override void BringOutFinished(in WorkContext job) => job.Village.ChooseNextWork(job.Worker);
+    public override void BringOutFinished(in WorkContext job) => job.Village.WorkerJobs.ChooseNextWork(job.Worker);
 
     /// <inheritdoc/>
     public override bool StartsInWork => true;
@@ -108,7 +108,7 @@ public sealed class SacrificeWork : WorkBehaviour
     public override bool Start(in WorkContext job) => true;
 
     /// <inheritdoc/>
-    public override void BringOutFinished(in WorkContext job) => job.Village.ChooseNextWork(job.Worker);
+    public override void BringOutFinished(in WorkContext job) => job.Village.WorkerJobs.ChooseNextWork(job.Worker);
 
     /// <inheritdoc/>
     public override bool IsSacrifice => true;

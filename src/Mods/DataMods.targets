@@ -1,0 +1,52 @@
+<Project>
+  <!-- The mods that come with the game and have no code (docs/remake/mods.md §11a): a folder under src/Mods with mod.xml and
+       its data (intents.xml, assets/, patches/, defs/, data/), no project. Imported by the game (src/Sadk.Game), which ships
+       them, and by the tests, which load them as the game does. After the build each folder is mirrored into the game's
+       mods/<id>/: its files copied, every other file there removed (one the mod no longer has, the bin/ of an older build
+       of the mod with code). A mod with code is a project that imports Mod.props instead. -->
+  <ItemGroup>
+    <DataMod Include="$(MSBuildThisFileDirectory)Salzfeld/" ModId="salzfeld" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DataModsGameFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</DataModsGameFolder>
+  </PropertyGroup>
+
+  <!-- once per mod (batched over DataMod's ModId; the output names no file, so the target always runs) -->
+  <Target Name="CopyDataModsToGame" AfterTargets="Build" Inputs="@(DataMod)" Outputs="%(DataMod.ModId)">
+    <PropertyGroup>
+      <_DataModSource>%(DataMod.FullPath)</_DataModSource>
+      <_DataModTarget>$(DataModsGameFolder)%(DataMod.ModId)/</_DataModTarget>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- the previous mod's items, which outlive its batch -->
+      <_DataModTop Remove="@(_DataModTop)" />
+      <_DataModAssets Remove="@(_DataModAssets)" />
+      <_DataModPatches Remove="@(_DataModPatches)" />
+      <_DataModDefs Remove="@(_DataModDefs)" />
+      <_DataModData Remove="@(_DataModData)" />
+      <_DataModFile Remove="@(_DataModFile)" />
+      <_DataModKept Remove="@(_DataModKept)" />
+      <_DataModCopied Remove="@(_DataModCopied)" />
+      <_DataModStale Remove="@(_DataModStale)" />
+      <_DataModTop Include="$(_DataModSource)mod.xml" />
+      <_DataModTop Include="$(_DataModSource)intents.xml" Condition="Exists('$(_DataModSource)intents.xml')" />
+      <_DataModAssets Include="$(_DataModSource)assets/**/*" />
+      <_DataModPatches Include="$(_DataModSource)patches/**/*" />
+      <_DataModDefs Include="$(_DataModSource)defs/**/*" />
+      <_DataModData Include="$(_DataModSource)data/**/*" />
+      <_DataModFile Include="@(_DataModTop)" Destination="$(_DataModTarget)%(Filename)%(Extension)" />
+      <_DataModFile Include="@(_DataModAssets)" Destination="$(_DataModTarget)assets/%(RecursiveDir)%(Filename)%(Extension)" />
+      <_DataModFile Include="@(_DataModPatches)" Destination="$(_DataModTarget)patches/%(RecursiveDir)%(Filename)%(Extension)" />
+      <_DataModFile Include="@(_DataModDefs)" Destination="$(_DataModTarget)defs/%(RecursiveDir)%(Filename)%(Extension)" />
+      <_DataModFile Include="@(_DataModData)" Destination="$(_DataModTarget)data/%(RecursiveDir)%(Filename)%(Extension)" />
+      <_DataModKept Include="@(_DataModFile->'%(Destination)')" />
+      <_DataModCopied Include="$(_DataModTarget)**/*" />
+      <_DataModStale Include="@(_DataModCopied)" Exclude="@(_DataModKept)" />
+    </ItemGroup>
+    <Delete Files="@(_DataModStale)" />
+    <RemoveDir Directories="$(_DataModTarget)bin" Condition="Exists('$(_DataModTarget)bin')" />
+    <Copy SourceFiles="@(_DataModFile)" DestinationFiles="@(_DataModFile->'%(Destination)')" SkipUnchangedFiles="true" />
+    <!-- Godot must not import the mods folder as part of the game's project -->
+    <WriteLinesToFile File="$(DataModsGameFolder).gdignore" Lines="" Overwrite="true" Condition="!Exists('$(DataModsGameFolder).gdignore')" />
+  </Target>
+</Project>

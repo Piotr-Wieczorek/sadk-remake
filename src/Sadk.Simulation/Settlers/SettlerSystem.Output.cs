@@ -5,11 +5,15 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Settlers;
 
-// What the presentation reads (docs/remake/sim-boundary.md §5, §6): the settlers as entities (ISettlerView), their motion
-// samples after each tick. The events come from the settlers themselves: EntityAdded at creation, EntityRemoved (Entered,
-// Died, Removed) at the erase, EntityStateChanged at every state change, ActionTimerStarted at every timer start,
-// SettlerPathChanged where the original notifies the scene of a new path (callback slot +0x5c: a walk start, a new step on
-// a changed path), CarriedPackageChanged when the hands change.
+/// <remarks>
+/// <para>
+/// What the presentation reads (docs/remake/sim-boundary.md §5, §6): the settlers as entities (ISettlerView), their motion
+/// samples after each tick. The events come from the settlers themselves: EntityAdded at creation, EntityRemoved (Entered,
+/// Died, Removed) at the erase, EntityStateChanged at every state change, ActionTimerStarted at every timer start,
+/// SettlerPathChanged where the original notifies the scene of a new path (callback slot +0x5c: a walk start, a new step on a
+/// changed path), CarriedPackageChanged when the hands change.
+/// </para>
+/// </remarks>
 public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
 {
     public bool TryGetEntity(EntityId id, out object entity)

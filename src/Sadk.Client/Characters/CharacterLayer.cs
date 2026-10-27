@@ -108,7 +108,6 @@ public sealed class CharacterRecord
     public bool LogicVisible { get; internal set; } = true;
 
     internal CharacterBatch? Batch;
-    internal Rid Notifier, NotifierInstance;
     internal CharacterNode? Node;
     internal int DrawnIndex = -1;
     internal bool Still;
@@ -140,7 +139,7 @@ public readonly record struct CharacterCounters(double InterpolationMs, double N
 /// Every character has a Godot visibility notifier (a node-free one of the rendering server, its box moved once per tick):
 /// out of view of every camera its slot leaves its batch and its per-frame work stops (§4.7).
 /// </summary>
-public sealed class CharacterLayer : IMapLayer, ICharacterTarget
+public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlaces
 {
     /// <summary>
     /// The global with the player colour table (an 8 × 1 texture, renderer.md §7.3), declared by core.game.
@@ -150,14 +149,19 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     readonly Dictionary<long, CharacterRecord> records = new();
     readonly Dictionary<(CharacterLook Look, int Level, (int, int) Region), CharacterBatch> batches = new();
     readonly List<CharacterRecord> drawn = new();
-    readonly List<CharacterRecord> unplaced = new(), unsettled = new();
+    // the characters' visibility notifiers (renderer.md §4.7)
+    NotifierSet<CharacterRecord>? notifiers;
     // the records the feed gives a logic state (SetLogicState): their IsInFrustum part is tested every frame
     readonly HashSet<CharacterRecord> logical = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
-    // the particle events of the clips playing (ParticleEvent S 006b05e0, S 006b0710)
-    readonly CharacterParticles clipParticles = new();
-    // the clips' sound events and the footsteps (SoundEvent S 006b0550, UpdateFootstepSound S 006904f0)
+    // the events of the clips playing (EventBase::Tick S 006b00f0) and the footsteps (UpdateFootstepSound S 006904f0)
+    readonly CharacterClipEvents clipEvents = new();
     readonly CharacterSounds sounds = new();
+    // the services the characters' effects and fog come from (renderer.md §2.2), resolved when a map is shown
+    IParticles? particles;
+    FogOfWar.IFogOfWar? fog;
+    // the shown renderer's clock (WorldRenderer.Clock): the clips' presentation time
+    PresentationClock presentation = new();
     bool ownSounds;
     readonly List<string> log = new();
     MapRenderer? renderer;
@@ -168,7 +172,6 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     bool useVisibility, refined;
     // the terrain surface the samples were put on (the terrain layer sets it from the terrain detail)
     Terrain.SurfaceMode heightMode;
-    Vector3 lightTravel;
     // this frame's counters, for the statistics
     long interpolation, nodes, upload, bookkeeping;
     int uploads, changes, levelChanges;
@@ -241,6 +244,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public int BatchCount => batches.Count;
     public IEnumerable<CharacterRecord> Records => records.Values;
 
+    public void ProvideServices(RenderServices services) => services.Provide<ICharacterPlaces>(this);
+
     public void Show(MapRenderer r, MapData m)
     {
         renderer = r;
@@ -253,14 +258,17 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             ownSounds = true;
         }
         Ground ??= m.Geometry.HeightAt;
+        presentation = r.Clock;
+        particles = r.Services.Get<IParticles>();
+        fog = r.Services.Get<FogOfWar.IFogOfWar>();
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         useVisibility = r.Settings.ObjectVisibility;
         refined = r.Settings.CharacterLod == CharacterLodMode.Refined;
         heightMode = m.Geometry.HeightMode;
         Root = new Node3D { Name = "Characters" };
         r.AddChild(Root);
-        lightTravel = LightTravel();
-        RenderGlobals.Set("sadk_anim_speed", library.Settings.GlobalSpeed);
+        notifiers = new NotifierSet<CharacterRecord>(RenderLayers.Characters, r.Environment.Sun,
+            c => (WorldBox(c), c.Current.Position.Y), Apply);
         RenderGlobals.Set("sadk_anim_own_phase", r.Settings.CharacterOwnPhase);
         var colours = Image.CreateEmpty(8, 1, false, Image.Format.Rgbaf);
         for (int i = 0; i < 8; i++)
@@ -276,8 +284,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     {
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
-        clipParticles.Clear();
+        clipEvents.Clear();
         sounds.Clear();
+        particles = null;
+        fog = null;
         logical.Clear();
         if (ownSounds)
         {
@@ -287,8 +297,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         drawn.Clear();
-        unplaced.Clear();
-        unsettled.Clear();
+        notifiers?.Clear();
+        notifiers = null;
         if (Root is not null)
         {
             Root.GetParent()?.RemoveChild(Root);
@@ -329,13 +339,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         {
             if (r.Drawn) Unslot(r);
             r.Batch = null;
-            FreeNotifier(r);
+            notifiers?.Untrack(r);
             r.View = null;
         }
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
-        unplaced.Clear();
-        unsettled.Clear();
         foreach (var r in records.Values) Place(r);
     }
 
@@ -417,7 +425,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         }
         var box = WorldBox(r);
         r.Batch?.Grow(box);
-        if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(box, r.Current.Position.Y, lightTravel));
+        notifiers?.Refit(r, box, r.Current.Position.Y);
         return true;
     }
 
@@ -437,13 +445,12 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         int index = r.Visual?.ClipOf(clip.Clip) ?? -1;
         if (index < 0 && r.Visual is { } v) Report($"{v.Family} {v.Type}: no animation \"{clip.Clip}\" (the rest pose instead)");
         r.ClipIndex = index;
-        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
+        double now = presentation.Game;
         r.ClipStart = Clock?.Invoke() is { } c ? now - (c.PictureTick - clip.StartTick) * c.TickInterval : now;
         r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed, r.InstanceTime);
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
-        clipParticles.Begin(this, Particles, r, r.Visual?.Animations.Find(clip.Clip));
-        sounds.Begin(this, Sounds, r, r.Visual?.Animations.Find(clip.Clip));
+        clipEvents.Begin(this, Sounds, particles, r, r.Visual?.Animations.Find(clip.Clip));
         if (r.Node is { } n)
         {
             n.Clip = clip.Clip;
@@ -511,7 +518,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         double time = offset;
         if (tick is { } t)
         {
-            double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
+            double now = presentation.Game;
             time += Clock?.Invoke() is { } c ? now - (c.PictureTick - t) * c.TickInterval : now;
         }
         r.InstanceTime = time;
@@ -521,6 +528,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     }
 
     public CharacterRecord? Get(long id) => records.GetValueOrDefault(id);
+
+    public int? LinkBone(long id) => Get(id)?.Visual?.Link is { } link ? BoneIndex(id, link) : null;
+
+    public bool IsDrawn(long id) => Get(id) is { Drawn: true };
+
+    public bool IsExplored(long id) => Get(id) is not { } r || r.Explored;
+
+    public Vector3? Position(long id) => Get(id)?.Current.Position;
 
     /// <summary>
     /// Whether a character's clip has time left now (<c>CharacterAnimation::GetCurrentAnimRemainingTime</c> S 006c6370 above 0):
@@ -534,8 +549,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         if (r.Visual is not { } v || !r.Once || r.ClipIndex < 0) return false;
         var clips = v.Look.Skeleton.Baked.Clips;
         if (r.ClipIndex >= clips.Count) return false;
-        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
-        double time = CharacterInstance.ClipTime(now, r.ClipStart, true, false, library?.Settings.GlobalSpeed ?? 1, r.Speed);
+        double now = presentation.Game % CharacterInstance.ClockWrap;
+        double time = CharacterInstance.ClipTime(now, r.ClipStart, true, false, library?.GlobalSpeed ?? 1, r.Speed);
         return time < clips[r.ClipIndex].Length;
     }
 
@@ -564,9 +579,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         }
         var baked = look.Skeleton.Baked;
         if (bone >= baked.BoneCount) return false;
-        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
+        double now = presentation.Game % CharacterInstance.ClockWrap;
         float time = (float)CharacterInstance.ClipTime(now, r.ClipStart, r.Once, renderer?.Settings.CharacterOwnPhase ?? false,
-            library?.Settings.GlobalSpeed ?? 1, r.Speed);
+            library?.GlobalSpeed ?? 1, r.Speed);
         var pose = CharacterAttachment.BonePose(baked, r.ClipIndex, r.Once, time, bone);
         world = CharacterAttachment.World(r.Transform, look.Scale, CharacterAttachment.ToTransform(pose));
         return true;
@@ -599,9 +614,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     Aabb PosedBox(CharacterRecord r, CharacterVisual v, Transform3D transform)
     {
         var baked = v.Look.Skeleton.Baked;
-        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
+        double now = presentation.Game % CharacterInstance.ClockWrap;
         float time = (float)CharacterInstance.ClipTime(now, r.ClipStart, r.Once, renderer?.Settings.CharacterOwnPhase ?? false,
-            library?.Settings.GlobalSpeed ?? 1, r.Speed);
+            library?.GlobalSpeed ?? 1, r.Speed);
         Vector3 min = new(float.MaxValue, float.MaxValue, float.MaxValue), max = -min;
         for (int bone = 0; bone < baked.BoneCount; bone++)
         {
@@ -621,10 +636,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         if (renderer is null || map is null || library is null) return;
         long start = Stopwatch.GetTimestamp();
         var scenario = renderer.GetWorld3D().Scenario;
-        FollowLight();
         UpdateLogicVisibility();
-        PlaceNotifiers(scenario);
-        SettleViews();
+        notifiers?.Frame(scenario);
         long mid = Stopwatch.GetTimestamp();
         var clock = Clock?.Invoke();
         var eye = renderer.Camera.GlobalPosition;
@@ -674,9 +687,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             if (b.Flush(scenario)) uploads++;
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
-        clipParticles.Tick(this, Particles, Sadk.Presentation.Rendering.PresentationClock.Current.Game, library.Settings.GlobalSpeed);
-        sounds.Tick(this, Sounds, drawn, eye, Sadk.Presentation.Rendering.PresentationClock.Current.Game,
-            (float)Sadk.Presentation.Rendering.PresentationClock.Current.GameDelta, library.Settings.GlobalSpeed);
+        clipEvents.Tick(this, presentation.Game, library.GlobalSpeed);
+        sounds.Tick(Sounds, drawn, eye, (float)presentation.GameDelta, library.GlobalSpeed);
         bookkeeping += mid - start;
         Frames++;
     }
@@ -727,7 +739,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     // CharacterMovement::Update S 006c57b0: +0x04 = 1 while the landscape's fog-of-war overlay is off, else
     // Exploration::IsExplored at the settler's logic cell for the viewing player
     bool ExploredAt(Sadk.Engine.Simulation.MapPos cell) =>
-        renderer?.Layer<FogOfWar.FogOfWarLayer>() is not { } fog || fog.ShowsCell(cell.X, cell.Y);
+        fog is null || fog.ShowsCell(cell.X, cell.Y);
 
     // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative), the
     // position moved sideways by the lateral offset along the turned +x (CharacterMovement::Update S 006c57b0)
@@ -757,6 +769,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public CharacterCounters TakeCounters()
     {
         double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        bookkeeping += notifiers?.TakeReportTicks() ?? 0;
         var result = new CharacterCounters(Ms(interpolation), Ms(nodes), Ms(upload), Ms(bookkeeping), uploads, changes, levelChanges);
         interpolation = nodes = upload = bookkeeping = 0;
         uploads = changes = levelChanges = 0;
@@ -794,11 +807,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.Transform = TransformOf(r, r.Current);
         r.Still = false;
         if (refined) library!.Refine(r.Visual.Look);
-        r.View = useVisibility ? new ObjectView() : null;
         JoinBatch(r);
         r.Batch!.Grow(WorldBox(r));
         if ((r.View?.Drawn ?? true) && r.LogicVisible) Slot(r);
-        if (r.View is not null) PlaceNotifier(r);
+        r.View = useVisibility ? notifiers?.Track(r) : null;
     }
 
     void JoinBatch(CharacterRecord r)
@@ -847,16 +859,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     }
 
     // everything of a record goes: slot, batch membership (a batch without members goes), notifier, palette, node
-    ParticleLayer? Particles => renderer?.Layer<ParticleLayer>();
-
     void Forget(CharacterRecord r)
     {
-        clipParticles.End(Particles, r.Id);
+        clipEvents.End(r.Id);
         sounds.Remove(r.Id);
         logical.Remove(r);
         if (r.Drawn) Unslot(r);
         LeaveBatch(r);
-        FreeNotifier(r);
+        notifiers?.Untrack(r);
         if (r.Palette is { } p) library?.Atlas.Remove(p);
         r.Palette = null;
         if (r.Node is { } n)
@@ -879,60 +889,6 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
 
     // ── visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────────
 
-    void PlaceNotifier(CharacterRecord r)
-    {
-        if (!r.Notifier.IsValid)
-        {
-            r.Notifier = RenderingServer.VisibilityNotifierCreate();
-            RenderingServer.VisibilityNotifierSetCallbacks(r.Notifier,
-                Callable.From(() => Changed(r, r.View?.Enter() ?? ViewChange.None)), Callable.From(() => Changed(r, r.View?.Exit() ?? ViewChange.None)));
-            unplaced.Add(r);
-        }
-        RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(WorldBox(r), r.Current.Position.Y, lightTravel));
-    }
-
-    void FreeNotifier(CharacterRecord r)
-    {
-        if (r.NotifierInstance.IsValid) RenderingServer.FreeRid(r.NotifierInstance);
-        if (r.Notifier.IsValid) RenderingServer.FreeRid(r.Notifier);
-        r.NotifierInstance = r.Notifier = default;
-    }
-
-    void PlaceNotifiers(Rid scenario)
-    {
-        if (unplaced.Count == 0) return;
-        ulong settleAfter = (ulong)Godot.Engine.GetFramesDrawn() + 2;
-        foreach (var r in unplaced)
-        {
-            if (!r.Notifier.IsValid || r.NotifierInstance.IsValid || r.View is null) continue;
-            r.NotifierInstance = RenderingServer.InstanceCreate2(r.Notifier, scenario);
-            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Characters);
-            r.View.SettleAfter = settleAfter;
-            unsettled.Add(r);
-        }
-        unplaced.Clear();
-    }
-
-    void SettleViews()
-    {
-        if (unsettled.Count == 0) return;
-        ulong framesDrawn = (ulong)Godot.Engine.GetFramesDrawn();
-        unsettled.RemoveAll(r =>
-        {
-            if (r.View is not { } v || !r.Notifier.IsValid) return true;
-            Apply(r, v.Settle(framesDrawn));
-            return v.Settled;
-        });
-    }
-
-    void Changed(CharacterRecord r, ViewChange change)
-    {
-        if (!records.TryGetValue(r.Id, out var current) || current != r) return;
-        long start = Stopwatch.GetTimestamp();
-        Apply(r, change);
-        bookkeeping += Stopwatch.GetTimestamp() - start;
-    }
-
     void Apply(CharacterRecord r, ViewChange change)
     {
         if (change == ViewChange.None) return;
@@ -948,22 +904,6 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             Slot(r);
         }
         else Unslot(r);
-    }
-
-    Vector3 LightTravel()
-    {
-        var sun = renderer!.Environment.Sun;
-        var basis = sun.IsInsideTree() ? sun.GlobalTransform.Basis : sun.Transform.Basis;
-        return -basis.Z;
-    }
-
-    void FollowLight()
-    {
-        var travel = LightTravel();
-        if (travel.DistanceSquaredTo(lightTravel) < 1e-4f) return;
-        lightTravel = travel;
-        foreach (var r in records.Values)
-            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(WorldBox(r), r.Current.Position.Y, lightTravel));
     }
 
     void Report(string line)

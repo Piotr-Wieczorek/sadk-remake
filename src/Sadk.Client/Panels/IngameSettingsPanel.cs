@@ -58,6 +58,7 @@ public sealed partial class IngameSettingsPanel : Control
     readonly BuildingIcons buildings = null!;
     readonly CurrentMatch match = null!;
     readonly IntentEmitter intents = null!;
+    readonly Action<string> hotkeyClick = null!;
     readonly UiButton?[] slots = new UiButton?[SettingsRules.PrioritySlots];
     readonly UiGoodButton?[] groupButtons = new UiGoodButton?[SettingsRules.GroupButtons];
     readonly Control?[] pairs = new Control?[SettingsRules.EntryPairs];
@@ -75,13 +76,13 @@ public sealed partial class IngameSettingsPanel : Control
     PriorityCopy? copy;
     IReadOnlyList<IArrangementGroupView> groups = Array.Empty<IArrangementGroupView>();
     int picked = -1, selectedGroup = -1;
-    Tween? fade;
-    bool closing;
+
+    UiFader Fader => UiFader.Of(this);
 
     /// <summary>
     /// The panel's open or close fade runs (the original's owned animations, <c>Object +0x13c</c>).
     /// </summary>
-    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
+    public bool Fading => Fader.Fading;
 
     /// <summary>
     /// The members of a diplomacy row <c>player&lt;i&gt;</c> that <c>MilitaryPanel::LoadFromXml</c> S 00641d00 binds, each found
@@ -100,23 +101,24 @@ public sealed partial class IngameSettingsPanel : Control
     /// <param name="host">the tick driver whose world is read</param>
     /// <param name="local">the local player</param>
     /// <param name="submit">sends a command of the local player</param>
-    /// <param name="goods">the good icons</param>
-    /// <param name="buildings">the building icons</param>
+    /// <param name="icons">the match's <c>iconconfig.xml</c>: the good and building icons, the UI's player colours
+    /// (<see cref="UiPlayerColours"/>)</param>
     /// <param name="match">the match (its keys while the session hangs)</param>
     /// <param name="intents">where the hotkey goes</param>
-    /// <param name="iconConfig">the document <c>iconconfig.xml</c>, for the UI's player colours (<see cref="UiPlayerColours"/>)</param>
-    public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, GoodIcons goods,
-                               BuildingIcons buildings, CurrentMatch match, IntentEmitter intents, XDocument? iconConfig)
+    /// <param name="hotkeyClick">clicks a HUD button of the frame for its hotkey while it is shown (<c>btSettings</c>)</param>
+    public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, IconConfig icons,
+                               CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick)
     {
         this.ui = ui;
         this.host = host;
         this.local = local;
         this.submit = submit;
-        this.goods = goods;
-        this.buildings = buildings;
+        goods = icons.Goods;
+        buildings = icons.Buildings;
         this.match = match;
         this.intents = intents;
-        uiColours = UiPlayerColours.Read(iconConfig);
+        this.hotkeyClick = hotkeyClick;
+        uiColours = UiPlayerColours.Read(icons.Document);
         Name = "IngameSettings";
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
@@ -146,7 +148,7 @@ public sealed partial class IngameSettingsPanel : Control
     /// <summary>
     /// The panel is shown and not fading out.
     /// </summary>
-    public bool IsOpen => Visible && !closing;
+    public bool IsOpen => Fader.IsOpen;
 
     void Build(UiElement root)
     {
@@ -256,12 +258,8 @@ public sealed partial class IngameSettingsPanel : Control
         // a new panel's tab control shows its page at once (TabControl::LoadFromXml S 004bad00 with the fade time 0)
         tabs?.Select(tab >= 0 && tab < tabs.Pages.Count ? tab : tabs.DefaultTab, notify: false, fade: false);
         UpdateDiplomacy();
-        fade?.Kill();
-        closing = false;
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        // a new panel: from transparent, also over one still fading out
+        Fader.In(FadeSeconds, from: 0f);
     }
 
     /// <summary>
@@ -270,16 +268,7 @@ public sealed partial class IngameSettingsPanel : Control
     public void Close()
     {
         CancelDrag(silent: true);
-        if (!Visible) return;
-        closing = true;
-        fade?.Kill();
-        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        fade.Finished += () =>
-        {
-            Visible = false;
-            closing = false;
-        };
+        Fader.Out(FadeSeconds);
     }
 
     /// <summary>
@@ -568,7 +557,7 @@ public sealed partial class IngameSettingsPanel : Control
             GetViewport().SetInputAsHandled();
             if (!match.TakesKey(SettingsAction)) return;
             // btSettings' hotkey l clicks it while it is shown and enabled
-            match.Hud?.HotkeyClick("btSettings");
+            hotkeyClick("btSettings");
             intents.Emit(SettingsAction);
         }
     }
@@ -616,14 +605,15 @@ public sealed partial class IngameSettingsPanel : Control
 /// </summary>
 public sealed class SettingsHandlers
 {
-    readonly CurrentMatch match;
-
-    public SettingsHandlers(CurrentMatch match) => this.match = match;
+    /// <summary>
+    /// The match's settings panel, bound by its installer while the match runs.
+    /// </summary>
+    internal MatchBinding<IngameSettingsPanel> Panel { get; } = new();
 
     [Handler("core.game.settings")]
     void Toggle(TabParams p)
     {
-        if (match.Settings is not { } s) return;
+        if (Panel.Target is not { } s) return;
         s.Toggle(p.Tab);
         GD.Print($"core.game.settings: {(s.IsOpen ? $"open, tab {s.Tab}" : "closed")}");
     }
@@ -631,16 +621,16 @@ public sealed class SettingsHandlers
     [Handler("core.game.settings.move")]
     void Move(MoveParams p)
     {
-        if (match.Settings is not { } s || !s.IsOpen) return;
+        if (Panel.Target is not { } s || !s.IsOpen) return;
         s.Move(p.From, p.To);
         GD.Print($"core.game.settings: rank {p.From} to {p.To}: [{string.Join(", ", s.Copy?.Entries.OrderBy(e => e.Rank).Select(e => $"{e.Good:x}@{e.Rank}") ?? Array.Empty<string>())}]");
     }
 
     [Handler("core.game.settings.confirm")]
-    void Confirm() => match.Settings?.Confirm();
+    void Confirm() => Panel.Target?.Confirm();
 
     [Handler("core.game.settings.group")]
-    void Group(GroupParams p) => match.Settings?.SelectGroup(p.Index);
+    void Group(GroupParams p) => Panel.Target?.SelectGroup(p.Index);
 }
 
 /// <summary>

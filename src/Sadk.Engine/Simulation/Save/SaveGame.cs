@@ -97,10 +97,10 @@ public sealed class SaveGame
 
     /// <summary>
     /// The setup a world is built from to load the save: the stored one, or for one of the original's saves one made from the
-    /// map part's <c>MapInfo</c> (the slots as <c>StartPendingMap</c> S 005d9fd0 sets them up), always with the map type 110
-    /// (a save: no new players, no <c>onStarted</c>; save-format.md §3.8).
+    /// map part's <c>MapInfo</c> (the slots as <c>StartPendingMap</c> S 005d9fd0 sets them up), always with the map type
+    /// <see cref="MapTypes.Save"/> (no new players, no <c>onStarted</c>; save-format.md §3.8).
     /// </summary>
-    public MatchSetup LoadSetup => (Setup ?? FromMapInfo(Map)) with { MapType = 0x6e };
+    public MatchSetup LoadSetup => (Setup ?? FromMapInfo(Map)) with { MapType = MapTypes.Save };
 
     static MatchSetup FromMapInfo(S2mMap map) => new()
     {

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Presentation.Rendering;
@@ -31,7 +32,7 @@ namespace Core.Game.Rendering.Options;
 /// --emit=engine.options?tab=audio;core.game.options.change?control=musicVol&value=0.5;core.game.options.tab?name=shadows;core.game.options.close
 /// ]]></code>
 /// </summary>
-[Overlay("core.game.options", Replaces = "engine.options")]
+[Overlay("core.game.options", Replaces = EngineIds.Options)]
 public sealed class OptionsOverlay : Overlay<OptionsParams>
 {
     readonly OptionsScreen screen;
@@ -49,7 +50,7 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
     protected override object? Open(OptionsParams p)
     {
         var rc = new RenderContext(ctx);
-        var ui = new Panels.UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
+        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
         var holder = new Control { Name = "Options", MouseFilter = Control.MouseFilterEnum.Ignore };
         holder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var window = WindowSettings.Current;
@@ -161,7 +162,7 @@ public sealed class OptionsHandlers
     void Toggle()
     {
         if (screen.Panel is { Shown: true } panel) panel.FadeOut(eased: false);
-        else intents.Emit("engine.options");
+        else intents.Emit(EngineIds.Options);
     }
 }
 

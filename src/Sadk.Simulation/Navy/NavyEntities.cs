@@ -7,7 +7,7 @@ namespace Core.Game.Navy;
 /// <summary>
 /// A sea route between two harbours (<c>ai::navy::NavyShipRoute</c>, 0xa0 bytes, navy.md §2.3; map-format.md §6.2): the harbour
 /// at <c>path[0]</c> and the one at the last cell, the ships assigned to it (+0x58, in assignment order; at most one per player,
-/// <see cref="NavySystem.CanPlayerAssignShip"/>), its sea street (+0x68, the street of type 3 while it exists) and the stored
+/// <see cref="SeaRoutes.CanPlayerAssignShip"/>), its sea street (+0x68, the street of type 3 while it exists) and the stored
 /// path from A's exit to B's exit. Its cell is the path's first cell.
 /// </summary>
 public sealed class ShipRoute : MapEntity, IShipRouteView

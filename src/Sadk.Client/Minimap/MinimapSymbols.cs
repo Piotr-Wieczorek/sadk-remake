@@ -37,8 +37,8 @@ public sealed class MinimapSymbols
         var s = new MinimapSymbols();
         foreach (var e in doc?.Root?.Elements("symbol") ?? Enumerable.Empty<XElement>())
         {
-            var m = Numbers((string?)e.Attribute("mapping"));
-            var c = Numbers((string?)e.Attribute("center"));
+            var m = UiLayout.Numbers((string?)e.Attribute("mapping"));
+            var c = UiLayout.Numbers((string?)e.Attribute("center"));
             if (!int.TryParse((string?)e.Attribute("type"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int type) || m.Length != 4) continue;
             int.TryParse((string?)e.Attribute("lifetime"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int life);
             s.defs[type] = new MapSymbolDef(type, (string?)e.Attribute("name") ?? "", (string?)e.Attribute("texture") ?? "", m[0], m[1], m[2], m[3],
@@ -78,9 +78,4 @@ public sealed class MinimapSymbols
     }
 
     public void Clear() => symbols.Clear();
-
-    static float[] Numbers(string? text) =>
-        (text ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
-            .Where(v => !float.IsNaN(v)).ToArray();
 }

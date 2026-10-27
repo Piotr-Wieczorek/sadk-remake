@@ -275,14 +275,15 @@ public static class SacrificeButtonDefaults
 /// </summary>
 public sealed class SacrificeBarHandlers
 {
-    readonly CurrentMatch match;
-
-    public SacrificeBarHandlers(CurrentMatch match) => this.match = match;
+    /// <summary>
+    /// The match's game screen frame, bound by the HUD's installer while the match runs.
+    /// </summary>
+    internal MatchBinding<HudFrame> Frame { get; } = new();
 
     [Sadk.Engine.Intents.Handler("core.game.sacrificebar")]
     void Click(SacrificeBarParams p)
     {
-        if (match.Hud?.Sacrifices is not { } bar) return;
+        if (Frame.Target?.Sacrifices is not { } bar) return;
         bool shown = p.Mouse ? bar.MouseClick(p.Button) : bar.Click(p.Button);
         GD.Print($"core.game.sacrificebar: button {p.Button}: {(shown ? "clicked" : "hidden")}");
     }

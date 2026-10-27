@@ -4,6 +4,7 @@ using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Navy;
 using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Transport;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
@@ -12,9 +13,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// Demolition and removal (village-buildings.md §3.5, §3.17), read in Ghidra 2026-10-16: DestroyBuilding S 0055a7a0,
-// RemoveBuilding S 00559db0, Building::dtor S 0055ce70, Village_SpillBuildingGoodsOnRemoval S 005594e0, CreateRemains
-// S 005598a0, Remains::ctor S 00564210, RemoveRemains S 00558ec0.
+/// <remarks>
+/// <para>
+/// Demolition and removal (village-buildings.md §3.5, §3.17), read in Ghidra 2026-10-16: DestroyBuilding S 0055a7a0,
+/// RemoveBuilding S 00559db0, Building::dtor S 0055ce70, Village_SpillBuildingGoodsOnRemoval S 005594e0, CreateRemains S
+/// 005598a0, Remains::ctor S 00564210, RemoveRemains S 00558ec0.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
     readonly SortedDictionary<EntityId, Remains> remains = new();
@@ -102,8 +107,9 @@ public sealed partial class VillageSystem
     /// components: the depot's returning packages released (<see cref="TransportSystem.ReleaseReturningPackages"/>) and its
     /// requests destroyed (<see cref="WareRequests.Destroy"/>), the builder released, the workers released
     /// (<c>ReleaseAllWorkers</c> S 0055b620), the territory updater's destructor (<see cref="RemoveTerritory"/>: the territory
-    /// given back), the ordering component's home settlers unlinked (<see cref="ReleaseHomeSettlers"/>), the sacrifice's
-    /// research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>).
+    /// given back), the ordering component's home settlers unlinked (<see cref="VillageHomes.ReleaseHomeSettlers"/>), the sacrifice's
+    /// research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>); last the remake's components
+    /// (mods.md §14.2), which have no counterpart in the original.
     /// <para>
     /// The military's part (<see cref="MilitarySystem.BuildingRemoved"/>: the projectile links, which the original unlinks before the
     /// computer players are told, and <c>Military::dtor</c> S 005606f0, which the original runs after the territory updater's
@@ -120,7 +126,7 @@ public sealed partial class VillageSystem
         World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos,
             b.RemovalReason ?? (b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed), leavesRemains, b.Destroyed, b.Tribe));
         b.MarkedOutsideTerritory = true;
-        DetachAllSettlers(b);
+        Transport.DetachAllSettlers(b);
         if (b.Deposit.IsValid && ResourceSys?.DepositById(b.Deposit) is { } deposit) ResourceSys.Release(deposit);
         if (b.Animal.IsValid && ResourceSys?.AnimalById(b.Animal) is { } animal) ResourceSys.UnlinkHunter(b.Id, animal, true);
         b.Deposit = b.Animal = EntityId.None;
@@ -141,14 +147,15 @@ public sealed partial class VillageSystem
         b.Requests.Destroy();
         ReleaseBuilder(b);
         // NVillage::Construction::dtor S 0055e8c0: a ship-building site erases the ship it still references
-        if (b.Definition.Size == ShipSiteSize) World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.ShipSiteRemoved(b);
+        if (b.Definition.Size == VillageConstructorJobs.ShipSiteSize) navy?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
         RemoveTerritory(b, map);
         // Building::dtor S 0055ce70 destroys the ordering component (BuildingOrderingComp::Destroy S 00563c10) after the
         // territory updater, the military and the upgrade
-        ReleaseHomeSettlers(b);
+        Homes.ReleaseHomeSettlers(b);
         Sacrifices?.OnBuildingDestroyed(b);
+        b.SetComponents(null);
     }
 
     /// <summary>
@@ -190,7 +197,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Blocking::Set</c> / <c>BlockingState_Clear</c>: bit 0x1 on the anchor, 0x100 on every in-map footprint cell.
     /// </summary>
-    static void SetBlocking(MapPos cell, int size, MapSystem map, bool set)
+    internal static void SetBlocking(MapPos cell, int size, MapSystem map, bool set)
     {
         if (map.InMap(cell))
         {
@@ -242,7 +249,7 @@ public sealed partial class VillageSystem
     /// built; the navy's <see cref="IVillageNavy.SiteShip"/>), null without one. The construction info box reads it for its
     /// progress (<c>InfoBoxConstruction::Update</c> S 006397e0).
     /// </summary>
-    public (float RemainingMain, float RemainingFrame)? SiteShip(Building b) => World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.SiteShip(b);
+    public (float RemainingMain, float RemainingFrame)? SiteShip(Building b) => navy?.SiteShip(b);
 
     /// <summary>
     /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the

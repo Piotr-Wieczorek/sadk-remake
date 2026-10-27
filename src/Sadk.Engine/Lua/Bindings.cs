@@ -42,6 +42,35 @@ public enum BindingClass
 }
 
 /// <summary>
+/// Where a binding of a class may be installed (lua.md §10): checked for every binding when a library is registered for a
+/// context and when it is installed into a state, so a library that would break the determinism of a state is a load
+/// error, not a desync.
+/// </summary>
+public static class BindingClasses
+{
+    /// <summary>
+    /// The states a class may be installed into (the states of lua.md §2.2):
+    /// <list type="bullet">
+    /// <item><see cref="BindingClass.Data"/>: the data stage only (a match state's <c>properties</c> is the vocabulary
+    /// replay, which defines nothing);</item>
+    /// <item><see cref="BindingClass.Sim"/>, <see cref="BindingClass.Rng"/>, <see cref="BindingClass.Msg"/>: the match
+    /// state only, where they run inside the tick on every machine;</item>
+    /// <item><see cref="BindingClass.Ui"/>: every state but the data stage (a match state's presentation bindings emit
+    /// <c>ScriptUi</c> events, lua.md §6.1; recording states record);</item>
+    /// <item><see cref="BindingClass.Query"/>, <see cref="BindingClass.QueryCached"/>, <see cref="BindingClass.Local"/>:
+    /// every state (reads, defined deterministically in the remake).</item>
+    /// </list>
+    /// </summary>
+    public static bool AllowedIn(this BindingClass c, LuaContext context) => c switch
+    {
+        BindingClass.Data => context == LuaContext.DataStage,
+        BindingClass.Sim or BindingClass.Rng or BindingClass.Msg => context == LuaContext.Match,
+        BindingClass.Ui => context != LuaContext.DataStage,
+        _ => true,
+    };
+}
+
+/// <summary>
 /// A class whose <c>[LuaFunction]</c> methods form one global Lua table (lua.md §10).
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

@@ -51,11 +51,5 @@ public sealed partial class Flag : MapEntity, IFlagView
     /// </summary>
     public void SetNetContinent(int kind, EntityId id) => netContinents[kind] = id;
 
-    /// <summary>
-    /// The street net's further parts of a new flag, made where <c>NNet::Flag::ctor</c> S 0066b010 makes them: after the ids,
-    /// before the terrain is flattened (the package stacks with their capacity, <c>FlagPackageStacks::Init</c>).
-    /// </summary>
-    partial void InitNetParts(StreetNetSystem net);
-
     internal void Created(StreetNetSystem net) => InitNetParts(net);
 }

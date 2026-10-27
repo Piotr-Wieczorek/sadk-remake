@@ -1,11 +1,16 @@
+using Sadk.Engine;
 using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The work behaviours of the building types (docs/remake/mods.md §14.1): each type's behaviour by name from the mod set's
-// registry (SimulationCatalog.Named), resolved once per type, and the view of their properties for the presentation.
+/// <remarks>
+/// <para>
+/// The work behaviours of the building types (docs/remake/mods.md §14.1): each type's behaviour by name from the mod set's
+/// registry (SimulationCatalog.Named), resolved once per type, and the view of their properties for the presentation.
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem : IWorkBehaviourView
 {
     readonly Dictionary<BuildingDef, IWorkBehaviour> works = new(ReferenceEqualityComparer.Instance);
@@ -18,7 +23,7 @@ public sealed partial class VillageSystem : IWorkBehaviourView
     /// <summary>
     /// The work behaviour a building type runs (<see cref="WorkBehaviourNames.Of"/>) in the world's mod set; a name no mod
     /// registers is an <c>InvalidOperationException</c> naming the type (a mod set checks its types when it loads,
-    /// <see cref="WorkBehaviourNames.Unresolved"/>).
+    /// <see cref="WorkBehaviourNames.Check"/>).
     /// </summary>
     public IWorkBehaviour WorkOf(BuildingDef type)
     {
@@ -32,12 +37,14 @@ public sealed partial class VillageSystem : IWorkBehaviourView
 
     /// <summary>
     /// At the world's start: every building type of the world's registry resolved, a type whose behaviour no mod registers
-    /// the load error of a world built outside a mod set (<see cref="WorkBehaviourNames.Unresolved"/>).
+    /// or whose behaviour refuses its use the load error of a world built outside a mod set (<see cref="WorkBehaviourNames.Check"/>).
     /// </summary>
     void ResolveWorkBehaviours()
     {
         if (World.Registry is not { } registry) return;
-        if (WorkBehaviourNames.Unresolved(registry, World.Catalog.Named).FirstOrDefault() is { } error) throw new InvalidOperationException(error);
+        var diagnostics = new Diagnostics();
+        WorkBehaviourNames.Check(registry, World.Catalog.Named, diagnostics);
+        if (diagnostics.HasErrors) throw new InvalidOperationException(diagnostics.Errors.First().ToString());
         foreach (var e in registry.Entries(BaseKinds.Building))
             if (e.Definition is BuildingDef d) WorkOf(d);
     }

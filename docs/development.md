@@ -18,13 +18,13 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
 | `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
 | `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs); `Mod.props` are their build rules. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs), `Salzfeld` (a building in XML whose worker runs the step list, data only); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
-| `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
+| `tools/KexCheck/` | The viewer's whole-install model check (its checks also run inside the conversion; the maps' full parse is `Sadk.Headless verify`'s). |
 | `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
@@ -48,6 +48,16 @@ Comments cite the original as `S <address>` and mark what differs from it with o
 
 `Repository/StatusTagTests` keeps this: omission prose ("not built", "stub", "not yet here", a parked mode switch)
 needs a `[TODO]` in the same comment block, and the old crash-guard wordings ("refined deviation", `[refined:`) fail.
+
+A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
+`Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
+slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,
+or the remake's extension record), `WriteChecksum` (the original's lockstep checksum order; some types name it `Write`
+or split it, as `Flag.WriteChecksumHead` / `WriteChecksumRecord`) and `WriteState` (the remake's state hash: what the
+checksum leaves out). The three formats stay distinct; a system's methods loop over its entities and call theirs. A
+new field: `Save` + `Load` + (if the original checksums it) `WriteChecksum` + `WriteState`, all in the type's Store
+file. `Simulation/StateHashCoverageTests` changes every mutable field of the main entities in a running match and
+catches a field the state hash misses.
 
 ## Game
 
@@ -298,6 +308,9 @@ dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_
     --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=refined --ticks=1000
 ```
 
+Every load stage reports its problems as `Diagnostic`s (owner, severity, source, message; `ModSet.Diagnostics`); `validate-mods --mod=<id>`
+prints only the problems of that mod.
+
 **Fonts.** The interface font setting (`InterfaceSettings.Font`) is Vector by default: one style per font of the original
 in `src/Sadk.Presentation/assets/ui/theme.tres` (so a mod can restyle them), drawn as multichannel signed distance fields.
 The Garamond roles use Instrument Serif; `Body_Arial` and `small_no_alias_white` use Liberation Sans Regular, `Mini_Silk`
@@ -312,7 +325,7 @@ every layout font has its own style and that the bundled fonts carry their licen
 (`MatchAudio`: listener, game speed, pause, the hand-over between menu and match; `GameMusicState`: the tribe and battle
 music over the engine view `IPlayerContactsView`). core.game gives it data: `assets/audio/music.xml`, `assets/audio/world.xml`
 (the sounds the original names in code: doors, collapse, steps, catapult shot, tree fall; by registry key, so a mod can
-patch them), the map's ambient emitters (`Renderer/Audio/MapAmbients.cs`) and the world's triggers (`ClipSounds.cs`: the
+patch them), the map's ambient emitters (`Renderer/Audio/MapAmbients.cs`) and the world's triggers (`Clips/ClipEventRunner.cs` with `Audio/ClipSoundEvent.cs`: the
 clips' `<Sound>` events; `WorldSounds.cs`). It runs on Godot's buses Master, Music, Ambience, Effects, Interface and Voice
 (`AudioBuses`; mods can route sound types to other buses or add buses). The options panel's AUDIO group has six sliders
 (`AudioSettings`, the game folder's `settings.xml`): the original's master, music (0.3 by default, as the original),
@@ -337,6 +350,8 @@ Without Godot:
 ```
 dotnet run --project src/Sadk.Headless -- convert --install=$HOME/sadk_game     # start check + conversion
 dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      # loads every converted asset
+    # and parses every map package's world part to its last byte with the base game's registry (the doodad lifetimes
+    # the property scripts set decide the record sizes), every type id it names known
 dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
@@ -455,7 +470,6 @@ editor download carries the same packages for offline builds:
 dotnet nuget add source ~/tools/godot-4.7.2/editor/Godot_v4.7.2-stable_mono_linux_x86_64/GodotSharp/Tools/nupkgs -n godot-4.7.2
 dotnet build src/Sadk.Viewer/Sadk.Viewer.sln
 dotnet run --project tools/KexCheck -c Release -- ~/sadk_game/data ~/sadk_game_decrypted
-dotnet run --project tools/MapCheck -c Release -- ~/sadk_game/data
 ```
 
 On Windows the Godot editor registers its own copy of those packages when it starts. If a build reports that

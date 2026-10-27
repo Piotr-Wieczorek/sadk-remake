@@ -2,7 +2,10 @@ using Core.Game.AI;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Settlers;
 using Core.Game.Statistics;
+using Core.Game.Transport;
 using Core.Game.Village.Kernels;
 using Core.Game.Work;
 using Sadk.Engine.Content;
@@ -11,46 +14,56 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The village's step of the tick (NVillage::System::Update S 0055a640, Building::Update S 0055e2f0; village-buildings.md §3.6,
-// §4), read in Ghidra 2026-10-16, and the services the village asks of the systems beside it (VillageSeams.cs).
+/// <remarks>
+/// <para>
+/// The village's step of the tick (NVillage::System::Update S 0055a640, Building::Update S 0055e2f0; village-buildings.md §3.6,
+/// §4), read in Ghidra 2026-10-16, and the services the village asks of the systems beside it (VillageSeams.cs).
+/// </para>
+/// </remarks>
 public sealed partial class VillageSystem
 {
-    bool servicesResolved;
-    IVillageSacrifices? sacrifices;
-    IVillageAi? ai;
-
+    /// <summary>
+    /// The systems beside the village it asks, each the first of the world's systems that is one (null: none), taken once at
+    /// the set-up (<see cref="Start"/>, when every system of the world exists): the seams of VillageSeams.cs and the systems
+    /// the village calls directly.
+    /// </summary>
     void ResolveServices()
     {
-        if (servicesResolved) return;
-        servicesResolved = true;
         var systems = World.Systems;
-        sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
-        ai = systems.OfType<IVillageAi>().FirstOrDefault();
+        Sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
+        Ai = systems.OfType<IVillageAi>().FirstOrDefault();
+        batchEditing = systems.OfType<IVillageBatchEditing>().FirstOrDefault();
+        navy = systems.OfType<IVillageNavy>().FirstOrDefault();
+        TransportSys = systems.OfType<TransportSystem>().FirstOrDefault();
+        ResourceSys = systems.OfType<ResourceSystem>().FirstOrDefault();
+        SettlerSys = systems.OfType<SettlerSystem>().FirstOrDefault();
+        MilitarySys = systems.OfType<MilitarySystem>().FirstOrDefault();
     }
+
+    /// <summary>
+    /// The transport (core.game's <see cref="TransportSystem"/>); null without one.
+    /// </summary>
+    TransportSystem? TransportSys { get; set; }
+
+    /// <summary>
+    /// The settlers (core.game's <see cref="SettlerSystem"/>); null without them.
+    /// </summary>
+    SettlerSystem? SettlerSys { get; set; }
 
     /// <summary>
     /// The computer players' side (<see cref="IVillageAi"/>); null = no computer players.
     /// </summary>
-    IVillageAi? Ai
-    {
-        get
-        {
-            ResolveServices();
-            return ai;
-        }
-    }
+    IVillageAi? Ai { get; set; }
 
     /// <summary>
     /// The sacrifices' side (<see cref="IVillageSacrifices"/>); null = the defaults of S 006634f0 (factor 1.0, flags 0).
     /// </summary>
-    public IVillageSacrifices? Sacrifices
-    {
-        get
-        {
-            ResolveServices();
-            return sacrifices;
-        }
-    }
+    public IVillageSacrifices? Sacrifices { get; private set; }
+
+    /// <summary>
+    /// The navy's side (<see cref="IVillageNavy"/>); null = no navy.
+    /// </summary>
+    IVillageNavy? navy;
 
     GameConfigDef? gameConfig;
     MilitaryConfigDef? militaryConfig;
@@ -58,14 +71,40 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The registry's game configuration (<c>cfg_*</c>); its constructor defaults without one.
     /// </summary>
-    public GameConfigDef GameConfig => gameConfig ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
-        && e.Definition is GameConfigDef c ? c : new GameConfigDef();
+    public GameConfigDef GameConfig => gameConfig ??= World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
 
     /// <summary>
     /// The registry's military configuration (<c>mi_*</c>); its constructor defaults without one.
     /// </summary>
-    public MilitaryConfigDef MilitaryConfig => militaryConfig ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e)
-        && e.Definition is MilitaryConfigDef c ? c : new MilitaryConfigDef();
+    public MilitaryConfigDef MilitaryConfig => militaryConfig ??= World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
+
+    float nextTickTime;
+    int nextTickTimeTick = int.MinValue;
+
+    /// <summary>
+    /// <c>GameSystem+0x78</c> (<c>nextTickTime</c>, logic-core.md §3.1) during the current tick: the start clock's value plus the
+    /// f32 tick interval (<see cref="GameConfig"/> <c>GameSpeed</c>, <c>cfg_setGameSpeed</c>) once for every tick run since the
+    /// start, added one at a time in float32 as the original's loop adds it after each tick. The computer players' clock
+    /// (<see cref="ComputerPlayerSystem.Now"/>) and the catapults' fire stamp read it.
+    /// </summary>
+    public float NextTickTime
+    {
+        get
+        {
+            if (nextTickTimeTick == int.MinValue || nextTickTimeTick > World.Tick)
+            {
+                nextTickTime = World.StartClock.NextTickTime;
+                nextTickTimeTick = World.BuiltTick + 1;
+            }
+            float interval = GameConfig.GameSpeed;
+            while (nextTickTimeTick < World.Tick)
+            {
+                nextTickTime += interval;
+                nextTickTimeTick++;
+            }
+            return nextTickTime;
+        }
+    }
 
     /// <summary>
     /// <c>NVillage::System::Update</c> S 0055a640 (§4): every building in vector order is updated unless it is marked outside its
@@ -94,7 +133,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Building::Update</c> S 0055e2f0: under construction (the building's own construction) only the builder request
-    /// (<see cref="UpdateConstructionSite"/>); finished, in this order: the upgrade (<see cref="UpdateUpgrade"/>), the
+    /// (<see cref="UpdateConstructionSite"/>); finished, in this order: the upgrade (<see cref="VillageUpgrades.Update"/>), the
     /// territory updater, the first-occupancy latch, the worker request, the deposit and hunt searches, a mine's resource
     /// search, the settler spawn, the military's countdown, a store's or barracks' stock keeping, the sacrifice (working mode 9,
     /// <see cref="IVillageSacrifices.UpdateBuilding"/>) and the hit points. The type is read after the upgrade, which may have
@@ -107,7 +146,7 @@ public sealed partial class VillageSystem
             UpdateConstructionSite(b, b.Construction);
             return;
         }
-        UpdateUpgrade(b);
+        Upgrades.Update(b);
         var d = b.Definition;
         ActivateIfOccupied(b, World.System<MapSystem>());
         if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b), b.ProductionEnabled)) RequestAllInputs(b);
@@ -119,7 +158,7 @@ public sealed partial class VillageSystem
         UpdateSettlerSpawn(b);
         UpdateMilitary(b);
         if (d.Depot || d.Military.Casern) UpdateStockKeeping(b);
-        if (work.IsSacrifice) sacrifices?.UpdateBuilding(b);
+        if (work.IsSacrifice) Sacrifices?.UpdateBuilding(b);
         UpdateHitpoints(b);
     }
 
@@ -228,14 +267,14 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="MilitarySystem.UpdateBuilding"/>); without a
+    /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="Garrisons.UpdateBuilding"/>); without a
     /// military only the destroy countdown: a headquarters type skips it; a countdown above 0 goes down by one.
     /// </summary>
     void UpdateMilitary(Building b)
     {
         if (MilitarySys is { } military)
         {
-            military.UpdateBuilding(b);
+            military.Garrisons.UpdateBuilding(b);
             return;
         }
         if (IsHeadquartersType(b.Definition)) return;
@@ -283,7 +322,7 @@ public sealed partial class VillageSystem
     /// S 00565620), the input stock clamped for a type that is not a depot (<c>ClampStockToLimit</c> S 0055b090), and the
     /// building removed below 1 hit point.
     /// </summary>
-    void OnHitpointsChanged(Building b)
+    internal void OnHitpointsChanged(Building b)
     {
         var d = b.Definition;
         if (b.ProductionEnabled) RebalanceInputRequests(b);
@@ -322,15 +361,15 @@ public sealed partial class VillageSystem
     /// A player message (<c>PlayerMessages::Post</c>; <c>refresh</c>: the "post or refresh" variant) with the building type's
     /// name as its argument, at the building's anchor.
     /// </summary>
-    void PostMessage(int player, string key, int category, Building b, bool refresh = false) =>
+    internal void PostMessage(int player, string key, int category, Building b, bool refresh = false) =>
         World.Emit(new MessagePosted(player, key, category, b.Cell) { Args = new[] { b.Definition.Name }, Refresh = refresh });
 
-    TribeDef? OwnerTribeDef(Building b) =>
+    internal TribeDef? OwnerTribeDef(Building b) =>
         PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe?.Definition as TribeDef : b.Tribe?.Definition as TribeDef;
 
     internal RegistryEntry? OwnerTribe(Building b) => PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe : b.Tribe;
 
-    static ulong Unique(Building b) => unchecked((ulong)b.Id.Value);
+    internal static ulong Unique(Building b) => unchecked((ulong)b.Id.Value);
 
-    ProductivityTable Productivity => World.System<StatisticsSystem>().Productivity;
+    internal ProductivityTable Productivity => World.System<StatisticsSystem>().Productivity;
 }

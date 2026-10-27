@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
 
 namespace Sadk.Engine.Content;
 
@@ -12,12 +13,16 @@ public sealed record SlotParameter(string Name, string Value);
 /// <summary>
 /// A definition's use of code registered by name, with parameters (mods.md §14.1): a building's placement rule
 /// (<c>&lt;Rule use="placement.nearWater" distance="6"/&gt;</c>), a work behaviour. <see cref="Use"/> names the
-/// registration, <see cref="Parameters"/> are strings in their written order, which the code reads and checks itself
-/// (<see cref="Int"/>). The registry walks both, so a use enters the registry checksum; an empty use (no name, no
-/// parameters) behind an <see cref="OmitWhenEmptyAttribute"/> field leaves a record's canonical form unchanged.
+/// registration, <see cref="Parameters"/> are strings in their written order, and <see cref="Children"/> are nested uses in
+/// their written order (the steps of <c>work.steps</c>: <c>&lt;Find shore="8"/&gt;</c>, each a name and its parameters, and
+/// children of its own); the code reads and checks all of them itself (<see cref="Int"/>, the contract's
+/// <see cref="ISlotUseCheck.CheckParameters"/>). The registry walks them, so a use enters the registry checksum; an
+/// empty use (no name, no parameters, no children) behind an <see cref="OmitWhenEmptyAttribute"/> field, and a use without
+/// children, leave a record's canonical form as it was.
 /// <para>
-/// In XML definitions any element mapped to a <c>SlotUse</c> reads its <c>use</c> attribute as the name and every other
-/// attribute as a parameter.
+/// In XML definitions any element mapped to a <c>SlotUse</c> reads its <c>use</c> attribute as the name, every other
+/// attribute as a parameter and every child element as a child: the element's name is the child's name, its attributes the
+/// child's parameters, its child elements the child's children.
 /// </para>
 /// </summary>
 [ModApi]
@@ -42,6 +47,19 @@ public sealed class SlotUse : Freezable
     /// The parameters in their written order; a name appears at most once (<see cref="SetParameter"/>).
     /// </summary>
     public DefList<SlotParameter> Parameters { get; } = new();
+
+    /// <summary>
+    /// The nested uses in their written order; <see cref="Use"/> of a child is its name (in XML the element's name).
+    /// </summary>
+    [OmitWhenEmpty]
+    public DefList<SlotUse> Children { get; } = new();
+
+    /// <summary>
+    /// Where the use was written (<c>file:line</c>, as the XML loader names it), for the load's errors; null for a use made in
+    /// code or copied from a parent definition. Not part of the definition: the registry does not walk it.
+    /// </summary>
+    [RegistryIgnore]
+    public string? Source { get; init; }
 
     /// <summary>
     /// Sets a parameter: replaces the value of a name it has (names compare without case), else appends it.
@@ -83,4 +101,10 @@ public sealed class SlotUse : Freezable
 
     public override string ToString() =>
         Parameters.Count == 0 ? Use : $"{Use}({string.Join(", ", Parameters.Select(p => $"{p.Name}={p.Value}"))})";
+
+    /// <summary>
+    /// The use as an XML element without its children (<c>&lt;Find shore="8"/&gt;</c>), as errors name a child.
+    /// </summary>
+    public string ToElement() =>
+        $"<{Use}{string.Concat(Parameters.Select(p => $" {p.Name}=\"{p.Value}\""))}/>";
 }

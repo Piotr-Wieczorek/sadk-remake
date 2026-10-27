@@ -7,9 +7,13 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
 
-// The components of a building that the economy uses (village-buildings.md §2.3): the depot's requests, the production, the
-// workers, the settler spawn, the good flags, the hit points, the military's destroy countdown, the search counters, the
-// resource links and the orders. Every component of the original is allocated for every building; here they are fields.
+/// <remarks>
+/// <para>
+/// The components of a building that the economy uses (village-buildings.md §2.3): the depot's requests, the production, the
+/// workers, the settler spawn, the good flags, the hit points, the military's destroy countdown, the search counters, the
+/// resource links and the orders. Every component of the original is allocated for every building; here they are fields.
+/// </para>
+/// </remarks>
 public sealed partial class Building
 {
     readonly EntityId[] workerSlots = new EntityId[Workers.SlotCount];
@@ -113,6 +117,12 @@ public sealed partial class Building
     /// <c>SettlerSpawn</c> <c>regenTimer</c>: +2 per tick, the healing step of stored soldiers above the regeneration rate.
     /// </summary>
     public int RegenTimer { get; internal set; }
+
+    /// <summary>
+    /// <c>SettlerSpawn+0x10</c>: the remembered life points of stocked soldiers below their health, per soldier good in signed
+    /// good-id order (village-buildings.md §3.11).
+    /// </summary>
+    public SortedDictionary<RegistryEntry, List<int>> WoundedMemory { get; } = new(GoodOrder.Instance);
 
     /// <summary>
     /// +0xe4 <c>goodFlags</c>: the goods a storage building is asked to collect, in the signed good-id order (S 00562dd0).

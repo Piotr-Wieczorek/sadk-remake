@@ -118,7 +118,29 @@ public sealed class SoldierUpgrade
     }
 
     /// <summary>
-    /// The upgrade's part of <c>"VillageCasern"</c> (S 00566a90): enabled, the soldier kind, active.
+    /// <c>SoldierUpgrade::Store</c> S 00569ac0 (<c>VillageUpgrading</c> v0): enabled, the soldier kind, active.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("VillageUpgrading", 0);
+        w.Bool(Enabled);
+        w.Int32(SoldierType);
+        w.Bool(Active);
+    }
+
+    /// <summary>
+    /// The load of <see cref="Save"/>.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("VillageUpgrading", 0);
+        Enabled = r.Bool();
+        SoldierType = r.Int32();
+        Active = r.Bool();
+    }
+
+    /// <summary>
+    /// The upgrade's part of <c>"VillageCasern"</c> (S 00566a90) in the checksum: enabled, the soldier kind, active.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w)
     {

@@ -171,42 +171,4 @@ public sealed partial class SettlerSystem : SimSystem
         entered = EntityId.None;
     }
 
-    // ── checksum and state (settlers-jobs.md §7) ────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// <c>NSettlers::System::StoreUntagged</c> S 00654490: the six lists in type order 0..5, each
-    /// (<c>StoreUntaggedSettlerVector</c> S 00654300) its count, then per settler the owner's index and the settler's
-    /// <c>StoreUntagged</c>. <c>flag64</c> is not in it.
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        for (int t = 0; t < SettlerTypes.Count; t++)
-        {
-            var list = lists[t];
-            w.UInt32((uint)list.Count);
-            foreach (var s in list)
-            {
-                w.Int32(s.Player);
-                s.WriteUntagged(w);
-            }
-        }
-    }
-
-    /// <summary>
-    /// The whole state: <c>flag64</c>, then per list the count and per settler its owner and whole state.
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(SetUp);
-        for (int t = 0; t < SettlerTypes.Count; t++)
-        {
-            var list = lists[t];
-            w.UInt32((uint)list.Count);
-            foreach (var s in list)
-            {
-                w.Int32(s.Player);
-                s.WriteState(w);
-            }
-        }
-    }
 }

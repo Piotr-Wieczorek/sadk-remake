@@ -42,6 +42,27 @@ public sealed class AiRemakeStateSystem : SimSystem, ISaveSection
         }
     }
 
+    /// <summary>
+    /// The state hash of the record (the checksum leaves it out): what <see cref="Save"/> writes.
+    /// </summary>
+    public override void WriteState(ChecksumWriter w)
+    {
+        var ai = Ai;
+        w.Bool(ai?.RepairPending ?? false);
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        {
+            var p = ai is not null && i < ai.AiPlayers.Count ? ai.AiPlayers[i] : null;
+            bool active = p?.Active ?? false;
+            w.Bool(active);
+            if (!active) continue;
+            w.Int32(p!.Construction.BackoffCounter);
+            w.Int32(p.Construction.BackoffLimit);
+            var cell = p.Construction.Streets.SourceCell;
+            w.Int32(cell.X);
+            w.Int32(cell.Y);
+        }
+    }
+
     public void Load(SaveReader r, SaveLoad load)
     {
         r.Section("Remake AI", 0);

@@ -307,11 +307,6 @@ public sealed partial class AiCell
     }
 
     /// <summary>
-    /// <c>Cell::UpdateThreatTrigger</c> S 00594b20 (§3.2): implemented with the military map (Expansion/).
-    /// </summary>
-    partial void UpdateThreatTrigger();
-
-    /// <summary>
     /// <c>Cell::Store</c> S 00594d80: the cell's fields in stream order (references as Uniques).
     /// </summary>
     public void Write(ChecksumWriter w)

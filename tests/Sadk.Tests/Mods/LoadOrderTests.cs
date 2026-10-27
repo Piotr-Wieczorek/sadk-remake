@@ -71,10 +71,11 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("e", extra: "<Engine min=\"2.0\"/>");
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "a", "b", "c", "d", "e" });
         Assert.Empty(order);
-        Assert.Contains(errors, e => e.Contains("a 1.0.0 requires b ^2, but b 1.4.0 is enabled"));
-        Assert.Contains(errors, e => e.Contains("c 1.0.0 is incompatible with a 1.0.0"));
-        Assert.Contains(errors, e => e.Contains("requires nowhere") && e.Contains("not installed"));
-        Assert.Contains(errors, e => e.Contains("e 1.0.0: needs engine"));
+        Assert.Contains(errors.Texts(), e => e.Contains("[a] requires b ^2, but b 1.4.0 is enabled"));
+        Assert.Contains(errors.Texts(), e => e.Contains("[c] is incompatible with a 1.0.0"));
+        Assert.Contains(errors.Texts(), e => e.Contains("requires nowhere") && e.Contains("not installed"));
+        Assert.Contains(errors.Texts(), e => e.Contains("[e] needs engine"));
+        Assert.Equal(new[] { "a", "c", "d", "e" }, errors.Select(e => e.Owner).Distinct().Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("a", extra: Deps("<Requires id=\"b\"/>"));
         kit.Mod("b", extra: Deps("<Requires id=\"a\"/>"));
         var (_, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "a", "b" });
-        Assert.Contains(errors, e => e.Contains("cycle: a, b"));
+        Assert.Contains(errors.Texts(), e => e.Contains("cycle: a, b"));
     }
 
     [Fact]
@@ -96,8 +97,8 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("good", folder: "good-copy");
         var catalog = kit.Catalog();
         Assert.NotNull(catalog.Find("good"));
-        Assert.Contains(catalog.Problems, p => p.Contains("may only use"));
-        Assert.Contains(catalog.Problems, p => p.Contains("second mod with the id \"good\""));
+        Assert.Contains(catalog.Problems.Texts(), p => p.Contains("may only use"));
+        Assert.Contains(catalog.Problems.Texts(), p => p.Contains("second mod with the id \"good\""));
     }
 
     [Fact]
@@ -116,8 +117,8 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("core.mainmenu");
         kit.Mod("tools.thing", folder: "tools");
         var catalog = kit.Catalog();
-        Assert.DoesNotContain(catalog.Problems, p => p.Contains("core.mainmenu"));
-        Assert.Contains(catalog.Problems, p => p.Contains("the folder is named \"tools\" but the mod's id is \"tools.thing\""));
+        Assert.DoesNotContain(catalog.Problems.Texts(), p => p.Contains("core.mainmenu"));
+        Assert.Contains(catalog.Problems.Texts(), p => p.Contains("the folder is named \"tools\" but the mod's id is \"tools.thing\""));
     }
 
     [Fact]
@@ -156,7 +157,7 @@ public sealed class LoadOrderTests : IDisposable
     public void BuiltInModsAlwaysLoadFirstAndAreNeverStored()
     {
         var game = kit.Mod("core.game", folder: "../base-core.game");
-        var builtIn = ModSource.BuiltIn(game, typeof(LoadOrderTests));
+        var builtIn = ModSource.BuiltIn(game);
         kit.Mod("aaa");
         kit.Mod("wrapper", extra: Deps("<Requires id=\"core.game\"/>"));
         var catalog = kit.Catalog(builtIn);

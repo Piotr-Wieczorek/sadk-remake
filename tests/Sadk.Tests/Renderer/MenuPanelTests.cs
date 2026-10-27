@@ -63,7 +63,7 @@ public sealed class MenuPanelTests
     [Fact]
     public void ThePanelsStandWhereTheirLayoutsPutThem()
     {
-        var templates = Converted(BuildMenuLayout.TemplatesFile);
+        var templates = Converted(UiLayout.TemplatesFile);
         var t = new UiTemplates(templates);
         if (Converted(Requester.LayoutFile) is { } requester)
         {
@@ -86,7 +86,7 @@ public sealed class MenuPanelTests
             Assert.Equal(new Vector2(281, 25), root.Child("closeButton").Rect(size, Screen).Position);
             Assert.Equal("!Load", root.Attr("textLoad"));
         }
-        if (Converted(BuildMenuLayout.LayoutFile) is { } game)
+        if (Converted(UiLayout.IngameFile) is { } game)
         {
             var chooser = t.Element(game.Root!).Child("sacrificetargetpanel");
             Assert.Equal(new Vector2(104, 100), chooser.Rect(Screen, Screen).Size);

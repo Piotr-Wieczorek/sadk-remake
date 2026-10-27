@@ -149,16 +149,6 @@ public sealed partial class ConstructionSystem
     public IReadOnlyList<IOrderOwner> Owners => owners;
 
     /// <summary>
-    /// StreetConstruction, StreetOptimizer, StreetRouteOptimizer (Streets/).
-    /// </summary>
-    partial void CreateStreetModules();
-
-    /// <summary>
-    /// ForesterConstruction, ShipConstruction, ConstructionHunter, the sacrifice site (Economy/).
-    /// </summary>
-    partial void CreateEconomyModules();
-
-    /// <summary>
     /// <c>ConstructionSystem::Activate</c> S 00592a20: active; ForesterConstruction, ShipConstruction and ConstructionHunter
     /// activated and registered as order owners first.
     /// </summary>
@@ -168,17 +158,6 @@ public sealed partial class ConstructionSystem
         ActivateEconomyModules();
         ActivateStreetModules();
     }
-
-    /// <summary>
-    /// ForesterConstruction, ShipConstruction and ConstructionHunter activated and registered as order owners, in this order
-    /// (Economy/).
-    /// </summary>
-    partial void ActivateEconomyModules();
-
-    /// <summary>
-    /// The street modules activated (Streets/).
-    /// </summary>
-    partial void ActivateStreetModules();
 
     public void RegisterOrderOwner(IOrderOwner owner) => owners.Add(owner);
 
@@ -213,12 +192,12 @@ public sealed partial class ConstructionSystem
         if (ticker == 0 || t % (uint)ticker != 0) return;
         Building.Update();
         int state = Building.State;
-        if (state is 4 or 5)
+        if (state is BuildingConstruction.States.CannotAfford or BuildingConstruction.States.NoPlace)
         {
-            owners.FirstOrDefault(o => o.OwnerId == ActiveOwnerId)?.OnOrderFinished(state != 5);
+            owners.FirstOrDefault(o => o.OwnerId == ActiveOwnerId)?.OnOrderFinished(state != BuildingConstruction.States.NoPlace);
             Finish();
         }
-        else if (state == 6)
+        else if (state == BuildingConstruction.States.Placed)
         {
             owners.FirstOrDefault(o => o.OwnerId == ActiveOwnerId)?.OnPlaced(Building.Result);
             Finish();
@@ -232,16 +211,6 @@ public sealed partial class ConstructionSystem
         Order.Invalidate();
         ActiveOwnerId = 0;
     }
-
-    /// <summary>
-    /// StreetConstruction (7), StreetOptimizer (67), StreetRouteOptimizer (37), each with its profile switch (Streets/).
-    /// </summary>
-    partial void UpdateStreets(uint t);
-
-    /// <summary>
-    /// ForesterConstruction (3), ShipConstruction (673), the sacrifice site planner (389) (Economy/).
-    /// </summary>
-    partial void UpdateEconomyModules(uint t);
 
     /// <summary>
     /// <c>ConstructionSystem::ConsiderNeedRequest</c> S 00592070: a valid request scores <c>(now − timestamp) · priority</c>
@@ -329,38 +298,6 @@ public sealed partial class ConstructionSystem
         BackoffCounter = counter;
         BackoffLimit = limit;
     }
-
-    partial void SaveStreetConstruction(SaveWriter w);
-    partial void SaveForester(SaveWriter w);
-    partial void SaveStreetOptimizers(SaveWriter w);
-    partial void SaveShips(SaveWriter w);
-    partial void SaveHunter(SaveWriter w);
-    partial void SaveSacrificeSite(SaveWriter w);
-    partial void LoadStreetConstruction(SaveReader r);
-    partial void LoadForester(SaveReader r);
-    partial void LoadStreetOptimizers(SaveReader r);
-    partial void LoadShipsHunterSacrifice(SaveReader r, int version, bool playerActive);
-    partial void RegisterEconomyOwners();
-
-    /// <summary>
-    /// StreetConstruction (Streets/).
-    /// </summary>
-    partial void WriteStreetConstruction(ChecksumWriter w);
-
-    /// <summary>
-    /// ForesterConstruction (Economy/).
-    /// </summary>
-    partial void WriteForester(ChecksumWriter w);
-
-    /// <summary>
-    /// StreetOptimizer, StreetRouteOptimizer (Streets/).
-    /// </summary>
-    partial void WriteStreetOptimizers(ChecksumWriter w);
-
-    /// <summary>
-    /// ShipConstruction, ConstructionHunter, sacrifice site (Economy/).
-    /// </summary>
-    partial void WriteShipHunterSacrifice(ChecksumWriter w);
 }
 
 /// <summary>
@@ -375,6 +312,16 @@ public sealed class BuildingConstruction
     {
         this.player = player;
         Search = new SearchConstructionPlace(player);
+    }
+
+    /// <summary>
+    /// The states of <c>BuildingConstruction</c> (S 005a1ac0, ai-player.md §3.5; the original names none): idle, the cost check,
+    /// the place search, the placement, and the three ends: the cost could not be afforded, no place was found, the building was
+    /// placed.
+    /// </summary>
+    public static class States
+    {
+        public const int Idle = 0, CheckCost = 1, Searching = 2, Place = 3, CannotAfford = 4, NoPlace = 5, Placed = 6;
     }
 
     public bool Active { get; private set; }
@@ -394,14 +341,14 @@ public sealed class BuildingConstruction
     {
         Order.CopyFrom(order);
         Active = true;
-        State = 1;
+        State = States.CheckCost;
         Result = MapPos.None;
     }
 
     internal void Stop()
     {
         Active = false;
-        State = 0;
+        State = States.Idle;
         Order.Invalidate();
         Search.Reset();
     }
@@ -417,28 +364,28 @@ public sealed class BuildingConstruction
     {
         switch (State)
         {
-            case 1:
+            case States.CheckCost:
             {
                 var type = player.Data.Building(Order.BuildingType);
                 if (type is null || !player.StockHasAll(AiData.CostSet(type, 2)))
                 {
-                    State = 4;
+                    State = States.CannotAfford;
                     return;
                 }
                 if (Order.Mode == 0)
                 {
                     if (player.Cells.At(Order.CellPos) is null)
                     {
-                        State = 5;
+                        State = States.NoPlace;
                         return;
                     }
                     Search.StartCellSearch(Order.BuildingType, Order.CellPos);
                 }
                 else Search.StartRingSearch(Order.BuildingType, Order.Pos, Order.Radius);
-                State = 2;
+                State = States.Searching;
                 return;
             }
-            case 2:
+            case States.Searching:
                 if (Search.HasCellsToEvaluate)
                 {
                     Search.Update();
@@ -446,16 +393,16 @@ public sealed class BuildingConstruction
                 }
                 Result = Search.BestCell;
                 Search.Reset();
-                State = Result.X == -1 ? 5 : 3;
+                State = Result.X == -1 ? States.NoPlace : States.Place;
                 return;
-            case 3:
+            case States.Place:
                 if (player.Data.BuildingEntry(Order.BuildingType) is { } entry && SearchConstructionPlace.FitsCellFlags(player, Order.BuildingType, Result))
                 {
                     player.Village.PlaceBuilding(player.GamePlayer, entry, Result);
-                    State = 6;
+                    State = States.Placed;
                     return;
                 }
-                State = 1;
+                State = States.CheckCost;
                 return;
         }
     }

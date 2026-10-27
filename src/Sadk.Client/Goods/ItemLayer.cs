@@ -131,9 +131,9 @@ public sealed partial class ItemLayer : IMapLayer
     public string Name => "core.game.items";
 
     /// <summary>
-    /// The characters the items hang on; the renderer's character layer by default.
+    /// The characters the items hang on; the renderer's (<see cref="ICharacterPlaces"/>) by default.
     /// </summary>
-    public CharacterLayer? Characters { get; set; }
+    public ICharacterPlaces? Characters { get; set; }
 
     /// <summary>
     /// The refined look of the piles (<see cref="ItemPile.PlaceMergedItems"/>); off: the original's.
@@ -168,14 +168,16 @@ public sealed partial class ItemLayer : IMapLayer
     /// </summary>
     public ItemPile? PileOf(long flag) => piles.GetValueOrDefault(flag);
 
+    public void ProvideServices(RenderServices services) => services.Provide<IAttachedItems>(this);
+
     public void Show(MapRenderer r, MapData m)
     {
         renderer = r;
         map = m;
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         settings = r.Context.Shared(() => ItemSettings.Parse(r.Context.Document(ItemSettings.Path)));
-        visuals = new ItemVisuals(r.Context, ShaderMap.Parse(r.Context.Document("shaders/fx-map.xml")));
-        Characters ??= r.Layer<CharacterLayer>();
+        visuals = new ItemVisuals(r.Context, ShaderMap.Of(r.Context));
+        Characters ??= r.Services.Get<ICharacterPlaces>();
     }
 
     public void Clear()
@@ -391,7 +393,7 @@ public sealed partial class ItemLayer : IMapLayer
                 else
                 {
                     character = carrier;
-                    if (Characters?.Get(carrier)?.Visual?.Link is { } link) bone = Characters.BoneIndex(carrier, link);
+                    if (Characters?.LinkBone(carrier) is { } link) bone = link;
                 }
             }
             else if (carrier != 0 && !r.PileLatch && r.Pile is not null)

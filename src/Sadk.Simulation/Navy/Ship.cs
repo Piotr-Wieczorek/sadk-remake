@@ -26,7 +26,7 @@ public static class ShipMoveStates
 /// A ship's movement (<c>NNavy::Movement</c>, 0xa8 bytes, vftable S 007eb4ec, derived from <c>NMovement::Base</c>; navy.md §2.6):
 /// the cells of the base, its interpolator, the path (<c>NNavy::Path</c>: the cells stored reversed, popped from the end), the
 /// stop request, the reserved anchorage, the harbour it is docked at or heading for, the route, the anchorage search cooldown
-/// and the route state. The rules are <see cref="NavySystem"/>'s (NavySystem.Movement.cs).
+/// and the route state. The rules are <see cref="ShipNavigation"/>'s.
 /// </summary>
 public sealed class ShipMovement
 {
@@ -127,7 +127,7 @@ public sealed class ShipMovement
 /// (+0x38, §2.7), the condition (+0x3c) and the military mission (+0x40, §2.9), and the sinking timer (+0x44, not saved). Its cell
 /// is the movement's cell.
 /// </summary>
-public sealed class Ship : MapEntity, IShipView
+public sealed partial class Ship : MapEntity, IShipView
 {
     public override EntityKind Kind => EntityKind.Ship;
 
@@ -236,7 +236,7 @@ public sealed class Ship : MapEntity, IShipView
     public bool MilitaryActive { get; internal set; }
 
     /// <summary>
-    /// <c>Military +0x40</c>: the mission state 0..7.
+    /// <c>Military +0x40</c>: the mission state (<see cref="NavySystem.MilitaryStates"/>).
     /// </summary>
     public int MilitaryState { get; internal set; }
 

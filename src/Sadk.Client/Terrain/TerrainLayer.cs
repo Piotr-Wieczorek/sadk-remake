@@ -29,13 +29,13 @@ namespace Core.Game.Rendering.Terrain;
 /// </para>
 /// <para>
 /// All of it runs on Godot's <c>WorkerThreadPool</c> at low priority (<see cref="TerrainRebuilds"/>,
-/// <see cref="GodotTerrainWorkers"/>): the main thread only plans a batch and puts the finished meshes in place; the
-/// Godot meshes are made on the workers from a copy of the materials the main thread keeps.
+/// <see cref="GodotTerrainWorkers"/>, <see cref="WorkerJob{T}"/>): the main thread only plans a batch and puts the finished
+/// meshes in place; the Godot meshes are made on the workers from a copy of the materials the main thread keeps.
 /// </para>
 /// <para>
-/// Every material gets the pattern's values as uniforms (<c>diffuse_tex</c>, <c>normal_tex</c>, <c>has_normal</c>,
-/// <c>tex_scale</c>, <c>nrm_scale</c>, <c>spec</c>, and <c>mask_tex</c> on the blend pass); a type's entry adds the
-/// environment cube map or asks for the mirror picture over the blocks holding its patterns.
+/// The materials are <see cref="TerrainMaterials"/>; a type's entry asks for the mirror picture over the blocks holding its
+/// patterns. The refined settings light the levels that keep every height sample with baked normals
+/// (<see cref="TerrainNormals"/>).
 /// </para>
 /// <para>
 /// Height changes during a match (<see cref="MapChanged"/>, §10.1): the blocks whose geometry reads the changed surface are
@@ -81,9 +81,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     MapData? map;
     Node3D? root;
     TerrainTypes types = new();
-    readonly Dictionary<int, (ShaderMaterial Solid, ShaderMaterial? Blend)> materials = new();
-    // every material with its type and pass, so a change of the reflection mode swaps their shaders at once
-    readonly List<(ShaderMaterial Material, TerrainType Type, string Pass)> shaded = new();
+    TerrainMaterials? materials;
+    // the refined settings' baked normals; null for the faithful look
+    TerrainNormals? normals;
     ReflectionMode reflections;
     TerrainDetail detail;
     // the original's ground detail the levels' distances follow (RenderSettings.GroundDetail, its option cGroundDetail)
@@ -97,18 +97,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     TerrainLodChain? chain;
     // the levels, the batches and the block levels built on the workers (Godot's WorkerThreadPool)
     TerrainRebuilds? rebuilds;
-    readonly GodotTerrainWorkers workers = new();
+    readonly ITerrainWorkers workers = GodotTerrainWorkers.Shared;
     Pieces[] regions = Array.Empty<Pieces>();
     // per region the blocks finer than the fine grid (the refined settings' near levels), drawn apart from the rest
     Pieces[] near = Array.Empty<Pieces>();
     // the shadow quality level the solid meshes cast by (ShadowCasters.Landscape)
     int shadowLevel = ShadowCasters.MaxLevel;
-    // the materials by map pattern id as the workers read them: replaced whole on the main thread when one is added
-    volatile Dictionary<int, (ShaderMaterial Solid, ShaderMaterial? Blend)> workerMaterials = new();
-    int generation;
     Counters counters;
-    // height changes so far (a normal patch that ran during one is not uploaded: the next patch covers it)
-    int heightChanges;
     HeightCounters heightCounters;
 
     public string Name => "terrain";
@@ -179,7 +174,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// Whether a rebuild or a normal patch for a height change is still under way.
     /// </summary>
-    public bool HeightsPending => rebuilds is { Pending: true } || normalPatch is not null || pendingNormals is not null;
+    public bool HeightsPending => rebuilds is { Pending: true } || normals is { Pending: true };
 
     /// <summary>
     /// The counters since the last call.
@@ -203,6 +198,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var rc = renderer.Context;
         types = TerrainTypes.Read(rc.Document(TerrainTypes.Path));
         foreach (var p in types.Problems) Note(p);
+        materials = new TerrainMaterials(rc, map, types, reflections, Note);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var g = map.Geometry;
         // the records from every pattern property, in the original's order (CTerrainPatternManager::Init S 006bb3a0); a
@@ -238,7 +234,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // the built levels kept for the next rebuilds (the setting <Terrain cache>, renderer.md §10.4)
         cacheStage = renderer.Settings.TerrainCache;
         rebuilds.CacheBudget = TerrainRebuilds.BudgetOf(cacheStage);
-        heightChanges = 0;
         shadowLevel = renderer.Settings.ShadowQuality;
         regions = new Pieces[rebuilds.RegionsX * rebuilds.RegionsY];
         near = new Pieces[regions.Length];
@@ -255,22 +250,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         RenderGlobals.Set(DebugGlobal, DebugLevels);
         // the refined settings' light reads the smooth surface's normals, baked on a worker
         RenderGlobals.Set(NormalOnGlobal, false);
-        if (!chain.Faithful)
-        {
-            // the texture's image and mipmaps are made on the worker too: the main thread only uploads it
-            var (surface, gen) = (g.Surface, generation);
-            normalBake = Task.Run(() =>
-            {
-                var (w, h, texels) = surface.BakeNormals(NormalTexelsPerStep);
-                var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, texels);
-                image.GenerateMipmaps();
-                return (gen, texels, image);
-            });
-        }
+        if (!chain.Faithful) normals = new TerrainNormals(g.Surface, workers);
         // every drawn pattern's materials, here on the main thread: the meshes are made on workers
-        foreach (int id in mesher.UsedPatterns) if (Records[id].Pattern is not null) MaterialsFor(id);
-        OrderBlendLayers();
-        workerMaterials = new(materials);
+        materials.Add(Records, mesher.UsedPatterns);
         // the levels follow the camera, which the caller places after showing the map: the first frame builds every block
         // at its level before the first picture (the renderer runs a frame before it draws), not on the workers
         firstUpdate = true;
@@ -281,7 +263,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     public void Clear()
     {
-        generation++;
         if (map is not null) map.FinestGround.Changed -= FinestGroundChanged;
         renderer?.Mirror.Remove(this);
         if (root is not null)
@@ -293,14 +274,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         MirrorBlocks = 0;
         rebuilds?.Close();
         rebuilds = null;
-        materials.Clear();
-        workerMaterials = new();
-        shaded.Clear();
-        normalBake = null;
-        normalTexture = null;
-        normalTexels = null;
-        normalPatch = null;
-        pendingNormals = null;
+        materials = null;
+        normals?.Clear();
+        normals = null;
         RenderGlobals.Set(NormalOnGlobal, false);
         regions = Array.Empty<Pieces>();
         near = Array.Empty<Pieces>();
@@ -340,8 +316,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var cam = renderer!.Camera.IsInsideTree() ? renderer.Camera.GlobalPosition : renderer.Camera.Position;
         var eye = DebugSelectionPoint ?? TerrainLodChain.SelectionPoint(ToNumerics(cam), ToNumerics(renderer.Focus));
         RenderGlobals.Set(EyeGlobal, new Vector2(eye.X, eye.Y));
-        PlaceNormals();
-        PatchNormals();
+        if (normals?.Frame() is { } patched)
+            heightCounters = heightCounters with
+            {
+                NormalPatches = heightCounters.NormalPatches + 1,
+                NormalMilliseconds = heightCounters.NormalMilliseconds + patched.Work,
+                UploadMilliseconds = heightCounters.UploadMilliseconds + patched.Upload,
+            };
         // a jump of the view (the minimap, a good button, a message, the home key): the levels of the new place are built
         // before the frame is drawn, as the first picture's are, so no old coarse mesh shows and then swaps in under the geomorph
         bool jumped = !sync && renderer.ViewJumped;
@@ -384,31 +365,10 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         if (touched.Count > 0) rebuilds.Changed(touched);
     }
 
-    Task<(int Generation, byte[] Texels, Image Image)>? normalBake;
-    ImageTexture? normalTexture;
-
-    /// <summary>
-    /// Puts the baked normals in place once the worker has them: an RG8 texture with mipmaps over the map's extent.
-    /// </summary>
-    void PlaceNormals()
-    {
-        if (normalBake is not { IsCompleted: true } task) return;
-        normalBake = null;
-        if (task.IsFaulted) { GD.PrintErr($"terrain: baking the normals failed: {task.Exception}"); return; }
-        var (gen, texels, image) = task.Result;
-        if (gen != generation || mesher is null) return;
-        normalTexels = texels;
-        normalTexture = ImageTexture.CreateFromImage(image);
-        var (min, max) = mesher.Surface.Extent;
-        RenderGlobals.Set(NormalsGlobal, normalTexture);
-        RenderGlobals.Set(NormalRectGlobal, new Vector4(min.X, min.Y, max.X - min.X, max.Y - min.Y));
-        RenderGlobals.Set(NormalOnGlobal, true);
-    }
-
     /// <summary>
     /// The baked normal texture's size in bytes with its mipmaps, 0 without one.
     /// </summary>
-    public long NormalTextureBytes => normalTexture is null ? 0 : (long)normalTexture.GetWidth() * normalTexture.GetHeight() * 2 * 4 / 3;
+    public long NormalTextureBytes => normals?.TextureBytes ?? 0;
 
     /// <summary>
     /// Puts a finished batch in place on the main thread: every mesh it made at once (the workers made the Godot meshes;
@@ -470,11 +430,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     // ── Height changes ──────────────────────────────────────────────────────────────────────────────────────────
 
-    // the baked normals' texels (kept to patch them), the patch on a worker, and the texels still to patch
-    byte[]? normalTexels;
-    Task<(int Generation, int StartedAt, Image Image, double Milliseconds)>? normalPatch;
-    (int I0, int J0, int I1, int J1)? pendingNormals;
-
     /// <summary>
     /// Heights changed (renderer.md §10.1, §10.2): the blocks whose geometry reads the changed surface are rebuilt with the
     /// next batch, the baked normals are patched over the changed texels. The original updates its mesh positions, normals,
@@ -498,38 +453,20 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             }
             if (c.Layer != Sadk.Engine.Simulation.MapLayer.Heights) continue;
             changed++;
-            heightChanges++;
             var touched = mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1).ToList();
             // with Terrain lod="Shape" the blocks whose bands changed with the ground, and their neighbours, blend anew
             if (mesher.Scales is { } scales) touched = touched.Union(scales.Update(touched)).ToList();
             blocks += rebuilds.Changed(touched);
-            if (!chain.Faithful)
-            {
-                var t = mesher.Surface.NormalTexels(NormalTexelsPerStep, c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
-                if (t.I0 <= t.I1 && t.J0 <= t.J1)
-                    pendingNormals = pendingNormals is { } p
-                        ? (Math.Min(p.I0, t.I0), Math.Min(p.J0, t.J0), Math.Max(p.I1, t.I1), Math.Max(p.J1, t.J1)) : t;
-            }
+            normals?.Changed(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
         }
         if (patterns > 0)
         {
             // a pattern new to the map: its materials (here, on the main thread), its place among the blend layers, and the
             // mirror when it reads it; its record is the one it has had from the start
             Records = mesher.Records;
-            bool added = false;
-            foreach (int id in mesher.UsedPatterns)
-                if (Records[id].Pattern is not null && !materials.ContainsKey(id))
-                {
-                    MaterialsFor(id);
-                    added = true;
-                }
+            bool added = materials?.Add(Records, mesher.UsedPatterns) == true;
             NoteUndrawn();
-            if (added)
-            {
-                OrderBlendLayers();
-                workerMaterials = new(materials);
-                RequestMirror();
-            }
+            if (added) RequestMirror();
         }
         if (changed + patterns == 0) return;
         GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -539,49 +476,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             Changes = heightCounters.Changes + changed, Blocks = heightCounters.Blocks + blocks,
             MainMilliseconds = heightCounters.MainMilliseconds + sw.Elapsed.TotalMilliseconds,
         };
-    }
-
-    /// <summary>
-    /// The normal patch: once the first bake is in place and no patch runs, the changed texels are baked again on a worker
-    /// into the kept texels, the mipmaps made there, and the texture uploaded whole on the main thread when it is done
-    /// (Godot updates a texture only whole). A patch during which heights changed again may hold normals of half-changed
-    /// ground: it is not uploaded, and the next patch, started at once over the new change, covers its texels too (they
-    /// are kept between patches).
-    /// </summary>
-    void PatchNormals()
-    {
-        if (normalPatch is { IsCompleted: true } done)
-        {
-            normalPatch = null;
-            if (done.IsFaulted) GD.PrintErr($"terrain: patching the normals failed: {done.Exception}");
-            else if (done.Result.Generation == generation && normalTexture is not null
-                     && (done.Result.StartedAt == heightChanges || pendingNormals is null))
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                normalTexture.Update(done.Result.Image);
-                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"terrain: normals patched in {done.Result.Milliseconds:0.0} ms on a worker, uploaded in {sw.Elapsed.TotalMilliseconds:0.0} ms"));
-                heightCounters = heightCounters with
-                {
-                    NormalPatches = heightCounters.NormalPatches + 1,
-                    NormalMilliseconds = heightCounters.NormalMilliseconds + done.Result.Milliseconds,
-                    UploadMilliseconds = heightCounters.UploadMilliseconds + sw.Elapsed.TotalMilliseconds,
-                };
-            }
-        }
-        if (normalPatch is not null || pendingNormals is not { } rect || normalTexels is not { } texels || mesher is null) return;
-        pendingNormals = null;
-        var (surface, gen) = (mesher.Surface, generation);
-        var (w, h) = surface.NormalTextureSize(NormalTexelsPerStep);
-        int startedAt = heightChanges;
-        normalPatch = Task.Run(() =>
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            surface.BakeNormals(NormalTexelsPerStep, texels, rect.I0, rect.J0, rect.I1, rect.J1);
-            var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, texels);
-            image.GenerateMipmaps();
-            return (gen, startedAt, image, sw.Elapsed.TotalMilliseconds);
-        });
     }
 
     // ── Meshes ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -616,7 +510,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     // on a worker (TerrainRebuilds' finish): the solid and the blend mesh of a job's surfaces
     object? MakeMeshes(TerrainRebuilds.Job job, IReadOnlyList<TerrainMeshSurface> surfaces)
     {
-        var mats = workerMaterials;
+        var mats = materials?.ForWorkers ?? new Dictionary<int, (ShaderMaterial, ShaderMaterial?)>();
         var (solid, sb) = MakeMesh(surfaces, blend: false, mats);
         var (blend, bb) = MakeMesh(surfaces, blend: true, mats);
         return new Made(solid, blend, surfaces.Sum(x => x.Positions.Length), surfaces.Sum(x => x.Indices.Length / 3), sb + bb);
@@ -717,21 +611,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             foreach (var p in regions.Concat(near))
                 if (p.Solid is { } solid) solid.CastShadow = cast;
         }
-        if (renderer.Settings.Reflections == reflections) return;
         reflections = renderer.Settings.Reflections;
-        foreach (var (mat, type, pass) in shaded)
-            if (ShaderOf(type, pass) is { } shader && mat.Shader != shader) mat.Shader = shader;
-    }
-
-    /// <summary>
-    /// The shader of a type's pass in the current reflection mode; a reflecting type without a variant for the mode is
-    /// reported and drawn with its own shader, without reflection.
-    /// </summary>
-    Shader? ShaderOf(TerrainType type, string pass)
-    {
-        var path = type.ShaderFor(pass, reflections, out bool fellBack);
-        if (fellBack && type.Mirror) Note($"type {type.Name}: no {reflections} variant in {TerrainTypes.Path}: drawn without reflection");
-        return path is null ? null : Shader(path);
+        materials?.SetReflections(reflections);
     }
 
     /// <summary>
@@ -774,23 +655,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         lines.AddRange(log);
     }
 
-    /// <summary>
-    /// The blend layers' render priorities in record order (<c>RenderTransitionLayers</c> S 006bbeb0 draws the records in
-    /// index order, rendering.md §3.3): the records the map uses, numbered in their order, so the priorities stay as dense as
-    /// the map's patterns however many pattern properties there are; the offset centres Godot's priority range, the top stays
-    /// below the build overlay and the particles (<see cref="DrawOrder"/>). Set again when a pattern new to the map adds
-    /// materials.
-    /// </summary>
-    void OrderBlendLayers()
-    {
-        int i = 0;
-        foreach (var (id, mm) in materials.OrderBy(kv => Records[kv.Key].Order))
-        {
-            if (mm.Blend is { } blend) blend.RenderPriority = Math.Clamp(i - 64, -128, DrawOrder.MapMax);
-            i++;
-        }
-    }
-
     // the map's pattern ids that draw nothing: no record (S 006bb3a0 made none for them) or a pattern refused above
     void NoteUndrawn()
     {
@@ -817,100 +681,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public int MirrorBlocks { get; private set; }
 
-    // ── Materials ───────────────────────────────────────────────────────────────────────────────────────────────
-    /// <summary>
-    /// A pattern's two materials; the blend one is null when the pattern has no transition mask, and its blend patches
-    /// are left out.
-    /// </summary>
-    (ShaderMaterial Solid, ShaderMaterial? Blend) MaterialsFor(int mapPatternId)
-    {
-        if (materials.TryGetValue(mapPatternId, out var mm)) return mm;
-        var rc = renderer!.Context;
-        var r = Records[mapPatternId];
-        var def = r.Pattern!;
-        var tex = r.TextureSource ?? def;
-        var type = types.Get(def.Type)!;
-        var diffuse = rc.Texture(tex.Texture);
-        var normal = rc.Texture(tex.Normal);
-        Cubemap? cube = null;
-        if (type.EnvironmentCube)
-        {
-            cube = rc.Cubemap(map!.Settings.EnvironmentCube);
-            if (cube is null) Note($"type {type.Name}: no environment cube map (graphics.xml <Enviroment><Cubemap>): drawn without it");
-        }
-        ShaderMaterial Make(string pass)
-        {
-            var mat = new ShaderMaterial { Shader = ShaderOf(type, pass) };
-            shaded.Add((mat, type, pass));
-            mat.SetShaderParameter("diffuse_tex", OrNil(diffuse));
-            mat.SetShaderParameter("normal_tex", OrNil(normal));
-            mat.SetShaderParameter("has_normal", normal is not null);
-            mat.SetShaderParameter("tex_scale", new Vector2(def.TexScale[0], def.TexScale[1]));
-            mat.SetShaderParameter("nrm_scale", new Vector2(def.NrmScale[0], def.NrmScale[1]));
-            mat.SetShaderParameter("spec", new Vector2(def.SpecularIntensity, def.SpecularPower));
-            if (type.EnvironmentCube)
-            {
-                mat.SetShaderParameter("env_cube", OrNil(cube));
-                mat.SetShaderParameter("has_env_cube", cube is not null);
-            }
-            return mat;
-        }
-        var solid = Make("solid");
-        // a solid pass whose shader reads the screen (a screen-space reflection) is drawn in Godot's transparent pass;
-        // the lowest priority keeps it before every blend layer there, as the original draws the solid patches first
-        solid.RenderPriority = (int)Material.RenderPriorityMin;
-        var transitions = map!.Settings.Transitions;
-        var mask = def.Transition >= 0 && def.Transition < transitions.Count ? rc.Texture(transitions[def.Transition]) : null;
-        ShaderMaterial? blend = null;
-        if (mask is null) Note($"pattern {def.Name}: no transition mask (index {def.Transition}): its blend patches are not drawn");
-        else
-        {
-            blend = Make("blend");
-            blend.SetShaderParameter("mask_tex", mask);
-        }
-        mm = (solid, blend);
-        materials[mapPatternId] = mm;
-        return mm;
-    }
-
-    static Variant OrNil(GodotObject? o) => o is null ? default : Variant.From(o);
-
-    Shader? Shader(string path)
-    {
-        try { return renderer!.Context.Assets.Load<Shader>(path, AssetKinds.Shader); }
-        catch (AssetLoadException e)
-        {
-            Note($"{path}: {e.Message}");
-            return null;
-        }
-    }
-
     void Note(string line)
     {
         if (!log.Contains(line)) log.Add(line);
-    }
-}
-
-/// <summary>
-/// <see cref="ITerrainWorkers"/> on Godot's <c>WorkerThreadPool</c> (renderer.md §10.4; Godot-first): each work is a group
-/// task. The terrain's background work runs at low priority, so it never holds the threads the engine's own short tasks
-/// wait for, and leaves the main thread its core; only the first picture, which the main thread waits for, runs at high
-/// priority on every thread.
-/// </summary>
-public sealed class GodotTerrainWorkers : ITerrainWorkers
-{
-    public ITerrainWork Start(string name, int count, Action<int> item, bool urgent) =>
-        count <= 0 ? new Work(-1, finished: true) : new Work(WorkerThreadPool.AddGroupTask(Callable.From(item), count, -1, urgent, name));
-
-    sealed class Work(long id, bool finished = false) : ITerrainWork
-    {
-        public bool IsCompleted => finished || WorkerThreadPool.IsGroupTaskCompleted(id);
-
-        public void Finish()
-        {
-            if (finished) return;
-            WorkerThreadPool.WaitForGroupTaskCompletion(id);
-            finished = true;
-        }
     }
 }

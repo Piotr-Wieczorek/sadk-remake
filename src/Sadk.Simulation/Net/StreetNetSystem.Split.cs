@@ -19,18 +19,18 @@ public sealed partial class StreetNetSystem
     /// <item>a street under construction is taken off the map, the flag made and registered, the street put back on the map
     /// (so the cell's bit and layer are decided again).</item>
     /// </list>
-    /// Without a street the flag is left to <see cref="PlaceFlag"/>.
+    /// Returns the flag; null without a street (the flag is then left to <see cref="PlaceFlag"/>).
     /// </summary>
-    partial void PlaceFlagOnStreet(int player, MapPos cell, ref Flag? flag)
+    Flag? PlaceFlagOnStreet(int player, MapPos cell)
     {
-        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is not { } street) return;
+        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is not { } street) return null;
         if (!street.Attached)
         {
             RemoveFromMap(street);
-            flag = CreateFlag(cell, player);
-            RegisterFlag(flag);
+            var made = CreateFlag(cell, player);
+            RegisterFlag(made);
             AddToMap(street);
-            return;
+            return made;
         }
         var path = street.Path.ToList();
         var carrier = BatchEditing ? EntityId.None : street.Carrier;
@@ -43,11 +43,12 @@ public sealed partial class StreetNetSystem
             path.RemoveAt(path.Count - 1);
         }
         pathB.Add(cell);
-        flag = CreateFlag(cell, player);
+        var flag = CreateFlag(cell, player);
         RegisterFlag(flag);
         var a = BuildStreet(player, path, StreetType.Land);
         var b = BuildStreet(player, pathB, StreetType.Land);
         if (carrier.IsValid) AssignCarrierToSplitStreet(a, b, carrier);
+        return flag;
     }
 
     /// <summary>

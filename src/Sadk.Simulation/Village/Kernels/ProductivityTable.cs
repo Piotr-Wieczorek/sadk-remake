@@ -134,19 +134,4 @@ public sealed partial class ProductivityTable
             }
         }
     }
-
-    /// <summary>
-    /// The entries in ascending id order: id, value, decay count. A canonical form of the remake: whether the original
-    /// saves or hashes this map was not read.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.UInt32((uint)entries.Count);
-        foreach (var (building, e) in entries)
-        {
-            w.UInt64(building);
-            w.Single(e.Value);
-            w.Int32(e.DecayCount);
-        }
-    }
 }

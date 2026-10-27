@@ -24,8 +24,6 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 {
     AiPlayer[] players = Array.Empty<AiPlayer>();
     AiData? data;
-    float nextTickTime;
-    int nextTickTimeTick = int.MinValue;
 
     /// <summary>
     /// +0x10: the eight computer players, one per slot, active or not.
@@ -65,33 +63,9 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     }
 
     /// <summary>
-    /// The shared grids of the system (resource maps, military maps; Expansion/).
+    /// The computer players' clock: <c>GameSystem+0x78</c> (<see cref="VillageSystem.NextTickTime"/>).
     /// </summary>
-    partial void StartShared();
-
-    /// <summary>
-    /// <c>GameSystem+0x78</c> (<c>nextTickTime</c>, logic-core.md §3.1) during the current tick: the start clock's value plus the
-    /// f32 tick interval (<c>cfg_setGameSpeed</c>) once for every tick run since the start, added one at a time in float32 (as
-    /// the catapults keep it, <c>Military/Catapult.cs</c>).
-    /// </summary>
-    public float Now
-    {
-        get
-        {
-            if (nextTickTimeTick == int.MinValue || nextTickTimeTick > World.Tick)
-            {
-                nextTickTime = World.StartClock.NextTickTime;
-                nextTickTimeTick = World.BuiltTick + 1;
-            }
-            float interval = Village.GameConfig.GameSpeed;
-            while (nextTickTimeTick < World.Tick)
-            {
-                nextTickTime += interval;
-                nextTickTimeTick++;
-            }
-            return nextTickTime;
-        }
-    }
+    public float Now => Village.NextTickTime;
 
     /// <summary>
     /// <c>NAI::System::ActivatePlayer(player, start, level)</c> S 00581c40 (read 2026-10-16): <c>Player::Activate</c> with the
@@ -166,10 +140,6 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
         StepResourceMaps();
     }
 
-    partial void StepMilitaryMap(int slot);
-
-    partial void StepResourceMaps();
-
     /// <summary>
     /// <c>PropertiesDb::FindBuildingProducingGood</c>: the first building type of the registry (in the building map's order)
     /// whose slot 0 or 1 produces the good; null when none.
@@ -184,31 +154,10 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 
     /// <summary>
     /// <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0 (military.md §3.1), the military's own query
-    /// (<see cref="MilitarySystem.MinDistanceToEnemyMilitaryBuilding"/> with the ignore flags); 1000 without a military system.
+    /// (<see cref="EnemyDistances.MinDistanceToEnemyMilitaryBuilding"/> with the ignore flags); 1000 without a military system.
     /// </summary>
     public int MinDistanceToEnemyMilitary(MapPos pos, int player) =>
-        World.TryGetSystem<MilitarySystem>(out var military) ? military.MinDistanceToEnemyMilitaryBuilding(pos, player, true) : 1000;
-
-    /// <summary>
-    /// <c>NAI::System::StoreBody</c> S 00581b90, item 9 of the lockstep checksum (§7): initialized; per slot the player (and the
-    /// military map of an active slot); the AI tick; the resource maps; enabled.
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        for (int i = 0; i < players.Length; i++)
-        {
-            players[i].Write(w);
-            if (Players[i].Active) WriteMilitaryMap(w, i);
-        }
-        w.UInt32(AiTick);
-        WriteResourceMaps(w);
-        w.Bool(Enabled);
-    }
-
-    partial void WriteMilitaryMap(ChecksumWriter w, int slot);
-
-    partial void WriteResourceMaps(ChecksumWriter w);
+        World.TryGetSystem<MilitarySystem>(out var military) ? military.EnemyDistances.MinDistanceToEnemyMilitaryBuilding(pos, player, true) : 1000;
 }
 
 /// <summary>

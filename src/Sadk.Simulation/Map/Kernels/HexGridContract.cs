@@ -1,10 +1,5 @@
 namespace Core.Game.Map.Kernels;
 
-// The kernels of this folder and of Settlers/Kernels are pure rules: they see the map only through the small interfaces
-// below, which the integration implements on the engine's hex geometry (Sadk.Engine.Simulation.HexGrid, MapPos, FinePos)
-// and on the map's grids. GridCell and FinePoint have the shape of the engine's MapPos and FinePos (X, Y; "none" is
-// (-1, -1)), so the adapter is a field copy.
-
 /// <summary>
 /// A cell of the logic grid, the original's <c>MapPos</c> (map-resources.md §2.1): <c>0..W-1</c>, <c>0..H-1</c>, odd rows
 /// shifted half a cell toward +x. <see cref="None"/> is the original's "no cell" (−1, −1).
@@ -13,6 +8,14 @@ namespace Core.Game.Map.Kernels;
 /// field for field.
 /// </para>
 /// </summary>
+/// <remarks>
+/// <para>
+/// The kernels of this folder and of Settlers/Kernels are pure rules: they see the map only through the small interfaces
+/// below, which the integration implements on the engine's hex geometry (Sadk.Engine.Simulation.HexGrid, MapPos, FinePos) and
+/// on the map's grids. GridCell and FinePoint have the shape of the engine's MapPos and FinePos (X, Y; "none" is (-1, -1)),
+/// so the adapter is a field copy.
+/// </para>
+/// </remarks>
 public readonly record struct GridCell(int X, int Y)
 {
     /// <summary>

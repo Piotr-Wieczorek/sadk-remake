@@ -272,13 +272,13 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
             {
                 producingSeen = true;
                 Assert.False(w.IsAwayFromWorkplace);
-                Assert.Equal(1f, village.WorkAnimSpeedFactor(w));
+                Assert.Equal(1f, village.WorkerJobs.WorkAnimSpeedFactor(w));
             }
             if (w.State == SettlerStates.BringGoodOut && w.Movement.IsBusy)
             {
                 walkingSeen = true;
                 Assert.True(w.IsAwayFromWorkplace);
-                Assert.Equal(1f, village.WorkAnimSpeedFactor(w));
+                Assert.Equal(1f, village.WorkerJobs.WorkAnimSpeedFactor(w));
             }
         });
         Assert.True(producingSeen && walkingSeen);

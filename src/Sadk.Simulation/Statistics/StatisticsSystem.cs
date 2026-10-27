@@ -4,12 +4,14 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Statistics;
 
-// The statistics' schedule (NLogic::Statistics::Update S 00537ba0, read 2026-10-16; players-victory.md §3.11): the tick-0
-// activation, the productivity decay and the five sampling phases of every 600-tick period. The statistics are not part of
-// the original's lockstep checksum (nGame::System::ComputeChecksum S 00784080 has no statistics section): everything here is
-// in the full state hash only.
 /// <summary>
 /// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
+/// <para>
+/// The statistics' schedule (NLogic::Statistics::Update S 00537ba0, read 2026-10-16; players-victory.md §3.11): the tick-0
+/// activation, the productivity decay and the five sampling phases of every 600-tick period. The statistics are not part of
+/// the original's lockstep checksum (nGame::System::ComputeChecksum S 00784080 has no statistics section): everything here is
+/// in the full state hash only.
+/// </para>
 /// </summary>
 [SimSystem("core.game.statistics", After = "core.game.navy")]
 public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
@@ -158,15 +160,4 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
 
     bool IStatisticsView.TryGetProductivity(EntityId building, out float productivity) =>
         Productivity.TryGet(unchecked((ulong)building.Value), out productivity);
-
-    /// <summary>
-    /// The full state only (the original's checksum has no statistics): initialised, the productivity table, the eight
-    /// records (<c>"LogicStatistics"</c> v2's order, S 00537280).
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        Productivity.WriteChecksum(w);
-        foreach (var p in players) p.WriteState(w);
-    }
 }

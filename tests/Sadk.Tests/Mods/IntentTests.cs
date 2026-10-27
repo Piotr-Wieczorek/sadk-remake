@@ -124,7 +124,7 @@ public sealed class IntentTests : IDisposable
     static void CheckTable(ModSet set)
     {
         var t = set.Intents!;
-        Assert.Empty(t.Errors);
+        Assert.Empty(t.Diagnostics.Errors);
         var screen = t.Find("intentmod.screen")!;
         Assert.Equal((IntentKind.Mode, "IntentMod.ScreenMode"), (screen.Kind, screen.Source));
         Assert.Equal(new[] { "map", "frommatch" }, screen.Params.Select(p => p.Name));
@@ -144,7 +144,7 @@ public sealed class IntentTests : IDisposable
     {
         IntentMod("""<Intents><Modes><Mode id="intentmod.screen" class="IntentMod.ScreenMode"/></Modes></Intents>""");
         var e = Assert.Throws<ModLoadException>(() => Load("intentmod"));
-        Assert.Contains(e.Errors, x => x.Contains("intentmod.screen is declared twice") && x.Contains("IntentMod.ScreenMode") && x.Contains("intents.xml"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("intentmod.screen is declared twice") && x.Contains("IntentMod.ScreenMode") && x.Contains("intents.xml"));
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class IntentTests : IDisposable
     {
         IntentMod("""<Intents><Events><Event id="other.thing"/></Events></Intents>""");
         var e = Assert.Throws<ModLoadException>(() => Load("intentmod"));
-        Assert.Contains(e.Errors, x => x.Contains("other.thing") && x.Contains("outside its own namespace"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("other.thing") && x.Contains("outside its own namespace"));
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public sealed class IntentTests : IDisposable
     {
         IntentMod("""<Intents><Modes><Mode id="intentmod.other" class="IntentMod.ScreenMode"><Param name="title" type="string"/></Mode></Modes></Intents>""");
         var e = Assert.Throws<ModLoadException>(() => Load("intentmod"));
-        Assert.Contains(e.Errors, x => x.Contains("ScreenParams has map, which the declaration lacks"));
-        Assert.Contains(e.Errors, x => x.Contains("the declaration has title, which ScreenParams lacks"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("ScreenParams has map, which the declaration lacks"));
+        Assert.Contains(e.Errors.Texts(), x => x.Contains("the declaration has title, which ScreenParams lacks"));
     }
 
     [Fact]

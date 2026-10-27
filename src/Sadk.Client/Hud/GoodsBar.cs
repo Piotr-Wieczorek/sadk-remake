@@ -65,7 +65,7 @@ public static class GoodSets
 }
 
 /// <summary>
-/// The small goods icons of <c>iconconfig.xml &lt;SmallGoods&gt;</c> (32 × 32 in <c>ui_ingame3</c>; <c>IconConfig +0x28</c>, filled by
+/// The small goods icons of <c>iconconfig.xml &lt;SmallGoods&gt;</c> (<see cref="Panels.IconConfig"/>; 32 × 32 in <c>ui_ingame3</c>; <c>IconConfig +0x28</c>, filled by
 /// <c>IconConfig::LoadFromXml</c> S 00611320 for every good by its name with spaces made <c>_</c>), the pictures of the goods
 /// bar (<c>GoodInfo::Refresh</c> S 006460d0 reads that map; a good without one hides its picture). Looked up by the exact,
 /// case-sensitive name ([known] S 00611320 with <c>XmlDoc::FindChild</c> S 006e7980: a byte compare (S 00408080) of equal
@@ -73,23 +73,11 @@ public static class GoodSets
 /// </summary>
 public sealed class SmallGoodIcons
 {
-    readonly Dictionary<string, UiPicture> icons = new(StringComparer.Ordinal);
+    readonly IReadOnlyDictionary<string, UiPicture> icons;
+
+    internal SmallGoodIcons(IReadOnlyDictionary<string, UiPicture> icons) => this.icons = icons;
 
     public int Count => icons.Count;
-
-    public static SmallGoodIcons Read(XDocument? doc)
-    {
-        var g = new SmallGoodIcons();
-        foreach (var e in doc?.Root?.Element("SmallGoods")?.Elements() ?? Enumerable.Empty<XElement>())
-        {
-            var texture = (string?)e.Attribute("texture");
-            var pos = BuildMenuLayout.Pair(e, "pos");
-            var size = BuildMenuLayout.Pair(e, "size");
-            if (texture is null || pos is null || size is null) continue;
-            g.icons.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos.Value, size.Value)));
-        }
-        return g;
-    }
 
     /// <summary>
     /// A good's small icon by its name, null when the section has none.
@@ -154,8 +142,8 @@ public sealed partial class GoodsBar : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         panel.AddChild(this);
         var shared = e.Child("goodInfo");
-        red = BuildMenuLayout.Colour(shared.Attr("textColRed")) ?? Colors.White;
-        green = BuildMenuLayout.Colour(shared.Attr("textColGreen")) ?? Colors.White;
+        red = UiLayout.Colour(shared.Attr("textColRed")) ?? Colors.White;
+        green = UiLayout.Colour(shared.Attr("textColGreen")) ?? Colors.White;
         if (ui.Build(e.Child("selector"), this, panel.Size, "button") is BaseButton selector) selector.Pressed += NextSet;
         var list = new List<Entry>();
         for (int k = 0; k < 4; k++)

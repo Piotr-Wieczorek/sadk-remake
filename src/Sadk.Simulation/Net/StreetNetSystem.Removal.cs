@@ -83,7 +83,7 @@ public sealed partial class StreetNetSystem
     /// <c>MapModifier::OnTerritoryChangedAt</c>): every cell of the spiral; a street in object layer 2 there goes when the cell
     /// is a border cell or its owner is not the street's (<c>S 00665690</c>).
     /// </summary>
-    partial void OnRemoveForeignStreets(MapPos cell, int radius)
+    void OnRemoveForeignStreets(MapPos cell, int radius)
     {
         foreach (var c in HexGrid.Spiral(cell, radius))
         {

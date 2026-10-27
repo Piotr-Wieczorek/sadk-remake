@@ -1,0 +1,232 @@
+using Core.Game.Rendering.Buildings;
+using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.LivingMap;
+using Core.Game.Rendering.Objects;
+using Godot;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// The match's feeds of the renderer (renderer.md §10.1, §14, §15.2; sim-boundary.md §6.2): the map objects, buildings and
+/// streets from the world's entity events, the living map (growing and disappearing deposits, the animals), the world's map
+/// changes to the shown map, the settlers, ships and goods of the character and item layers, and the scene's effect callbacks
+/// (particles.md §3.13). Each tick record reaches them in one fixed order (<see cref="Apply"/>).
+/// </summary>
+public sealed class WorldFeeds : IDisposable
+{
+    readonly Streets.SimulationStreets streets = new();
+    // the living map's presentation: growing and disappearing deposits, the animals
+    readonly AnimalFeed animals = new();
+    DepositGrowth? growth;
+    MapChangeRelay? mapChanges;
+    EntrancePasses? doors;
+    SettlerFeed? settlers;
+    ShipFeed? ships;
+    Goods.GoodsFeed? goods;
+    // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
+    Particles.SceneEffects? effects;
+    MapRenderer? renderer;
+    MapData? map;
+    float tickSeconds;
+
+    /// <param name="palette">the players' colours by colour index (the buildings' flags)</param>
+    public WorldFeeds(Func<int, Color> palette) => Buildings = new SimulationBuildings(palette);
+
+    /// <summary>
+    /// The map objects from the world's entity events (also what the shown map's object layer is made from).
+    /// </summary>
+    public SimulationObjects Objects { get; } = new();
+
+    public SimulationBuildings Buildings { get; }
+
+    /// <summary>
+    /// The ships' feed (their points on the ground for the ship pick); null without a character layer.
+    /// </summary>
+    public ShipFeed? Ships => ships;
+
+    /// <summary>
+    /// Wires the feeds to the shown map's layers ("Finalizing world", <c>NLogic::System::PostLoad</c> S 005273d0).
+    /// </summary>
+    public void Install(MatchContext c)
+    {
+        renderer = c.Renderer;
+        map = c.Map;
+        tickSeconds = c.TickSeconds;
+        var rc = c.Render;
+        var host = c.Host;
+        var shown = c.World;
+        // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
+        mapChanges = new MapChangeRelay(renderer, shown.Map!);
+        if (renderer.Layer<BuildingLayer>() is { } layer)
+        {
+            layer.Source = Buildings;
+            // the doors run on the logic clock (timeInfo[0]), and the settlers passing the entrances open them (S 006c7510)
+            layer.LogicTime = () => host.Clock.NextTickTime;
+        }
+        if (renderer.Services.Get<IBuildingEntrances>() is { } entrances) doors = new EntrancePasses { Buildings = entrances };
+        if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
+        growth = new DepositGrowth(MapObjectVisuals.Of(rc));
+        // a tree's fall sound at the tree (TreeInstance::StartFalling S 006dd050)
+        var treeSounds = Audio.WorldSounds.Of(rc);
+        growth.FallStarted += (_, tree) => treeSounds.TreeFalls(tree);
+        if (renderer.Layer<CharacterLayer>() is { } characters) FeedCharacters(c, characters, growth);
+        // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
+        if (renderer.Layer<Goods.ItemLayer>() is { } items)
+        {
+            var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
+            items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
+            // a settler's own tool or weapon, drawn at its link bone and a selection key when items.xml draws it
+            // (InitAttachedItem S 006c7850, ItemTypes_HasTypeForGood S 0069c660)
+            if (settlers is not null)
+            {
+                settlers.DrawsItem = good => items.Settings?.TypeOf(good) is not null;
+                settlers.Tools = renderer.Services.Get<IAttachedItems>();
+            }
+            // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
+            items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
+        }
+    }
+
+    // the settlers' and ships' feeds of the character layer, with what the other render logics read of the world
+    void FeedCharacters(MatchContext c, CharacterLayer characters, DepositGrowth deposits)
+    {
+        var host = c.Host;
+        var shown = c.World;
+        var renderer = c.Renderer;
+        var map = c.Map;
+        characters.Clock = () => new CharacterClock(host.Clock.Tick, host.Clock.Alpha(true), host.Clock.TickInterval);
+        // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
+        if (characters.Library is { } animLibrary) deposits.AnimSpeed = animLibrary.GlobalSpeed;
+        var feed = settlers = new SettlerFeed(characters, map.Geometry) { Doors = doors };
+        // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
+        // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
+        // factor, the work's target)
+        if (shown.View<ISettlerWorkView>() is { } work)
+        {
+            feed.WorkTarget = id => work.WorkTarget(new EntityId(id));
+            feed.WorkObjectOf = id => work.WorkDeposit(new EntityId(id)) is { IsValid: true } deposit ? deposit.Value : null;
+            if (shown.View<IWorkBehaviourView>() is { } behaviours) feed.WorksAtDeposit = type => behaviours.TraitsOf(type).WorksAtDeposit;
+            // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
+            if (renderer.Layer<ObjectLayer>() is { } workObjects) feed.WorkObjects = new DepositWorkObjects(deposits, workObjects, map);
+            // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
+            feed.SiteTarget = id => work.SiteTarget(new EntityId(id));
+            feed.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
+            feed.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
+            feed.FightTarget = id => WorkTargets.OpponentOf(shown, id);
+            // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
+            // in object layer 2 of a cell and the logic path
+            feed.Evasion.Paths = id => work.RouteOf(new EntityId(id)) is { } route ? new WalkPath(route.Cells, route.Index) : null;
+            feed.Evasion.StreetAt = cell => shown.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                                            && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+                ? street.Value : -1;
+            // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
+            if (doors is not null)
+                doors.SoldierInBuilding = id => shown.TryGet<ISoldierView>(new EntityId(id), out var soldier) && soldier.PresentInBuilding;
+            if (renderer.Services.Get<IWorkplaceAnimations>() is { } workplaces)
+            {
+                feed.Workplaces = workplaces;
+                feed.WorkplaceAnimSpeed = id => work.WorkAnimSpeed(new EntityId(id));
+            }
+        }
+        // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
+        feed.Evasion.Frustum = () => renderer.Camera.GetFrustum().ToArray();
+        if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets)
+            feed.Evasion.StreetBounds = id => evasionStreets.Node(id) is { } n ? n.GlobalTransform * n.GetAabb() : null;
+        // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell
+        // phases go on from the process's last ship, as the original's global S 0088d9b0 does
+        ships = new ShipFeed(characters, map.Geometry,
+            characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new ShipFrames(shipLibrary, shipRoot) : null,
+            ShipSwell.Process);
+    }
+
+    /// <summary>
+    /// The scene's effect callbacks (particles.md §3.13), after the feeds: the characters and buildings the effects are placed on
+    /// exist when a record reaches them.
+    /// </summary>
+    public void InstallEffects(MatchContext c) => effects = new Particles.SceneEffects(c.Renderer, c.Geometry, c.Local, c.TickSeconds);
+
+    /// <summary>
+    /// A record's map changes, first of all, so the entity events of the records see the new ground; the build's record is in
+    /// the shown map already.
+    /// </summary>
+    public void NoteMapChanges(TickRecord record)
+    {
+        if (record.Tick < 0 || mapChanges is not { } relay) return;
+        foreach (var e in record.Events.Span)
+            if (e is MapChanged mc) relay.Note(mc);
+    }
+
+    /// <summary>
+    /// A record's events to the feeds, in the original's order: each event to the map objects, buildings, streets, deposits
+    /// and animals; the buildings' door paths; the map renderer's logic tick before the characters' (<c>Scene::SyncLogicTick</c>
+    /// S 00680550 → <c>CMapRenderer::SyncLogicTick</c> S 006882c0: the buildings, then the map objects with the trees); the
+    /// doors, settlers, ships and goods; the effects last.
+    /// </summary>
+    public void Apply(TickRecord record, IWorldView world)
+    {
+        if (renderer is null || map is null) return;
+        var characters = renderer.Layer<CharacterLayer>();
+        foreach (var e in record.Events.Span)
+        {
+            Objects.Apply(e);
+            Buildings.Apply(e);
+            streets.Apply(e);
+            growth?.Apply(e);
+            if (characters is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
+        }
+        // the buildings' door paths, once their entrance flags are there
+        streets.Settle(world);
+        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
+        if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
+        doors?.Apply(record);
+        settlers?.Apply(record);
+        ships?.Apply(record, world);
+        goods?.Apply(record);
+        // after the feeds: the characters and buildings the effects are placed on exist
+        effects?.Apply(record, world);
+    }
+
+    /// <summary>
+    /// After a frame's ticks: the map changes noted reach the shown map's layers.
+    /// </summary>
+    public void Flush() => mapChanges?.Flush();
+
+    /// <summary>
+    /// After a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2).
+    /// </summary>
+    public void Sample(IWorldView world)
+    {
+        if (renderer is null || map is null) return;
+        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(world, layer, map);
+        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(world, characters, map.Geometry);
+        goods?.Sample(world);
+        Buildings.Sample(world);
+    }
+
+    /// <summary>
+    /// A frame: the hulls on the slipway rise within the tick, as the poses move (<c>Ship::UpdateVisuals</c> S 006a5cc0).
+    /// </summary>
+    public void Frame()
+    {
+        if (ships is not null && renderer?.Layer<CharacterLayer>()?.Clock?.Invoke() is { } shipClock) ships.Frame(shipClock.Tick, shipClock.Alpha);
+    }
+
+    /// <summary>
+    /// The feeds' counts for the build's report.
+    /// </summary>
+    public string Report() =>
+        $"map objects from the simulation: {Objects.Count}, buildings: {Buildings.Count}, animals: {animals.Count}, " +
+        $"growing deposits: {growth?.Count ?? 0}, felled: {growth?.Felled ?? 0}";
+
+    /// <summary>
+    /// The layers lose their sources and the animals go (the match closes).
+    /// </summary>
+    public void Dispose()
+    {
+        if (renderer?.Layer<BuildingLayer>() is { } layer) layer.Source = null;
+        if (renderer?.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
+        animals.Clear();
+    }
+}

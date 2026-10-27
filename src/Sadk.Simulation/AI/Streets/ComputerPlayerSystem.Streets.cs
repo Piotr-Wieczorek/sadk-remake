@@ -7,11 +7,15 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
 
-// The street tools the original keeps once on NAI::System (ai-player.md §2.1, §3.7): the street path analyzer (+0x58), the
-// street planner the AI builds its streets with (ai::logic::StreetPlanner; the remake's planner has a fixed owner, so there is
-// one per owner), the flood fill of the flag searches (NMap::System +0x40's visited grid in the original), the map search of
-// the route optimiser (NMap::System's AStar) and a flag path finder (NNet::System +0x1c8). None of them is saved; the flag
-// path finder writes the flags' search marks exactly as the street net's own does.
+/// <remarks>
+/// <para>
+/// The street tools the original keeps once on NAI::System (ai-player.md §2.1, §3.7): the street path analyzer (+0x58), the
+/// street planner the AI builds its streets with (ai::logic::StreetPlanner; the remake's planner has a fixed owner, so there
+/// is one per owner), the flood fill of the flag searches (NMap::System +0x40's visited grid in the original), the map search
+/// of the route optimiser (NMap::System's AStar) and a flag path finder (NNet::System +0x1c8). None of them is saved; the
+/// flag path finder writes the flags' search marks exactly as the street net's own does.
+/// </para>
+/// </remarks>
 public sealed partial class ComputerPlayerSystem
 {
     StreetPathAnalyzer? streetPathAnalyzer;

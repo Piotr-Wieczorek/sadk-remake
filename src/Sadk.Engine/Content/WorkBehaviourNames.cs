@@ -63,11 +63,32 @@ public static class WorkBehaviourNames
     /// no mod of the set registers, naming the type and the mod that defined it. A set without work behaviours (no mod
     /// declares the contract: a set without core.game, which owns the workers) runs no workers, so its types need none.
     /// </summary>
-    public static IEnumerable<string> Unresolved(Registry.Registry registry, NamedImplementations named)
+    public static IEnumerable<Diagnostic> Unresolved(Registry.Registry registry, NamedImplementations named)
     {
         if (named.Registry(Registry) is null) yield break;
         foreach (var e in registry.Entries(BaseKinds.Building))
             if (e.Definition is BuildingDef d && Of(d) is var name && !named.Contains(Registry, name))
-                yield return $"[{e.Owner}] the building {e.Key} runs the work behaviour {name}, which no mod of the set registers";
+                yield return new Diagnostic(e.Owner, DiagnosticSeverity.Error, null, $"the building {e.Key} runs the work behaviour {name}, which no mod of the set registers");
+    }
+
+    /// <summary>
+    /// The load's check of a mod set's building types against its work behaviours: the <see cref="Unresolved"/> errors, and
+    /// for every type that names its behaviour (<see cref="ProductionSection.Behaviour"/>) the problems the behaviour finds in
+    /// the use (<see cref="ISlotUseCheck.CheckParameters"/>), each naming the type's owner, the type and the use:
+    /// <c>[salzfeld] building 'salzfeld.saltworks': work behaviour work.steps: defs/salzfeld.xml:12: step 2 &lt;WalkTo/&gt;: …</c>.
+    /// A base behaviour picked by the working mode has no use to check.
+    /// </summary>
+    public static void Check(Registry.Registry registry, NamedImplementations named, Diagnostics diagnostics)
+    {
+        diagnostics.AddRange(Unresolved(registry, named));
+        foreach (var e in registry.Entries(BaseKinds.Building))
+        {
+            if (e.Definition is not BuildingDef d || d.Production.Behaviour is not { Use.Length: > 0 } use) continue;
+            if (!named.TryGet<ISlotUseCheck>(Registry, use.Use, out var behaviour)) continue;
+            IEnumerable<string> problems;
+            try { problems = behaviour.CheckParameters(use, registry).ToList(); }
+            catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
+            foreach (var p in problems) diagnostics.Error(e.Owner, $"work behaviour {use.Use}: {p}", e.ToString());
+        }
     }
 }

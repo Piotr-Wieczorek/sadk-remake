@@ -3,19 +3,22 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
-// The player's transport settings (game-commands.md §3.4 "Goods"): the transport priority list (0x20021, 0x20022) and the
-// goods distribution weights (0x2001F, 0x20020), the settings the in-game settings and distribution panels send. The
-// original's executors check nothing. Where they would index the player table outside its slots, look up a good the
-// property database does not have, use a group the player does not have, or an entry beyond the group, or copy an empty
-// list, the original does not survive the command: a null or stray pointer, the CRT's invalid-parameter path
-// (_invalid_parameter S 006f26de, whose handler pointer only __init_pointers S 006f9cbd sets, to none, so it ends in
-// __invoke_watson), or vector::at's out_of_range (S 005c0f40). [deviation: crash]: the remake refuses those commands and
-// changes nothing (each command cites its executor).
-
 /// <summary>
 /// One entry of a transport priority list (<c>NPlayer::GoodPriorities</c>, 8 bytes): a good's original id and its rank,
 /// lower carried first (streets-transport.md §3.8).
 /// </summary>
+/// <remarks>
+/// <para>
+/// The player's transport settings (game-commands.md §3.4 "Goods"): the transport priority list (0x20021, 0x20022) and the
+/// goods distribution weights (0x2001F, 0x20020), the settings the in-game settings and distribution panels send. The
+/// original's executors check nothing. Where they would index the player table outside its slots, look up a good the property
+/// database does not have, use a group the player does not have, or an entry beyond the group, or copy an empty list, the
+/// original does not survive the command: a null or stray pointer, the CRT's invalid-parameter path (_invalid_parameter S
+/// 006f26de, whose handler pointer only __init_pointers S 006f9cbd sets, to none, so it ends in __invoke_watson), or
+/// vector::at's out_of_range (S 005c0f40). [deviation: crash]: the remake refuses those commands and changes nothing (each
+/// command cites its executor).
+/// </para>
+/// </remarks>
 public readonly record struct GoodRank(int Good, int Rank);
 
 /// <summary>

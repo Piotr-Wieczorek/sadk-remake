@@ -41,8 +41,23 @@ static class LuaBinder
             })
             .ToArray());
 
+    /// <summary>
+    /// Refuses a library with a binding whose class may not be installed into a state of the context
+    /// (<see cref="BindingClasses.AllowedIn"/>): an <c>InvalidOperationException</c> naming the library, the binding and its
+    /// class.
+    /// </summary>
+    public static void CheckClasses(LuaLibrary library, LuaContext context)
+    {
+        foreach (var binding in BindingsOf(library.GetType()))
+            if (!binding.Class.AllowedIn(context))
+                throw new InvalidOperationException(
+                    $"the Lua library {library.GetType().Name} ({library.TableName}) has the {binding.Class} binding {library.TableName}.{binding.Name}, " +
+                    $"which a {context} state may not have (lua.md §10)");
+    }
+
     public static void Install(LuaState state, LuaLibrary library, Dictionary<string, string> installedBy)
     {
+        CheckClasses(library, state.Context);
         string tableName = library.TableName;
         var globals = state.Script.Globals;
         var existing = globals.RawGet(tableName);

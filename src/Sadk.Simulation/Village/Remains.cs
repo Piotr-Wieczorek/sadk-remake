@@ -10,7 +10,7 @@ namespace Core.Game.Village;
 /// remains type, the building type, its id (drawn by the constructor), the anchor, the burning ticks left, the footprint it
 /// blocks (the dead building's size mask) and the tribe key of the building's variant.
 /// </summary>
-public sealed class Remains : MapEntity
+public sealed partial class Remains : MapEntity
 {
     public override EntityKind Kind => EntityKind.Remains;
 

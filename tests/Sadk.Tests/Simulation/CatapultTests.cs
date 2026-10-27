@@ -25,10 +25,10 @@ public sealed class CatapultTests(ITestOutputHelper output)
     [InlineData(1, 5, 2)]
     [InlineData(2, 5, 3)]
     public void TheCatapultTurnsTheShorterWayRound(int current, int target, int turns) =>
-        Assert.Equal(turns, MilitarySystem.CatapultTurns(current, target));
+        Assert.Equal(turns, Catapults.CatapultTurns(current, target));
 
     [Fact]
-    public void AStoneOverTwelveCellsFliesSixtyTicks() => Assert.Equal(60, MilitarySystem.BowFlightTicks(12, 5f));
+    public void AStoneOverTwelveCellsFliesSixtyTicks() => Assert.Equal(60, ProjectileList.BowFlightTicks(12, 5f));
 
     sealed class Match(World world)
     {
@@ -102,9 +102,9 @@ public sealed class CatapultTests(ITestOutputHelper output)
         var cat0 = m.Place(0, "catapult", Around(new MapPos(57, 56), 8),
             c => HexGrid.Distance(c, cat1.Cell) <= 12 && HexGrid.Distance(c, guard1.Cell) <= 12)!;
         Assert.True(m.Connect(0, cat0, net.FlagById(guard0.EntranceFlag)!.Cell));
-        m.Run(4000, () => cat1.Finished && cat1.WorkerCount >= 1 && MilitarySystem.HasCatapultAmmo(cat1) || cat0.Finished);
-        output.WriteLine($"player 1's catapult switched off at {m.World.Tick}: finished {cat1.Finished}, workers {cat1.WorkerCount}, ammunition {MilitarySystem.HasCatapultAmmo(cat1)}; player 0's finished {cat0.Finished}");
-        Assert.True(cat1.Finished && cat1.WorkerCount >= 1 && MilitarySystem.HasCatapultAmmo(cat1));
+        m.Run(4000, () => cat1.Finished && cat1.WorkerCount >= 1 && Catapults.HasCatapultAmmo(cat1) || cat0.Finished);
+        output.WriteLine($"player 1's catapult switched off at {m.World.Tick}: finished {cat1.Finished}, workers {cat1.WorkerCount}, ammunition {Catapults.HasCatapultAmmo(cat1)}; player 0's finished {cat0.Finished}");
+        Assert.True(cat1.Finished && cat1.WorkerCount >= 1 && Catapults.HasCatapultAmmo(cat1));
         Assert.DoesNotContain(m.Events, e => e.Event is ProjectileAdded);
         Assert.True(m.World.Execute(new ToggleProduction(cat1.Id.Value), 1).Accepted);
         var hitpoints = new Dictionary<int, int>();
@@ -126,7 +126,7 @@ public sealed class CatapultTests(ITestOutputHelper output)
         // the candidates: player 0 sees only the guard house; player 1 sees player 0's catapult twice
         var map = m.World.System<MapSystem>();
         Assert.False(map.IsExplored(cat1.Cell, 0));
-        var p1 = m.Military.CatapultTargetCandidates(1, cat1.Cell, cat1.Definition.Production.WorkingRadius);
+        var p1 = m.Military.Catapults.CatapultTargetCandidates(1, cat1.Cell, cat1.Definition.Production.WorkingRadius);
         output.WriteLine($"player 1's candidates: {string.Join(", ", p1)}");
         var expected = new List<Building> { cat0 };
         if (HexGrid.Distance(guard0.Cell, cat1.Cell) <= 12 && map.IsExplored(guard0.Cell, 1)) expected.Add(guard0);
@@ -135,7 +135,7 @@ public sealed class CatapultTests(ITestOutputHelper output)
         for (int seed = 0; seed < 4; seed++)
         {
             cat1.Military.Catapult.TargetSeed = seed;
-            Assert.Same(expected[seed % expected.Count], m.Military.SelectCatapultTarget(cat1));
+            Assert.Same(expected[seed % expected.Count], m.Military.Catapults.SelectCatapultTarget(cat1));
             Assert.Equal(expected[seed % expected.Count].Cell, cat1.Military.Catapult.Target);
         }
 
@@ -144,9 +144,9 @@ public sealed class CatapultTests(ITestOutputHelper output)
         Assert.All(launches, l => Assert.Equal(cat0.Id, l.P.Source));
         Assert.All(launches, l => Assert.Equal(guard1.Id, l.P.Target));
         int distance = HexGrid.Distance(cat0.Cell, guard1.Cell);
-        int flight = MilitarySystem.BowFlightTicks(distance, 5f);
+        int flight = ProjectileList.BowFlightTicks(distance, 5f);
         int direction = HexGrid.DirectionTo(cat0.Cell, guard1.Cell);
-        int there = (MilitarySystem.CatapultTurns(1, direction) + 1) * 5, back = (MilitarySystem.CatapultTurns(direction, 1) + 1) * 5;
+        int there = (Catapults.CatapultTurns(1, direction) + 1) * 5, back = (Catapults.CatapultTurns(direction, 1) + 1) * 5;
         output.WriteLine($"distance {distance}, flight {flight}, direction {direction}, rotation {there} there and {back} back; launches at {string.Join(", ", launches.Select(l => l.Tick))}");
         var changes = m.Events.Where(e => e.Event is CatapultChanged c && c.Building == cat0.Id).Select(e => (e.Tick, C: (CatapultChanged)e.Event)).ToList();
         var worker = cat0.WorkerSlots.First(w => w.IsValid);

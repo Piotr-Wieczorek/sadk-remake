@@ -46,14 +46,14 @@ public sealed class NamedRegistryTests
     {
         var kind = "test.tip." + Guid.NewGuid().ToString("N");
         var made = new List<string>();
-        using var base_ = Core.Game.Rendering.Panels.UiTips.RegisterProvider(kind, (_, _) => { made.Add("base"); return null; });
-        var mod = Core.Game.Rendering.Panels.UiTips.RegisterProvider(kind, (_, _) => { made.Add("mod"); return null; });
-        Core.Game.Rendering.Panels.UiTips.Make(kind, null!, null);
+        using var base_ = UiTips.RegisterProvider(kind, (_, _) => { made.Add("base"); return null; });
+        var mod = UiTips.RegisterProvider(kind, (_, _) => { made.Add("mod"); return null; });
+        UiTips.Make(kind, null!, null);
         mod.Dispose();
-        Core.Game.Rendering.Panels.UiTips.Make(kind, null!, null);
+        UiTips.Make(kind, null!, null);
         Assert.Equal(new[] { "mod", "base" }, made);
         base_.Dispose();
-        Assert.False(Core.Game.Rendering.Panels.UiTips.HasProvider(kind));
+        Assert.False(UiTips.HasProvider(kind));
     }
 
     sealed class Probe : IWorldLayer

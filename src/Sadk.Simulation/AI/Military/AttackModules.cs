@@ -3,14 +3,17 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI.Military;
 
-// The attack modules of the computer player's MilitarySystem (ai-player.md §2.1, §3.12, §3.13; read 2026-10-25): the
-// AttackSystem (+0x84) with its target selection (+0xc) and execution (+0x6c), the MilitaryLimiter (+0x28c), the attack
-// watches (+0x26c) and the fight history (+0x278). The rules that need the player live in AiPlayer.Military.cs.
-
 /// <summary>
 /// <c>NAI::AttackTarget</c> (0x1c, three in the target selection; store S 005a9a20): a low-res target area, its radius (the field
 /// the original names <c>kind</c>; its only writer passes 12), the game time it was chosen and the enemy player.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The attack modules of the computer player's MilitarySystem (ai-player.md §2.1, §3.12, §3.13; read 2026-10-25): the
+/// AttackSystem (+0x84) with its target selection (+0xc) and execution (+0x6c), the MilitaryLimiter (+0x28c), the attack
+/// watches (+0x26c) and the fight history (+0x278). The rules that need the player live in AiPlayer.Military.cs.
+/// </para>
+/// </remarks>
 public sealed class AttackTarget
 {
     /// <summary>
@@ -62,7 +65,7 @@ public sealed class AttackTarget
 
 /// <summary>
 /// <c>NAI::AttackTargetSelection</c> (<c>AttackSystem+0x0c</c>; store S 005a85b0): the three target areas the execution works on.
-/// <see cref="AiPlayer.ChooseNewAttackTarget"/> fills a free one.
+/// <see cref="AiMilitarySystem.ChooseNewAttackTarget"/> fills a free one.
 /// </summary>
 public sealed class AttackTargetSelection
 {
@@ -100,8 +103,8 @@ public sealed class AttackTargetSelection
 /// <summary>
 /// <c>NAI::AttackExecution</c> (<c>AttackSystem+0x6c</c>; store S 005a0620): per slot of the target selection the primary target
 /// (the building of the started attack) and the secondary target (a weakly defended building attacked with the minimum
-/// fraction), as map positions; the fallback expansion request (+0x40) is <see cref="AiPlayer.AttackExpansionTarget"/>.
-/// <see cref="AiPlayer.UpdateAttackExecution"/> runs it.
+/// fraction), as map positions; the fallback expansion request (+0x40) is <see cref="AiMilitarySystem.AttackExpansionTarget"/>.
+/// <see cref="AiMilitarySystem.UpdateAttackExecution"/> runs it.
 /// </summary>
 public sealed class AttackExecution
 {
@@ -118,6 +121,11 @@ public sealed class AttackExecution
     public MapPos[] Secondary { get; } = { MapPos.None, MapPos.None, MapPos.None };
 
     /// <summary>
+    /// The hex distance below which a position is near a slot's (<c>IsNearAnySlotCell</c>: <c>CMP EAX,0x10; JL</c> at S 005a07ce).
+    /// </summary>
+    public const int NearSlotDistance = 16;
+
+    /// <summary>
     /// <c>AttackExecution::IsNearAnySlotCell(pos, which)</c> S 005a07b0: a set position (x ≠ −1) of the three slots, the primary
     /// ones for <paramref name="secondary"/> false, the secondary ones else, lies at hex distance below 16.
     /// </summary>
@@ -125,7 +133,7 @@ public sealed class AttackExecution
     {
         var list = secondary ? Secondary : Primary;
         foreach (var p in list)
-            if (p.X != -1 && HexGrid.Distance(pos, p) < 16) return true;
+            if (p.X != -1 && HexGrid.Distance(pos, p) < NearSlotDistance) return true;
         return false;
     }
 }

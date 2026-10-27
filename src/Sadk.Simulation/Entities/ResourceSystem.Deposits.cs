@@ -5,7 +5,11 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game.Entities;
 
-// Deposits (map-resources.md §3.9): growth, removal, creation, harvest, sowing, the searches the jobs call.
+/// <remarks>
+/// <para>
+/// Deposits (map-resources.md §3.9): growth, removal, creation, harvest, sowing, the searches the jobs call.
+/// </para>
+/// </remarks>
 public sealed partial class ResourceSystem
 {
     static readonly DepositDef DefaultDeposit = new();

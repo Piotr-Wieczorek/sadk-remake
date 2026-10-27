@@ -146,6 +146,12 @@ public sealed class CharacterLibrary
     bool coloursLoaded;
 
     public RenderContext Context { get; }
+
+    /// <summary>
+    /// The clips' global speed, <see cref="Sadk.Formats.Settings.GameSettings.AnimationSpeed"/> of the context
+    /// (<c>g_AnimTimeScale</c> S 00884a6c).
+    /// </summary>
+    public float GlobalSpeed { get; }
     public CharacterSettings Settings { get; }
 
     /// <summary>
@@ -182,9 +188,10 @@ public sealed class CharacterLibrary
     {
         Context = rc;
         Settings = CharacterSettings.Load(rc.Document);
+        GlobalSpeed = rc.GameSettings().AnimationSpeed;
         foreach (var m in Settings.Missing) Report($"{m}: missing");
         foreach (var p in Settings.Problems) Report(p);
-        shaderMap = ShaderMap.Parse(rc.Document("shaders/fx-map.xml"));
+        shaderMap = ShaderMap.Of(rc);
         Atlas = new PaletteAtlas();
         string? menu = null;
         if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e) menu = System.Text.Encoding.Latin1.GetString(rc.Vfs.ReadAllBytes(e));

@@ -94,9 +94,9 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         int side = MapGeometry.BlockCells * regionBlocks;
         regionsX = (m.Map.Width + side - 1) / side;
         regionsY = (m.Map.Height + side - 1) / side;
-        var doc = r.Context.Document("visuals/map-objects.xml")?.Root?.Element("Border");
-        sets[0] = Load((string?)doc?.Attribute("land") ?? OriginalLand, LandShader);
-        sets[1] = Load((string?)doc?.Attribute("water") ?? OriginalWater, WaterShader);
+        var visuals = Objects.MapObjectVisuals.Of(r.Context);
+        sets[0] = Load(visuals.BorderLand ?? OriginalLand, LandShader);
+        sets[1] = Load(visuals.BorderWater ?? OriginalWater, WaterShader);
         colours = m.Players;
         if (colours is not null) colours.Changed += ColourChanged;
         castShadows = ShadowCasters.Casts(r.Settings.ShadowQuality, ShadowCasters.Borders);

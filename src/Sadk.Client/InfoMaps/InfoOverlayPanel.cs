@@ -95,13 +95,13 @@ public sealed partial class InfoOverlayPanel : Control
 
     /// <param name="ui">builds the overlays from <c>templates.xml</c></param>
     /// <param name="templates">the document <c>templates.xml</c></param>
-    /// <param name="iconConfig">the document <c>iconconfig.xml</c> (the missing goods' icons, the player colours)</param>
+    /// <param name="icons">the match's <c>iconconfig.xml</c> (the missing goods' icons, the empty good, the player colours)</param>
     /// <param name="world">the world whose views are read</param>
     /// <param name="geometry">the shown map's geometry</param>
     /// <param name="local">the local player</param>
     /// <param name="characterTop">the top of an entity's character this frame, null when it is not drawn
     /// (<see cref="Characters.CharacterLayer.TryTop"/>); without it soldier overlays never show</param>
-    public InfoOverlayPanel(UiBuilder ui, XDocument? templates, XDocument? iconConfig, Func<IWorldView> world, MapGeometry geometry, int local,
+    public InfoOverlayPanel(UiBuilder ui, XDocument? templates, Panels.IconConfig icons, Func<IWorldView> world, MapGeometry geometry, int local,
                             Func<EntityId, Vector3?>? characterTop = null)
     {
         this.ui = ui;
@@ -117,20 +117,14 @@ public sealed partial class InfoOverlayPanel : Control
         // the constructor's lift (S 0063e110: large 0.09, medium 0.06, small 0.04), then the template's (LoadFromXml S 0063e450)
         var d = InfoMapRules.DefaultLift;
         fightLift = (fightTemplate.Float("offsetSmall", d.Small), fightTemplate.Float("offsetMedium", d.Medium), fightTemplate.Float("offsetLarge", d.Large));
-        playerColours = InfoMapRules.PlayerColours(iconConfig?.Root?.Element(PlayerColors));
+        playerColours = InfoMapRules.PlayerColours(icons.Document?.Root?.Element(PlayerColors));
         Name = "OverlayPanel";
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);
-        foreach (var e in iconConfig?.Root?.Element(SmallRedGoods)?.Elements() ?? Enumerable.Empty<XElement>())
-        {
-            var texture = (string?)e.Attribute("texture");
-            if (texture is null || BuildMenuLayout.Pair(e, "pos") is not { } pos || BuildMenuLayout.Pair(e, "size") is not { } size) continue;
-            goodPictures.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos, size)));
-        }
+        // looked up without regard to case (the remake's; the original's FindChild S 006e7980 compares the bytes)
+        foreach (var (name, picture) in icons.SmallRedGoods) goodPictures.TryAdd(name, picture);
         // a good without a small red icon shows IconConfig's empty good (S 0063fd10; iconconfig.xml <Goods><EmptyGood>)
-        if (iconConfig?.Root?.Element("Goods")?.Element("EmptyGood") is { } empty && (string?)empty.Attribute("texture") is { } emptyTexture
-            && BuildMenuLayout.Pair(empty, "pos") is { } emptyPos && BuildMenuLayout.Pair(empty, "size") is { } emptySize)
-            emptyGood = new UiPicture($"game/gfx/{emptyTexture}.dds", new Rect2(emptyPos, emptySize));
+        emptyGood = icons.Goods.Of(Selection.GoodIcons.EmptyGood);
     }
 
     readonly UiPicture? emptyGood;
@@ -433,8 +427,7 @@ public sealed partial class InfoOverlayPanel : Control
         if (tribe is null) return new();
         if (soldierGoods.TryGetValue(tribe, out var map)) return map;
         map = new Dictionary<RegistryEntry, int>();
-        if (w.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e)
-            && e.Definition is MilitaryConfigDef config && tribe.Definition is TribeDef t)
+        if (w.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) is { } config && tribe.Definition is TribeDef t)
             for (int kind = 0; kind < config.SoldierKinds.Count; kind++)
                 foreach (var level in config.SoldierKinds[kind].Levels)
                     if (level.Soldier.TryGetValue(t, out var good) && good.Entry is { } g) map.TryAdd(g, kind);

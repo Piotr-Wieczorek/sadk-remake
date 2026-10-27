@@ -196,7 +196,7 @@ public sealed partial class MinimapView : Control
     public MinimapPixels Pixels => pixels;
 
     static uint ColourAttr(UiElement e, string name) =>
-        BuildMode.BuildMenuLayout.Colour(e.Attr(name)) is { } c ? MinimapPixels.Argb(c.R, c.G, c.B, c.A) : 0xffffffffu;
+        UiLayout.Colour(e.Attr(name)) is { } c ? MinimapPixels.Argb(c.R, c.G, c.B, c.A) : 0xffffffffu;
 
     byte[] Picture(int i) => i switch { 0 => pixels.Mask, 1 => pixels.Territory, _ => pixels.Objects };
 
@@ -596,7 +596,7 @@ public sealed partial class MinimapView : Control
         void Symbol(int type, MapPos cell, float alpha)
         {
             if (!owner.Symbols.Definitions.TryGetValue(type, out var d)) return;
-            if (owner.rc.Texture($"game/gfx/{d.Texture}.dds") is not { } tex) return;
+            if (owner.rc.Texture(UiLayout.TexturePath(d.Texture)) is not { } tex) return;
             var at = owner.CellToLocal(cell);
             DrawTextureRectRegion(tex, new Rect2(at - new Vector2(d.W, d.H) / 2, new Vector2(d.W, d.H)), new Rect2(d.X, d.Y, d.W, d.H),
                 new Color(1, 1, 1, Math.Clamp(alpha, 0f, 1f)));

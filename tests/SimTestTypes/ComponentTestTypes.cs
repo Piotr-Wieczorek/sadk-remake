@@ -1,0 +1,68 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace SimTestTypes;
+
+// Component types for the component system's tests (BuildingComponentTests, mods.md §14.2).
+
+/// <summary>
+/// Counts its ticks by <c>step</c> (a parameter, 1 or more); action 1 sets the count to 0, any other action is refused.
+/// </summary>
+[ComponentType(Name)]
+public sealed class CounterType : IComponentType
+{
+    public const string Name = "test.counter";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("step", 1) < 1 ? new[] { "step must be 1 or more" } : Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new CounterState(component.Use.Int("step", 1));
+
+    public CommandResult Validate(ComponentState state, int action, in ComponentContext component, CommandContext command) =>
+        action == 1 ? CommandResult.Ok : CommandResult.Refused("component-action");
+
+    public void Execute(ComponentState state, int action, in ComponentContext component, CommandContext command) => ((CounterState)state).Count = 0;
+}
+
+/// <summary>
+/// A counter made on the construction site already.
+/// </summary>
+[ComponentType(Name)]
+public sealed class SiteCounterType : IComponentType
+{
+    public const string Name = "test.siteCounter";
+
+    public bool OnConstructionSite => true;
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new CounterState(1);
+}
+
+/// <summary>
+/// The counter's state; its section is the count as a bar of 100 and a reset button.
+/// </summary>
+public sealed class CounterState(int step) : ComponentState, IInspectable
+{
+    public int Step { get; } = step;
+
+    public int Count { get; set; }
+
+    public override void Tick(in ComponentContext component) => Count += Step;
+
+    public override void Save(SaveWriter w) => w.Int32(Count);
+
+    public override void Load(SaveReader r, SaveLoad load) => Count = r.Int32();
+
+    public override void WriteChecksum(ChecksumWriter w) => w.Int32(Count);
+
+    public string Title => "!COUNTER";
+
+    public void Describe(in ComponentContext component, List<ComponentRow> rows)
+    {
+        rows.Add(new ComponentText("!COUNTING"));
+        rows.Add(new ComponentBar("!COUNT", Math.Min(Count, 100), 100));
+        rows.Add(new ComponentButton("!RESET", 1));
+    }
+}

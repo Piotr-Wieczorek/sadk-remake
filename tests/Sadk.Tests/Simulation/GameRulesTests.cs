@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
@@ -14,7 +15,7 @@ public sealed class GameRulesTests
 {
     static RuleSet Resolve(ModSettings? settings, params (string Owner, Type[] Types)[] sources)
     {
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         var rules = RuleSet.Resolve(sources.Select(s => (s.Owner, (IReadOnlyList<Type>)s.Types)), settings, errors);
         Assert.Empty(errors);
         return rules;
@@ -22,9 +23,9 @@ public sealed class GameRulesTests
 
     static List<string> Errors(ModSettings? settings, params (string Owner, Type[] Types)[] sources)
     {
-        var errors = new List<string>();
+        var errors = new Diagnostics();
         RuleSet.Resolve(sources.Select(s => (s.Owner, (IReadOnlyList<Type>)s.Types)), settings, errors);
-        return errors;
+        return errors.Texts();
     }
 
     [Fact]
@@ -103,7 +104,7 @@ public sealed class GameRulesTests
         Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWithoutContract) })), e => e.Contains("exactly one rule interface"));
         Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWrongConstructor) })), e => e.Contains("public constructor"));
         // through the catalog, as the mod loader builds it
-        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(AnswerPlusOne)) }).Errors, e => e.Contains("test.answer"));
+        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(AnswerPlusOne)) }).Diagnostics.Errors.Texts(), e => e.Contains("test.answer"));
     }
 
     // ── core.game's rules and the refined mod's ────────────────────────────────────────────────────────────────────

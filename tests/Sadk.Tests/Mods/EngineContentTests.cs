@@ -52,11 +52,8 @@ public sealed class EngineContentTests : IDisposable
     public void AModWithoutCoreGameAddsATribeInCSharp()
     {
         using var vfs = new VirtualFileSystem();
-        var set = Load(vfs, new ModSource
-        {
-            Manifest = new ModManifest { Id = "vikings", Version = new SemVer(1, 0, 0) },
-            Origin = ModOrigin.BuiltIn, Location = kit.Mod("vikings"), BuiltInEntryTypes = new[] { typeof(VikingsEntry) },
-        });
+        kit.CodeMod("vikings", "VikingsMod");
+        var set = Load(vfs);
         var vikings = set.Registry.Get("tribe", "vikings.vikings");
         Assert.Equal("vikings", vikings.Owner);
         Assert.Equal("Wikinger", vikings.As<TribeDef>().Name);
@@ -95,11 +92,7 @@ public sealed class EngineContentTests : IDisposable
         return set;
     }
 
-    static string? Conversion() =>
-        Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/sadk-remake/converted"))
-            ? Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/sadk-remake/converted"))
-                .FirstOrDefault(d => File.Exists(Path.Combine(d, "data/game/scripts/properties/data.lua")))
-            : null;
+    static string? Conversion() => TestPaths.Conversion();
 
     /// <summary>
     /// core.game's data stage through the engine's database gives the same records as when core.game defined the kinds
@@ -119,26 +112,12 @@ public sealed class EngineContentTests : IDisposable
         vfs.Mount(new DirectoryLayer("install", Path.Combine(conversion, "data")));
         var set = Load(vfs, new ModSource
         {
-            Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0) },
-            Origin = ModOrigin.BuiltIn, Location = kit.Mod("core.game-builtin"), BuiltInEntryTypes = new[] { typeof(Core.Game.CoreGameMod) },
+            Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0), SimulationAssemblies = new[] { "Sadk.Simulation.dll" } },
+            Origin = ModOrigin.BuiltIn, Location = kit.Mod("core.game-builtin"),
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
         Assert.Equal("874b7d6c4530d911020a94a61a68d9037a06753c7f2db0bfdfab145ca75ee674", set.Registry.Checksum);
         Assert.True(set.Unload().Clean);
-    }
-
-    /// <summary>
-    /// A tribe in C#, through the engine's property database (<c>CreateNamed</c>), without core.game.
-    /// </summary>
-    public sealed class VikingsEntry : IMod, IDataStage
-    {
-        public void OnLoad(ModContext ctx) => ctx.AddDataStage(this);
-
-        public void Definitions(DataStageContext ctx)
-        {
-            int id = ctx.Properties.CreateNamed<TribeDef>("tp_createNamed", BaseKinds.Tribe, "vikings", replace: true);
-            ctx.Registry.GetById(BaseKinds.Tribe, id).As<TribeDef>().Name = "Wikinger";
-        }
     }
 }

@@ -2,10 +2,12 @@ using System.Xml.Linq;
 using Core.Game.Rendering.Audio;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.Clips;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Formats.Settings;
 using Sadk.Presentation.Audio;
 using Sadk.Session;
 using Sadk.Tests.Simulation;
@@ -116,7 +118,12 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Equal(2, started.Count);
     }
 
-    // ── SoundEvent (S 006b0550, S 006b01f0, S 006b0180) ──
+    // ── SoundEvent (S 006b0550, S 006b01f0, S 006b0180) through EventBase::Tick (S 006b00f0) ──
+
+    // the sound events of a clip's <Sound> list, every one at the model's place
+    static ClipEventRunner? SoundEvents(WorldSounds sounds, (float Start, float Duration, string Name, string? Slot)[] list, Func<Vector3> at) =>
+        ClipEventRunner.Of(list.Select(e => new AnimationEvent("Sound", e.Start, e.Duration, e.Name, e.Slot, null)), sounds, null,
+            _ => () => new ClipPlace(null, new Transform3D(Basis.Identity, at())));
 
     [Fact]
     public void AClipEventPlaysAtItsStartFollowingItsModelAndStopsAtItsEnd()
@@ -124,11 +131,11 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         var (system, output, started) = System(Rec(1, "smith hammering"), Rec(2, "mining wheel loop", looping: true));
         var sounds = new WorldSounds(null, () => system);
         var at = new Vector3(1, 2, 3);
-        var set = ClipSounds.Of(sounds, new[] { (1.0f, 0f, "smith hammering", (string?)null), (0.3f, 6.0f, "mining wheel loop", (string?)null) },
-            _ => () => at)!;
-        set.Tick(0.2f, true);
+        var set = SoundEvents(sounds, new[] { (1.0f, 0f, "smith hammering", (string?)null), (0.3f, 6.0f, "mining wheel loop", (string?)null) },
+            () => at)!;
+        set.Tick(0, 0.2f, 1, true);
         Assert.Empty(started);
-        set.Tick(0.4f, true);                                    // the loop's start
+        set.Tick(0, 0.4f, 1, true);                                    // the loop's start
         Assert.Equal(new[] { 2 }, started.Select(s => s.Id));
         var loop = set.Events[1];
         Assert.Same(loop, system.Effects.Entries.Single().Source);
@@ -136,14 +143,14 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         at = new Vector3(4, 5, 6);
         system.Update(0.016f);
         Assert.Equal(at, output.Channels.Values.Single().Position);
-        set.Tick(1.1f, true);                                    // the hammer, 0.1 s after its start
+        set.Tick(0, 1.1f, 1, true);                                    // the hammer, 0.1 s after its start
         Assert.Equal(new[] { 2, 1 }, started.Select(s => s.Id));
         // the hammer's event ends at once (no duration), its sound plays on; the loop lives until 0.3 + 6.0
         Assert.False(set.Events[0].Active);
-        set.Tick(6.2f, true);
+        set.Tick(0, 6.2f, 1, true);
         Assert.True(loop.Active);
         Assert.Equal(2, output.Channels.Count);
-        set.Tick(6.3f, true);
+        set.Tick(0, 6.3f, 1, true);
         Assert.False(loop.Active);
         Assert.Single(output.Channels);                          // StopSourceSound: the loop stopped
         // the clip goes: RemoveSource leaves the one-shot playing, detached
@@ -156,31 +163,31 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
     {
         var (system, _, started) = System(Rec(1, "mint up"), Rec(2, "mint down"), Rec(3, "windmill", looping: true), Rec(4, "sawmill"));
         var sounds = new WorldSounds(null, () => system);
-        var set = ClipSounds.Of(sounds, new[]
+        var set = SoundEvents(sounds, new[]
         {
             (1.0f, 0f, "mint up", (string?)null),          // one-shot: 0.5 late plays, more does not
             (0.9f, 0f, "mint down", (string?)null),
             (0.0f, 0f, "windmill", (string?)null),         // looping: plays however late
             (0.5f, 2f, "sawmill", (string?)null),          // with a duration: plays however late
-        }, _ => () => Vector3.Zero)!;
+        }, () => Vector3.Zero)!;
         // the model was not enabled until now (scrolled into view, fog lifted): nothing starts before
-        set.Tick(1.45f, false);
+        set.Tick(0, 1.45f, 1, false);
         Assert.Empty(started);
-        set.Tick(1.5f, true);
+        set.Tick(0, 1.5f, 1, true);
         Assert.Equal(new[] { 1, 3, 4 }, started.Select(s => s.Id).Order());
         Assert.All(set.Events, e => Assert.True(e.Started));
-        Assert.False(set.Events[1].Played);
+        Assert.False(((ClipSoundEvent)set.Events[1]).Played);
     }
 
     [Fact]
     public void AnEventWithoutAKnownSoundIsSilent()
     {
         var (system, _, started) = System(Rec(1, "mining"));
-        var set = ClipSounds.Of(new WorldSounds(null, () => system), new[] { (0f, 0f, "no such sound", (string?)null) }, _ => () => Vector3.Zero)!;
-        set.Tick(0f, true);
+        var set = SoundEvents(new WorldSounds(null, () => system), new[] { (0f, 0f, "no such sound", (string?)null) }, () => Vector3.Zero)!;
+        set.Tick(0, 0f, 1, true);
         Assert.Empty(started);
-        Assert.Equal(-1, set.Events[0].Sound);
-        Assert.Null(ClipSounds.Of(new WorldSounds(null, () => system), Array.Empty<(float, float, string, string?)>(), _ => () => null));
+        Assert.Equal(-1, ((ClipSoundEvent)set.Events[0]).Sound);
+        Assert.Null(SoundEvents(new WorldSounds(null, () => system), Array.Empty<(float, float, string, string?)>(), () => Vector3.Zero));
     }
 
     // ── the door (S 006aa640, S 006abcf0) ──

@@ -9,25 +9,96 @@ namespace Core.Game.Military;
 
 /// <summary>
 /// Step 13: the field military (<c>NMilitary::System</c>, 0x20, <c>GameSystem+0x40</c>, S 00570260; military.md). It owns the
-/// fights, the fight groups and the projectiles, runs the soldiers' states (<see cref="ISoldierJobs"/>, called from the settler
-/// step), the per-building upkeep (called from the village step) and the passes of its own step. <c>Update</c> S 0056ffb0, in
-/// this order (military.md §4):
+/// fights and the fight groups (<see cref="FightController"/>, with the assignment pass <see cref="FightAssigner"/> and the cell
+/// searches <see cref="FightCellSearch"/>), the strikes (<see cref="StrikeRules"/>), the projectiles (<see cref="ProjectileList"/>),
+/// the catapults (<see cref="Catapults"/>), the garrisons (<see cref="Garrisons"/>, <see cref="EnemyDistances"/>,
+/// <see cref="GarrisonAllocation"/>), the attacks (<see cref="AttackDispatch"/>) and the soldiers' states
+/// (<see cref="SoldierJobs"/>, called from the settler step as its <see cref="ISoldierJobs"/>); the per-building upkeep is called
+/// from the village step. The system keeps the tick order, the save sections and the seams. <c>Update</c> S 0056ffb0, in this
+/// order (military.md §4):
 /// <list type="number">
-/// <item><description>the enemy distances, every 11th update (<see cref="DistancesCountdown"/>, S 00574e40);</description></item>
-/// <item><description>the garrison allocation, every 21st update (<see cref="AllocationCountdown"/>, S 00574a00);</description></item>
+/// <item><description>the enemy distances, every 11th update (<see cref="EnemyDistances.Countdown"/>, S 00574e40);</description></item>
+/// <item><description>the garrison allocation, every 21st update (<see cref="GarrisonAllocation.Countdown"/>, S 00574a00);</description></item>
 /// <item><description>the projectiles in list order, the finished ones deleted;</description></item>
 /// <item><description>the fight groups: those with an invalid target or no member deleted (S 005744c0);</description></item>
 /// <item><description>the fights in creation order: updated, then deleted when inactive.</description></item>
 /// </list>
 /// </summary>
 [SimSystem("core.game.military", After = "core.game.doodads")]
-public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityProvider, IFightListView
+public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityProvider, IFightListView, IAttackQueries, IMilitaryQueries
 {
-    readonly List<Projectile> projectiles = new();
-    readonly List<Fight> fights = new();
-    readonly List<FightGroup> groups = new();
     MilitaryConfigDef? config;
     GameConfigDef? gameConfig;
+
+    public MilitarySystem()
+    {
+        FightController = new FightController(this);
+        FightAssigner = new FightAssigner(this);
+        FightCellSearch = new FightCellSearch(this);
+        StrikeRules = new StrikeRules(this);
+        ProjectileList = new ProjectileList(this);
+        Catapults = new Catapults(this);
+        Garrisons = new Garrisons(this);
+        EnemyDistances = new EnemyDistances(this);
+        GarrisonAllocation = new GarrisonAllocation(this);
+        AttackDispatch = new AttackDispatch(this);
+        SoldierJobs = new SoldierJobs(this);
+    }
+
+    /// <summary>
+    /// The fights and the fight groups.
+    /// </summary>
+    public FightController FightController { get; }
+
+    /// <summary>
+    /// The assignment pass of the fights.
+    /// </summary>
+    public FightAssigner FightAssigner { get; }
+
+    /// <summary>
+    /// The cell searches and the gathering positions of the fights.
+    /// </summary>
+    public FightCellSearch FightCellSearch { get; }
+
+    /// <summary>
+    /// The strikes and the combat formulas.
+    /// </summary>
+    public StrikeRules StrikeRules { get; }
+
+    /// <summary>
+    /// The projectiles in the air.
+    /// </summary>
+    public ProjectileList ProjectileList { get; }
+
+    /// <summary>
+    /// The catapults' targets, aim, rotation and shot.
+    /// </summary>
+    public Catapults Catapults { get; }
+
+    /// <summary>
+    /// The garrisons of the military buildings and their upkeep.
+    /// </summary>
+    public Garrisons Garrisons { get; }
+
+    /// <summary>
+    /// <c>NMilitary::Distances</c>.
+    /// </summary>
+    public EnemyDistances EnemyDistances { get; }
+
+    /// <summary>
+    /// <c>NMilitary::Allocation</c>.
+    /// </summary>
+    public GarrisonAllocation GarrisonAllocation { get; }
+
+    /// <summary>
+    /// <c>NMilitary::Attack</c>.
+    /// </summary>
+    public AttackDispatch AttackDispatch { get; }
+
+    /// <summary>
+    /// The soldiers' states.
+    /// </summary>
+    public SoldierJobs SoldierJobs { get; }
 
     /// <summary>
     /// <c>+0x04</c>: set by <c>Init</c> S 0056ff50 at the game start, read by no rule.
@@ -35,24 +106,15 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     public bool Initialised { get; private set; }
 
     /// <summary>
-    /// <c>Distances+4</c>: 10 from the constructor; a pass runs when it is 0, then it is 10 again (S 00574e40).
+    /// The soldier states of <c>Soldier::Update</c> (settlers-jobs.md §2.4 numbering).
     /// </summary>
-    public int DistancesCountdown { get; private set; } = DistancesPeriod;
-
-    /// <summary>
-    /// <c>Allocation+4</c>: 20 from the constructor; a pass runs when it is 0, then it is 20 again (S 00574a00).
-    /// </summary>
-    public int AllocationCountdown { get; private set; } = AllocationPeriod;
-
-    /// <summary>
-    /// The distances' countdown reset (S 00574e40).
-    /// </summary>
-    public const int DistancesPeriod = 10;
-
-    /// <summary>
-    /// The allocation's countdown reset (S 00574a00: <c>0x14</c>).
-    /// </summary>
-    public const int AllocationPeriod = 20;
+    public static class States
+    {
+        public const int Created = 1, Entered = 2, GoingHome = 3, ToBuilding = 4, LeaveToFight = 7, InBuilding = 0x0c, ToTargetFlag = 0x0d,
+            WalkingHome = 0x0e, WaitingToLeave = 0x0f, LeavingSupplier = 0x11, GoHome = 0x21, ShipArrived = 0x26, EnteredFight = 0x28,
+            Decide = 0x29, WalkToCell = 0x2a, AtCell = 0x2b, StepToSlot = 0x2c, LeavingFight = 0x2d, Fighting = 0x2e, BackToGrid = 0x2f,
+            Striking = 0x30, HomeToShip = 0x31, HomeAboard = 0x32, FightAboard = 0x33, FightToShip = 0x34, FightAtShip = 0x37;
+    }
 
     /// <summary>
     /// The cinematic flag (<c>GameSystem+0xec</c>, S 00782b60 / S 00782bb0) through the sacrifices' seam
@@ -63,59 +125,40 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The projectiles in creation order.
     /// </summary>
-    public IReadOnlyList<Projectile> Projectiles => projectiles;
+    public IReadOnlyList<Projectile> Projectiles => ProjectileList.List;
 
     /// <summary>
     /// The fights in creation order.
     /// </summary>
-    public IReadOnlyList<Fight> Fights => fights;
-
-    /// <summary>
-    /// <c>FightList::IsPlayerInvolved</c> S 00573ad0, over the fights in list order: the player is a fight's attacker, or the owner
-    /// of its target building while the target reference is valid, or the owner of the first soldier of its second side
-    /// (<c>+0x7c</c>, the defenders). Reads only.
-    /// </summary>
-    public bool IsPlayerInvolved(int player)
-    {
-        foreach (var f in fights)
-        {
-            if (f.AttackerPlayer == player) return true;
-            if (f.Target.IsValid && World.TryGet<IBuildingView>(f.Target, out var target) && target.Owner == player) return true;
-            if (f.Sides[1].Soldiers.Count > 0 && World.TryGet<IEntityView>(f.Sides[1].Soldiers[0], out var soldier) && soldier.Owner == player)
-                return true;
-        }
-        return false;
-    }
+    public IReadOnlyList<Fight> Fights => FightController.List;
 
     /// <summary>
     /// The fight groups in creation order.
     /// </summary>
-    public IReadOnlyList<FightGroup> Groups => groups;
+    public IReadOnlyList<FightGroup> Groups => FightController.GroupList;
 
     /// <summary>
     /// The registry's military configuration (<c>mi_*</c>); its constructor defaults without one.
     /// </summary>
-    public MilitaryConfigDef Config => config ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e)
-        && e.Definition is MilitaryConfigDef c ? c : new MilitaryConfigDef();
+    public MilitaryConfigDef Config => config ??= World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
 
     /// <summary>
     /// The registry's game configuration (<c>cfg_*</c>).
     /// </summary>
-    public GameConfigDef GameConfig => gameConfig ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
-        && e.Definition is GameConfigDef c ? c : new GameConfigDef();
+    public GameConfigDef GameConfig => gameConfig ??= World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
 
-    VillageSystem Village => World.System<VillageSystem>();
+    internal VillageSystem Village => World.System<VillageSystem>();
 
-    MapSystem Map => World.System<MapSystem>();
+    internal MapSystem Map => World.System<MapSystem>();
 
-    PlayerTable Players => World.System<PlayerTable>();
+    internal PlayerTable Players => World.System<PlayerTable>();
 
     /// <summary>
     /// A soldier by id, null when it is gone or no soldier.
     /// </summary>
     public Soldier? SoldierById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) as Soldier : null;
 
-    Building? BuildingById(EntityId id) => id.IsValid && World.TryGetSystem<VillageSystem>(out var v) ? v.ById(id) : null;
+    internal Building? BuildingById(EntityId id) => id.IsValid && World.TryGetSystem<VillageSystem>(out var v) ? v.ById(id) : null;
 
     public override void Start(MatchSetup setup)
     {
@@ -128,45 +171,92 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// </summary>
     public override void Update()
     {
-        UpdateDistances();
-        UpdateAllocation();
-        UpdateProjectiles();
-        RemoveDeadGroups();
-        for (int i = 0; i < fights.Count;)
-        {
-            var f = fights[i];
-            UpdateFight(f);
-            if (!f.IsActive(this))
-            {
-                DeleteFight(f);
-                continue;
-            }
-            i++;
-        }
+        EnemyDistances.Update();
+        GarrisonAllocation.Update();
+        ProjectileList.Update();
+        FightController.RemoveDeadGroups();
+        FightController.UpdateFights();
     }
 
+    // ── the village's and the queries' side ────────────────────────────────────────────────────────────────────────────
+
     /// <summary>
-    /// <c>FightGroupList::Update</c> S 005744c0: groups whose target is gone or that have no member are deleted.
+    /// The village removes a building (<c>Military::dtor</c>): the fight's target released
+    /// (<see cref="FightController.ReleaseTargetBuilding"/>), the exchange slots cleared, the garrison released
+    /// (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended; the projectiles flying at it and the catapult's own
+    /// lose it (<see cref="ProjectileList.UnlinkBuildingProjectiles"/>). Returns the soldiers that attacked it, for a transfer.
     /// </summary>
-    void RemoveDeadGroups()
+    internal List<EntityId> BuildingRemoved(Building b)
     {
-        for (int i = 0; i < groups.Count;)
-        {
-            var g = groups[i];
-            if (SoldierById(g.Target) is null || g.Members.Count == 0)
-            {
-                DeleteGroup(g);
-                continue;
-            }
-            i++;
-        }
+        if (FightController.FightOf(b) is { } f) FightController.ReleaseTargetBuilding(f, b);
+        for (int slot = 0; slot < 3; slot++) Garrisons.ClearSlot(b, slot);
+        // [TODO] S 005665f0: under batch editing Soldiers::ReleaseAll removes the garrison soldiers (NSettlers::System::RemoveSettler)
+        // instead of unlinking them
+        foreach (var id in b.Military.Garrison.ToArray())
+            if (SoldierById(id) is { } s) Garrisons.UnlinkSoldier(b, s);
+        b.Military.Garrison.Clear();
+        var attackers = b.Military.Attackers.ToList();
+        foreach (var id in attackers)
+            if (SoldierById(id) is { } a && a.FightState.AttackedBuilding == b.Id) a.FightState.AttackedBuilding = EntityId.None;
+        foreach (var id in b.Military.Defenders)
+            if (SoldierById(id) is { } d && d.FightState.DefendedBuilding == b.Id) d.FightState.DefendedBuilding = EntityId.None;
+        b.Military.Attackers.Clear();
+        b.Military.Defenders.Clear();
+        b.Fight = EntityId.None;
+        ProjectileList.UnlinkBuildingProjectiles(b);
+        return attackers;
     }
+
+    /// <inheritdoc cref="Garrisons.IsPresentInBuilding"/>
+    public bool IsPresentInBuilding(Soldier s, bool ignoreFight) => Garrisons.IsPresentInBuilding(s, ignoreFight);
+
+    /// <inheritdoc cref="Garrisons.LevelOf"/>
+    public int LevelOf(Soldier s) => Garrisons.LevelOf(s);
+
+    /// <inheritdoc cref="FightController.IsPlayerInvolved"/>
+    public bool IsPlayerInvolved(int player) => FightController.IsPlayerInvolved(player);
+
+    /// <inheritdoc cref="AttackDispatch.Availability(int, EntityId)"/>
+    public int Availability(int player, EntityId target) => AttackDispatch.Availability(player, target);
+
+    /// <inheritdoc cref="AttackDispatch.MinAttackerFraction(int, EntityId)"/>
+    public float MinAttackerFraction(int player, EntityId target) => AttackDispatch.MinAttackerFraction(player, target);
+
+    /// <inheritdoc cref="AttackDispatch.CountAttackersByKind(int, EntityId, float, bool)"/>
+    public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability) =>
+        AttackDispatch.CountAttackersByKind(player, target, scale, checkAvailability);
+
+    int IAttackQueries.AvailableAttackers(EntityId target, EntityId building) =>
+        BuildingById(target) is { } t && BuildingById(building) is { } b ? (int)AttackDispatch.AvailableAttackers(t, b, false) : 0;
+
+    int IMilitaryQueries.ToggleSoldierKindBlockReason(EntityId building) =>
+        BuildingById(building) is { } b ? Garrisons.ToggleSoldierKindBlockReason(b) : -1;
+
+    bool IMilitaryQueries.IsOccupied(EntityId building) => BuildingById(building) is { } b && Village.IsOccupied(b);
+
+    // ── the settler step's side (ISoldierJobs) ─────────────────────────────────────────────────────────────────────────
+
+    bool ISoldierJobs.HasLinks(Soldier soldier) => SoldierJobs.HasLinks(soldier);
+
+    bool ISoldierJobs.TryCompleteOrderAtCurrentPos(Soldier soldier) => SoldierJobs.TryCompleteOrderAtCurrentPos(soldier);
+
+    void ISoldierJobs.Explore(Soldier soldier, MapPos previousCell) => SoldierJobs.Explore(soldier, previousCell);
+
+    void ISoldierJobs.UpdateRegeneration(Soldier soldier) => SoldierJobs.UpdateRegeneration(soldier);
+
+    void ISoldierJobs.Update(Soldier soldier) => SoldierJobs.Update(soldier);
+
+    void ISoldierJobs.ReleaseHomeAndProjectiles(Soldier soldier) => SoldierJobs.ReleaseHomeAndProjectiles(soldier);
+
+    void ISoldierJobs.ReleaseLinks(Soldier soldier) => SoldierJobs.ReleaseLinks(soldier);
+
+    void ISoldierJobs.Destroyed(Soldier soldier) => SoldierJobs.Destroyed(soldier);
 
     // ── entities ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     public bool TryGetEntity(EntityId id, out object entity)
     {
-        foreach (var f in fights)
+        foreach (var f in Fights)
             if (f.Id == id)
             {
                 entity = f;
@@ -179,56 +269,8 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     public void Query(EntityKind kind, GridRect cells, ICollection<EntityId> into)
     {
         if (kind != EntityKind.Fight) return;
-        foreach (var f in fights)
+        foreach (var f in Fights)
             if (cells.Contains(f.TargetCell)) into.Add(f.Id);
     }
 
-    // ── checksum ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// <c>NMilitary::System::StoreUntagged</c> S 00570120 (military.md §7): the initialised byte and the two countdowns; the
-    /// persistent path cache (stamp, count, per entry in ascending key order its key and length); the projectiles, the fights
-    /// and the groups, each list with a bool and its count, each object with the global next-id counter in place of its own id
-    /// (<c>LogicId_StoreGlobal</c> S 00538760). A fight leaves out its contact bytes, a side its <c>everAddedByKind</c>.
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialised);
-        w.Int32(DistancesCountdown);
-        w.Int32(AllocationCountdown);
-        persistentCache.WriteChecksum(w);
-        ulong next = World.Ids.Next;
-        w.Bool(true);
-        w.UInt32((uint)projectiles.Count);
-        foreach (var p in projectiles) p.WriteChecksum(w, next);
-        w.Bool(true);
-        w.UInt32((uint)fights.Count);
-        foreach (var f in fights) f.WriteChecksum(w, next);
-        w.Bool(true);
-        w.UInt32((uint)groups.Count);
-        foreach (var g in groups) g.WriteChecksum(w, next);
-    }
-
-    /// <summary>
-    /// The whole state: the checksum, then the own ids and what the checksum leaves out (the contact bytes, the counts by kind,
-    /// the transient path cache).
-    /// </summary>
-    public override void WriteState(ChecksumWriter w)
-    {
-        WriteChecksum(w);
-        foreach (var p in projectiles) w.Int64(p.Id.Value);
-        foreach (var f in fights)
-        {
-            w.Int64(f.Id.Value);
-            w.Bool(f.Contact[0]);
-            w.Bool(f.Contact[1]);
-            for (int side = 0; side < 2; side++)
-            {
-                w.Int32(f.Sides[side].CountByKind[0]); w.Int32(f.Sides[side].CountByKind[1]);
-                w.Int32(f.Sides[side].EverAddedByKind[0]); w.Int32(f.Sides[side].EverAddedByKind[1]);
-            }
-        }
-        foreach (var g in groups) w.Int64(g.Id.Value);
-        transientCache.WriteChecksum(w);
-    }
 }

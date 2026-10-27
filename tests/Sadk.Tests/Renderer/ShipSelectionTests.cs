@@ -42,8 +42,8 @@ public sealed class ShipSelectionTests
         if (!MatchKit.Available) return null;
         var world = MatchKit.Build(MatchKit.Map(Map));
         world.TakeEvents();
-        var selection = new MenuSelection(() => world, local, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0,
-            c => world.Execute(c, local).Accepted, world.Catalog.Commands);
+        var selection = BaseSelection.Selection(() => world, local, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0,
+            c => world.Execute(c, local).Accepted);
         var run = new Run(world, world.System<NavySystem>(), selection);
         run.Step();
         return run;
@@ -67,7 +67,7 @@ public sealed class ShipSelectionTests
         // harbour A or B set and the local player's (Harbor +0x08): kind 0; player 1 owns neither end
         Assert.Equal(SelectionKind.ShipRoute, SelectionRules.Compute(run.World, 0, target));
         Assert.Equal(SelectionKind.None, SelectionRules.Compute(run.World, 1, target));
-        Assert.Equal(new[] { 1, 2, 3, 0 }, SelectionRules.Actions(SelectionKind.ShipRoute, true));
+        Assert.Equal(new string?[] { GameActions.ShipRouteStartExpedition, GameActions.ShipRouteStopExpedition, GameActions.ShipRouteFinishExpedition, null }, SelectionRules.Actions(SelectionKind.ShipRoute, true));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class ShipSelectionTests
         Assert.Equal(SelectionKind.Ship, SelectionRules.Compute(run.World, 0, target));
         Assert.Equal(SelectionKind.None, SelectionRules.Compute(run.World, 1, target));
         // SetSelectionKind S 00616f40 puts nothing on the buttons for kind 1
-        Assert.Equal(new[] { 0, 0, 0, 0 }, SelectionRules.Actions(SelectionKind.Ship, true));
+        Assert.Equal(new string?[] { null, null, null, null }, SelectionRules.Actions(SelectionKind.Ship, true));
         // an idle ship stays itself; once on a route it selects the route (S 00615a10)
         Assert.Equal(target, SelectionRules.Resolve(run.World, target));
         Assert.True(run.Navy.AssignNearestIdleShip(run.Navy.RouteById(Route)!, 0));
@@ -115,11 +115,11 @@ public sealed class ShipSelectionTests
         // a click on the ship: it has no route yet, so the ship box opens without actions
         Assert.True(s.SelectAt(ship.Cell, new WorldHits(EntityId.None, ship.Id, EntityId.None)));
         Assert.Equal(SelectionKind.Ship, s.Kind);
-        Assert.Equal(new[] { 0, 0, 0, 0 }, s.Actions);
+        Assert.Equal(new string?[] { null, null, null, null }, s.Actions);
         // a click on the route's buoy: the route box with start, stop and found
         Assert.True(s.SelectAt(ship.Cell, new WorldHits(EntityId.None, EntityId.None, Route)));
         Assert.Equal(SelectionKind.ShipRoute, s.Kind);
-        Assert.Equal(new[] { 1, 2, 3, 0 }, s.Actions);
+        Assert.Equal(new string?[] { GameActions.ShipRouteStartExpedition, GameActions.ShipRouteStopExpedition, GameActions.ShipRouteFinishExpedition, null }, s.Actions);
         Assert.Equal((true, 0), s.Availability(GameActions.ShipRouteStartExpedition));
         Assert.Equal((false, 1), s.Availability(GameActions.ShipRouteStopExpedition));
         Assert.Equal((false, 1), s.Availability(GameActions.ShipRouteFinishExpedition));
@@ -135,14 +135,14 @@ public sealed class ShipSelectionTests
         Assert.True(s.SelectAt(ship.Cell, new WorldHits(EntityId.None, ship.Id, EntityId.None)));
         Assert.Equal(new SelectionTarget(GameSelection.ShipRoute, Route), s.Target);
         // the route box shows the ship's expedition
-        var content = InfoBoxContent.For(run.World, s.Kind, s.Target, "!SHIP ROUTE", 0);
+        var content = BaseSelection.Read<ShipBoxPart>(run.World, s.Kind, s.Target, "!SHIP ROUTE", 0);
         Assert.Equal(run.Navy.ShipNameKey(ship), content.Headline);
         Assert.Equal(InfoBoxShips.RouteHelp, content.Help);
-        Assert.Equal(ShipRouteMode.Expedition, content.Ship!.Mode);
+        Assert.Equal(ShipRouteMode.Expedition, content.Content!.Mode);
         // button 2: 0x2001B; the ship turns back (state 7)
         Assert.Equal(GameActions.ShipRouteStopExpedition, s.Press(1));
         Assert.Equal(new AbortExpedition(Route.Value, 0), s.Sent[^1]);
-        Assert.Equal(NavySystem.ExpeditionStates.Return, ship.ExpeditionState);
+        Assert.Equal(ExpeditionStates.Return, ship.ExpeditionState);
     }
 
     [Fact]
@@ -151,15 +151,15 @@ public sealed class ShipSelectionTests
         if (Open() is not { } run) return;
         var ship = AnchoredShip(run);
         // the ship box: its name, the help text, nothing aboard
-        var box = InfoBoxContent.For(run.World, SelectionKind.Ship, new SelectionTarget(GameSelection.Ship, ship.Id), "!SHIP", 0);
+        var box = BaseSelection.Read<ShipBoxPart>(run.World, SelectionKind.Ship, new SelectionTarget(GameSelection.Ship, ship.Id), "!SHIP", 0);
         Assert.Equal(run.Navy.ShipNameKey(ship), box.Headline);
         Assert.Equal(InfoBoxShips.ShipHelp, box.Help);
-        Assert.Empty(box.Ship!.Goods);
-        Assert.Empty(box.Ship.Settlers);
+        Assert.Empty(box.Content!.Goods);
+        Assert.Empty(box.Content.Settlers);
         // the route without a ship of the local player: !NO SHIP, nothing shown
-        var route = InfoBoxContent.For(run.World, SelectionKind.ShipRoute, new SelectionTarget(GameSelection.ShipRoute, Route), "!SHIP ROUTE", 0);
+        var route = BaseSelection.Read<ShipBoxPart>(run.World, SelectionKind.ShipRoute, new SelectionTarget(GameSelection.ShipRoute, Route), "!SHIP ROUTE", 0);
         Assert.Equal(InfoBoxShips.NoShip, route.Headline);
-        Assert.Equal(ShipRouteMode.None, route.Ship!.Mode);
+        Assert.Equal(ShipRouteMode.None, route.Content!.Mode);
         // lying still in state 0: no state text
         Assert.Equal("", InfoBoxShips.StateKey(ship));
     }

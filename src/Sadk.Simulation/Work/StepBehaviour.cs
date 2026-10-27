@@ -15,12 +15,13 @@ namespace Core.Game.Work;
 /// <summary>
 /// A work behaviour built from steps (docs/remake/mods.md §14.1, the step library): the subclass plans a
 /// <see cref="Job"/> (<see cref="Plan"/>), and the library runs it for the worker, one step after the other, with the original's
-/// walks and the worker's action timer. The remake's own: no type of the original uses it.
+/// walks and the worker's action timer. The remake's own: no type of the original uses it. A job without decisions needs no
+/// subclass: core.game's <see cref="StepListWork"/> (<c>work.steps</c>) plans the steps a definition writes in XML.
 /// <para>
 /// <see cref="Start"/> (step 3 of <c>ChooseNextWork</c> S 0065d660) plans the job, puts its state on the worker
 /// (<see cref="Worker.StepJob"/>) and runs it up to the first step that takes time; <see cref="UpdateJob"/> runs it on while the
 /// worker has the job; at its end the job is dropped and the worker rests or idles outside
-/// (<see cref="VillageSystem.RestOrIdleOutside"/>), after walking home when it is outside. A step that cannot be done (a
+/// (<see cref="Settlers.VillageWorkerJobs.RestOrIdleOutside"/>), after walking home when it is outside. A step that cannot be done (a
 /// <see cref="Job.Find"/> without a result, a walk that cannot start, a walk to a target no find gave) switches to the job's
 /// <see cref="Job.OtherwiseSteps"/>, or ends the job without them.
 /// </para>
@@ -75,7 +76,7 @@ public abstract class StepBehaviour : WorkBehaviour
     /// </summary>
     public sealed override bool Start(in WorkContext job)
     {
-        if (job.Village.GatherersOf(job.Worker) is null) return false;
+        if (job.Village.GathererJobs.GatherersOf(job.Worker) is null) return false;
         var plan = Plan(job);
         var state = new JobState(WorkBehaviourNames.Of(job.Building.Definition), plan);
         job.Worker.StepJob = state;
@@ -189,7 +190,7 @@ public abstract class StepBehaviour : WorkBehaviour
                     if (AtHome(job)) return Outcome.Done;
                     s.Cost = HexGrid.Distance(worker.Cell, b.Entrance);
                     s.Phase = GoingHome;
-                    worker.SetStateAndStartMovie(village.GatherersOf(worker)!.ReturnHome, SettlerStates.ReturnHome);
+                    worker.SetStateAndStartMovie(village.GathererJobs.GatherersOf(worker)!.ReturnHome, SettlerStates.ReturnHome);
                     return Outcome.Running;
                 }
                 var dest = s.Targets[step.Target.Index];
@@ -252,12 +253,12 @@ public abstract class StepBehaviour : WorkBehaviour
             case JobStepKind.WalkTo when s.Phase == Walking:
                 return worker.Movement.IsBusy ? Outcome.Running : Outcome.Done;
             case JobStepKind.WalkTo when s.Phase == GoingHome:
-                if (!village.GatherersOf(worker)!.ReturnHome.Update()) return Outcome.Running;
+                if (!village.GathererJobs.GatherersOf(worker)!.ReturnHome.Update()) return Outcome.Running;
                 worker.State = SettlerStates.Work;
                 return Outcome.Done;
             case JobStepKind.Act:
                 if (--s.Timer > 0) return Outcome.Running;
-                village.Stamp(worker);
+                village.GathererJobs.Stamp(worker);
                 return Outcome.Done;
             case JobStepKind.Rest:
                 return --s.Timer > 0 ? Outcome.Running : Outcome.Done;
@@ -273,8 +274,8 @@ public abstract class StepBehaviour : WorkBehaviour
     static void End(in WorkContext job)
     {
         job.Worker.StepJob = null;
-        if (AtHome(job)) job.Village.RestOrIdleOutside(job.Worker);
-        else job.Worker.SetStateAndStartMovie(job.Village.GatherersOf(job.Worker)!.ReturnHome, SettlerStates.ReturnHome);
+        if (AtHome(job)) job.Village.WorkerJobs.RestOrIdleOutside(job.Worker);
+        else job.Worker.SetStateAndStartMovie(job.Village.GathererJobs.GatherersOf(job.Worker)!.ReturnHome, SettlerStates.ReturnHome);
     }
 
     /// <summary>
@@ -323,8 +324,8 @@ public abstract class StepBehaviour : WorkBehaviour
         if (slot >= 0)
             amount = village.ProductAmount.Amount(new ProductAmountQuery(type, slot, good, amount, b.Owner,
                 village.Sacrifices?.CornDoublingFlag(b.Owner) ?? 0));
-        village.RegisterProductionEvent(b);
-        village.Stamp(worker);
+        village.GathererJobs.RegisterProductionEvent(b);
+        village.GathererJobs.Stamp(worker);
         if (amount <= 0) return;
         b.OutputStock.AddEntry(good, amount);
         if (village.World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(b.Owner, good, amount);
@@ -353,7 +354,7 @@ public enum JobStepKind
     /// <summary>The carried good into the building's input stock (<see cref="Job.Deliver"/>).</summary>
     Deliver,
 
-    /// <summary>Goods into the building's output stock (<see cref="Job.Produce"/>).</summary>
+    /// <summary>Goods into the building's output stock (<see cref="Job.Produce(GoodAmount)"/>).</summary>
     Produce,
 
     /// <summary>A wait (<see cref="Job.Rest"/>).</summary>
@@ -497,7 +498,16 @@ public sealed class Job
     /// The units of <paramref name="product"/> into the building's output stock; a product without a good: no step.
     /// </summary>
     public Job Produce(GoodAmount product) =>
-        product.Good?.Entry is { } good ? Add(new JobStep(JobStepKind.Produce, Good: good, Amount: product.Amount)) : this;
+        product.Good?.Entry is { } good ? Produce(good, product.Amount) : this;
+
+    /// <summary>
+    /// <paramref name="amount"/> units of <paramref name="good"/> into the building's output stock.
+    /// </summary>
+    public Job Produce(RegistryEntry good, int amount)
+    {
+        ArgumentNullException.ThrowIfNull(good);
+        return Add(new JobStep(JobStepKind.Produce, Good: good, Amount: amount));
+    }
 
     /// <summary>
     /// A wait of <paramref name="ticks"/> ticks where the worker stands, in state 0x23.

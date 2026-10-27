@@ -74,36 +74,36 @@ public sealed class CommandRegistry
     public IReadOnlyList<CommandType> Types => types;
 
     /// <summary>
-    /// Adds the commands among <c>types</c>, declared by <c>owner</c>; problems go to <c>errors</c> as
+    /// Adds the commands among <c>types</c>, declared by <c>owner</c>; problems go to <c>diagnostics</c> as
     /// <c>[owner] ...</c> lines.
     /// </summary>
-    internal void Add(string owner, IEnumerable<Type> candidates, List<string> errors)
+    internal void Add(string owner, IEnumerable<Type> candidates, Diagnostics diagnostics)
     {
         foreach (var t in candidates)
         {
             if (t.GetCustomAttributes(typeof(GameCommandAttribute), false).FirstOrDefault() is not GameCommandAttribute a) continue;
             var where = t.FullName ?? t.Name;
-            if (!typeof(IGameCommand).IsAssignableFrom(t)) { errors.Add($"[{owner}] {where}: a [GameCommand] must implement IGameCommand"); continue; }
+            if (!typeof(IGameCommand).IsAssignableFrom(t)) { diagnostics.Error(owner, $"{where}: a [GameCommand] must implement IGameCommand"); continue; }
             if (!a.Id.StartsWith(owner + ".", StringComparison.Ordinal))
             {
-                errors.Add($"[{owner}] {where} declares the command {a.Id}, which is outside its own namespace \"{owner}.\"");
+                diagnostics.Error(owner, $"{where} declares the command {a.Id}, which is outside its own namespace \"{owner}.\"");
                 continue;
             }
-            if (byId.TryGetValue(a.Id, out var same)) { errors.Add($"[{owner}] {where} declares the command {a.Id} a second time (first: {same.Type.FullName})"); continue; }
-            if (a.Version < 1) { errors.Add($"[{owner}] {a.Id}: version {a.Version}; versions start at 1"); continue; }
+            if (byId.TryGetValue(a.Id, out var same)) { diagnostics.Error(owner, $"{where} declares the command {a.Id} a second time (first: {same.Type.FullName})"); continue; }
+            if (a.Version < 1) { diagnostics.Error(owner, $"{a.Id}: version {a.Version}; versions start at 1"); continue; }
             RecordShape shape;
             try { shape = RecordShape.Of(t); }
-            catch (InvalidDataException e) { errors.Add($"[{owner}] {a.Id}: {e.Message}"); continue; }
+            catch (InvalidDataException e) { diagnostics.Error(owner, $"{a.Id}: {e.Message}"); continue; }
             uint? original = a.Original != 0 ? (uint)a.Original : null;
             OriginalLayout? layout = null;
             if (original is { } o)
             {
-                if (byOriginal.TryGetValue(o, out var taken)) { errors.Add($"[{owner}] {a.Id} claims the original id 0x{o:x5}, which {taken.Id} has"); continue; }
+                if (byOriginal.TryGetValue(o, out var taken)) { diagnostics.Error(owner, $"{a.Id} claims the original id 0x{o:x5}, which {taken.Id} has"); continue; }
                 layout = OriginalLayout.Of(shape);
-                if (layout is null) { errors.Add($"[{owner}] {a.Id}: its fields ({shape.Signature}) fit no event class of the original, so it cannot carry the original id 0x{o:x5}"); continue; }
+                if (layout is null) { diagnostics.Error(owner, $"{a.Id}: its fields ({shape.Signature}) fit no event class of the original, so it cannot carry the original id 0x{o:x5}"); continue; }
             }
             uint wire = original ?? CommandType.HashWireId(a.Id);
-            if (byWire.TryGetValue(wire, out var clash)) { errors.Add($"[{owner}] {a.Id} and {clash.Id} have the same wire id 0x{wire:x8}; rename one"); continue; }
+            if (byWire.TryGetValue(wire, out var clash)) { diagnostics.Error(owner, $"{a.Id} and {clash.Id} have the same wire id 0x{wire:x8}; rename one"); continue; }
             var type = new CommandType(a.Id, owner, t, wire, original, a.Version, shape, layout);
             types.Add(type);
             byType[t] = type;

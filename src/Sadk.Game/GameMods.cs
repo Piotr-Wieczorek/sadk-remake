@@ -46,8 +46,8 @@ public static class GameMods
     /// </summary>
     public static IReadOnlyList<ModSource> BuiltIns() => new[]
     {
-        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.game"), typeof(Core.Game.CoreGameMod), typeof(Core.Game.Rendering.RendererMod)),
-        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.mainmenu"), typeof(Core.MainMenu.MainMenuMod)),
+        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.game")),
+        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.mainmenu")),
     };
 
     public static void Scan(IEnumerable<string> developmentFolders)
@@ -66,6 +66,9 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
+        // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators from the game's sdk/
+        Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
+                                     new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") }),
         // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,
     };
@@ -73,10 +76,10 @@ public static class GameMods
     /// <summary>
     /// Loads the given mods; on failure nothing is loaded and the errors are returned.
     /// </summary>
-    public static IReadOnlyList<string> Load(IEnumerable<string> enabled)
+    public static IReadOnlyList<Diagnostic> Load(IEnumerable<string> enabled)
     {
         var (order, errors) = LoadOrder.Resolve(Catalog, enabled);
-        if (errors.Count > 0) return errors;
+        if (errors.HasErrors) return errors;
         try
         {
             Current = ModSet.Load(Host(), order);
@@ -92,7 +95,7 @@ public static class GameMods
             // a user setting changed while the mods run (the options panel's mods group) is kept in the profile
             Current.Settings.Changed += KeepSetting;
             if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
-            return Array.Empty<string>();
+            return Array.Empty<Diagnostic>();
         }
         catch (ModLoadException e)
         {
@@ -138,7 +141,7 @@ public static class GameMods
     /// <summary>
     /// Switches to another set of enabled mods and keeps it in the profile.
     /// </summary>
-    public static (UnloadResult Unload, IReadOnlyList<string> Errors) Apply(IReadOnlyList<string> enabled)
+    public static (UnloadResult Unload, IReadOnlyList<Diagnostic> Errors) Apply(IReadOnlyList<string> enabled)
     {
         var unload = Unload();
         var errors = Load(enabled);

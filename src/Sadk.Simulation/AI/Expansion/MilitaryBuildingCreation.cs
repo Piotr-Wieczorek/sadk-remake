@@ -18,6 +18,29 @@ namespace Core.Game.AI.Expansion;
 /// </summary>
 public sealed class MilitaryBuildingCreation : IOrderOwner
 {
+    /// <summary>
+    /// The order radius of a site found towards the expansion target (<c>Update</c> S 0059abb0: <c>PUSH 0xc</c> at S 0059ad64) and
+    /// of one found without a target (<c>PUSH 0x14</c> at S 0059acfd).
+    /// </summary>
+    public const int TargetSiteRadius = 12, FreeSiteRadius = 20;
+
+    /// <summary>
+    /// The radius that makes an order a cell order (<c>IssueConstructionOrder</c> S 0059a0b0: <c>CMP 0x10</c> at S 0059a0ea); the
+    /// cell-mode retry of <c>OnOrderFinished</c> S 0059af60 passes it (S 0059afe3).
+    /// </summary>
+    public const int CellOrderRadius = 16;
+
+    /// <summary>
+    /// The priority of its orders (<c>PUSH 0x14</c> at S 0059ad37, S 0059a0fd, S 0059a129).
+    /// </summary>
+    public const int OrderPriority = 20;
+
+    /// <summary>
+    /// The enemy-minus-allied threat from which a low-res cell is no site (<c>LowResSiteQuery::ScoreCell</c> S 005a8cc0: the float
+    /// 40.0 at S 007e2a4c).
+    /// </summary>
+    public const float ThreatLimit = 40.0f;
+
     readonly AiPlayer player;
 
     internal MilitaryBuildingCreation(AiPlayer player)
@@ -118,13 +141,13 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
                     expansion.OnExpansionFailed();
                     return;
                 }
-                IssueOrderForSite(site, 12);
+                IssueOrderForSite(site, TargetSiteRadius);
                 break;
             }
             case 2:
             {
                 int rank = Ranking.ComputeSiteRank(request.Pos, false, 0);
-                InitAtCell(GridPos.CellOf(request.Pos), Ranking.GetTypeForRank(rank), 20);
+                InitAtCell(GridPos.CellOf(request.Pos), Ranking.GetTypeForRank(rank), OrderPriority);
                 break;
             }
             case 3:
@@ -135,7 +158,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
                     expansion.OnExpansionFailed();
                     return;
                 }
-                IssueOrderForSite(site, 20);
+                IssueOrderForSite(site, FreeSiteRadius);
                 break;
             }
         }
@@ -168,13 +191,13 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     void IssueConstructionOrder(MapPos pos, int radius, int rank)
     {
         int type = Ranking.GetTypeForRank(rank);
-        if (radius == 16) InitAtCell(GridPos.CellOf(pos), type, 20);
+        if (radius == CellOrderRadius) InitAtCell(GridPos.CellOf(pos), type, OrderPriority);
         else
         {
             Order.Pos = pos;
             Order.Radius = radius;
             Order.BuildingType = type;
-            Order.Priority = 20;
+            Order.Priority = OrderPriority;
             Order.Mode = 1;
             Order.Timestamp = player.Now;
         }
@@ -205,7 +228,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     public void OnPlaced(MapPos pos)
     {
         var e = player.TerritoryMap.At(GridPos.LowResOf(OrderPos));
-        e.Counters[0] >>= 1;
+        e.Counters[TerritoryMapElement.FailedMilitaryOrders] >>= 1;
         Order.Invalidate();
         CooldownTicks = 3;
     }
@@ -228,7 +251,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         int rank = Ranking.ComputeSiteRank(pos, false, AttemptIndex);
         if (rank > -1)
         {
-            int radius = Order.Mode == 0 ? 16 : Order.Radius;
+            int radius = Order.Mode == 0 ? CellOrderRadius : Order.Radius;
             Order.Invalidate();
             IssueConstructionOrder(pos, radius, rank);
             return;
@@ -240,12 +263,12 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
             if (TryUpgradeNearbyBuilding())
             {
                 player.Expansion.OnExpansionSucceeded();
-                e.Counters[0] >>= 1;
+                e.Counters[TerritoryMapElement.FailedMilitaryOrders] >>= 1;
             }
             else
             {
                 player.Expansion.OnExpansionFailed();
-                e.Counters[0]++;
+                e.Counters[TerritoryMapElement.FailedMilitaryOrders]++;
             }
         }
         Order.Invalidate();
@@ -371,13 +394,13 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         if (!own.Contains(cell)) return;
         var e = own.At(cell);
         var territory = player.TerritoryMap.At(cell);
-        if (!(player.EnemyMinusAllied(0, cell) < 40.0f)) return;
+        if (!(player.Military.EnemyMinusAllied(0, cell) < ThreatLimit)) return;
         if (!own.HasNeighborWithNonzeroThreat(cell) && !(e.Score != 0 && e.ThreatUnfinished == 0 && own.HasNeighborWithZeroScore(cell))) return;
         var full = new MapPos(cell.X * 8, cell.Y * 8);
         float distance = q.Target.X != -1 ? HexGrid.Distance(full, q.Target) : 1.0f;
         float threat = e.Threat;
         float denominator = distance * 4.0f + (1.0f <= threat ? threat : 1.0f);
-        float score = 100.0f / denominator / ((float)territory.Counters[0] + 1.0f);
+        float score = 100.0f / denominator / ((float)territory.Counters[TerritoryMapElement.FailedMilitaryOrders] + 1.0f);
         if (q.BestScore < score)
         {
             q.Best = full;
@@ -433,6 +456,13 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
 /// </summary>
 public sealed class MilitaryBuildingRanking
 {
+    /// <summary>
+    /// The limits of <c>ComputeSiteRank</c> S 005a8040: an enemy distance below 19 (<c>CMP 0x12; JG</c> at S 005a8088), the distance
+    /// 24 (<c>CMP 0x18; SETZ</c> at S 005a80a7), more than 30 stocked soldiers (S 005a80c7), more than 40 of the construction good's
+    /// last input (S 005a81b8).
+    /// </summary>
+    public const int NearDistance = 19, MediumDistance = 24, SoldierStockLimit = 30, InputStockLimit = 40;
+
     readonly AiPlayer player;
     readonly List<int> rankToType = new();
 
@@ -493,12 +523,12 @@ public sealed class MilitaryBuildingRanking
         var ai = player.System;
         int d = ai.MinDistanceToEnemyMilitary(pos, player.GamePlayer.Index);
         int r;
-        if (d < 19) r = aggressive ? 1 : -1;
-        else r = d == 24 ? 1 : -1;
-        if (aggressive && StockedSoldiers() > 30) r++;
+        if (d < NearDistance) r = aggressive ? 1 : -1;
+        else r = d == MediumDistance ? 1 : -1;
+        if (aggressive && StockedSoldiers() > SoldierStockLimit) r++;
         if (ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4)) r++;
         if (aggressive && HasOwnStoreWithin4(pos)) r++;
-        if (player.Tribe is { } tribe && AiData.ConstructionInputs(tribe) is { Count: > 0 } inputs && player.Stock(inputs[^1]) > 40) r++;
+        if (player.Tribe is { } tribe && AiData.ConstructionInputs(tribe) is { Count: > 0 } inputs && player.Stock(inputs[^1]) > InputStockLimit) r++;
         if ((uint)player.World.Tick < 18000u && !HasSpottedEnemy()) r--;
         return Math.Max(r, 0) - bias;
     }

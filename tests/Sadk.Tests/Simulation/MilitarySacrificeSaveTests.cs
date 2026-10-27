@@ -68,13 +68,13 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         output.WriteLine($"tick {fightTick}: {m.Fights.Count} fights, {m.Groups.Count} groups, {m.Projectiles.Count} projectiles");
         Assert.Equal(Section(world, "core.game.military"), Section(loaded, "core.game.military"));
         Assert.Equal(military.Fights.Count, m.Fights.Count);
-        foreach (var f in m.Fights) Assert.Same(f, m.FightById(f.Id));
+        foreach (var f in m.Fights) Assert.Same(f, m.FightController.FightById(f.Id));
         foreach (var g in m.Groups)
         {
-            Assert.Same(g, m.GroupById(g.Id));
+            Assert.Same(g, m.FightController.GroupById(g.Id));
             Assert.Contains(g, g.Fight.Groups[g.Side]);
         }
-        foreach (var p in m.Projectiles) Assert.Same(p, m.ProjectileById(p.Id));
+        foreach (var p in m.Projectiles) Assert.Same(p, m.ProjectileList.ProjectileById(p.Id));
     }
 
     [Fact]

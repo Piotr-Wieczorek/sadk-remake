@@ -70,7 +70,29 @@ public sealed class TrainingSlot
     }
 
     /// <summary>
-    /// The slot's part of <c>"VillageCasern"</c> (S 00566a90): enabled, the good id, running.
+    /// <c>SoldierTrainingSlot::Store</c> S 00569db0 (<c>VillageTraining</c> v0): enabled, the good, running.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("VillageTraining", 0);
+        w.Bool(Enabled);
+        w.Entry(Good);
+        w.Bool(Running);
+    }
+
+    /// <summary>
+    /// The load of <see cref="Save"/>.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("VillageTraining", 0);
+        Enabled = r.Bool();
+        Good = r.Entry(BaseKinds.Good);
+        Running = r.Bool();
+    }
+
+    /// <summary>
+    /// The slot's part of <c>"VillageCasern"</c> (S 00566a90) in the checksum: enabled, the good id, running.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w)
     {

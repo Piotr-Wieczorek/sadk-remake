@@ -15,7 +15,6 @@ static partial class Program
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static int RunLoadedWorld(Sadk.Engine.Mods.ModSet set, string path, Dictionary<string, string> opts)
     {
-        int Int(string key, int fallback) => opts.TryGetValue(key, out var v) && int.TryParse(v, out var n) ? n : fallback;
         var clock = Stopwatch.StartNew();
         var save = SaveGame.ReadFile(path, set.Registry);
         var world = World.Load(set.Simulation!, set.Registry, save);
@@ -32,7 +31,7 @@ static partial class Program
             var commands = ReadScript(script, set);
             Drive(host, world, commands.Where(c => c.Tick >= world.Tick).ToList(), Math.Max(world.Tick, commands.Count > 0 ? commands[^1].Tick + 1 : world.Tick), null);
         }
-        int ticks = Int("ticks", 0);
+        int ticks = IntOption(opts, "ticks", 0);
         if (ticks > 0) host.Step(ticks);
         Console.WriteLine($"tick {world.Tick}: checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
         if (opts.ContainsKey("navy")) PrintNavy(world);
@@ -54,15 +53,9 @@ static partial class Program
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static int RunRoundTrip(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, string mapName, Dictionary<string, string> opts)
     {
-        int Int(string key, int fallback) => opts.TryGetValue(key, out var v) && int.TryParse(v, out var n) ? n : fallback;
-        var map = MatchMaps.Load(vfs, set.Registry, mapName);
-        var setup = MatchSetups.ForMap(map, set.Registry, opts.GetValueOrDefault("slots")) with
-        {
-            StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
-        };
-        setup = setup with { GodPlayers = God(opts, setup) };
+        var (map, setup) = BuildMatch(set, vfs, mapName, opts);
         var saveTicks = opts["roundtrip"].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Order().ToArray();
-        int end = Int("ticks", saveTicks.Length > 0 ? saveTicks[^1] + 2000 : 2000);
+        int end = IntOption(opts, "ticks", saveTicks.Length > 0 ? saveTicks[^1] + 2000 : 2000);
         var commands = opts.GetValueOrDefault("commands") is { Length: > 0 } script ? ReadScript(script, set) : new();
         string? keep = opts.GetValueOrDefault("save");
         var options = SimHostOptions.For(set) with { Fences = true };
@@ -154,44 +147,5 @@ static partial class Program
         for (int i = 0; i < n; i++)
             if (a[i] != b[i]) return i;
         return n;
-    }
-
-    /// <summary>
-    /// A command script (<c>RunScript</c>'s format) as (tick, command) pairs in file order.
-    /// </summary>
-    static List<(int Tick, IGameCommand Command)> ReadScript(string path, Sadk.Engine.Mods.ModSet set)
-    {
-        var registry = set.Simulation!.Commands;
-        var json = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        var result = new List<(int, IGameCommand)>();
-        foreach (var raw in File.ReadAllLines(path))
-        {
-            var line = raw.Split('#', 2)[0].Trim();
-            if (line.Length == 0) continue;
-            var parts = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2 || !int.TryParse(parts[0], out int tick) || !registry.TryGet(parts[1], out var type))
-                throw new InvalidOperationException($"{path}: cannot read \"{line}\"");
-            result.Add((tick, (IGameCommand)(System.Text.Json.JsonSerializer.Deserialize(parts.Length > 2 ? parts[2] : "{}", type.Type, json)
-                ?? throw new InvalidDataException($"{path}: no fields for {parts[1]}"))));
-        }
-        return result;
-    }
-
-    /// <summary>
-    /// Runs a session tick by tick to <paramref name="end"/>: at every tick reached (the gap after it) <paramref name="atTick"/>
-    /// first, then the commands of that tick (as <c>RunScript</c> submits them), then the next tick.
-    /// </summary>
-    static void Drive(SimHost host, World world, List<(int Tick, IGameCommand Command)> commands, int end, Action<int>? atTick, Func<bool>? stop = null)
-    {
-        int next = 0;
-        while (next < commands.Count && commands[next].Tick < world.Tick) next++;
-        while (true)
-        {
-            atTick?.Invoke(world.Tick);
-            if (stop?.Invoke() == true) return;
-            while (next < commands.Count && commands[next].Tick <= world.Tick) host.Submit(commands[next++].Command, force: true);
-            if (world.Tick >= end) return;
-            host.Step(1);
-        }
     }
 }
