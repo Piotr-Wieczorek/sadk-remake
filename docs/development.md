@@ -379,8 +379,12 @@ to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait
   with the focused tests of the area (`--filter "FullyQualifiedName~Navy"`).
 - **The full suite** (no filter) runs once, when a task is complete and before it merges.
 - A new test that takes more than about two seconds gets `[Heavy]`; the light suite stays under a minute.
+- xunit runs the test classes in parallel and one class's tests one after another, and `HeavyFirstOrderer` starts the
+  classes with the most `[Heavy]` tests first. Long heavy tests that would line up in one class go in classes of their
+  own (nested classes keep the file and the filter, as `SaveLoadTests`); the full suite in Release takes about 3 minutes
+  on 6 cores.
 
-The integration tests (light and heavy) read `~/sadk_game` and pass without checking anything when it is missing.
+The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
 
 ### Map viewer (`tools.mapviewer`)
 

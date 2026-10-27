@@ -12,7 +12,7 @@ namespace Sadk.Tests.Simulation;
 /// files, and the round trip of a running match: a world saved after a tick and loaded again continues with the same checksum
 /// and state hash after every tick as the world that kept running, and a save of the loaded world is the same bytes.
 /// </summary>
-public sealed class SaveLoadTests(ITestOutputHelper output)
+public sealed class SaveLoadTests
 {
     static readonly string[] AllMaps = Enumerable.Range(1, 11).Select(i => $"C{i:00}").Concat(MatchKit.FreeGameMaps).ToArray();
 
@@ -83,39 +83,65 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
         return package.Files.ReadAllBytes(file);
     }
 
-    [Heavy]
-    [Fact]
-    public void EveryShippedMapRoundTripsAtTheStart()
+    // Each round trip is a class of its own, so they run in parallel (xunit runs one class's tests one after another).
+
+    /// <summary>
+    /// Every shipped map saved and loaded at its start.
+    /// </summary>
+    public sealed class StartRoundTrip(ITestOutputHelper output)
     {
-        if (!MatchKit.Available) return;
-        var failures = new List<string>();
-        foreach (var name in AllMaps)
-            failures.AddRange(RoundTrip(name, "", new[] { -1, 0 }, 50));
-        Assert.Empty(failures);
+        [Heavy]
+        [Fact]
+        public void EveryShippedMapRoundTripsAtTheStart()
+        {
+            if (!MatchKit.Available) return;
+            var failures = new List<string>();
+            foreach (var name in AllMaps)
+                failures.AddRange(RoundTrip(output, name, "", new[] { -1, 0 }, 50));
+            Assert.Empty(failures);
+        }
     }
 
-    [Heavy]
-    [Fact]
-    public void AConstructionRoundTrips()
+    /// <summary>
+    /// A woodcutter's construction saved and loaded.
+    /// </summary>
+    public sealed class ConstructionRoundTrip(ITestOutputHelper output)
     {
-        if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Woodcutter, new[] { 200, 900 }, 2000));
+        [Heavy]
+        [Fact]
+        public void AConstructionRoundTrips()
+        {
+            if (!MatchKit.Available) return;
+            Assert.Empty(RoundTrip(output, "MP_2P_steinfjord", Woodcutter, new[] { 200, 900 }, 2000));
+        }
     }
 
-    [Heavy]
-    [Fact]
-    public void AFightRoundTrips()
+    /// <summary>
+    /// An attack saved and loaded during its fight.
+    /// </summary>
+    public sealed class FightRoundTrip(ITestOutputHelper output)
     {
-        if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500, computers: false));
+        [Heavy]
+        [Fact]
+        public void AFightRoundTrips()
+        {
+            if (!MatchKit.Available) return;
+            Assert.Empty(RoundTrip(output, "MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500, computers: false));
+        }
     }
 
-    [Heavy]
-    [Fact]
-    public void AnUpgradeRoundTrips()
+    /// <summary>
+    /// A guard house's upgrade saved and loaded while it runs.
+    /// </summary>
+    public sealed class UpgradeRoundTrip(ITestOutputHelper output)
     {
-        if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Upgrade, new[] { 2050, 3570 }, 4200));
+        [Heavy]
+        [Fact]
+        public void AnUpgradeRoundTrips()
+        {
+            if (!MatchKit.Available) return;
+            Assert.Empty(RoundTrip(output, "MP_2P_steinfjord", Upgrade, new[] { 2050, 3570 }, 4200));
+        }
     }
 
     /// <summary>
@@ -123,7 +149,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
     /// each of <paramref name="saveTicks"/> (before that tick's commands); then each save is loaded, saved again (the bytes must
     /// be equal) and run to the end with the commands from its tick on. Returns what differed.
     /// </summary>
-    List<string> RoundTrip(string mapName, string script, int[] saveTicks, int end, bool computers = true)
+    static List<string> RoundTrip(ITestOutputHelper output, string mapName, string script, int[] saveTicks, int end, bool computers = true)
     {
         var map = MatchKit.Map(mapName);
         var catalog = MatchKit.Catalog();

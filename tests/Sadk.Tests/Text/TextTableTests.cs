@@ -28,7 +28,7 @@ public sealed partial class TextTableTests
     static readonly string[] Languages = { "en", "de" };
 
     // the code that shows texts: the engine, the game, the shipped mods (not the testbed viewer)
-    static readonly string[] SourceFolders = { "src/Sadk.Engine", "src/Sadk.Presentation", "src/Sadk.Game", "src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Mods" };
+    static readonly string[] SourceFolders = { "src/Sadk.Engine", "src/Sadk.Presentation", "src/Sadk.Game", "src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Base", "src/Mods" };
 
     [GeneratedRegex("\"(![a-z][a-z.]*\\.[A-Za-z0-9_.]+)\"")]
     private static partial Regex Literal();
