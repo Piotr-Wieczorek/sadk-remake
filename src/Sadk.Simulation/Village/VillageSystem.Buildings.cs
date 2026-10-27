@@ -58,7 +58,11 @@ public sealed partial class VillageSystem : IEntityProvider
     /// </summary>
     public bool Initialized { get; private set; }
 
-    public override void Start(MatchSetup setup) => Initialized = true;
+    public override void Start(MatchSetup setup)
+    {
+        ResolveWorkBehaviours();
+        Initialized = true;
+    }
 
     /// <summary>
     /// +0x14: the building with an id, or null.
@@ -84,7 +88,7 @@ public sealed partial class VillageSystem : IEntityProvider
         if (d.Military.TerritoryBuilding) territoryBuildings.Add(b);
         if (d.Military.Catapult) catapultBuildings.Add(b);
         if (d.Military.Casern) casernBuildings.Add(b);
-        if (d.Production.WorkingMode == BuildingWorkingMode.Sacrifice) sacrificeBuildings.Add(b);
+        if (WorkOf(d).IsSacrifice) sacrificeBuildings.Add(b);
     }
 
     /// <summary>
@@ -225,7 +229,7 @@ public sealed partial class VillageSystem : IEntityProvider
             foreach (var id in b.HomeSettlers) w.Int64(id.Value);
             w.Int32(b.Hitpoints);
             if (b.Definition.Military.Casern) b.Training?.WriteChecksum(w);
-            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeChecksum(w);
+            if (WorkOf(b).IsSacrifice) b.WriteSacrificeChecksum(w);
             w.Bool(b.MarkedOutsideTerritory);
         }
         w.Int32(remains.Count);
@@ -305,7 +309,7 @@ public sealed partial class VillageSystem : IEntityProvider
                 w.Int32(values.Count);
                 foreach (int v in values) w.Int32(v);
             }
-            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeState(w);
+            if (WorkOf(b).IsSacrifice) b.WriteSacrificeState(w);
         }
     }
 }

@@ -1,0 +1,4 @@
+// salzfelds Texte (Schlüssel TAB Text): der Name des Gebäudes (sein Name, wie die Gebäude des Originals nach ihrem benannt sind) und seine Tipps
+salzfeld.saltworks	Salzfeld
+!salzfeld.saltworks_tip_kurz	Im Salzfeld wird Salz aus dem Wasser gewonnen.
+!salzfeld.saltworks_tipp_lang	Der Arbeiter des Salzfelds holt Wasser vom nahen Ufer und lässt es lange trocknen, bis Salz zurückbleibt. Baue es nahe am Wasser.

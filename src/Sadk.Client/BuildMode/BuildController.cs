@@ -36,14 +36,16 @@ namespace Core.Game.Rendering.BuildMode;
 /// clear): a click on a button marks the type, and every later left click on the world sends <c>0x20002</c> for the cell
 /// under the cursor, staying in mode 2 (S 00617910, S 006340b0). The original never enters it (its only writer of the flag
 /// sets it, S 006176d0); the action <see cref="MenuAction"/> (B, rebindable) opens the menu that way. While a type is chosen
-/// the cursor's cell is marked green where the type fits the cell's flags (<see cref="ConstructionIcons.TypeFits"/>) and red
-/// where not, and the overlay is shown until the placement ends.
+/// the cursor's cell is marked green where the type fits the cell's flags (<see cref="ConstructionIcons.TypeFits"/>) and the
+/// type's placement rules allow it (mods.md §14.1; the original's types have none) and red where not, and the overlay is shown
+/// until the placement ends.
 /// </para>
 /// <para>
 /// Info-map mode (<see cref="InfoMapAction"/>, the original's <c>btInfoMap1</c> with the hotkey space): toggles the overlay,
 /// whose colour fades linearly over 0.2 s from its last drawn value to (1, 1, 1, on ? 1 : 0)
 /// (<c>nMenu::Game::StartOverlayColorFade</c> S 005eac30, <c>nMenu::Game::Update</c> S 005efea0, which does not advance the
-/// fade while paused). The overlay never depends on a chosen type: the original's icon is the cell's alone (S 006b36d0). The
+/// fade while paused). The overlay never depends on a chosen type: the original's icon is the cell's alone (S 006b36d0), so a
+/// type's placement rules show in the cursor's mark and in the menu opened at a cell, not in the overlay. The
 /// cell under the mouse is left out of the overlay and carries the game cursor's highlighted icon instead, in and out of
 /// info-map mode (<see cref="CursorCellMarker"/>, S 007885e0).
 /// </para>
@@ -667,7 +669,7 @@ public sealed partial class BuildController : Node
 
     void BeginPlacement(MapPos c, uint filter)
     {
-        if (Entries(filter) is not { } entries) return;
+        if (Entries(filter, c) is not { } entries) return;
         // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action; the cell's marker is
         // the selection ring's (SelectionRing)
         selection.BeginBuildPlacement(c);
@@ -676,7 +678,11 @@ public sealed partial class BuildController : Node
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
     }
 
-    List<BuildMenuEntry>? Entries(uint filter)
+    /// <summary>
+    /// The menu's buttons for the opening cell's flags (<paramref name="filter"/>, 0 without a cell) and, with a cell
+    /// <paramref name="at"/>, the types' placement rules there (<see cref="RulesAllow"/>).
+    /// </summary>
+    List<BuildMenuEntry>? Entries(uint filter, MapPos? at = null)
     {
         var tribe = host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef;
         if (tribe is null)
@@ -686,10 +692,19 @@ public sealed partial class BuildController : Node
         }
         // Player::IsLocked (menu.lockBuilding) is not in the player view yet: nothing is locked
         var skipped = new List<Sadk.Engine.Registry.RegistryEntry>();
-        var list = BuildMenuModel.For(tribe, filter, null, skipped);
+        var list = BuildMenuModel.For(tribe, filter, null, skipped, at is { } c ? b => RulesAllow(b, c) : null);
         foreach (var s in skipped) GD.PrintErr($"core.game.build: {s} has a size mask without a plot class (bits 0..4); left out of the menu");
         return list;
     }
+
+    /// <summary>
+    /// A type's placement rules at a cell (mods.md §14.1), asked of the simulation's site check as the place command asks it
+    /// (<see cref="IBuildingPlacementQueries.PlacementRulesAllow"/>); the cell's construction flags hold the original's tests.
+    /// True for a type without rules, which every type of the original is.
+    /// </summary>
+    bool RulesAllow(BuildingDef type, MapPos c) =>
+        type.Placement.Rules.Count == 0 || host.World.Map is not { } m || !m.InMap(c)
+        || host.World.View<IBuildingPlacementQueries>() is not { } q || q.PlacementRulesAllow(local, type, c);
 
     void Choose(BuildMenuEntry e)
     {
@@ -888,7 +903,7 @@ public sealed partial class BuildController : Node
         if (overlay is not null) overlay.Excluded = hovered;
         UpdateCursorMarker();
         if (selection.Mode == 2 && chosen is { } type && !direct)
-            MarkCell(hovered, ConstructionIcons.TypeFits(flags(hovered), type.Building.Size) ? Fits : DoesNotFit);
+            MarkCell(hovered, ConstructionIcons.TypeFits(flags(hovered), type.Building.Size) && RulesAllow(type.Building, hovered) ? Fits : DoesNotFit);
     }
 
     // Cursor::UpdateCellMarker S 007885e0 in normal mode: the cell's highlighted icon, unless its flags are 0. In placement

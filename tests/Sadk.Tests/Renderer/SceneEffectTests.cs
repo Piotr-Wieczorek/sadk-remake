@@ -111,13 +111,13 @@ public sealed class SceneEffectTests
     public void AMineSparklesWhileItsMinersNeedNoFood()
     {
         var c = new KernelContent();
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Table()));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Sadk.Tests.Simulation.SimKit.WorkOf(c.CoalMine), Table()));
         var flags = new int[15];
         flags[7] = 1;                                                       // MinersNeedFood: flags[7] != 1
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Table(flags: flags)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Sadk.Tests.Simulation.SimKit.WorkOf(c.CoalMine), Table(flags: flags)));
         flags[7] = 2;
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Table(flags: flags)));
-        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.Bakery, Table(flags: flags)));   // not size 8
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.CoalMine, Sadk.Tests.Simulation.SimKit.WorkOf(c.CoalMine), Table(flags: flags)));
+        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.MinersFed, c.Bakery, Sadk.Tests.Simulation.SimKit.WorkOf(c.Bakery), Table(flags: flags)));   // not size 8
         Assert.Equal("ShipSpeedUp", BuildingBuffs.EffectOf(BuildingBuff.MinersFed));
     }
 
@@ -126,18 +126,18 @@ public sealed class SceneEffectTests
     {
         var c = new KernelContent();
         var e = Enumerable.Repeat(1f, 15).ToArray();
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Bakery, Table(e)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Bakery, Sadk.Tests.Simulation.SimKit.WorkOf(c.Bakery), Table(e)));
         e[4] = 0.75f;                                                       // ProductionSpeed 75 as an own effect
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Bakery, Table(e)));
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Farm, Table(e)));      // mode 2 is not scaled
-        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.SheepBreeding, Table(e)));     // no product in slot 0
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Bakery, Sadk.Tests.Simulation.SimKit.WorkOf(c.Bakery), Table(e)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(e)));      // mode 2 is not scaled
+        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.ProductionTime, c.SheepBreeding, Sadk.Tests.Simulation.SimKit.WorkOf(c.SheepBreeding), Table(e)));     // no product in slot 0
         // WorkerPause 300 on an enemy: divisor 1/3, effective 3, rest × 3
         var resting = new Sadk.Engine.Content.BuildingDef();
         resting.Production.Product = c.Bakery.Production.Product;
         resting.Production.RestTime = 50;
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.WorkerPause, resting, Table(e)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.WorkerPause, resting, Sadk.Tests.Simulation.SimKit.WorkOf(resting), Table(e)));
         e[13] = 1f / (1f / (300 / 100f));
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.WorkerPause, resting, Table(e)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.WorkerPause, resting, Sadk.Tests.Simulation.SimKit.WorkOf(resting), Table(e)));
         Assert.Equal("WorkerPause", BuildingBuffs.EffectOf(BuildingBuff.WorkerPause));
     }
 
@@ -146,10 +146,10 @@ public sealed class SceneEffectTests
     {
         var c = new KernelContent();
         var flags = new int[15];
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(flags: flags)));
         flags[12] = 1;
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags)));
-        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Product, c.Bakery, Table(flags: flags)));       // working mode 6
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(flags: flags)));
+        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Product, c.Bakery, Sadk.Tests.Simulation.SimKit.WorkOf(c.Bakery), Table(flags: flags)));       // working mode 6
     }
 
     /// <summary>
@@ -166,10 +166,10 @@ public sealed class SceneEffectTests
         farm.Production.WorkingMode = Sadk.Engine.Content.BuildingWorkingMode.Farming;
         var flags = new int[15];
         flags[12] = 1;
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Table(flags: flags)));
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Table(flags: flags, refined: true)));
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags, refined: true)));
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Table(refined: true)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags, refined: true)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(flags: flags, refined: true)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(refined: true)));
     }
 
     [Fact]
@@ -178,14 +178,14 @@ public sealed class SceneEffectTests
         var c = new KernelContent();
         var tower = c.Tower;
         var e = Enumerable.Repeat(1f, 15).ToArray();
-        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Table(e)));                       // not an active military building
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(e)));                       // not an active military building
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(e, military: true)));
         e[11] = 4f;                                                         // BuildingArmor 400: trunc(100 / 4) = 25 < 100
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(e, military: true)));
         e[11] = 1.005f;                                                     // trunc(99.5) = 99 < 100
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(e, military: true)));
         e[11] = 0.5f;
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(e, military: true)));
         Assert.Equal("BuildingArmor", BuildingBuffs.EffectOf(BuildingBuff.Armor));
 
         Sadk.Engine.Content.BuildingDef Territorial(int range)
@@ -196,12 +196,12 @@ public sealed class SceneEffectTests
             return d;
         }
         var flags = new int[15];
-        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Territory, tower, Table(flags: flags)));         // not a territory building
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(10), Table(flags: flags)));
+        Assert.Null(BuildingBuffRules.Runs(BuildingBuff.Territory, tower, Sadk.Tests.Simulation.SimKit.WorkOf(tower), Table(flags: flags)));         // not a territory building
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(10), new Core.Game.Work.ProducingWork(), Table(flags: flags)));
         flags[14] = 5;                                                      // ExpandTerritory 5
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(10), Table(flags: flags)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(10), new Core.Game.Work.ProducingWork(), Table(flags: flags)));
         // the bonus only counts for a range above 0
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(0), Table(flags: flags)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Territory, Territorial(0), new Core.Game.Work.ProducingWork(), Table(flags: flags)));
     }
     // ── projectiles ───────────────────────────────────────────────────────────────────────────────────────────────
 

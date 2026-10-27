@@ -4,6 +4,7 @@ using Core.Game.Map;
 using Core.Game.Settlers;
 using Core.Game.Statistics;
 using Core.Game.Village.Kernels;
+using Core.Game.Work;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -12,11 +13,10 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Village;
 
 // The gatherers' jobs (working modes 0 foresting, 1 mining, 2 farming, 3 fishing, 7 hunting; settlers-jobs.md §3.5.2,
-// §3.5.3, §3.5.5; map-resources.md §3.8-§3.10), read in Ghidra 2026-10-16: the start by working mode in ChooseNextWork
-// (S 0065d660, StartMiningOrAfforestJob S 0065c490), the per-mode handling of the work states in Worker::Update (S 0065d7f0:
-// UpdateAfforestJob S 0065c430, UpdateMiningJob S 0065c590, UpdateMiningOrAfforestJob S 0065c4e0, UpdateFishingJob S 0065c370,
-// UpdateHuntingJob S 0065c610), and the calls of the gatherers' movies (GathererMovies.cs) into the workplace and the living
-// map: the work animation and its result (NMovie::Working), planting, the deposit and animal links.
+// §3.5.3, §3.5.5; map-resources.md §3.8-§3.10), read in Ghidra 2026-10-16: the calls of the gatherers' movies
+// (GathererMovies.cs) into the workplace and the living map: the work animation and its result (NMovie::Working, by the
+// workplace's work behaviour), planting, the deposit and animal links. The start and the work states by working mode are the
+// gatherers' work behaviours (Work/GatheringWork.cs).
 public sealed partial class VillageSystem
 {
     /// <summary>
@@ -24,13 +24,6 @@ public sealed partial class VillageSystem
     /// <c>trunc(duration) + 5</c>).
     /// </summary>
     public static int FellingTtlMargin => 5;
-
-    /// <summary>
-    /// The working modes whose worker gathers outside: 0 foresting, 1 mining, 2 farming, 3 fishing, 7 hunting.
-    /// </summary>
-    public static bool IsGathering(BuildingWorkingMode mode) =>
-        mode is BuildingWorkingMode.Foresting or BuildingWorkingMode.Mining or BuildingWorkingMode.Farming or BuildingWorkingMode.Fishing
-            or BuildingWorkingMode.Hunting;
 
     /// <summary>
     /// <c>NVillage::Production::ProducesGoods</c> S 00565550: product slot 0 is set and the type is not a catapult (whose slot 0
@@ -44,7 +37,7 @@ public sealed partial class VillageSystem
     /// </summary>
     public static RegistryEntry? ProductMiningGood(BuildingDef d) => MiningGoodOf(d);
 
-    GathererMovies? GatherersOf(Worker w) => MoviesOf(w).Gatherers;
+    internal GathererMovies? GatherersOf(Worker w) => MoviesOf(w).Gatherers;
 
     /// <summary>
     /// The deposit the worker's workplace has linked (<c>building +0x50</c>), or null.
@@ -87,7 +80,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>VillageLink_UnlinkDeposit</c> S 0053c530: both references cleared.
     /// </summary>
-    void UnlinkDeposit(Building b, Deposit d)
+    internal void UnlinkDeposit(Building b, Deposit d)
     {
         if (b.Deposit == d.Id) b.Deposit = EntityId.None;
         ResourceSys?.Release(d);
@@ -132,7 +125,8 @@ public sealed partial class VillageSystem
     /// <c>NMovie::Working::Start</c> S 0077eda0: the duration is the workplace's <c>productionTime</c>; a linked deposit that is
     /// grown (growth ≥ 1), not being removed and whose good is <see cref="GoodRulesDef.TimedWhileWorked"/> (the original's
     /// <c>wood</c>: a tree being felled) gets the time-to-live <c>trunc(duration) + 5</c> first; then the action timer kind 4
-    /// (work), or kind 5 for a farmer (mode 2) whose deposit is not grown or is being removed (sowing instead of reaping).
+    /// (work), or the kind the workplace's work behaviour gives (<see cref="IWorkBehaviour.WorkActionKind"/>: 5 for a farmer,
+    /// mode 2, whose deposit is not grown or is being removed, sowing instead of reaping).
     /// </summary>
     internal void StartWorking(Worker w)
     {
@@ -142,143 +136,26 @@ public sealed partial class VillageSystem
         bool grown = d is { Growth: >= 1.0f, DepletedTicks: 0 };
         if (grown && d!.Definition?.Good?.Entry is { } good && GoodRulesDef.Of(good)?.TimedWhileWorked == true)
             ResourceSys!.SetDepositTtl(d, (int)duration + FellingTtlMargin);
-        int kind = b.Definition.Production.WorkingMode == BuildingWorkingMode.Farming && !grown ? ActionKinds.AlternativeWork : ActionKinds.Work;
-        w.Timer.Start(kind, duration);
+        w.Timer.Start(WorkOf(b).WorkActionKind(new WorkContext(this, w, b), grown), duration);
     }
 
     /// <summary>
-    /// <c>NMovie::Working::Update</c> S 0077ebf0 when the animation has run out, by working mode: 0 sows the linked deposit
-    /// (<see cref="ResourceSystem.Sow"/>); 1 unlinks and harvests it (<see cref="ResourceSystem.HarvestDepositAt"/>); 2 harvests
-    /// an available deposit, else sows it; 3 takes one unit of the field connection (<c>FieldConnection::ConsumeFieldResource</c>
-    /// S 0055c860: the link is dropped when the cell is or becomes empty), or without one, one unit of the product's mining good
-    /// within <c>cfg FishingDistance</c> of the worker's cell (<c>ConsumeResourceNear</c>); other modes nothing.
+    /// <c>NMovie::Working::Update</c> S 0077ebf0 when the animation has run out, in a world with resources: the result by
+    /// working mode, the workplace's work behaviour's (<see cref="IWorkBehaviour.FinishWorking"/>: 0 sows the linked deposit,
+    /// 1 harvests it, 2 harvests or sows it, 3 takes a fish; other modes nothing).
     /// </summary>
     internal void FinishWorking(Worker w)
     {
-        if (WorkplaceOf(w) is not { } b || ResourceSys is not { } resources) return;
-        var d = LinkedDeposit(w);
-        switch (b.Definition.Production.WorkingMode)
-        {
-            case BuildingWorkingMode.Foresting:
-                if (d is not null) resources.Sow(d);
-                return;
-            case BuildingWorkingMode.Mining:
-                if (d is null) return;
-                UnlinkDeposit(b, d);
-                resources.HarvestDepositAt(d.Cell);
-                return;
-            case BuildingWorkingMode.Farming:
-                if (d is null) return;
-                if (d.IsAvailable)
-                {
-                    UnlinkDeposit(b, d);
-                    resources.HarvestDepositAt(d.Cell);
-                }
-                else resources.Sow(d);
-                return;
-            case BuildingWorkingMode.Fishing:
-                var map = World.System<MapSystem>();
-                if (!b.FieldConnection.IsNone)
-                {
-                    if (!map.InMap(b.FieldConnection) || !map.ConsumeAnyResourceAt(b.FieldConnection)) b.FieldConnection = MapPos.None;
-                }
-                else if (MiningGoodOf(b.Definition) is { Id: var type })
-                    map.ConsumeResourceNear(w.Cell, GameConfig.FishingDistance, type);
-                return;
-        }
+        if (WorkplaceOf(w) is not { } b || ResourceSys is null) return;
+        WorkOf(b).FinishWorking(new WorkContext(this, w, b));
     }
 
-    /// <summary>
-    /// Step 3 of <c>ChooseNextWork</c> S 0065d660 for the gatherers: 0 <c>GoAfforest</c> (0x1d), 1 <c>GoMining</c> (0x1d), 2 with
-    /// a linked deposit <c>GoMining</c> (0x1d) else <c>GoAfforest</c> (0x1e) (<c>StartMiningOrAfforestJob</c> S 0065c490),
-    /// 3 <c>GoFishing</c> (0x1d), 7 <c>GoHunting</c> (0x1d); the start result (false: rest). The worker's own
-    /// <c>LeaveBuilding</c> handles a start at the idle position.
-    /// </summary>
-    bool StartGathering(Worker w, Building b)
-    {
-        if (GatherersOf(w) is not { } g) return false;
-        return b.Definition.Production.WorkingMode switch
-        {
-            BuildingWorkingMode.Foresting => w.SetStateAndStartMovie(g.GoAfforest, SettlerStates.Work),
-            BuildingWorkingMode.Mining => w.SetStateAndStartMovie(g.GoMining, SettlerStates.Work),
-            BuildingWorkingMode.Farming => b.Deposit.IsValid
-                ? w.SetStateAndStartMovie(g.GoMining, SettlerStates.Work)
-                : w.SetStateAndStartMovie(g.GoAfforest, SettlerStates.SecondWork),
-            BuildingWorkingMode.Fishing => w.SetStateAndStartMovie(g.GoFishing, SettlerStates.Work),
-            BuildingWorkingMode.Hunting => w.SetStateAndStartMovie(g.GoHunting, SettlerStates.Work),
-            _ => false,
-        };
-    }
-
-    /// <summary>
-    /// The per-mode work states of <c>Worker::Update</c> for the gatherers; true when the state was the job's. "Stamp" sets
-    /// <c>lastWorkTick</c>, "count" registers a production event of the workplace (<c>Statistics::RegisterProductionEvent</c>):
-    /// <list type="bullet">
-    /// <item>0x1d of mode 0: <c>GoAfforest</c> finished → stamp, count, <c>ReturnHome</c> (0x21).</item>
-    /// <item>0x1d of modes 1, 2 (<c>GoMining</c>), 3 (<c>GoFishing</c>): finished → stamp; with step 10 count and
-    /// <c>BringGoodHome</c> (0x20), else <c>ReturnHome</c>.</item>
-    /// <item>0x1e of mode 2: <c>GoAfforest</c> finished → stamp, <c>ReturnHome</c> (no count).</item>
-    /// <item>0x1d of mode 7 (<c>GoHunting</c>): finished → stamp; with step 10 count and <c>BringGoodHome</c>; else a still
-    /// linked animal is unlinked with erasing (<c>VillageLink_UnlinkHuntedAnimal(b, a, true)</c>) and <c>ReturnHome</c>.</item>
-    /// </list>
-    /// </summary>
-    bool UpdateGathering(Worker w, Building b, BuildingWorkingMode mode)
-    {
-        if (mode == BuildingWorkingMode.Scholar) return UpdateDigging(w);
-        if (!IsGathering(mode) || GatherersOf(w) is not { } g) return false;
-        if (w.State == SettlerStates.SecondWork && mode == BuildingWorkingMode.Farming)
-        {
-            if (!g.GoAfforest.Update()) return true;
-            Stamp(w);
-            w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
-            return true;
-        }
-        if (w.State != SettlerStates.Work) return false;
-        switch (mode)
-        {
-            case BuildingWorkingMode.Foresting:
-                if (!g.GoAfforest.Update()) return true;
-                Stamp(w);
-                RegisterProductionEvent(b);
-                w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
-                return true;
-            case BuildingWorkingMode.Mining or BuildingWorkingMode.Farming:
-                if (g.GoMining.Update()) BringHomeOrReturn(w, b, g, g.GoMining.CurrentStep == MovieSteps.Work);
-                return true;
-            case BuildingWorkingMode.Fishing:
-                if (g.GoFishing.Update()) BringHomeOrReturn(w, b, g, g.GoFishing.CurrentStep == MovieSteps.Work);
-                return true;
-            default:
-                if (!g.GoHunting.Update()) return true;
-                if (g.GoHunting.CurrentStep != MovieSteps.Work)
-                {
-                    Stamp(w);
-                    if (b.Animal.IsValid && ResourceSys?.AnimalById(b.Animal) is { } a) ResourceSys.UnlinkHunter(b.Id, a, true);
-                    w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
-                }
-                else BringHomeOrReturn(w, b, g, true);
-                return true;
-        }
-    }
-
-    void BringHomeOrReturn(Worker w, Building b, GathererMovies g, bool caught)
-    {
-        Stamp(w);
-        if (!caught)
-        {
-            w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
-            return;
-        }
-        RegisterProductionEvent(b);
-        w.SetStateAndStartMovie(g.BringGoodHome, SettlerStates.BringGoodHome);
-    }
-
-    void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
+    internal void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
 
     /// <summary>
     /// <c>NLogic::Statistics::RegisterProductionEvent(building)</c>: the productivity statistic's event.
     /// </summary>
-    void RegisterProductionEvent(Building b)
+    internal void RegisterProductionEvent(Building b)
     {
         if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.Productivity.RegisterEvent(Unique(b));
     }

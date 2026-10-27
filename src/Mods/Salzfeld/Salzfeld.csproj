@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- salzfeld (docs/remake/mods.md §14, the acceptance scenario): a Bavarian building that wins salt from the water, as one
+       small mod without Harmony and without client code: an XML definition (defs/), a presentation patch (patches/), its
+       texts (assets/) and one work behaviour built from core.game's step library (SaltWork.cs). The SDK's example of a
+       content mod. A match with it is remake-only. -->
+  <PropertyGroup>
+    <ModId>salzfeld</ModId>
+    <RootNamespace>Salzfeld</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game, the base game built into the engine: the step library and the work behaviours' contract; the game hands
+         it to the mod, which never ships it -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

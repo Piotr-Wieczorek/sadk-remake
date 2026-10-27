@@ -104,12 +104,13 @@ public sealed class ModSource
     /// The rule of mods.md §2 over the mod's files (<see cref="OpenFiles"/>): the mod changes the simulation when it has
     /// simulation code (a simulation assembly; a built-in mod's simulation entry point), a data-stage script
     /// (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c> only
-    /// declares settings) or a Lua library under <c>scripts/</c> (map scripts of a match require them). The catalog
+    /// declares settings), XML definitions (<c>defs/*.xml</c>) or a Lua library under <c>scripts/</c> (map scripts of a match require them). The catalog
     /// (<see cref="ChangesSimulation"/>) and a loaded set's match set (<see cref="LoadedMod.ChangesSimulation"/>) both ask it.
     /// </summary>
     public bool ChangesSimulationIn(VfsLayer files) =>
         HasSimulationCode
         || ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
+        || ModSet.DefinitionFiles(files).Any()
         || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
 
     bool HasSimulationCode =>

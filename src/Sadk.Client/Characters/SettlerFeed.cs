@@ -356,7 +356,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// <summary>
     /// <c>CharacterWorker::Update</c> S 006c8ab0 while the action timer kind is 4 or 5, every logic tick:
     /// <list type="bullet">
-    /// <item><description>a workplace of working mode 1 (mining; no workplace counts as 8): the figure faces the work object
+    /// <item><description>a workplace of working mode 1 (mining, the work behaviour's
+    /// <see cref="WorkBehaviourTraits.WorksAtDeposit"/>; no workplace counts as 8): the figure faces the work object
     /// (<c>UpdateFellingObject</c> S 006c87d0 for a tree, <c>FaceWorkObject</c> S 006c86d0 otherwise; <see cref="WorkTarget"/>);</description></item>
     /// <item><description>any other: <c>UpdateWorkplaceWork</c> S 006c88c0: when the worker is not away from its workplace, the
     /// building's work animation is started (<c>Building::PlayOneShotAnimation</c> S 006aa6f0) unless it runs, or again at the
@@ -371,7 +372,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     {
         // [TODO] S 006c8ab0: bWorking (+0x2b) and bBuildingCycleTriggered are not kept (their readers are not ported)
         var workplace = Workplace(id, f);
-        if (workplace?.Def?.Production.WorkingMode == BuildingWorkingMode.Mining)
+        if (workplace?.Def is { } workplaceType && WorksAtDeposit?.Invoke(workplaceType) == true)
         {
             UpdateWorkObject(id, f, tick);
             return;
@@ -449,6 +450,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// simulation; null: none.
     /// </summary>
     public Func<long, FinePos?>? WorkTarget { get; set; }
+
+    /// <summary>
+    /// Whether the worker of a workplace type works at the drawn object of the linked deposit (job kind 1, mining;
+    /// <see cref="WorkBehaviourTraits.WorksAtDeposit"/>), as the match mode reads it from the simulation; null: none does.
+    /// </summary>
+    public Func<BuildingDef, bool>? WorksAtDeposit { get; set; }
 
     /// <summary>
     /// The deposit a worker of a mining workplace works at (<see cref="ISettlerWorkView.WorkDeposit"/>); null: none.

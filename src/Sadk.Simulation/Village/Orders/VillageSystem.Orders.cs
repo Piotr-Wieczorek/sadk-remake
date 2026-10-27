@@ -330,7 +330,7 @@ public sealed partial class VillageSystem
         return CanSupplyGood(b, good);
     }
 
-    static bool CanSupplyGood(Building b, RegistryEntry good) =>
+    internal static bool CanSupplyGood(Building b, RegistryEntry good) =>
         b.OutputStock.HasGood(good) || b.OutputStock.CanAffordCost((good.Definition as GoodDef)?.Costs ?? (IReadOnlyList<GoodAmount>)Array.Empty<GoodAmount>());
 
     /// <summary>
@@ -346,7 +346,7 @@ public sealed partial class VillageSystem
         return SpawnSettlerOfGood(supplier, order.Good);
     }
 
-    EntityId SpawnSettlerOfGood(Building supplier, RegistryEntry good)
+    internal EntityId SpawnSettlerOfGood(Building supplier, RegistryEntry good)
     {
         ConsumeSettlerGood(supplier, good);
         var type = (good.Definition as GoodDef)?.SettlerType ?? SettlerType.None;

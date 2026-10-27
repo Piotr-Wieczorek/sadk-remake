@@ -66,3 +66,29 @@ public interface ISettlerWorkView
 /// </summary>
 [ModApi]
 public readonly record struct SettlerRoute(IReadOnlyList<MapPos> Cells, int Index);
+
+/// <summary>
+/// What the presentation asks of a building type's work behaviour (docs/remake/mods.md §14.1; core.game's
+/// <c>IWorkBehaviour</c>), for the choice of its info box and its worker's figure: the simulation answers from the behaviour
+/// the type runs in the match's mod set.
+/// </summary>
+[ModApi]
+public interface IWorkBehaviourView
+{
+    /// <summary>
+    /// The properties of the behaviour <paramref name="type"/> runs.
+    /// </summary>
+    WorkBehaviourTraits TraitsOf(Content.BuildingDef type);
+}
+
+/// <summary>
+/// The properties of a building type's work behaviour that the presentation reads.
+/// </summary>
+/// <param name="Name">the behaviour's registered name (<see cref="Content.WorkBehaviourNames.Of"/>)</param>
+/// <param name="Sacrifice">a sacrifice building (working mode 9): the sacrifice info box, the minimap's sacrifice mark</param>
+/// <param name="Mine">a mine (<c>size == 8</c>, working mode 6): the mine's info box</param>
+/// <param name="Scholar">a scholar's building (working mode 11): the scholar's default info box</param>
+/// <param name="WorksAtDeposit">the worker works at the drawn object of the linked deposit (working mode 1,
+/// <c>CharacterWorker::Update</c> S 006c8ab0 job kind 1)</param>
+[ModApi]
+public readonly record struct WorkBehaviourTraits(string Name, bool Sacrifice, bool Mine, bool Scholar, bool WorksAtDeposit);

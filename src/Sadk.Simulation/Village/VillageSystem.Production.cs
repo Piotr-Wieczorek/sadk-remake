@@ -38,7 +38,7 @@ public sealed partial class VillageSystem
             return;
         }
         if (OwnerTribeDef(b) is not { } tribe) return;
-        ProductionRules.RequestAllInputs(d, b.InputStock, b.Requests, tribe, MineOwnerOf(b), b.Hitpoints);
+        ProductionRules.RequestAllInputs(d, WorkOf(d), b.InputStock, b.Requests, tribe, MineOwnerOf(b), b.Hitpoints);
     }
 
     /// <summary>
@@ -51,7 +51,7 @@ public sealed partial class VillageSystem
     {
         var d = b.Definition;
         if (d.Military.Casern) return CanStartTraining(b);
-        return ProductionRules.CanStart(d, b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
+        return ProductionRules.CanStart(d, WorkOf(d), b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
     }
 
     int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
@@ -65,7 +65,7 @@ public sealed partial class VillageSystem
     {
         var d = b.Definition;
         if (d.Military.Casern) StartTraining(b);
-        else if (OwnerTribeDef(b) is { } tribe) ProductionRules.Start(d, b.Production, b.InputStock, b.Requests, tribe, MineOwnerOf(b));
+        else if (OwnerTribeDef(b) is { } tribe) ProductionRules.Start(d, WorkOf(d), b.Production, b.InputStock, b.Requests, tribe, MineOwnerOf(b));
         else b.Production.CycleRunning = true;
         World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
         World.Emit(new BuildingStockChanged(b.Id));
@@ -73,10 +73,10 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Production::GetProductionDuration</c> S 00565ed0 (<see cref="ProductionRules.Duration"/>): <c>productionTime</c>, for
-    /// modes 6 and 10 times the owner's production-speed factor (<see cref="IVillageSacrifices.ProductionSpeedFactor"/>, 1.0
-    /// without sacrifices).
+    /// modes 6 and 10 (the work behaviour's <see cref="Work.IWorkBehaviour.ScalesWithProductionSpeed"/>) times the owner's
+    /// production-speed factor (<see cref="IVillageSacrifices.ProductionSpeedFactor"/>, 1.0 without sacrifices).
     /// </summary>
-    public float ProductionDuration(Building b) => ProductionRules.Duration(b.Definition, Sacrifices?.ProductionSpeedFactor(b.Owner) ?? 1f);
+    public float ProductionDuration(Building b) => ProductionRules.Duration(b.Definition, WorkOf(b), Sacrifices?.ProductionSpeedFactor(b.Owner) ?? 1f);
 
     IProductAmountRule? productAmount;
 
@@ -103,7 +103,7 @@ public sealed partial class VillageSystem
         else
         {
             bool deliver = true;
-            if (ProductionRules.IsMine(d) && !ConsumeFieldResource(b))
+            if (WorkOf(d).IsMine(d) && !ConsumeFieldResource(b))
             {
                 b.FieldConnection = MapPos.None;
                 deliver = false;

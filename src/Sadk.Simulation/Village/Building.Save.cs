@@ -3,6 +3,7 @@ using Core.Game.Military.Barracks;
 using Core.Game.Sacrifices;
 using Core.Game.Village.Kernels;
 using Core.Game.Village.Orders;
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -30,7 +31,7 @@ public sealed partial class Building
     /// navy's.
     /// </para>
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, IWorkBehaviour work)
     {
         var d = Definition;
         w.Section("VillageBuilding", 2);
@@ -84,8 +85,7 @@ public sealed partial class Building
         w.Int32(Hitpoints);
         SaveIds(w, "Logic ReferncesProjectile", Array.Empty<EntityId>());
         if (d.Military.Casern) (Training ?? new SoldierTraining(this, new MilitaryConfigDef(), null)).Save(w);
-        bool sacrifice = d.Production.WorkingMode == BuildingWorkingMode.Sacrifice;
-        if (sacrifice)
+        if (work.IsSacrifice)
         {
             var s = Sacrifice;
             w.Section("VillageSacrifice", 0);                   // VillageSacrifice::StoreSavegame S 00560c30
@@ -273,7 +273,7 @@ public sealed partial class Building
     /// the village's (<see cref="VillageSystem"/>'s load). The ware requests are filed without their transport needs (paired in
     /// the post-load).
     /// </summary>
-    internal LoadLinks Load(SaveReader r, Sadk.Engine.Registry.Registry registry)
+    internal LoadLinks Load(SaveReader r, Sadk.Engine.Registry.Registry registry, IWorkBehaviour work)
     {
         var d = Definition;
         var links = new LoadLinks();
@@ -337,8 +337,7 @@ public sealed partial class Building
         Hitpoints = r.Int32();
         LoadIds(r, "Logic ReferncesProjectile");                // not kept: the military's projectiles know their target
         if (d.Military.Casern) Training!.Load(r);
-        bool sacrifice = d.Production.WorkingMode == BuildingWorkingMode.Sacrifice;
-        if (sacrifice)
+        if (work.IsSacrifice)
         {
             var s = Sacrifice;
             r.Section("VillageSacrifice", 0);                   // VillageSacrifice::Load S 00560df0

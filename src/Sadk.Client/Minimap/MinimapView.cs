@@ -218,6 +218,7 @@ public sealed partial class MinimapView : Control
         var ids = new List<EntityId>();
         world.Query(EntityKind.Building, GridRect.All(map.Width, map.Height), ids);
         var chests = new List<EntityId>();
+        var work = world.View<IWorkBehaviourView>();
         foreach (var id in ids)
         {
             if (!world.TryGet<IEntityView>(id, out var b) || b.Type?.Definition is not BuildingDef def) continue;
@@ -226,7 +227,7 @@ public sealed partial class MinimapView : Control
             chests.Clear();
             world.Query(EntityKind.Chest, new GridRect(b.Cell.X, b.Cell.Y, b.Cell.X, b.Cell.Y), chests);
             yield return new MinimapBuilding(b.Cell.X, b.Cell.Y, def.Military.TerritoryBuilding, def.Depot,
-                def.Production.WorkingMode == BuildingWorkingMode.Sacrifice, chests.Count > 0);
+                work?.TraitsOf(def).Sacrifice == true, chests.Count > 0);
         }
     }
 

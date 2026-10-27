@@ -16,7 +16,7 @@ public sealed record GoodAmount(Ref<GoodDef>? Good, int Amount);
 /// without a good (-1) never merge. So a good appears at most once and the list keeps first-appearance order.
 /// </summary>
 [ModApi]
-public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
+public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>, IDefCollection
 {
     readonly List<GoodAmount> items = new();
 
@@ -85,6 +85,23 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
     {
         ThrowIfFrozen();
         items.Clear();
+    }
+
+    Type IDefCollection.ItemType => typeof(GoodAmount);
+
+    /// <summary>
+    /// The original's merging append (<see cref="AddAmount"/>).
+    /// </summary>
+    void IDefCollection.AddItem(object? item)
+    {
+        var a = (GoodAmount)item!;
+        AddAmount(a.Good, a.Amount);
+    }
+
+    int IDefCollection.RemoveItems(Predicate<object?> match)
+    {
+        ThrowIfFrozen();
+        return items.RemoveAll(i => match(i));
     }
 
     public IEnumerator<GoodAmount> GetEnumerator() => items.GetEnumerator();

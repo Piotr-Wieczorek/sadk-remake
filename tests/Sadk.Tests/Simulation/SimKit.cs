@@ -32,6 +32,16 @@ static class SimKit
         return c;
     }
 
+    static readonly Lazy<SimulationCatalog> CoreGameCatalog = new(() => Catalog(CoreGame));
+
+    /// <summary>
+    /// The work behaviour core.game alone gives a building type (<see cref="Core.Game.Work.IWorkBehaviour"/>), for the kernels'
+    /// tests without a world.
+    /// </summary>
+    public static Core.Game.Work.IWorkBehaviour WorkOf(Sadk.Engine.Content.BuildingDef type) =>
+        CoreGameCatalog.Value.Named.TryGet<Core.Game.Work.IWorkBehaviour>(Sadk.Engine.Content.WorkBehaviourNames.Registry,
+            Sadk.Engine.Content.WorkBehaviourNames.Of(type), out var work) ? work : throw new KeyNotFoundException(type.Name);
+
     public static SimHostOptions Options(double interval = 0.125) => new() { TickInterval = interval, Fences = true };
 
     /// <summary>

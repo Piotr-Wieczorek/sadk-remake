@@ -27,14 +27,14 @@ public sealed partial class VillageSystem
     /// <c>NVillage::Workers::SpawnWorker</c> S 0055b6a0: the type's worker (<c>bp_setWorker</c>, property +0x90) created for the
     /// owner at the entrance (<c>Building+0xf8</c>) without leaving a building, linked (<c>VillageLink_LinkWorker</c>), then
     /// <c>Worker::SetInitialStateInBuilding</c> S 0065c710: state <c>Work</c> (0x1d) for a building whose working mode is
-    /// <c>Idling</c> (8), <c>Rest</c> (0x23) for any other. Null when the type has no worker good.
+    /// <c>Idling</c> (8; <see cref="Work.IWorkBehaviour.StartsInWork"/>), <c>Rest</c> (0x23) for any other. Null when the type has no worker good.
     /// </summary>
     public Settler? SpawnWorker(Building b)
     {
         if (b.Definition.Production.Worker?.Entry is not { } good || SettlerSys is not { } settlers) return null;
         if (settlers.CreateSettler(b.Owner, b.Entrance, good, false) is not { } worker) return null;
         LinkWorker(b, worker.Id);
-        worker.State = b.Definition.Production.WorkingMode == BuildingWorkingMode.Idling ? SettlerStates.Work : SettlerStates.Rest;
+        worker.State = WorkOf(b).StartsInWork ? SettlerStates.Work : SettlerStates.Rest;
         return worker;
     }
 }

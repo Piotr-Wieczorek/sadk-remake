@@ -7,7 +7,7 @@ namespace Core.Game.Village;
 // hunted animal of a building, forgotten when the resources break the link.
 public sealed partial class VillageSystem : IResourceLinkHandler
 {
-    ResourceSystem? ResourceSys => World.TryGetSystem<ResourceSystem>(out var r) ? r : null;
+    internal ResourceSystem? ResourceSys => World.TryGetSystem<ResourceSystem>(out var r) ? r : null;
 
     /// <summary>
     /// A deposit reserved by the building went away (<c>VillageLink_UnlinkDeposit</c>): the building forgets it.

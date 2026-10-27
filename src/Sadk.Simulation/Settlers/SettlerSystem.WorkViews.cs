@@ -28,33 +28,21 @@ public sealed partial class SettlerSystem : ISettlerWorkView
         workNavy = World.TryGetSystem<NavySystem>(out var n) ? n : null;
     }
 
-    // the working mode's reference (UpdateWorkplaceWork S 006c88c0; the mining work object FindWorkObject S 006c8650 at the
-    // deposit's fine position, the others at their cell's centre, TerrainGrid::CellToWorldPos)
+    // the working mode's reference (UpdateWorkplaceWork S 006c88c0), the workplace's work behaviour's (IWorkBehaviour.WorkTarget:
+    // the mining work object FindWorkObject S 006c8650 at the deposit's fine position, the others at their cell's centre,
+    // TerrainGrid::CellToWorldPos)
     FinePos? ISettlerWorkView.WorkTarget(EntityId worker)
     {
         FindWorkSystems();
         if (ById(worker) is not Worker w || workVillage?.ById(w.WorkplaceBuilding) is not { } b) return null;
-        switch (b.Definition.Production.WorkingMode)
-        {
-            case BuildingWorkingMode.Mining:
-                return b.Deposit.IsValid && workResources?.DepositById(b.Deposit) is { } work ? work.FinePos : null;
-            case BuildingWorkingMode.Foresting:
-            case BuildingWorkingMode.Farming:
-                return b.Deposit.IsValid && workResources?.DepositById(b.Deposit) is { } d ? HexGrid.SampleVertex(d.Cell) : null;
-            case BuildingWorkingMode.Fishing:
-                return b.FieldConnection.IsNone ? null : HexGrid.SampleVertex(b.FieldConnection);
-            case BuildingWorkingMode.Hunting:
-                return b.Animal.IsValid && workResources?.AnimalById(b.Animal) is { } a ? HexGrid.SampleVertex(a.Cell) : null;
-            default:
-                return null;
-        }
+        return workVillage.WorkOf(b).WorkTarget(new Work.WorkContext(workVillage, w, b));
     }
 
     EntityId ISettlerWorkView.WorkDeposit(EntityId worker)
     {
         FindWorkSystems();
         return ById(worker) is Worker w && workVillage?.ById(w.WorkplaceBuilding) is { } b
-               && b.Definition.Production.WorkingMode == BuildingWorkingMode.Mining && b.Deposit.IsValid
+               && workVillage.WorkOf(b).WorksAtDeposit && b.Deposit.IsValid
             ? b.Deposit : EntityId.None;
     }
 

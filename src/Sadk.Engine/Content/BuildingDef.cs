@@ -70,6 +70,13 @@ public class BuildingDef : Def
     public BuildingAiSection Ai { get; } = new();
 
     /// <summary>
+    /// The remake's placement rules (mods.md §14.1), none for the original's types: left out of the canonical form while
+    /// empty, so the base records' checksum is the original data's.
+    /// </summary>
+    [OmitWhenEmpty]
+    public PlacementSection Placement { get; } = new();
+
+    /// <summary>
     /// The produced settler is a good for working mode 4 and an animal for mode 10 (properties-data.md §9).
     /// </summary>
     public override void Validate(ValidationContext ctx)
@@ -93,6 +100,7 @@ public class ProductionSection : DefSection
 {
     GoodAmount product = new(null, 0), secondProduct = new(null, 0);
     BuildingWorkingMode workingMode = BuildingWorkingMode.Producing;
+    SlotUse behaviour = new();
     int workingRadius = 4, workerLimit = 1, stockLimit = -1, restTime;
     Ref<GoodDef>? worker;
     float productionTime, arrangementValue = -1.0f;
@@ -115,6 +123,15 @@ public class ProductionSection : DefSection
     /// <c>bp_setWorkingMode</c>; default <c>Producing</c> (6).
     /// </summary>
     public BuildingWorkingMode WorkingMode { get => workingMode; set => Set(ref workingMode, value); }
+
+    /// <summary>
+    /// The work behaviour the worker runs, by its registered name and with the parameters it reads (docs/remake/mods.md
+    /// §14.1; core.game's <c>IWorkBehaviour</c>): <c>&lt;Behaviour use="salzfeld.saltWork" workTicks="3500"/&gt;</c>. An
+    /// empty use: the base behaviour of <see cref="WorkingMode"/> (<see cref="WorkBehaviourNames.Of"/>). Not in the
+    /// original's data: left out of the registry checksum while empty.
+    /// </summary>
+    [OmitWhenEmpty]
+    public SlotUse Behaviour { get => behaviour; set => Set(ref behaviour, value); }
 
     /// <summary>
     /// <c>bp_setWorkingRadius</c>: the worker's search radius in cells (the binding truncates a float); default 4.
@@ -290,4 +307,18 @@ public class BuildingAiSection : DefSection
     /// <c>bp_setAiScore</c>: value of owning one; default 20.
     /// </summary>
     public int Score { get => score; set => Set(ref score, value); }
+}
+
+/// <summary>
+/// Where a type may be placed beyond the original's site check (mods.md §14.1): rules by name with parameters, each an
+/// <c>IPlacementRule</c> registered under <see cref="SlotUse.Use"/>, run by the site check after the original's tests
+/// (<c>GameQuery.CanPlaceBuildingTypeAt</c>) and shown by build mode. The original has none.
+/// </summary>
+[ModApi]
+public class PlacementSection : DefSection
+{
+    /// <summary>
+    /// The rules, all of which must allow a site: <c>&lt;Rule use="placement.nearWater" distance="6"/&gt;</c>.
+    /// </summary>
+    public DefList<SlotUse> Rules { get; } = new();
 }

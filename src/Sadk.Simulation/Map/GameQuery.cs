@@ -192,10 +192,12 @@ public sealed class GameQuery
     }
 
     /// <summary>
-    /// <c>GameQuery::CanPlaceBuildingTypeAt</c> S 005301c0: <see cref="CanPlaceBuildingAt"/> with the type's raw size mask.
+    /// <c>GameQuery::CanPlaceBuildingTypeAt</c> S 005301c0: <see cref="CanPlaceBuildingAt"/> with the type's raw size mask; then
+    /// the type's placement rules (<see cref="PlacementRules.Allow"/>, mods.md §14.1, asked for <paramref name="player"/>), which
+    /// no type of the original has.
     /// </summary>
     public bool CanPlaceBuildingTypeAt(BuildingDef type, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false) =>
-        CanPlaceBuildingAt(type.Size, cell, player, ignoreCentre, altPlayer, allowBorder);
+        CanPlaceBuildingAt(type.Size, cell, player, ignoreCentre, altPlayer, allowBorder) && PlacementRules.Allow(map.World, type, cell, player);
 
     /// <summary>
     /// <c>GameQuery::CanPlaceBuildingAt(size, cell, player, ignoreCentre, altPlayer, allowBorder)</c> S 0052fbe0 (read in the

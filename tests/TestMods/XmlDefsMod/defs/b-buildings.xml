@@ -1,0 +1,18 @@
+<Defs>
+  <Building key="xmldefs.brinePit" Name="Brine pit" Size="7">
+    <Production WorkingRadius="6" ProductionTime="12.5">
+      <Product Good="xmldefs.brine" Amount="1"/>
+    </Production>
+    <Construction ConstructionTime="200">
+      <Cost><Item Good="xmldefs.salt" Amount="2"/></Cost>
+    </Construction>
+  </Building>
+  <!-- the copy states only what differs -->
+  <Building key="xmldefs.saltPan" parent="xmldefs.brinePit" Name="Salt pan">
+    <Production><Product Good="xmldefs.salt"/></Production>
+  </Building>
+  <Update kind="tribe" key="xmldefs.salters">
+    <Goods><Add>xmldefs.brine</Add><Add>xmldefs.salt</Add></Goods>
+    <Buildings><Add>xmldefs.brinePit</Add><Add>xmldefs.saltPan</Add></Buildings>
+  </Update>
+</Defs>

@@ -3,11 +3,71 @@ using System.Collections;
 namespace Sadk.Engine.Registry;
 
 /// <summary>
+/// A list of a definition as the registry's generic tools fill it without knowing its item type: the XML definitions
+/// (mods.md §14.1) and the copy of a parent definition. Adding goes through the list's own rule (a
+/// <c>GoodAmountList</c> merges an item of a good it has).
+/// </summary>
+[ModApi]
+public interface IDefCollection : IEnumerable
+{
+    /// <summary>
+    /// The type of the items.
+    /// </summary>
+    Type ItemType { get; }
+
+    /// <summary>
+    /// Appends an item (an <see cref="ItemType"/>) by the list's own rule.
+    /// </summary>
+    void AddItem(object? item);
+
+    /// <summary>
+    /// Removes every item <c>match</c> accepts; how many were removed.
+    /// </summary>
+    int RemoveItems(Predicate<object?> match);
+
+    void Clear();
+}
+
+/// <summary>
+/// A map of a definition keyed by a registry entry, as the registry's generic tools fill it (<see cref="IDefCollection"/>).
+/// </summary>
+[ModApi]
+public interface IDefMap
+{
+    /// <summary>
+    /// The definition type the keys refer to.
+    /// </summary>
+    Type KeyType { get; }
+
+    /// <summary>
+    /// The type of the values.
+    /// </summary>
+    Type ValueType { get; }
+
+    /// <summary>
+    /// The entries in their order.
+    /// </summary>
+    IEnumerable<(Ref Key, object? Value)> Items { get; }
+
+    /// <summary>
+    /// Sets the value of a key (a <c>Ref&lt;KeyType&gt;</c>), appending the key when it is new.
+    /// </summary>
+    void SetItem(Ref key, object? value);
+
+    /// <summary>
+    /// Removes a key; whether it was there.
+    /// </summary>
+    bool RemoveItem(Ref key);
+
+    void Clear();
+}
+
+/// <summary>
 /// A list in a definition: the original's vectors, in script order (properties-data.md §8: list order is script
 /// order and breaks ties). Read-only after the freeze.
 /// </summary>
 [ModApi]
-public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
+public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>, IDefCollection
 {
     readonly List<T> items = new();
 
@@ -59,6 +119,16 @@ public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
         items.Clear();
     }
 
+    Type IDefCollection.ItemType => typeof(T);
+
+    void IDefCollection.AddItem(object? item) => Add((T)item!);
+
+    int IDefCollection.RemoveItems(Predicate<object?> match)
+    {
+        ThrowIfFrozen();
+        return items.RemoveAll(i => match(i));
+    }
+
     public bool Contains(T item) => items.Contains(item);
 
     public int IndexOf(T item) => items.IndexOf(item);
@@ -78,7 +148,7 @@ public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
 /// key, properties-data.md §8; no hash order anywhere, architecture §7). Read-only after the freeze.
 /// </summary>
 [ModApi]
-public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey>, TValue>> where TKey : Def
+public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey>, TValue>>, IDefMap where TKey : Def
 {
     readonly List<KeyValuePair<Ref<TKey>, TValue>> items = new();
 
@@ -166,6 +236,16 @@ public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey
         ThrowIfFrozen();
         items.Clear();
     }
+
+    Type IDefMap.KeyType => typeof(TKey);
+
+    Type IDefMap.ValueType => typeof(TValue);
+
+    IEnumerable<(Ref Key, object? Value)> IDefMap.Items => items.Select(i => ((Ref)i.Key, (object?)i.Value));
+
+    void IDefMap.SetItem(Ref key, object? value) => this[(Ref<TKey>)key] = (TValue)value!;
+
+    bool IDefMap.RemoveItem(Ref key) => Remove((Ref<TKey>)key);
 
     public IEnumerator<KeyValuePair<Ref<TKey>, TValue>> GetEnumerator() => items.GetEnumerator();
 

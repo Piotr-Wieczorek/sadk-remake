@@ -222,8 +222,9 @@ public sealed partial class LogicLibrary
     public LuaResult OrderSacrifice(LuaArgs a)
     {
         if (!ValidCell(a.Int(1), a.Int(2)) || !ValidPlayer(a.Int(0))) return LuaResult.None;
-        if (OwnBuildingAt(a.Int(0), Cell(a, 1)) is not { } b || !SacrificeSystem.IsSacrificeBuilding(b)) return LuaResult.None;
-        if (Sys<SacrificeSystem>() is { } sacrifices && sacrifices.CheckCanOrder(b, a.Int(3)) == 0) sacrifices.Order(b, a.Int(3));
+        if (OwnBuildingAt(a.Int(0), Cell(a, 1)) is not { } b || Sys<SacrificeSystem>() is not { } sacrifices || !sacrifices.IsSacrificeBuilding(b))
+            return LuaResult.None;
+        if (sacrifices.CheckCanOrder(b, a.Int(3)) == 0) sacrifices.Order(b, a.Int(3));
         return LuaResult.None;
     }
 
@@ -237,8 +238,9 @@ public sealed partial class LogicLibrary
     public LuaResult StartSacrifice(LuaArgs a)
     {
         if (!ValidCell(a.Int(1), a.Int(2)) || !ValidPlayer(a.Int(0)) || !ValidPlayer(a.Int(3))) return LuaResult.None;
-        if (OwnBuildingAt(a.Int(0), Cell(a, 1)) is not { } b || !SacrificeSystem.IsSacrificeBuilding(b)) return LuaResult.None;
-        if (Sys<SacrificeSystem>() is { } sacrifices && sacrifices.CheckCanStart(b) == 0)
+        if (OwnBuildingAt(a.Int(0), Cell(a, 1)) is not { } b || Sys<SacrificeSystem>() is not { } sacrifices || !sacrifices.IsSacrificeBuilding(b))
+            return LuaResult.None;
+        if (sacrifices.CheckCanStart(b) == 0)
         {
             sacrifices.SetTarget(b, a.Int(3));
             sacrifices.StartOrdered(b);

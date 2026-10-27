@@ -223,7 +223,7 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         if (content.Building is not { } def) return content;
         var p = def.Production;
         float productivity = world.View<IStatisticsView>() is { } stats && stats.TryGetProductivity(b.Id, out var v) ? v : -1f;
-        bool minesWithoutFood = def.Size == 8 && (int)p.WorkingMode == 6
+        bool minesWithoutFood = world.View<IWorkBehaviourView>()?.TraitsOf(def).Mine == true
             && world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: false };
         // the inputs exist only for a building with a product (HasGoods(0)); an empty list filters nothing
         var inputs = p.Product.Good?.Entry is { Definition: GoodDef product } ? ProductInputs(product) : new List<(RegistryEntry? Good, int Amount)>();

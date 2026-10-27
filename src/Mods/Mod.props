@@ -13,7 +13,7 @@
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
     <!-- the game's mods folder: next to the executable in a release, the project folder when run from the editor -->
     <GameModsFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</GameModsFolder>
-    <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or the folder above it for a mod of
+    <!-- where mod.xml, intents.xml, assets/, patches/ and defs/ are: the project's folder, or the folder above it for a mod of
          several projects (a Simulation/ and a Client/ project under one mod.xml) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
@@ -30,7 +30,8 @@
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- after the build: mod.xml, intents.xml, assets/, patches/ and data/ (the data-stage Lua files, mods.md §6.3) and the
+  <!-- after the build: mod.xml, intents.xml, assets/, patches/, defs/ (the XML definitions, mods.md §14.1) and data/ (the
+       data-stage Lua files, mods.md §6.3) and the
        mod's own assembly into mods/<id>/; a data-only mod sets ModHasCode to false and ships no assembly -->
   <Target Name="CopyModToGame" AfterTargets="Build">
     <ItemGroup>
@@ -38,6 +39,7 @@
       <_ModTop Include="$(ModRoot)intents.xml" Condition="Exists('$(ModRoot)intents.xml')" />
       <_ModAssets Include="$(ModRoot)assets/**/*" />
       <_ModPatches Include="$(ModRoot)patches/**/*" />
+      <_ModDefs Include="$(ModRoot)defs/**/*" />
       <_ModData Include="$(ModRoot)data/**/*" />
     </ItemGroup>
     <ItemGroup Condition="'$(ModHasCode)' != 'false'">
@@ -54,15 +56,19 @@
       <_ModPatchesCopied Include="$(GameModsFolder)$(ModId)/patches/**/*" />
       <_ModPatchesKept Include="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" />
       <_ModPatchesStale Include="@(_ModPatchesCopied)" Exclude="@(_ModPatchesKept)" />
+      <_ModDefsCopied Include="$(GameModsFolder)$(ModId)/defs/**/*" />
+      <_ModDefsKept Include="@(_ModDefs->'$(GameModsFolder)$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ModDefsStale Include="@(_ModDefsCopied)" Exclude="@(_ModDefsKept)" />
       <_ModDataCopied Include="$(GameModsFolder)$(ModId)/data/**/*" />
       <_ModDataKept Include="@(_ModData->'$(GameModsFolder)$(ModId)/data/%(RecursiveDir)%(Filename)%(Extension)')" />
       <_ModDataStale Include="@(_ModDataCopied)" Exclude="@(_ModDataKept)" />
     </ItemGroup>
     <!-- files the mod no longer has (deleted or moved elsewhere): removed from the game's copy, so they do not linger in
          the mod's layer and shadow another layer's file -->
-    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale);@(_ModDataStale)" />
+    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale);@(_ModDefsStale);@(_ModDataStale)" />
     <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameModsFolder)$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModDefs)" DestinationFiles="@(_ModDefs->'$(GameModsFolder)$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModData)" DestinationFiles="@(_ModData->'$(GameModsFolder)$(ModId)/data/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameModsFolder)$(ModId)/bin" SkipUnchangedFiles="true" />
     <!-- Godot must not import the mods folder as part of the game's project -->

@@ -103,7 +103,7 @@ public sealed class MatchViewTests
             for (int i = 0; i < BuildingBuffState.Count; i++)
             {
                 var buff = (BuildingBuff)i;
-                Assert.Equal(BuildingBuffRules.Runs(buff, def, inputs), state[buff]);
+                Assert.Equal(BuildingBuffRules.Runs(buff, def, village.WorkOf(def), inputs), state[buff]);
                 if (state[buff] is not null) applied++;
             }
         }

@@ -16,6 +16,16 @@ public sealed class PresentationAttribute : Attribute { }
 public sealed class RegistryIgnoreAttribute : Attribute { }
 
 /// <summary>
+/// A field the registry checksum's canonical form leaves out while it is empty (null, an empty string or collection, a
+/// zero or false value, or a section whose own fields are all empty): a field the remake adds to a definition of the
+/// original (a building's placement rules) thereby leaves every base record's canonical form, and so the registry
+/// checksum, as it was (mods.md §6.5). Once the field holds something it is written like any other.
+/// </summary>
+[ModApi]
+[AttributeUsage(AttributeTargets.Property, Inherited = true)]
+public sealed class OmitWhenEmptyAttribute : Attribute { }
+
+/// <summary>
 /// Writing to a definition after the freeze (mods.md §6.5: read-only for the rest of the process).
 /// </summary>
 public sealed class RegistryFrozenException : InvalidOperationException

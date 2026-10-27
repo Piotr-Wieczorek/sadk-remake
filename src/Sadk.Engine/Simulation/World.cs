@@ -347,8 +347,9 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
-    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), every system in
-    /// tick order, the unique id counter, as a CRC-32
+    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the named
+    /// implementations when a mod added or replaced one (<see cref="NamedImplementations.WriteChecksum"/>), every system in tick
+    /// order, the unique id counter, as a CRC-32
     /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
     /// <see cref="SimSystem.WriteChecksum"/>: the map, the resources, the doodads.
     /// </summary>
@@ -359,6 +360,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
+        Catalog.Named.WriteChecksum(w);
         foreach (var s in systems) s.WriteChecksum(w);
         Ids.WriteChecksum(w);
         return w.Value;
@@ -376,6 +378,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
+        Catalog.Named.WriteChecksum(w);
         foreach (var s in systems) s.WriteState(w);
         Ids.WriteChecksum(w);
         return w.Value;

@@ -1,4 +1,5 @@
 using Core.Game.Logic;
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -104,12 +105,6 @@ public static class ProductionRules
         type.Production.Product.Good?.Entry?.Definition is GoodDef product ? product.Costs : GoodLists.Empty;
 
     /// <summary>
-    /// A mine: <c>size == 8 &amp;&amp; workingMode == 6</c>.
-    /// </summary>
-    public static bool IsMine(BuildingDef type) =>
-        type.Size == MineRules.MineSize && type.Production.WorkingMode == BuildingWorkingMode.Producing;
-
-    /// <summary>
     /// <c>PropertyGroupIter</c> (<c>Init</c> S 007767c0, <c>Next</c> S 00776690): the owner tribe's goods
     /// (<c>tp_addGood</c>) in script order that have a positive amount in the group good's own cost list. A member that is
     /// not in the tribe's list is never requested or consumed.
@@ -131,25 +126,27 @@ public static class ProductionRules
     }
 
     /// <summary>
-    /// <c>CanStartProduction</c> S 00565bd0, asked by the worker: production enabled and a worker; mode 10: no more than
-    /// 19 animals in the anchor's block (<c>animalsInBlock</c>, counted by home cell); a mine: <see cref="MineRules.CanStart"/>;
-    /// otherwise the recipe is empty or the input stock holds all of it (<c>Stock::HasAll</c>).
+    /// <c>CanStartProduction</c> S 00565bd0, asked by the worker: production enabled and a worker; mode 10
+    /// (<see cref="IWorkBehaviour.LimitsAnimalsInBlock"/>): no more than 19 animals in the anchor's block
+    /// (<c>animalsInBlock</c>, counted by home cell); a mine (<see cref="IWorkBehaviour.IsMine"/>): <see cref="MineRules.CanStart"/>;
+    /// otherwise the recipe is empty or the input stock holds all of it (<c>Stock::HasAll</c>). <paramref name="work"/> is the
+    /// type's work behaviour.
     /// </summary>
-    public static bool CanStart(BuildingDef type, ProductionState state, int workerCount, Stock input, MineOwner owner,
+    public static bool CanStart(BuildingDef type, IWorkBehaviour work, ProductionState state, int workerCount, Stock input, MineOwner owner,
         bool resourceCellLinked, int animalsInBlock)
     {
         ThrowIfCasern(type);
         if (!state.Enabled || workerCount == 0) return false;
-        if (type.Production.WorkingMode == BuildingWorkingMode.AnimalBreeding && animalsInBlock > AnimalBreedingLimit) return false;
+        if (work.LimitsAnimalsInBlock && animalsInBlock > AnimalBreedingLimit) return false;
         var recipe = RecipeOf(type);
-        if (IsMine(type))
+        if (work.IsMine(type))
             return MineRules.CanStart(resourceCellLinked, input.TotalUnits, recipe.Count > 0 ? recipe[0].Amount : 0, owner.MustEat);
         return recipe.Count == 0 || input.HasAll(recipe);
     }
 
     /// <summary>
     /// <c>StartProductionCycle</c> S 005657c0: <c>CycleRunning = true</c>; then, when the recipe is not empty (and for a
-    /// mine only when it must eat):
+    /// mine, <see cref="IWorkBehaviour.IsMine"/> of <paramref name="work"/>, only when it must eat):
     /// <list type="bullet">
     /// <item>first input not an <c>EitherGroup</c>: the whole recipe leaves the input stock (<c>RemoveList</c>, its
     /// failure ignored) and one request per unit of every entry is filed at once (<c>AddRequests</c> S 0064ea00);</item>
@@ -158,12 +155,13 @@ public static class ProductionRules
     /// consumed nor requested.</item>
     /// </list>
     /// </summary>
-    public static void Start(BuildingDef type, ProductionState state, Stock input, IWareRequests requests, TribeDef ownerTribe, MineOwner owner)
+    public static void Start(BuildingDef type, IWorkBehaviour work, ProductionState state, Stock input, IWareRequests requests,
+        TribeDef ownerTribe, MineOwner owner)
     {
         ThrowIfCasern(type);
         state.CycleRunning = true;
         var recipe = RecipeOf(type);
-        if (IsMine(type) && !owner.MustEat) return;
+        if (work.IsMine(type) && !owner.MustEat) return;
         if (recipe.Count == 0) return;
         var firstGood = GoodLists.GoodOf(recipe[0]);
         if (!IsEitherGroup(firstGood))
@@ -185,16 +183,12 @@ public static class ProductionRules
     }
 
     /// <summary>
-    /// <c>GetProductionDuration</c> S 00565ed0: <c>productionTime</c>, for working modes 6 and 10 multiplied in float32
-    /// by the owner's production-speed factor (sacrifice modifier <c>effective[4]</c>, 1.0 by default; S 00663390).
+    /// <c>GetProductionDuration</c> S 00565ed0: <c>productionTime</c>, for working modes 6 and 10
+    /// (<see cref="IWorkBehaviour.ScalesWithProductionSpeed"/> of the type's <paramref name="work"/>) multiplied in float32 by
+    /// the owner's production-speed factor (sacrifice modifier <c>effective[4]</c>, 1.0 by default; S 00663390).
     /// </summary>
-    public static float Duration(BuildingDef type, float productionSpeedFactor)
-    {
-        var mode = type.Production.WorkingMode;
-        return mode is BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding
-            ? type.Production.ProductionTime * productionSpeedFactor
-            : type.Production.ProductionTime;
-    }
+    public static float Duration(BuildingDef type, IWorkBehaviour work, float productionSpeedFactor) =>
+        work.ScalesWithProductionSpeed ? type.Production.ProductionTime * productionSpeedFactor : type.Production.ProductionTime;
 
     /// <summary>
     /// <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50: the <c>{good, amount}</c> of product slot
@@ -270,14 +264,16 @@ public static class ProductionRules
     }
 
     /// <summary>
-    /// <c>RequestAllInputs</c> S 00565a70: nothing without a product in slot 0, for a mine whose owner fails
+    /// <c>RequestAllInputs</c> S 00565a70: nothing without a product in slot 0, for a mine (<see cref="IWorkBehaviour.IsMine"/>
+    /// of the type's <paramref name="work"/>) whose owner fails
     /// <see cref="MineRules.IsStateNotDefault"/>, with <c>ignoreGoodCosts</c> or an empty recipe. First input an
     /// <c>EitherGroup</c>: every alternative up to the unscaled <c>stockLimit</c>, further entries not looked at. Otherwise
     /// every recipe entry up to <see cref="HpScaledStockLimit"/>.
     /// </summary>
-    public static void RequestAllInputs(BuildingDef type, Stock input, IWareRequests requests, TribeDef ownerTribe, MineOwner owner, int hitpoints)
+    public static void RequestAllInputs(BuildingDef type, IWorkBehaviour work, Stock input, IWareRequests requests, TribeDef ownerTribe,
+        MineOwner owner, int hitpoints)
     {
-        if (IsMine(type) && !owner.IsStateNotDefault) return;
+        if (work.IsMine(type) && !owner.IsStateNotDefault) return;
         if (type.Production.Product.Good is null) return;
         ThrowIfCasern(type);
         if (type.Production.IgnoreGoodCosts) return;

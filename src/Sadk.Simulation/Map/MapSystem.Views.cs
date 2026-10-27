@@ -12,4 +12,7 @@ public sealed partial class MapSystem : IMapInfoView, IBuildingPlacementQueries
 
     bool IBuildingPlacementQueries.CanPlaceBuildingTypeAt(int player, BuildingDef type, MapPos cell) =>
         Query.CanPlaceBuildingTypeAt(type, cell, player);
+
+    bool IBuildingPlacementQueries.PlacementRulesAllow(int player, BuildingDef type, MapPos cell) =>
+        PlacementRules.Allow(World, type, cell, player);
 }

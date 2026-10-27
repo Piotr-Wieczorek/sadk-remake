@@ -31,7 +31,7 @@ public sealed partial class VillageSystem : ISaveSection
         {
             w.Entry(b.Type);
             w.Int32(b.Owner);
-            b.Save(w);
+            b.Save(w, WorkOf(b));
         }
         w.Int32(remains.Count);
         foreach (var r in remains.Values)
@@ -120,7 +120,7 @@ public sealed partial class VillageSystem : ISaveSection
             var b = new Building { Type = type, TypeId = type.Id, Owner = owner };
             b.Requests.Transport = TransportSys;
             CreateTraining(b, player);
-            var links = b.Load(r, load.Registry);
+            var links = b.Load(r, load.Registry, WorkOf(b));
             var tribe = b.Tribe;
             b.Tribe = player.Tribe;
             b.Entrance = EntrancePosition(b);

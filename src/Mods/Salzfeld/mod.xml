@@ -1,0 +1,11 @@
+<Mod id="salzfeld" version="0.1.0">
+  <Title>Salt Works</Title>
+  <Description>A Bavarian building that wins salt from the water: built only near a shore, its worker walks to the water, fetches it, walks back and lets it dry for a long time, then the building has one unit of salt for the pretzel bakery. It changes the simulation: every player of a match needs it, and a match with it no longer runs in step with the original game.</Description>
+  <Dependencies>
+    <!-- its building copies core.game's Oxen Breeding, its worker runs core.game's step library -->
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/Salzfeld.dll</Simulation>
+  </Assemblies>
+</Mod>

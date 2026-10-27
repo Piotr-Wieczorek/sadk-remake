@@ -8,7 +8,9 @@ the data stage. Your mod sits in the game's `mods` folder and can use, extend or
 [docs/remake/mods.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/remake/mods.md).
 
 This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Godot's source generator)
-and `example/` (a mod that adds a tribe).
+and `example/` (a mod that adds a tribe). The game's own `salzfeld` mod (`mods\salzfeld`) is the example of a content mod:
+a building in XML, a presentation patch, its texts and one work behaviour, without Harmony and without client code
+([Work behaviours](#work-behaviours) shows its code).
 
 ## What you need
 
@@ -118,7 +120,7 @@ Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods
 
 | You want to | Use |
 |---|---|
-| add or change content: tribes, goods, buildings, AI profiles, sounds | the **data stage**: C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players |
+| add or change content: tribes, goods, buildings, AI profiles, sounds | the **data stage**: XML (`defs\*.xml`, below), C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players |
 | change how something works | **Harmony** (`ctx.Harmony`) on the engine's or another mod's methods |
 | let a player act in a match | a **game command**: a record with `[GameCommand]` (below) |
 | run simulation code every tick | a **system**: a class with `[SimSystem]`, placed between two named systems (below) |
@@ -144,6 +146,48 @@ public sealed class VikingsMod : IMod, IDataStage
     public void Updates(DataStageContext ctx) { /* change other mods' entries here */ }
 }
 ```
+
+### Content in XML
+
+A mod's `defs\*.xml` define and change entries without code. They are read in each sub-stage of the data stage after the
+mod's C# part and before its Lua file, files in name order. The root is `<Defs>`; an element named after a kind
+(`<Building>`, `<Good>`, `<Tribe>`, ...) defines an entry with its `key`, and `parent` starts it as a copy of an entry
+defined before (any mod's, a base-game one too), so it states only what differs. `<Update kind="…" key="…">` changes an
+existing entry in the same form, in the updates sub-stage. Attributes and child elements are the definition's C# members
+by name (case does not matter); a mod's own subclass of a definition (`type="MyBuildingDef"`) has its own members too.
+
+```xml
+<Defs>
+  <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="Salzfeld">
+    <Production ProducedSettler="">                   <!-- empty: no reference -->
+      <Product Good="saltBav"/>                       <!-- a record: what it leaves out stays (Amount) -->
+      <Behaviour use="salzfeld.saltWork" fetchTicks="30" workTicks="3500"/>
+    </Production>
+    <Construction>
+      <Cost><Item Good="plank" Amount="2"/></Cost>    <!-- items replace the list -->
+    </Construction>
+    <Placement>
+      <Rules><Rule use="placement.nearWater" distance="6"/></Rules>
+    </Placement>
+  </Building>
+  <Update kind="tribe" key="bavarians">
+    <Buildings><Add>salzfeld.saltworks</Add></Buildings> <!-- <Add> appends, <Remove> takes out what matches -->
+  </Update>
+</Defs>
+```
+
+- Scalars (text, numbers, `true`/`false`, enum names) and references are attributes or a child's text; a reference is the
+  target's key (`kind:key` where the member may name several kinds, `ProducedSettler="good:cow"`).
+- A section (`Production`) is a child whose attributes and children change only what they name.
+- A list's children (any name, `<Item>` by convention) replace its items; `<Add>` and `<Remove>` children change it
+  instead (`<Remove Good="plank"/>` removes the items whose `Good` is `plank`). A map (`DoorOffsetDirection`) is the same
+  with `key="bavarians"` on each child: `<Add key="bavarians">3</Add>`.
+- An element with `use` (a placement rule, a work behaviour) names registered code; its other attributes are the
+  parameters, which that code reads.
+
+Every reference must name an entry that exists by the end of your XML of that sub-stage. A mistake stops the load with
+your mod, the file, the line and the member: `[salzfeld] defs/salzfeld.xml:3: building 'salzfeld.saltworks':
+Production.Prodcut: no such member of ProductionSection`.
 
 ### Content in Lua
 
@@ -274,6 +318,82 @@ with the original. `validate-mods` lists every rule with its layers. The rules s
 buildings a goods distribution group serves). The shipped `refined` mod is an example of both. A mod may declare rules of
 its own (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change.
 
+### Placement rules
+
+Where a building may stand beyond the original's site check is data: `BuildingDef.Placement.Rules` lists rules by name
+with parameters (`<Rule use="placement.nearWater" distance="6"/>` in XML, `new SlotUse("placement.nearWater", ("distance",
+"6"))` in C#), and every rule must allow a site. The place command, upgrades and build mode (the cursor's mark, the
+build menu at a cell) all ask the same check, and so does the computer player when it picks a site. core.game registers `placement.nearWater(distance)`: a shore cell within
+`distance` cells of the building's entrance over walkable ground. A rule of your own is a class in your simulation
+assembly:
+
+```csharp
+[PlacementRule("vikings.onContinent")]             // <Rule use="vikings.onContinent" continent="2"/>
+public sealed class OnContinent : IPlacementRule
+{
+    public IEnumerable<string> CheckParameters(SlotUse use) =>
+        use.Get("continent") is null ? new[] { "the parameter continent is missing" } : Array.Empty<string>();
+
+    public bool Allows(in PlacementSite site) =>
+        site.World.Map is { } map && map.ContinentAt(site.Cell) == site.Use.Int("continent", 0);
+}
+```
+
+A rule reads the world and changes nothing, draws no random number and keeps no state. A building that names a rule no
+loaded mod registers, or parameters its rule refuses, stops the load naming the building. A later mod's rule of the same
+name replaces the earlier one; a match records which mod's rule ran.
+
+### Work behaviours
+
+What a building's worker does is its **work behaviour**, named by the definition (`Production.Behaviour`, with
+parameters: `<Behaviour use="salzfeld.saltWork" workTicks="3500"/>`); a building that names none runs the base behaviour
+of its working mode (`work.producing`, `work.fishing`, ...). A behaviour is a class with `[WorkBehaviour("name")]` in
+your simulation assembly (name `core.game` among your dependencies): one object serves every match, so it keeps no state
+of its own. A later mod's class under a name replaces the earlier one, the base game's too.
+
+The easy way is the **step library**: derive from `StepBehaviour` and plan the worker's job as steps. The library walks,
+times and saves the job for you:
+
+- `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`; your own `ITargetQuery`); nothing
+  found: the job runs its `Otherwise()` steps instead (none: it ends);
+- `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
+- `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
+  loop, `ActionKinds.HandlingSecondHalf` the pick-up); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
+  production speed applied;
+- `Carry(good)`, `Deliver()`: a unit in the worker's hands, then into the building's input stock;
+- `Produce(product)`: units into the building's output stock, where carriers fetch them;
+- `Rest(ticks)`: a wait.
+
+When the steps are done the worker rests for the building's rest time and starts the next job. The shipped `salzfeld`
+mod's whole behaviour:
+
+```csharp
+[WorkBehaviour("salzfeld.saltWork")]
+public sealed class SaltWork : StepBehaviour
+{
+    protected override Job Plan(in WorkContext job)
+    {
+        var p = job.Building.Definition.Production;
+        return new Job()
+            .Find(TargetQueries.NearestShore(p.WorkingRadius), out var water)
+            .WalkTo(water).Act(ActionKinds.HandlingSecondHalf, p.Behaviour.Int("fetchTicks", 30))
+            .WalkTo(JobTarget.Door).Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
+            .Produce(p.Product)
+            .Otherwise().Rest(p.RestTime);
+    }
+
+    public override bool ScalesWithProductionSpeed => true;
+}
+```
+
+`Plan` reads only the definition: a saved game rebuilds the job from it and puts back where the worker was. The
+building's panel is the original's production box, chosen from its data (a product, `StockLimit` -1 for the plain one
+without input slots). Its other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a copy of the Oxen
+Breeding), `patches\salzfeld.xml` (its model descriptor in `buildings.xml` and its build-menu icon) and its texts in
+`assets\game\language\<language>\salzfeld.txt` (a building's name is its text key). A behaviour that decides
+between targets or counts its own state overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each
+with the original's decision point).
+
 ### Settings
 
 A mod declares its settings in a settings stage, which runs before the data stage: a class implementing `ISettingsStage`,
@@ -377,27 +497,29 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`
 - `Core.Game.Rendering.Panels`: `UiTips.RegisterProvider`
+- `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
+  `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
   `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`, `BaseKinds`, `BuildingAiSection`,
   `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`, `DoodadType`,
   `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
-  `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `Position`, `ProductionSection`, `ProjectileType`,
-  `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectType`,
-  `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SoldierKindTable`,
-  `SoldierLevelTable`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
-  `TribeDef`
-- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`
+  `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
+  `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
+  `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`,
+  `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierSection`, `SoldierType`, `SoundDef`,
+  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `WorkBehaviourNames`
+- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
   `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
 - `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `ModContext`, `ModSettings.Bool`, `ModSettings.Changed`,
   `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
   `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
   `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SettingScope`
-- `Sadk.Engine.Registry`: `ComponentDef`, `Def`, `DefList<T>`, `DefSection`, `Freezable`, `PresentationAttribute`,
-  `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`,
-  `RegistryKind`, `ValidationContext`
+- `Sadk.Engine.Registry`: `ComponentDef`, `Def`, `DefList<T>`, `DefSection`, `Freezable`, `IDefCollection`, `IDefMap`,
+  `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`,
+  `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`, `ValidationContext`
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRequest`, `BuildingStockChanged`,
   `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`, `ChecksumWriter`, `CommandContext`,
@@ -409,18 +531,20 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `IEntityView`, `IFightListView`, `IFightView`,
   `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IMapInfoView`, `IMapScriptView`, `IMapView`,
   `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
-  `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`,
-  `ISacrificesView`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISoldierTrainingView`,
-  `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`,
-  `IVictoryView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`,
-  `NetTickLengthChanged`, `PackagePile`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
-  `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,
-  `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`,
-  `SacrificeState`, `SacrificeStateKind`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`,
-  `SpeedChanged`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
-  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
-  `VictoryProgress`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
+  `IProductAmountRule`, `ISacrificesView`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`,
+  `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`,
+  `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`,
+  `MatchDecided`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
+  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
+  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
+  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
+  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `ScriptReport`, `ScriptUi`,
+  `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StatisticsSampled`, `StreetAdded`,
+  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `WorldLayers.Register`
 
 ## Rules that keep the game stable

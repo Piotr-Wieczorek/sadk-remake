@@ -32,4 +32,10 @@ public interface IBuildingPlacementQueries
     /// second player, no border cell allowed.
     /// </summary>
     bool CanPlaceBuildingTypeAt(int player, BuildingDef type, MapPos cell);
+
+    /// <summary>
+    /// The type's placement rules alone (<see cref="PlacementRules.Allow"/>, mods.md §14.1): what build mode adds to the
+    /// cell's construction flags, which hold the original's tests; true for a type without rules.
+    /// </summary>
+    bool PlacementRulesAllow(int player, BuildingDef type, MapPos cell);
 }

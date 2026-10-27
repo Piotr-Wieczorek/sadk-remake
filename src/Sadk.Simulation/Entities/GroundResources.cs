@@ -84,29 +84,15 @@ public static class GroundResources
     }
 
     /// <summary>
-    /// The flood fill of <c>NMovie::LookForFishing::Start</c> S 0077f670 (<c>FishingSpotSearch</c>, map-resources.md §3.8 "Fish",
-    /// read 2026-10-16): breadth-first from <paramref name="start"/> (the cell north-east of the hut's anchor) over walkable cells
-    /// within <paramref name="radius"/> of it (<c>IsCellInRange</c> S 007802c0, the start cell tested like any other); every
-    /// shore cell (0x8) with a cell of a good that lies on water (<see cref="GoodRulesDef.GroundResourceOnWater"/>, the original's
-    /// literal <c>fish</c>) within <paramref name="fishingDistance"/> is collected in visiting order (<c>CollectCell</c>
-    /// S 00780300, which never stops the search).
+    /// The fisher's search of <c>NMovie::LookForFishing::Start</c> S 0077f670 (<c>FishingSpotSearch</c>, map-resources.md §3.8
+    /// "Fish", read 2026-10-16): the shore cells of <see cref="SearchShore"/> from <paramref name="start"/> (the cell north-east of
+    /// the hut's anchor) within <paramref name="radius"/>, every one with a cell of a good that lies on water
+    /// (<see cref="GoodRulesDef.GroundResourceOnWater"/>, the original's literal <c>fish</c>) within <paramref name="fishingDistance"/>
+    /// collected in visiting order (<c>CollectCell</c> S 00780300, which never stops the search).
     /// </summary>
-    public static void FindFishingSpots(this MapSystem map, MapPos start, int radius, int fishingDistance, List<MapPos> into)
-    {
-        var search = new FishingSpotSearch(map, start, radius, fishingDistance, into);
-        map.World.System<ResourceSystem>().Flood.Run(MapGrid.Of(start), search);
-    }
-
-    sealed class FishingSpotSearch(MapSystem map, MapPos centre, int radius, int fishingDistance, List<MapPos> into)
-        : Map.Kernels.IFloodFillPredicate
-    {
-        public bool CanExpand(Map.Kernels.GridCell from, Map.Kernels.GridCell to) =>
-            map.Grid.IsWalkable(to) && HexGrid.Distance(MapGrid.Of(to), centre) <= radius;
-
-        public bool Visit(Map.Kernels.GridCell c)
+    public static void FindFishingSpots(this MapSystem map, MapPos start, int radius, int fishingDistance, List<MapPos> into) =>
+        map.SearchShore(start, radius, cell =>
         {
-            var cell = MapGrid.Of(c);
-            if (!map.HasBits(cell, GridBits.Shore)) return false;
             // NMap::Resources::CountCellsOfTypeInRadius: the cells of the spiral of the fishing distance that hold fish
             foreach (var n in HexGrid.Spiral(cell, fishingDistance))
                 if (map.InMap(n) && map.ResourceAt(n).Type is var t and not -1 && OnWater(map, t))
@@ -115,6 +101,42 @@ public static class GroundResources
                     break;
                 }
             return false;
+        });
+
+    /// <summary>
+    /// The flood fill of the fisher's search (<c>NMovie::LookForFishing::Start</c> S 0077f670) without its fish test:
+    /// breadth-first from <paramref name="start"/> over walkable cells within <paramref name="radius"/> of it
+    /// (<c>IsCellInRange</c> S 007802c0, the start cell tested like any other); every shore cell (0x8) it enters goes to
+    /// <paramref name="visit"/> in visiting order, which stops the search by returning true. Whether it was stopped.
+    /// Visiting order is the walk's: a cell fewer steps away comes first.
+    /// </summary>
+    public static bool SearchShore(this MapSystem map, MapPos start, int radius, Func<MapPos, bool> visit) =>
+        map.World.System<ResourceSystem>().Flood.Run(MapGrid.Of(start), new ShoreSearch(map, start, radius, visit));
+
+    /// <summary>
+    /// The first shore cell <see cref="SearchShore"/> enters, the nearest over walkable ground (a placement rule's site, a
+    /// worker's way to the water); <see cref="MapPos.None"/> when none lies within <paramref name="radius"/>.
+    /// </summary>
+    public static MapPos NearestShoreCell(this MapSystem map, MapPos start, int radius)
+    {
+        var found = MapPos.None;
+        map.SearchShore(start, radius, cell =>
+        {
+            found = cell;
+            return true;
+        });
+        return found;
+    }
+
+    sealed class ShoreSearch(MapSystem map, MapPos centre, int radius, Func<MapPos, bool> visit) : Map.Kernels.IFloodFillPredicate
+    {
+        public bool CanExpand(Map.Kernels.GridCell from, Map.Kernels.GridCell to) =>
+            map.Grid.IsWalkable(to) && HexGrid.Distance(MapGrid.Of(to), centre) <= radius;
+
+        public bool Visit(Map.Kernels.GridCell c)
+        {
+            var cell = MapGrid.Of(c);
+            return map.HasBits(cell, GridBits.Shore) && visit(cell);
         }
     }
 

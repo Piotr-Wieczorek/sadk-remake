@@ -4,8 +4,8 @@ using Core.Game.Map.Kernels;
 using Core.Game.Military;
 using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
-using Core.Game.Statistics;
 using Core.Game.Transport;
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -13,15 +13,15 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Village;
 
 // The worker's job (IWorkerJobs; Worker::Update S 0065d7f0, ChooseNextWork S 0065d660, RestOrIdleOutside S 0065d3b0;
-// settlers-jobs.md §3.5) for the modes that work inside the building (4 settler breeding, 6 producing, 10 animal breeding)
-// and the idle modes 8 and 9, with the movies' calls into the production (IWorkplaceWorld). The gatherers (modes 0, 1, 2, 3,
-// 7) are in GathererJobs.cs, the scholar (11) in DiggingJobs.cs; the catapult (5) is here, its movie in CatapultMovies.cs and its
-// catapult in Catapult.cs.
+// settlers-jobs.md §3.5): the worker's own states, and where the original branches on the working mode the workplace's work
+// behaviour (Work/, IWorkBehaviour; docs/remake/mods.md §14.1), with the movies' calls into the production (IWorkplaceWorld).
+// The gatherers' movie calls are in GathererJobs.cs, the scholar's in DiggingJobs.cs; the catapult's attack start is here, its
+// movie in CatapultMovies.cs and its catapult in Catapult.cs.
 public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 {
     ICarryWorld? CarryWorld => TransportSys?.Carry;
 
-    WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld, MilitarySys);
+    internal WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld, MilitarySys);
 
     Building? WorkplaceOf(SettlerCore s) => s is Worker w ? ById(w.WorkplaceBuilding) : null;
 
@@ -89,10 +89,9 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// <summary>
     /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c> S 0065cc40: the
     /// catapult's target cleared, <c>ReturnFromIdle</c> at the idle position, else <c>BringGoodOut</c>); (2) production off → the
-    /// catapult's target cleared, rest; (3) by working mode: 4, 6, 10 produce when <c>CanStartProduction</c> holds
-    /// (<c>ReturnFromIdle</c> at the idle position, else <c>ProduceGood</c>), 5 attacks (<see cref="TryStartCatapultAttack"/>), 8
-    /// sets 0x1d, 9 nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. The packages are the
-    /// transport's (<see cref="TransportSystem.Carry"/>); in a world without a transport system step 1 is passed over.
+    /// catapult's target cleared, rest; (3) by working mode, the workplace's work behaviour starts the next work
+    /// (<see cref="IWorkBehaviour.Start"/>); (4) a work that does not start → <see cref="RestOrIdleOutside"/>. The packages are
+    /// the transport's (<see cref="TransportSystem.Carry"/>); in a world without a transport system step 1 is passed over.
     /// </summary>
     public void ChooseNextWork(Worker worker)
     {
@@ -111,34 +110,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             RestOrIdleOutside(worker);
             return;
         }
-        bool started;
-        switch (b.Definition.Production.WorkingMode)
-        {
-            case BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding:
-                if (!CanStartProduction(b)) started = false;
-                else if (IsAtIdlePosition(worker)) started = worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
-                else started = worker.SetStateAndStartMovie(movies.ProduceGood, SettlerStates.Work);
-                break;
-            case BuildingWorkingMode.Foresting or BuildingWorkingMode.Mining or BuildingWorkingMode.Farming or BuildingWorkingMode.Fishing
-                or BuildingWorkingMode.Hunting:
-                started = StartGathering(worker, b);
-                break;
-            case BuildingWorkingMode.Catapult:
-                started = TryStartCatapultAttack(worker, b, movies);
-                break;
-            case BuildingWorkingMode.Scholar:
-                started = TryStartDigging(worker);
-                break;
-            case BuildingWorkingMode.Idling:
-                worker.State = SettlerStates.Work;
-                return;
-            case BuildingWorkingMode.Sacrifice:
-                return;
-            default:
-                started = false;
-                break;
-        }
-        if (!started) RestOrIdleOutside(worker);
+        if (!WorkOf(b).Start(new WorkContext(this, worker, b))) RestOrIdleOutside(worker);
     }
 
     /// <summary>
@@ -147,7 +119,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// <c>ReturnFromIdle</c> (0x13) at the idle position, else <c>CatapultAttack</c> (0x1d); otherwise false. Without a military
     /// system nothing starts.
     /// </summary>
-    bool TryStartCatapultAttack(Worker worker, Building b, WorkerMovies movies)
+    internal bool TryStartCatapultAttack(Worker worker, Building b, WorkerMovies movies)
     {
         if (MilitarySys is not { } military || movies.CatapultAttack is not { } attack) return false;
         military.SelectCatapultTarget(b);
@@ -169,18 +141,20 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     }
 
     /// <summary>
-    /// The states of <c>Worker::Update</c> S 0065d7f0 after 1 and 4: the idle movies and <c>Rest</c> finished →
-    /// <see cref="ChooseNextWork"/>; <c>BringGoodOut</c> finished → <see cref="ChooseNextWork"/> for modes 8 and 9, else rest;
-    /// 0x1d (the work movie finished) by mode: 6 stamps and brings the product out, 4 and 10 stamp and go to 0x24, 5 stamps and
-    /// rests in 0x1e; 0x24 releases a bred settler (mode 4) or an animal (mode 10); 0x1e of mode 5 (the rest finished) →
-    /// <see cref="ChooseNextWork"/>.
+    /// The states of <c>Worker::Update</c> S 0065d7f0 after 1 and 4: first the job's own states (the work behaviour's
+    /// <see cref="IWorkBehaviour.UpdateJob"/>: the gatherers', the scholar's); the way home finished → rest; the idle movies and
+    /// <c>Rest</c> finished → <see cref="ChooseNextWork"/>; <c>BringGoodOut</c> finished → the behaviour's
+    /// <see cref="IWorkBehaviour.BringOutFinished"/> (modes 8 and 9 the next work, else rest); 0x1d, 0x1e and 0x24 by the
+    /// behaviour (<see cref="IWorkBehaviour.UpdateWork"/>, <see cref="IWorkBehaviour.UpdateSecondWork"/>,
+    /// <see cref="IWorkBehaviour.Release"/>).
     /// </summary>
     public void Update(Worker worker)
     {
         if (WorkplaceOf(worker) is not { } b) return;
         var movies = MoviesOf(worker);
-        var mode = b.Definition.Production.WorkingMode;
-        if (UpdateGathering(worker, b, mode)) return;
+        var work = WorkOf(b);
+        var job = new WorkContext(this, worker, b);
+        if (work.UpdateJob(job)) return;
         switch (worker.State)
         {
             case SettlerStates.BringGoodHome or SettlerStates.ReturnHome:
@@ -196,75 +170,18 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 if (movies.Rest.Update()) ChooseNextWork(worker);
                 return;
             case SettlerStates.BringGoodOut:
-                if (movies.BringGoodOut?.Update() != false)
-                {
-                    if (mode is BuildingWorkingMode.Idling or BuildingWorkingMode.Sacrifice) ChooseNextWork(worker);
-                    else RestOrIdleOutside(worker);
-                }
+                if (movies.BringGoodOut?.Update() != false) work.BringOutFinished(job);
                 return;
             case SettlerStates.Work:
-                UpdateWorkState(worker, b, movies, mode);
+                work.UpdateWork(job);
                 return;
-            case SettlerStates.SecondWork when mode == BuildingWorkingMode.Catapult:
-                if (movies.Rest.Update()) ChooseNextWork(worker);
+            case SettlerStates.SecondWork:
+                work.UpdateSecondWork(job);
                 return;
             case SettlerStates.ReleaseProduct:
-                UpdateRelease(worker, b, mode);
+                work.Release(job);
                 return;
         }
-    }
-
-    void UpdateWorkState(Worker worker, Building b, WorkerMovies movies, BuildingWorkingMode mode)
-    {
-        if (mode == BuildingWorkingMode.Catapult)
-        {
-            // S 0065d7f0 mode 5: the attack finished → stamp, Rest in state 0x1e
-            if (movies.CatapultAttack?.Update() != true) return;
-            worker.LastWorkTick = unchecked((uint)World.Tick);
-            worker.SetStateAndStartMovie(movies.Rest, SettlerStates.SecondWork);
-            return;
-        }
-        if (mode is not (BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding)) return;
-        if (!movies.ProduceGood.Update()) return;
-        worker.LastWorkTick = unchecked((uint)World.Tick);
-        if (mode != BuildingWorkingMode.Producing)
-        {
-            worker.State = SettlerStates.ReleaseProduct;
-            return;
-        }
-        if (movies.BringGoodOut is { } bringOut) worker.SetStateAndStartMovie(bringOut, SettlerStates.BringGoodOut);
-        else RestOrIdleOutside(worker);
-    }
-
-    /// <summary>
-    /// State 0x24 (S 0065d7f0): mode 4, the produced settler good released one per spawn cooldown while the building can supply
-    /// it, each release counted in the owner's statistics (<c>Statistics::AddGoodAmount(owner, good, 1)</c>), then rest; mode 10, entry 0 of the goods list taken from the stock and the produced animal spawned walking at the
-    /// building cell, then rest.
-    /// </summary>
-    void UpdateRelease(Worker worker, Building b, BuildingWorkingMode mode)
-    {
-        var produced = b.Definition.Production.ProducedSettler?.Entry;
-        if (mode == BuildingWorkingMode.SettlerBreeding)
-        {
-            if (produced is null || !CanSupplyGood(b, produced))
-            {
-                RestOrIdleOutside(worker);
-                return;
-            }
-            if (b.SpawnCooldown == 0)
-            {
-                SpawnSettlerOfGood(b, produced);
-                if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(worker.Owner, produced, 1);
-            }
-            return;
-        }
-        if (mode == BuildingWorkingMode.AnimalBreeding && produced is not null)
-        {
-            var slot = b.Definition.Production.Product;
-            if (slot.Good?.Entry is { } good) b.OutputStock.RemoveEntry(good, slot.Amount);
-            ResourceSys?.SpawnAnimalWalking(produced, b.Cell);
-        }
-        RestOrIdleOutside(worker);
     }
 
     /// <summary>
@@ -305,9 +222,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     /// <summary>
     /// <c>PickupProduct::Start</c> S 00777f80's good: one ware taken from the depot (<c>Depot::TakeOneWare</c>, the first plain
-    /// ware of the output stock in ascending good order) when it has any, else entry 0 of the goods list; for a hunter (mode 7)
-    /// with a linked animal, while the animal's stack for the owner's tribe is not exhausted, the good popped from it
-    /// (<c>PopStackGood</c>) instead, and an animal whose stack is then exhausted starts disappearing (state 8); −1 without a
+    /// ware of the output stock in ascending good order) when it has any, else entry 0 of the goods list as the workplace's
+    /// work behaviour takes it (<see cref="IWorkBehaviour.ProductGood"/>: a hunter's, the linked animal's stack); −1 without a
     /// good.
     /// </summary>
     int IWorkplaceWorld.ChooseProductGood(SettlerCore worker)
@@ -321,12 +237,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 return good.Id;
             }
         int product = b.Definition.Production.Product.Good?.Entry?.Id ?? -1;
-        if (b.Definition.Production.WorkingMode != BuildingWorkingMode.Hunting || !b.Animal.IsValid
-            || ResourceSys?.AnimalById(b.Animal) is not { } animal) return product;
-        var tribe = OwnerTribe(b);
-        if (!ResourceSystem.IsStackFull(animal, tribe)) product = ResourceSys.PopStackGood(animal, tribe)?.Id ?? -1;
-        if (ResourceSystem.IsStackFull(animal, tribe)) ResourceSys.StartDisappearing(animal);
-        return product;
+        return WorkOf(b).ProductGood(new WorkContext(this, (Worker)worker, b), product);
     }
 
     long IWorkplaceWorld.WorkplaceFlag(SettlerCore worker) => WorkplaceOf(worker) is { EntranceFlag.IsValid: true } b ? b.EntranceFlag.Value : -1;

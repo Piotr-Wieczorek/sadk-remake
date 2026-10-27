@@ -214,17 +214,19 @@ public static class SelectionRules
         if (def is null) return SelectionKind.BuildingDefault;
         if (def.Military.Catapult) return SelectionKind.Catapult;
         if (def.Military.Casern && !def.Depot) return SelectionKind.Casern;
+        // the sacrifice, mine and scholar tests of the working mode, as the type's work behaviour answers them
+        var work = world.View<IWorkBehaviourView>()?.TraitsOf(def) ?? default;
         // BuildingSacrifice_IsIdle S 00560c20: the select box while the site is ready (state 2), else the running box
-        if (def.Production.WorkingMode == BuildingWorkingMode.Sacrifice)
+        if (work.Sacrifice)
             return world.View<ISacrificesView>()?.BuildingState(b.Id) is { State: not 2 } ? SelectionKind.SacrificeRunning : SelectionKind.SacrificeSelect;
-        if (def.Size == 8 && def.Production.WorkingMode == BuildingWorkingMode.Producing)
+        if (work.Mine)
             return world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: true } ? SelectionKind.Mine : SelectionKind.ProductionPlain;
         if (def.Production.Product.Good is { IsResolved: true })
             return def.Production.StockLimit < 1 ? SelectionKind.ProductionPlain : SelectionKind.Production;
         if (def.Production.PlantingDeposit is { IsResolved: true } d && d.Definition.Good is { IsResolved: true })
             return SelectionKind.ProductionPlain;
         if (def.Depot) return SelectionKind.Depot;
-        return def.Production.WorkingMode == BuildingWorkingMode.Scholar ? SelectionKind.BuildingDefaultScholar : SelectionKind.BuildingDefault;
+        return work.Scholar ? SelectionKind.BuildingDefaultScholar : SelectionKind.BuildingDefault;
     }
 
     /// <summary>

@@ -288,7 +288,8 @@ public sealed partial class TransportSystem
 
     /// <summary>
     /// The end of <c>PutDownPackage</c>'s drop (S 0077a8e0, streets-transport.md §3.9 "Extra units of a worker's product"): for
-    /// a worker holding nothing whose workplace type works in mode 1, 2, 3 or 7 (mining, farming, fishing, hunting), the
+    /// a worker holding nothing whose workplace type works in mode 1, 2, 3 or 7 (mining, farming, fishing, hunting; the work
+    /// behaviour's <see cref="Work.IWorkBehaviour.PutsDownExtraUnits"/>), the
     /// workplace's product slot 0 as <c>GetEntryWithModifiers</c> S 00661c50 gives it (the rule <c>production.productAmount</c>,
     /// <see cref="VillageSystem.ProductAmount"/>, with the owner's sacrifice flag 12, <see cref="IVillageSacrifices.CornDoublingFlag"/>);
     /// with the owner's flag on his cell, <c>count − 1</c>
@@ -303,8 +304,7 @@ public sealed partial class TransportSystem
     {
         if (s is not Worker w || w.Package.IsValid) return;
         if (Village.BuildingById(w.WorkplaceBuilding) is not { } b) return;
-        if (b.Definition.Production.WorkingMode is not (BuildingWorkingMode.Mining or BuildingWorkingMode.Farming
-            or BuildingWorkingMode.Fishing or BuildingWorkingMode.Hunting)) return;
+        if (!Village.WorkOf(b).PutsDownExtraUnits) return;
         if (Core.Game.Village.Kernels.ProductionRules.ProductOutput(b.Definition, 0, b.Owner,
             World.Systems.OfType<IVillageSacrifices>().FirstOrDefault()?.CornDoublingFlag(b.Owner) ?? 0,
             productAmount ??= World.Rules.Get<IProductAmountRule>()) is not { } output) return;

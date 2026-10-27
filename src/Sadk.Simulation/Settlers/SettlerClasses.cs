@@ -78,6 +78,7 @@ public sealed partial class Worker : Settler
         if (!SettlerStates.IsActive(State)) return;
         if (!WorkplaceBuilding.IsValid)
         {
+            StepJob = null;
             StopAndSetState3();
             return;
         }

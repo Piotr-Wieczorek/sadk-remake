@@ -4,6 +4,7 @@ using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Statistics;
 using Core.Game.Village.Kernels;
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -113,11 +114,12 @@ public sealed partial class VillageSystem
         UpdateWorkerRequest(b);
         UpdateDepositSearch(b);
         UpdateHuntTargetSearch(b);
-        if (ProductionRules.IsMine(d)) UpdateResourceSearch(b);
+        var work = WorkOf(d);
+        if (work.IsMine(d)) UpdateResourceSearch(b);
         UpdateSettlerSpawn(b);
         UpdateMilitary(b);
         if (d.Depot || d.Military.Casern) UpdateStockKeeping(b);
-        if (d.Production.WorkingMode == BuildingWorkingMode.Sacrifice) sacrifices?.UpdateBuilding(b);
+        if (work.IsSacrifice) sacrifices?.UpdateBuilding(b);
         UpdateHitpoints(b);
     }
 
@@ -141,8 +143,8 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Building::UpdateDepositSearch</c> S 0055bfb0: below 100 (the signed <c>CMP 0x64; JL</c> at 0055bfba) the counter goes
-    /// up; otherwise it goes to 0 and a building of mode 1 or 2 without a linked deposit, whose product's mining good has
-    /// deposits, links the nearest free deposit of that good within its working radius.
+    /// up; otherwise it goes to 0 and a building of mode 1 or 2 (<see cref="IWorkBehaviour.LinksDeposit"/>) without a linked
+    /// deposit, whose product's mining good has deposits, links the nearest free deposit of that good within its working radius.
     /// </summary>
     void UpdateDepositSearch(Building b)
     {
@@ -153,7 +155,7 @@ public sealed partial class VillageSystem
         }
         b.TickCounter = 0;
         var d = b.Definition;
-        if (d.Production.WorkingMode is not (BuildingWorkingMode.Mining or BuildingWorkingMode.Farming)) return;
+        if (!WorkOf(d).LinksDeposit) return;
         if (MiningGoodOf(d) is not { } mining || mining.Definition is not GoodDef { EnableDeposits: true } || b.Deposit.IsValid) return;
         if (ResourceSys?.FindNearestFreeDeposit(b.Cell, mining, d.Production.WorkingRadius) is not { } found) return;
         b.Deposit = found.Id;
@@ -161,8 +163,8 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Building::UpdateHuntTargetSearch</c> S 0055c050, right after the deposit search: at 0 (just wrapped) a hunter (mode 7)
-    /// without a linked animal links the nearest huntable animal within its working radius; otherwise the counter goes up. The
+    /// <c>Building::UpdateHuntTargetSearch</c> S 0055c050, right after the deposit search: at 0 (just wrapped) a hunter (mode 7,
+    /// <see cref="IWorkBehaviour.HuntsAnimal"/>) without a linked animal links the nearest huntable animal within its working radius; otherwise the counter goes up. The
     /// two searches together run every 51 ticks, first in the 51st update of the finished branch (§3.9).
     /// </summary>
     void UpdateHuntTargetSearch(Building b)
@@ -173,7 +175,7 @@ public sealed partial class VillageSystem
             return;
         }
         var d = b.Definition;
-        if (d.Production.WorkingMode != BuildingWorkingMode.Hunting || b.Animal.IsValid) return;
+        if (!WorkOf(d).HuntsAnimal || b.Animal.IsValid) return;
         if (ResourceSys?.FindNearestHuntableAnimal(b.Owner, OwnerTribe(b), b.Cell, d.Production.WorkingRadius) is not { } found) return;
         b.Animal = found.Id;
         ResourceSys.LinkHunter(found, b.Id);
@@ -326,7 +328,7 @@ public sealed partial class VillageSystem
     TribeDef? OwnerTribeDef(Building b) =>
         PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe?.Definition as TribeDef : b.Tribe?.Definition as TribeDef;
 
-    RegistryEntry? OwnerTribe(Building b) => PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe : b.Tribe;
+    internal RegistryEntry? OwnerTribe(Building b) => PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe : b.Tribe;
 
     static ulong Unique(Building b) => unchecked((ulong)b.Id.Value);
 

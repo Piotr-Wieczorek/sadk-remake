@@ -1,3 +1,4 @@
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -28,7 +29,8 @@ public static class BuildingBuffRules
     /// Whether a buff's test concerns a building type at all, and if so whether the buff holds:
     /// <list type="bullet">
     /// <item><description><see cref="BuildingBuff.MinersFed"/>: a mine, that is <c>size == 8</c> (<c>SizeMine</c>) and working
-    /// mode 6 (<c>Producing</c>; S 006abcf0 compares <c>+0x3c</c> and <c>+0x80</c>); holds unless <c>MinersNeedFood</c>
+    /// mode 6 (<c>Producing</c>; S 006abcf0 compares <c>+0x3c</c> and <c>+0x80</c>; <see cref="IWorkBehaviour.IsMine"/> of the
+    /// type's <paramref name="work"/>); holds unless <c>MinersNeedFood</c>
     /// (S 00663430: <c>flags[7] != 1</c>).</description></item>
     /// <item><description><see cref="BuildingBuff.Armor"/>: an active military building; holds while
     /// <c>ScaleCatapultDamage(100)</c> (S 006633f0: <c>trunc(100 / effective[11])</c>) is below 100.</description></item>
@@ -36,21 +38,22 @@ public static class BuildingBuffRules
     /// (S 006634d0: <c>territoryRange + flags[14]</c> for a type with <c>territoryRange &gt; 0</c>) differs from
     /// <c>territoryRange</c>.</description></item>
     /// <item><description><see cref="BuildingBuff.Product"/>: working mode 2; holds while <c>GetEntryWithModifiers</c> of product
-    /// slot 0 (S 00661c50, the rule <c>production.productAmount</c>: the corn doubling) differs from the slot.</description></item>
+    /// slot 0 (S 00661c50, the rule <c>production.productAmount</c>: the corn doubling) differs from the slot. The test reads
+    /// the data value, as the rule does.</description></item>
     /// <item><description><see cref="BuildingBuff.ProductionTime"/>: a type with a product in slot 0 (<c>HasGoods(0)</c>); holds
-    /// while <c>GetProductionTime</c> (S 00663390) differs from <c>productionTime</c>.</description></item>
+    /// while <c>GetProductionTime</c> (S 00663390, <see cref="ProductionRules.Duration"/>) differs from <c>productionTime</c>.</description></item>
     /// <item><description><see cref="BuildingBuff.WorkerPause"/>: a type with a product in slot 0; holds while <c>restTime</c> is
     /// below <c>trunc(restTime · effective[13])</c> (S 00663410).</description></item>
     /// </list>
     /// </summary>
-    public static bool? Runs(BuildingBuff buff, BuildingDef def, in BuffInputs at)
+    public static bool? Runs(BuildingBuff buff, BuildingDef def, IWorkBehaviour work, in BuffInputs at)
     {
         var p = def.Production;
         bool hasProduct = p.Product.Good is { IsResolved: true };
         switch (buff)
         {
             case BuildingBuff.MinersFed:
-                if (def.Size != 8 || p.WorkingMode != BuildingWorkingMode.Producing) return null;
+                if (!work.IsMine(def)) return null;
                 return at.Flag((int)SacrificeEffectType.MinerNeedNoFood) == 1;
             case BuildingBuff.Armor:
                 if (!at.ActiveMilitary) return null;
@@ -66,7 +69,7 @@ public static class BuildingBuffRules
                        && o.Amount != p.Product.Amount;
             case BuildingBuff.ProductionTime:
                 if (!hasProduct) return null;
-                return ProductionRules.Duration(def, at.Effective((int)SacrificeEffectType.ProductionSpeed)) != p.ProductionTime;
+                return ProductionRules.Duration(def, work, at.Effective((int)SacrificeEffectType.ProductionSpeed)) != p.ProductionTime;
             case BuildingBuff.WorkerPause:
                 if (!hasProduct) return null;
                 return p.RestTime < (int)(p.RestTime * at.Effective((int)SacrificeEffectType.WorkerPause));
@@ -78,12 +81,12 @@ public static class BuildingBuffRules
     /// <summary>
     /// The tests of all six buffs (<see cref="Runs"/>), in the order S 006abcf0 runs them.
     /// </summary>
-    public static BuildingBuffState All(BuildingDef def, in BuffInputs at)
+    public static BuildingBuffState All(BuildingDef def, IWorkBehaviour work, in BuffInputs at)
     {
         int applies = 0, holds = 0;
         for (int i = 0; i < BuildingBuffState.Count; i++)
         {
-            if (Runs((BuildingBuff)i, def, at) is not { } runs) continue;
+            if (Runs((BuildingBuff)i, def, work, at) is not { } runs) continue;
             applies |= 1 << i;
             if (runs) holds |= 1 << i;
         }

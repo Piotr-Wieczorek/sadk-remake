@@ -25,6 +25,11 @@ public interface ITransportVillage
     Building? BuildingById(EntityId id);
 
     /// <summary>
+    /// The work behaviour of the building's type (<see cref="VillageSystem.WorkOf(Building)"/>).
+    /// </summary>
+    Work.IWorkBehaviour WorkOf(Building b);
+
+    /// <summary>
     /// The depot's good flag for the good is enabled (<c>GoodFlags::IsEnabled</c>, after the second-carrier redirect).
     /// </summary>
     bool IsGoodFlagEnabled(Building b, RegistryEntry good);

@@ -325,6 +325,7 @@ public sealed partial class MatchView : Node3D
             {
                 settlers.WorkTarget = id => work.WorkTarget(new EntityId(id));
                 settlers.WorkObjectOf = id => work.WorkDeposit(new EntityId(id)) is { IsValid: true } deposit ? deposit.Value : null;
+                if (shown.View<IWorkBehaviourView>() is { } behaviours) settlers.WorksAtDeposit = type => behaviours.TraitsOf(type).WorksAtDeposit;
                 // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
                 if (renderer.Layer<ObjectLayer>() is { } workObjects) settlers.WorkObjects = new DepositWorkObjects(growth, workObjects, map);
                 // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)

@@ -19,6 +19,11 @@ public sealed partial class Registry
     public bool IsFrozen { get; private set; }
 
     /// <summary>
+    /// The registry's walker of definitions (members, copies), for the engine's readers of definitions (the XML definitions).
+    /// </summary>
+    internal DefWalker Walker => walker;
+
+    /// <summary>
     /// Hash over every simulation-relevant field of every entry (mods.md §6.5), lower-case hex SHA-256; valid after
     /// <c>Freeze</c>.
     /// </summary>

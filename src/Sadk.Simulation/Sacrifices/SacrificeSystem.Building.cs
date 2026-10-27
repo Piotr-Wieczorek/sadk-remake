@@ -19,9 +19,10 @@ public sealed partial class SacrificeSystem
     public static bool IsAutomaticClass(BuildingDef d) => d.Construction.ConstructionTime < 1 && !VillageSystem.IsHeadquartersType(d);
 
     /// <summary>
-    /// Whether the building's type is a sacrifice building (working mode 9, <c>BuildingWorkingMode_Sacrifice</c>).
+    /// Whether the building's type is a sacrifice building (working mode 9, <c>BuildingWorkingMode_Sacrifice</c>; the work
+    /// behaviour's <see cref="Work.IWorkBehaviour.IsSacrifice"/>).
     /// </summary>
-    public static bool IsSacrificeBuilding(Building b) => b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice;
+    public bool IsSacrificeBuilding(Building b) => Village is { } village && village.WorkOf(b).IsSacrifice;
 
     /// <summary>
     /// <c>VillageSacrifice::Update</c> S 00561940, called by the village for every finished building of working mode 9 after its

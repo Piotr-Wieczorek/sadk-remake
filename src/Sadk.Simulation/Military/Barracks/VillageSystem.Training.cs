@@ -69,7 +69,7 @@ public sealed partial class VillageSystem
     void RequestTrainingInputs(Building b)
     {
         var d = b.Definition;
-        if (Village.Kernels.ProductionRules.IsMine(d) && !MineOwnerOf(b).IsStateNotDefault) return;
+        if (WorkOf(d).IsMine(d) && !MineOwnerOf(b).IsStateNotDefault) return;
         if (d.Production.Product.Good is null) return;
         b.Training?.UpdateInputRequests();
     }

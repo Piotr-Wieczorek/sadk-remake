@@ -8,7 +8,7 @@
            <Import Project="C:\Games\SAdK Remake\sdk\Mod.props" />
          </Project>
 
-       next to the mod's mod.xml (and intents.xml, assets/, patches/ when it has them). It gives the project:
+       next to the mod's mod.xml (and intents.xml, assets/, patches/, defs/ when it has them). It gives the project:
        - the game's assemblies (engine, session, presentation, Godot, Harmony) as references, never copied: the game
          provides them when it loads the mod;
        - the assemblies of every mod that mod.xml names under <Dependencies> as <Requires> or <Optional>, from the
@@ -28,7 +28,7 @@
     <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
-    <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or ModRoot for a mod of several
+    <!-- where mod.xml, intents.xml, assets/, patches/ and defs/ are: the project's folder, or ModRoot for a mod of several
          projects under one mod.xml (a simulation and a client assembly) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
@@ -117,7 +117,8 @@
              Text="mod.xml names %(_ModDependency.Identity), which is not in $(GameFolder)/mods: its types are not available" />
   </Target>
 
-  <!-- after a build: mod.xml, intents.xml, assets/ and patches/ and the mod's own assembly into mods/<id>/ -->
+  <!-- after a build: mod.xml, intents.xml, assets/, patches/ and defs/ (the XML definitions) and the mod's own assembly into
+       mods/<id>/ -->
   <Target Name="CopyModToGame" AfterTargets="Build" Condition="'$(CopyModToGame)' == 'true'">
     <Error Condition="'$(ModId)' == ''" Text="set ModId in the mod's project (its id from mod.xml)" />
     <ItemGroup>
@@ -125,6 +126,7 @@
       <_ModTop Include="$(ModRoot)intents.xml" Condition="Exists('$(ModRoot)intents.xml')" />
       <_ModAssets Include="$(ModRoot)assets/**/*" />
       <_ModPatches Include="$(ModRoot)patches/**/*" />
+      <_ModDefs Include="$(ModRoot)defs/**/*" />
       <_ModCode Include="$(TargetPath)" />
       <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
       <!-- the documentation file: a mod that depends on this one gets its descriptions in the editor -->
@@ -138,12 +140,16 @@
       <_ModPatchesCopied Include="$(GameFolder)/mods/$(ModId)/patches/**/*" />
       <_ModPatchesKept Include="@(_ModPatches->'$(GameFolder)/mods/$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" />
       <_ModPatchesStale Include="@(_ModPatchesCopied)" Exclude="@(_ModPatchesKept)" />
+      <_ModDefsCopied Include="$(GameFolder)/mods/$(ModId)/defs/**/*" />
+      <_ModDefsKept Include="@(_ModDefs->'$(GameFolder)/mods/$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ModDefsStale Include="@(_ModDefsCopied)" Exclude="@(_ModDefsKept)" />
     </ItemGroup>
     <!-- files the mod no longer has (deleted or moved elsewhere): removed from the game's copy, so they do not linger in
          the mod's layer and shadow another layer's file -->
-    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale)" />
+    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale);@(_ModDefsStale)" />
     <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameFolder)/mods/$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameFolder)/mods/$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModDefs)" DestinationFiles="@(_ModDefs->'$(GameFolder)/mods/$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameFolder)/mods/$(ModId)/bin" SkipUnchangedFiles="true" />
   </Target>
 </Project>

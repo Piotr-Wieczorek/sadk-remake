@@ -34,15 +34,15 @@ public class ProductionKernelTests
         var output = new Stock();
         var requests = new Requests();
         input.AddOne(c.Flour);
-        Assert.False(ProductionRules.CanStart(c.Bakery, state, 1, input, Human(1), false, 0));
+        Assert.False(ProductionRules.CanStart(c.Bakery, SimKit.WorkOf(c.Bakery), state, 1, input, Human(1), false, 0));
         input.AddOne(c.Corn);
-        Assert.True(ProductionRules.CanStart(c.Bakery, state, 1, input, Human(1), false, 0));
-        Assert.False(ProductionRules.CanStart(c.Bakery, state, 0, input, Human(1), false, 0));
+        Assert.True(ProductionRules.CanStart(c.Bakery, SimKit.WorkOf(c.Bakery), state, 1, input, Human(1), false, 0));
+        Assert.False(ProductionRules.CanStart(c.Bakery, SimKit.WorkOf(c.Bakery), state, 0, input, Human(1), false, 0));
         state.Enabled = false;
-        Assert.False(ProductionRules.CanStart(c.Bakery, state, 1, input, Human(1), false, 0));
+        Assert.False(ProductionRules.CanStart(c.Bakery, SimKit.WorkOf(c.Bakery), state, 1, input, Human(1), false, 0));
         state.Enabled = true;
 
-        ProductionRules.Start(c.Bakery, state, input, requests, c.Scots, Human(1));
+        ProductionRules.Start(c.Bakery, SimKit.WorkOf(c.Bakery), state, input, requests, c.Scots, Human(1));
         Assert.True(state.CycleRunning);
         Assert.Equal(0, input.TotalUnits);
         Assert.Equal(new[] { c.Flour, c.Corn }, requests.Filed);   // bread costs flour 1, corn 1 (Goods.lua)
@@ -56,9 +56,9 @@ public class ProductionKernelTests
     [Fact]
     public void DurationIsScaledForModesSixAndTenOnly()
     {
-        Assert.Equal(333f * 0.75f, ProductionRules.Duration(c.Bakery, 0.75f));        // Producing
-        Assert.Equal(75f, ProductionRules.Duration(c.SheepBreeding, 0.75f));          // AnimalBreeding
-        Assert.Equal(83f, ProductionRules.Duration(c.Farm, 0.75f));                   // Farming
+        Assert.Equal(333f * 0.75f, ProductionRules.Duration(c.Bakery, SimKit.WorkOf(c.Bakery), 0.75f));        // Producing
+        Assert.Equal(75f, ProductionRules.Duration(c.SheepBreeding, SimKit.WorkOf(c.SheepBreeding), 0.75f));          // AnimalBreeding
+        Assert.Equal(83f, ProductionRules.Duration(c.Farm, SimKit.WorkOf(c.Farm), 0.75f));                   // Farming
     }
 
     static readonly IProductAmountRule Original = new Core.Game.Rules.OriginalProductAmount();
@@ -130,8 +130,8 @@ public class ProductionKernelTests
     public void AnimalBreedingStopsAboveNineteenAnimals()
     {
         var state = new ProductionState();
-        Assert.True(ProductionRules.CanStart(c.SheepBreeding, state, 1, new Stock(), Human(0), false, 19));
-        Assert.False(ProductionRules.CanStart(c.SheepBreeding, state, 1, new Stock(), Human(0), false, 20));
+        Assert.True(ProductionRules.CanStart(c.SheepBreeding, SimKit.WorkOf(c.SheepBreeding), state, 1, new Stock(), Human(0), false, 19));
+        Assert.False(ProductionRules.CanStart(c.SheepBreeding, SimKit.WorkOf(c.SheepBreeding), state, 1, new Stock(), Human(0), false, 20));
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class ProductionKernelTests
         input.AddOne(c.FishScots);
         input.AddOne(c.Bread);
         var requests = new Requests();
-        ProductionRules.Start(c.CoalMine, state, input, requests, c.Scots, Human(1));
+        ProductionRules.Start(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, input, requests, c.Scots, Human(1));
         Assert.Equal(new[] { c.Bread }, requests.Filed);
         Assert.Equal(1, input.GetCount(c.FishScots));
         Assert.Equal(0, input.GetCount(c.Bread));
@@ -170,16 +170,16 @@ public class ProductionKernelTests
     {
         var state = new ProductionState();
         var empty = new Stock();
-        Assert.False(ProductionRules.CanStart(c.CoalMine, state, 1, empty, Human(1), true, 0));
-        Assert.True(ProductionRules.CanStart(c.CoalMine, state, 1, empty, Human(0), true, 0));
-        Assert.False(ProductionRules.CanStart(c.CoalMine, state, 1, empty, Human(0), false, 0));
+        Assert.False(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, 1, empty, Human(1), true, 0));
+        Assert.True(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, 1, empty, Human(0), true, 0));
+        Assert.False(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, 1, empty, Human(0), false, 0));
         var fed = new Stock();
         fed.AddOne(c.FishScots);
-        Assert.True(ProductionRules.CanStart(c.CoalMine, state, 1, fed, Human(1), true, 0));
+        Assert.True(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, 1, fed, Human(1), true, 0));
 
         // a mine that need not eat consumes and requests nothing
         var requests = new Requests();
-        ProductionRules.Start(c.CoalMine, state, fed, requests, c.Scots, Human(0));
+        ProductionRules.Start(c.CoalMine, SimKit.WorkOf(c.CoalMine), state, fed, requests, c.Scots, Human(0));
         Assert.True(state.CycleRunning);
         Assert.Empty(requests.Filed);
         Assert.Equal(1, fed.TotalUnits);
@@ -196,7 +196,7 @@ public class ProductionKernelTests
         input.RemoveOne(c.Bread);
         Assert.Equal(0, input.EntryCount);
         Assert.Equal(1, input.TotalUnits);
-        Assert.True(ProductionRules.CanStart(c.CoalMine, new ProductionState(), 1, input, Human(1), true, 0));
+        Assert.True(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), new ProductionState(), 1, input, Human(1), true, 0));
         Assert.False(MineRules.CanStart(true, 0, 1, mustEat: true));
     }
 
@@ -230,18 +230,18 @@ public class ProductionKernelTests
         input.AddEntry(c.Flour, 2);
         var requests = new Requests();
         requests.AddRequest(c.Corn);
-        ProductionRules.RequestAllInputs(c.Bakery, input, requests, c.Scots, Human(1), hitpoints: 0);
+        ProductionRules.RequestAllInputs(c.Bakery, SimKit.WorkOf(c.Bakery), input, requests, c.Scots, Human(1), hitpoints: 0);
         // stockLimit 6: flour 6 - 2 = 4, corn 6 - 0 - 1 = 5
         Assert.Equal(4, requests.Filed.Count(g => ReferenceEquals(g, c.Flour)));
         Assert.Equal(6, requests.Filed.Count(g => ReferenceEquals(g, c.Corn)));
 
         // a mine requests each food alternative up to the unscaled limit, and only for a non-default owner
         var mine = new Requests();
-        ProductionRules.RequestAllInputs(c.CoalMine, new Stock(), mine, c.Scots, Human(0), 0);
+        ProductionRules.RequestAllInputs(c.CoalMine, SimKit.WorkOf(c.CoalMine), new Stock(), mine, c.Scots, Human(0), 0);
         Assert.Empty(mine.Filed);
         var food = new Stock();
         food.AddOne(c.Bread);
-        ProductionRules.RequestAllInputs(c.CoalMine, food, mine, c.Scots, Human(2), 0);
+        ProductionRules.RequestAllInputs(c.CoalMine, SimKit.WorkOf(c.CoalMine), food, mine, c.Scots, Human(2), 0);
         Assert.Equal(new[] { c.SheepHam, c.SheepHam, c.Bread, c.FishScots, c.FishScots }, mine.Filed);
     }
 

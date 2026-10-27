@@ -32,6 +32,8 @@
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
     <!-- the refined mod's rules and settings (src/Mods/Refined), tested against core.game's -->
     <ProjectReference Include="../../src/Mods/Refined/Refined.csproj" />
+    <!-- the Salzfeld (src/Mods/Salzfeld), the step library's first user, loaded as the game loads it from its mods/ folder -->
+    <ProjectReference Include="../../src/Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
   </ItemGroup>
@@ -41,6 +43,10 @@
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
   </Target>
+  <ItemGroup>
+    <!-- data-only test mods: their package folders copied as they are -->
+    <None Include="../TestMods/XmlDefsMod/**" LinkBase="testmods/XmlDefsMod" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Sadk.Presentation.Rendering" />

@@ -1,0 +1,4 @@
+<Mod id="xmldefs" version="1.0.0">
+  <Title>XML definitions test mod</Title>
+  <Description>A data-only mod: a tribe, its goods and two buildings, the second a copy of the first, all from defs/*.xml.</Description>
+</Mod>

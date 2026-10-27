@@ -1,0 +1,20 @@
+<Defs>
+  <!-- The Salt Works: a copy of the Bavarians' Oxen Breeding (its model, size, costs, worker and doors) that states what
+       differs. Its worker runs salzfeld.saltWork (SaltWork.cs) with the ticks given here: fetchTicks at the water,
+       workTicks inside, a cycle of about ten times a salt mine's. It takes no goods (IgnoreGoodCosts: the salt's recipe is
+       the salt mine's fish) and keeps no input stock (StockLimit -1), so its panel is the original's plain production box,
+       as the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
+  <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="salzfeld.saltworks" GfxName="Saltworks" GfxBreeding="false">
+    <Production WorkingMode="Producing" StockLimit="-1" RestTime="400" WorkingRadius="8" IgnoreGoodCosts="true"
+                ProducedSettler="">
+      <Product Good="saltBav" Amount="1"/>
+      <Behaviour use="salzfeld.saltWork" fetchTicks="30" workTicks="3500"/>
+    </Production>
+    <Placement>
+      <Rules><Rule use="placement.nearWater" distance="6"/></Rules>
+    </Placement>
+  </Building>
+  <Update kind="tribe" key="bavarians">
+    <Buildings><Add>salzfeld.saltworks</Add></Buildings>
+  </Update>
+</Defs>

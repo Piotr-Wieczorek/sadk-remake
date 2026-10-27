@@ -1,0 +1,4 @@
+// salzfeld's texts (key TAB text): the building's name (its Name, as the original's buildings are keyed by theirs) and its tips
+salzfeld.saltworks	Salt Works
+!salzfeld.saltworks_tip_kurz	Salt is won from the water at the Salt Works.
+!salzfeld.saltworks_tipp_lang	The worker of the Salt Works fetches water from a nearby shore and lets it dry for a long time until salt remains. Build it near the water.

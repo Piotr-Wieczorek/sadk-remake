@@ -259,7 +259,8 @@ public sealed class ModSet : IModObjects
         }
         Settings.SetValues(host.SettingValues);
         if (errors.Count > 0) return;
-        // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's Lua file (mods.md §6.3)
+        // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's XML definitions, then its Lua file
+        // (mods.md §6.3, §14.1)
         RunDataStage(errors);
         if (errors.Count > 0) return;
         // step 6: freeze
@@ -295,12 +296,16 @@ public sealed class ModSet : IModObjects
                 try { types = asm.GetTypes(); }
                 catch (ReflectionTypeLoadException e) { types = e.Types.OfType<Type>().ToArray(); }
                 foreach (var t in types)
-                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false))
-                        errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands and systems belong in a simulation assembly");
+                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false) || t.IsDefined(typeof(PlacementRuleAttribute), false))
+                        errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands, systems and placement rules belong in a simulation assembly");
             }
         var matchSet = MatchSet;
         var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings, matchSet);
         errors.AddRange(catalog.Errors);
+        // every building's placement rules named by a registered rule, their parameters as the rule wants them (mods.md §14.1)
+        if (catalog.Errors.Count == 0) PlacementRules.Check(catalog, Registry, errors);
+        // every building type runs a work behaviour some mod of the set registers (docs/remake/mods.md §14.1)
+        errors.AddRange(WorkBehaviourNames.Unresolved(Registry, catalog.Named));
         Simulation = catalog;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)
@@ -452,7 +457,8 @@ public sealed class ModSet : IModObjects
     {
         bool anyLua = mods.Any(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _)));
         bool anyCode = mods.Any(m => m.Context.DataStages.Count > 0);
-        if (!anyLua && !anyCode) return;
+        bool anyXml = mods.Any(m => DefinitionFiles(m.Files).Any());
+        if (!anyLua && !anyCode && !anyXml) return;
         // one data-stage state for the whole run, shared by every mod (lua.md §2.2), with the engine's `properties` table
         // and the libraries the mods registered for it; every chunk runs through the global naming of records (§3.3)
         var lua = host.CreateDataStageState?.Invoke(LuaLibraries, host.Log)
@@ -483,6 +489,7 @@ public sealed class ModSet : IModObjects
                                 case DataSubStage.FinalFixes: s.FinalFixes(ctx); break;
                             }
                     }, $"data stage ({stage})");
+                    if (errors.Count == 0) ApplyDefinitions(m, stage, errors);
                     if (errors.Count == 0 && m.Files.TryGet(file, out var entry))
                         Call(m, errors, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), file);
                     if (errors.Count > 0) return;
@@ -493,6 +500,43 @@ public sealed class ModSet : IModObjects
             properties.Owner = EngineOwner;
             lua.Dispose();
         }
+    }
+
+    /// <summary>
+    /// A mod's XML definitions (<c>defs/*.xml</c>, <see cref="XmlDefinitions"/>) in ordinal name order.
+    /// </summary>
+    internal static IEnumerable<VfsEntry> DefinitionFiles(VfsLayer files) =>
+        files.Entries.Where(e => e.Key.StartsWith(XmlDefinitions.Folder, StringComparison.Ordinal) && e.Key.EndsWith(".xml", StringComparison.Ordinal)
+                                 && e.Key.IndexOf('/', XmlDefinitions.Folder.Length) < 0)
+            .OrderBy(e => e.Key, StringComparer.Ordinal);
+
+    /// <summary>
+    /// One sub-stage of a mod's XML definitions (mods.md §14.1), after its C# part and before its Lua file; each error is the
+    /// mod's, with file, line and member. A <c>type</c> attribute names a class of the engine or of the simulation code of
+    /// this mod or of a mod loaded before it.
+    /// </summary>
+    void ApplyDefinitions(LoadedMod m, DataSubStage stage, List<string> errors)
+    {
+        var files = DefinitionFiles(m.Files).ToList();
+        if (files.Count == 0 || stage == DataSubStage.FinalFixes) return;
+        var assemblies = new List<Assembly> { typeof(Registry.Def).Assembly };
+        foreach (var other in mods)
+        {
+            assemblies.AddRange(other.SimulationCode);
+            if (other == m) break;
+        }
+        Type? Resolve(string name)
+        {
+            foreach (var asm in assemblies)
+                if (asm.GetType(name, throwOnError: false) is { } t) return t;
+            var bySimpleName = assemblies.SelectMany(a => { try { return a.GetTypes(); } catch (ReflectionTypeLoadException e) { return e.Types.OfType<Type>().ToArray(); } })
+                .Where(t => t.Name == name && typeof(Registry.Freezable).IsAssignableFrom(t)).Distinct().ToList();
+            return bySimpleName.Count == 1 ? bySimpleName[0] : null;
+        }
+        IReadOnlyList<string> problems;
+        try { problems = XmlDefinitions.Apply(Registry, m.Id, stage, files.Select(f => (f.Path, m.Files.ReadAllBytes(f))), Resolve); }
+        catch (IOException e) { problems = new[] { $"defs: {e.Message}" }; }
+        foreach (var p in problems) errors.Add($"[{m.Id}] {p}");
     }
 
     /// <summary>

@@ -1,0 +1,5 @@
+<Defs>
+  <Tribe key="xmldefs.salters" Name="Salters"/>
+  <Good key="xmldefs.brine" Name="Brine" Type="Ware"/>
+  <Good key="xmldefs.salt" Name="Salt" Type="Ware"/>
+</Defs>

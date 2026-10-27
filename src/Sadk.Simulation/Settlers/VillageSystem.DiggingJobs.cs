@@ -12,7 +12,7 @@ public sealed partial class VillageSystem : ISpecialistJobs
     /// (<c>GoDigging::StartSearchPosition</c>: a flood fill and a draw); then <c>ReturnFromIdle</c> (0x13) at the idle position,
     /// else <c>GoDigging</c> (0x1d), whose own start searches (and draws) again.
     /// </summary>
-    bool TryStartDigging(Worker w)
+    internal bool TryStartDigging(Worker w)
     {
         if (GatherersOf(w) is not { } g || !g.GoDigging.StartSearchPosition()) return false;
         if (IsAtIdlePosition(w)) return w.SetStateAndStartMovie(MoviesOf(w).ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
@@ -22,7 +22,7 @@ public sealed partial class VillageSystem : ISpecialistJobs
     /// <summary>
     /// <c>Worker::UpdateDiggingJob</c> S 0065ccc0: state 0x1d, <c>GoDigging</c> finished → stamp, <c>ReturnHome</c> (0x21).
     /// </summary>
-    bool UpdateDigging(Worker w)
+    internal bool UpdateDigging(Worker w)
     {
         if (w.State != SettlerStates.Work || GatherersOf(w) is not { } g) return false;
         if (g.GoDigging.Update())

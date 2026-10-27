@@ -33,9 +33,12 @@ public static class BuildMenuModel
     /// (<see cref="ConstructionIcons.TypeFits"/>), or <c>locked</c> says the player may not build the type
     /// (<c>Player::IsLocked(0, type)</c>, set by map scripts with <c>menu.lockBuilding</c>). A mask with none of the bits 0..4
     /// (only the military bit) would index a sixth tab, which the original does not check; no shipped type has one, and the
-    /// remake leaves such a type out (<paramref name="skipped"/>).
+    /// remake leaves such a type out (<paramref name="skipped"/>). With an opening cell, <paramref name="rulesAllow"/> answers
+    /// the type's placement rules there (mods.md §14.1; none for the original's types), and a type they refuse is disabled
+    /// like one that does not fit the flags.
     /// </summary>
-    public static List<BuildMenuEntry> For(TribeDef tribe, uint filter, Func<RegistryEntry, bool>? locked = null, List<RegistryEntry>? skipped = null)
+    public static List<BuildMenuEntry> For(TribeDef tribe, uint filter, Func<RegistryEntry, bool>? locked = null, List<RegistryEntry>? skipped = null,
+        Func<BuildingDef, bool>? rulesAllow = null)
     {
         var list = new List<BuildMenuEntry>();
         foreach (var r in tribe.Buildings)
@@ -48,7 +51,7 @@ public static class BuildMenuModel
                 skipped?.Add(entry);
                 continue;
             }
-            bool enabled = filter == 0 || ConstructionIcons.TypeFits(filter, b.Size);
+            bool enabled = filter == 0 || ConstructionIcons.TypeFits(filter, b.Size) && rulesAllow?.Invoke(b) != false;
             if (locked?.Invoke(entry) == true) enabled = false;
             list.Add(new BuildMenuEntry(entry, b, tab, enabled));
         }

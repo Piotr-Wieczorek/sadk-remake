@@ -13,8 +13,9 @@ public sealed record SimulationSource(string Owner, IReadOnlyList<Assembly> Code
 
 /// <summary>
 /// What the simulation of a mod set is made of (docs/remake/sim-boundary.md §3, §7): the game commands, the systems of
-/// the tick in their order and the game rules (<see cref="Rules"/>), collected from the engine and from every loaded mod's simulation assemblies by their
-/// attributes (<see cref="GameCommandAttribute"/>, <see cref="SimSystemAttribute"/>), as the intents are. It is rebuilt
+/// the tick in their order, the game rules (<see cref="Rules"/>) and the named implementations (<see cref="Named"/>: the
+/// placement rules, core.game's work behaviours), collected from the engine and from every loaded mod's simulation assemblies by
+/// their attributes (<see cref="GameCommandAttribute"/>, <see cref="SimSystemAttribute"/>), as the intents are. It is rebuilt
 /// whenever the mod set changes, and holds the mods' types, so it is dropped when the set unloads.
 /// </summary>
 public sealed class SimulationCatalog
@@ -22,7 +23,7 @@ public sealed class SimulationCatalog
     readonly Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases;
 
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, IReadOnlyList<string> errors,
-        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules,
+        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings)
     {
         Commands = commands;
@@ -30,6 +31,7 @@ public sealed class SimulationCatalog
         Errors = errors;
         this.phases = phases;
         Rules = rules;
+        Named = named;
         MatchSet = matchSet;
         StartupSettings = startupSettings;
     }
@@ -51,6 +53,12 @@ public sealed class SimulationCatalog
     /// order and the startup settings that switch implementations.
     /// </summary>
     public RuleSet Rules { get; }
+
+    /// <summary>
+    /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="NamedAttribute"/>; the placement rules,
+    /// <see cref="PlacementRules.Registry"/>, and core.game's work behaviours), one registry per named contract, filled from the sources in load order.
+    /// </summary>
+    public NamedImplementations Named { get; }
 
     /// <summary>
     /// The mod set's match set (docs/remake/mods.md §9.1, <c>ModSet.MatchSet</c>): the mods whose content reaches the simulation,
@@ -113,7 +121,8 @@ public sealed class SimulationCatalog
         }
         var ordered = Order(declared, errors);
         var rules = RuleSet.Resolve(ruleSources, settings, errors);
-        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors), rules,
+        var named = NamedImplementations.Resolve(ruleSources, errors);
+        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>());
     }
 

@@ -1,0 +1,22 @@
+<Patches>
+  <!-- the Salt Works' descriptor (Bavarian_ + its GfxName): the Oxen Breeding's model, construction frame and doors,
+       without the oxen of its production and their sounds -->
+  <Patch file="game/settings/buildings.xml">
+    <Add xpath="/Buildings">
+      <Building
+        name="Bavarian_Saltworks"
+        mesh="[data]\buildings\PB_B_Cowbreeder01.KEX"
+        frame="[data]\buildings\PB_B_Cowbreeder01_ConstructionSite.KEX"
+      >
+        <DoorOpen  file="[data]\buildings\PB_B_Cowbreeder01\door_open.KEX"/>
+        <DoorClose file="[data]\buildings\PB_B_Cowbreeder01\door_close.KEX"/>
+      </Building>
+    </Add>
+  </Patch>
+  <!-- its build-menu icon (keyed by its name, lower case): the Oxen Breeding's -->
+  <Patch file="game/ui/layout/iconconfig.xml">
+    <Add xpath="/IconConfig/Buildings">
+      <salzfeld.saltworks texture="ui_buildings2008" pos="584 24" size="56 56"/>
+    </Add>
+  </Patch>
+</Patches>

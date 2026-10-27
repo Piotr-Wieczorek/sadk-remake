@@ -160,7 +160,7 @@ static class SacrificeCommandChecks
         if (!ctx.World.TryGetSystem<SacrificeSystem>(out sacrifices)) return CommandResult.Refused("no-sacrifices");
         if (!ctx.World.TryGetSystem<VillageSystem>(out var village) || village.ById(new EntityId(id)) is not { } b)
             return CommandResult.Refused("no-such-building");
-        if (!SacrificeSystem.IsSacrificeBuilding(b)) return CommandResult.Refused("not-a-sacrifice-building");
+        if (!sacrifices.IsSacrificeBuilding(b)) return CommandResult.Refused("not-a-sacrifice-building");
         if (!PlayerTable.IsSlot(b.Owner)) return CommandResult.Refused("no-such-player");
         building = b;
         return CommandResult.Ok;
