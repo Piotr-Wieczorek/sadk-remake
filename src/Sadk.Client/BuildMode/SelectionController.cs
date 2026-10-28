@@ -1,5 +1,6 @@
 using Core.Game.Rendering.Selection;
 using Godot;
+using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
@@ -63,7 +64,7 @@ public sealed class SelectionController
         if (layout.Panel is { } panelLayout)
         {
             panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b), ("click", true)),
-                new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture));
+                new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture), UnavailableMaterial(rc));
             // the panel's right press returns 0 (S 005f06f0): the in-game screen's right click runs next (S 005eab40 → S 00617bc0)
             panel.RightClickPassed += () => RightClickPassed?.Invoke();
             ui.AddChild(panel);
@@ -175,4 +176,21 @@ public sealed class SelectionController
     /// S 006243c0 → <c>Button::OnClicked</c>).
     /// </summary>
     public bool HotkeyClicks(int button) => panel is not null && panel.IsVisibleInTree() && panel.Button(button).Enabled;
+
+    /// <summary>
+    /// The material of an unavailable action button's icon (<see cref="ActionPanelView.UnavailableShader"/>); null when the shader
+    /// does not load (the panel then dims the icon).
+    /// </summary>
+    static ShaderMaterial? UnavailableMaterial(RenderContext rc)
+    {
+        try
+        {
+            return new ShaderMaterial { Shader = rc.Assets.Load<Shader>(ActionPanelView.UnavailableShader, AssetKinds.Shader) };
+        }
+        catch (AssetLoadException e)
+        {
+            GD.PrintErr($"core.game.select: {ActionPanelView.UnavailableShader}: {e.Message}; unavailable actions dimmed instead");
+            return null;
+        }
+    }
 }

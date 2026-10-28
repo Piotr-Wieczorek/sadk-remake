@@ -12,9 +12,11 @@ namespace Core.Game.Rendering.Selection;
 /// (<see cref="ActionPanelRules"/>). The picture is the strip with as many circles as buttons are shown, and the panel hides
 /// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="SelectionAction.Tooltip"/>) or, when unavailable, the failure
-/// text of its code; an unavailable button is disabled and marked (<c>ActionButton::SetAvailability</c> S 00623470: the
-/// <c>mapping_marked</c> picture of <c>roundingamebutton</c> over its icon, its disabled colour white, so the icon is not
-/// dimmed). Over the icon the button's own shape draws its state picture (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
+/// text of its code; an unavailable button is disabled (<c>ActionButton::SetAvailability</c> S 00623470) and its icon tinted:
+/// the base game's <c>shaders/ui/unavailable.gdshader</c> adds a colour to it (the original lays the <c>mapping_marked</c>
+/// picture of <c>roundingamebutton</c> over the icon instead; the remake's tint cannot sit beside the icon, the maintainer's
+/// decision 2026-10-28). Over the icon of an available button its own shape draws its state picture
+/// (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
 /// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
 /// text <c>!Are you sure you want to execute this action?</c>, mode Yes / No; <c>ShowExecuteConfirmation</c> S 005f0c80).
 /// <para>
@@ -46,6 +48,7 @@ public sealed partial class ActionPanelView : Control
     TextureRect? background;
     int backgroundCount = -1;
     readonly UiBuilder? ui;
+    readonly Material? unavailable;
     UiMessageBox? confirmBox;
     bool entered, confirmShown;
 
@@ -57,9 +60,13 @@ public sealed partial class ActionPanelView : Control
     /// <param name="press">what a button press does (emits <c>core.game.action</c>)</param>
     /// <param name="ui">builds the confirmation's message box from the layout (with <c>templates.xml</c>) and gives the buttons'
     /// tips its default popup; null: no confirmation box, the tips show their text alone</param>
-    public ActionPanelView(ActionPanelLayout layout, MenuSelection selection, Func<string, Texture2D?> texture, Action<int> press, UiBuilder? ui = null)
+    /// <param name="unavailable">the material of an unavailable button's icon (<see cref="UnavailableShader"/>); null: the icon is
+    /// dimmed by its colour</param>
+    public ActionPanelView(ActionPanelLayout layout, MenuSelection selection, Func<string, Texture2D?> texture, Action<int> press, UiBuilder? ui = null,
+        Material? unavailable = null)
     {
         this.ui = ui;
+        this.unavailable = unavailable;
         this.layout = layout;
         this.selection = selection;
         this.texture = texture;
@@ -70,6 +77,16 @@ public sealed partial class ActionPanelView : Control
         Size = layout.Size;
         ui?.Adopt(this);
     }
+
+    /// <summary>
+    /// The base game's shader of an unavailable button's icon (a colour added to it), by its logical path.
+    /// </summary>
+    public const string UnavailableShader = "shaders/ui/unavailable.gdshader";
+
+    /// <summary>
+    /// The colour an unavailable icon is dimmed by when its shader is missing.
+    /// </summary>
+    static readonly Color UnavailableFallback = new(0.6f, 0.6f, 0.6f);
 
     /// <summary>
     /// The confirmation is open.
@@ -127,7 +144,8 @@ public sealed partial class ActionPanelView : Control
                 Name = "State", Size = layout.ButtonSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
-            state.SetAnchorsPreset(LayoutPreset.FullRect);
+            // anchors and offsets: the anchors alone keep the offsets of Size, which stretched the picture past the button
+            state.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             b.MouseEntered += () => ring.Visible = !b.Disabled;
             b.MouseExited += () => ring.Visible = false;
             // ActionButton::OnClick S 006243c0: the action first, then RoundIngameButton::OnClick S 00622d10 → Button::OnClicked
@@ -282,10 +300,11 @@ public sealed partial class ActionPanelView : Control
                 b.TextureDisabled = icon;
                 rings[i].Texture = Picture(known is { Red: true } ? layout.HighlightRed : layout.HighlightGreen);
             }
-            // SetAvailability S 00623470: enabled or not, marked when not (SetMarked(!enabled)), the disabled colour white
+            // SetAvailability S 00623470: enabled or not; an unavailable icon tinted instead of marked (the class's summary)
             b.Disabled = !available;
-            b.Modulate = Colors.White;
-            var picture = ActionPanelRules.State(!available, b.IsPressed(), b.IsHovered(), markedPicture, pressedPicture, cursorOverPicture, normalPicture);
+            b.Material = available ? null : unavailable;
+            b.Modulate = available || unavailable is not null ? Colors.White : UnavailableFallback;
+            var picture = available ? ActionPanelRules.State(false, b.IsPressed(), b.IsHovered(), markedPicture, pressedPicture, cursorOverPicture, normalPicture) : null;
             states[i].Texture = picture;
             states[i].Visible = picture is not null;
             string tooltip = known?.Tooltip ?? "";
