@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Command-line runner without Godot: conversion, start check, asset verification, mod validation, replays. -->
+  <!-- Command-line runner without Godot: conversion, start check, asset verification, mod validation, replays, the accessibility audit. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -14,6 +14,8 @@
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
     <!-- the built-in base game's simulation (core.game) -->
     <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+    <!-- the accessibility audit over the repository's sources (audit) -->
+    <ProjectReference Include="../Sadk.Audit/Sadk.Audit.csproj" />
   </ItemGroup>
   <!-- the built-in mods' data (mod.xml, intents.xml, assets/) next to the program, for runs without a game folder -->
   <ItemGroup>

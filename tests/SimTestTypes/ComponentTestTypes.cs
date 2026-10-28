@@ -41,10 +41,17 @@ public sealed class SiteCounterType : IComponentType
 }
 
 /// <summary>
-/// The counter's state; its section is the count as a bar of 100 and a reset button.
+/// What the presentation sees of a counter (<see cref="IComponentStateView{TView}"/>).
 /// </summary>
-public sealed class CounterState(int step) : ComponentState, IInspectable
+public sealed record CounterView(int Count, int Step);
+
+/// <summary>
+/// The counter's state; its section is the count as a bar of 100 and a reset button, its snapshot the count and the step.
+/// </summary>
+public sealed class CounterState(int step) : ComponentState, IInspectable, IComponentStateView<CounterView>
 {
+    public CounterView View(in ComponentContext component) => new(Count, Step);
+
     public int Step { get; } = step;
 
     public int Count { get; set; }

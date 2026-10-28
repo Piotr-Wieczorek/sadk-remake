@@ -93,7 +93,7 @@ public sealed partial class VillageSystem : ISaveSection
             int owner = r.Int32();
             if (!PlayerTable.IsSlot(owner)) throw r.Fail($"a building of the player {owner}");
             var player = players[owner];
-            var b = new Building { Type = type, TypeId = type.Id, Owner = owner };
+            var b = new Building { Village = this, Type = type, TypeId = type.Id, Owner = owner };
             b.Requests.Transport = TransportSys;
             CreateTraining(b, player);
             var links = b.Load(r, load.Registry, WorkOf(b));

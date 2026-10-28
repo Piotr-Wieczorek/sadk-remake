@@ -109,6 +109,30 @@ public sealed partial class Registry
 
     public T Get<T>(string kind, string key) where T : Def => Get(kind, key).As<T>();
 
+    /// <summary>
+    /// The definition of <paramref name="key"/> in the kinds whose definitions are <typeparamref name="T"/>s, looked up as a
+    /// typed reference resolves a key (<see cref="KindsOf"/>, in registration order, the first kind holding the key):
+    /// <c>registry.Get&lt;BuildingDef&gt;("woodcutter")</c>, <c>registry.Get&lt;TraitDef&gt;("mymod.brave")</c> for a mod's own
+    /// kind. A <c>KeyNotFoundException</c> names the type and the key when none holds it.
+    /// </summary>
+    public T Get<T>(string key) where T : Def =>
+        TryGet<T>(key, out var definition) ? definition : throw new KeyNotFoundException($"no {typeof(T).Name} '{key}'");
+
+    /// <summary>
+    /// <see cref="Get{T}(string)"/> without the exception: false when no kind of <typeparamref name="T"/>s holds the key.
+    /// </summary>
+    public bool TryGet<T>(string key, out T definition) where T : Def
+    {
+        foreach (var k in KindsOf(typeof(T)))
+            if (k.byKey.TryGetValue(key, out var entry) && entry.Definition is T t)
+            {
+                definition = t;
+                return true;
+            }
+        definition = null!;
+        return false;
+    }
+
     public bool TryGet(string kind, string key, out RegistryEntry entry)
     {
         entry = null!;

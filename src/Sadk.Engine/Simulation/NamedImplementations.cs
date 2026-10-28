@@ -31,17 +31,26 @@ public sealed class NamedContractAttribute(string registry) : Attribute
 public class NamedAttribute(string name) : Attribute
 {
     public string Name { get; } = name;
+
+    /// <summary>
+    /// A bool <see cref="SettingScope.Startup"/> setting (a name without a dot is the mod's own) that switches the class, as
+    /// <see cref="RuleAttribute.Setting"/> switches a rule: while it is false the class is not registered, and a name it
+    /// replaces keeps the implementation of the mod before (<c>[PlacementRule("placement.nearWater", Setting = "wideShores")]</c>).
+    /// </summary>
+    public string? Setting { get; init; }
 }
 
 /// <summary>
-/// One registration of a name: the contract's registry, the name, the mod that brought the class, the class and its object.
+/// One registration of a name: the contract's registry, the name, the mod that brought the class, the class and its object,
+/// and the values of its startup-setting properties (<see cref="StartupSettingAttribute"/>, <c>[name=value,…]</c>; empty for
+/// none).
 /// </summary>
-public sealed record NamedImplementation(string Registry, string Name, string Owner, Type Type, object Instance)
+public sealed record NamedImplementation(string Registry, string Name, string Owner, Type Type, object Instance, string Parameters = "")
 {
     /// <summary>
-    /// <c>owner:class</c>, as a match records it.
+    /// <c>owner:class</c> with the parameters, as a match records it.
     /// </summary>
-    public override string ToString() => $"{Owner}:{Type.FullName ?? Type.Name}";
+    public override string ToString() => $"{Owner}:{Type.FullName ?? Type.Name}{Parameters}";
 }
 
 /// <summary>
@@ -118,12 +127,16 @@ public sealed class NamedImplementations
     }
 
     /// <summary>
-    /// The named implementations of the given types, owner by owner in load order (within an owner by full name). What is
+    /// The named implementations of the given types, owner by owner in load order (within an owner by full name); a class
+    /// whose switch (<see cref="NamedAttribute.Setting"/>) is off in <paramref name="settings"/> is left out, and its
+    /// startup-setting properties (<see cref="StartupSettingAttribute"/>) are set right after its constructor. What is
     /// wrong is added to <paramref name="diagnostics"/> with the owner: a class without a name, one that is not concrete, implements no named contract
     /// or two, has no public constructor without parameters or whose constructor fails; a name an owner registers twice; two
-    /// contracts of one registry.
+    /// contracts of one registry; a switch that is no declared bool startup setting, a startup-setting property its setting
+    /// does not fit.
     /// </summary>
-    public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, Diagnostics diagnostics)
+    public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, Diagnostics diagnostics,
+        ModSettings? settings = null)
     {
         var registries = new Dictionary<string, NamedRegistry<NamedImplementation>>(StringComparer.Ordinal);
         var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
@@ -156,6 +169,7 @@ public sealed class NamedImplementations
                     continue;
                 }
                 contracts[registry] = implemented[0];
+                if (attribute.Setting is { } setting && !SimulationSettings.SwitchedOn(setting, owner, where, settings, diagnostics)) continue;
                 if (all.Find(i => i.Registry == registry && i.Name == attribute.Name && i.Owner == owner) is { } twice)
                 {
                     diagnostics.Error(owner, $"{where} registers {attribute.Name} in {registry}, which {twice.Type.FullName} of the same mod registers");
@@ -173,7 +187,8 @@ public sealed class NamedImplementations
                     diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
                     continue;
                 }
-                var implementation = new NamedImplementation(registry, attribute.Name, owner, t, instance);
+                if (!SimulationSettings.Apply(instance, owner, where, settings, diagnostics, out var parameters)) continue;
+                var implementation = new NamedImplementation(registry, attribute.Name, owner, t, instance, parameters);
                 if (!registries.TryGetValue(registry, out var r)) registries[registry] = r = new NamedRegistry<NamedImplementation>();
                 r.Register(attribute.Name, implementation);
                 all.Add(implementation);

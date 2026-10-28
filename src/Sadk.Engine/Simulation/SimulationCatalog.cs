@@ -89,7 +89,9 @@ public sealed class SimulationCatalog
 
     /// <summary>
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
-    /// which the rules' switches read (<see cref="RuleAttribute.Setting"/>); a source without switched rules needs none.
+    /// which the switches of rules, named implementations and systems read (<see cref="RuleAttribute.Setting"/>,
+    /// <see cref="NamedAttribute.Setting"/>, <see cref="SimSystemAttribute.Setting"/>) and the rules' and named
+    /// implementations' parameters (<see cref="StartupSettingAttribute"/>); a source without either needs none.
     /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>).
     /// </summary>
     public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null,
@@ -109,6 +111,7 @@ public sealed class SimulationCatalog
             {
                 if (t.GetCustomAttribute<SimSystemAttribute>() is not { } s) continue;
                 var where = t.FullName ?? t.Name;
+                if (s.Setting is { } setting && !SimulationSettings.SwitchedOn(setting, source.Owner, where, settings, diagnostics)) continue;
                 if (!typeof(SimSystem).IsAssignableFrom(t) || t.IsAbstract) diagnostics.Error(source.Owner, $"{where}: a [SimSystem] must be a concrete SimSystem");
                 else if (!s.Id.StartsWith(source.Owner + ".", StringComparison.Ordinal))
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
@@ -122,7 +125,7 @@ public sealed class SimulationCatalog
         }
         var ordered = Order(declared, diagnostics);
         var rules = RuleSet.Resolve(ruleSources, settings, diagnostics);
-        var named = NamedImplementations.Resolve(ruleSources, diagnostics);
+        var named = NamedImplementations.Resolve(ruleSources, diagnostics, settings);
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>());
     }

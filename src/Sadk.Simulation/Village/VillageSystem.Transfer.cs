@@ -43,7 +43,7 @@ public sealed partial class VillageSystem
         var owner = World.System<PlayerTable>()[newOwner];
         var b = new Building
         {
-            Type = type, TypeId = type.Id, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
+            Village = this, Type = type, TypeId = type.Id, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
         };
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;

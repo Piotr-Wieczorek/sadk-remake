@@ -96,7 +96,7 @@ public sealed partial class VillageSystem
     {
         var b = new Building
         {
-            Type = type, TypeId = type.Id, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
+            Village = this, Type = type, TypeId = type.Id, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
             VariantKey = owner.TribeId, Tribe = owner.Tribe,
         };
         CreateTraining(b, owner);

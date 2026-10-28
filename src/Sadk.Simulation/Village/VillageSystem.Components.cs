@@ -104,6 +104,18 @@ public sealed partial class VillageSystem : IComponentView
         }
         return (IReadOnlyList<ComponentSection>?)sections ?? Array.Empty<ComponentSection>();
     }
+
+    /// <inheritdoc/>
+    public TView? StateOf<TView>(EntityId entity, string? component = null) where TView : class
+    {
+        if (typeof(ComponentState).IsAssignableFrom(typeof(TView)))
+            throw new ArgumentException($"{typeof(TView).Name} is a component state; ask for a snapshot type of its own");
+        if (ById(entity) is not { } b) return null;
+        foreach (var c in b.ComponentStates)
+            if ((component is null || c.Name == component) && c.State is IComponentStateView<TView> view)
+                return view.View(new ComponentContext(World, b.Id, c.Use));
+        return null;
+    }
 }
 
 /// <summary>

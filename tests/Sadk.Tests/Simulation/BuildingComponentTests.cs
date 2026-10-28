@@ -94,6 +94,14 @@ public sealed class BuildingComponentTests
         Assert.Equal(new ComponentRow[] { new ComponentText("!COUNTING"), new ComponentBar("!COUNT", 6, 100), new ComponentButton("!RESET", 1) },
             sections[0].Rows);
         Assert.Equal("!COUNTER", sections[0].Title);
+        // the typed snapshot: of the named component, or the first that offers one
+        var view = ((IWorldView)s.World).View<IComponentView>()!;
+        Assert.Equal(new CounterView(6, 2), view.StateOf<CounterView>(s.Building.Id, CounterType.Name));
+        Assert.Equal(new CounterView(3, 1), view.StateOf<CounterView>(s.Building.Id, SiteCounterType.Name));
+        Assert.Equal(new CounterView(6, 2), view.StateOf<CounterView>(s.Building.Id));
+        Assert.Null(view.StateOf<CounterView>(s.Building.Id, "test.none"));
+        Assert.Null(view.StateOf<string>(s.Building.Id));
+        Assert.Throws<ArgumentException>(() => view.StateOf<CounterState>(s.Building.Id));
         // the info box of the selected building reads them through the view
         BaseSelection.Ensure();
         var target = new SelectionTarget(GameSelection.Building, s.Building.Id);

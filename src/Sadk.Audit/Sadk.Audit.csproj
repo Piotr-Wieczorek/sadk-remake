@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The accessibility audit (sadk-resurrected docs/remake/mods.md §14.4, "core.game uses only what any mod can use"):
+       reads the repository's C# sources with Roslyn and lists where the base game does something a mod could not. No
+       reference to the game's assemblies: it compiles their sources itself, so it reads the tree it is pointed at.
+       Called by the headless runner's audit command and by the repository tests. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Sadk.Audit</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the same Roslyn as the source-mod compiler (Sadk.Engine) -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+  </ItemGroup>
+</Project>

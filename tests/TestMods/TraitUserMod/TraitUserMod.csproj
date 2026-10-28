@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <!-- the kind's definition type comes from the mod it requires, which the game loads first: never shipped here -->
+    <ProjectReference Include="../TraitKindMod/TraitKindMod.csproj" Private="false" />
+  </ItemGroup>
+</Project>

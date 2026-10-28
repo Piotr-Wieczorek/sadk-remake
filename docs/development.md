@@ -20,7 +20,8 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
-| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
+| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, sadk-resurrected `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
@@ -58,6 +59,18 @@ checksum leaves out). The three formats stay distinct; a system's methods loop o
 new field: `Save` + `Load` + (if the original checksums it) `WriteChecksum` + `WriteState`, all in the type's Store
 file. `Simulation/StateHashCoverageTests` changes every mutable field of the main entities in a running match and
 catches a field the state hash misses.
+
+An operation opened to mods (the measure of the accessibility pass: core.game uses only what any mod can use) comes
+whole: it is a port of the original's code path with its `S <address>` (or says it is a remake addition), carries
+`[ModApi]` and an XML doc comment, has a test, an entry in the SDK guide (`src/Sdk/README.md`), and a **friendly form on
+the object it acts on**, so a mod reads as the game is spoken about: `building.ChangeType(coastal)`,
+`type.CanPlaceAt(World, cell, player)`, `World.Registry!.Building("woodcutter")`, `OnBuildingPlaced(b => …)`. The form
+calls the operation and adds nothing. Where the object is core.game's (`Building`), the form is a member; where it is
+the engine's (a definition, the registry, the world), which knows nothing of core.game, it is an extension method in
+core.game (`Core.Game.Village.BuildingExtensions`); what a system does with the world (subscriptions that hand over the
+entity) is a member of core.game's `GameSystem`. Events stay plain records, since the presentation reads them: a form
+that hands a handler the entity resolves it from the event's id when the handler runs. The SDK guide's "Friendly forms"
+lists them.
 
 ## Game
 
@@ -385,6 +398,28 @@ to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait
   on 6 cores.
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
+
+**Proving faithful mode.** A round that touches the simulation's code shows that faithful mode (core.game alone) did not
+change by a capture before and after: `Simulation/FaithfulCapture` (six `[Heavy]` sessions: a god building every type
+on sp04_hayfield, six computer players on MP_6P_middle_of_nowhere and on MP_6P_ship_ahoi, fights with bows and
+sacrifices on MP_2P_steinfjord, the campaign map C01 with its script) writes per session the lockstep checksum after
+every tick, the state hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000
+(continued from the loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing.
+Capture `origin/master` in a worktree of its own, then the branch, and compare:
+
+```bash
+git worktree add ~/scratch/base origin/master           # a worktree that has the capture
+dotnet build ~/scratch/base/tests/Sadk.Tests -c Release -m:2
+SADK_FAITHFUL_CAPTURE=~/scratch/capture/before heavy.sh dotnet test ~/scratch/base/tests/Sadk.Tests -c Release \
+    --no-build --filter "FullyQualifiedName~FaithfulCapture"
+# the same with the branch's worktree into ~/scratch/capture/after, then
+diff -r ~/scratch/capture/before ~/scratch/capture/after && echo "faithful mode unchanged"
+```
+
+The six sessions take under a minute in Release. A difference names the session and the first tick and system that
+part; a change that alters the faithful simulation on purpose (a port that corrects it) says so with the original's
+code path. The capture's `note` lines (buildings per player, fights, running sacrifices) show that each session does
+what it is meant to.
 
 ### Map viewer (`tools.mapviewer`)
 

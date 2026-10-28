@@ -46,6 +46,11 @@ namespace Sadk.Headless;
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
 ///     the save and load check: saves at each tick, loads, saves again (bytes equal?) and runs to the end tick, comparing the
 ///     checksum and the state hash after every tick with the uninterrupted run; --save keeps the saves in a folder
+/// audit [--repo=<folder>] [--out=<file>] [--format=md|json]
+///     the accessibility audit (mods.md §14.4) over the repository's sources: cross-system non-public calls, closed
+///     dispatch over content, sealed and static extension points, entity state a mod cannot set, fixed limits, unmarked
+///     members the repository's mods use, the events with their emitters and handlers; the repository is the one above
+///     the program unless --repo names another (its projects built once)
 /// ]]></code>
 /// <para>
 /// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
@@ -76,6 +81,7 @@ static partial class Program
                 "validate-mods" => ValidateModsCommand(opts),
                 "replay" => ReplayCommand(opts),
                 "world" => WorldCommand(opts),
+                "audit" => AuditCommand(opts),
                 _ => Usage(),
             };
         }
@@ -97,6 +103,7 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
+        Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
         return 2;
     }
 

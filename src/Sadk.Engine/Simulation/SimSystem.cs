@@ -74,6 +74,14 @@ public sealed class SimSystemAttribute : Attribute
     public string Id { get; }
     public string? After { get; set; }
     public string? Before { get; set; }
+
+    /// <summary>
+    /// A bool <see cref="Mods.SettingScope.Startup"/> setting (a name without a dot is the mod's own) that switches the system, as
+    /// <see cref="RuleAttribute.Setting"/> switches a rule: while it is false the system is not declared, as if the mod had
+    /// none (no tick, no state, not in the match's record of systems), so the other systems are placed relative to systems
+    /// that are always there.
+    /// </summary>
+    public string? Setting { get; set; }
 }
 
 /// <summary>

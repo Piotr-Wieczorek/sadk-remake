@@ -1,5 +1,5 @@
+using Core.Game;
 using Core.Game.Village;
-using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Salzfeld;
@@ -12,21 +12,15 @@ namespace Salzfeld;
 /// from a save keeps its type.
 /// </summary>
 [SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
-public sealed class ChooseSaltWorks : SimSystem
+public sealed class ChooseSaltWorks : GameSystem
 {
-    const string CoastalKey = "salzfeld.saltworks";
-    const string LandlockedKey = "salzfeld.saltworksLandlocked";
-
     public override void Start(MatchSetup setup)
     {
-        var coastal = World.Registry!.Get("building", CoastalKey);
-        var village = World.System<VillageSystem>();
-        On<BuildingAdded>(e =>
+        var coastal = World.Registry!.Building("salzfeld.saltworks");
+        OnBuildingPlaced(b =>
         {
-            if (e.Reason != AddReason.Placed || e.Type?.Key != LandlockedKey) return;
-            if (village.ById(e.Id) is not { } b) return;
-            if (PlacementRules.Allow(World, coastal.As<BuildingDef>(), e.Cell, e.Owner))
-                village.ChangeType(b, coastal);
+            if (b.Is("salzfeld.saltworksLandlocked") && coastal.RulesAllowAt(World, b.Cell, b.Owner))
+                b.ChangeType(coastal);
         });
     }
 }

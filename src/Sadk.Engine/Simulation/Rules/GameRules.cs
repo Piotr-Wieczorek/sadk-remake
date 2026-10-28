@@ -43,13 +43,15 @@ public sealed class RuleAttribute : Attribute
     /// <summary>
     /// A <see cref="SettingScope.Startup"/> setting of type bool (mods.md §6.2; a name without a dot is the mod's own) that
     /// switches the implementation: while it is false the implementation is left out, as if the mod had none. Startup
-    /// settings are part of the mod set (the host's values win in multiplayer), so every machine resolves the same rules.
+    /// settings are part of the mod set (the host's values win in multiplayer), so every machine resolves the same rules. A
+    /// rule's parameters are startup settings too (<see cref="StartupSettingAttribute"/>).
     /// </summary>
     public string? Setting { get; init; }
 }
 
 /// <summary>
-/// One layer of a resolved rule: the mod that brought the implementation and the implementation's class (full name).
+/// One layer of a resolved rule: the mod that brought the implementation and the implementation's class (full name), with
+/// the values of its startup-setting properties (<see cref="StartupSettingAttribute"/>, <c>[name=value,…]</c>) when it has any.
 /// </summary>
 public sealed record RuleLayer(string Owner, string Implementation)
 {
@@ -185,7 +187,8 @@ public sealed class RuleSet
     /// <see cref="RuleAttribute"/> whose switch (<see cref="RuleAttribute.Setting"/>) is on becomes the rule's new top
     /// layer, replacing or wrapping the one below. What is wrong is added to <paramref name="diagnostics"/> with the owner: a class
     /// that implements no rule interface or two, a constructor of another shape, a wrapper with nothing below it, a setting
-    /// that is not a declared bool startup setting, two contracts of one name.
+    /// that is not a declared bool startup setting, a <see cref="StartupSettingAttribute"/> property its setting does not fit,
+    /// two contracts of one name. The startup-setting properties are set right after the constructor.
     /// </summary>
     public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics)
     {
@@ -215,7 +218,7 @@ public sealed class RuleSet
                     continue;
                 }
                 contracts[name] = contract;
-                if (attribute.Setting is { } setting && !SwitchedOn(setting, owner, where, settings, diagnostics)) continue;
+                if (attribute.Setting is { } setting && !SimulationSettings.SwitchedOn(setting, owner, where, settings, diagnostics)) continue;
                 var wraps = t.GetConstructor(new[] { contract });
                 var replaces = t.GetConstructor(Type.EmptyTypes);
                 if (wraps is null && replaces is null)
@@ -236,23 +239,12 @@ public sealed class RuleSet
                     diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
                     continue;
                 }
+                if (!SimulationSettings.Apply(implementation, owner, where, settings, diagnostics, out var parameters)) continue;
                 var layers = wraps is not null ? new List<RuleLayer>(below.Layers) : new List<RuleLayer>();
-                layers.Add(new RuleLayer(owner, t.FullName ?? t.Name));
+                layers.Add(new RuleLayer(owner, (t.FullName ?? t.Name) + parameters));
                 top[name] = (implementation, layers);
             }
         return new RuleSet(top.OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => new ResolvedRule(kv.Key, contracts[kv.Key], kv.Value.Layers, kv.Value.Implementation)).ToList());
-    }
-
-    static bool SwitchedOn(string setting, string owner, string where, ModSettings? settings, Diagnostics diagnostics)
-    {
-        var full = setting.Contains('.') ? setting : $"{owner}.{setting}";
-        var declaration = settings?.Declarations.FirstOrDefault(d => d.Name == full);
-        if (declaration is not { Scope: SettingScope.Startup, Default: bool })
-        {
-            diagnostics.Error(owner, $"its switch {full} is no declared bool startup setting", where);
-            return false;
-        }
-        return settings!.Get<bool>(full);
     }
 }

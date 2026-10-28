@@ -69,8 +69,32 @@ public sealed record ComponentButton(string Text, int Action) : ComponentRow;
 public sealed record ComponentSection(string Component, string Title, IReadOnlyList<ComponentRow> Rows);
 
 /// <summary>
-/// The panel sections of an entity's components (mods.md §14.2): one per state that is <see cref="IInspectable"/>, in the
-/// order its definition lists them, evaluated when asked. Core.game's village offers it for the buildings.
+/// A component state that shows the presentation its state in a type of its own (mods.md §14.2): a read-only snapshot
+/// <typeparamref name="TView"/>, made when asked (<see cref="IComponentView.StateOf{TView}"/>), for a renderer or a panel that
+/// needs more than the rows of <see cref="IInspectable"/>. The snapshot holds values only (numbers, text, ids, registry
+/// entries), never the state or another simulation object, so the presentation still reads only views.
+/// <code><![CDATA[
+/// public sealed record YeastView(int Yeast, int Limit);
+/// sealed class YeastState : ComponentState, IComponentStateView<YeastView>
+/// {
+///     public YeastView View(in ComponentContext c) => new(Yeast, Limit);
+/// }
+/// // the presentation: world.View<IComponentView>()?.StateOf<YeastView>(building, "brewery.yeast")
+/// ]]></code>
+/// </summary>
+[ModApi]
+public interface IComponentStateView<out TView> where TView : class
+{
+    /// <summary>
+    /// The state as it is now, as a new snapshot. It reads; it changes nothing.
+    /// </summary>
+    TView View(in ComponentContext component);
+}
+
+/// <summary>
+/// The presentation's read of an entity's components (mods.md §14.2): the panel sections, one per state that is
+/// <see cref="IInspectable"/>, in the order its definition lists them, and a component's typed snapshot
+/// (<see cref="IComponentStateView{TView}"/>), each evaluated when asked. Core.game's village offers it for the buildings.
 /// </summary>
 [ModApi]
 public interface IComponentView
@@ -79,4 +103,12 @@ public interface IComponentView
     /// The sections of the entity's components; empty for an entity without inspectable components or no entity.
     /// </summary>
     IReadOnlyList<ComponentSection> SectionsOf(EntityId entity);
+
+    /// <summary>
+    /// The snapshot <typeparamref name="TView"/> of the entity's component named <paramref name="component"/> (the use that
+    /// names its type), or with null of its first component whose state offers one; null when there is none. A
+    /// <typeparamref name="TView"/> that is a <see cref="ComponentState"/> is refused (an <c>ArgumentException</c>): the
+    /// presentation never gets the state itself.
+    /// </summary>
+    TView? StateOf<TView>(EntityId entity, string? component = null) where TView : class;
 }

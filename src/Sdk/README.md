@@ -227,7 +227,53 @@ Every reference must name an entry that exists by the end of your XML of that su
 your mod, the file, the line and the member: `[salzfeld] defs/salzfeld.xml:3: building 'salzfeld.saltworks':
 Production.Prodcut: no such member of ProductionSection`.
 
-### Content in Lua
+### Your own kinds of definitions
+
+A mod may bring a kind of content the game does not have: a definition type of its own (a class derived from `Def`,
+its members properties, a scalar one with a setter through `Set`) and a kind for it, defined in your C# data stage's
+`Definitions`. Every mod's `Definitions` run before any mod's `Updates`, in load order, and within a mod C# runs before
+its XML, so the mods that require yours can define entries of the kind in their own `Definitions`, in C# and in XML,
+and change them in `Updates`:
+
+```csharp
+public sealed class TraitDef : Def                       // in the mod "traits"
+{
+    int strength = 1;
+    Ref<TraitDef>? opposite;
+    public int Strength { get => strength; set => Set(ref strength, value); }
+    public Ref<TraitDef>? Opposite { get => opposite; set => Set(ref opposite, value); }
+}
+
+public void Definitions(DataStageContext ctx)
+{
+    ctx.Registry.DefineKind<TraitDef>("trait", ctx.ModId);
+    ctx.Registry.Define("trait", "traits.brave", new TraitDef { Strength = 1 }, ctx.ModId);
+}
+```
+
+A mod that requires `traits` (and references its assembly with `Private="false"` in its project, as it references the
+game's) uses the kind like any other:
+
+```csharp
+public void Definitions(DataStageContext ctx) =>
+    ctx.Registry.Define("trait", "heroes.timid", new TraitDef { Strength = 2, Opposite = Ref<TraitDef>.ByKey("traits.brave") }, ctx.ModId);
+
+public void Updates(DataStageContext ctx) => ctx.Registry.Get<TraitDef>("traits.brave").Strength = 4;
+```
+
+```xml
+<Defs>                                                   <!-- the element is the kind's name -->
+  <Trait key="heroes.bold" parent="traits.brave" Opposite="heroes.timid"/>
+  <Update kind="trait" key="heroes.timid" Strength="7"/>
+</Defs>
+```
+
+`Registry.Get<TraitDef>(key)` finds the kind from the type. A definition of another kind refers to a trait with a
+`Ref<TraitDef>` member (a key in XML), checked when your XML of that sub-stage ends and resolved at the freeze. The kind is
+part of the simulation: its entries enter the registry's checksum, so players of a match must have the same; a type with
+`[Presentation]` makes a kind the simulation does not see. `tests/TestMods/TraitKindMod` and `TraitUserMod` are the
+example.
+
 
 Every mod's `data\*.lua` has the engine's `properties` table, the original's API (`tp_create`, `gp_setName`, ...) plus
 `X_createNamed(name)`, which derives the id from the name so a mod needs no hex id of its own:
@@ -332,31 +378,36 @@ The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Dis
 
 ### Reacting to the game
 
-Your systems can react to what happens in the match: every event the game sends to the screen (`BuildingAdded`,
-`BuildingCompleted`, `BuildingRemoved`, `ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
-`HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
-`SimEvent` records) can be subscribed to in your system's `Start`:
+Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
+`Start` to what happens to buildings and gets the building itself: `OnBuildingPlaced`, `OnBuildingCompleted`,
+`OnBuildingTypeChanged` (each hands over the `Building`) and `OnBuildingRemoved` (the `BuildingRemoved` event, as the
+building is gone by then):
 
 ```csharp
 [SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
-public sealed class ChooseSaltWorks : SimSystem
+public sealed class ChooseSaltWorks : GameSystem
 {
     public override void Start(MatchSetup setup)
     {
-        var coastal = World.Registry!.Get("building", "salzfeld.saltworks");
-        var village = World.System<VillageSystem>();
-        On<BuildingAdded>(e =>
+        var coastal = World.Registry!.Building("salzfeld.saltworks");
+        OnBuildingPlaced(b =>
         {
-            if (e.Reason != AddReason.Placed || e.Type?.Key != "salzfeld.saltworksLandlocked") return;
-            if (village.ById(e.Id) is { } b && PlacementRules.Allow(World, coastal.As<BuildingDef>(), e.Cell, e.Owner))
-                village.ChangeType(b, coastal);
+            if (b.Is("salzfeld.saltworksLandlocked") && coastal.RulesAllowAt(World, b.Cell, b.Owner))
+                b.ChangeType(coastal);
         });
     }
 }
 ```
 
-That is the shipped `salzfeld` mod's whole code (`Salzfeld.cs`): the build menu offers a Salt Works that takes its water
-from its stock, and one placed by the sea becomes the one that fetches it from the shore, in the tick it was placed.
+That is the Salzfeld's code (`src/Mods/Salzfeld/Salzfeld.cs`): the build menu offers a Salt Works that takes its water
+from its stock, and one placed by the sea becomes the one that fetches it from the shore, in the tick it was placed. It
+asks only the coastal type's placement rules (`RulesAllowAt`): the landlocked one already stands on the site, so the
+place command's whole test (`CanPlaceAt`) would find the site taken.
+
+Every other event the game sends to the screen (`ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
+`HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
+`SimEvent` records) is subscribed to with `On<T>` in any system's `Start`: `On<HitpointsChanged>(e => …)`. The events are
+plain records, as the screen reads them; `World.Building(e.Id)` finds the building one is about.
 
 - **When a handler runs:** a command's events right after the command; a system's events right after that system's
   `Update`, before the next system runs. So a handler sees the world as the event left it, may change it (it runs between
@@ -371,9 +422,30 @@ from its stock, and one placed by the sea becomes the one that fetches it from t
   handler captured.
 
 What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (listed under "The
-supported surface") are meant for it, for example `VillageSystem.ChangeType(building, type)`: the building's type
-replaced in place as an upgrade's completion does it (the same id, stocks and workers; the renderer, the panels and the
-computer players follow). More of them will be opened up; if your mod needs one that is not marked yet, ask for it.
+supported surface") are meant for it, each with a friendly form on the object it acts on (below), for example
+`building.ChangeType(type)`: the building's type replaced in place as an upgrade's completion does it (the same id, stocks
+and workers; the renderer, the panels and the computer players follow). More of them will be opened up; if your mod needs
+one that is not marked yet, ask for it.
+
+### Friendly forms
+
+Every operation the game opens to mods is on the object it acts on, so a mod reads as you would say it. Each form calls
+the operation it names (the original's code path, cited in its description) and adds nothing; the operation's own form
+(`VillageSystem.ChangeType(b, type)`) stays there too. With `using Core.Game;` and `using Core.Game.Village;`:
+
+| You have | You write | It is |
+|---|---|---|
+| the registry | `Registry.Get<BuildingDef>("woodcutter")`, `TryGet<T>(key, out def)` | the entry of that key in the kinds of `T`s, any kind, your own too |
+| the registry | `Registry.Building("woodcutter")`, `Registry.Good("plank")` | the same for the base game's building types and goods |
+| the world | `World.Building(id)`, `World.BuildingAt(cell)` | `VillageSystem.ById`, `BuildingAt` |
+| a building type | `type.CanPlaceAt(World, cell, player)` | the place command's whole site test (`CanPlaceBuildingTypeAt`, rules included) |
+| a building type | `type.RulesAllowAt(World, cell, player)` | only the type's placement rules, for a site a building already stands on |
+| a building | `b.Is("woodcutter")`, `b.Is(type)` | its type is that one |
+| a building | `b.ChangeType(type)` | `VillageSystem.ChangeType`: the type replaced in place |
+| a `GameSystem` | `OnBuildingPlaced(b => …)`, `OnBuildingCompleted`, `OnBuildingTypeChanged`, `OnBuildingRemoved` | `On<BuildingAdded>` and the others, the building resolved from the event |
+
+The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
+rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
 
 ### Game rules
 
@@ -390,6 +462,21 @@ public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
 {
     public int Amount(in ProductAmountQuery q) =>
         q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? q.Amount * 2 : below.Amount(q);
+}
+```
+
+A rule's parameters are startup settings too: a public property with `[StartupSetting("name")]` gets the setting's value
+when the mods load (it must be a declared startup setting of the property's type: `bool`, `int`, `float`, `double`,
+`string` or an enum), and the match records the values with the implementation (`refined:Refined.Fish[factor=3]`):
+
+```csharp
+[Rule(Setting = "richFisheries")]
+public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
+{
+    [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;   // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
+
+    public int Amount(in ProductAmountQuery q) =>
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? q.Amount * Factor : below.Amount(q);
 }
 ```
 
@@ -626,6 +713,22 @@ your type validates and executes. The look is the template `componentSection` th
 `templates.xml` (`patches/component-sections.xml` of `base/core.game`); patch it to restyle the sections.
 `tests/TestMods/ComponentMod` is a complete example.
 
+The screen sees a state only through views. When your own presentation code (an info box of your own, a world layer)
+needs more than the section's rows, give the state a **snapshot**: a record of values (numbers, text, ids, registry
+entries, never the state or another simulation object) that it makes when asked, by implementing
+`IComponentStateView<TView>`; the presentation reads it with `world.View<IComponentView>()?.StateOf<TView>(building,
+"brewery.yeast")` (or without the name, the first of the building's components that offers one):
+
+```csharp
+public sealed record YeastView(int Yeast, int Limit);
+
+public sealed class YeastState(int limit) : ComponentState, IInspectable, IComponentStateView<YeastView>
+{
+    public YeastView View(in ComponentContext c) => new(Yeast, limit);
+    // ...
+}
+```
+
 ### Settings
 
 A mod declares its settings in a settings stage, which runs before the data stage: a class implementing `ISettingsStage`,
@@ -635,6 +738,15 @@ is one of a list) as a combo box. The scope says who owns it: `User` (presentati
 once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
 applies the next time the mods load) and `Match`. A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
+
+A startup setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
+(`[Rule(Setting = …)]`), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
+decision: `[PlacementRule("vikings.onContinent", Setting = "continents")]`) and on a system
+(`[SimSystem("vikings.raids", …, Setting = "raids")]`). While it is false the piece is left out as if your mod had none:
+a name it replaces keeps the earlier mod's implementation, a switched-off system does not run, holds no state and is not in
+the match's record (so place your other systems relative to systems that are always there). A rule's or a named
+implementation's numbers come from startup settings with `[StartupSetting]` properties ("Game rules"). The base game uses
+none of these, so a match without your mod runs as the original.
 
 Where the options show them is yours to choose. The tabs are an open registry: the engine's `graphics`, `shadows`,
 `quality`, `audio`, `keys` (key bindings, and core.game's camera and cursor), `interface`, core.game's `game`, and every tab
@@ -784,6 +896,7 @@ covers its public members. Anything unmarked may change in any version without n
 to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
+- `Core.Game`: `GameSystem`
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
 - `Core.Game.Rendering.Buildings`: `IBuildingPlaces`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `ICharacterPlaces`
@@ -804,8 +917,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `ICarrierBehaviour`, `IFlagAdmission`, `INextHop`,
   `IPackageChooser`, `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `PackageChooser`, `PackageChooserAttribute`,
   `StreetCarrier`, `StreetChoiceContext`, `TransportNames`
-- `Core.Game.Village`: `Building.Component`, `Building.ComponentStates`, `BuildingComponent`, `ComponentAction`,
-  `VillageSystem.ChangeType`
+- `Core.Game.Village`: `Building.ChangeType`, `Building.Component`, `Building.ComponentStates`, `Building.Is`,
+  `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `VillageSystem.ChangeType`
 - `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
   `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
@@ -840,20 +953,21 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`,
   `GridRect`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
   `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
-  `IBuildingView`, `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`,
-  `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapScriptView`, `IMapView`,
-  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
-  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
-  `IProductAmountRule`, `ISacrificesView`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`,
-  `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`,
-  `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`,
-  `MapPos`, `MatchDecided`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
-  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
-  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
-  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `ScriptReport`, `ScriptUi`,
-  `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StatisticsSampled`, `StreetAdded`,
+  `IBuildingView`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`,
+  `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
+  `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`,
+  `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
+  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISettlerView`,
+  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
+  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
+  `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`,
+  `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`,
+  `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
+  `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
+  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`,
+  `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`,
+  `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
   `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
   `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
   `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
