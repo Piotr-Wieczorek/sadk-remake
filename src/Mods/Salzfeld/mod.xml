@@ -5,4 +5,7 @@
     <!-- its building copies core.game's Oxen Breeding, its worker runs core.game's step list (work.steps) -->
     <Requires id="core.game"/>
   </Dependencies>
+  <Assemblies>
+    <Simulation>bin/Salzfeld.dll</Simulation>
+  </Assemblies>
 </Mod>

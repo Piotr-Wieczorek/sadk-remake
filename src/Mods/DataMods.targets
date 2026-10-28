@@ -5,7 +5,7 @@
        mods/<id>/: its files copied, every other file there removed (one the mod no longer has, the bin/ of an older build
        of the mod with code). A mod with code is a project that imports Mod.props instead. -->
   <ItemGroup>
-    <DataMod Include="$(MSBuildThisFileDirectory)Salzfeld/" ModId="salzfeld" />
+    <!-- none at present: <DataMod Include="$(MSBuildThisFileDirectory)MyMod/" ModId="mymod" /> -->
   </ItemGroup>
   <PropertyGroup>
     <DataModsGameFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</DataModsGameFolder>

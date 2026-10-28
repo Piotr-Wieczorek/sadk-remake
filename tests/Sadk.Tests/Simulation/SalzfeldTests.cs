@@ -20,9 +20,9 @@ using Sadk.Tests.Mods;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The Salzfeld (docs/remake/mods.md §14, the acceptance scenario) as the game loads it: the shipped mod package, data only
-/// (its worker runs core.game's step list <c>work.steps</c>), from the game's <c>mods/</c> folder (copied there from
-/// src/Mods/Salzfeld, src/Mods/DataMods.targets) through the mod loader after the built-in core.game, on the converted
+/// The Salzfeld (docs/remake/mods.md §14, the acceptance scenario) as the game loads it: the shipped mod package (its
+/// worker runs core.game's step list <c>work.steps</c>, written as data), from the game's <c>mods/</c> folder (built and
+/// copied there by src/Mods/Salzfeld/Salzfeld.csproj) through the mod loader after the built-in core.game, on the converted
 /// installation. Placed only near water; a whole cycle in a match on MP_2P_ladybird_isle (player 0 a Bavarian with god mode's
 /// instant build), and the same cycle from the coded behaviour as a source mod; a save in the work phase that loads and
 /// finishes the cycle in step with the uninterrupted match; the computer player's site test; and the base game without the
@@ -140,11 +140,10 @@ public sealed class SalzfeldTests
             Assert.Equal(@"[data]\buildings\PB_B_Cowbreeder01.KEX", (string?)descriptor.Attribute("mesh"));
             Assert.Null(descriptor.Element("Production"));
             Assert.NotNull(set.Documents.Get("game/ui/layout/iconconfig.xml")!.Root!.Element("Buildings")!.Element(Key));
-            // a data-only mod: no code of its own; its building's behaviour and rule are core.game's, so the match records no
-            // named implementation (its registry checksum tells it from the base game)
+            // its assembly loads; its building's behaviour and rule are core.game's, so the match records no named
+            // implementation (its registry checksum tells it from the base game)
             var salzfeld = set.Mods.Single(m => m.Id == "salzfeld");
-            Assert.Empty(salzfeld.Code);
-            Assert.False(Directory.Exists(Path.Combine(GameMods(), "salzfeld", "bin")));
+            Assert.Equal("Salzfeld", Assert.Single(salzfeld.Code).GetName().Name);
             var named = set.Simulation!.Named;
             Assert.True(named.TryGet<IWorkBehaviour>(WorkBehaviourNames.Registry, StepListWork.Name, out var work));
             Assert.IsType<StepListWork>(work);
@@ -308,15 +307,17 @@ public sealed class SalzfeldTests
             foreach (var file in Directory.EnumerateFiles(shipped, "*", SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(shipped, file);
+                if (relative.StartsWith("bin", StringComparison.Ordinal)) continue;   // the shipped assembly: the sources replace it
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(mod, relative))!);
                 File.Copy(file, Path.Combine(mod, relative));
             }
             Directory.CreateDirectory(Path.Combine(mod, "src"));
             File.Copy(SaltWorkSource(), Path.Combine(mod, "src", "SaltWork.cs"));
             var manifest = File.ReadAllText(Path.Combine(mod, "mod.xml"));
-            Assert.DoesNotContain("<Assemblies>", manifest);
-            File.WriteAllText(Path.Combine(mod, "mod.xml"), manifest.Replace("</Mod>",
-                "  <Assemblies><SimulationSources name=\"Salzfeld\">src/</SimulationSources></Assemblies>\n</Mod>"));
+            var assemblies = new Regex("<Assemblies>.*?</Assemblies>", RegexOptions.Singleline);
+            Assert.Matches(assemblies, manifest);
+            File.WriteAllText(Path.Combine(mod, "mod.xml"), assemblies.Replace(manifest,
+                "<Assemblies><SimulationSources name=\"Salzfeld\">src/</SimulationSources></Assemblies>"));
             var defs = Path.Combine(mod, "defs", "salzfeld.xml");
             var steps = new Regex("<Behaviour use=\"work\\.steps\">.*?</Behaviour>", RegexOptions.Singleline);
             Assert.Matches(steps, File.ReadAllText(defs));

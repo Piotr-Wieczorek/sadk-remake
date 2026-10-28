@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- salzfeld (docs/remake/mods.md §14.1, the Salzfeld): the Salt Works, a building of the shipped content mod. Its
+       building, its worker's step list (core.game's work.steps) and its presentation are data (defs/, patches/, assets/);
+       its simulation code builds against core.game's simulation (Sadk.Simulation), which the game loads itself. -->
+  <PropertyGroup>
+    <ModId>salzfeld</ModId>
+    <RootNamespace>Salzfeld</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>
