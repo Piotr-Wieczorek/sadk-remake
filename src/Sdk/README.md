@@ -409,7 +409,8 @@ The steps, in order (names and attributes in any case):
 - `<Find shore="n"/>`: a target cell by one of the step list's queries, named by the attribute, its value the query's
   argument: `shore`, the nearest shore cell within `n` cells (`radius`: the building's `WorkingRadius`). Nothing found:
   the step cannot be done;
-- `<WalkTo target="found"/>`: to the last `Find`'s target, leaving the building first; `target="door"`: home, inside;
+- `<WalkTo target="found"/>`: to the last `Find`'s target, leaving the building first; `target="door"`: home, inside.
+  A walk that cannot start (no path there) cannot be done;
 - `<Act kind="work" ticks="n"/>`: the worker's action timer where it stands, `n` ticks; the kind picks the clip:
   `handlingFirstHalf`, `handling` (a pick-up's second half), `work` (the work loop), `alternativeWork`;
 - `<Carry good="key"/>`, `<Deliver/>`, `<Consume/>`: a unit of the good in the worker's hands (it walks with the good's
@@ -418,9 +419,12 @@ The steps, in order (names and attributes in any case):
   produce another good or amount;
 - `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
 - `<Otherwise/>`: the steps after it run instead of the rest of the job when a step cannot be done (none: the job ends).
+  A list has at most one; a step after it that cannot be done ends the job.
 
 The sacrifices' production speed shortens every `Act` (not the walks and rests), as it shortens a producing building's
-production. When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in
+production. The productivity a building shows (and the computer players read: below 50% counts as "no resources") is
+the original's counter: +25% per product, -5% every 600 ticks. A `Produce` counts once for every 600 ticks of `Act`
+before it in its branch (at least once), so a long job reads as full while it works as the original's short ones do. When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in
 the list stops the load naming your mod, the building, the file, the line and the step:
 `[salzfeld] building 'salzfeld.saltworks': work behaviour work.steps: defs/salzfeld.xml:16: step 3 <Act kind="wrok"
 ticks="30"/>: kind="wrok" is no action kind (handlingFirstHalf, handling, work, alternativeWork)`.
