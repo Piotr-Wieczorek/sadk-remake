@@ -344,8 +344,11 @@ public sealed partial class BuildController : Node
         // clicked point hits (the mouse's, or the cell's point for a click given as a cell)
         var hits = screen is { } at && renderer.IsInsideTree() ? Pointer.HitsAt(at) : WorldHits.None;
         var drawnBuildings = renderer.Layer<Buildings.BuildingLayer>();
-        if (selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null)) return;
+        bool selected = selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null);
         uint f = flags(c);
+        GD.Print($"core.game.select: click at ({c.X}, {c.Y}), ray building {hits.Building.Value}: "
+            + (selected ? $"{selection.GameTarget.Kind} {selection.GameTarget.Id.Value}, kind {selection.Kind}" : $"nothing, flags 0x{f:x2}"));
+        if (selected) return;
         if ((f & 0x1f) != 0) Placement.Begin(c, f);
         else if (f == 0x20)
         {
@@ -441,14 +444,15 @@ public sealed partial class BuildController : Node
     {
         Placement.Fade(match.Paused);
         Automation.Step();
-        selection.Update();
-        SelectionUi.RefreshBox();
-        Placement.UpdateStreetPreview(Pointer.CursorCell);
+        using (UiFrameProfile.Time("selection.Update")) selection.Update();
+        using (UiFrameProfile.Time("infoBox")) SelectionUi.RefreshBox();
+        using (UiFrameProfile.Time("streetPreview")) Placement.UpdateStreetPreview(Pointer.CursorCell);
         // the world's pictures stay under the HUD widgets added later
         if (worldUi.GetParent() is { } uiRoot && worldUi.GetIndex() != 0) uiRoot.MoveChild(worldUi, 0);
-        var hovered = Pointer.Pick();
+        MapPos hovered;
+        using (UiFrameProfile.Time("cursorPick")) hovered = Pointer.Pick();
         Placement.Exclude(hovered);
-        Pointer.UpdateCursorMarker(selection.Mode);
+        using (UiFrameProfile.Time("cursorMarker")) Pointer.UpdateCursorMarker(selection.Mode);
         Placement.MarkChosenType(hovered);
     }
 

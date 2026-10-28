@@ -318,6 +318,7 @@ public sealed partial class SelectionRing : MeshInstance3D
         float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;
         foreach (var m in materials.Values) m.SetShaderParameter("angle", (float)(angle % (2 * Math.PI)));
         // a ship's marker follows the ship every frame (UpdateDecal S 006b0d00); a ship gone clears the markers
-        if (shown.Any(m => m.Ship.IsValid)) Follow();
+        if (shown.Any(m => m.Ship.IsValid))
+            using (BuildMode.UiFrameProfile.Time("selectionRing.Follow")) Follow();
     }
 }

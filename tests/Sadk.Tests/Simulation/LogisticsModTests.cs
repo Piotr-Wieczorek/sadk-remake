@@ -203,6 +203,39 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
     static int FlagStacksCount => Core.Game.Transport.Kernels.FlagStacks<Package>.StackCount;
 
     /// <summary>
+    /// A carrier walking to a full flag is admitted by ticket into its overflow place (his package is registered there while
+    /// still in his hands); the next flag test admits him again and the drop lets go, as for a package registered on a stack.
+    /// The overflow place counted his own package as a stranger's before: the flag refused him and the drop kept the package
+    /// in his hands, so he stepped back and walked to the flag again for as long as its stacks stayed full.
+    /// </summary>
+    [Fact]
+    public void ACarrierRegisteredInTheOverflowPlaceIsAdmittedAndLetsGo()
+    {
+        if (CastleAndStorehouse(With<AntiStallMod.Routes>("antistall")) is not var (world, castle, store)) return;
+        var transport = world.System<TransportSystem>();
+        var net = world.System<StreetNetSystem>();
+        var flag = net.FlagById(store.EntranceFlag)!;
+        var castleFlag = net.FlagById(castle.EntranceFlag)!;
+        var carrier = (Carrier)world.System<SettlerSystem>().ById(castleFlag.FindLinkToFlag(flag)!.Carrier)!;
+        Assert.False(carrier.Package.IsValid);
+        var plank = castle.OutputStock.Entries.Select(e => e.Key).First(g => g.Key.Contains("plank"));
+        for (int i = 0; i < 100 && !flag.Stacks.IsFullForGood(plank); i++) transport.PutPackageOnFlag(flag, plank);
+        var p = transport.CreateCarriedPackage(carrier, plank);
+        // the ticket admission: announced, then registered on the flag, in the overflow place
+        Assert.False(transport.TryPlacePackageOnFlag(carrier, flag));
+        Assert.True(transport.TryPlacePackageOnFlag(carrier, flag));
+        Assert.Same(flag, p.FlagRef);
+        Assert.Equal(new[] { p }, flag.Stacks.Overflow);
+        // admitted again on the next test, and the drop lets go of it
+        Assert.True(transport.TryPlacePackageOnFlag(carrier, flag));
+        Assert.Equal(0, p.BlockedCount);
+        Assert.True(transport.Admission.CanDrop(new FlagAdmissionContext(transport, carrier, p, flag), false));
+        // another package is refused: the overflow place is taken
+        var other = transport.CreatePackage(0, plank, castleFlag.Cell, default);
+        Assert.False(transport.Admission.CanDrop(new FlagAdmissionContext(transport, carrier, other, flag), false));
+    }
+
+    /// <summary>
     /// core.game's flag has no overflow place: the extra package lies on no stack (the original's quirk of S 0066b730).
     /// </summary>
     [Fact]

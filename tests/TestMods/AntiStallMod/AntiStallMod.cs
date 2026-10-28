@@ -46,7 +46,7 @@ public sealed class CountingRouter : NetNextHop
 /// <summary>
 /// The router's account, checksummed and saved.
 /// </summary>
-[SimSystem("antistall.routes", After = "core.game.transport", Before = "core.game.resources")]
+[SimSystem("antistall.routes", After = "core.game.transport")]
 public sealed class Routes : SimSystem, ISaveSection
 {
     public int Routed { get; set; }

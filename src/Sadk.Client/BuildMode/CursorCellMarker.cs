@@ -9,8 +9,7 @@ namespace Core.Game.Rendering.BuildMode;
 /// (the cursor's <c>cellMarker</c>) laid over the projection of a camera-facing quad 3.5 world units wide and high standing on
 /// the cell's point. It is the cursor's, not the info map's: it shows whether or not info-map mode is on, and the overlay
 /// leaves the cell out (S 006b36d0). Nothing is drawn when the cell's construction flags are 0, the point is not in front of
-/// the camera, or a building is under the mouse (<c>PickVisibleEntityAtMouse</c>; the remake has no ray pick against the
-/// drawn models, so it does not test that).
+/// the camera, or a building is under the mouse (<c>PickVisibleEntityAtMouse</c> S 00787cc0, <see cref="WorldPointer.BuildingAt"/>).
 /// <para>
 /// It lies under the HUD's widgets (in the first child of the HUD root): the original draws it while the world renders,
 /// before the UI tree.

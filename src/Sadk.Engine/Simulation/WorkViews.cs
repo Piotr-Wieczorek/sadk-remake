@@ -59,6 +59,20 @@ public interface ISettlerWorkView
     /// or one away from its workplace.
     /// </summary>
     float? WorkAnimSpeed(EntityId worker);
+
+    /// <summary>
+    /// The street a carrier's movement refers to (<c>NSettlers::Carrier::GetStreetCached</c> S 0065a6c0: the street path's
+    /// current street reference, whatever the path mode, while its id is valid), which <c>CharacterCarrier::Update</c>
+    /// S 006c9250 looks up among the drawn streets for the boat of a water street; none for no carrier or no reference.
+    /// </summary>
+    EntityId CarrierStreet(EntityId carrier);
+
+    /// <summary>
+    /// Whether a settler walks faster than the base speed: <c>cfg_setSettlerSpeed</c> below the owner's sacrifice-scaled
+    /// speed of its kind (<c>SacrificeModifierQuery::GetScaledValueForUnitKind</c> S 00663310), the flag
+    /// <c>CharacterMovement::UpdateLogic</c> S 006c4f40 sets for the <c>SettlerSpeed</c> effect; false for no settler.
+    /// </summary>
+    bool SpeedRaised(EntityId settler);
 }
 
 /// <summary>

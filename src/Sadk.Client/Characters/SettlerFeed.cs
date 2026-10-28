@@ -65,6 +65,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public float Sink;
         // CCharacter +0xa0, the copy of CharacterSettler +0x2a (aboard a ship)
         public bool Aboard;
+        // the render logic is a carrier's (CharacterCarrier); the type its boat asks for (4 + moving, -1 none), and key A
+        // (+0x24) as the boat last wrote it (until the hands change, SetOverrideItem S 006c7460)
+        public bool Carrier;
+        public int BoatType = -1;
+        public bool BoatKeySet;
+        public string? BoatKey;
+        // the selection key A: CharacterSettler +0x24
+        public string? KeyAOf => BoatKeySet ? BoatKey : Item ?? Attached;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -114,6 +122,18 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public Func<long, FinePos?>? FightTarget { get; set; }
 
     /// <summary>
+    /// The water streets' boats and the carriers rowing them (<see cref="CarrierBoats"/>, <c>CharacterCarrier::Update</c>
+    /// S 006c9250); null: the carriers walk the water streets like land.
+    /// </summary>
+    public CarrierBoats? Boats { get; set; }
+
+    /// <summary>
+    /// Whether a settler walks faster than the base speed (<see cref="ISettlerWorkView.SpeedRaised"/>), for the
+    /// <c>SettlerSpeed</c> effect; null: never.
+    /// </summary>
+    public Func<long, bool>? SpeedRaised { get; set; }
+
+    /// <summary>
     /// The street evasion of the figures (the poses go to the layer through it).
     /// </summary>
     public CharacterEvasion Evasion { get; } = new(layer) { Geometry = geometry };
@@ -159,10 +179,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     break;
                 case StreetAdded sa:
                     Evasion.StreetAdded(sa);
+                    Boats?.StreetAdded(sa);
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Settler:
                     if (r.Reason != RemoveReason.Entered) workplaces.Remove(r.Id.Value);
                     Evasion.Remove(r.Id.Value);
+                    Boats?.Remove(r.Id.Value);
                     if (figures.Remove(r.Id.Value))
                     {
                         layer.Remove(r.Id.Value);
@@ -176,6 +198,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Street:
                     Evasion.StreetRemoved(r.Id.Value);
+                    Boats?.StreetRemoved(r.Id.Value, (id, key) =>
+                    {
+                        if (!figures.TryGetValue(id, out var rower)) return;
+                        rower.BoatKeySet = true;
+                        rower.BoatKey = key;
+                        rower.BoatType = -1;
+                        Animate(id, rower, tick);
+                    });
                     break;
                 case SettlerPathChanged pc:
                     Evasion.PathChanged(pc.Id.Value);
@@ -211,6 +241,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             f.Moving = m.Moving;
             f.Last = m;
             layer.SetMoving(m.Id.Value, m.Moving);
+            // CharacterMovement::UpdateLogic S 006c4f40: while the step runs on an explored cell, the speed effect flag
+            if (m.Moving && SpeedRaised is { } raised && layer.IsExplored(m.Id.Value)) layer.SetSpeedEffect(m.Id.Value, raised(m.Id.Value));
             Evasion.Motion(m.Id.Value, m);
             Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
@@ -221,6 +253,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 f.ActionKind = 0;
                 Animate(id, f, tick);
             }
+        // CCharacter::UpdateLogic S 006909f0 chooses every figure's type every tick: the boat's request and the swim test
+        // change it without an event
+        foreach (var (id, f) in figures) Animate(id, f, tick);
         Evasion.Tick(tick);
         // the frames' visibility test reads the tick's logic state (IsInFrustum S 00690f80): the logic cell, the inside flag
         // (UpdateAttachedItem from CCharacter::Update S 00690bd0, with the type the figure plays) and the aboard copy
@@ -236,6 +271,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         {
             Pose = new CharacterPose(Vertex(a.FinePos), 0f), Profession = good, Worker = good?.SettlerType == SettlerType.Worker,
             Constructor = good?.SettlerType == SettlerType.Constructor,
+            Carrier = good?.SettlerType == SettlerType.Carrier,
             Soldier = good?.SettlerType == SettlerType.Soldier,
             Attached = AttachedItemOf(good, DrawsItem),
             Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1f, EntityId.None, 0, MotionFlags.None) { Cell = a.Cell },
@@ -274,6 +310,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     {
         if (!figures.TryGetValue(id, out var f) || f.Item == good) return;
         f.Item = good;
+        // SetOverrideItem S 006c7460 writes key A (+0x24), over what the boat wrote
+        f.BoatKeySet = false;
         Tools?.SetOverridden(id, good is not null);
         Animate(id, f, tick);
     }
@@ -307,20 +345,23 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     // (SetSelectionKeys S 006c60a0); a new type or a changed key starts the type's clip
     void Animate(long id, Figure f, int tick)
     {
-        int type = f.ActionKind != 0 ? AnimationChoice.TypeOfActionTimer(f.ActionKind) : -1;
+        // the render logic's own request first (the carrier's boat, CharacterCarrier::Update S 006c9250, looped), else the
+        // action timer's type
+        bool boat = f.BoatType >= 0;
+        int type = boat ? f.BoatType : f.ActionKind != 0 ? AnimationChoice.TypeOfActionTimer(f.ActionKind) : -1;
         var workplace = Workplace(id, f);
         // the render logic's byte +0x2c (CharacterWorker::UpdateTargetBuilding S 006c8c10: the workplace property's +0xb0,
         // bp_setCatapult): the work types 4..6 are not shown
-        if (type is >= 4 and <= 6 && workplace?.Def is { Military.Catapult: true }) type = -1;
-        // [TODO] S 006909f0: below the water level the types are 2 and 3 (SwimIdle, SwimFwd); the feed has no water level
-        if (type < 0) type = AnimationChoice.MovementType(f.Moving, false);
-        string? item = f.Item ?? f.Attached, building = workplace?.Def?.Name;
+        if (!boat && type is >= 4 and <= 6 && workplace?.Def is { Military.Catapult: true }) type = -1;
+        // below the water level (CharacterMovement::IsBelowWaterLevel S 006c4820) the types are 2 and 3 (SwimIdle, SwimFwd)
+        if (type < 0) type = AnimationChoice.MovementType(f.Moving, layer.BelowWaterLevel(id));
+        string? item = f.KeyAOf, building = workplace?.Def?.Name;
         if (type == f.Type && item == f.KeyA && building == f.KeyC) return;
         f.Type = type;
         f.KeyA = item;
         f.KeyC = building;
         if (type is 7 or 8) Turn(id, f, tick);
-        layer.PlayType(id, type, tick, item: item, building: building);
+        layer.PlayType(id, type, tick, once: boat ? false : null, item: item, building: building);
     }
 
     // a change of a selection key (a workplace linked or gone, its type changed) chooses the clips of those figures again
@@ -512,6 +553,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             if (LookAt?.Invoke(id) is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
         }
         UpdateDeathSink(id, f);
+        if (f.Carrier) UpdateCarrier(id, f, m);
         // CharacterSoldier::Update S 006c7f80: standing, toward the opponent's fine position (FaceEntity S 006c7b10,
         // TerrainGrid::VertexToWorldPos, not immediate)
         // [TODO] S 006c7f80: the buff emitters SoldierDamage, SoldierDefense, BlindSoldier and ArcherSpeed (shown while the
@@ -527,6 +569,17 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // position stops gliding (ResetPositionInterpolation after CharacterMovement::UpdateLogic)
         if (f.Aboard && !aboard) Evasion.SnapPosition(id);
         f.Aboard = aboard;
+    }
+
+    // CharacterCarrier::Update S 006c9250 after the settler part: the boat (CarrierBoats.Update)
+    void UpdateCarrier(long id, Figure f, MotionSample m)
+    {
+        if (Boats is not { } boats || layer.Clock?.Invoke() is not { } clock) return;
+        var result = boats.Update(id, m.Moving, f.Item, f.State == SettlerStates.Dying, m.Cell, (float)clock.TickInterval);
+        f.BoatType = result.Type;
+        if (!result.KeyChanged) return;
+        f.BoatKeySet = true;
+        f.BoatKey = result.KeyA;
     }
 
     /// <summary>

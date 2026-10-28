@@ -320,6 +320,7 @@ public sealed partial class MatchView : Node3D
         if (frame.Frame.Menu is not null) back.Visible = false;
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
         if (p.Stats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
+        BuildMode.UiFrameProfile.Enabled = p.Stats;
         ShowReport();
         GD.Print(string.Join("\n", summary));
         // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks

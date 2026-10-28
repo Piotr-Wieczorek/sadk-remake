@@ -344,12 +344,15 @@ public sealed record Raid(int TargetPlayer) : IGameCommand
 The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
 match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event.
 
-A system runs once per logic tick in a fixed order. Place yours between two neighbours by naming both; where the
-constraints leave a choice (another mod put a system at the same place), the system declared first runs first: the mods'
-load order, then the type's full name, the same for every player of a match:
+A system runs once per logic tick in a fixed order. The base game's systems keep their order (the list below); yours is
+slotted in beside the one it names: `After = "core.game.military"` runs it right after the military, `Before =
+"core.game.navy"` right before the navy. Mods that name the same system go in load order (yours behind the systems of
+mods loaded before it); with both `After` and `Before` it runs right after the first, which must run before the second;
+without either at the end of the tick. Name a base system or one of a mod you depend on (it loads first). The order is
+the same for every player of a match:
 
 ```csharp
-[SimSystem("vikings.raids", After = "core.game.military", Before = "core.game.navy")]
+[SimSystem("vikings.raids", After = "core.game.military")]
 public sealed class RaidSystem : SimSystem
 {
     public override void Update() { /* World.Tick, World.Random — the simulation's own generator */ }
@@ -357,7 +360,36 @@ public sealed class RaidSystem : SimSystem
 }
 ```
 
-`Sadk.Headless validate-mods` lists every command and the order of the systems.
+`Sadk.Headless validate-mods` lists every command and the order of the systems. The base game's systems, in their
+order:
+
+<!-- base systems: kept by BaseSystemListTests -->
+
+- `core.game.map` (`MapSystem`)
+- `core.game.streetplanners` (`StreetPlannerSystem`)
+- `core.game.players` (`PlayerTable`)
+- `core.game.godmode` (`GodModeSystem`)
+- `core.game.mapbatch.begin` (`MapBatchBeginSystem`)
+- `core.game.village` (`VillageSystem`)
+- `core.game.village.remakestate` (`VillageRemakeStateSystem`)
+- `core.game.streetnet` (`StreetNetSystem`)
+- `core.game.mapbatch.end` (`MapBatchEndSystem`)
+- `core.game.settlers` (`SettlerSystem`)
+- `core.game.transport` (`TransportSystem`)
+- `core.game.resources` (`ResourceSystem`)
+- `core.game.doodads` (`DoodadSystem`)
+- `core.game.ambients` (`AmbientSystem`)
+- `core.game.military` (`MilitarySystem`)
+- `core.game.navy` (`NavySystem`)
+- `core.game.statistics` (`StatisticsSystem`)
+- `core.game.ai` (`ComputerPlayerSystem`)
+- `core.game.ai.remakestate` (`AiRemakeStateSystem`)
+- `core.game.sacrifices` (`SacrificeSystem`)
+- `core.game.spawns` (`SpawnPointSystem`)
+- `core.game.chests` (`ChestSystem`)
+- `core.game.victory` (`VictorySystem`)
+- `core.game.mapscript` (`MapScriptSystem`)
+
 
 A world built from a map goes through the original's phases before tick 0 (`WorldBuildPhase`: the map read, its script,
 the post-load that announces every stored object, the new game's players and start buildings, the whole-map refresh, then
@@ -514,7 +546,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Gam
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
   refined's `WaterStreetsByLength` allows any depth up to a length;
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
-  a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there.
+  a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there; a
+  package registered there on its carrier's way counts as on the flag, as one on a stack does (admitted, let go).
 
 ```csharp
 [Rule]                                                  // the Scots' streets are upgraded too (tests/TestMods/ScotsRoadsMod)
@@ -1186,7 +1219,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 | `no game in … (no data_Sadk.Game_*/Sadk.Engine.dll)` | the import does not point at a game folder's `sdk\Mod.props`, or `GameFolder` is wrong |
 | `mod.xml names X, which is not in …\mods` | install the mod you depend on; without it its types are missing |
 | `X declares Y, which is outside its own namespace` | intent, command and system ids must start with your mod's id |
-| `the systems X, Y run before and after each other` | the `After` and `Before` of your systems (or of mods you name) form a circle: break it |
+| `the system X runs after A and before B, but those run … the other way round` | `A` runs after `B` in the tick: name anchors in their order |
+| `the system X names Y, a system of a mod loaded after it` | depend on Y's mod (`<Requires>`), so it loads first, or anchor on a base system |
 | `references GodotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
 | `a simulation part is compiled without Godot` | a source mod's `<SimulationSources>` uses Godot: move that code into a `<ClientSources>` folder |
 | `X derives from Godot.GodotObject, which needs Godot's source generators` | the game has no `sdknalyzers\Godot.SourceGenerators.dll`: ship that mod built with the SDK |

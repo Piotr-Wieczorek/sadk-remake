@@ -84,6 +84,23 @@ public sealed class CharacterLogicTests
     }
 
     [Fact]
+    public void ThePathEndFlagHoldsInTheOuterHalvesOfTheFirstAndLastSegments()
+    {
+        // StepAlongSpline S 006c4d90 (+0x135, the carrier's boat): a spline of 4 cells has the segments 0..2
+        Assert.True(CharacterEvasion.PathEnd(0, 0.2f, 4));
+        Assert.False(CharacterEvasion.PathEnd(0, 0.5f, 4));
+        Assert.False(CharacterEvasion.PathEnd(1, 0.9f, 4));
+        Assert.False(CharacterEvasion.PathEnd(2, 0.5f, 4));
+        Assert.True(CharacterEvasion.PathEnd(2, 0.7f, 4));
+        // two cells: one segment, an end on both halves but the middle's lower bound
+        Assert.True(CharacterEvasion.PathEnd(0, 0.6f, 2));
+        Assert.False(CharacterEvasion.PathEnd(0, 0.5f, 2));
+        // the swim types below the water level (CCharacter::UpdateLogic S 006909f0 step 6)
+        Assert.Equal(3, AnimationChoice.MovementType(true, true));
+        Assert.Equal(2, AnimationChoice.MovementType(false, true));
+    }
+
+    [Fact]
     public void TheDeathSinksStepByTheTicksSecondsInSinglePrecision()
     {
         // CharacterSettler::Update S 006c7640: 0.35 (the double 0x3FD6666660000000), AnimalMgr's animal 0.4 (0x3FD99999A0000000)

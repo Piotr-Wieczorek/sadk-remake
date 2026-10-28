@@ -251,17 +251,22 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     public bool IsFullForGood(RegistryEntry good) => stacks.All(s => s.IsFullOrRejectsType(good));
 
     /// <summary>
-    /// <c>CannotAcceptPackage</c> S 0066b6b0: all six stacks <see cref="PackageStack{TPackage}.CannotAccept"/>.
+    /// <c>CannotAcceptPackage</c> S 0066b6b0: all six stacks <see cref="PackageStack{TPackage}.CannotAccept"/>. A package
+    /// lying in the overflow place is accepted, as one already on a stack is (<see cref="PackageStack{TPackage}.CannotAccept"/>;
+    /// the overflow place is a remake addition, empty on the original's flag).
     /// </summary>
-    public bool CannotAcceptPackage(TPackage package) => stacks.All(s => s.CannotAccept(package));
+    public bool CannotAcceptPackage(TPackage package) => !overflow.Contains(package) && stacks.All(s => s.CannotAccept(package));
 
     /// <summary>
     /// <c>CannotTakePackage</c> S 0066b970, the carrier's admission test: scanning the stacks 0..5, false at the first
     /// empty stack, at a stack holding the package, or as soon as two stacks accept it; true otherwise. Once all six
-    /// stacks are in use the last free place of the flag is held back.
+    /// stacks are in use the last free place of the flag is held back. A package lying in the overflow place is taken, as one
+    /// on a stack is (the overflow place is a remake addition, empty on the original's flag): a carrier whose package was
+    /// registered there on his way is neither refused by the flag nor kept from putting it down.
     /// </summary>
     public bool CannotTakePackage(TPackage package)
     {
+        if (overflow.Contains(package)) return false;
         int accepting = 0;
         foreach (var s in stacks)
         {

@@ -28,6 +28,8 @@ public sealed class WorldFeeds : IDisposable
     Goods.GoodsFeed? goods;
     // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
     Particles.SceneEffects? effects;
+    // the carriers' boats placed after the characters' frame (CarrierBoats.Frame)
+    Action? boatFrames;
     MapRenderer? renderer;
     MapData? map;
     float tickSeconds;
@@ -116,6 +118,19 @@ public sealed class WorldFeeds : IDisposable
             feed.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
             feed.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
             feed.FightTarget = id => WorkTargets.OpponentOf(shown, id);
+            // the SettlerSpeed effect (CharacterMovement::UpdateLogic S 006c4f40) and the water streets' boats
+            // (CharacterCarrier::Update S 006c9250: the carrier's street, the logic cell's water bit)
+            feed.SpeedRaised = id => work.SpeedRaised(new EntityId(id));
+            var boats = feed.Boats = new CarrierBoats(characters, feed.Evasion, map.Geometry)
+            {
+                Items = renderer.Services.Get<IPlacedItems>(),
+                Particles = renderer.Services.Get<Particles.IParticles>(),
+                CarrierStreet = id => work.CarrierStreet(new EntityId(id)) is { IsValid: true } street ? street.Value : -1,
+                WaterCell = cell => shown.Map is { } waterMap && waterMap.InMap(cell)
+                                    && (waterMap.GridStates[cell.Y * waterMap.Width + cell.X] & GridBits.Water) != 0,
+            };
+            boatFrames = () => boats.Frame(id => characters.Get(id) is { Moving: true });
+            characters.Framed += boatFrames;
             // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
             // in object layer 2 of a cell and the logic path
             feed.Evasion.Paths = id => work.RouteOf(new EntityId(id)) is { } route ? new WalkPath(route.Cells, route.Index) : null;
@@ -230,6 +245,8 @@ public sealed class WorldFeeds : IDisposable
     {
         if (renderer?.Layer<BuildingLayer>() is { } layer) layer.Source = null;
         if (renderer?.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
+        if (renderer?.Layer<CharacterLayer>() is { } characters) characters.Framed -= boatFrames;
+        boatFrames = null;
         animals.Clear();
     }
 }

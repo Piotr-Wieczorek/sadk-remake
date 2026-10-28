@@ -37,7 +37,7 @@ public sealed class MapPartSectionTests
         var withoutNavy = SimulationCatalog.Build(new[]
         {
             new SimulationSource("core.game", Array.Empty<System.Reflection.Assembly>(),
-                typeof(PlayerTable).Assembly.GetTypes().Where(t => t != typeof(NavySystem)).Append(typeof(SimTestTypes.NoNavy)).ToList()),
+                typeof(PlayerTable).Assembly.GetTypes().Where(t => t != typeof(NavySystem)).Append(typeof(SimTestTypes.NoNavy)).ToList(), BuiltIn: true),
         });
         Assert.False(withoutNavy.Diagnostics.HasErrors, string.Join("\n", withoutNavy.Diagnostics));
         Assert.DoesNotContain(withoutNavy.Systems, s => s.Type == typeof(NavySystem));

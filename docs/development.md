@@ -150,7 +150,10 @@ the terrain's main-thread share, the collector, the render times; `MapViewStats`
 logged as `SLOW FRAME <ms> ticks=<n>` with its parts of 1 ms and more, the longest first: `advance`, each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler
 (`TerrainLayer.MapChanged`, ...); a part holds the parts timed inside it. A step anywhere on the main thread is timed by
-`using (FrameProfile.Time("name")) ...`, which costs a test when no profile runs.
+`using (FrameProfile.Time("name")) ...`, which costs a test when no profile runs. The match UI's own per-frame work, which
+runs outside the driver's frame (the selection, the info box, the cursor's pick and marker, the hover tooltip, the selection
+ring following a ship), is timed by `UiFrameProfile` the same way and logged as `SLOW UI <ms>` when its parts reach 4 ms.
+A left click on the world logs `core.game.select: click at (x, y), ray building <id>: <what it selected>`.
 
 `--script=<file>` runs a flow across modes as a player goes through it (`Boot.RunScript`): one step per line at its time in
 real seconds from the end of the start (whatever the game speed, also while paused). A script run is unattended as a

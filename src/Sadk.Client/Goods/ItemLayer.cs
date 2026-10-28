@@ -85,6 +85,10 @@ public sealed class ItemRecord
 
     // the figure's visibility (CCharacter +0xc) as the item last saw it, for an attached item
     internal bool FigureVisible;
+
+    // the record's +0x58 set by an owner that places it itself (a carrier's cargo in his boat, CharacterCarrier::Update
+    // S 006c9250): Item::Update S 006d0720 leaves it where the owner put it
+    internal bool Placed;
 }
 
 /// <summary>
@@ -168,7 +172,11 @@ public sealed partial class ItemLayer : IMapLayer
     /// </summary>
     public ItemPile? PileOf(long flag) => piles.GetValueOrDefault(flag);
 
-    public void ProvideServices(RenderServices services) => services.Provide<IAttachedItems>(this);
+    public void ProvideServices(RenderServices services)
+    {
+        services.Provide<IAttachedItems>(this);
+        services.Provide<Characters.IPlacedItems>(this);
+    }
 
     public void Show(MapRenderer r, MapData m)
     {
@@ -414,6 +422,9 @@ public sealed partial class ItemLayer : IMapLayer
     // the identity rotation at that place, not landed: it falls); the new one takes it, landed and the fall cleared
     void Attach(ItemRecord r, long character, int bone)
     {
+        // a change of holder ends a carrier's placement of his cargo [deviation: the original's +0x58 stays set when the cargo
+        // leaves the hands on the boat, which its carriers never do]
+        if (r.Character != character) r.Placed = false;
         if (r.Character != 0)
         {
             // the last attached transform only while the character still holds this item (its override item, +0x1c); the
@@ -523,6 +534,7 @@ public sealed partial class ItemLayer : IMapLayer
         foreach (var r in scratch)
         {
             if (r.Frozen) { moving.Remove(r); continue; }
+            if (r.Placed) continue;
             if (r.Character != 0)
             {
                 var t = Transform3D.Identity;

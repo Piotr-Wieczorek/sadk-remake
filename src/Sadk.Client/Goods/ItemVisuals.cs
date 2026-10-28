@@ -71,12 +71,30 @@ public sealed class ItemVisuals
     public ItemVisual? Get(ItemType type)
     {
         if (byType.TryGetValue(type.Index, out var v)) return v;
-        v = Build(type);
+        v = Build(type, null);
         byType[type.Index] = v;
         return v;
     }
 
-    ItemVisual? Build(ItemType type)
+    /// <summary>
+    /// The visual of a model that is no item type, drawn with the item shader like one: a mesh by an original reference
+    /// (found by its stem, so the code's <c>.GR2</c> names find the converted model) with <paramref name="texture"/> in place
+    /// of the model's own (<c>MeshRenderer::SetInstanceTexture</c>); the water street's paddle (<c>WaterStreet::InitBoatResources</c>
+    /// S 006d2050: <c>GO_Paddle01.GR2</c> with <c>GO_Warez02.dds</c>). Kept under a type index below every item type's.
+    /// </summary>
+    public ItemVisual? Model(string mesh, string? texture)
+    {
+        if (!models.TryGetValue((mesh, texture), out var type))
+            models[(mesh, texture)] = type = new ItemType(-1 - models.Count, System.IO.Path.GetFileNameWithoutExtension(mesh.Replace('\\', '/')), mesh);
+        if (byType.TryGetValue(type.Index, out var v)) return v;
+        v = Build(type, texture);
+        byType[type.Index] = v;
+        return v;
+    }
+
+    readonly Dictionary<(string Mesh, string? Texture), ItemType> models = new();
+
+    ItemVisual? Build(ItemType type, string? textureOverride)
     {
         string what = $"item {type.Name}";
         if (shaders.Find(Fx, null) is not { } fx) { Report($"{what}: {Fx} is not in shaders/fx-map.xml"); return null; }
@@ -94,7 +112,7 @@ public sealed class ItemVisuals
         catch (AssetLoadException x) { Report($"{what}: {entry.Path}: {x.Message}"); return null; }
 
         // the type's one texture: the DiffuseColor of subset 0
-        var texturePath = model.Data.Meshes.SelectMany(m => m.Primitives).Select(p => p.Material?.Texture(SadkTextureUsage.DiffuseColor)?.Path)
+        var texturePath = textureOverride ?? model.Data.Meshes.SelectMany(m => m.Primitives).Select(p => p.Material?.Texture(SadkTextureUsage.DiffuseColor)?.Path)
             .FirstOrDefault(p => p is not null);
         if (texturePath is null) { Report($"{what}: {type.Mesh} has no diffuse texture: not drawn"); return null; }
         if (rc.Texture(texturePath) is not { } texture) { Report($"{what}: texture {texturePath} missing: not drawn"); return null; }

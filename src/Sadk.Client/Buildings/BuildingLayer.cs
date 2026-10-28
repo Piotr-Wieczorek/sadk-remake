@@ -183,6 +183,52 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public Aabb? WorldBounds(long id) => records.TryGetValue(id, out var r) ? r.Node.Transform * r.Visual.Bounds : null;
 
     /// <summary>
+    /// A building's box as the world picks test it (<c>Building::GetWorldBounds</c> S 006ab270, vtable slot 2): the box of LOD
+    /// part 0 (<c>Building +0xa8</c>, <c>CMesh::ComputeAABB</c> of the part <c>BuildingDesc +0x58</c> names when the building is
+    /// made, <c>Building::ctor</c> S 006ac810; 0 after <c>LoadResources</c> S 006d4060 [inferred: no other writer read]), while an
+    /// upgrade runs the target type's box (<c>BuildingDesc +0x64</c>, the last LOD part loaded), turned by the building's matrix;
+    /// null when there is no such building.
+    /// </summary>
+    public Aabb? PickBounds(long id)
+    {
+        if (!records.TryGetValue(id, out var r)) return null;
+        var local = r.Construction.Target is { } target ? target.Parts[^1].Bounds : r.Visual.Parts[0].Bounds;
+        return r.Node.Transform * local;
+    }
+
+    /// <summary>
+    /// The building's own ray test (<c>S2CG::Building::Render</c> S 006aae60, vtable slot 9, which the map-object pick calls after
+    /// the box): with the building's matrix (slot 8, <c>+0x54</c>) and no outputs, <see cref="BuildingPickMesh.IntersectRay"/> on
+    /// <list type="bullet">
+    /// <item><description>while the building is under construction (<c>+0xd8</c>) and its frame stage
+    /// (<c>GetConstructionStageIndex</c> S 006aa1b0: 0 while it is demolished) is above 0 with triangles drawn
+    /// (<c>BuildingDesc +0xa8[stage] &gt; 0</c>): the frame's pick mesh, those triangles only;</description></item>
+    /// <item><description>else while it is under construction: nothing when <c>constrProgress</c> is 0 or below, else LOD part
+    /// 0's pick mesh cut by the construction plane (<see cref="BuildingPickMesh.ConstructionPlane"/>);</description></item>
+    /// <item><description>otherwise, also while an upgrade runs: LOD part 0's pick mesh of the building's own type,
+    /// whole.</description></item>
+    /// </list>
+    /// False for no such building or one without a pick mesh.
+    /// </summary>
+    public bool RayHits(long id, Vector3 origin, Vector3 dir)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Visual.Pick is not { } pick) return false;
+        var world = r.Node.Transform;
+        if (r.State.UnderConstruction)
+        {
+            int stage = r.Demolition >= 0 ? 0 : BuildingRules.Stage(r.Visual.StageCount, r.State.Frame);
+            if (stage > 0 && r.Visual.FramePick is { } frame && stage < r.Visual.FrameTriangles.Count
+                && r.Visual.FrameTriangles[stage] is var count and > 0)
+                return frame.IntersectRay(origin, dir, world, null, count);
+            float progress = r.Construction.BuildCurrent;
+            if (!(progress > 0f)) return false;
+            var plane = BuildingPickMesh.ConstructionPlane(world.Origin.Y, r.Visual.ModelHeight, progress);
+            return pick.IntersectRay(origin, dir, world, plane, -1);
+        }
+        return pick.IntersectRay(origin, dir, world, null, -1);
+    }
+
+    /// <summary>
     /// Where a bone of a building's model is now and how it is turned, in the building node's space (an effect movie's
     /// <c>link</c>, <c>EffectMovieElement::ctor</c> S 006c69a0: <c>CAnimatedObject::GetBoneIndex</c> by name, its current node
     /// matrix, which <c>GetWorldRotationAndPosition</c> S 006c6a60 multiplies with the building's matrix); the node's own

@@ -10,7 +10,7 @@ namespace WarehouseBanMod;
 /// The forbidden goods of the depots, saved and checksummed: a forbidden good's stock goes out, one unit at a time, to the
 /// nearest depot that takes it; a depot whose flag for the good is switched on again (it pulls the good in) no longer forbids it.
 /// </summary>
-[SimSystem("warehouseban.bans", After = "core.game.transport", Before = "core.game.resources")]
+[SimSystem("warehouseban.bans", After = "core.game.transport")]
 public sealed class Bans : GameSystem, ISaveSection
 {
     /// <summary>

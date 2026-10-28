@@ -83,6 +83,11 @@ public sealed record WrongOrder(int A, ulong Id) : IGameCommand { public void Ex
 [SimSystem("a.third", After = "a.second")] public sealed class Third : SimSystem { }
 [SimSystem("b.between", After = "a.first", Before = "a.second")] public sealed class Between : SimSystem { }
 [SimSystem("b.open", After = "a.first")] public sealed class Open : SimSystem { }
+[SimSystem("b.beforethird", Before = "a.third")] public sealed class BeforeThird : SimSystem { }
+[SimSystem("b.anywhere")] public sealed class Anywhere : SimSystem { }
+[SimSystem("b.early", After = "c.late")] public sealed class Early : SimSystem { }
+[SimSystem("c.alsoopen", After = "a.first")] public sealed class AlsoOpen : SimSystem { }
+[SimSystem("c.late")] public sealed class Late : SimSystem { }
 [SimSystem("b.circle", After = "a.third", Before = "a.first")] public sealed class Circle : SimSystem { }
 [SimSystem("b.nowhere", After = "a.missing")] public sealed class Nowhere : SimSystem { }
 [SimSystem("a.foreign")] public sealed class Foreign : SimSystem { }

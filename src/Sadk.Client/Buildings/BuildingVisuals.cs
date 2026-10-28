@@ -85,6 +85,23 @@ public sealed class BuildingVisual
     public Aabb Bounds { get; init; }
 
     /// <summary>
+    /// The picking mesh of LOD part 0 (<c>BuildingDesc +0x60</c>, the whole mesh the part is read from, every primitive), or
+    /// null; the building's own ray test (<c>Building::Render</c> S 006aae60, vtable slot 9) tests it.
+    /// </summary>
+    public BuildingPickMesh? Pick { get; init; }
+
+    /// <summary>
+    /// The picking mesh of the merged construction frame (<c>BuildingDesc +0xac</c>), or null without a frame.
+    /// </summary>
+    public BuildingPickMesh? FramePick { get; init; }
+
+    /// <summary>
+    /// The frame's triangles drawn up to each stage (<c>BuildingDesc +0xa8</c>, <see cref="StageCount"/> + 1 entries: entry
+    /// <c>k</c> the triangles of the frame meshes <c>"0" .. k − 1</c>, entry 0 = 0); empty without a frame.
+    /// </summary>
+    public IReadOnlyList<int> FrameTriangles { get; init; } = Array.Empty<int>();
+
+    /// <summary>
     /// The door clips (slot 0) and the work clip (slot 1), each in a library of its own, keyed <c>DoorOpen</c>,
     /// <c>DoorClose</c>, <c>Working</c>; null where the type has none.
     /// </summary>
@@ -252,11 +269,17 @@ public sealed class BuildingVisuals
         foreach (var f in d.LodFiles(path => rc.Find(path, AssetKinds.Model) is not null))
             if (LoadModel(f, name) is { } lod) files.Add((f, lod));
         var parts = new List<BuildingPart>();
+        BuildingPickMesh? pick = null;
         foreach (var (file, m) in files)
         {
             var mesh = m.FindMesh(HouseMesh) ?? m.Meshes.FirstOrDefault();
             if (mesh is null) { Report($"{name}: {file} has no mesh"); continue; }
-            if (PartOf(name, file, mesh, skeleton, m.Source?.UnitScale ?? 1f, ruin) is { } part) parts.Add(part);
+            if (PartOf(name, file, mesh, skeleton, m.Source?.UnitScale ?? 1f, ruin) is { } part)
+            {
+                // the pick mesh of LOD part 0 (LoadResources S 006d4060: PickMesh::ctor of lodParts[0]'s mesh, no bone source)
+                if (parts.Count == 0) pick = BuildingPickMesh.Of(mesh);
+                parts.Add(part);
+            }
             else if (parts.Count == 0) return null;
         }
         if (parts.Count == 0) return null;
@@ -266,9 +289,11 @@ public sealed class BuildingVisuals
 
         ArrayMesh? frame = null;
         int stages = 0;
+        BuildingPickMesh? framePick = null;
+        int[] frameTriangles = Array.Empty<int>();
         if (!ruin && d.Frame is { } frameFile && LoadModel(frameFile, name) is { } fm)
         {
-            frame = FrameMesh(name, frameFile, fm, out stages);
+            frame = FrameMesh(name, frameFile, fm, out stages, out framePick, out frameTriangles);
             if (frame is not null) bounds = bounds.Merge(frame.GetAabb());
         }
 
@@ -301,6 +326,7 @@ public sealed class BuildingVisuals
         {
             Descriptor = d, Skeleton = skeleton, Parts = parts, Frame = frame, StageCount = stages,
             Decal = decal, ModelHeight = last.Size.Y, Bounds = bounds,
+            Pick = pick, FramePick = frame is null ? null : framePick, FrameTriangles = frame is null ? Array.Empty<int>() : frameTriangles,
             DoorClips = door, WorkClips = work,
             FireBones = fire, FlagBone = skeleton?.FindBone(FlagBoneName) >= 0 ? FlagBoneName : null, Ruin = ruin,
         };
@@ -388,9 +414,11 @@ public sealed class BuildingVisuals
     /// The frame meshes <c>"0" .. "N − 1"</c> in that order as one surface, the subset index in <c>CUSTOM0.x</c>; the texture
     /// is subset 0's first texture entry (rendering.md §3.9 "Frame").
     /// </summary>
-    ArrayMesh? FrameMesh(string name, string file, SadkModel model, out int stages)
+    ArrayMesh? FrameMesh(string name, string file, SadkModel model, out int stages, out BuildingPickMesh? pick, out int[] triangles)
     {
         stages = 0;
+        pick = null;
+        triangles = Array.Empty<int>();
         var numbered = new List<(int Index, SadkMesh Mesh)>();
         foreach (var m in model.Meshes)
         {
@@ -411,10 +439,13 @@ public sealed class BuildingVisuals
         var uv = new List<Vector2>();
         var stage = new List<float>();
         var idx = new List<int>();
+        // the running sum of the subsets' triangles (LoadResources S 006d4060: BuildingDesc +0xa8, entry 0 = 0)
+        triangles = new int[numbered.Count + 1];
         for (int k = 0; k < numbered.Count; k++)
         {
             var m = numbered[k].Mesh;
             int start = pos.Count;
+            triangles[k + 1] = triangles[k] + m.Primitives.Sum(p => p.Indices.Length) / 3;
             pos.AddRange(m.Positions.Select(V));
             nrm.AddRange(m.Normals?.Select(V) ?? Enumerable.Repeat(Vector3.Up, m.VertexCount));
             uv.AddRange(m.TexCoords.Count > 0 ? m.TexCoords[0].Select(t => new Vector2(t.X, t.Y)) : Enumerable.Repeat(Vector2.Zero, m.VertexCount));
@@ -422,6 +453,7 @@ public sealed class BuildingVisuals
             foreach (var p in m.Primitives) idx.AddRange(p.Indices.Select(i => start + (int)i));
         }
         stages = numbered.Count;
+        pick = new BuildingPickMesh { Positions = pos.ToArray(), Indices = idx.ToArray() };
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();

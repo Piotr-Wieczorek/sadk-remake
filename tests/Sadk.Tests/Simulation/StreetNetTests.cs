@@ -129,6 +129,12 @@ public sealed class StreetNetTests
         var street = Build(s, castle, to);
         var carrier = new EntityId(1L << 40);
         s.Net.LinkCarrier(street, carrier, 1);
+        // an upgraded, busy street: the split's halves are plain land streets with fresh traffic whatever the old street was
+        // (PlaceFlag S 00666900 builds both with type 0)
+        street.Traffic.Type = StreetType.Upgraded;
+        street.Traffic.TrafficCount = 40;
+        street.Traffic.TickCounter = 3000;
+        street.Traffic.AvgTraffic = 150f;
         var end = s.Net.FindFlagAt(0, to)!;
         Assert.Equal(castle.NetContinent(0), end.NetContinent(0));
         var cell = street.Path.Skip(2).Take(street.Path.Count - 4).First(c => s.Net.Map.Query.CanPlaceFlagAt(c, 0, false));
@@ -146,7 +152,13 @@ public sealed class StreetNetTests
         Assert.Equal(oldPath.Take(at + 1), a.Path);
         Assert.Equal(oldPath.Skip(at).Reverse(), b.Path);
         Assert.Null(s.Net.FindStreet(street.Id));
-        Assert.Equal(StreetType.Land, a.StreetType);
+        Assert.All(new[] { a, b }, half =>
+        {
+            Assert.Equal(StreetType.Land, half.StreetType);
+            Assert.Equal(0, half.Traffic.TrafficCount);
+            Assert.Equal(0, half.Traffic.TickCounter);
+            Assert.Equal(0f, half.Traffic.AvgTraffic);
+        });
         // no hook knows the carrier's cell: he goes to B, whose end flags now share the last id
         Assert.Equal(carrier, b.Carrier);
         Assert.False(a.Carrier.IsValid);

@@ -19,7 +19,7 @@ public sealed class RestoreDeposits : NamedSacrificeEffect
 /// The map's own ground resources, recorded when a new match starts and kept in the save (a save holds only the current
 /// ones).
 /// </summary>
-[SimSystem("alchemy.capacity", After = "core.game.sacrifices", Before = "core.game.spawns")]
+[SimSystem("alchemy.capacity", After = "core.game.sacrifices")]
 public sealed class MapCapacity : GameSystem, ISaveSection
 {
     CellResource[] capacity = Array.Empty<CellResource>();

@@ -85,6 +85,20 @@ public sealed partial class SettlerSystem : ISettlerWorkView
         return ById(worker) is Worker { IsAwayFromWorkplace: false } w && workVillage is { } village ? village.WorkerJobs.WorkAnimSpeedFactor(w) : null;
     }
 
+    // Carrier::GetStreetCached S 0065a6c0: the street path's reference while its id is valid, in any path mode
+    EntityId ISettlerWorkView.CarrierStreet(EntityId carrier) =>
+        ById(carrier) is Carrier c && c.Movement.Rough.Path.Street.CurrentStreet >= 0
+            ? new EntityId(c.Movement.Rough.Path.Street.CurrentStreet) : EntityId.None;
+
+    // CharacterMovement::UpdateLogic S 006c4f40: gameConfig.settlerSpeed < GetScaledValueForUnitKind S 00663310, in float32
+    bool ISettlerWorkView.SpeedRaised(EntityId settler)
+    {
+        if (ById(settler) is not { } s) return false;
+        float speed = Config.SettlerSpeed;
+        float scaled = speed * (SacrificeSys?.SettlerSpeedFactor(s.Player, s.SettlerType) ?? 1f);
+        return speed < scaled;
+    }
+
     // the logic's cells read as map positions, without a copy (valid until the next advance)
     sealed class RouteCells(IReadOnlyList<GridCell> cells) : IReadOnlyList<MapPos>
     {

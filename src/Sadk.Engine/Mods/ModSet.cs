@@ -316,7 +316,7 @@ public sealed class ModSet : IModObjects
                         || t.IsDefined(typeof(ComponentTypeAttribute), false))
                         diagnostics.Error(m.Id, $"{t.FullName} is client code ({asm.GetName().Name}); game commands, systems, placement rules and component types belong in a simulation assembly");
         var matchSet = MatchSet;
-        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings, matchSet);
+        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode, BuiltIn: m.Source.Origin == ModOrigin.BuiltIn)), Settings, matchSet);
         diagnostics.AddRange(catalog.Diagnostics);
         // every building's placement rules named by a registered rule, their parameters as the rule wants them (mods.md §14.1)
         if (!catalog.Diagnostics.HasErrors) PlacementRules.Check(catalog, Registry, diagnostics);

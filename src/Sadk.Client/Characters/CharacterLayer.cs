@@ -109,6 +109,11 @@ public sealed class CharacterRecord
 
     internal CharacterBatch? Batch;
     internal CharacterNode? Node;
+    // CharacterMovement +0x134 cleared (a carrier in his boat: drawn at the logic height, not on the terrain), its step runs
+    // (IsMoving S 006c4770), its speed effect flag +0x136 and emitter +0x138, the frame's position (+0x58)
+    internal bool NoSnap, Moving, SpeedFlag;
+    internal EffectEmitter? SpeedFx;
+    internal Vector3 FramePosition;
     internal int DrawnIndex = -1;
     internal bool Still;
     internal Color Colour = new(-1, -1, -1, 1), Custom;
@@ -153,6 +158,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     NotifierSet<CharacterRecord>? notifiers;
     // the records the feed gives a logic state (SetLogicState): their IsInFrustum part is tested every frame
     readonly HashSet<CharacterRecord> logical = new();
+    // the records with the speed effect flag set or its emitter running (SetSpeedEffect)
+    readonly HashSet<CharacterRecord> speedy = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     // the events of the clips playing (EventBase::Tick S 006b00f0) and the footsteps (UpdateFootstepSound S 006904f0)
     readonly CharacterClipEvents clipEvents = new();
@@ -226,8 +233,52 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public void SetMoving(long id, bool moving)
     {
-        if (records.ContainsKey(id)) sounds.SetMoving(id, moving);
+        if (!records.TryGetValue(id, out var r)) return;
+        r.Moving = moving;
+        sounds.SetMoving(id, moving);
     }
+
+    /// <summary>
+    /// The movement's terrain flag (<c>CharacterMovement +0x134</c>, <see cref="CharacterEvasion.SetSnapToTerrain"/>): off, the
+    /// samples keep their own height instead of the terrain's (<c>CharacterMovement::Update</c> S 006c57b0).
+    /// </summary>
+    public void SetSnapToTerrain(long id, bool snap)
+    {
+        if (records.TryGetValue(id, out var r)) r.NoSnap = !snap;
+    }
+
+    /// <summary>
+    /// The speed effect flag (<c>CharacterMovement +0x136</c>), which <c>CharacterMovement::UpdateLogic</c> S 006c4f40 sets each
+    /// tick a figure steps on an explored cell: its sacrifice-scaled speed is above the base speed. The frames show the
+    /// <c>SettlerSpeed</c> effect for it (<see cref="UpdateSpeedEffect"/>).
+    /// </summary>
+    public void SetSpeedEffect(long id, bool on)
+    {
+        if (!records.TryGetValue(id, out var r) || r.SpeedFlag == on) return;
+        r.SpeedFlag = on;
+        if (on) speedy.Add(r);
+    }
+
+    /// <summary>
+    /// <c>CharacterMovement::IsBelowWaterLevel</c> S 006c4820: the drawn height (the terrain's plus the height offset, as the
+    /// frames put it), plus the height offset again, plus half the figure's height (the model's box, <c>CCharacter::Init</c>
+    /// S 00690760 → the movement's constructor S 006c5540, <c>+0x24</c>) is at or below the sea level. The original reads the
+    /// position of the last frame; here the latest sample's [deviation: presentation only, at most a tick apart]. False for
+    /// no such character or no map.
+    /// </summary>
+    public bool BelowWaterLevel(long id)
+    {
+        if (map is null || !records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
+        if (!figureHeights.TryGetValue(v.Look, out float height))
+            figureHeights[v.Look] = height = v.Look.Meshes.Length > 0 ? v.Look.Meshes[0].GetAabb().Size.Y : 0f;
+        var p = r.Current;
+        return height * 0.5f + p.Height + p.Drawn.Y <= map.Geometry.WaterY;
+    }
+
+    /// <summary>
+    /// The time of the renderer's presentation clock (<see cref="PresentationClock.Game"/>), the effects' clock.
+    /// </summary>
+    public double PresentationTime => presentation.Game;
 
     /// <summary>
     /// A character came into view or left it (its slot joined or left its batch; also when it is added or removed): the
@@ -289,6 +340,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         particles = null;
         fog = null;
         logical.Clear();
+        speedy.Clear();
         if (ownSounds)
         {
             Sounds = null;
@@ -320,6 +372,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
             heightMode = map.Geometry.HeightMode;
             foreach (var r in records.Values)
             {
+                if (r.NoSnap) continue;
                 r.Previous = OnGround(r.Spec, r.Previous);
                 r.Current = OnGround(r.Spec, r.Current);
             }
@@ -385,6 +438,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Remove(long id)
     {
         if (!records.Remove(id, out var r)) return false;
+        r.SpeedFlag = false;
+        StopSpeedEffect(r);
         Forget(r);
         return true;
     }
@@ -407,7 +462,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     {
         if (!records.TryGetValue(id, out var r)) return false;
         if (tick != r.SampleTick) r.Previous = r.Current;
-        r.Current = OnGround(r.Spec, pose);
+        r.Current = r.NoSnap ? pose : OnGround(r.Spec, pose);
         if (snap) r.Previous = r.Previous with { Heading = r.Current.Heading };
         if (snapPosition) r.Previous = r.Previous with { Position = r.Current.Position };
         r.SampleTick = tick;
@@ -472,6 +527,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
         if (!Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed))) return false;
         r.SlotType = type;
+        r.Still = false;
         return true;
     }
 
@@ -662,6 +718,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
                 r.Level = level;
                 JoinBatch(r);
                 r.Transform = InsideWork(r, TransformOf(r, pose), insideWork);
+                r.FramePosition = pose.Drawn;
                 r.Batch!.Add(r.Id, r.Transform, r.Colour, r.Custom);
                 r.Batch.Grow(WorldBox(r));
                 r.Still = !moving && !insideWork;
@@ -669,6 +726,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
             else if (moving || !r.Still)
             {
                 r.Transform = InsideWork(r, TransformOf(r, pose), insideWork);
+                r.FramePosition = pose.Drawn;
                 r.Batch!.SetTransform(r.Id, r.Transform);
                 r.Still = !moving && !insideWork;
             }
@@ -687,10 +745,62 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
             if (b.Flush(scenario)) uploads++;
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
+        UpdateSpeedEffect();
+        Framed?.Invoke();
         clipEvents.Tick(this, presentation.Game, library.GlobalSpeed);
         sounds.Tick(Sounds, drawn, eye, (float)presentation.GameDelta, library.GlobalSpeed);
         bookkeeping += mid - start;
         Frames++;
+    }
+
+    /// <summary>
+    /// Raised at the end of every frame's placement, before the batches' effects and sounds: the transforms are this frame's
+    /// (the carriers' boats are placed then, <see cref="CarrierBoats.Frame"/>).
+    /// </summary>
+    public event Action? Framed;
+
+    // CharacterMovement::Update S 006c57b0, its effect part, for the drawn figures: on an explored cell (+0x04) with the speed
+    // flag, the SettlerSpeed effect at the frame's position (+0x58) turned with the figure (+0x64) emits while the step runs
+    // (progress >= 0) and pauses while it stands (SetEmitterLooping); without the flag or explored cell it is stopped at once
+    // (Stop(true)) and started again when wanted (StartByName, active, emitting). A figure out of view stops it too
+    // [inferred: the original updates only the figures it draws]
+    void UpdateSpeedEffect()
+    {
+        if (speedy.Count == 0) return;
+        double now = presentation.Game;
+        speedScratch.Clear();
+        speedScratch.AddRange(speedy);
+        foreach (var r in speedScratch)
+        {
+            if (r.Drawn && r.Explored && r.SpeedFlag)
+            {
+                if (!r.Moving)
+                {
+                    r.SpeedFx?.SetEmitting(false, now);
+                    continue;
+                }
+                var at = new Transform3D(EffectEmitter.RotationOf(r.Transform.Basis), r.FramePosition);
+                if (r.SpeedFx is null) r.SpeedFx = particles?.Start("SettlerSpeed", null, at);
+                else
+                {
+                    r.SpeedFx.TurnTo(at);
+                    r.SpeedFx.SetEmitting(true, now);
+                }
+                continue;
+            }
+            StopSpeedEffect(r);
+        }
+    }
+
+    readonly List<CharacterRecord> speedScratch = new();
+    // the height of each look's first mesh (the movement's +0x24)
+    readonly Dictionary<CharacterLook, float> figureHeights = new();
+
+    void StopSpeedEffect(CharacterRecord r)
+    {
+        if (r.SpeedFx is { } e) particles?.Stop(e, true);
+        r.SpeedFx = null;
+        if (!r.SpeedFlag) speedy.Remove(r);
     }
 
     // CCharacter::Update S 00690bd0: with the inside flag, a work type (4..6) and a clip, the height is the terrain's under the
@@ -742,11 +852,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         fog is null || fog.ShowsCell(cell.X, cell.Y);
 
     // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative), the
-    // position moved sideways by the lateral offset along the turned +x (CharacterMovement::Update S 006c57b0)
-    static Transform3D TransformOf(CharacterRecord r, CharacterPose pose)
+    // position moved sideways by the lateral offset along the turned +x (CharacterMovement::Update S 006c57b0); a figure
+    // playing a swim type (2, 3) at the sea level (CCharacter::Update S 00690bd0)
+    Transform3D TransformOf(CharacterRecord r, CharacterPose pose)
     {
         float s = r.Visual!.Look.Scale;
-        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Drawn);
+        var at = pose.Drawn;
+        if (r.SlotType is 2 or 3 && map is not null) at.Y = map.Geometry.WaterY;
+        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at);
     }
 
     // A sample of a character that follows the ground, on the ground. The original snaps the interpolated position every

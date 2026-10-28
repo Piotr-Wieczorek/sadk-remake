@@ -55,12 +55,22 @@ public sealed class SimulationCatalogTests
     }
 
     [Fact]
-    public void AChoiceTheConstraintsLeaveGoesByDeclarationOrder()
+    public void OneAnchorSlotsAModsSystemRightBesideABaseSystem()
     {
-        // b.open only runs after a.first: a's systems, loaded first, take the places the constraints leave open
-        var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Open)) });
+        // a as the built-in base game: b's systems right after a.first and right before a.third, c's (loaded later) behind
+        // b's after a.first; a system without an anchor at the end
+        var c = SimulationCatalog.Build(new[] { A with { BuiltIn = true }, SimulationSource.Of("b", typeof(Open), typeof(BeforeThird), typeof(Anywhere)),
+            SimulationSource.Of("c", typeof(AlsoOpen)) });
         Assert.Empty(c.Diagnostics.Errors);
-        Assert.Equal(new[] { "a.first", "a.second", "a.third", "b.open" }, c.Systems.Select(s => s.Id));
+        Assert.Equal(new[] { "a.first", "b.open", "c.alsoopen", "a.second", "b.beforethird", "a.third", "b.anywhere" },
+            c.Systems.Where(s => s.Owner != SimulationCatalog.EngineOwner).Select(s => s.Id));
+    }
+
+    [Fact]
+    public void AnAnchorOfAModLoadedLaterIsRefused()
+    {
+        var c = SimulationCatalog.Build(new[] { A with { BuiltIn = true }, SimulationSource.Of("b", typeof(Early)), SimulationSource.Of("c", typeof(Late)) });
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("b.early") && e.Contains("loaded after it"));
     }
 
     [Fact]

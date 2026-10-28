@@ -16,7 +16,7 @@ static class SimKit
     /// </summary>
     public static double Interval => 0.125;
 
-    public static SimulationSource CoreGame => new("core.game", new[] { typeof(PlayerTable).Assembly });
+    public static SimulationSource CoreGame => new("core.game", new[] { typeof(PlayerTable).Assembly }, BuiltIn: true);
 
     /// <summary>
     /// The refined mod's simulation assembly (src/Mods/Refined).

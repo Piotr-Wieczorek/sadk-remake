@@ -58,6 +58,11 @@ public class AuditTests : IClassFixture<AuditTests.Run>
         Assert.Contains(result.Findings, f => f.Subject == "SeaRoutes.CanPlayerAssignShip" && f.Rule is "fixed-decision" or "private-decision" or "call");
 
     [Fact]
+    public void ADecisionCalledOnlyFromANamedPieceIsOpen() =>
+        // the street carrier (carrier.street) is replaced by name, so the decisions only it asks are a mod's to change
+        Assert.DoesNotContain(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "StreetCarrier.IsAtDestinationFlag");
+
+    [Fact]
     public void FindsTheSupplierDecisionWithItsCallers() =>
         Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier" && f.Reason.Contains("TransportSystem.Dispatch"));
 

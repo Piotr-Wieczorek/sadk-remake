@@ -28,6 +28,12 @@ internal sealed class BuildingConstruction
     public MeshInstance3D? TargetFrame { get; private set; }
 
     /// <summary>
+    /// The building's <c>constrProgress</c> (<c>+0xcc</c>) as last written, without the glide between ticks (what
+    /// <c>Building::GetConstructionClipPlaneStatic</c> S 006aad50 reads).
+    /// </summary>
+    public float BuildCurrent => buildCur;
+
+    /// <summary>
     /// The first state: no glide from zero (previous = current).
     /// </summary>
     public void Begin(BuildingState s)

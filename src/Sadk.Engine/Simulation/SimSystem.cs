@@ -59,12 +59,13 @@ public abstract class SimSystem
 }
 
 /// <summary>
-/// Declares a system (the binding architecture §7): systems are registered by position, relative to named systems.
-/// <c>After</c> and <c>Before</c> name systems that run before and after this one; where these constraints leave a choice
-/// (two mods that know nothing of each other put systems at the same place), the system declared first runs first: the
-/// mods' load order, then the type's full name, the same on every peer. A circle stops the load. A mod inserts a
-/// system between two neighbours by naming both: <c>[SimSystem("brewery.yeast", After = "core.game.village", Before =
-/// "core.game.streetnet")]</c>. The id is namespaced like a command's.
+/// Declares a system (the binding architecture §7): systems are registered by position, relative to named systems. The
+/// engine's and the base game's systems keep their order; a mod's is slotted in beside its anchor, one is enough:
+/// <c>After</c> runs it right after that system (behind the mods' systems that named it before), <c>Before</c> right
+/// before that one, both right after the first (which must run before the second), neither at the end of the tick
+/// (<c>SimulationCatalog.Order</c>; the same on every peer). <c>[SimSystem("brewery.yeast", After = "core.game.village")]</c>.
+/// The anchor is a base system or one of a mod loaded earlier; the SDK guide lists the base systems. The id is namespaced
+/// like a command's.
 /// </summary>
 [ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
@@ -93,6 +94,12 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     /// Its moves within build phases (<see cref="BuildOrderAttribute"/>).
     /// </summary>
     public IReadOnlyList<BuildOrderAttribute> BuildOrders { get; init; } = Array.Empty<BuildOrderAttribute>();
+
+    /// <summary>
+    /// The engine's or the built-in base game's (<see cref="SimulationSource.BuiltIn"/>): the base order the mods' systems
+    /// are slotted into.
+    /// </summary>
+    public bool Base { get; init; }
 
     internal SimSystem Create()
     {

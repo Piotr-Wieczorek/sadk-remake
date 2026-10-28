@@ -4,9 +4,10 @@ namespace Sadk.Engine.Simulation;
 
 /// <summary>
 /// The simulation code of one owner: the engine's assembly, or a mod's simulation assemblies; <c>Types</c>, when given,
-/// instead of every type of <c>Code</c> (tests, a mod's chosen classes).
+/// instead of every type of <c>Code</c> (tests, a mod's chosen classes). <c>BuiltIn</c>: the base game built into the
+/// engine (core.game), whose systems keep their own order and take the mods' systems between them.
 /// </summary>
-public sealed record SimulationSource(string Owner, IReadOnlyList<Assembly> Code, IReadOnlyList<Type>? Types = null)
+public sealed record SimulationSource(string Owner, IReadOnlyList<Assembly> Code, IReadOnlyList<Type>? Types = null, bool BuiltIn = false)
 {
     public static SimulationSource Of(string owner, params Type[] types) => new(owner, Array.Empty<Assembly>(), types);
 }
@@ -85,7 +86,7 @@ public sealed class SimulationCatalog
     /// <summary>
     /// The engine's assembly as a source.
     /// </summary>
-    public static SimulationSource Engine => new(EngineOwner, new[] { typeof(SimulationCatalog).Assembly });
+    public static SimulationSource Engine => new(EngineOwner, new[] { typeof(SimulationCatalog).Assembly }, BuiltIn: true);
 
     /// <summary>
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
@@ -120,6 +121,7 @@ public sealed class SimulationCatalog
                 else declared.Add(new SystemType(s.Id, source.Owner, t, s.After, s.Before)
                 {
                     BuildOrders = t.GetCustomAttributes<BuildOrderAttribute>().ToList(),
+                    Base = source.BuiltIn,
                 });
             }
         }
@@ -164,20 +166,89 @@ public sealed class SimulationCatalog
     }
 
     /// <summary>
-    /// The order the constraints give, a choice they leave taken by declaration order (the mods' load order, then the type's
-    /// name); a circle is an error (the binding architecture §7).
+    /// The tick's order (the binding architecture §7). The engine's and the built-in base game's systems first, in the one
+    /// order their <c>After</c> and <c>Before</c> give (a choice they leave is taken by declaration order; a circle is an
+    /// error). Then every mod's system in load order (within a mod by the type's full name), slotted in beside its anchor:
+    /// with <c>After</c> right after that system (behind the mods' systems slotted there before it), with <c>Before</c>
+    /// right before that one, with both right after the first, which must then run before the second; without either at
+    /// the end of the tick. An anchor names a base system or one of a mod loaded earlier (or of the same mod, declared
+    /// earlier).
     /// </summary>
     static IReadOnlyList<SystemType> Order(List<SystemType> systems, Diagnostics diagnostics)
+    {
+        var known = systems.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        bool ok = true;
+        foreach (var s in systems)
+            foreach (var (name, after) in new[] { (s.After, true), (s.Before, false) })
+                if (name is not null && !known.Contains(name))
+                {
+                    diagnostics.Error(s.Owner, $"the system {s.Id} runs {(after ? "after" : "before")} {name}, which no loaded mod declares");
+                    ok = false;
+                }
+        if (!ok) return Array.Empty<SystemType>();
+        var order = BaseOrder(systems.Where(s => s.Base).ToList(), diagnostics);
+        if (order is null) return Array.Empty<SystemType>();
+        // the mods' systems slotted right after an anchor, so a later one goes behind them
+        var slottedAfter = new Dictionary<string, List<SystemType>>(StringComparer.Ordinal);
+        foreach (var s in ModInsertionOrder(systems.Where(s => !s.Base).ToList()))
+        {
+            int Position(string id) => order.FindIndex(x => x.Id == id);
+            if (s.After is { } a && Position(a) < 0 || s.Before is { } b0 && Position(b0) < 0)
+            {
+                diagnostics.Error(s.Owner, $"the system {s.Id} names {(Position(s.After ?? "") < 0 ? s.After : s.Before)}, a system of a mod loaded after it (or declared after it in its mod): name a system that is already in place");
+                return Array.Empty<SystemType>();
+            }
+            int at;
+            if (s.After is { } anchor)
+            {
+                var behind = slottedAfter.TryGetValue(anchor, out var list) ? list : slottedAfter[anchor] = new List<SystemType>();
+                at = behind.Select(x => Position(x.Id)).Append(Position(anchor)).Max() + 1;
+                if (s.Before is { } before)
+                {
+                    if (Position(anchor) >= Position(before))
+                    {
+                        diagnostics.Error(s.Owner, $"the system {s.Id} runs after {anchor} and before {before}, but those run before and after each other the other way round");
+                        return Array.Empty<SystemType>();
+                    }
+                    at = Math.Min(at, Position(before));
+                }
+                behind.Add(s);
+            }
+            else if (s.Before is { } before) at = Position(before);
+            else at = order.Count;
+            order.Insert(at, s);
+        }
+        return order;
+    }
+
+    // the mods' systems in load order, a mod's own in an order that places each system's anchors of the same mod before it
+    // (the type's full name where that leaves a choice); a circle among them is left to the slotting, which refuses it
+    static IEnumerable<SystemType> ModInsertionOrder(List<SystemType> systems)
+    {
+        foreach (var mod in systems.GroupBy(s => s.Owner))
+        {
+            var own = mod.ToList();
+            var placed = new HashSet<string>(StringComparer.Ordinal);
+            var ids = own.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            bool Ready(SystemType s) => (s.After is not { } a || !ids.Contains(a) || placed.Contains(a))
+                && (s.Before is not { } b || !ids.Contains(b) || placed.Contains(b));
+            while (own.Count > 0)
+            {
+                var next = own.FirstOrDefault(Ready) ?? own[0];
+                own.Remove(next);
+                placed.Add(next.Id);
+                yield return next;
+            }
+        }
+    }
+
+    // the base systems' one order (a choice their constraints leave by declaration order, a circle an error); a base system
+    // may not name a mod's
+    static List<SystemType>? BaseOrder(List<SystemType> systems, Diagnostics diagnostics)
     {
         var index = systems.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.Ordinal);
         var next = systems.Select(_ => new List<int>()).ToList();
         var incoming = new int[systems.Count];
-        void Edge(int from, int to)
-        {
-            next[from].Add(to);
-            incoming[to]++;
-        }
-        bool ok = true;
         for (int i = 0; i < systems.Count; i++)
         {
             var s = systems[i];
@@ -186,19 +257,14 @@ public sealed class SimulationCatalog
                 if (name is null) continue;
                 if (!index.TryGetValue(name, out int other))
                 {
-                    diagnostics.Error(s.Owner, $"the system {s.Id} runs {(after ? "after" : "before")} {name}, which no loaded mod declares");
-                    ok = false;
-                    continue;
+                    diagnostics.Error(s.Owner, $"the base system {s.Id} runs {(after ? "after" : "before")} {name}, which is no base system");
+                    return null;
                 }
-                if (after) Edge(other, i);
-                else Edge(i, other);
+                if (after) { next[other].Add(i); incoming[i]++; }
+                else { next[i].Add(other); incoming[other]++; }
             }
         }
-        if (!ok) return Array.Empty<SystemType>();
         var order = new List<SystemType>();
-        // where the constraints leave a choice, the system declared first runs first: the mods' load order, then the type's
-        // full name within a mod (the list's order), the same on every peer of a match, so two mods that know nothing of
-        // each other may put systems at the same place of the tick
         var ready = new SortedSet<int>(Enumerable.Range(0, systems.Count).Where(i => incoming[i] == 0));
         while (ready.Count > 0)
         {
@@ -211,7 +277,7 @@ public sealed class SimulationCatalog
         if (order.Count < systems.Count)
         {
             diagnostics.Error("", $"the systems {string.Join(", ", systems.Where(s => !order.Contains(s)).Select(s => s.Id))} run before and after each other");
-            return Array.Empty<SystemType>();
+            return null;
         }
         return order;
     }

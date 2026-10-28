@@ -87,7 +87,8 @@ public sealed partial class Audit
     /// <summary>
     /// Category 3, rules <c>private-decision</c> and <c>fixed-decision</c>: a method named like a decision
     /// (<see cref="DecisionName"/>) that cites the original and that no mod can replace (private; or neither virtual nor
-    /// an interface's member), with the members that call it.
+    /// an interface's member), with the members that call it. A decision called only from members a mod can replace
+    /// (<see cref="Replaceable"/>: a named rule's or piece's base implementation, a virtual) is open through them.
     /// </summary>
     void Decision(IMethodSymbol m)
     {
@@ -100,6 +101,8 @@ public sealed partial class Audit
         var callers = decisionCallers.TryGetValue(m.GetDocumentationCommentId()!, out var c)
             ? c.Distinct().Order(StringComparer.Ordinal).ToList()
             : [];
+        // called only from members a mod can replace (a named rule's or piece's base implementation, a virtual): open
+        if (callers.Count > 0 && !decisionsCalledClosed.ContainsKey(m.GetDocumentationCommentId()!)) return;
         var calledBy = callers.Count == 0 ? "" : $"; called from {string.Join(", ", callers.Take(8))}{(callers.Count > 8 ? $" (+{callers.Count - 8})" : "")}";
         bool hidden = m.DeclaredAccessibility == Accessibility.Private;
         findings.Add(new Finding(Category.ExtensionPoint, hidden ? "private-decision" : "fixed-decision", area, file, line, name, name, area,

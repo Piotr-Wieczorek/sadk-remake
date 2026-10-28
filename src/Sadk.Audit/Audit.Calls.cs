@@ -22,6 +22,12 @@ public sealed partial class Audit
     readonly ConcurrentDictionary<string, ConcurrentBag<string>> decisionCallers = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The decisions (by documentation id) with a caller a mod cannot replace; a decision whose callers are all replaceable
+    /// (<see cref="Replaceable"/>) is open through them.
+    /// </summary>
+    readonly ConcurrentDictionary<string, byte> decisionsCalledClosed = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The references a walker resolves: names, constructions and constructor initializers.
     /// </summary>
     IEnumerable<(SyntaxNode Node, ISymbol Symbol)> References(TreeContext t)
@@ -48,6 +54,29 @@ public sealed partial class Audit
         }
     }
 
+    /// <summary>
+    /// The member a call sits in can be replaced by a mod: it belongs to a named implementation (a class with a
+    /// <c>[Named]</c>-derived attribute such as <c>[Rule]</c>, <c>[Ferry]</c>, <c>[ReturnDepot]</c>, or one implementing a
+    /// <c>[GameRule]</c> or <c>[NamedContract]</c> interface), which a mod's own registered under the name replaces whole.
+    /// A virtual member of any other class is not enough: nothing lets a mod put its subclass there.
+    /// </summary>
+    static bool Replaceable(ISymbol? caller)
+    {
+        for (var type = caller?.ContainingType; type is not null; type = type.ContainingType)
+        {
+            if (type.GetAttributes().Any(a => IsNamedAttribute(a.AttributeClass))) return true;
+            if (type.AllInterfaces.Any(i => i.GetAttributes().Any(a => a.AttributeClass?.Name is "GameRuleAttribute" or "NamedContractAttribute"))) return true;
+        }
+        return false;
+    }
+
+    static bool IsNamedAttribute(INamedTypeSymbol? attribute)
+    {
+        for (var a = attribute; a is not null; a = a.BaseType)
+            if (a.Name is "NamedAttribute" or "RuleAttribute") return true;
+        return false;
+    }
+
     static bool InNameof(SyntaxNode node) =>
         node.Ancestors().OfType<InvocationExpressionSyntax>().Any(i => i.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" });
 
@@ -63,6 +92,7 @@ public sealed partial class Audit
             if (symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } decision && calleeProject?.Role == ProjectRole.BaseGame && DecisionName.IsMatch(decision.Name))
             {
                 decisionCallers.GetOrAdd(decision.GetDocumentationCommentId()!, _ => []).Add(t.Container(node));
+                if (!Replaceable(t.Model.GetEnclosingSymbol(node.SpanStart))) decisionsCalledClosed.TryAdd(decision.GetDocumentationCommentId()!, 0);
             }
             if (calleeArea is null || calleeProject is null || calleeArea == t.Area) continue;
             if (calleeProject.Role == ProjectRole.Mod) continue;

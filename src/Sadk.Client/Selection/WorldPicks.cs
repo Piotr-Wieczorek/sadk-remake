@@ -135,30 +135,41 @@ public static class WorldPicks
     /// <summary>
     /// <c>Pick_MapObjectAtScreenPos</c> S 0068c920: the first object of the list, in its order, of the kinds 6 or 8 whose world box
     /// (vtable slot 2, <c>InstanceMesh::GetWorldBounds</c> S 006db600 / <c>Building::GetWorldBounds</c> S 006ab270: the local box
-    /// turned by the world matrix) the ray meets and whose own ray test (slot 9) passes: a buoy's always passes (S 0041eca0
-    /// returns true); a building's tests its model (<c>S 006aae60</c>, <c>PickMesh::IntersectRay</c>). Null when none is hit.
-    /// <paramref name="bounds"/> gives an object's world box, null for one that has no render object.
-    /// <para>[TODO] S 006aae60: a building's own test against its model (the construction stage's mesh, or the clip plane of the
-    /// rising building) is not built; a building counts when its box is hit.</para>
+    /// turned by the world matrix) the ray meets and whose own ray test (slot 9, <paramref name="ownTest"/>) passes: a buoy's
+    /// always passes (S 0041eca0 returns true); a building's tests its model (<see cref="OwnTest"/>). An object whose box is hit
+    /// but whose own test fails does not end the walk. Null when none is hit. <paramref name="bounds"/> gives an object's world
+    /// box, null for one that has no render object.
     /// </summary>
-    public static MapObjectPickList.Entry? MapObject(MapObjectPickList list, Func<MapObjectPickList.Entry, Aabb?> bounds, Vector3 origin, Vector3 dir)
+    public static MapObjectPickList.Entry? MapObject(MapObjectPickList list, Func<MapObjectPickList.Entry, Aabb?> bounds,
+        Func<MapObjectPickList.Entry, bool> ownTest, Vector3 origin, Vector3 dir)
     {
         foreach (var e in list.Entries)
         {
             if (e.Kind is not (MapObjectPickList.BuildingKind or MapObjectPickList.BuoyKind)) continue;
             if (bounds(e) is not { } box || !RayHitsBox(origin, dir, box)) continue;
+            if (!ownTest(e)) continue;
             return e;
         }
         return null;
     }
 
     /// <summary>
-    /// The world box of a pick-list object: a building's render instance (<see cref="BuildingLayer.WorldBounds"/>), a buoy's map
-    /// object (its mesh's box turned by its transform).
+    /// The own ray test of a pick-list object (vtable slot 9): a buoy's passes (<c>InstanceMesh</c> slot 9, S 0041eca0 returns
+    /// true); a building's tests its model (<see cref="BuildingLayer.RayHits"/>, <c>S2CG::Building::Render</c> S 006aae60).
+    /// </summary>
+    public static bool OwnTest(MapRenderer renderer, MapObjectPickList.Entry e, Vector3 origin, Vector3 dir) => e.Kind switch
+    {
+        MapObjectPickList.BuildingKind => renderer.Layer<BuildingLayer>()?.RayHits(e.Id.Value, origin, dir) ?? false,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The world box of a pick-list object: a building's (<see cref="BuildingLayer.PickBounds"/>, <c>Building::GetWorldBounds</c>
+    /// S 006ab270), a buoy's map object (its mesh's box turned by its transform).
     /// </summary>
     public static Aabb? Bounds(MapRenderer renderer, MapObjectPickList.Entry e) => e.Kind switch
     {
-        MapObjectPickList.BuildingKind => renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(e.Id.Value),
+        MapObjectPickList.BuildingKind => renderer.Layer<BuildingLayer>()?.PickBounds(e.Id.Value),
         MapObjectPickList.BuoyKind => renderer.Layer<ObjectLayer>()?.Get(new ObjectId(e.Id.Value, e.End)) is { Visual: { } v } r
             ? r.Transform * v.Bounds : null,
         _ => null,

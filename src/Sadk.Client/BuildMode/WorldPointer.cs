@@ -95,10 +95,23 @@ public sealed class WorldPointer
         return Hits(camera.ProjectRayOrigin(screen), camera.ProjectRayNormal(screen));
     }
 
+    /// <summary>
+    /// The building the ray through a screen point hits (<c>PickVisibleEntityAtMouse</c> S 00787cc0, <see cref="WorldPicks.Building"/>),
+    /// or none.
+    /// </summary>
+    public EntityId BuildingAt(Vector2 screen)
+    {
+        var camera = renderer.Camera;
+        var origin = camera.ProjectRayOrigin(screen);
+        var dir = camera.ProjectRayNormal(screen);
+        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
+        return WorldPicks.Building(hit, host.World);
+    }
+
     WorldHits Hits(Vector3 origin, Vector3 dir)
     {
         var w = host.World;
-        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), origin, dir);
+        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
         var ship = renderer.Layer<Characters.CharacterLayer>() is { } characters
             ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
         return new WorldHits(WorldPicks.Building(hit, w), ship, WorldPicks.Route(hit, w));
@@ -139,7 +152,9 @@ public sealed class WorldPointer
     }
 
     /// <summary>
-    /// <c>Cursor::UpdateCellMarker</c> S 007885e0 in normal mode: the hovered cell's highlighted icon, unless its flags are 0. In
+    /// <c>Cursor::UpdateCellMarker</c> S 007885e0 in normal mode: the hovered cell's highlighted icon, unless its flags are 0 or a
+    /// building is under the mouse (<c>PickVisibleEntityAtMouse</c> S 00787cc0, <see cref="BuildingAt"/>; not tested for a cell
+    /// taken for the cursor's, <see cref="HoverOverride"/>, which has no mouse). In
     /// placement mode (street placement, mode 3) the original shows a placement picture of ui_ingame5 instead; the remake marks
     /// that cell with the street placement's hexagon (<see cref="BuildPlacement"/>), so the icon is hidden then.
     /// </summary>
@@ -150,7 +165,8 @@ public sealed class WorldPointer
         var ground = Vector3.Zero;
         if (!hovered.IsNone && mode != 3 && renderer.Map is { } map)
         {
-            icon = ConstructionIcons.IconIndex(flags(hovered));
+            uint f = flags(hovered);
+            icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f);
             ground = map.Geometry.CellCenter(hovered);
             ground.Y = map.Geometry.HeightAt(ground.X, ground.Z);
         }

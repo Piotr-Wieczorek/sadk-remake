@@ -58,6 +58,8 @@ public sealed class CharacterEvasion
         public float Height, HeightPrev, HeightCur;
         // ResetPositionInterpolation S 006c4870 is due: the next pose holds its position over the tick
         public bool SnapPosition;
+        // +0x135 (near either end of the spline, StepAlongSpline) and +0x134 cleared (not on the terrain, a carrier in a boat)
+        public bool AtPathEnd, NoSnap;
         // CharacterMovement +0x4c logicPos; the offset UpdateLogic added
         public Vector3 LogicPos, Baked;
         // the yaw (+0xe4 .. +0x108, CharacterTurn) and whether this tick's step set its target (StepTileToTile: a step with a
@@ -231,6 +233,26 @@ public sealed class CharacterEvasion
     public void SnapPosition(long id)
     {
         if (walkers.TryGetValue(id, out var w)) w.SnapPosition = true;
+    }
+
+    /// <summary>
+    /// The movement's path-end flag (<c>CharacterMovement +0x135</c>): its last step along a route spline was in the first half
+    /// of the spline's first segment or the second half of its last (<c>StepAlongSpline</c> S 006c4d90); kept while it
+    /// stands or steps straight. Its only reader is the carrier's boat (<c>CharacterCarrier::Update</c> S 006c9250).
+    /// </summary>
+    public bool AtPathEnd(long id) => walkers.TryGetValue(id, out var w) && w.AtPathEnd;
+
+    /// <summary>
+    /// The movement's terrain flag (<c>CharacterMovement +0x134</c>, set by its constructor S 006c5540; only the carrier's boat
+    /// writes it, <c>CharacterCarrier::Update</c> S 006c9250): off, the frames draw the figure at its logic height (the water
+    /// street's spline at the sea level) instead of on the terrain (<c>CharacterMovement::Update</c> S 006c57b0).
+    /// </summary>
+    public void SetSnapToTerrain(long id, bool snap)
+    {
+        if (!walkers.TryGetValue(id, out var w) || w.NoSnap == !snap) return;
+        w.NoSnap = !snap;
+        w.Dirty = true;
+        layer.SetSnapToTerrain(id, snap);
     }
 
     // ── the yaw ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -426,7 +448,7 @@ public sealed class CharacterEvasion
             w.Baked = offset ? CharacterPose.Side(w.Facing) * w.Lateral : Vector3.Zero;
             w.LogicPos += w.Baked;
             w.Lateral = next;
-            // [TODO] S 006c4f40: the speed effect flag (+0x136, the sacrifice-raised settler speed) is not followed here
+            // the speed effect flag (+0x136) is the settler feed's (CharacterLayer.SetSpeedEffect)
         }
         if (!w.Moving || turned) w.Turn.Wrap();
         w.StepTurned = false;
@@ -442,16 +464,24 @@ public sealed class CharacterEvasion
     /// backward (the tangent negated). The position becomes the step's (<c>posTarget</c>), the yaw target the yaw of the
     /// tangent (<c>Math_YawFromDirection</c> S 006eece0), wrapped by the caller. False (the straight step instead) for a
     /// segment beyond the spline, which the original never reaches (it would read past its cells) [deviation: no such case
-    /// in the original's flow]. The flag <c>+0x135</c> (near either end of the spline) is not kept: its only reader is the
-    /// carrier's boat (<c>CharacterCarrier::Update</c> S 006c9250), which is not built.
+    /// in the original's flow]. It sets the path-end flag <c>+0x135</c> (<see cref="PathEnd"/>, <see cref="AtPathEnd(long)"/>).
     /// </summary>
     static bool StepAlongSpline(Walker w, RouteSpline spline, WalkPath path)
     {
         if (SplineStep(spline, w.StartSeg, w.EndSeg, path, w.Last.Progress) is not { } step) return false;
+        var (segment, t, _) = SplineSegment(w.StartSeg, w.EndSeg, path, w.Last.Progress);
+        w.AtPathEnd = PathEnd(segment, t, w.SplineCells?.Count ?? 0);
         w.Pose = w.Pose with { Position = step.Position };
         w.Turn.Target = step.Yaw;
         return true;
     }
+
+    /// <summary>
+    /// The path-end flag of <c>StepAlongSpline</c> S 006c4d90 (<c>+0x135</c>): the segment 0 below the parameter 0.5, or the
+    /// last segment (<c>count − 2</c> of a spline of <paramref name="count"/> cells) above it.
+    /// </summary>
+    public static bool PathEnd(uint segment, float t, int count) =>
+        segment == 0 && !(0.5f <= t) || segment == unchecked((uint)(count - 2)) && t > 0.5f;
 
     /// <summary>
     /// The arithmetic of <c>StepAlongSpline</c> S 006c4d90 (see <see cref="StepAlongSpline"/>): the step's position on the
@@ -509,8 +539,12 @@ public sealed class CharacterEvasion
 
     // what the layer draws: standing, at the logic position (the step's end and the offset added last); the offset that
     // the frames interpolate is the one taken over this tick
+    // (off the terrain, a standing figure keeps the height of its logic position, the spline's)
     static CharacterPose Drawn(Walker w) =>
-        new(w.Moving ? w.Pose.Position : w.Pose.Position + w.Baked, w.Turn.Current, w.LateralCur, w.HeightCur);
+        new(w.Moving ? w.Pose.Position : StandingAt(w), w.Turn.Current, w.LateralCur, w.HeightCur);
+
+    static Vector3 StandingAt(Walker w) =>
+        w.NoSnap ? (w.Pose.Position + w.Baked) with { Y = w.LogicPos.Y } : w.Pose.Position + w.Baked;
 
     void Send(Walker w, int tick)
     {

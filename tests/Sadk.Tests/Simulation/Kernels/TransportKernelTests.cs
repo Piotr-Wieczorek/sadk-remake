@@ -80,6 +80,27 @@ public class TransportKernelTests
         Assert.Equal(12, f.Packages.Count());
     }
 
+    /// <summary>
+    /// A package in the overflow place (a remake addition) is taken and accepted by its flag, as one on a stack is; another
+    /// package is not while the place is taken.
+    /// </summary>
+    [Fact]
+    public void APackageInTheOverflowPlaceIsTakenAsOneOnAStack()
+    {
+        var f = new FlagStacks<Pkg>(Capacity) { OverflowCapacity = 1 };
+        for (int i = 0; i < 12; i++) Assert.True(f.AddPackage(new Pkg(c.Corn), routing));
+        var extra = new Pkg(c.Corn);
+        Assert.False(f.CannotTakePackage(extra) && !f.HasOverflowRoom);
+        Assert.True(f.Attach(extra, routing));
+        Assert.Equal(new[] { extra }, f.Overflow);
+        Assert.False(f.CannotTakePackage(extra));
+        Assert.False(f.CannotAcceptPackage(extra));
+        var stranger = new Pkg(c.Corn);
+        Assert.True(f.CannotTakePackage(stranger));
+        Assert.True(f.CannotAcceptPackage(stranger));
+        Assert.False(f.HasOverflowRoom);
+    }
+
     [Fact]
     public void AStackHoldsOneGoodAtATime()
     {

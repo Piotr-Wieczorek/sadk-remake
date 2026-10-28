@@ -255,7 +255,9 @@ public sealed partial class WorldTooltip : Control
         {
             if (shown && moved) Close();
         }
-        else if (IsVisibleInTree() && probe() is { } tip) Update(tip, down, mouse);
+        else if (IsVisibleInTree())
+            using (BuildMode.UiFrameProfile.Time("hoverTooltip"))
+                if (probe() is { } tip) Update(tip, down, mouse);
         if (shown && current is { } p) p.Position = UiTips.Place(mouse, p.Size, viewport.GetVisibleRect().Size, UiTipAlign.TopRight).Floor();
     }
 
