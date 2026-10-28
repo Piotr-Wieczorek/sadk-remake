@@ -1,6 +1,6 @@
 <Defs>
   <!-- one definition per tribe, as the base game's: every cost good is a tribe's own -->
-  <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="3000" RegenerationDelay="18000">
+  <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="20" RegenerationDelay="18000">
     <Costs>
       <Item Good="gemstonesBav" Amount="10"/>
       <Item Good="goldBav" Amount="10"/>

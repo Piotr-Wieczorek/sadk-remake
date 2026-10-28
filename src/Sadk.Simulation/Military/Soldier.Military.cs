@@ -12,6 +12,7 @@ namespace Core.Game.Settlers;
 /// regeneration counter, the exchange links (paired soldier, order building, order), the bow, the projectiles flying at it,
 /// the fight state and the movies of the military states.
 /// </summary>
+[ModApi]
 public sealed partial class Soldier : ISoldierView
 {
     GoToWorkingPlace? goToWorkingPlace;

@@ -10,6 +10,7 @@ namespace Core.Game.Village.Orders;
 /// settler good wanted, the tick of its creation, its id, and the one target it is linked to (a building, a flag, a street or
 /// a ship; the three soldier slots of the military come with it).
 /// </summary>
+[ModApi]
 public sealed partial class SettlerOrder
 {
     internal SettlerOrder(EntityId id, RegistryEntry good, int tick)

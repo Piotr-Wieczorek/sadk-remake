@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Navy;
 using Core.Game.Net;
@@ -14,6 +15,7 @@ namespace Core.Game.Transport;
 /// flag it is registered on, the settler that carries or has claimed it, the next waypoint and the next-hop cache) and its
 /// target (<c>TransportTarget</c>, +0xb8: the building or the ship it goes to), and the two counters of a full flag.
 /// </summary>
+[ModApi]
 public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPackageCargoView
 {
     readonly TransportSystem transport;

@@ -10,7 +10,7 @@ static partial class Program
         var (_, output) = Locate(opts);
         var order = ResolveLoadOrder(opts, catalog => opts.TryGetValue("enable", out var list)
             ? list.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            : Sadk.Engine.Mods.ModProfile.Load(Path.Combine(GameFolder(opts), "profiles"), opts.GetValueOrDefault("profile") ?? "default").EnabledIn(catalog).ToArray());
+            : Sadk.Engine.Mods.ModProfile.Load(Path.Combine(UserData.Root, "profiles"), opts.GetValueOrDefault("profile") ?? "default").EnabledIn(catalog).ToArray());
         if (order is null) return 1;
         Console.WriteLine($"load order: {string.Join(", ", order.Select(m => m.Manifest.ToString()))}");
         if (LoadModSet(opts, output, order, Console.WriteLine) is not { } loaded) return 1;
@@ -105,7 +105,12 @@ static partial class Program
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
         var loaders = new AssetLoaders();
         CoreLoaders.Register(loaders);
-        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = log, SettingValues = SettingValues(opts) };
+        var host = new Sadk.Engine.Mods.ModHost
+        {
+            Vfs = vfs, AssetLoaders = loaders, Log = log, SettingValues = SettingValues(opts),
+            // source mods compile as in the game (their simulation parts; the user folder's cache)
+            Sources = new Sadk.Engine.Mods.SourceCompiler(Path.Combine(Sadk.Engine.UserData.Root, "cache", "mods")),
+        };
         try { return (Sadk.Engine.Mods.ModSet.Load(host, order), vfs); }
         catch (Sadk.Engine.Mods.ModLoadException e)
         {

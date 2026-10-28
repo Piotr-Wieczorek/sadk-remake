@@ -15,6 +15,7 @@ namespace Core.Game;
 /// the players from the setup in the world build's
 /// <see cref="WorldBuildPhase.NewGame"/> phase; a world without a map activates the setup's <see cref="MatchSetup.Players"/>.
 /// </summary>
+[ModApi]
 [SimSystem("core.game.players", After = "core.game.streetplanners")]
 public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContactsView
 {

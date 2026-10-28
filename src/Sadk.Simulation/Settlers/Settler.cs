@@ -21,6 +21,7 @@ namespace Core.Game.Settlers;
 /// from 0 to 1 starts its first job movie in the same tick (§3.2).
 /// </para>
 /// </summary>
+[ModApi]
 public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerView
 {
     int state = SettlerStates.Ready;

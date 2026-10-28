@@ -3,9 +3,9 @@ using System.Xml.Linq;
 namespace Sadk.Engine.Mods;
 
 /// <summary>
-/// A named set of enabled mods (docs/remake/mods.md §4), kept in <c>&lt;game folder&gt;/profiles/&lt;name&gt;.xml</c> next to the
-/// game's settings (the maintainer keeps the game's choices in the game folder), with the values of the mods' settings
-/// (mods.md §6.2) the player changed. Elements this version does not know are kept.
+/// A named set of enabled mods (docs/remake/mods.md §4), kept in the user's folder beside the saves
+/// (<c>&lt;user data&gt;/profiles/&lt;name&gt;.xml</c>, the maintainer's decision 2026-10-28; a game folder's <c>profiles/</c>
+/// from before is taken over once), with the values of the mods' settings (mods.md §6.2) the player changed. Elements this version does not know are kept.
 /// <code><![CDATA[
 /// <Profile><Mod id="english"/><Mod id="brewery-yeast"/><Disabled id="core.lobby"/><Setting name="brewery-yeast.foam" value="true"/></Profile>
 /// ]]></code>

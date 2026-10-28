@@ -25,6 +25,7 @@ namespace Core.Game.Military;
 /// <item><description>the fights in creation order: updated, then deleted when inactive.</description></item>
 /// </list>
 /// </summary>
+[ModApi]
 [SimSystem("core.game.military", After = "core.game.doodads")]
 public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityProvider, IFightListView, IAttackQueries, IMilitaryQueries
 {

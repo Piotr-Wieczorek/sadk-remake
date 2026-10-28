@@ -22,6 +22,7 @@ namespace Core.Game.Sacrifices;
 /// <c>SacrificeSystem.Research.cs</c>; the views, the state and the Lua-facing queries in <c>SacrificeSystem.Views.cs</c>.
 /// </para>
 /// </summary>
+[ModApi]
 [SimSystem("core.game.sacrifices", After = "core.game.ai")]
 public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMilitarySacrifices
 {

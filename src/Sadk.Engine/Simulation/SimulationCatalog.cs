@@ -164,7 +164,8 @@ public sealed class SimulationCatalog
     }
 
     /// <summary>
-    /// The one order the constraints allow; an open pair or a circle is an error (the binding architecture §7).
+    /// The order the constraints give, a choice they leave taken by declaration order (the mods' load order, then the type's
+    /// name); a circle is an error (the binding architecture §7).
     /// </summary>
     static IReadOnlyList<SystemType> Order(List<SystemType> systems, Diagnostics diagnostics)
     {
@@ -195,17 +196,14 @@ public sealed class SimulationCatalog
         }
         if (!ok) return Array.Empty<SystemType>();
         var order = new List<SystemType>();
-        var ready = Enumerable.Range(0, systems.Count).Where(i => incoming[i] == 0).ToList();
+        // where the constraints leave a choice, the system declared first runs first: the mods' load order, then the type's
+        // full name within a mod (the list's order), the same on every peer of a match, so two mods that know nothing of
+        // each other may put systems at the same place of the tick
+        var ready = new SortedSet<int>(Enumerable.Range(0, systems.Count).Where(i => incoming[i] == 0));
         while (ready.Count > 0)
         {
-            if (ready.Count > 1)
-            {
-                diagnostics.Error("", $"the order of the systems {string.Join(" and ", ready.Take(2).Select(i => systems[i].Id))} is open: " +
-                           "a system needs After or Before so that every place in the tick is taken by one system");
-                return Array.Empty<SystemType>();
-            }
-            int n = ready[0];
-            ready.Clear();
+            int n = ready.Min;
+            ready.Remove(n);
             order.Add(systems[n]);
             foreach (int m in next[n])
                 if (--incoming[m] == 0) ready.Add(m);

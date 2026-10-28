@@ -1,16 +1,45 @@
 using Core.Game.Navy;
 using Core.Game.Sacrifices;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 
 namespace Fleet;
 
 /// <summary>
-/// Two ferries of a player per sea route; expeditions and sea attacks keep the original's one.
+/// The fleet's setting: how many ferries of a player serve one sea route.
+/// </summary>
+public sealed class FleetMod : IMod
+{
+    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new FleetSettings());
+}
+
+/// <summary>
+/// The fleet's startup settings, on core.game's GAME tab.
+/// </summary>
+public sealed class FleetSettings : ISettingsStage
+{
+    /// <summary>
+    /// The ferries of a player per sea route (<see cref="FerriesPerRoute"/>).
+    /// </summary>
+    public const string Ferries = "ferriesPerRoute";
+
+    public void Declare(ModSettings settings)
+    {
+        settings.Section("fleet", tab: "game");
+        settings.Int(Ferries, 2, 1, 8, SettingScope.Startup, "The ferries of a player that serve one sea route");
+    }
+}
+
+/// <summary>
+/// Several ferries of a player per sea route (two by default, the setting <c>fleet.ferriesPerRoute</c>); expeditions and sea
+/// attacks keep the original's one. A harbour exit has two docks: a ferry beyond them waits for a free one.
 /// </summary>
 [Rule]
-public sealed class TwoFerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
+public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
 {
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? 2 : below.Capacity(q);
+    [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
+
+    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Ferries : below.Capacity(q);
 }
 
 /// <summary>
@@ -20,7 +49,8 @@ public sealed class TwoFerriesPerRoute(IRouteCapacityRule below) : IRouteCapacit
 public sealed class FleetFerry : ShipFerry
 {
     /// <summary>
-    /// Docked: anchored off the routes; neither the ferry service nor an expedition takes it.
+    /// Docked: anchored off the routes, which the ferry service leaves alone. It lies still without a route, as an idle ship
+    /// does, so an expedition may take it: then it leaves the dock and sails as the original's ship.
     /// </summary>
     public const int Docked = FirstModState;
 
@@ -28,7 +58,14 @@ public sealed class FleetFerry : ShipFerry
 
     protected override void UpdateState(in FerryContext c, int state)
     {
-        if (state != Docked) base.UpdateState(c, state);
+        if (state != Docked)
+        {
+            base.UpdateState(c, state);
+            return;
+        }
+        if (!c.Ship.ExpeditionActive) return;
+        c.Enter(ShipStates.SearchShipRoute);
+        base.UpdateState(c, ShipStates.SearchShipRoute);
     }
 
     // the original gives a second ship of the player no dock; the fleet's takes the nearest free one

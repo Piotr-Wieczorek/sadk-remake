@@ -18,6 +18,7 @@ namespace Core.Game.Map;
 /// original's does (logic-core.md §3.6); the state hash (<see cref="WriteState"/>) covers the stored grids.
 /// </para>
 /// </summary>
+[ModApi]
 [SimSystem("core.game.map", Before = "core.game.streetplanners")]
 [BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.military")]
 public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler

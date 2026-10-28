@@ -16,6 +16,7 @@ namespace Core.Game.Military;
 /// the presence tests, the HP-scaled capacity, the zones and the wanted size, the per-building upkeep with its three exchanges
 /// (<c>NVillage::Military::Update</c> S 005609b0), and the kind toggle.
 /// </summary>
+[ModApi]
 public sealed class Garrisons : MilitaryPart
 {
     internal Garrisons(MilitarySystem military) : base(military) { }

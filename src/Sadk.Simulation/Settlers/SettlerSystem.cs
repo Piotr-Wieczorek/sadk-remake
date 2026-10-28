@@ -25,6 +25,7 @@ namespace Core.Game.Settlers;
 /// (<c>SettlerSystem.Services.cs</c>). The presentation's views and motion samples are in <c>SettlerSystem.Output.cs</c>.
 /// </para>
 /// </summary>
+[ModApi]
 [SimSystem("core.game.settlers", After = "core.game.mapbatch.end")]
 public sealed partial class SettlerSystem : SimSystem
 {

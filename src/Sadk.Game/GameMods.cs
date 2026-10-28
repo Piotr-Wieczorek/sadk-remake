@@ -8,8 +8,8 @@ namespace Sadk.Game;
 
 /// <summary>
 /// The game's mods (docs/remake/mods.md §4-§6): the built-in base game (<c>&lt;game folder&gt;/base/</c>), the catalog of
-/// <c>&lt;game folder&gt;/mods/</c>, the profile in
-/// <c>&lt;game folder&gt;/profiles/</c>, and the loaded set. Changing the enabled mods unloads the current set in the process
+/// <c>&lt;game folder&gt;/mods/</c>, the profile (the enabled mods and their settings) in the user's folder beside the saves
+/// (<c>&lt;user data&gt;/profiles/</c>), and the loaded set. Changing the enabled mods unloads the current set in the process
 /// and loads the new one (maintainer's decision, 2026-10-15); a mod whose code cannot be released is reported, and
 /// only a restart removes it.
 /// </summary>
@@ -33,7 +33,22 @@ public static class GameMods
     public static List<string> Lingering { get; } = new();
 
     public static string ModsFolder => Path.Combine(Boot.GameFolder, "mods");
-    public static string ProfilesFolder => Path.Combine(Boot.GameFolder, "profiles");
+    /// <summary>
+    /// The profiles: per user, beside the saves (<see cref="UserData.Root"/>), as the maintainer decided 2026-10-28.
+    /// </summary>
+    public static string ProfilesFolder => Path.Combine(UserData.Root, "profiles");
+
+    // where the profiles were kept before: a game folder's are copied to the user's once, a profile there wins
+    static string GameFolderProfiles => Path.Combine(Boot.GameFolder, "profiles");
+
+    static void TakeOverGameFolderProfiles()
+    {
+        if (!Directory.Exists(GameFolderProfiles)) return;
+        Directory.CreateDirectory(ProfilesFolder);
+        foreach (var file in Directory.GetFiles(GameFolderProfiles, "*.xml"))
+            if (Path.Combine(ProfilesFolder, Path.GetFileName(file)) is var target && !File.Exists(target))
+                File.Copy(file, target);
+    }
 
     /// <summary>
     /// The built-in mods' data (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, built from <c>src/Base</c>).
@@ -53,6 +68,7 @@ public static class GameMods
     public static void Scan(IEnumerable<string> developmentFolders)
     {
         Catalog = ModCatalog.Scan(BuiltIns(), ModsFolder, developmentFolders);
+        TakeOverGameFolderProfiles();
         Profile = ModProfile.Load(ProfilesFolder);
         foreach (var p in Catalog.Problems) GD.PrintErr($"mods: {p}");
     }

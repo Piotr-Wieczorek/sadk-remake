@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Sadk.Engine.Simulation;
 
@@ -9,6 +10,7 @@ namespace Core.Game.Net;
 /// The street net's other parts (links, package stacks, specialists, orders, waiting settlers, parking) are further parts of
 /// this partial class. It is drawn at its cell's sample vertex.
 /// </summary>
+[ModApi]
 public sealed partial class Flag : MapEntity, IFlagView
 {
     readonly EntityId[] netContinents = { EntityId.None, EntityId.None };

@@ -34,6 +34,7 @@ namespace Core.Game.Navy;
 /// (<see cref="HarbourLinks.PlaceFlagAndRevealExitsForCellOwner"/>). The net tick checksum is <c>StoreUntagged</c> S 005b36a0.
 /// </para>
 /// </summary>
+[ModApi]
 [SimSystem("core.game.navy", After = "core.game.military")]
 [BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.settlers")]
 public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSource

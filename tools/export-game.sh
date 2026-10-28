@@ -7,10 +7,11 @@
 # among them, about 9.5 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
-# mounted above the installation, below every mod), mods/ (refined, salzfeld, tools.assetbrowser, tools.mapviewer, built with the export) and sdk/ (README.md, Mod.props, Godot's source
+# mounted above the installation, below every mod), mods/ (refined, salzfeld, tools.assetbrowser, tools.mapviewer, built with the export;
+# the accessibility pass's idea mods and their demo as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
 # generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
 # checks the SDK as an editor sees it (tools/check-sdk.sh).
-# Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
+# Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
 # the working tree is shared with Windows, which keeps its own build folders there. Needs the Godot 4.7.2 .NET editor ($GODOT) and its
@@ -24,6 +25,8 @@ generators=${GENERATORS:-$packages/godot.sourcegenerators/4.7.2/analyzers/dotnet
 out=${1:?usage: export-game.sh <output folder> windows|linux [windows|linux]}
 shift
 [ $# -gt 0 ] || { echo "name windows and/or linux" >&2; exit 2; }
+# the mods shipped as sources (tests/TestMods; they are not built with the export)
+source_mods="WarehouseBanMod ScotsRoadsMod AntiStallMod FleetMod AlchemyMod GarrisonSlotsMod ArcheryMod HumanWaveMod DemoMod"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
@@ -67,6 +70,9 @@ for platform in "$@"; do
   rm -f "$target/base/.gdignore"
   mkdir -p "$target/mods" "$target/sdk/analyzers"
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
+  # the accessibility pass's idea mods and their demo as source mods: plain .cs files the game compiles when they load,
+  # to be read and changed (the maintainer, 2026-10-28; tools/source-mod.sh)
+  for mod in $source_mods; do "$repo/tools/source-mod.sh" "$repo/tests/TestMods/$mod" "$target/mods" > /dev/null; done
   cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"

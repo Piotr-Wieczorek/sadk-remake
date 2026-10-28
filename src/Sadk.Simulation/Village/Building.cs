@@ -17,6 +17,7 @@ namespace Core.Game.Village;
 /// The components of the economy (workers, production, settler spawn, good flags, hit points, the military's countdown, the
 /// orders) are in <c>Building.Components.cs</c>.
 /// </summary>
+[ModApi]
 public sealed partial class Building : MapEntity, IBuildingView
 {
     public override EntityKind Kind => EntityKind.Building;

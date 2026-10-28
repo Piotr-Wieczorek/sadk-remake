@@ -103,12 +103,18 @@ public sealed class SlotPolicy : GarrisonPolicy
 
     public override int Capacity(in GarrisonContext g) => Sum(LevelsOf(g), SlotCount(g));
 
+    // a slot set by hand is always wanted; the default slots by the owner's garrison fraction of the zone (the original's
+    // rule for the whole building), in slot order, at least one soldier while the building has no territory
     public override int WantedSize(in GarrisonContext g)
     {
         var b = g.Building;
-        int slots = (int)(SlotCount(g) * (double)g.Garrisons.Fraction(b.Owner, Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
-        if (!b.TerritoryActive && slots < 1) slots = 1;
-        return Sum(LevelsOf(g), slots);
+        var levels = LevelsOf(g);
+        int slots = SlotCount(g), defaults = 0, n = 0;
+        for (int i = 0; i < slots; i++)
+            if (levels[i] >= 0) n += PerSlot(levels[i]);
+            else defaults++;
+        n += (int)(defaults * (double)g.Garrisons.Fraction(b.Owner, Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
+        return !b.TerritoryActive && n < 1 ? 1 : n;
     }
 
     /// <summary>

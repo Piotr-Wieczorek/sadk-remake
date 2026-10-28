@@ -55,11 +55,12 @@ public sealed class SimulationCatalogTests
     }
 
     [Fact]
-    public void AnOpenOrderIsRefused()
+    public void AChoiceTheConstraintsLeaveGoesByDeclarationOrder()
     {
+        // b.open only runs after a.first: a's systems, loaded first, take the places the constraints leave open
         var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Open)) });
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("is open") && e.Contains("b.open") && e.Contains("a.second"));
-        Assert.Empty(c.Systems);
+        Assert.Empty(c.Diagnostics.Errors);
+        Assert.Equal(new[] { "a.first", "a.second", "a.third", "b.open" }, c.Systems.Select(s => s.Id));
     }
 
     [Fact]

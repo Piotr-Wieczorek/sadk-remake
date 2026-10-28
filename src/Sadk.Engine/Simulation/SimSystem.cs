@@ -59,10 +59,10 @@ public abstract class SimSystem
 }
 
 /// <summary>
-/// Declares a system (the binding architecture §7): systems are registered by position, relative to named systems, and
-/// ambiguous orders are refused. <c>After</c> and <c>Before</c> name systems that run before and after this one; the order
-/// of all systems of a mod set must follow from these constraints alone (exactly one system without a predecessor at
-/// every step), else the mod set does not load and the message names the systems whose order is open. A mod inserts a
+/// Declares a system (the binding architecture §7): systems are registered by position, relative to named systems.
+/// <c>After</c> and <c>Before</c> name systems that run before and after this one; where these constraints leave a choice
+/// (two mods that know nothing of each other put systems at the same place), the system declared first runs first: the
+/// mods' load order, then the type's full name, the same on every peer. A circle stops the load. A mod inserts a
 /// system between two neighbours by naming both: <c>[SimSystem("brewery.yeast", After = "core.game.village", Before =
 /// "core.game.streetnet")]</c>. The id is namespaced like a command's.
 /// </summary>

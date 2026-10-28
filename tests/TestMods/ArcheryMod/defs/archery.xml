@@ -19,7 +19,7 @@
   <Building key="archery.towerEgypt" parent="watchTowerClay" Name="archery.tower">
     <Construction>
       <FrameCost/>
-      <Cost><Item Good="plank" Amount="2"/><Item Good="coin" Amount="1"/><Item Good="bow" Amount="1"/></Cost>
+      <Cost><Item Good="clay" Amount="2"/><Item Good="coin" Amount="1"/><Item Good="bow" Amount="1"/></Cost>
     </Construction>
     <Components><Component use="archery.shooter" level="1"/></Components>
   </Building>

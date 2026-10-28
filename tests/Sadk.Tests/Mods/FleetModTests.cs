@@ -71,7 +71,7 @@ public sealed class FleetModTests : IDisposable
     {
         var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
         var (world, navy, ships) = Open(new World(set.Simulation!, MatchKit.Setup(map), new WorldInputs(set.Registry, map.Map)));
-        Assert.Equal("TwoFerriesPerRoute", world.Rules.Get<IRouteCapacityRule>().GetType().Name);
+        Assert.Equal("FerriesPerRoute", world.Rules.Get<IRouteCapacityRule>().GetType().Name);
         Assert.Equal("FleetFerry", navy.Ferry.GetType().Name);
         Assert.True(world.Catalog.Named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, "sacrifice.functionDestroyShips", out var sink));
         Assert.Equal("SpareDockedShips", sink.GetType().Name);

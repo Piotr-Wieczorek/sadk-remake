@@ -344,8 +344,9 @@ public sealed record Raid(int TargetPlayer) : IGameCommand
 The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
 match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event.
 
-A system runs once per logic tick in a fixed order. Place yours between two neighbours by naming both, so the order is
-never left open (the game refuses a set whose order is open):
+A system runs once per logic tick in a fixed order. Place yours between two neighbours by naming both; where the
+constraints leave a choice (another mod put a system at the same place), the system declared first runs first: the mods'
+load order, then the type's full name, the same for every player of a match:
 
 ```csharp
 [SimSystem("vikings.raids", After = "core.game.military", Before = "core.game.navy")]
@@ -577,12 +578,14 @@ with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, 
 `FindDock` (which docking position of a harbour exit a ship reserves; the original gives a second ship of the same
 player none). States of your own are numbered from `ShipFerry.FirstModState`: enter one with `FerryContext.Enter`, handle
 it in an override of `UpdateState` and pass every other state to the base. The test mod `tests/TestMods/FleetMod` docks
-ships off the routes and lets two ferries of a player serve one route:
+ships off the routes and lets several ferries of a player serve one route (its startup setting `fleet.ferriesPerRoute`):
 
 ```csharp
-[Rule] public sealed class TwoFerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
+[Rule] public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
 {
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? 2 : below.Capacity(q);
+    [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
+
+    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Ferries : below.Capacity(q);
 }
 
 [Ferry(NavyNames.Ferry)]
@@ -1040,7 +1043,7 @@ covers its public members. Anything unmarked may change in any version without n
 to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
-- `Core.Game`: `GameSystem`, `Player.IsEnemyOf`, `PlayerTable.IsSlot`, `PlayerTable.Item`
+- `Core.Game`: `GameSystem`, `Player`, `PlayerTable`
 - `Core.Game.Entities`: `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`,
   `DoodadSystem.Remove`, `GroundResources.AddResourceAt`, `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`,
   `GroundResources.ConsumeAnyResourceAt`, `GroundResources.ConsumeResourceAt`,
@@ -1050,35 +1053,22 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
   `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
   `ResourceSystem.KillDepositAt`, `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`
-- `Core.Game.Map`: `MapSystem.All`, `MapSystem.ChangeResource`, `MapSystem.ChangeResources`, `MapSystem.ContinentAt`,
-  `MapSystem.ExploreArea`, `MapSystem.HasUnexploredInRadius`, `MapSystem.Height`, `MapSystem.InMap`,
-  `MapSystem.IsExplored`, `MapSystem.ResourceAt`, `MapSystem.TerritoryAt`, `MapSystem.Width`
+- `Core.Game.Map`: `MapSystem`
 - `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`,
   `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
   `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
-  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons.Capacity`, `Garrisons.CapacityOf`, `Garrisons.Fraction`,
-  `Garrisons.GarrisonAt`, `Garrisons.GarrisonOf`, `Garrisons.IsIdleInBuilding`, `Garrisons.IsPresentInBuilding`,
-  `Garrisons.LevelOf`, `Garrisons.LinkSlotSoldier`, `Garrisons.OnSlotOrderRemoved`, `Garrisons.PolicyOf`,
-  `Garrisons.TribeOf`, `Garrisons.WantedGarrison`, `Garrisons.Zone`, `GroupSuperiorityQuery`, `IGarrisonPolicy`,
-  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem.BuildingRemoved`,
-  `MilitarySystem.CinematicActive`, `MilitarySystem.Config`, `MilitarySystem.Garrisons`,
-  `MilitarySystem.IsPresentInBuilding`, `MilitarySystem.LevelOf`, `MilitarySystem.Projectiles`,
-  `MilitarySystem.Sacrifices`, `MilitarySystem.ShootAt`, `MilitarySystem.SoldierById`, `MilitarySystem.StrikeRules`,
-  `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.HitDamageOf`,
-  `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`,
-  `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage`
+  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityQuery`, `IGarrisonPolicy`,
+  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`,
+  `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
+  `StrikeRules.HitThreshold`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.SuperiorityOf`,
+  `StrikeRules.TakeDamage`
 - `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
-  `IShipFerry`, `NavyNames`, `NavySystem.CreateShip`, `NavySystem.EraseShip`, `NavySystem.Ferry`,
-  `NavySystem.FindNearestIdleShipAtHarbourExit`, `NavySystem.FindShipAtPosition`, `NavySystem.HarbourAt`,
-  `NavySystem.HarbourById`, `NavySystem.Harbours`, `NavySystem.HasPlayerShip`, `NavySystem.IsSinkingOrSunk`,
-  `NavySystem.MoveToTile`, `NavySystem.PlayerShipOn`, `NavySystem.ReleaseShipLink`, `NavySystem.ReturnToOwnHarbour`,
-  `NavySystem.RouteById`, `NavySystem.RouteCapacity`, `NavySystem.Routes`, `NavySystem.SailToHarbour`,
-  `NavySystem.ScheduleSinking`, `NavySystem.ScheduleSinkingNoDelay`, `NavySystem.ShipById`, `NavySystem.Ships`,
-  `NavySystem.TakeOffRoute`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
-  `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`, `ShipFerry`, `ShipMoveStates`,
-  `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
-- `Core.Game.Net`: `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
-  `StreetNetSystem`, `StreetPlanner.ctor`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
+  `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
+  `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
+  `ShipFerry`, `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
+- `Core.Game.Net`: `Flag`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
+  `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetUpgradeQuery`, `WaterStreetCellQuery`,
+  `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
 - `Core.Game.Rendering.Buildings`: `IBuildingPlaces`
@@ -1101,30 +1091,20 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`, `GoodExchangeEffect`, `ISacrificeEffect`,
   `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
   `ProductionSpeedEffect`, `RunScriptEffect`, `RunningSacrifice`, `SacrificeEffectAttribute`, `SacrificeEffectContext`,
-  `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem.AddSacrificeOffer`,
-  `SacrificeSystem.Definition`, `SacrificeSystem.FindRunning`, `SacrificeSystem.Modifiers`, `SacrificeSystem.OfferedTo`,
-  `SacrificeSystem.SacrificeStarted`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`,
-  `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`, `WorkerPauseEffect`
-- `Core.Game.Settlers`: `IStepSpeedRule`, `Settler.Cell`, `Settler.FinePos`, `Settler.Id`, `Settler.IsDying`,
-  `Settler.Kill`, `Settler.Owner`, `Settler.Profession`, `Settler.SettlerType`, `SettlerSystem.All`,
-  `SettlerSystem.ById`, `SettlerSystem.Of`, `Soldier.HitPoints`, `Soldier.MaxHealth`, `Soldier.SoldierGood`,
-  `Soldier.SoldierKind`, `StepSpeed`, `StepSpeedQuery`
+  `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`,
+  `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
+  `WorkerPauseEffect`
+- `Core.Game.Settlers`: `IStepSpeedRule`, `Settler`, `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowQuery`, `ICarrierBehaviour`, `IFlagAdmission`,
   `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`, `NextHopAttribute`,
-  `NextHopContext`, `NextHopPurpose`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
+  `NextHopContext`, `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
   `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`,
   `TransportNames`, `TransportSystem`
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`
-- `Core.Game.Village`: `Building.ChangeType`, `Building.Component`, `Building.ComponentStates`, `Building.Definition`,
-  `Building.Finished`, `Building.Is`, `Building.Military`, `Building.Orders`, `Building.RemovalReason`,
-  `Building.ShootAt`, `Building.TerritoryActive`, `Building.ViewZone`, `BuildingComponent`, `BuildingExtensions`,
-  `ComponentAction`, `VillageSystem.ById`, `VillageSystem.CanStartTraining`, `VillageSystem.ChangeType`,
-  `VillageSystem.CreateTraining`, `VillageSystem.FinishTraining`, `VillageSystem.IsGoodFlagEnabled`,
-  `VillageSystem.RequestTrainingInputs`, `VillageSystem.StartTraining`, `VillageSystem.SwitchOffHeadquartersTraining`,
-  `VillageSystem.ToggleGoodFlag`
-- `Core.Game.Village.Orders`: `SettlerOrder.Good`, `SettlerOrder.SoldierSlot`
+- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `VillageSystem`
+- `Core.Game.Village.Orders`: `SettlerOrder`
 - `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
   `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
@@ -1206,7 +1186,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 | `no game in … (no data_Sadk.Game_*/Sadk.Engine.dll)` | the import does not point at a game folder's `sdk\Mod.props`, or `GameFolder` is wrong |
 | `mod.xml names X, which is not in …\mods` | install the mod you depend on; without it its types are missing |
 | `X declares Y, which is outside its own namespace` | intent, command and system ids must start with your mod's id |
-| `the order of the systems X and Y is open` | give your system both `After` and `Before`, naming two neighbours |
+| `the systems X, Y run before and after each other` | the `After` and `Before` of your systems (or of mods you name) form a circle: break it |
 | `references GodotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
 | `a simulation part is compiled without Godot` | a source mod's `<SimulationSources>` uses Godot: move that code into a `<ClientSources>` folder |
 | `X derives from Godot.GodotObject, which needs Godot's source generators` | the game has no `sdknalyzers\Godot.SourceGenerators.dll`: ship that mod built with the SDK |

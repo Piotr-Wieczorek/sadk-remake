@@ -12,6 +12,7 @@ namespace Core.Game;
 /// (set by map scripts) are kept by <see cref="PlayerLocks"/> and the sacrifice system; the messages are presentation state
 /// (sim-boundary.md §7).
 /// </summary>
+[ModApi]
 public sealed partial class Player : IPlayerView
 {
     readonly bool[] spotted = new bool[PlayerTable.SlotCount], reached = new bool[PlayerTable.SlotCount];
