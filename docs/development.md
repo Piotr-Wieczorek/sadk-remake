@@ -144,6 +144,13 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
 on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
 (before the `--`) runs the audio without a sound device, as on the build machine.
+`core.game.match?stats=true` logs a `STATS` line every two seconds (the frame rate, the longest frame and process step,
+the terrain's main-thread share, the collector, the render times; `MapViewStats`) and profiles the tick driver
+(`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
+logged as `SLOW FRAME <ms> ticks=<n>` with its parts of 1 ms and more, the longest first: `advance`, each handler of the
+driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler
+(`TerrainLayer.MapChanged`, ...); a part holds the parts timed inside it. A step anywhere on the main thread is timed by
+`using (FrameProfile.Time("name")) ...`, which costs a test when no profile runs.
 
 `--script=<file>` runs a flow across modes as a player goes through it (`Boot.RunScript`): one step per line at its time in
 real seconds from the end of the start (whatever the game speed, also while paused). A script run is unattended as a

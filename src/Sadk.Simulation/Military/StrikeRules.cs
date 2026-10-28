@@ -50,6 +50,9 @@ public sealed class StrikeRules : MilitaryPart
         int attackTime = good?.AttackTime ?? 0;
         int duration = s.SoldierKind == 0 ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
         bool moving = SoldierById(s.FightState.Opponent) is { } o && o.Movement.IsBusy;
+        // [original-bug] S 007798d0: the threshold is the striker's own gp_setBlockingChance (soldier data +0x98), so it acts
+        // as the striker's miss chance and grows with its level, instead of the defender's chance to block; a refined fix
+        // takes the defender's
         int threshold = HitThreshold(good?.BlockingChance ?? 0, moving, s.SoldierKind == 1, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f);
         int roll = (int)(World.Random.Next() % 100);
         if (threshold < roll) s.FightState.StrikeHits = true;

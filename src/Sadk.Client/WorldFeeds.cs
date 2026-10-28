@@ -4,6 +4,7 @@ using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Objects;
 using Godot;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Simulation;
 using Sadk.Session;
 
 namespace Core.Game.Rendering;
@@ -170,22 +171,24 @@ public sealed class WorldFeeds : IDisposable
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
-            Objects.Apply(e);
-            Buildings.Apply(e);
-            streets.Apply(e);
-            growth?.Apply(e);
-            if (characters is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
+            using (FrameProfile.Time("feeds.objects")) Objects.Apply(e);
+            using (FrameProfile.Time("feeds.buildings")) Buildings.Apply(e);
+            using (FrameProfile.Time("feeds.streets")) streets.Apply(e);
+            using (FrameProfile.Time("feeds.growth")) growth?.Apply(e);
+            using (FrameProfile.Time("feeds.animals"))
+                if (characters is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         // the buildings' door paths, once their entrance flags are there
-        streets.Settle(world);
-        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
+        using (FrameProfile.Time("feeds.streetsSettle")) streets.Settle(world);
+        using (FrameProfile.Time("feeds.buildingsLogicTick"))
+            if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
         if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
-        doors?.Apply(record);
-        settlers?.Apply(record);
-        ships?.Apply(record, world);
-        goods?.Apply(record);
+        using (FrameProfile.Time("feeds.doors")) doors?.Apply(record);
+        using (FrameProfile.Time("feeds.settlers")) settlers?.Apply(record);
+        using (FrameProfile.Time("feeds.ships")) ships?.Apply(record, world);
+        using (FrameProfile.Time("feeds.goods")) goods?.Apply(record);
         // after the feeds: the characters and buildings the effects are placed on exist
-        effects?.Apply(record, world);
+        using (FrameProfile.Time("feeds.effects")) effects?.Apply(record, world);
     }
 
     /// <summary>

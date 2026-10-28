@@ -12,9 +12,9 @@ namespace Core.Game.Rendering.Selection;
 /// (<see cref="ActionPanelRules"/>). The picture is the strip with as many circles as buttons are shown, and the panel hides
 /// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="SelectionAction.Tooltip"/>) or, when unavailable, the failure
-/// text of its code; an unavailable button is disabled (<c>ActionButton::SetAvailability</c> S 00623470) and its icon tinted:
-/// the base game's <c>shaders/ui/unavailable.gdshader</c> adds a colour to it (the original lays the <c>mapping_marked</c>
-/// picture of <c>roundingamebutton</c> over the icon instead; the remake's tint cannot sit beside the icon, the maintainer's
+/// text of its code; an unavailable button is disabled (<c>ActionButton::SetAvailability</c> S 00623470) and its icon greyed
+/// out: the base game's <c>shaders/ui/unavailable.gdshader</c> takes its colours to grey and darkens it (the original lays the <c>mapping_marked</c>
+/// picture of <c>roundingamebutton</c> over the icon instead; the remake's greying cannot sit beside the icon, the maintainer's
 /// decision 2026-10-28). Over the icon of an available button its own shape draws its state picture
 /// (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
 /// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
@@ -79,7 +79,7 @@ public sealed partial class ActionPanelView : Control
     }
 
     /// <summary>
-    /// The base game's shader of an unavailable button's icon (a colour added to it), by its logical path.
+    /// The base game's shader of an unavailable button's icon (greyed and darkened), by its logical path.
     /// </summary>
     public const string UnavailableShader = "shaders/ui/unavailable.gdshader";
 
@@ -300,7 +300,7 @@ public sealed partial class ActionPanelView : Control
                 b.TextureDisabled = icon;
                 rings[i].Texture = Picture(known is { Red: true } ? layout.HighlightRed : layout.HighlightGreen);
             }
-            // SetAvailability S 00623470: enabled or not; an unavailable icon tinted instead of marked (the class's summary)
+            // SetAvailability S 00623470: enabled or not; an unavailable icon greyed instead of marked (the class's summary)
             b.Disabled = !available;
             b.Material = available ? null : unavailable;
             b.Modulate = available || unavailable is not null ? Colors.White : UnavailableFallback;

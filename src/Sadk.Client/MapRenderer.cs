@@ -176,7 +176,8 @@ public sealed partial class MapRenderer : WorldRenderer
     {
         if (Map is null || changes.Count == 0) return;
         foreach (var layer in Layers)
-            if (layer is IMapChangeListener l) l.MapChanged(changes);
+            if (layer is IMapChangeListener l)
+                using (Sadk.Presentation.Simulation.FrameProfile.Time(layer, "MapChanged")) l.MapChanged(changes);
     }
 
     /// <summary>
