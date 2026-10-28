@@ -7,7 +7,8 @@
        product; without a shore in reach it rests for the rest time. A sacrifice that speeds up the production speeds up the
        acts. It takes no goods (IgnoreGoodCosts: the salt's recipe is the salt mine's fish; the bucket comes from the sea,
        not from a stock) and keeps no input stock (StockLimit -1), so its panel is the original's plain production box, as
-       the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
+       the well's. Placed only where a shore cell lies within 6 cells of its flag. Not in the build menu: a landlocked Salt
+       Works (below) placed where this type's rules allow it becomes this type. -->
   <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="salzfeld.saltworks" GfxName="Saltworks" GfxBreeding="false">
     <Production WorkingMode="Producing" StockLimit="-1" RestTime="400" WorkingRadius="8" IgnoreGoodCosts="true"
                 ProducedSettler="">
@@ -30,7 +31,26 @@
       <Rules><Rule use="placement.nearWater" distance="6"/></Rules>
     </Placement>
   </Building>
+  <!-- The Salt Works the build menu offers: the same building without the placement rule, so it can stand anywhere. Its
+       worker takes a bucket of water from the input stock (Take), which the carriers fill because its recipe is water (its
+       own Recipe in place of the salt's fish), works, and makes the salt; without water in stock it rests. When one is
+       placed where the coastal Salt Works' rules allow it, the mod's code (Salzfeld.cs) swaps it for that type at once. -->
+  <Building key="salzfeld.saltworksLandlocked" parent="salzfeld.saltworks">
+    <Production StockLimit="6" IgnoreGoodCosts="false">
+      <Recipe><Item Good="water" Amount="1"/></Recipe>
+      <Behaviour use="work.steps">
+        <Take good="water"/>
+        <Act kind="work" ticks="3500"/>
+        <Produce/>
+        <Otherwise/>
+        <Rest ticks="rest"/>
+      </Behaviour>
+    </Production>
+    <Placement>
+      <Rules/>
+    </Placement>
+  </Building>
   <Update kind="tribe" key="bavarians">
-    <Buildings><Add>salzfeld.saltworks</Add></Buildings>
+    <Buildings><Add>salzfeld.saltworksLandlocked</Add></Buildings>
   </Update>
 </Defs>

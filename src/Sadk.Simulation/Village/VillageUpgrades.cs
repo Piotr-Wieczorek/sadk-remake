@@ -114,7 +114,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <c>NVillage::Upgrade::Complete</c> S 005672c0: the upgrade's construction deleted (<c>Construction::dtor</c> S 0055e8c0:
     /// its site stock reset, the builder released) and the bulldozing helper; <c>bActive</c> cleared; the building's type
     /// replaced by the target (<see cref="SetType"/>); the hit points rescaled to the new type (<see cref="RescaleHitpoints"/>,
-    /// which clamps the input stock, §3.19); the target cleared.
+    /// done via <see cref="ChangeType"/>, which clamps the input stock, §3.19); the target cleared.
     /// </summary>
     void Complete(Building b)
     {
@@ -122,8 +122,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
         var target = up.Target!;
         DeleteSite(b);
         up.Active = false;
-        SetType(b, target);
-        RescaleHitpoints(b);
+        ChangeType(b, target);
         up.Target = null;
     }
 
@@ -184,6 +183,28 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
         b.Hitpoints = Ftol(ratio * health);
         b.MaxHitpoints = health;
         village.OnHitpointsChanged(b);
+    }
+
+    /// <summary>
+    /// The type replaced in place as <see cref="Complete"/> does it: <see cref="SetType"/>, then
+    /// <see cref="RescaleHitpoints"/> (which rebalances the input requests and clamps the input stock); a running upgrade is
+    /// not looked at. A building without hit points (a type of health 0, every building of the original but the military
+    /// ones, which alone are upgraded) cannot be rescaled: the original's division by its maximum of 0 gives the integer
+    /// indefinite and the building would be removed. It takes the new type's health instead, and its inputs follow the new
+    /// type (<see cref="VillageSystem.FitInputsToLimit"/>) without the removal.
+    /// </summary>
+    internal void ChangeType(Building b, RegistryEntry type)
+    {
+        bool rescalable = b.MaxHitpoints > 0;
+        SetType(b, type);
+        if (rescalable)
+        {
+            RescaleHitpoints(b);
+            return;
+        }
+        b.Hitpoints = b.MaxHitpoints = b.Definition.Health;
+        village.FitInputsToLimit(b);
+        World.Emit(new HitpointsChanged(b.Id, b.Hitpoints, b.HitpointRatio));
     }
 
     /// <summary>

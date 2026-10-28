@@ -99,10 +99,11 @@ public static class ProductionRules
     public static int AnimalBreedingLimit => 19;
 
     /// <summary>
-    /// The recipe: the cost list of the good in product slot 0; empty without a product.
+    /// The recipe: the cost list of the good in product slot 0, or the type's own (<see cref="ProductionSection.Recipe"/>, a
+    /// mod's; <see cref="ProductionSection.Inputs"/>); empty without a product.
     /// </summary>
     public static IReadOnlyList<GoodAmount> RecipeOf(BuildingDef type) =>
-        type.Production.Product.Good?.Entry?.Definition is GoodDef product ? product.Costs : GoodLists.Empty;
+        type.Production.Product.Good is null ? GoodLists.Empty : type.Production.Inputs();
 
     /// <summary>
     /// <c>PropertyGroupIter</c> (<c>Init</c> S 007767c0, <c>Next</c> S 00776690): the owner tribe's goods

@@ -324,11 +324,20 @@ public sealed partial class VillageSystem
     /// </summary>
     internal void OnHitpointsChanged(Building b)
     {
+        FitInputsToLimit(b);
+        World.Emit(new HitpointsChanged(b.Id, b.Hitpoints, b.HitpointRatio));
+        if (b.Hitpoints < 1) RemoveBuilding(b, true);
+    }
+
+    /// <summary>
+    /// The first half of <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on, the input
+    /// stock clamped for a type that is not a depot, both to the hit-point-scaled stock limit.
+    /// </summary>
+    internal void FitInputsToLimit(Building b)
+    {
         var d = b.Definition;
         if (b.ProductionEnabled) RebalanceInputRequests(b);
         if (!d.Depot) b.InputStock.ClampEntriesTo(ProductionRules.HpScaledStockLimit(d, b.Hitpoints));
-        World.Emit(new HitpointsChanged(b.Id, b.Hitpoints, b.HitpointRatio));
-        if (b.Hitpoints < 1) RemoveBuilding(b, true);
     }
 
     /// <summary>

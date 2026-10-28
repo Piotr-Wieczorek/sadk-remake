@@ -53,7 +53,7 @@ public sealed partial class AiPlayer
                 p.Building = b;
             }
             if (AiData.HasProduct(d, 0) && (!d.Production.IgnoreGoodCosts || d.Production.WorkingMode == BuildingWorkingMode.Hunting))
-                AddNeedsForInputsOf(b, good);
+                AddNeedsForInputsOf(b, slot == 0 ? AiData.InputsOf(d) : AiData.InputsOf(Data.Good(good)));
         }
         if (b.IsConsumer)
         {
@@ -79,11 +79,12 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>NAI::Building::AddNeedsForInputsOf</c> S 00596af0: for each input good of the good, an existing need without a building
-    /// or a new one, attached to the building.
+    /// or a new one, attached to the building. The caller passes the inputs: a slot's good's costs, for slot 0 the type's
+    /// recipe (<see cref="AiData.InputsOf(BuildingDef)"/>, the same unless a mod's type names its own).
     /// </summary>
-    internal void AddNeedsForInputsOf(AiBuilding b, int good)
+    internal void AddNeedsForInputsOf(AiBuilding b, IEnumerable<int> inputs)
     {
-        foreach (int input in AiData.InputsOf(Data.Good(good)))
+        foreach (int input in inputs)
         {
             var n = FindNeedOfTypeWithoutBuilding(input) ?? AddNeed(input);
             LinkBuildingNeed(b, n);

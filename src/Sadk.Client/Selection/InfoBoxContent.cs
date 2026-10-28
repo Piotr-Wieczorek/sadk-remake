@@ -70,7 +70,8 @@ public static class InfoBoxContent
     public const string ForesterTreeIcon = "ForesterTree";
 
     /// <summary>
-    /// The product's inputs as the production box builds them (S 00635c50): a copy of the product's cost list
+    /// The product's inputs as the production box builds them (S 00635c50): a copy of the product's cost list (the type's
+    /// recipe, <see cref="ProductionSection.Inputs"/>)
     /// (<c>GoodAmountList_Assign</c> S 0052a530), then for each index in turn an entry whose good is of type 3 (<c>EitherGroup</c>)
     /// is taken out (<c>GoodAmountList_RemoveAmount</c> S 005525b0: its amount subtracted from the first entry of that good, an
     /// entry at 0 replaced by the last one) and the group's own cost list added as often as its amount
@@ -78,9 +79,9 @@ public static class InfoBoxContent
     /// appended). The index goes on after a removal, so the entry moved into its place is not looked at. Bavarian gold:
     /// <c>Food Bav Gold</c> × 2 of {pretzel 1, ham 1} gives {pretzel 2, ham 2}, two entries.
     /// </summary>
-    public static List<(RegistryEntry? Good, int Amount)> ProductInputs(GoodDef product)
+    public static List<(RegistryEntry? Good, int Amount)> ProductInputs(IReadOnlyList<GoodAmount> costs)
     {
-        var list = product.Costs.Select(c => (Good: c.Good?.Entry, c.Amount)).ToList();
+        var list = costs.Select(c => (Good: c.Good?.Entry, c.Amount)).ToList();
         for (int i = 0; i < list.Count; i++)
         {
             var (good, amount) = list[i];

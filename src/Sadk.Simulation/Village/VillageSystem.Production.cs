@@ -161,9 +161,11 @@ public sealed partial class VillageSystem
         }
         else
         {
-            foreach (var slot in new[] { b.Definition.Production.Product, b.Definition.Production.SecondProduct })
+            var production = b.Definition.Production;
+            foreach (var slot in new[] { production.Product, production.SecondProduct })
                 if (slot.Good?.Entry?.Definition is GoodDef product)
-                    foreach (var entry in product.Costs)
+                    // slot 0's inputs are the type's recipe (its product's costs unless it names its own, ProductionSection.Inputs)
+                    foreach (var entry in ReferenceEquals(slot, production.Product) ? production.Inputs() : product.Costs)
                         if (entry.Good?.Entry is { } good) b.OutputStock.TransferEntry(b.InputStock, good, b.OutputStock.GetCount(good));
             RequestAllInputs(b);
         }

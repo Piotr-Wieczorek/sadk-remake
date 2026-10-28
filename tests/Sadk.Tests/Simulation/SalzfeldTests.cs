@@ -33,6 +33,7 @@ public sealed class SalzfeldTests
 {
     const string Map = "MP_2P_ladybird_isle";
     const string Key = "salzfeld.saltworks";
+    const string LandlockedKey = "salzfeld.saltworksLandlocked";
 
     static string GameMods([CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Sadk.Game", "mods"));
@@ -133,7 +134,19 @@ public sealed class SalzfeldTests
             Assert.Equal(ox.Production.Worker!.Entry, d.Production.Worker!.Entry);
             var rule = Assert.Single(d.Placement.Rules);
             Assert.Equal((NearWater.Name, 6), (rule.Use, rule.Int("distance", 0)));
-            Assert.Contains(set.Registry.Get<TribeDef>("tribe", "bavarians").Buildings, b => b.Entry == entry);
+            // the build menu offers the landlocked Salt Works, not this one (a landlocked one by the water becomes it)
+            var landlocked = set.Registry.Get("building", LandlockedKey);
+            var tribe = set.Registry.Get<TribeDef>("tribe", "bavarians").Buildings;
+            Assert.Contains(tribe, b => b.Entry == landlocked);
+            Assert.DoesNotContain(tribe, b => b.Entry == entry);
+            // the landlocked one: no placement rule, its own recipe (water, not the salt's fish), its water from the stock
+            var l = landlocked.As<BuildingDef>();
+            Assert.Empty(l.Placement.Rules);
+            Assert.Equal(new[] { ("water", 1) }, l.Production.Inputs().Select(c => (c.Good!.Entry!.Key, c.Amount)));
+            Assert.Equal(new[] { ("fishBav", 1) }, d.Production.Inputs().Select(c => (c.Good!.Entry!.Key, c.Amount)));   // the salt's own costs
+            Assert.Equal((6, false, ox.Size), (l.Production.StockLimit, l.Production.IgnoreGoodCosts, l.Size));
+            Assert.Equal(new[] { "<Take good=\"water\"/>", "<Act kind=\"work\" ticks=\"3500\"/>", "<Produce/>", "<Otherwise/>", "<Rest ticks=\"rest\"/>" },
+                l.Production.Behaviour.Children.Select(c => c.ToElement()));
             // the presentation patch: the descriptor Bavarian_<GfxName> with the Oxen Breeding's model, and the menu icon
             var buildings = set.Documents!.Get("game/settings/buildings.xml")!;
             var descriptor = buildings.Root!.Elements("Building").Single(b => (string?)b.Attribute("name") == "Bavarian_Saltworks");
@@ -169,6 +182,86 @@ public sealed class SalzfeldTests
             Assert.Null(world.System<VillageSystem>().BuildingAt(far));
             Assert.True(world.Execute(new PlaceBuilding(entry.Id, near.X, near.Y), 0).Accepted);
             Assert.Equal(entry, world.System<VillageSystem>().BuildingAt(near)!.Definition.Entry);
+        }
+        finally { set.Unload(); }
+    }
+
+    /// <summary>
+    /// The mod's code (<c>Salzfeld.cs</c>, a system reacting to <see cref="BuildingAdded"/> through <see cref="World.On{T}"/>):
+    /// a landlocked Salt Works placed where the coastal one's rules allow it becomes the coastal one in the tick it was
+    /// placed (<see cref="VillageSystem.ChangeType"/>: the same id, removed then added again with the reason TypeChanged);
+    /// one placed inland stays landlocked.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void ALandlockedOneByTheWaterBecomesTheCoastalOneInTheTickItIsPlaced()
+    {
+        if (Load("salzfeld") is not { } set) return;
+        try
+        {
+            var world = Match(set);
+            var host = MatchKit.Host(world);
+            var coastal = set.Registry.Get("building", Key);
+            var landlocked = set.Registry.Get("building", LandlockedKey);
+            var (near, _) = Site(world, coastal.As<BuildingDef>(), nearWater: true);
+            var (far, _) = Site(world, coastal.As<BuildingDef>(), nearWater: false);
+            host.Submit(new PlaceBuilding(landlocked.Id, near.X, near.Y), force: true);
+            host.Submit(new PlaceBuilding(landlocked.Id, far.X, far.Y), force: true);
+            var events = Tick(host);
+            var village = world.System<VillageSystem>();
+            var byTheWater = village.BuildingAt(near)!;
+            Assert.Equal(coastal, byTheWater.Type);
+            Assert.Equal(landlocked, village.BuildingAt(far)!.Type);
+            // the presentation saw it placed as the landlocked one, then the same building as the coastal one
+            var added = events.OfType<BuildingAdded>().Where(e => e.Id == byTheWater.Id).ToList();
+            Assert.Equal(new[] { (landlocked, AddReason.Placed), (coastal, AddReason.TypeChanged) }, added.Select(e => (e.Type!, e.Reason)));
+            Assert.Contains(events.OfType<BuildingRemoved>(), e => e.Id == byTheWater.Id && e.Reason == RemoveReason.TypeChanged);
+        }
+        finally { set.Unload(); }
+    }
+
+    /// <summary>
+    /// A landlocked Salt Works inland: once its worker is in, it asks the carriers for water (its own recipe), not for the
+    /// salt's fish; with a bucket in its input stock its worker takes it (Take; one that finds none goes to the rest instead of
+    /// the work), works the 3500 ticks inside and makes one salt.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void ALandlockedOneWorksFromTheWaterInItsStock()
+    {
+        if (Load("salzfeld") is not { } set) return;
+        try
+        {
+            var world = Match(set);
+            var coastal = set.Registry.Get("building", Key);
+            var landlocked = set.Registry.Get("building", LandlockedKey);
+            var water = set.Registry.Get("good", "water");
+            var salt = set.Registry.Get("good", "saltBav");
+            var (far, street) = Site(world, coastal.As<BuildingDef>(), nearWater: false);
+            Assert.True(world.Execute(new PlaceBuilding(landlocked.Id, far.X, far.Y), 0).Accepted);
+            Assert.NotNull(world.System<StreetNetSystem>().BuildStreet(0, street, StreetType.Land));
+            var b = world.System<VillageSystem>().BuildingAt(far)!;
+            var host = MatchKit.Host(world);
+            // the inputs are asked for once its worker first occupies it (LatchFirstOccupancy, RequestAllInputs)
+            for (int i = 0; i < 4000 && !b.NeedGoods.Contains(water); i++) Tick(host);
+            Assert.Equal(landlocked, b.Type);
+            Assert.Contains(water, b.NeedGoods);
+            Assert.DoesNotContain(set.Registry.Get("good", "fishBav"), b.NeedGoods);
+            b.InputStock.AddEntry(water, 1);
+            world.Emit(new BuildingStockChanged(b.Id));
+            // the work action can only start after a Take that found water (one that finds none goes to the rest)
+            var settlers = world.System<SettlerSystem>();
+            int work = -1, produced = -1, before = b.OutputStock.GetCount(salt);
+            for (int t = 0; t < 8000 && produced < 0; t++)
+            {
+                var events = Tick(host);
+                var worker = b.WorkerSlots.Select(id => settlers.ById(id)).OfType<Worker>().FirstOrDefault();
+                if (work < 0 && worker is not null
+                    && events.OfType<ActionTimerStarted>().Any(a => a.Entity == worker.Id && a.Kind == ActionKinds.Work)) work = world.Tick;
+                if (work >= 0 && (b.OutputStock.GetCount(salt) > before || worker?.CarriedGood == salt)) produced = world.Tick;
+            }
+            Assert.True(work >= 0, "the worker never started the work (no water taken)");
+            Assert.Equal(work + 3500, produced);
         }
         finally { set.Unload(); }
     }

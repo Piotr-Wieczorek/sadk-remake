@@ -135,6 +135,22 @@ public class ProductionSection : DefSection
     public SlotUse Behaviour { get => behaviour; set => Set(ref behaviour, value); }
 
     /// <summary>
+    /// The building's own recipe, in place of its product's costs (<c>&lt;Recipe&gt;&lt;Item Good="water" Amount="1"/&gt;&lt;/Recipe&gt;</c>):
+    /// the goods its input stock asks the carriers for and its panel shows. The original has none (every building's recipe is
+    /// its product's <c>gp_addCost</c> list): empty, and then left out of the registry checksum. Read it through
+    /// <see cref="Inputs"/>.
+    /// </summary>
+    [OmitWhenEmpty]
+    public GoodAmountList Recipe { get; } = new();
+
+    /// <summary>
+    /// The recipe the building works by: <see cref="Recipe"/> when it lists goods, else the costs of the good in product slot 0
+    /// (the original's rule); empty without a product.
+    /// </summary>
+    public IReadOnlyList<GoodAmount> Inputs() =>
+        Recipe.Count > 0 ? Recipe : Product.Good?.Entry?.Definition is GoodDef product ? product.Costs : Array.Empty<GoodAmount>();
+
+    /// <summary>
     /// <c>bp_setWorkingRadius</c>: the worker's search radius in cells (the binding truncates a float); default 4.
     /// </summary>
     public int WorkingRadius { get => workingRadius; set => Set(ref workingRadius, value); }

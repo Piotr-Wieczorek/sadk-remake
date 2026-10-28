@@ -155,7 +155,8 @@ public static class RichTipRules
     public static IReadOnlyList<GoodAmount> Needs(BuildingDef b)
     {
         var produced = Produced(b);
-        if (produced.Count > 0 && (!b.Production.IgnoreGoodCosts || b.Military.Casern)) return produced[0].Costs;
+        if (produced.Count > 0 && (!b.Production.IgnoreGoodCosts || b.Military.Casern))
+            return b.Production.Recipe.Count > 0 ? b.Production.Recipe : produced[0].Costs;
         return Array.Empty<GoodAmount>();
     }
 

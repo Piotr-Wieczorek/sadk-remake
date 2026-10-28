@@ -2,7 +2,9 @@ using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Military.Barracks;
 using Core.Game.Village.Orders;
+using Sadk.Engine;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village;
@@ -157,4 +159,15 @@ public sealed partial class VillageSystem : IEntityProvider
         foreach (var b in byId.Values)
             if (cells.Contains(b.Cell)) into.Add(b.Id);
     }
+
+    /// <summary>
+    /// A building's type replaced in place, as an upgrade's completion does it (<see cref="VillageUpgrades.ChangeType"/>:
+    /// <c>Building::SetType</c> S 0055c110, then the hit points rescaled to the new type): the same id, stocks, workers and
+    /// construction; <see cref="BuildingRemoved"/> then <see cref="BuildingAdded"/> with <see cref="AddReason.TypeChanged"/>
+    /// in the same tick; the territory, the input requests and stock and the components follow the new type. A building
+    /// without hit points (health 0, as the original's non-military types) takes the new type's health. A running upgrade is
+    /// not looked at.
+    /// </summary>
+    [ModApi]
+    public void ChangeType(Building b, RegistryEntry type) => Upgrades.ChangeType(b, type);
 }

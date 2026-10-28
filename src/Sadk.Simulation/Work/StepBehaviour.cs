@@ -255,6 +255,12 @@ public abstract class StepBehaviour : WorkBehaviour
             case JobStepKind.Consume:
                 if (village.World.TryGetSystem<TransportSystem>(out var used)) DropCarried(used, worker);
                 return Outcome.Done;
+            case JobStepKind.Take:
+                if (b.InputStock.GetCount(step.Good!) <= 0) return Outcome.Failed;
+                b.InputStock.RemoveOne(step.Good!);
+                b.Requests.AddRequest(step.Good!);
+                village.World.Emit(new BuildingStockChanged(b.Id));
+                return Outcome.Done;
             case JobStepKind.Produce:
                 Produce(job, step.Good!, step.Amount, ProductivityEvents(job, s));
                 return Outcome.Done;
@@ -385,6 +391,9 @@ public enum JobStepKind
 
     /// <summary>The carried good used up (<see cref="Job.Consume"/>).</summary>
     Consume,
+
+    /// <summary>A unit from the building's input stock (<see cref="Job.Take"/>).</summary>
+    Take,
 }
 
 /// <summary>
@@ -525,6 +534,18 @@ public sealed class Job
     /// into the work); nothing carried: nothing.
     /// </summary>
     public Job Consume() => Add(new JobStep(JobStepKind.Consume));
+
+    /// <summary>
+    /// A unit of <paramref name="good"/> taken from the building's input stock and requested again at once, as a production
+    /// cycle takes its recipe (<c>StartProductionCycle</c> S 005657c0) and a catapult its stone; the stock holding none: the
+    /// step cannot be done. The carriers bring the good because the building's recipe names it
+    /// (<see cref="ProductionSection.Inputs"/>), not because of the step.
+    /// </summary>
+    public Job Take(RegistryEntry good)
+    {
+        ArgumentNullException.ThrowIfNull(good);
+        return Add(new JobStep(JobStepKind.Take, Good: good));
+    }
 
     /// <summary>
     /// The units of <paramref name="product"/> into the building's output stock; a product without a good: no step.

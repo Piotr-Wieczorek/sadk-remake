@@ -110,7 +110,7 @@ public sealed class InfoBoxTests
         if (!MatchKit.Available) return;
         // gp_addCost(goldBav, foodGoldBav, 2); foodGoldBav is an EitherGroup of {pretzel 1, fleshham 1}
         var gold = (GoodDef)Entry(BaseKinds.Good, "goldBav").Definition!;
-        var inputs = InfoBoxContent.ProductInputs(gold);
+        var inputs = InfoBoxContent.ProductInputs(gold.Costs);
         Assert.Equal(new (RegistryEntry?, int)[] { (Entry(BaseKinds.Good, "pretzel"), 2), (Entry(BaseKinds.Good, "fleshham"), 2) }, inputs);
         // a gold mine with a stock limit of n shows n × 2 input slots, not one per food unit
         var mine = (BuildingDef)Entry(BaseKinds.Building, "goldMineBav").Definition!;

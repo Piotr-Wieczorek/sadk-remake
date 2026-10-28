@@ -196,7 +196,7 @@ public sealed class ProductionBoxPart : InfoBoxPart
     readonly List<GoodSlot> list = new();
     readonly Dictionary<RegistryEntry, int> stock = new();
     readonly List<RegistryEntry> stocked = new();
-    readonly Dictionary<GoodDef, List<(RegistryEntry? Good, int Amount)>> inputsOf = new();
+    readonly Dictionary<BuildingDef, List<(RegistryEntry? Good, int Amount)>> inputsOf = new();
     static readonly List<(RegistryEntry? Good, int Amount)> NoInputs = new();
 
     public override bool HeadlineFromBuilding => true;
@@ -261,7 +261,7 @@ public sealed class ProductionBoxPart : InfoBoxPart
         bool minesWithoutFood = world.View<IWorkBehaviourView>()?.TraitsOf(def).Mine == true
             && world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: false };
         // the inputs exist only for a building with a product (HasGoods(0)); an empty list filters nothing
-        var inputs = p.Product.Good?.Entry is { Definition: GoodDef product } ? InputsOf(product) : NoInputs;
+        var inputs = p.Product.Good?.Entry is { Definition: GoodDef } ? InputsOf(def) : NoInputs;
         // the input and output stock merged in good order (nMenu_GoodList_MergeGoodCountMaps S 006497e0)
         stock.Clear();
         stocked.Clear();
@@ -301,10 +301,10 @@ public sealed class ProductionBoxPart : InfoBoxPart
         }
     }
 
-    // the product's inputs depend on the product's definition only
-    List<(RegistryEntry? Good, int Amount)> InputsOf(GoodDef product)
+    // the inputs depend on the type's definition only (its recipe: ProductionSection.Inputs)
+    List<(RegistryEntry? Good, int Amount)> InputsOf(BuildingDef type)
     {
-        if (!inputsOf.TryGetValue(product, out var inputs)) inputsOf[product] = inputs = InfoBoxContent.ProductInputs(product);
+        if (!inputsOf.TryGetValue(type, out var inputs)) inputsOf[type] = inputs = InfoBoxContent.ProductInputs(type.Production.Inputs());
         return inputs;
     }
 

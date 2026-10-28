@@ -37,6 +37,8 @@ namespace Core.Game.Work;
 /// <item><description><c>&lt;Carry good="key"/&gt;</c>: a unit of the good in the worker's hands (<see cref="Job.Carry"/>).</description></item>
 /// <item><description><c>&lt;Deliver/&gt;</c>: the carried unit into the input stock (<see cref="Job.Deliver"/>).</description></item>
 /// <item><description><c>&lt;Consume/&gt;</c>: the carried unit used up, into no stock (<see cref="Job.Consume"/>).</description></item>
+/// <item><description><c>&lt;Take good="key"/&gt;</c>: a unit from the building's input stock, requested again at once; none
+/// there: the step cannot be done (<see cref="Job.Take"/>). The building's recipe makes the carriers bring it.</description></item>
 /// <item><description><c>&lt;Produce good="key" amount="n"/&gt;</c>: units into the output stock (<see cref="Job.Produce(RegistryEntry, int)"/>);
 /// without <c>good</c> the building's product (<see cref="ProductionSection.Product"/>, its amount unless <c>amount</c> says
 /// otherwise), with it 1 unit unless <c>amount</c> says otherwise.</description></item>
@@ -186,6 +188,11 @@ public sealed class StepListWork : StepBehaviour
                     Only(step, Fail);
                     if (ok) job.Consume();
                     break;
+                case "take":
+                    Only(step, Fail, "good");
+                    var taken = Good(step, registry, required: true, Fail);
+                    if (ok) job.Take(taken!);
+                    break;
                 case "produce":
                     Only(step, Fail, "good", "amount");
                     var good = Good(step, registry, required: false, Fail);
@@ -211,7 +218,7 @@ public sealed class StepListWork : StepBehaviour
                     }
                     break;
                 default:
-                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Produce, Rest, Otherwise)");
+                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce, Rest, Otherwise)");
                     break;
             }
         }

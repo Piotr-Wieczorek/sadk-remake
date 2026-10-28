@@ -102,6 +102,9 @@ public sealed partial class World : IWorldView
     readonly ConcurrentDictionary<Type, object?> views = new();
     readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
     readonly List<SimEvent> events = new();
+    readonly Dictionary<Type, List<(SimSystem Owner, Action<SimEvent> Handler)>> eventHandlers = new();
+    int deliveredEvents;   // events[..deliveredEvents] have gone to the handlers (On)
+
     readonly List<string> warnings = new();
 
     /// <summary>
@@ -134,6 +137,7 @@ public sealed partial class World : IWorldView
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
+        deliveredEvents = events.Count;   // the build's events go to the presentation only (On)
         BuiltTick = Tick;
     }
 
@@ -281,6 +285,51 @@ public sealed partial class World : IWorldView
     public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));
 
     /// <summary>
+    /// <paramref name="handler"/> receives every event of exactly the type <typeparamref name="T"/> the world emits from its
+    /// first tick on: a command's events right after the command (<see cref="Execute"/>, in a tick or in the gap before one),
+    /// a system's events right after its <see cref="SimSystem.Update"/> returns and before the next system runs
+    /// (<see cref="UpdateSystems"/>), in the order they were emitted; one event's handlers in the order they subscribed. A handler may change the world:
+    /// it runs between systems, never inside one. The events it emits are delivered in the same pass. Subscribe in
+    /// <see cref="SimSystem.Start"/> (<see cref="SimSystem.On{T}"/>), which runs in the system order for a new world and a
+    /// loaded one alike, so the order of the handlers is the order of their systems; the subscription lives as long as the
+    /// world. The events the build emits (a map's or a save's buildings) reach no handler. A world without handlers
+    /// updates exactly as before.
+    /// </summary>
+    /// <param name="owner">the subscribing system</param>
+    /// <param name="handler">the reaction</param>
+    [ModApi]
+    public void On<T>(SimSystem owner, Action<T> handler) where T : SimEvent
+    {
+        void wrapper(SimEvent e) { if (e is T t) handler(t); }
+        if (eventHandlers.TryGetValue(typeof(T), out var list))
+        {
+            list.Add((owner, wrapper));
+        }
+        else
+        {
+            eventHandlers[typeof(T)] = [(owner, wrapper)];
+        }
+    }
+
+    /// <summary>
+    /// The events emitted since the last delivery to their handlers (<see cref="On{T}"/>), in emission order.
+    /// </summary>
+    void DeliverEvents()
+    {
+        for (; deliveredEvents < events.Count; deliveredEvents++)
+        {
+            var e = events[deliveredEvents];
+            if (eventHandlers.TryGetValue(e.GetType(), out var list))
+            {
+                foreach(var (_, handler) in list)
+                {
+                    handler(e);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Builds the world: <c>NLogic::System::SetUp</c> S 005280a0, then, with a map, <c>Game_LoadWorldFromDescriptor</c>
     /// S 005ac770 as the build phases in their order. [TODO] S 005280a0, S 005ac770: completeness not audited.
     /// </summary>
@@ -347,16 +396,23 @@ public sealed partial class World : IWorldView
     public void BeginTick() => Tick++;
 
     /// <summary>
-    /// The systems' updates, in their order.
+    /// The systems' updates, in their order, each followed by the delivery of its events to their handlers
+    /// (<see cref="On{T}"/>).
     /// </summary>
     public void UpdateSystems()
     {
-        foreach (var s in systems) s.Update();
+        DeliverEvents();   // anything emitted outside a system or command since the last delivery
+        foreach (var s in systems)
+        {
+            s.Update();
+            DeliverEvents();
+        }
     }
 
     /// <summary>
     /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) and emits
-    /// <see cref="CommandResolved"/>. A refused command changes nothing.
+    /// <see cref="CommandResolved"/>, then delivers the events it emitted to their handlers (<see cref="On{T}"/>), whether
+    /// the command runs in a tick or in the gap before one. A refused command changes nothing.
     /// </summary>
     public CommandResult Execute(IGameCommand command, int sender)
     {
@@ -365,6 +421,7 @@ public sealed partial class World : IWorldView
         var result = command.Validate(ctx);
         if (result.Accepted) command.Execute(ctx);
         Emit(new CommandResolved(sender, type.Id, result));
+        DeliverEvents();
         return result;
     }
 
@@ -376,6 +433,7 @@ public sealed partial class World : IWorldView
         if (events.Count == 0) return Array.Empty<SimEvent>();
         var a = events.ToArray();
         events.Clear();
+        deliveredEvents = 0;
         return a;
     }
 

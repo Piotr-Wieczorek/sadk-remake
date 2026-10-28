@@ -330,6 +330,51 @@ public override void Build(WorldBuildPhase phase, WorldBuild build)
 The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
 `SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
 
+### Reacting to the game
+
+Your systems can react to what happens in the match: every event the game sends to the screen (`BuildingAdded`,
+`BuildingCompleted`, `BuildingRemoved`, `ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
+`HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
+`SimEvent` records) can be subscribed to in your system's `Start`:
+
+```csharp
+[SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
+public sealed class ChooseSaltWorks : SimSystem
+{
+    public override void Start(MatchSetup setup)
+    {
+        var coastal = World.Registry!.Get("building", "salzfeld.saltworks");
+        var village = World.System<VillageSystem>();
+        On<BuildingAdded>(e =>
+        {
+            if (e.Reason != AddReason.Placed || e.Type?.Key != "salzfeld.saltworksLandlocked") return;
+            if (village.ById(e.Id) is { } b && PlacementRules.Allow(World, coastal.As<BuildingDef>(), e.Cell, e.Owner))
+                village.ChangeType(b, coastal);
+        });
+    }
+}
+```
+
+That is the shipped `salzfeld` mod's whole code (`Salzfeld.cs`): the build menu offers a Salt Works that takes its water
+from its stock, and one placed by the sea becomes the one that fetches it from the shore, in the tick it was placed.
+
+- **When a handler runs:** a command's events right after the command; a system's events right after that system's
+  `Update`, before the next system runs. So a handler sees the world as the event left it, may change it (it runs between
+  systems, never inside one), and every later system in the tick sees the change. The events a handler emits are
+  delivered in the same pass.
+- **In which order:** the events in the order they were emitted; one event's handlers in the order of their systems
+  (`Start` runs in the system order). That order is the same on every machine, so lockstep holds.
+- **What it costs:** nothing for a match without handlers; the base game subscribes none.
+- **What it does not get:** the events of the world's build (a map's or a save's buildings arriving); react to those in
+  `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
+- **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
+  handler captured.
+
+What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (listed under "The
+supported surface") are meant for it, for example `VillageSystem.ChangeType(building, type)`: the building's type
+replaced in place as an upgrade's completion does it (the same id, stocks and workers; the renderer, the panels and the
+computer players follow). More of them will be opened up; if your mod needs one that is not marked yet, ask for it.
+
 ### Game rules
 
 Some decisions of the simulation are **game rules**: small interfaces with `[GameRule("name")]` that the engine declares
@@ -415,6 +460,10 @@ The steps, in order (names and attributes in any case):
   `handlingFirstHalf`, `handling` (a pick-up's second half), `work` (the work loop), `alternativeWork`;
 - `<Carry good="key"/>`, `<Deliver/>`, `<Consume/>`: a unit of the good in the worker's hands (it walks with the good's
   carrying clip, as a carrier does), then into the building's input stock, or used up;
+- `<Take good="key"/>`: a unit from the building's input stock, asked for again at once; none there: the step cannot be
+  done. The carriers bring what the building's recipe names: its product's costs, or its own
+  `<Production><Recipe><Item Good="water" Amount="1"/></Recipe></Production>` (with `IgnoreGoodCosts="false"` and a
+  `StockLimit`), which the panel's input slots show too;
 - `<Produce/>`: the building's product into its output stock, where carriers fetch it; `good="key"` and `amount="n"`
   produce another good or amount;
 - `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
@@ -424,8 +473,9 @@ The steps, in order (names and attributes in any case):
 The sacrifices' production speed shortens every `Act` (not the walks and rests), as it shortens a producing building's
 production. The productivity a building shows (and the computer players read: below 50% counts as "no resources") is
 the original's counter: +25% per product, -5% every 600 ticks. A `Produce` counts once for every 600 ticks of `Act`
-before it in its branch (at least once), so a long job reads as full while it works as the original's short ones do. When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in
-the list stops the load naming your mod, the building, the file, the line and the step:
+before it in its branch (at least once), so a long job reads as full while it works as the original's short ones do.
+When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in the list
+stops the load naming your mod, the building, the file, the line and the step:
 `[salzfeld] building 'salzfeld.saltworks': work behaviour work.steps: defs/salzfeld.xml:16: step 3 <Act kind="wrok"
 ticks="30"/>: kind="wrok" is no action kind (handlingFirstHalf, handling, work, alternativeWork)`.
 
@@ -443,6 +493,7 @@ times and saves for you:
   loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
   production speed applied;
 - `Carry(good)`, `Deliver()`, `Consume()`: a unit in the worker's hands, then into the building's input stock, or used up;
+- `Take(good)`: a unit from the building's input stock; none there: the job runs its `Otherwise()` steps;
 - `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
 - `Rest(ticks)`: a wait.
 
@@ -753,7 +804,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `ICarrierBehaviour`, `IFlagAdmission`, `INextHop`,
   `IPackageChooser`, `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `PackageChooser`, `PackageChooserAttribute`,
   `StreetCarrier`, `StreetChoiceContext`, `TransportNames`
-- `Core.Game.Village`: `Building.Component`, `Building.ComponentStates`, `BuildingComponent`, `ComponentAction`
+- `Core.Game.Village`: `Building.Component`, `Building.ComponentStates`, `BuildingComponent`, `ComponentAction`,
+  `VillageSystem.ChangeType`
 - `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
   `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`

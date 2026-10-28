@@ -55,6 +55,11 @@ public sealed class AiData
     public static IEnumerable<int> InputsOf(GoodDef? good) => good is null ? Enumerable.Empty<int>() : good.Costs.Select(c => IdOf(c.Good));
 
     /// <summary>
+    /// The goods of a building type's recipe (its slot-0 product's costs, or the type's own: <see cref="ProductionSection.Inputs"/>).
+    /// </summary>
+    public static IEnumerable<int> InputsOf(BuildingDef b) => b.Production.Inputs().Select(c => IdOf(c.Good));
+
+    /// <summary>
     /// The slot-0 product of a building type (<c>BuildingProperty::GetGoods(0)</c>), <c>-1</c> when it has none.
     /// </summary>
     public static int Product0(BuildingDef b) => b.Production.Product is { Good: { } g, Amount: > 0 } ? IdOf(g) : -1;

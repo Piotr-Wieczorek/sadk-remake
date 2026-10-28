@@ -33,7 +33,7 @@ public sealed partial class GoodArrangement
             float weight = b.Production.ArrangementValue;
             if (!(weight >= 0.0f) || b.Production.Product.Good?.Entry?.Definition is not GoodDef product) continue;
             int type = r.Entry.Id;
-            foreach (var input in product.Costs)
+            foreach (var input in b.Production.Inputs())
             {
                 if (input.Good?.Entry?.Definition is not GoodDef good) continue;
                 int group = GroupIdOf(good);
