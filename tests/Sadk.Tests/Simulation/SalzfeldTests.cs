@@ -122,7 +122,8 @@ public sealed class SalzfeldTests
             Assert.Equal(StepListWork.Name, d.Production.Behaviour.Use);
             Assert.Equal(new[]
             {
-                "<Find shore=\"radius\"/>", "<WalkTo target=\"found\"/>", "<Act kind=\"handling\" ticks=\"30\"/>", "<WalkTo target=\"door\"/>",
+                "<Find shore=\"radius\"/>", "<WalkTo target=\"found\"/>", "<Act kind=\"handlingFirstHalf\" ticks=\"4\"/>",
+                "<Carry good=\"water\"/>", "<Act kind=\"handling\" ticks=\"4\"/>", "<WalkTo target=\"door\"/>", "<Consume/>",
                 "<Act kind=\"work\" ticks=\"3500\"/>", "<Produce/>", "<Otherwise/>", "<Rest ticks=\"rest\"/>",
             }, d.Production.Behaviour.Children.Select(c => c.ToElement()));
             Assert.Equal(("saltBav", 1), (d.Production.Product.Good!.Key, d.Production.Product.Amount));
@@ -175,8 +176,9 @@ public sealed class SalzfeldTests
 
     /// <summary>
     /// The Salt Works placed near water and connected, and its worker's first cycle: a find of the nearest shore cell, the walk
-    /// there, the handling action (kind 3) for fetchTicks, the walk home, the work action (kind 4) for workTicks inside, then
-    /// one saltBav delivered.
+    /// there, the pick-up of a bucket of water (the handling actions, kinds 2 and 3, for handlingTicks each, the water in hand
+    /// between them), the walk home with it, the water used up at the door, the work action (kind 4) for workTicks inside,
+    /// then one saltBav delivered.
     /// </summary>
     sealed class Cycle
     {
@@ -187,6 +189,8 @@ public sealed class SalzfeldTests
         public MapPos Shore = MapPos.None;
         public int FetchStart = -1, WorkStart = -1, Produced = -1;
         public MapPos FetchCell = MapPos.None, WorkCell = MapPos.None;
+        public int WaterTicks;
+        public Sadk.Engine.Registry.RegistryEntry? CarriedAtWork;
         public readonly List<ActionTimerStarted> Actions = new();
         public readonly List<string> Order = new();
 
@@ -217,8 +221,9 @@ public sealed class SalzfeldTests
             {
                 Actions.Add(a);
                 if (a.Kind == ActionKinds.HandlingSecondHalf && FetchStart < 0) (FetchStart, FetchCell) = ((int)World.Tick, Worker.Cell);
-                if (a.Kind == ActionKinds.Work && WorkStart < 0) (WorkStart, WorkCell) = ((int)World.Tick, Worker.Cell);
+                if (a.Kind == ActionKinds.Work && WorkStart < 0) (WorkStart, WorkCell, CarriedAtWork) = ((int)World.Tick, Worker.Cell, Worker.CarriedGood);
             }
+            if (WorkStart < 0 && Worker.CarriedGood?.Key == "water") WaterTicks++;
             if (Produced < 0 && events.OfType<BuildingStockChanged>().Any(e => e.Id == Building.Id) && WorkStart >= 0)
                 Produced = (int)World.Tick;
         }
@@ -248,20 +253,28 @@ public sealed class SalzfeldTests
         int before = c.Building.OutputStock.GetCount(salt);
         c.RunUntil(x => x.Produced >= 0, 12000);
         // the measured cycle, the same from the step list and from the coded behaviour
-        Assert.Equal((88, 212, 3712), (c.FetchStart, c.WorkStart, c.Produced));
-        // the walk to the nearest shore cell within the working radius, the handling there for fetchTicks
+        Assert.Equal((92, 190, 3690), (c.FetchStart, c.WorkStart, c.Produced));
+        // the walk to the nearest shore cell within the working radius, the pick-up there: kind 2, the water, kind 3
         Assert.NotEqual(MapPos.None, c.Shore);
         Assert.Equal(map.NearestShoreCell(HexGrid.Step(c.Building.Cell, 1), 8), c.Shore);
         Assert.Equal(c.Shore, c.FetchCell);
-        var fetch = c.Actions.First(a => a.Kind == ActionKinds.HandlingSecondHalf);
-        Assert.Equal(30f, fetch.TotalTicks);
+        Assert.Equal(new[] { (ActionKinds.HandlingFirstHalf, 4f), (ActionKinds.HandlingSecondHalf, 4f) },
+            c.Actions.Take(2).Select(a => (a.Kind, a.TotalTicks)));
+        // the water in hand from the pick-up to the door (the walk home plays the carriers' WalkWater), used up there
+        Assert.True(c.WaterTicks >= c.WorkStart - c.FetchStart - 1, $"water carried {c.WaterTicks} ticks");
+        Assert.Null(c.CarriedAtWork);
         // home, the work inside for workTicks, then the salt: the act's ticks exactly
         Assert.Equal(c.Building.Entrance, c.WorkCell);
         var work = c.Actions.First(a => a.Kind == ActionKinds.Work);
         Assert.Equal(3500f, work.TotalTicks);
-        Assert.True(c.WorkStart > c.FetchStart + 30, "the walk home lies between the two acts");
+        Assert.True(c.WorkStart > c.FetchStart + 4, "the walk home lies between the pick-up and the work");
         Assert.Equal(c.WorkStart + 3500, c.Produced);
-        Assert.Equal(new[] { ActionKinds.HandlingSecondHalf, ActionKinds.Work }, c.Actions.Select(a => a.Kind).Distinct());
+        Assert.Equal(new[] { ActionKinds.HandlingFirstHalf, ActionKinds.HandlingSecondHalf, ActionKinds.Work },
+            c.Actions.Select(a => a.Kind).Distinct());
+        // the productivity: the 3508 ticks of acting count as five production events (one per 600-tick decay period), so the
+        // long cycle reads full where a single event (+0.25 against six decays of 0.05) would have sunk it
+        Assert.True(c.World.View<IStatisticsView>()!.TryGetProductivity(c.Building.Id, out var productivity));
+        Assert.Equal(1f, productivity);
         // one unit in the output stock (or already on its way out with the worker's BringGoodOut)
         Assert.True(c.Building.OutputStock.GetCount(salt) == before + 1 || c.Worker!.CarriedGood == salt,
             $"stock {c.Building.OutputStock.GetCount(salt)}, carried {c.Worker!.CarriedGood}");
@@ -307,7 +320,7 @@ public sealed class SalzfeldTests
             var defs = Path.Combine(mod, "defs", "salzfeld.xml");
             var steps = new Regex("<Behaviour use=\"work\\.steps\">.*?</Behaviour>", RegexOptions.Singleline);
             Assert.Matches(steps, File.ReadAllText(defs));
-            File.WriteAllText(defs, steps.Replace(File.ReadAllText(defs), "<Behaviour use=\"salzfeld.saltWork\" fetchTicks=\"30\" workTicks=\"3500\"/>"));
+            File.WriteAllText(defs, steps.Replace(File.ReadAllText(defs), "<Behaviour use=\"salzfeld.saltWork\" handlingTicks=\"4\" workTicks=\"3500\"/>"));
             if (Load(Path.Combine(scratch, "mods"), Path.Combine(scratch, "cache"), "salzfeld") is not { } set) return;
             UnloadResult unloaded;
             try { SourceModCycle(set); }

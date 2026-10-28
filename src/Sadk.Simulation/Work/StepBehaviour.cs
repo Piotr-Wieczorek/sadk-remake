@@ -5,6 +5,7 @@ using Core.Game.Settlers.Kernels;
 using Core.Game.Statistics;
 using Core.Game.Transport;
 using Core.Game.Village;
+using Core.Game.Village.Kernels;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -50,10 +51,12 @@ namespace Core.Game.Work;
 ///     protected override Job Plan(in WorkContext job)
 ///     {
 ///         var p = job.Building.Definition.Production;
+///         int handling = p.Behaviour.Int("handlingTicks", 4);
 ///         return new Job()
-///             .Find(TargetQueries.NearestShore(p.WorkingRadius), out var water)
-///             .WalkTo(water).Act(ActionKinds.HandlingSecondHalf, p.Behaviour.Int("fetchTicks", 30))
-///             .WalkTo(JobTarget.Door).Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
+///             .Find(TargetQueries.NearestShore(p.WorkingRadius), out var shore)
+///             .WalkTo(shore).Act(ActionKinds.HandlingFirstHalf, handling)
+///             .Carry(job.Village.World.Registry!.Get("good", "water")).Act(ActionKinds.HandlingSecondHalf, handling)
+///             .WalkTo(JobTarget.Door).Consume().Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
 ///             .Produce(p.Product)
 ///             .Otherwise().Rest(p.RestTime);
 ///     }
@@ -135,6 +138,22 @@ public abstract class StepBehaviour : WorkBehaviour
     /// </summary>
     int ActTicks(in WorkContext job, int ticks) =>
         ScalesWithProductionSpeed ? (int)(ticks * (job.Village.Sacrifices?.ProductionSpeedFactor(job.Building.Owner) ?? 1f)) : ticks;
+
+    /// <summary>
+    /// The production events a <see cref="Job.Produce(RegistryEntry, int)"/> registers: one per decay period
+    /// (<see cref="ProductivityTable.DecayPeriod"/>, 600 ticks) of the <see cref="Job.Act"/> ticks in its branch, at least one.
+    /// The original's productivity gains 0.25 per product and loses 0.05 every 600 ticks (S 00538460, S 00537ba0), so it
+    /// counts products, not working time: every original building produces well within 3000 ticks and reads 100% while it
+    /// works, and a cycle longer than that would sink towards 0 however busy the building is. A step-list job counts its long
+    /// work as the short cycles it stands for. No original building runs a step list, so the faithful mode is unchanged.
+    /// </summary>
+    int ProductivityEvents(in WorkContext job, JobState s)
+    {
+        long ticks = 0;
+        foreach (var step in s.InOtherwise ? s.Job.OtherwiseSteps : s.Job.Steps)
+            if (step.Kind == JobStepKind.Act) ticks += ActTicks(job, step.Ticks);
+        return (int)Math.Max(1, ticks / ProductivityTable.DecayPeriod);
+    }
 
     enum Outcome { Running, Done, Failed }
 
@@ -233,8 +252,11 @@ public abstract class StepBehaviour : WorkBehaviour
                     village.World.Emit(new BuildingStockChanged(b.Id));
                 }
                 return Outcome.Done;
+            case JobStepKind.Consume:
+                if (village.World.TryGetSystem<TransportSystem>(out var used)) DropCarried(used, worker);
+                return Outcome.Done;
             case JobStepKind.Produce:
-                Produce(job, step.Good!, step.Amount);
+                Produce(job, step.Good!, step.Amount, ProductivityEvents(job, s));
                 return Outcome.Done;
             default:
                 throw new InvalidOperationException($"unknown job step {step.Kind}");
@@ -313,9 +335,10 @@ public abstract class StepBehaviour : WorkBehaviour
     /// <paramref name="amount"/> units of <paramref name="good"/> into the building's output stock, where carriers and the
     /// worker's <c>BringGoodOut</c> take it from, as <c>OnProductionFinished</c> delivers: the production event, the amount
     /// through the product-amount rule (<c>production.productAmount</c>) when the good is one of the type's product slots
-    /// (<c>DeliverProducts</c> S 00565990), the goods statistic, the stock's change; a stamp (<c>lastWorkTick</c>).
+    /// (<c>DeliverProducts</c> S 00565990), the goods statistic, the stock's change; a stamp (<c>lastWorkTick</c>). The
+    /// production event counts <paramref name="events"/> times (<see cref="ProductivityEvents"/>).
     /// </summary>
-    static void Produce(in WorkContext job, RegistryEntry good, int amount)
+    static void Produce(in WorkContext job, RegistryEntry good, int amount, int events)
     {
         var (village, worker, b) = job;
         var type = b.Definition;
@@ -324,7 +347,7 @@ public abstract class StepBehaviour : WorkBehaviour
         if (slot >= 0)
             amount = village.ProductAmount.Amount(new ProductAmountQuery(type, slot, good, amount, b.Owner,
                 village.Sacrifices?.CornDoublingFlag(b.Owner) ?? 0));
-        village.GathererJobs.RegisterProductionEvent(b);
+        village.GathererJobs.RegisterProductionEvent(b, events);
         village.GathererJobs.Stamp(worker);
         if (amount <= 0) return;
         b.OutputStock.AddEntry(good, amount);
@@ -359,6 +382,9 @@ public enum JobStepKind
 
     /// <summary>A wait (<see cref="Job.Rest"/>).</summary>
     Rest,
+
+    /// <summary>The carried good used up (<see cref="Job.Consume"/>).</summary>
+    Consume,
 }
 
 /// <summary>
@@ -493,6 +519,12 @@ public sealed class Job
     /// The carried unit into the building's input stock; nothing carried: nothing.
     /// </summary>
     public Job Deliver() => Add(new JobStep(JobStepKind.Deliver));
+
+    /// <summary>
+    /// The carried unit used up: gone from the worker's hands and from the game, into no stock (a bucket of water emptied
+    /// into the work); nothing carried: nothing.
+    /// </summary>
+    public Job Consume() => Add(new JobStep(JobStepKind.Consume));
 
     /// <summary>
     /// The units of <paramref name="product"/> into the building's output stock; a product without a good: no step.

@@ -36,6 +36,7 @@ namespace Core.Game.Work;
 /// <c>alternativeWork</c> (5).</description></item>
 /// <item><description><c>&lt;Carry good="key"/&gt;</c>: a unit of the good in the worker's hands (<see cref="Job.Carry"/>).</description></item>
 /// <item><description><c>&lt;Deliver/&gt;</c>: the carried unit into the input stock (<see cref="Job.Deliver"/>).</description></item>
+/// <item><description><c>&lt;Consume/&gt;</c>: the carried unit used up, into no stock (<see cref="Job.Consume"/>).</description></item>
 /// <item><description><c>&lt;Produce good="key" amount="n"/&gt;</c>: units into the output stock (<see cref="Job.Produce(RegistryEntry, int)"/>);
 /// without <c>good</c> the building's product (<see cref="ProductionSection.Product"/>, its amount unless <c>amount</c> says
 /// otherwise), with it 1 unit unless <c>amount</c> says otherwise.</description></item>
@@ -181,6 +182,10 @@ public sealed class StepListWork : StepBehaviour
                     Only(step, Fail);
                     if (ok) job.Deliver();
                     break;
+                case "consume":
+                    Only(step, Fail);
+                    if (ok) job.Consume();
+                    break;
                 case "produce":
                     Only(step, Fail, "good", "amount");
                     var good = Good(step, registry, required: false, Fail);
@@ -206,7 +211,7 @@ public sealed class StepListWork : StepBehaviour
                     }
                     break;
                 default:
-                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Produce, Rest, Otherwise)");
+                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Produce, Rest, Otherwise)");
                     break;
             }
         }

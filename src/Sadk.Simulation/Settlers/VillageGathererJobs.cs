@@ -154,11 +154,13 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
     internal void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
 
     /// <summary>
-    /// <c>NLogic::Statistics::RegisterProductionEvent(building)</c>: the productivity statistic's event.
+    /// <c>NLogic::Statistics::RegisterProductionEvent(building)</c>: the productivity statistic's event, <paramref name="events"/>
+    /// times (more than once only for a step-list job's long work, <see cref="StepBehaviour"/>).
     /// </summary>
-    internal void RegisterProductionEvent(Building b)
+    internal void RegisterProductionEvent(Building b, int events = 1)
     {
-        if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.Productivity.RegisterEvent(VillageSystem.Unique(b));
+        if (!World.TryGetSystem<StatisticsSystem>(out var statistics)) return;
+        for (int i = 0; i < events; i++) statistics.Productivity.RegisterEvent(VillageSystem.Unique(b));
     }
 
     /// <summary>

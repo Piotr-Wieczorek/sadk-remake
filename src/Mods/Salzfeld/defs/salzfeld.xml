@@ -1,11 +1,13 @@
 <Defs>
   <!-- The Salt Works: a copy of the Bavarians' Oxen Breeding (its model, size, costs, worker and doors) that states what
        differs. Its worker runs core.game's step list (work.steps): the nearest shore cell within the working radius, the
-       walk there, a moment at the water (the handling clip stands in for fetching water, which has no clip of its own), the
-       walk home, a long work inside, a cycle of about ten times a salt mine's, then one unit of the product; without a shore
-       in reach it rests for the rest time. A sacrifice that speeds up the production speeds up both acts. It takes no goods
-       (IgnoreGoodCosts: the salt's recipe is the salt mine's fish) and keeps no input stock (StockLimit -1), so its panel is
-       the original's plain production box, as the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
+       walk there, a bucket of water picked up as the original's pick-up is played (NMovie::Pickup S 007781e0: the put-down
+       clip's 4 ticks, the good in hand, the pick-up clip's 4), the walk home with it (the water carriers' clip, WalkWater),
+       the water used up at the door, a long work inside, a cycle of about ten times a salt mine's, then one unit of the
+       product; without a shore in reach it rests for the rest time. A sacrifice that speeds up the production speeds up the
+       acts. It takes no goods (IgnoreGoodCosts: the salt's recipe is the salt mine's fish; the bucket comes from the sea,
+       not from a stock) and keeps no input stock (StockLimit -1), so its panel is the original's plain production box, as
+       the well's. Placed only where a shore cell lies within 6 cells of its flag. -->
   <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="salzfeld.saltworks" GfxName="Saltworks" GfxBreeding="false">
     <Production WorkingMode="Producing" StockLimit="-1" RestTime="400" WorkingRadius="8" IgnoreGoodCosts="true"
                 ProducedSettler="">
@@ -13,8 +15,11 @@
       <Behaviour use="work.steps">
         <Find shore="radius"/>
         <WalkTo target="found"/>
-        <Act kind="handling" ticks="30"/>
+        <Act kind="handlingFirstHalf" ticks="4"/>
+        <Carry good="water"/>
+        <Act kind="handling" ticks="4"/>
         <WalkTo target="door"/>
+        <Consume/>
         <Act kind="work" ticks="3500"/>
         <Produce/>
         <Otherwise/>

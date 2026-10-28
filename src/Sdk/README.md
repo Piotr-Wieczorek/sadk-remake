@@ -392,8 +392,11 @@ children. The shipped `salzfeld` mod's whole worker, in its `defs\salzfeld.xml`:
 <Behaviour use="work.steps">
   <Find shore="radius"/>              <!-- the nearest shore cell within the working radius -->
   <WalkTo target="found"/>            <!-- there, leaving the building first -->
-  <Act kind="handling" ticks="30"/>   <!-- a moment at the water -->
-  <WalkTo target="door"/>             <!-- home, inside -->
+  <Act kind="handlingFirstHalf" ticks="4"/>  <!-- bending down at the water -->
+  <Carry good="water"/>               <!-- a bucket of water in hand -->
+  <Act kind="handling" ticks="4"/>    <!-- straightening up with it -->
+  <WalkTo target="door"/>             <!-- home with the bucket, inside -->
+  <Consume/>                          <!-- the water used up -->
   <Act kind="work" ticks="3500"/>     <!-- the long work -->
   <Produce/>                          <!-- one unit of the building's product -->
   <Otherwise/>                        <!-- when a step cannot be done (no shore in reach): -->
@@ -409,7 +412,8 @@ The steps, in order (names and attributes in any case):
 - `<WalkTo target="found"/>`: to the last `Find`'s target, leaving the building first; `target="door"`: home, inside;
 - `<Act kind="work" ticks="n"/>`: the worker's action timer where it stands, `n` ticks; the kind picks the clip:
   `handlingFirstHalf`, `handling` (a pick-up's second half), `work` (the work loop), `alternativeWork`;
-- `<Carry good="key"/>`, `<Deliver/>`: a unit of the good in the worker's hands, then into the building's input stock;
+- `<Carry good="key"/>`, `<Deliver/>`, `<Consume/>`: a unit of the good in the worker's hands (it walks with the good's
+  carrying clip, as a carrier does), then into the building's input stock, or used up;
 - `<Produce/>`: the building's product into its output stock, where carriers fetch it; `good="key"` and `amount="n"`
   produce another good or amount;
 - `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
@@ -432,13 +436,13 @@ times and saves for you:
   found: the job runs its `Otherwise()` steps instead (none: it ends);
 - `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
 - `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
-  loop, `ActionKinds.HandlingSecondHalf` the pick-up); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
+  loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
   production speed applied;
-- `Carry(good)`, `Deliver()`: a unit in the worker's hands, then into the building's input stock;
+- `Carry(good)`, `Deliver()`, `Consume()`: a unit in the worker's hands, then into the building's input stock, or used up;
 - `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
 - `Rest(ticks)`: a wait.
 
-The Salt Works' job above as C#, with its ticks as parameters (`fetchTicks`, `workTicks`):
+The Salt Works' job above as C#, with its ticks as parameters (`handlingTicks`, `workTicks`):
 
 ```csharp
 [WorkBehaviour("salzfeld.saltWork")]
@@ -447,10 +451,12 @@ public sealed class SaltWork : StepBehaviour
     protected override Job Plan(in WorkContext job)
     {
         var p = job.Building.Definition.Production;
+        int handling = p.Behaviour.Int("handlingTicks", 4);
         return new Job()
-            .Find(TargetQueries.NearestShore(p.WorkingRadius), out var water)
-            .WalkTo(water).Act(ActionKinds.HandlingSecondHalf, p.Behaviour.Int("fetchTicks", 30))
-            .WalkTo(JobTarget.Door).Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
+            .Find(TargetQueries.NearestShore(p.WorkingRadius), out var shore)
+            .WalkTo(shore).Act(ActionKinds.HandlingFirstHalf, handling)
+            .Carry(job.Village.World.Registry!.Get("good", "water")).Act(ActionKinds.HandlingSecondHalf, handling)
+            .WalkTo(JobTarget.Door).Consume().Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
             .Produce(p.Product)
             .Otherwise().Rest(p.RestTime);
     }
@@ -458,7 +464,7 @@ public sealed class SaltWork : StepBehaviour
     // a malformed parameter stops the load instead of failing in a match
     public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
     {
-        foreach (var name in new[] { "fetchTicks", "workTicks" })
+        foreach (var name in new[] { "handlingTicks", "workTicks" })
             if (use.Get(name) is { } v && !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
                 yield return $"{name}=\"{v}\" is not a number";
     }
