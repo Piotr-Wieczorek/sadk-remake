@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
@@ -190,6 +191,11 @@ public sealed partial class MatchView : Node3D
     public MatchLoad Loading { get; } = null!;
 
     /// <summary>
+    /// How many building visuals the load prepares between two frames of the loading panel (the remake's choice).
+    /// </summary>
+    const int PreparedPerFrame = 8;
+
+    /// <summary>
     /// The match's build in the original's loading stages (<see cref="LoadStages"/>, <c>nMenu::Game::OnEnter</c> S 005eed00):
     /// every report comes before the work of its stage, as the original's <c>EmitTick</c> S 00683b50 comes before the work;
     /// the world is built on a worker thread (<see cref="LoadStep.Await"/>). A failure the player can meet (a map or save
@@ -265,6 +271,16 @@ public sealed partial class MatchView : Node3D
         float layerWeight = LoadStages.Elevation / Math.Max(1, renderer.Layers.Count);
         foreach (var _ in renderer.ShowStepwise(shownMap))
             yield return new LoadStep(LoadStages.ElevationKey, layerWeight);
+        // every building type the match's tribes can build, in memory before the first tick (Scene_LoadBuildingsXml S 006821b0
+        // has every type loaded under "Loading building configs"), a frame drawn after every few
+        if (renderer.Layer<Buildings.BuildingLayer>() is { } buildingLayer && shown.View<IPlayerContactsView>() is { } contacts)
+        {
+            var tribes = Enumerable.Range(0, contacts.Slots).Where(contacts.IsActive).Select(contacts.TribeOf)
+                .OfType<RegistryEntry>().Distinct().ToList();
+            int prepared = 0;
+            foreach (var _ in buildingLayer.Prepare(tribes))
+                if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.BuildingConfigs.Key, 0f);
+        }
         // what the parts installed from here on share
         var c = new MatchContext
         {

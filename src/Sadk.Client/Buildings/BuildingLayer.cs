@@ -5,6 +5,7 @@ using Core.Game.Rendering.Particles;
 using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 
 namespace Core.Game.Rendering.Buildings;
 
@@ -522,6 +523,45 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         notifiers?.Track(r);
         ApplyFog(r);
         return r;
+    }
+
+    /// <summary>
+    /// The visuals of every building type <paramref name="tribes"/> can build (their tribe lists, with the types their
+    /// upgrades lead to) and of those types' ruins, built now: models, LOD parts, construction frames, animation clips,
+    /// shaders and ground decals. Without it a type is built the first time one is placed, reading and decoding its files in
+    /// the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
+    /// S 006821b0 registers each <c>&lt;Building&gt;</c> of <c>buildings.xml</c> under "Loading building configs"
+    /// (<c>RegisterBuildingType</c> S 006a2860 → <c>BuildingDesc::LoadFromXml</c> S 006d3880, which loads its animation files
+    /// through <c>LoadAnimation</c> S 004de400) [known]. The remake prepares the match's tribes' types only, the ones a match
+    /// can show. Yields each descriptor name as it is prepared, so the load can draw its progress between them.
+    /// </summary>
+    public IEnumerable<string> Prepare(IEnumerable<RegistryEntry> tribes)
+    {
+        if (map is null || visuals is null) yield break;
+        var seen = new HashSet<RegistryEntry>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var t in tribes)
+        {
+            if (t.Definition is not TribeDef tribe) continue;
+            var queue = new Queue<RegistryEntry>(tribe.Buildings.Select(r => r.Entry).OfType<RegistryEntry>());
+            while (queue.TryDequeue(out var e))
+            {
+                if (!seen.Add(e) || e.Definition is not BuildingDef d) continue;
+                if (d.Military.Upgrade?.Entry is { } up) queue.Enqueue(up);
+                if (DescriptorName(BaseKinds.Building, e.Key, t.Key) is { } name && names.Add(name))
+                {
+                    visuals.Get(name);
+                    yield return name;
+                }
+                if (d.Remains?.Entry is { } remains && DescriptorName(BaseKinds.Remains, remains.Key, t.Key) is { } ruin
+                    && names.Add("ruin " + ruin))
+                {
+                    visuals.GetRuin(ruin);
+                    yield return ruin;
+                }
+            }
+            seen.Clear();
+        }
     }
 
     // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
