@@ -1,0 +1,7 @@
+<Mod id="fleet" version="1.0.0">
+  <Title>Fleet</Title>
+  <Description>The maintainer's idea 3 (accessibility pass): two ferries of a player per sea route, sharing the exit's docks; a ship docked off the routes, kept afloat at its anchorage and spared by the sink sacrifice.</Description>
+  <Assemblies>
+    <Simulation>bin/FleetMod.dll</Simulation>
+  </Assemblies>
+</Mod>

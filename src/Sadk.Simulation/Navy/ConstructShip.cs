@@ -76,7 +76,10 @@ public sealed class ConstructShip : MoviePackage
                     return false;
                 }
                 if (ship is not null)
+                {
                     navy.World.Emit(new MessagePosted(builder.Player, "!Ship constructed", NavySystem.ShipMessageType, ship.Cell) { Args = new[] { navy.ShipNameKey(ship) } });
+                    navy.World.Emit(new ShipCompleted(ship.Id, ship.Owner, ship.Cell));
+                }
                 return true;
             case MovieSteps.BeNervous:
                 if (!BeNervous.Update()) return false;

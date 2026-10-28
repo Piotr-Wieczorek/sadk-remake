@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -9,6 +10,7 @@ namespace Core.Game.Sacrifices;
 /// One running sacrifice (<c>ai::logic::Sacrifice</c>, 0x58 bytes, ctor S 00661850; quests-sacrifices-stats.md §2.2): its unique
 /// id, the building it was started at, owner, target player, start tick, definition and one fired bit per effect.
 /// </summary>
+[ModApi]
 public sealed class RunningSacrifice
 {
     internal RunningSacrifice(EntityId id, int owner, int target, RegistryEntry definition, int startTick)
@@ -18,7 +20,7 @@ public sealed class RunningSacrifice
         Target = target;
         Definition = definition;
         StartTick = startTick;
-        Fired = new bool[Def.Effects.Count];
+        Fired = new bool[Def.Effects.Count + Def.NamedEffects.Count];
     }
 
     /// <summary>
@@ -59,7 +61,8 @@ public sealed class RunningSacrifice
     public int DefinitionId => Definition.Id;
 
     /// <summary>
-    /// +0x44: one bit per entry of the definition's effect list, set when a one-shot fired.
+    /// +0x44: one bit per entry of the definition's effect list (then one per named effect, <see cref="SacrificeDef.NamedEffects"/>),
+    /// set when a one-shot fired.
     /// </summary>
     public bool[] Fired { get; }
 

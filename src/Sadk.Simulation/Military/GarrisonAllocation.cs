@@ -34,9 +34,11 @@ public sealed class GarrisonAllocation : MilitaryPart
 
     /// <summary>
     /// <c>NMilitary::Allocation::Update</c> S 00574a00 (military.md §3.2): over the territory buildings that are not depots,
-    /// finished and not under attack: <c>deficit = wanted − garrison − open orders</c>; above 0 one order for the level-0
-    /// soldier of the building's kind; below 0 the oldest orders are cancelled, absent garrison entries unlinked (no
-    /// cooldown), and when the cooldown is 0 the weakest present soldier in no fight is dismissed (cooldown 10).
+    /// finished and not under attack: <c>deficit = wanted − garrison − open orders</c> (<c>wanted</c> the building's garrison
+    /// policy's, <see cref="IGarrisonPolicy.WantedSize"/>); above 0 one order for the policy's good
+    /// (<see cref="IGarrisonPolicy.NextOrder"/>: the level-0 soldier of the building's kind); below 0 the oldest orders are
+    /// cancelled, absent garrison entries unlinked (no cooldown), and when the cooldown is 0 the policy's surplus soldier
+    /// (<see cref="IGarrisonPolicy.Surplus"/>: the weakest present soldier in no fight) is dismissed (cooldown 10).
     /// <para>
     /// [deviation: crash] S 00566140: the original passes the index −1 unchecked when every present soldier is in a fight and
     /// ends the process (<c>Soldiers::GetSoldierObject</c> → <c>_invalid_parameter</c>); here nobody is dismissed then
@@ -60,14 +62,14 @@ public sealed class GarrisonAllocation : MilitaryPart
 
     void AllocateBuilding(Building b)
     {
-        int size = Garrisons.WantedGarrison(b);
+        var (policy, g) = Garrisons.PolicyOf(b);
+        int size = policy.WantedSize(g);
         int pending = b.Orders.Count;
         int present = b.Military.Garrison.Count;
         int deficit = size - present - pending;
         if (deficit > 0)
         {
-            if (Garrisons.TribeOf(b.Owner) is { } tribe && SoldierTable.GetSoldier(Config, tribe, b.SoldierKind, 0)?.Entry is { } good)
-                Village.CreateBuildingOrder(b, good);
+            if (policy.NextOrder(g) is { } good) Village.CreateBuildingOrder(b, good);
             return;
         }
         if (deficit == 0) return;
@@ -84,8 +86,7 @@ public sealed class GarrisonAllocation : MilitaryPart
             {
                 if (deficit < 0 && b.Military.CooldownTicks == 0)
                 {
-                    int weakest = FindWeakestSoldier(b, true);
-                    if (Garrisons.GarrisonAt(b, weakest) is { } s) Garrisons.ReleaseSoldier(b, s);
+                    if (policy.Surplus(g) is { } s) Garrisons.ReleaseSoldier(b, s);
                 }
                 break;
             }
@@ -99,27 +100,6 @@ public sealed class GarrisonAllocation : MilitaryPart
                 present--;
             }
         }
-    }
-
-    /// <summary>
-    /// <c>Soldiers::FindWeakestSoldier(presentOnly)</c> S 00566220: the index of the lowest level (from 5 down, strict, the first
-    /// of that level in list order), with <paramref name="presentOnly"/> among the soldiers present in no fight; −1 for none.
-    /// </summary>
-    int FindWeakestSoldier(Building b, bool presentOnly)
-    {
-        int bestIndex = -1, bestLevel = SoldierTable.Levels;
-        for (int i = 0; i < b.Military.Garrison.Count; i++)
-        {
-            if (Garrisons.GarrisonAt(b, i) is not { } s) continue;
-            if (presentOnly && !Garrisons.IsPresentInBuilding(s, false)) continue;
-            int level = Garrisons.LevelOf(s);
-            if (level < bestLevel)
-            {
-                bestLevel = level;
-                bestIndex = i;
-            }
-        }
-        return bestIndex;
     }
 
 }

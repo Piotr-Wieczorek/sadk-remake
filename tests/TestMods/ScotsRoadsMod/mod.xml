@@ -1,0 +1,10 @@
+<Mod id="scotsroads" version="1.0.0">
+  <Title>Scottish roads</Title>
+  <Description>A busy street of the Scots is upgraded too: its one carrier runs a fifth faster and does not slow down on slopes.</Description>
+  <Dependencies>
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/ScotsRoadsMod.dll</Simulation>
+  </Assemblies>
+</Mod>

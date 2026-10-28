@@ -52,9 +52,11 @@ public sealed partial class Flag : INetFlag<Flag, Street>
     // FlagPackageStacks::Init S 0066b640, called by the flag constructor S 0066b010: every capacity from cfg_setFlagPackageLimit
     /// <summary>
     /// The street net's further parts of a new flag, made where <c>NNet::Flag::ctor</c> S 0066b010 makes them: after the ids,
-    /// before the terrain is flattened (the package stacks with their capacity, <c>FlagPackageStacks::Init</c>).
+    /// before the terrain is flattened (the package stacks with their capacity, <c>FlagPackageStacks::Init</c>; the overflow
+    /// place the match's <see cref="IFlagOverflowRule"/> gives the owner's flags, a remake addition).
     /// </summary>
-    void InitNetParts(StreetNetSystem net) => Stacks = new FlagStacks<Package>(net.FlagPackageLimit);
+    void InitNetParts(StreetNetSystem net) =>
+        Stacks = new FlagStacks<Package>(net.FlagPackageLimit) { OverflowCapacity = net.FlagOverflow.Capacity(new FlagOverflowQuery(Owner)) };
 
     /// <summary>
     /// <c>NNet::Flag::AddLink</c> S 0066b400: appended.

@@ -3,6 +3,7 @@ using Core.Game.Net;
 using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Transport;
 
@@ -16,6 +17,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// <summary>
     /// A carrier waiting at a full flag gives his package up when its blocked count is above this (S 0077a0c0).
     /// </summary>
+    [ModApi]
     public static int GiveUpLimit => 360;
 
     readonly Dictionary<EntityId, CarrierMovies> movies = new();
@@ -23,6 +25,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// <summary>
     /// The job movies of a carrier, made at first use.
     /// </summary>
+    [ModApi]
     public CarrierMovies MoviesOf(Carrier c)
     {
         if (!movies.TryGetValue(c.Id, out var m))
@@ -34,11 +37,13 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// The claim of <c>WaitForPackage</c> (<c>TransportLink_LinkCarriedPackage</c>): the package lying on its flag is the
     /// carrier's from now on.
     /// </summary>
-    internal void Claim(Package p, Carrier c) => LinkCarried(p, c);
+    [ModApi]
+    public void Claim(Package p, Carrier c) => LinkCarried(p, c);
 
     /// <summary>
     /// "Carrying" (S 0065a770): the settler's package reference is valid and the package is not lying on a flag.
     /// </summary>
+    [ModApi]
     public bool HoldsInHand(Settler s) => PackageOf(s) is { PlacedOnFlag: false };
 
     // ── ICarrierJobs ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -95,6 +100,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// reservations are dropped, ticket and blocked count reset, a loaded partner's package advanced and his movie restarted,
     /// and this movie restarted.
     /// </summary>
+    [ModApi]
     public void TryStreetSwap(Carrier c, Package p, Street street, Flag flag, MapPos target)
     {
         if (!p.HasTargetReference) return;

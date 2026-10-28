@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Logic;
 using Core.Game.Map;
@@ -23,6 +24,7 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <summary>
     /// +0x0c: the building type.
     /// </summary>
+    [ModApi]
     public BuildingDef Definition => (BuildingDef)Type!.Definition;
 
     /// <summary>
@@ -78,6 +80,7 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <summary>
     /// <c>TerritoryUpdater+0x08</c> <c>bActive</c>: the territory source and the sight are live.
     /// </summary>
+    [ModApi]
     public bool TerritoryActive { get; internal set; }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Village;
 using Sadk.Engine.Content;
@@ -91,14 +92,20 @@ public sealed partial class SacrificeSystem : ISacrificesView
     /// The definitions a player is offered at a sacrifice building (<c>nMenu::InfoBoxSacrificeSelect::Update</c> S 00637340;
     /// §3.2.1): the map's list for the tribe id of the building's owner (<c>MapInfo +0x204</c>), then every key of the player's
     /// lock map 2 in ascending id; an id in both appears twice. The panel splits them into a research row and a plain row of 8
-    /// each; that is the panel's.
+    /// each; that is the panel's. Between the two, the remake adds the tribe's <see cref="TribeDef.OfferedSacrifices"/> (mods'
+    /// sacrifices) that neither list holds.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<int> OfferedTo(int player)
     {
         var list = new List<int>();
         if (!PlayerTable.IsSlot(player)) return list;
-        if (World.TryGetSystem<MapSystem>(out var map) && map.Info.Sacrifices.TryGetValue(Players[player].TribeId, out var fromMap))
+        int tribe = Players[player].TribeId;
+        if (World.TryGetSystem<MapSystem>(out var map) && map.Info.Sacrifices.TryGetValue(tribe, out var fromMap))
             list.AddRange(fromMap);
+        if (World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out var t) && t.Definition is TribeDef tribeDef)
+            foreach (var offered in tribeDef.OfferedSacrifices)
+                if (offered.Entry is { } e && !list.Contains(e.Id) && !players[player].AddedOffers.ContainsKey(e.Id)) list.Add(e.Id);
         list.AddRange(players[player].AddedOffers.Keys);
         return list;
     }
@@ -106,6 +113,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
     /// <summary>
     /// <c>logic.pl_sacrificeStarted(player, defId)</c> S 005b0340: the player owns a running sacrifice of the definition.
     /// </summary>
+    [ModApi]
     public bool SacrificeStarted(int player, int defId) => PlayerTable.IsSlot(player) && players[player].HasSacrificeOf(defId);
 
     /// <summary>
@@ -137,6 +145,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
     /// <c>menu.addSacrifice(player, defId, notify)</c> S 005dac60: a lock map 2 entry (the offer); with <c>notify</c>, <c>!New
     /// Sacrifice available</c> (type 4, the definition's name, no position).
     /// </summary>
+    [ModApi]
     public void AddSacrificeOffer(int player, int defId, bool notify)
     {
         players[player].AddedOffers[defId] = true;

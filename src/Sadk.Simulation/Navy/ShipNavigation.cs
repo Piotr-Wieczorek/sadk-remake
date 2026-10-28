@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Sacrifices;
@@ -386,6 +387,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// one (<c>UnmarkTile</c>, inlined), then the target reserved as its anchorage and sailed to (<c>MarkTileAndMoveTo</c>
     /// S 005b98a0). Nothing tests that the target is water or reachable.
     /// </summary>
+    [ModApi]
     public void MoveToTile(Ship s, MapPos target)
     {
         if (!s.Movement.MarkedTile.IsNone) UnmarkTile(s);

@@ -1,6 +1,7 @@
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -20,7 +21,8 @@ public sealed partial class StreetPlanner
     AStar? search;
     StreetSearch? costs;
 
-    internal StreetPlanner(StreetNetSystem net, int player)
+    [ModApi]
+    public StreetPlanner(StreetNetSystem net, int player)
     {
         this.net = net;
         Player = player;
@@ -123,7 +125,9 @@ public sealed partial class StreetPlanner
     /// <c>StreetPlanner::ExtendTo(cell)</c> S 00663bf0: a cell already on the path is committed (<see cref="CommitPathTo"/>);
     /// otherwise the street search from the path's last cell to the cell (<c>NMap::AStar::FindPath(end, cell, 0)</c>): found,
     /// the route (<c>BuildPath(randomize = false)</c>: no random draw; the end first, the cell last) is appended when it is not
-    /// empty, state 3; not found, state 1.
+    /// empty, state 3; not found, state 1. A water street whose crossing would grow beyond what the match's
+    /// <c>net.waterStreet</c> allows (<see cref="IWaterStreetRule.AllowsLength"/>, a remake question; the base allows any) is
+    /// not extended, state 1.
     /// </summary>
     public void ExtendTo(MapPos cell)
     {
@@ -142,10 +146,25 @@ public sealed partial class StreetPlanner
         if (search.FindPath(MapGrid.Of(path[^1]), MapGrid.Of(cell), Costs, 0) == AStarState.Found)
         {
             search.BuildPath(route, false, net.World.Random);
+            if (StreetType == StreetType.Water && Street is { } s && !AllowsCrossing(s, route))
+            {
+                State = 1;
+                return;
+            }
             if (route.Count != 0) AddPoints(route.Select(MapGrid.Of).ToList());
             State = 3;
         }
         else State = 1;
+    }
+
+    // the remake's length question of a water street (net.waterStreet, IWaterStreetRule.AllowsLength): the water cells of the
+    // path with the route appended; the original has none
+    bool AllowsCrossing(Street s, List<GridCell> extension)
+    {
+        int water = 0;
+        foreach (var c in s.Path) if (net.Map.HasBits(c, GridBits.Water)) water++;
+        foreach (var c in extension) if (net.Map.HasBits(MapGrid.Of(c), GridBits.Water)) water++;
+        return net.WaterStreet.AllowsLength(new WaterStreetLengthQuery(s.Owner, water));
     }
 
     /// <summary>

@@ -11,6 +11,7 @@ namespace Sadk.Engine.Simulation;
 /// (map-format.md §2.3): a unique id (<see cref="Unique(EntityId)"/>), a cell (<see cref="Cell"/>), a vertex
 /// (<see cref="Fine"/>) and a property id (<see cref="Entry"/>).
 /// </summary>
+[ModApi]
 public sealed class SaveWriter : TaggedWriter
 {
     public SaveWriter(int capacity = 0x10000) : base(capacity) { }

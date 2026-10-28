@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -45,6 +46,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
         Timer.Started = t => system.Emit(new ActionTimerStarted(Id, t.Kind, t.Total));
         Movement.PathChanged = _ => system.Emit(new SettlerPathChanged(Id));
         Movement.Streets = system.StreetsOf(player);
+        Movement.StepSpeed = system.StepSpeedOf(this);
         Movement.FlagQueue = system.FlagQueue;
     }
 
@@ -53,16 +55,21 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// </summary>
     public SettlerSystem System { get; }
 
+    [ModApi]
     public EntityId Id { get; private set; }
     public EntityKind Kind => EntityKind.Settler;
     public RegistryEntry? Type => Profession;
+    [ModApi]
     public int Owner => Player;
+    [ModApi]
     public MapPos Cell => MapGrid.Of(Movement.Cell);
+    [ModApi]
     public FinePos FinePos => MapGrid.Of(Movement.FinePos);
 
     /// <summary>
     /// <c>+0x58</c>: the profession, a good of type settler (<c>good_woodcutter</c>, <c>good_helper</c>).
     /// </summary>
+    [ModApi]
     public RegistryEntry Profession { get; }
 
     /// <summary>
@@ -73,6 +80,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// <summary>
     /// The list the settler is in (<c>property +0x7c</c>).
     /// </summary>
+    [ModApi]
     public abstract SettlerType SettlerType { get; }
 
     /// <summary>
@@ -258,6 +266,35 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
         if (Movement.IsBusy) Movement.Abort();
         Timer.Start(ActionKinds.Dying, System.Config.SettlerDyingTime);
     }
+
+    /// <summary>
+    /// Kills the settler through the original's dying path (a remake addition for mods: the original kills only soldiers, by
+    /// their life points, and stranded settlers): its links released as on that settler's own way to death
+    /// (<see cref="ReleaseBeforeDying"/>), then <see cref="StartDying"/> S 00656760: the dying state, the skeleton doodad 14 ticks
+    /// in (<c>Settler::UpdateBase</c> S 00656ec0), erased as <see cref="RemoveReason.Died"/> when the timer has run out, its
+    /// destructors releasing the rest (a carried package is lost, S 0065afb0). False, and nothing done, for a settler that is
+    /// dying or dead already.
+    /// </summary>
+    [ModApi]
+    public bool Kill()
+    {
+        if (IsDying) return false;
+        ReleaseBeforeDying();
+        StartDying();
+        return true;
+    }
+
+    /// <summary>
+    /// The settler is dying (state 5, <see cref="StartDying"/>) or dead (state 6, erased in the next settler step).
+    /// </summary>
+    [ModApi]
+    public bool IsDying => State is SettlerStates.Dying or SettlerStates.Dead;
+
+    /// <summary>
+    /// What <see cref="Kill"/> releases before the dying state: the links, as a stranded settler releases them
+    /// (<c>StopAndSetState3</c> S 00656740, virtual slot 14).
+    /// </summary>
+    protected virtual void ReleaseBeforeDying() => ReleaseLinks();
 
     /// <summary>
     /// <c>Settler::StopAndSetState3</c> S 00656740, "lose the job": release the links (virtual slot 14), state 3, start

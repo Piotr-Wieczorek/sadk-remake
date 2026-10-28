@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Settlers;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
@@ -29,12 +30,14 @@ public sealed partial class VillageSystem
     /// <summary>
     /// Whether the building's flag for the good is enabled (<c>GoodFlags::IsEnabled</c>, after the redirect).
     /// </summary>
+    [ModApi]
     public bool IsGoodFlagEnabled(Building b, RegistryEntry good) => b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, good));
 
     /// <summary>
     /// <c>GoodFlags::Toggle</c> S 00557630 (command 0x2001e, S 007817f0): a good without an entry or with a disabled one becomes
     /// enabled, an enabled one disabled; switching off runs the stock keeping at once.
     /// </summary>
+    [ModApi]
     public void ToggleGoodFlag(Building b, RegistryEntry good)
     {
         var key = GoodFlagKey(b, good);

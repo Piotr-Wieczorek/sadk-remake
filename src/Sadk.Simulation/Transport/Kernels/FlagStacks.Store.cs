@@ -43,8 +43,8 @@ public sealed partial class FlagStacks<TPackage>
 
     /// <summary>
     /// <c>FlagPackageStacks::Store</c> without its tags: the byte <c>active</c>, then per stack the capacity, the filter and
-    /// the package ids (<c>packageId</c>). <see cref="LastServedTicket"/> belongs to the flag's own record and is not
-    /// written here.
+    /// the package ids (<c>packageId</c>); on a flag with an overflow place (a remake addition) its capacity, count and package
+    /// ids after them. <see cref="LastServedTicket"/> belongs to the flag's own record and is not written here.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w, Func<TPackage, ulong> packageId)
     {
@@ -57,6 +57,11 @@ public sealed partial class FlagStacks<TPackage>
             w.Int32(s.Count);
             foreach (var p in s.Packages) w.UInt64(packageId(p));
         }
+        // the overflow place (remake addition): only on a flag that has one, so the original's flag checksums as the original's
+        if (OverflowCapacity <= 0) return;
+        w.Int32(OverflowCapacity);
+        w.Int32(overflow.Count);
+        foreach (var p in overflow) w.UInt64(packageId(p));
     }
 }
 

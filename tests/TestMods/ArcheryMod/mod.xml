@@ -1,0 +1,8 @@
+<Mod id="archery" version="1.0.0">
+  <Title>Archery tower</Title>
+  <Description>The acceptance of idea 1: the watchtower upgrades to an archery tower that shoots at enemy settlers in range, carriers above all.</Description>
+  <Dependencies><Requires id="core.game"/></Dependencies>
+  <Assemblies>
+    <Simulation>bin/ArcheryMod.dll</Simulation>
+  </Assemblies>
+</Mod>

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Net;
 using Sadk.Engine.Simulation;
@@ -30,6 +31,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyShipRoute::HasPlayerEntry</c> S 005b6bb0: a ship of the player is in the route's list.
     /// </summary>
+    [ModApi]
     public bool HasPlayerShip(ShipRoute r, int player)
     {
         foreach (var id in r.Ships)
@@ -40,6 +42,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// The player's first ship in the route's list, or null.
     /// </summary>
+    [ModApi]
     public Ship? PlayerShipOn(ShipRoute r, int player)
     {
         foreach (var id in r.Ships)
@@ -48,10 +51,26 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     }
 
     /// <summary>
-    /// <c>NavyShipRoute::CanPlayerAssignShip</c> S 005b6d30: the player has no ship on the route and owns at least one end.
+    /// The number of the player's ships in the route's list.
     /// </summary>
-    public bool CanPlayerAssignShip(ShipRoute r, int player) =>
-        !HasPlayerShip(r, player) && (HarbourById(r.HarbourA)?.Owner == player || HarbourById(r.HarbourB)?.Owner == player);
+    [ModApi]
+    public int CountPlayerShips(ShipRoute r, int player)
+    {
+        int n = 0;
+        foreach (var id in r.Ships)
+            if (ShipById(id) is { } s && s.Owner == player) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// <c>NavyShipRoute::CanPlayerAssignShip</c> S 005b6d30: the player has fewer ships on the route than the route takes
+    /// (<see cref="IRouteCapacityRule"/>, the original's one: no ship, <c>HasPlayerEntry</c> S 005b6bb0) and owns at least one
+    /// end. <paramref name="ferry"/>: the ship would take up ferry service (<c>Harbor::FindOwnRouteForShip</c> S 005b4c50).
+    /// </summary>
+    [ModApi]
+    public bool CanPlayerAssignShip(ShipRoute r, int player, bool ferry = false) =>
+        CountPlayerShips(r, player) < Navy.RouteCapacity.Capacity(new RouteCapacityQuery(r, player, ferry))
+        && (HarbourById(r.HarbourA)?.Owner == player || HarbourById(r.HarbourB)?.Owner == player);
 
     /// <summary>
     /// <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80: a street exists, both ends belong to the player and the player has a

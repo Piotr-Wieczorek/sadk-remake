@@ -4,6 +4,7 @@ using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Transport;
 
@@ -21,6 +22,7 @@ namespace Core.Game.Transport;
 /// (<c>TransportSystem.FreePackages.cs</c>), the carriers (<c>TransportSystem.Carriers.cs</c>) and the save, load, checksum and state hash
 /// (<c>TransportSystem.Store.cs</c>).
 /// </summary>
+[ModApi]
 [SimSystem("core.game.transport", After = "core.game.settlers")]
 public sealed partial class TransportSystem : SimSystem
 {
@@ -74,6 +76,7 @@ public sealed partial class TransportSystem : SimSystem
         nextHop = Named<INextHop>(TransportNames.NextHopRegistry, TransportNames.NextHop);
         chooser = Named<IPackageChooser>(TransportNames.PackageChooserRegistry, TransportNames.ChoosePackage);
         streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
+        returnDepot = Named<IReturnDepot>(TransportNames.ReturnDepotRegistry, TransportNames.ReturnDepot);
     }
 
     IVillageSacrifices? sacrifices;
@@ -81,26 +84,37 @@ public sealed partial class TransportSystem : SimSystem
     INextHop nextHop = null!;
     IPackageChooser chooser = null!;
     ICarrierBehaviour streetCarrier = null!;
+    IReturnDepot returnDepot = null!;
 
     /// <summary>
     /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.
     /// </summary>
+    [ModApi]
     public IFlagAdmission Admission => admission;
 
     /// <summary>
     /// The match's next-hop rule, <see cref="TransportNames.NextHop"/>.
     /// </summary>
+    [ModApi]
     public INextHop NextHopRule => nextHop;
 
     /// <summary>
     /// The match's package chooser, <see cref="TransportNames.ChoosePackage"/>.
     /// </summary>
+    [ModApi]
     public IPackageChooser Chooser => chooser;
 
     /// <summary>
     /// The match's street carrier, <see cref="TransportNames.StreetCarrier"/>.
     /// </summary>
+    [ModApi]
     public ICarrierBehaviour StreetCarrierBehaviour => streetCarrier;
+
+    /// <summary>
+    /// The match's return-depot choice, <see cref="TransportNames.ReturnDepot"/>.
+    /// </summary>
+    [ModApi]
+    public IReturnDepot ReturnDepot => returnDepot;
 
     T Named<T>(string registry, string name) where T : class =>
         World.Catalog.Named.TryGet<T>(registry, name, out var implementation) ? implementation
@@ -121,6 +135,7 @@ public sealed partial class TransportSystem : SimSystem
     /// The owner's transport rank of a good (<c>NPlayer::GoodPriorities::GetRankOfGood</c> S 005c2620): 0 for a good not in
     /// the list; a lower rank is carried first.
     /// </summary>
+    [ModApi]
     public int RankOf(int player, RegistryEntry good) =>
         PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Priorities.RankOf(good.Id) : 0;
 

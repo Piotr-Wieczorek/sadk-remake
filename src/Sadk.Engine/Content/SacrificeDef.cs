@@ -59,6 +59,16 @@ public class SacrificeDef : Def
     public DefList<SacrificeEffect> Effects { get; } = new();
 
     /// <summary>
+    /// The effects registered by name (remake addition, mods.md §14.4), after <see cref="Effects"/> and in their written order:
+    /// each names an effect (<c>&lt;Effect use="alchemy.restoreDeposits" scope="territory"/&gt;</c>) that core.game or a mod
+    /// registers under that name (<see cref="SacrificeEffectNames"/>), with the parameters the effect reads. The base game's
+    /// effects are registered too (<c>sacrifice.soldierDamage</c>, read as <c>arg1</c>, <c>arg2</c>, <c>threshold</c>), so a
+    /// definition may name one of them here as well.
+    /// </summary>
+    [OmitWhenEmpty]
+    public DefList<SlotUse> NamedEffects { get; } = new();
+
+    /// <summary>
     /// <c>sf_setTarget</c>. The original's ctor does not initialise it (S 005567e0 has no store to +0x7c); every shipped
     /// record sets it. The remake starts at <c>Owner</c> (0).
     /// </summary>

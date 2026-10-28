@@ -1,4 +1,5 @@
 using Core.Game.Logic;
+using Sadk.Engine;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -192,7 +193,7 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     public PackageStack<TPackage> this[int index] => stacks[index];
 
     /// <summary>
-    /// The packages, stack 0..5, in push order inside a stack.
+    /// The packages, stack 0..5, in push order inside a stack, then the overflow place's (<see cref="Overflow"/>).
     /// </summary>
     public IEnumerable<TPackage> Packages
     {
@@ -200,13 +201,48 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
         {
             foreach (var s in stacks)
                 foreach (var p in s.Packages) yield return p;
+            foreach (var p in overflow) yield return p;
         }
     }
 
     /// <summary>
-    /// All six stacks are empty (the flag removal test of <c>RemoveBuilding</c>, village-buildings.md §3.5).
+    /// All six stacks and the overflow place are empty (the flag removal test of <c>RemoveBuilding</c>,
+    /// village-buildings.md §3.5).
     /// </summary>
-    public bool IsEmpty => stacks.All(s => s.Count == 0);
+    public bool IsEmpty => overflow.Count == 0 && stacks.All(s => s.Count == 0);
+
+    readonly List<TPackage> overflow = new();
+
+    /// <summary>
+    /// How many packages the overflow place holds at most (a remake addition, <see cref="IFlagOverflowRule"/>, set when the
+    /// flag is made): 0 on the original's flag, which then behaves as the original's.
+    /// </summary>
+    [ModApi]
+    public int OverflowCapacity { get; set; }
+
+    /// <summary>
+    /// The packages in the overflow place, in the order they came. Not part of the original's save: a load puts the packages
+    /// on the flag that lie on no stack back into it, in package order (<see cref="RestoreOverflow"/>).
+    /// </summary>
+    [ModApi]
+    public IReadOnlyList<TPackage> Overflow => overflow;
+
+    /// <summary>
+    /// The overflow place has room for one more package.
+    /// </summary>
+    [ModApi]
+    public bool HasOverflowRoom => overflow.Count < OverflowCapacity;
+
+    /// <summary>
+    /// A loaded package that lies on the flag but on no stack back into the overflow place, while it has room; false when it has
+    /// none.
+    /// </summary>
+    public bool RestoreOverflow(TPackage package)
+    {
+        if (!HasOverflowRoom || overflow.Contains(package)) return false;
+        overflow.Add(package);
+        return true;
+    }
 
     /// <summary>
     /// <c>IsFullForGood</c> S 0066b6f0: all six stacks <see cref="PackageStack{TPackage}.IsFullOrRejectsType"/>. What
@@ -244,7 +280,8 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     /// <c>FlagPackageStacks::AddPackage</c> S 0066b730: scanning 0..5, the first stack that passes the reserve rule takes
     /// the package, unless two earlier stacks passed the plain test (and failed only the reserve rule): then the first of
     /// those. When no stack passes the reserve rule, the first stack passing the plain test takes it; when none does,
-    /// the package is stored on <b>no</b> stack (answer false), although the caller registers it on the flag.
+    /// the package is stored on <b>no</b> stack (answer false), although the caller registers it on the flag; a flag with an
+    /// overflow place that has room (<see cref="OverflowCapacity"/>, a remake addition) takes it there instead.
     /// </summary>
     public bool AddPackage<TWaypoint>(TPackage package, IPackageRouting<TPackage, TWaypoint> routing) where TWaypoint : IEquatable<TWaypoint>
     {
@@ -262,7 +299,13 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
                 plainAccepting++;
             }
         }
-        if (firstPlain < 0) return false;
+        if (firstPlain < 0)
+        {
+            // the overflow place (remake addition, capacity 0 unless a mod gives one): the original stores the package on no stack
+            if (!HasOverflowRoom) return false;
+            overflow.Add(package);
+            return true;
+        }
         stacks[firstPlain].Push(package);
         return true;
     }
@@ -271,7 +314,7 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     /// <c>FlagPackageStacks::RemovePackage</c> S 0066b7e0: takes the package off its stack (stable); false when it is on
     /// none.
     /// </summary>
-    public bool RemovePackage(TPackage package) => FindStackOf(package)?.Remove(package) ?? false;
+    public bool RemovePackage(TPackage package) => FindStackOf(package)?.Remove(package) ?? overflow.Remove(package);
 
     /// <summary>
     /// The flag side of <c>TransportLink_AttachPackageToFlag</c> S 0053c980 (the caller sets the package's flag reference

@@ -1,4 +1,7 @@
 using Core.Game.Military;
+using Core.Game.Settlers;
+using Sadk.Engine;
+using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -9,12 +12,14 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     /// <summary>
     /// <c>+0xe0</c>: the military part (<see cref="MilitaryComponent"/>).
     /// </summary>
+    [ModApi]
     public MilitaryComponent Military { get; } = new();
 
     /// <summary>
     /// The flag's soldier count and the zone, set by the military when they change (the view's copy).
     /// </summary>
-    internal int ViewZone { get; set; } = -1;
+    [ModApi]
+    public int ViewZone { get; internal set; } = -1;
 
     internal int ViewFlagSoldiers { get; set; }
 
@@ -22,7 +27,8 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     // the territory's activation
     int IMilitaryBuildingView.Zone => Garrisons.ProximityZoneA(this);
     bool IMilitaryBuildingView.TerritoryActive => TerritoryActive;
-    int IMilitaryBuildingView.Capacity => Garrisons.Capacity(this);
+    int IMilitaryBuildingView.Capacity =>
+        Village.World.TryGetSystem<MilitarySystem>(out var military) ? military.Garrisons.CapacityOf(this) : Garrisons.Capacity(this);
     IReadOnlyList<RegistryEntry> IMilitaryBuildingView.OpenOrders => Orders.Select(o => o.Good).ToArray();
     bool ISoldierTrainingView.TrainingEnabled(int slot) => Training is { } t && slot is 0 or 1 && t.Slots[slot].Enabled;
     RegistryEntry? ISoldierTrainingView.TrainingGood(int slot) => Training is { } t && slot is 0 or 1 ? t.Slots[slot].Good : null;
@@ -43,8 +49,17 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
 public sealed partial class Building
 {
     /// <summary>
+    /// Shoots a projectile of <paramref name="type"/> from this building at <paramref name="target"/>
+    /// (<see cref="MilitarySystem.ShootAt"/>): <paramref name="damage"/> to a soldier, death to another settler.
+    /// </summary>
+    [ModApi]
+    public Projectile ShootAt(Settler target, int damage, ProjectileType type) =>
+        Village.World.System<MilitarySystem>().ShootAt(this, target, damage, type);
+
+    /// <summary>
     /// The reason the "building removed" event carries when the military removes it (a capture: transferred; a catapult or a
     /// castle conquest: destroyed); null for the village's own reasons.
     /// </summary>
-    internal RemoveReason? RemovalReason { get; set; }
+    [ModApi]
+    public RemoveReason? RemovalReason { get; set; }
 }

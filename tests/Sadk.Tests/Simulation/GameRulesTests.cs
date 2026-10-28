@@ -116,22 +116,27 @@ public sealed class GameRulesTests
         Assert.False(core.Layered);
         Assert.IsType<Core.Game.Rules.OriginalProductAmount>(core.Get<IProductAmountRule>());
         Assert.IsType<Core.Game.Rules.OriginalGroupMembership>(core.Get<IGroupMembershipRule>());
-        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount;" +
-                     "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", core.Fingerprint);
+        // every rule of core.game has one layer, its own (the rules of other areas are listed beside these two)
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", core.Fingerprint.Split(';'));
+        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", core.Fingerprint.Split(';'));
+        Assert.All(core.Rules, r => Assert.Equal("core.game", Assert.Single(r.Layers).Owner));
         var refined = MatchKit.RefinedCatalog().Rules;
         Assert.True(refined.Layered);
-        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm;" +
-                     "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", refined.Fingerprint);
+        var all = refined.Fingerprint.Split(';');
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm", all);
+        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", all);
+        Assert.Contains(all, r => r.StartsWith("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[")
+            && r.EndsWith("=12]"));
         // each fix by its own switch
-        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount;" +
-                     "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed",
-            MatchKit.RefinedCatalog(("fieldBlessing", "false")).Rules.Fingerprint);
-        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false")).Rules.Fingerprint);
+        var noBlessing = MatchKit.RefinedCatalog(("fieldBlessing", "false")).Rules.Fingerprint.Split(';');
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", noBlessing);
+        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", noBlessing);
+        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false")).Rules.Fingerprint);
     }
 
     /// <summary>
     /// The checksum of the world as built: core.game's rules add nothing (the original's coverage), so <c>{core.game, refined}</c>
-    /// with both fixes off hashes as <c>{core.game}</c>; with a fix on the checksum and the state hash differ from the start.
+    /// with every fix off hashes as <c>{core.game}</c>; with a fix on the checksum and the state hash differ from the start.
     /// </summary>
     [Fact]
     public void TheRuleSetEntersTheChecksumOnlyWhenLayered()
@@ -139,7 +144,7 @@ public sealed class GameRulesTests
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var core = MatchKit.Build(map, MatchKit.Setup(map));
-        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false")));
+        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false")));
         var refined = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog());
         Assert.Equal(core.ComputeChecksum(), off.ComputeChecksum());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());

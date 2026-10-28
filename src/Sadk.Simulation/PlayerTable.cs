@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Village;
@@ -25,6 +26,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
 
     readonly Player[] players = Enumerable.Range(0, SlotCount).Select(i => new Player(i)).ToArray();
 
+    [ModApi]
     public Player this[int index] => players[index];
 
     /// <summary>
@@ -41,6 +43,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// <summary>
     /// Whether <c>index</c> names a slot at all (the original does not check a sender's index, game-commands.md §2.2).
     /// </summary>
+    [ModApi]
     public static bool IsSlot(int index) => index >= 0 && index < SlotCount;
 
     public bool IsActive(int index) => IsSlot(index) && players[index].Active;

@@ -5,6 +5,8 @@ using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Core.Game.Statistics;
 using Core.Game.Village;
+using Sadk.Engine;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Military;
@@ -91,12 +93,22 @@ public sealed class StrikeRules : MilitaryPart
     /// <c>Soldier::GetHitDamage</c> S 00658f20 (<c>SacrificeModifiers::GetSoldierHitDamage</c> S 00663610): the good's hit damage
     /// times its owner's damage bonus, + 0.5, truncated.
     /// </summary>
-    public int HitDamageOf(Soldier s) => (int)((s.SoldierGood?.HitDamage ?? 0) * (double)(Sacrifices?.SoldierDamageFactor(s.Player) ?? 1f) + 0.5);
+    [ModApi]
+    public int HitDamageOf(Soldier s) => HitDamageOf(s.SoldierGood, s.Player);
+
+    /// <summary>
+    /// <see cref="HitDamageOf(Soldier)"/> for a soldier good of <paramref name="player"/>: the good's hit damage times the
+    /// player's damage bonus, + 0.5, truncated (S 00658f20); what a soldier of that good would deal, for a shot without a soldier.
+    /// </summary>
+    [ModApi]
+    public int HitDamageOf(SoldierSection? good, int player) =>
+        (int)((good?.HitDamage ?? 0) * (double)(Sacrifices?.SoldierDamageFactor(player) ?? 1f) + 0.5);
 
     /// <summary>
     /// <c>Soldier::GetArmor</c> S 00658f00 (<c>SacrificeModifiers::GetArmorForProperty</c> S 00663370): the good's armour times its
     /// owner's armour bonus, + 0.5, truncated.
     /// </summary>
+    [ModApi]
     public int ArmorOf(Soldier s) => (int)((s.SoldierGood?.Armor ?? 0) * (double)(Sacrifices?.SoldierArmorFactor(s.Player) ?? 1f) + 0.5);
 
     /// <summary>
@@ -114,14 +126,31 @@ public sealed class StrikeRules : MilitaryPart
             foreach (var id in g.Members)
                 if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
             var target = SoldierById(g.Target);
-            m = StrikeMultiplier(s.SoldierKind, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null);
+            double superiority = s.SoldierKind == 1 ? Superiority : SuperiorityOf(s.Player, standing);
+            m = StrikeMultiplier(s.SoldierKind, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
         }
         return StrikeValue(baseValue, m);
     }
 
+    IGroupSuperiorityRule? superiorityRule;
+
+    /// <summary>
+    /// The world's <c>military.groupSuperiority</c> rule (<see cref="IGroupSuperiorityRule"/>).
+    /// </summary>
+    public IGroupSuperiorityRule SuperiorityRule => superiorityRule ??= World.Rules.TryGet<IGroupSuperiorityRule>(out var r) ? r : OriginalGroupSuperiority.Instance;
+
+    /// <summary>
+    /// The superiority of a sword group of the player with <paramref name="standing"/> members standing, from the world's
+    /// <c>military.groupSuperiority</c> rule, kept in <c>[0, 1]</c> (<see cref="IGroupSuperiorityRule"/>).
+    /// </summary>
+    [ModApi]
+    public double SuperiorityOf(int player, int standing) =>
+        Math.Clamp(SuperiorityRule.Superiority(new GroupSuperiorityQuery(player, standing, World.View<ISacrificesView>())), 0.0, 1.0);
+
     /// <summary>
     /// <c>trunc(f32(base × m) + 0.99)</c> (S 005721a0).
     /// </summary>
+    [ModApi]
     public static int StrikeValue(int baseValue, float m)
     {
         float product = (float)(baseValue * (double)m);
@@ -132,6 +161,7 @@ public sealed class StrikeRules : MilitaryPart
     /// The hit threshold of a strike (S 007798d0): the striker's blocking chance, +50 against a moving opponent; a bow's
     /// <c>threshold − trunc(hitChanceFactor × 100) + 100</c>. The strike hits when the threshold is below the roll <c>% 100</c>.
     /// </summary>
+    [ModApi]
     public static int HitThreshold(int blockingChance, bool opponentMoving, bool bow, float archerHitChanceFactor)
     {
         int threshold = blockingChance + (opponentMoving ? MovingPenalty : 0);
@@ -144,11 +174,19 @@ public sealed class StrikeRules : MilitaryPart
     /// moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
     /// <c>(A + (D − A) × f) / D</c> (<c>D</c> the striker's hit damage, <c>A</c> the target's armor).
     /// </summary>
-    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid)
+    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid) =>
+        StrikeMultiplier(kind, standing, hitDamage, targetArmor, targetValid, Superiority);
+
+    /// <summary>
+    /// <see cref="StrikeMultiplier(int, int, int, int?, bool)"/> with the superiority <paramref name="superiority"/> in place of
+    /// the constant 0.2 (S 0052de30; the world's is <see cref="SuperiorityOf"/>).
+    /// </summary>
+    [ModApi]
+    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid, double superiority)
     {
         if (kind == 1) return 1f;
         double r = Math.Max(standing, 1);
-        float f = (float)((Math.Max((r - 1) * Superiority, 0) + 1) / r);
+        float f = (float)((Math.Max((r - 1) * superiority, 0) + 1) / r);
         if (!targetValid) return f;
         double d = hitDamage, a = targetArmor ?? 0;
         return (float)((a + (d - a) * f) / d);
@@ -160,6 +198,7 @@ public sealed class StrikeRules : MilitaryPart
     /// (<see cref="StatisticsSystem.AddKill"/>, whatever the soldier's life points before, so an overkill counts again) and the
     /// fight state is released. Returns the net damage.
     /// </summary>
+    [ModApi]
     public int TakeDamage(Soldier victim, int attackerPlayer, int value)
     {
         int armor = ArmorOf(victim);
@@ -173,6 +212,20 @@ public sealed class StrikeRules : MilitaryPart
             if (victim.FightState.IsInFight) FightController.ReleaseAll(victim);
         }
         return net;
+    }
+
+    /// <summary>
+    /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt"/>): it has no life
+    /// points, so any hit kills it through the dying path (<see cref="Settler.Kill"/>); not while the cinematic flag is set, as
+    /// <c>Livepoints::Damage</c> S 0065dc20 takes no damage then. No kill is credited (the statistics count soldiers).
+    /// Returns the damage dealt: <paramref name="value"/> when it killed, else 0.
+    /// </summary>
+    [ModApi]
+    public int HitSettler(Settler victim, int attackerPlayer, int value)
+    {
+        if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value);
+        if (CinematicActive || !victim.Kill()) return 0;
+        return value;
     }
 
     internal void LifeChanged(Soldier s) =>

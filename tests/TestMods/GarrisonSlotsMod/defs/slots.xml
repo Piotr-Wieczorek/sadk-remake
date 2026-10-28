@@ -1,0 +1,12 @@
+<Defs>
+  <!-- every military building of the three tribes keeps its garrison in slots: the policy, and the slots' levels -->
+  <Update kind="building" key="guardHouse"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="tower"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="fortress"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="guardHouseBav"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="towerBav"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="fortressBav"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="guardHouseClay"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="towerClay"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+  <Update kind="building" key="fortressClay"><Military><Garrison use="garrisonslots.slots"/></Military><Components><Component use="garrisonslots.slots"/></Components></Update>
+</Defs>

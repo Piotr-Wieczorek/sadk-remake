@@ -140,17 +140,21 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>SettlerSpawn::SpawnSoldierForOrder(kind)</c> S 00565020: the highest level of the kind the stock holds (levels max..0),
+    /// <c>SettlerSpawn::SpawnSoldierForOrder(kind)</c> S 00565020: the highest level of the kind the stock holds (levels max..0)
+    /// that the ordering building's garrison policy accepts (<c>IGarrisonPolicy.Accepts</c>; the original's accepts every one),
     /// taken from the stock (<c>ConsumeSettlerGood</c>), the soldier made at the entrance (state 1, not leaving) and given the
     /// highest remembered value when the stock now holds fewer units than values (<c>TakeSettlerValue</c> S 00564c90, through
     /// <c>Livepoints::Damage</c>).
     /// </summary>
-    EntityId SpawnSoldierForOrder(Building supplier, int kind)
+    EntityId SpawnSoldierForOrder(Building supplier, SettlerOrder order, int kind)
     {
         if (OwnerTribe(supplier) is not { } tribe) return EntityId.None;
         RegistryEntry? good = null;
+        var orderer = order.SlotBuilding ?? order.Building;
+        var (policy, context) = orderer is not null && MilitarySys is { } military ? military.Garrisons.PolicyOf(orderer) : default;
         foreach (int level in SoldierTable.LevelRange(MilitaryConfig, tribe, kind, false))
-            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { } g && supplier.OutputStock.HasGood(g))
+            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { } g && supplier.OutputStock.HasGood(g)
+                && (policy?.Accepts(context, order, g) ?? true))
             {
                 good = g;
                 break;

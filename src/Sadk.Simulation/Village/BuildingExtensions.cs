@@ -47,4 +47,21 @@ public static class BuildingExtensions
     /// </summary>
     public static bool RulesAllowAt(this BuildingDef type, World world, MapPos cell, int player) =>
         PlacementRules.Allow(world, type, cell, player);
+
+    /// <summary>
+    /// One unit of the good out of the depot to another depot, carried by a settler it sends out
+    /// (<see cref="Transport.TransportSystem.SendOut"/>; null when the depot cannot send one now).
+    /// </summary>
+    public static Transport.Package? SendOut(this Building depot, Sadk.Engine.Registry.RegistryEntry good) =>
+        depot.Village.World.System<Transport.TransportSystem>().SendOut(depot, good);
+
+    /// <summary>
+    /// The building's entrance flag (<see cref="Transport.TransportSystem.EntranceFlagOf"/>), null for none.
+    /// </summary>
+    public static Net.Flag? Flag(this Building building) => building.Village.World.System<Transport.TransportSystem>().EntranceFlagOf(building);
+
+    /// <summary>
+    /// The depot's flag for the good is on: it pulls the good in (<see cref="VillageSystem.IsGoodFlagEnabled"/>).
+    /// </summary>
+    public static bool PullsIn(this Building depot, Sadk.Engine.Registry.RegistryEntry good) => depot.Village.IsGoodFlagEnabled(depot, good);
 }

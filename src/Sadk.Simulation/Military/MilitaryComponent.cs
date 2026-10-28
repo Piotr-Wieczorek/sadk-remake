@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Village;
 using Core.Game.Village.Orders;
 using Sadk.Engine.Simulation;
@@ -40,6 +41,7 @@ public sealed class MilitaryComponent
     /// <summary>
     /// <c>+0x5c</c>: the same with the owner's ignore flags; −1 not computed.
     /// </summary>
+    [ModApi]
     public int EnemyDistanceA { get; set; } = -1;
 
     /// <summary>

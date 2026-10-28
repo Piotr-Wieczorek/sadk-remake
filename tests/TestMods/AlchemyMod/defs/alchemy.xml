@@ -1,0 +1,32 @@
+<Defs>
+  <!-- one definition per tribe, as the base game's: every cost good is a tribe's own -->
+  <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="3000" RegenerationDelay="18000">
+    <Costs>
+      <Item Good="gemstonesBav" Amount="10"/>
+      <Item Good="goldBav" Amount="10"/>
+      <Item Good="stoneBav" Amount="10"/>
+      <Item Good="weissbeer" Amount="10"/>
+    </Costs>
+    <NamedEffects><Effect use="alchemy.restoreDeposits"/></NamedEffects>
+  </Sacrifice>
+  <Sacrifice key="alchemy.mineralScots" parent="alchemy.mineralBav">
+    <Costs>
+      <Item Good="gemstonesScots" Amount="10"/>
+      <Item Good="goldScots" Amount="10"/>
+      <Item Good="stoneScots" Amount="10"/>
+      <Item Good="whisky" Amount="10"/>
+    </Costs>
+  </Sacrifice>
+  <Sacrifice key="alchemy.mineralEgypt" parent="alchemy.mineralBav">
+    <Costs>
+      <Item Good="gemstones" Amount="10"/>
+      <Item Good="gold" Amount="10"/>
+      <Item Good="stone" Amount="10"/>
+      <Item Good="milk" Amount="10"/>
+    </Costs>
+  </Sacrifice>
+  <!-- offered at every temple of the tribe, beside the map's list -->
+  <Update kind="tribe" key="bavarians"><OfferedSacrifices><Add>alchemy.mineralBav</Add></OfferedSacrifices></Update>
+  <Update kind="tribe" key="scots"><OfferedSacrifices><Add>alchemy.mineralScots</Add></OfferedSacrifices></Update>
+  <Update kind="tribe" key="egyptians"><OfferedSacrifices><Add>alchemy.mineralEgypt</Add></OfferedSacrifices></Update>
+</Defs>

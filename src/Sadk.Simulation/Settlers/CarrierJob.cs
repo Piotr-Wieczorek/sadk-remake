@@ -227,9 +227,13 @@ public sealed partial class GoToPackageTarget : MoviePackage
         if (CurrentStep == MovieSteps.WaitingAtTarget)
         {
             uint tick = unchecked((uint)transport.World.Tick);
-            if (!PhaseSchedule.IsDue(tick, carrier.IdLo, RetryPeriod) || transport.PackageById(carrier.Package) is not { } p) return false;
+            // the retry period and what a refusal leads to are the carrier behaviour's (StreetCarrier.IsRetryDue, OnRefusedAtFlag)
+            var behaviour = transport.StreetCarrierBehaviour;
+            var street = transport.Net.FindStreet(carrier.Street);
+            var waiting = new CarrierContext(transport, carrier, transport.MoviesOf(carrier), street);
+            if (!behaviour.IsRetryDue(waiting, tick) || transport.PackageById(carrier.Package) is not { } p) return false;
             var target = transport.GetNextWaypoint(p);
-            if (transport.Net.FindStreet(carrier.Street) is not { } street) return false;
+            if (street is null) return false;
             if (!street.Path.Contains(target)) target = carrier.Cell;
             var flag = transport.Net.FindFlagAt(carrier.Player, target);
             if (transport.TryPlacePackageOnFlag(carrier, flag))
@@ -238,7 +242,7 @@ public sealed partial class GoToPackageTarget : MoviePackage
                 Start();
                 return false;
             }
-            if (PhaseSchedule.IsDue(tick, carrier.IdLo, SwapPeriod) && flag is not null) transport.TryStreetSwap(carrier, p, street, flag, target);
+            behaviour.OnRefusedAtFlag(new RefusedAtFlagContext(waiting, p, flag, target, tick));
             return false;
         }
         if (CurrentStep != MovieSteps.MoveToPosition) return false;

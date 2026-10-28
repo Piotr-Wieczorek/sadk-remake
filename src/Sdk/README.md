@@ -443,6 +443,15 @@ the operation it names (the original's code path, cited in its description) and 
 | a building | `b.Is("woodcutter")`, `b.Is(type)` | its type is that one |
 | a building | `b.ChangeType(type)` | `VillageSystem.ChangeType`: the type replaced in place |
 | a `GameSystem` | `OnBuildingPlaced(b => …)`, `OnBuildingCompleted`, `OnBuildingTypeChanged`, `OnBuildingRemoved` | `On<BuildingAdded>` and the others, the building resolved from the event |
+| a depot | `depot.SendOut(good)` | `TransportSystem.SendOut`: one unit out to the depot the return-depot choice gives it |
+| a depot | `depot.PullsIn(good)` | `VillageSystem.IsGoodFlagEnabled`: its flag for the good is on (`ToggleGoodFlag` switches it) |
+| a building | `b.Flag()` | `TransportSystem.EntranceFlagOf`: its entrance flag |
+| a ship | `ship.TakeOffRoute()`, `ship.SailTo(harbour)`, `ship.MoveTo(cell)`, `ship.ReturnToOwnHarbour()` | `NavySystem.TakeOffRoute`, `SailToHarbour` (S 005b97f0), `MoveToTile` (S 005b9920), `ReturnToOwnHarbour` (S 005bab60) |
+| a sacrifice definition | `sacrifice.OfferTo(World, player)` | `SacrificeSystem.AddSacrificeOffer` (`menu.addSacrifice` S 005dac60) |
+| the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the named values of your effects |
+| the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
+| a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
+| a settler | `s.Kill()` | the dying path (the skeleton doodad, erased as died); false when it is dying already (`s.IsDying`) |
 
 The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
 rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
@@ -483,10 +492,130 @@ public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
 and replay record which implementations ran, and a match whose rules differ from the base game's no longer runs in step
-with the original. `validate-mods` lists every rule with its layers. The rules so far: `production.productAmount`
+with the original. `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
-buildings a goods distribution group serves). The shipped `refined` mod is an example of both. A mod may declare rules of
-its own (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change.
+buildings a goods distribution group serves); the shipped `refined` mod changes both. A mod may declare rules of its own
+(`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change, as core.game does
+for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Game.Navy`, `Core.Game.Net`,
+`Core.Game.Settlers`, `Core.Game.Transport`):
+
+- `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
+  original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
+  reads `q.Sacrifices.RunningOf(q.Player)` (the test mod `tests/TestMods/HumanWaveMod`);
+- `navy.routeCapacity` (`IRouteCapacityRule`): how many ships of one player a sea route takes (one in the original), the
+  query saying whether the ship would be a ferry;
+- `net.streetUpgrade` (`IStreetUpgradeRule`, base `OriginalStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
+  which carrier a street orders (`Order`); the query carries the owner's tribe, its second-carrier good, the street's type
+  and its running traffic average;
+- `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
+  owner, tribe, kind and, for a street carrier on his own street, that street's type;
+- `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
+  (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
+  refined's `WaterStreetsByLength` allows any depth up to a length;
+- `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
+  a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there.
+
+```csharp
+[Rule]                                                  // the Scots' streets are upgraded too (tests/TestMods/ScotsRoadsMod)
+public sealed class ScotsCarriersRun(IStepSpeedRule below) : IStepSpeedRule
+{
+    public StepSpeed Step(in StepSpeedQuery q) =>
+        q.OwnStreet == StreetType.Upgraded && q.Tribe?.Entry?.Key == "scots" ? new StepSpeed(1f, q.Speed * 1.2f) : below.Step(q);
+}
+```
+
+### Sacrifice effects
+
+What a sacrifice does is its **effects**, each code registered by name. The original's effect table
+(`SacrificeDef.Effects`, `sf_addEffect`) names its effects by type, and core.game registers every type under a name
+(`sacrifice.soldierDamage`, `sacrifice.expandTerritory`, `sacrifice.functionDestroyShips`, ...: `SacrificeEffectNames.Of`);
+a definition names more in `NamedEffects`, with the parameters the effect reads. The shipped test mod
+`tests/TestMods/AlchemyMod` is a whole sacrifice in data and one class:
+
+```xml
+<Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="3000" RegenerationDelay="18000">
+  <Costs><Item Good="gemstonesBav" Amount="10"/><Item Good="goldBav" Amount="10"/> … </Costs>
+  <NamedEffects><Effect use="alchemy.restoreDeposits"/></NamedEffects>
+</Sacrifice>
+<Update kind="tribe" key="bavarians"><OfferedSacrifices><Add>alchemy.mineralBav</Add></OfferedSacrifices></Update>
+```
+
+```csharp
+[SacrificeEffect("alchemy.restoreDeposits")]
+public sealed class RestoreDeposits : NamedSacrificeEffect
+{
+    public override void Fire(in SacrificeEffectContext c) => c.World.System<MapCapacity>().RestoreTerritoryOf(c.Owner);
+}
+```
+
+An effect (`ISacrificeEffect`, derive from `NamedSacrificeEffect`) is asked at four moments, the places the original runs
+its own:
+
+- `Fire`: once, on the first tick the sacrifice's progress reaches the effect's `threshold` (a fraction of the duration,
+  0 by default: its first tick), while `FiresOnce` (true by default); the original's one-shots (goods, heal, reveal, sink);
+- `Modify`: whenever the modifier tables are rebuilt (the sacrifice's start and end, every other sacrifice's), for the
+  table of the sacrifice's target, as long as it runs (`c.Own`: the table is the owner's). Besides the original's arrays
+  (`Flag`, `OwnBonus`, `Effective` by type) a table holds **named values**: `c.Table.RaiseValue("humanWave.superiority",
+  0.5f)` sets one while the sacrifice runs, and your rule or system reads it with
+  `World.SacrificeModifiers(player).Value("humanWave.superiority", 0.2f)` (the second argument when no sacrifice set it);
+- `Started` and `Ended`: when the sacrifice starts (its costs delivered) and when it ends (`c.Expired`: it ran out; else
+  it was aborted or its building lost), after the tables were rebuilt; the original's territory toggle.
+
+`c.Owner`, `c.Target`, `c.Building`, `c.Sacrifice` and the effect's values (`c.Arg1`, `c.Arg2`, `c.Threshold`, and
+`c.Use` for your own parameters) come with the context. One object serves every match, so an effect keeps no state; what
+it remembers lives in a system of your mod. A later mod's effect under a name replaces the earlier one, the base game's
+too: derive from `DestroyShipsEffect` and override `Sinks(c, ship)` to spare ships from the sink sacrifice. A definition
+that names an effect no loaded mod registers, or parameters it refuses (`CheckParameters`), stops the load. A mod's
+sacrifice is offered at the temples of the tribes whose `OfferedSacrifices` name it (the original offers the map file's
+list only), or in code with `sacrifice.OfferTo(World, player)`.
+
+### Ships
+
+The ships' state machine is the named piece `navy.ferry` (`ShipFerry`, `[Ferry]`): the original's `NNavy::Ship::Update`
+with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, `OnLoading`, `OnUnloading`,
+`OnExpedition`, `OnMilitaryMission`), `NeedsRoute` (whether a ship without a route in a state leaves its service) and
+`FindDock` (which docking position of a harbour exit a ship reserves; the original gives a second ship of the same
+player none). States of your own are numbered from `ShipFerry.FirstModState`: enter one with `FerryContext.Enter`, handle
+it in an override of `UpdateState` and pass every other state to the base. The test mod `tests/TestMods/FleetMod` docks
+ships off the routes and lets two ferries of a player serve one route:
+
+```csharp
+[Rule] public sealed class TwoFerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
+{
+    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? 2 : below.Capacity(q);
+}
+
+[Ferry(NavyNames.Ferry)]
+public sealed class FleetFerry : ShipFerry
+{
+    public const int Docked = FirstModState;
+    protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
+    protected override void UpdateState(in FerryContext c, int state) { if (state != Docked) base.UpdateState(c, state); }
+}
+```
+
+Its command docks a ship with `ship.TakeOffRoute()`, `ship.MoveTo(ship.Movement.Cell)` (an anchorage keeps a ship's
+condition without a route) and `new FerryContext(navy, ship).Enter(FleetFerry.Docked)`.
+
+### Garrisons and combat
+
+How a military building keeps its garrison is a **garrison policy** (`Core.Game.Military.IGarrisonPolicy`), registered by
+name with `[GarrisonPolicy("…")]` and named by the building type: `<Military><Garrison use="mymod.slots"/></Military>`
+(empty: `garrison.original`). Derive from `GarrisonPolicy`, the original's (each member names the original's address),
+and override what changes: `Capacity`, `WantedSize`, `NextOrder` (what the allocation orders), `Surplus` (whom it
+dismisses), `Accepts` (which soldier a supplier sends: the original sends the highest level in stock), `Fits` and
+`Replacement` (the exchange of a misfit, `GarrisonOrder.Exact` for exactly that soldier), `Promotion`, `CanEnter` and
+`Captured`/`TakeIn` (the conquest), `Threat` (the computer players' estimate). The military keeps the mechanics around
+them (the orders, the exchanges, the links, the cooldowns). A policy keeps no state: what it remembers of a building is a
+component on it (`b.Component<T>(name)`), set by the `ComponentAction` command. `Garrisons.PolicyOf(b)` gives a building's
+policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. The test mod
+`tests/TestMods/GarrisonSlotsMod` keeps slots by soldier level.
+
+A building shoots with `b.ShootAt(settler, damage, type)` (`MilitarySystem.ShootAt`): a projectile with the bow's flight
+time from the building; it lands as every projectile does, a soldier takes the damage (`StrikeRules.TakeDamage`, its
+armour and the kill credit), any other settler, which has no life points, dies (`StrikeRules.HitSettler`, `Settler.Kill`).
+`StrikeRules.HitDamageOf(good, player)` is what a soldier of that good would deal with the player's bonus. The test mod
+`tests/TestMods/ArcheryMod` is a watchtower upgrade that shoots at enemy carriers.
 
 ### Placement rules
 
@@ -626,20 +755,35 @@ overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each wi
 
 ### Carriers
 
-How carriers decide is four named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
+How carriers decide is five named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
 in a base class with virtual steps. Derive from the base class and register your class under the same name; the later mod
 in load order wins, and a match records which mod's piece ran:
 
 - `transport.flagAdmission` (`FlagAdmission`, `[FlagAdmission]`): may a settler put his package down at a flag; refused,
   he waits before it and the refusals count toward a street carrier giving the package up. Its steps: `CannotTake`,
-  `Refuse` (the blocked count and ticket), `AdmitByTicket`;
+  `Refuse` (the blocked count and ticket), `AdmitByTicket`; and `CanDrop`, the drop's own test when the carrier's
+  put-down is done (he keeps the package in his hands when it says no);
 - `transport.nextHop` (`NetNextHop`, `[NextHop]`): a package's next flag toward its target flag; the transport caches the
-  answer per package and asks again when the package is put on a flag or its route is checked again;
+  answer per package and asks again when the package is put on a flag or its route is checked again. The context's
+  `Purpose` says whether the answer becomes the package's waypoint (`Route`) or is only looked at (`Probe`), so a
+  router that keeps an account (a load per flag) charges routes only;
+- `transport.returnDepot` (`ReturnDepotChooser`, `[ReturnDepot]`): which depot takes a good nobody ordered (a free package,
+  the unit a giving-up carrier hands back). Override `Accepts` to let a depot refuse a good: the nearest depot that accepts
+  is chosen, and when none does, the nearest of all, so a package never stays without a destination;
 - `transport.choosePackage` (`PackageChooser`, `[PackageChooser]`): which package a waiting carrier takes from his street's
   two flags, and which one he takes in exchange for his own;
 - `carrier.street` (`StreetCarrier`, `[CarrierBehaviour]`): the street carrier's state machine, one virtual handler per
   state (`OnWaitForPackage`, `OnCarry`, `OnPutDown`, ...). States of your own are numbered from `StreetCarrier.FirstModState`:
   enter one from an overridden handler, handle it in an override of `UpdateState` and pass every other state to the base.
+  Waiting before a flag that refused him, `IsRetryDue` says when he asks again (every 10th tick) and `OnRefusedAtFlag`
+  what a refusal leads to (the street swap every 200 ticks in the original).
+
+What the pieces call is the transport's marked surface (`TransportSystem`): `SendOut(depot, good)` sends one unit of a
+depot's stock out with a carrier (it ends at the depot the return-depot choice gives it), `NearestConnectedDepot(flag,
+kind, accepts)`, `ReturnDepotOf`, `TryStreetSwap`, `ComputeNextHop`, `NextHopOf`, `LinkCarried` and the package and flag
+operations; the street net's (`StreetNetSystem`): `FindStreet`, `FindFlagAt`, `GetFlagPathCost`, `BuildStreet`,
+`LinkCarrier`. The test mods `WarehouseBanMod` (a depot refuses a good) and `AntiStallMod` (an overflow place, the sooner
+swap, a router's account) in tests/TestMods use them.
 
 ```csharp
 [FlagAdmission(TransportNames.FlagAdmission)]                       // planks never lie on a street's own flags
@@ -896,7 +1040,46 @@ covers its public members. Anything unmarked may change in any version without n
 to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
-- `Core.Game`: `GameSystem`
+- `Core.Game`: `GameSystem`, `Player.IsEnemyOf`, `PlayerTable.IsSlot`, `PlayerTable.Item`
+- `Core.Game.Entities`: `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`,
+  `DoodadSystem.Remove`, `GroundResources.AddResourceAt`, `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`,
+  `GroundResources.ConsumeAnyResourceAt`, `GroundResources.ConsumeResourceAt`,
+  `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`, `ResourceSystem.AnimalById`,
+  `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`,
+  `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`,
+  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
+  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
+  `ResourceSystem.KillDepositAt`, `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`
+- `Core.Game.Map`: `MapSystem.All`, `MapSystem.ChangeResource`, `MapSystem.ChangeResources`, `MapSystem.ContinentAt`,
+  `MapSystem.ExploreArea`, `MapSystem.HasUnexploredInRadius`, `MapSystem.Height`, `MapSystem.InMap`,
+  `MapSystem.IsExplored`, `MapSystem.ResourceAt`, `MapSystem.TerritoryAt`, `MapSystem.Width`
+- `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`,
+  `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
+  `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
+  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons.Capacity`, `Garrisons.CapacityOf`, `Garrisons.Fraction`,
+  `Garrisons.GarrisonAt`, `Garrisons.GarrisonOf`, `Garrisons.IsIdleInBuilding`, `Garrisons.IsPresentInBuilding`,
+  `Garrisons.LevelOf`, `Garrisons.LinkSlotSoldier`, `Garrisons.OnSlotOrderRemoved`, `Garrisons.PolicyOf`,
+  `Garrisons.TribeOf`, `Garrisons.WantedGarrison`, `Garrisons.Zone`, `GroupSuperiorityQuery`, `IGarrisonPolicy`,
+  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem.BuildingRemoved`,
+  `MilitarySystem.CinematicActive`, `MilitarySystem.Config`, `MilitarySystem.Garrisons`,
+  `MilitarySystem.IsPresentInBuilding`, `MilitarySystem.LevelOf`, `MilitarySystem.Projectiles`,
+  `MilitarySystem.Sacrifices`, `MilitarySystem.ShootAt`, `MilitarySystem.SoldierById`, `MilitarySystem.StrikeRules`,
+  `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.HitDamageOf`,
+  `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`,
+  `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage`
+- `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
+  `IShipFerry`, `NavyNames`, `NavySystem.CreateShip`, `NavySystem.EraseShip`, `NavySystem.Ferry`,
+  `NavySystem.FindNearestIdleShipAtHarbourExit`, `NavySystem.FindShipAtPosition`, `NavySystem.HarbourAt`,
+  `NavySystem.HarbourById`, `NavySystem.Harbours`, `NavySystem.HasPlayerShip`, `NavySystem.IsSinkingOrSunk`,
+  `NavySystem.MoveToTile`, `NavySystem.PlayerShipOn`, `NavySystem.ReleaseShipLink`, `NavySystem.ReturnToOwnHarbour`,
+  `NavySystem.RouteById`, `NavySystem.RouteCapacity`, `NavySystem.Routes`, `NavySystem.SailToHarbour`,
+  `NavySystem.ScheduleSinking`, `NavySystem.ScheduleSinkingNoDelay`, `NavySystem.ShipById`, `NavySystem.Ships`,
+  `NavySystem.TakeOffRoute`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
+  `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`, `ShipFerry`, `ShipMoveStates`,
+  `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
+- `Core.Game.Net`: `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
+  `StreetNetSystem`, `StreetPlanner.ctor`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
+- `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
 - `Core.Game.Rendering.Buildings`: `IBuildingPlaces`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `ICharacterPlaces`
@@ -913,12 +1096,35 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `MenuSelection.Target`, `MenuSelection.World`, `SelectionAction`, `SelectionActions.AddToBox`,
   `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`
+- `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
+  `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
+  `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`, `GoodExchangeEffect`, `ISacrificeEffect`,
+  `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
+  `ProductionSpeedEffect`, `RunScriptEffect`, `RunningSacrifice`, `SacrificeEffectAttribute`, `SacrificeEffectContext`,
+  `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem.AddSacrificeOffer`,
+  `SacrificeSystem.Definition`, `SacrificeSystem.FindRunning`, `SacrificeSystem.Modifiers`, `SacrificeSystem.OfferedTo`,
+  `SacrificeSystem.SacrificeStarted`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`,
+  `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`, `WorkerPauseEffect`
+- `Core.Game.Settlers`: `IStepSpeedRule`, `Settler.Cell`, `Settler.FinePos`, `Settler.Id`, `Settler.IsDying`,
+  `Settler.Kill`, `Settler.Owner`, `Settler.Profession`, `Settler.SettlerType`, `SettlerSystem.All`,
+  `SettlerSystem.ById`, `SettlerSystem.Of`, `Soldier.HitPoints`, `Soldier.MaxHealth`, `Soldier.SoldierGood`,
+  `Soldier.SoldierKind`, `StepSpeed`, `StepSpeedQuery`
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
-  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `ICarrierBehaviour`, `IFlagAdmission`, `INextHop`,
-  `IPackageChooser`, `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `PackageChooser`, `PackageChooserAttribute`,
-  `StreetCarrier`, `StreetChoiceContext`, `TransportNames`
-- `Core.Game.Village`: `Building.ChangeType`, `Building.Component`, `Building.ComponentStates`, `Building.Is`,
-  `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `VillageSystem.ChangeType`
+  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowQuery`, `ICarrierBehaviour`, `IFlagAdmission`,
+  `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`, `NextHopAttribute`,
+  `NextHopContext`, `NextHopPurpose`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
+  `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`,
+  `TransportNames`, `TransportSystem`
+- `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
+  `FlagStacks<TPackage>.OverflowCapacity`
+- `Core.Game.Village`: `Building.ChangeType`, `Building.Component`, `Building.ComponentStates`, `Building.Definition`,
+  `Building.Finished`, `Building.Is`, `Building.Military`, `Building.Orders`, `Building.RemovalReason`,
+  `Building.ShootAt`, `Building.TerritoryActive`, `Building.ViewZone`, `BuildingComponent`, `BuildingExtensions`,
+  `ComponentAction`, `VillageSystem.ById`, `VillageSystem.CanStartTraining`, `VillageSystem.ChangeType`,
+  `VillageSystem.CreateTraining`, `VillageSystem.FinishTraining`, `VillageSystem.IsGoodFlagEnabled`,
+  `VillageSystem.RequestTrainingInputs`, `VillageSystem.StartTraining`, `VillageSystem.SwitchOffHeadquartersTraining`,
+  `VillageSystem.ToggleGoodFlag`
+- `Core.Game.Village.Orders`: `SettlerOrder.Good`, `SettlerOrder.SoldierSlot`
 - `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
   `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
@@ -929,9 +1135,9 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
   `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
   `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
-  `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`,
-  `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierSection`, `SoldierType`, `SoundDef`,
-  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `WorkBehaviourNames`
+  `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`,
+  `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierSection`,
+  `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
   `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
@@ -957,7 +1163,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
   `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`,
   `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
-  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISettlerView`,
+  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`,
   `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
   `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
   `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`,
@@ -965,12 +1171,13 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
   `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
   `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`,
-  `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`,
-  `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
-  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
-  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
-  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `ScriptReport`,
+  `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
   `WorldServices.Register`
 - `Sadk.Presentation.Ui`: `UiTips.RegisterProvider`

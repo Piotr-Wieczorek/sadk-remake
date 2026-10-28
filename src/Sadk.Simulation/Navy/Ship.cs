@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Settlers.Kernels;
 using Core.Game.Village.Orders;
@@ -8,6 +9,7 @@ namespace Core.Game.Navy;
 /// <summary>
 /// <c>EShipState</c> (<c>Ship +0x28</c>, navy.md §2.4; names of 0..4 from the debug overlay strings S 0061a5c0).
 /// </summary>
+[ModApi]
 public static class ShipStates
 {
     public const int SearchShipRoute = 0, WaitForPassengers = 1, Loading = 2, Unloading = 3, Expedition = 4, MilitaryMission = 5,
@@ -17,8 +19,10 @@ public static class ShipStates
 /// <summary>
 /// <c>ENavyMovementState</c> (<c>Movement +0xa4</c>, navy.md §2.6; the names are the remake's).
 /// </summary>
+[ModApi]
 public static class ShipMoveStates
 {
+    // set by Movement::MoveToHarbor S 005b97f0 and Movement::AdvanceRouteLeg S 005b99d0 (navy.md §3.4)
     public const int Idle = 0, ToRouteEntry = 1, AlongRoute = 2, ToDock = 3, AtHarbour = 4;
 }
 
@@ -28,6 +32,7 @@ public static class ShipMoveStates
 /// stop request, the reserved anchorage, the harbour it is docked at or heading for, the route, the anchorage search cooldown
 /// and the route state. The rules are <see cref="ShipNavigation"/>'s.
 /// </summary>
+[ModApi]
 public sealed class ShipMovement
 {
     /// <summary>
@@ -127,6 +132,7 @@ public sealed class ShipMovement
 /// (+0x38, §2.7), the condition (+0x3c) and the military mission (+0x40, §2.9), and the sinking timer (+0x44, not saved). Its cell
 /// is the movement's cell.
 /// </summary>
+[ModApi]
 public sealed partial class Ship : MapEntity, IShipView
 {
     public override EntityKind Kind => EntityKind.Ship;

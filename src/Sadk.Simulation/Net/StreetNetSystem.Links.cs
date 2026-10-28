@@ -1,5 +1,6 @@
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -58,6 +59,7 @@ public sealed partial class StreetNetSystem
     /// settler's side (<see cref="IStreetNetHooks.CarrierLinked"/>), the slot and <c>usable[0] = 1</c>; for slot 1 the
     /// kind-0 continent re-flooded from the start flag when the end flags' kind-0 ids differ (slot 2 never re-floods).
     /// </summary>
+    [ModApi]
     public void LinkCarrier(Street street, EntityId carrier, int slot)
     {
         foreach (var h in hooks) h.CarrierLinked(street, carrier, slot);
@@ -74,6 +76,7 @@ public sealed partial class StreetNetSystem
     /// continent re-flooded from the start flag and then from the end flag (two ids); then the settler's side and, when
     /// asked, his package discarded (<see cref="IStreetNetHooks.CarrierUnlinked"/>).
     /// </summary>
+    [ModApi]
     public void UnlinkCarrier(Street street, int slot, bool discardPackage)
     {
         var carrier = slot == 1 ? street.Carrier : street.SecondCarrier;

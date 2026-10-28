@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Core.Game.Military;
 using Core.Game.Village.Kernels;
@@ -189,6 +190,7 @@ public sealed partial class Building
     /// <summary>
     /// +0xcc <c>orders</c>: the open settler orders linked to this building, in linking order.
     /// </summary>
+    [ModApi]
     public List<SettlerOrder> Orders { get; } = new();
 
     /// <summary>
@@ -199,6 +201,7 @@ public sealed partial class Building
     /// <summary>
     /// The building is finished: its own construction has no work left (<c>IsUnderConstruction</c> S 00526ed0 false).
     /// </summary>
+    [ModApi]
     public bool Finished => !Construction.IsUnderConstruction;
 
     /// <summary>

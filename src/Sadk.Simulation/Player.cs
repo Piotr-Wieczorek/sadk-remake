@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.MapScript;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -123,6 +124,7 @@ public sealed partial class Player : IPlayerView
     /// <summary>
     /// <c>Player::IsEnemyOf</c> S 005be280 (players-victory.md §3.1): another index and another team, or no team.
     /// </summary>
+    [ModApi]
     public bool IsEnemyOf(Player other) => Index != other.Index && (Team != other.Team || Team == -1);
 
     /// <summary>

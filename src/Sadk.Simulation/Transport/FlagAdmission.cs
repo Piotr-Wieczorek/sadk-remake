@@ -21,7 +21,7 @@ namespace Core.Game.Transport;
 /// </list>
 /// A mod extends it by deriving from it and registering its class under the same name; its steps are virtual.
 /// <para>
-/// Completeness: S 0064dae0 complete; <c>AddFlagFullWaitTick</c> S 006513b0 complete;
+/// Completeness: S 0064dae0 complete; the drop test of S 0064d590 (<see cref="CanDrop"/>) complete; <c>AddFlagFullWaitTick</c> S 006513b0 complete;
 /// <c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270 as the event <see cref="MessagePosted"/> with <c>Refresh</c>.
 /// </para>
 /// </summary>
@@ -59,9 +59,18 @@ public class FlagAdmission : IFlagAdmission
     }
 
     /// <summary>
-    /// The flag cannot take the package (<see cref="FlagStacks{TPackage}.CannotTakePackage"/>).
+    /// The drop's own test of <c>PutDownCarriedPackage</c> S 0064d590: the carrier lets go when his exchange partner has just
+    /// left the flag, or when a stack of the flag accepts the package (<see cref="FlagStacks{TPackage}.CannotAcceptPackage"/>).
+    /// On a flag whose overflow place has room (<see cref="IFlagOverflowRule"/>, a remake addition) he lets go too.
     /// </summary>
-    protected virtual bool CannotTake(in FlagAdmissionContext a) => a.Flag.Stacks.CannotTakePackage(a.Package);
+    public virtual bool CanDrop(in FlagAdmissionContext a, bool swapped) =>
+        swapped || !a.Flag.Stacks.CannotAcceptPackage(a.Package) || a.Flag.Stacks.HasOverflowRoom;
+
+    /// <summary>
+    /// The flag cannot take the package (<see cref="FlagStacks{TPackage}.CannotTakePackage"/>) and its overflow place, if it
+    /// has one (<see cref="IFlagOverflowRule"/>, a remake addition; the original's flag has none), is full.
+    /// </summary>
+    protected virtual bool CannotTake(in FlagAdmissionContext a) => a.Flag.Stacks.CannotTakePackage(a.Package) && !a.Flag.Stacks.HasOverflowRoom;
 
     /// <summary>
     /// A refusal: <c>AddFlagFullWaitTick</c> S 006513b0 (blocked count +1, ticket <c>+= 19 − rank</c>), and every 180th time

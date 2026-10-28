@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
@@ -32,7 +33,9 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     int elevationDepth;
     GridRect elevationDirty = GridRect.Empty;
 
+    [ModApi]
     public int Width { get; private set; }
+    [ModApi]
     public int Height { get; private set; }
     public int VertexWidth { get; private set; }
     public int VertexHeight { get; private set; }
@@ -63,8 +66,10 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// <summary>
     /// The whole map as a cell rectangle.
     /// </summary>
+    [ModApi]
     public GridRect All => GridRect.All(Width, Height);
 
+    [ModApi]
     public bool InMap(MapPos c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
 
     public bool InVertexGrid(FinePos v) => v.X >= 0 && v.Y >= 0 && v.X < VertexWidth && v.Y < VertexHeight;
@@ -77,9 +82,13 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public int PatternAt(MapPos c) => patterns[Index(c)];
     public uint GridStateAt(MapPos c) => gridStates[Index(c)];
     public bool HasBits(MapPos c, uint mask) => (gridStates[Index(c)] & mask) != 0;
+    [ModApi]
     public CellResource ResourceAt(MapPos c) => resources[Index(c)];
+    [ModApi]
     public int TerritoryAt(MapPos c) => territory[Index(c)];
+    [ModApi]
     public bool IsExplored(MapPos c, int player) => exploration[player][Index(c)] != 0;
+    [ModApi]
     public int ContinentAt(MapPos c) => continents[Index(c)];
     public uint ConstructionFlagsAt(MapPos c, int player) => construction[player][Index(c)];
     public EntityId ObjectAt(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)];
@@ -106,7 +115,44 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
 
     public void SetTerritory(MapPos c, int owner) => territory[Index(c)] = owner;
 
+    /// <summary>
+    /// A cell's ground resource written as it is, unannounced: the world's build and the original's <c>MapModifier</c> writers
+    /// (<see cref="Entities.GroundResources"/>), which announce it themselves. A mod changes a cell with
+    /// <see cref="ChangeResource"/>.
+    /// </summary>
     public void SetResource(MapPos c, CellResource r) => resources[Index(c)] = r;
+
+    /// <summary>
+    /// A cell's ground resource changed and announced (remake addition, the write of the original's <c>MapModifier</c>
+    /// operations S 006745e0, S 00674650): when it differs, written and <see cref="MapChanged"/> with
+    /// <see cref="MapLayer.GroundResources"/> for the cell, so the geologist's signs, the resource view and the computer
+    /// players' searches see it. <see cref="CellResource.None"/> empties the cell; an amount is 1..7
+    /// (<see cref="Entities.GroundResources.Cap"/>) or <see cref="Entities.GroundResources.Unlimited"/>.
+    /// </summary>
+    [ModApi]
+    public void ChangeResource(MapPos c, CellResource r)
+    {
+        if (ResourceAt(c) == r) return;
+        SetResource(c, r);
+        World.Emit(new MapChanged(MapLayer.GroundResources, new GridRect(c.X, c.Y, c.X, c.Y)));
+    }
+
+    /// <summary>
+    /// Several cells' ground resources changed (<see cref="ChangeResource"/>) and announced as one <see cref="MapChanged"/>
+    /// over the rectangle of the cells that changed (none: no event).
+    /// </summary>
+    [ModApi]
+    public void ChangeResources(IEnumerable<(MapPos Cell, CellResource Resource)> changes)
+    {
+        var rect = GridRect.Empty;
+        foreach (var (c, r) in changes)
+        {
+            if (ResourceAt(c) == r) continue;
+            SetResource(c, r);
+            rect = rect.Union(new GridRect(c.X, c.Y, c.X, c.Y));
+        }
+        if (!rect.IsEmpty) World.Emit(new MapChanged(MapLayer.GroundResources, rect));
+    }
 
     /// <summary>
     /// A cell's pattern id, stored as it is; the bits it decides are the caller's (<c>SetCellPattern</c>, map-resources.md §3.4).
@@ -156,6 +202,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// <c>NMap::Exploration::HasUnexploredInRadius</c> S 00677670: a cell of the spiral of <c>radius</c> around <c>cell</c>,
     /// inside the map, that <c>player</c> has not explored; false for a player outside the slots.
     /// </summary>
+    [ModApi]
     public bool HasUnexploredInRadius(MapPos cell, int player, int radius)
     {
         if (!PlayerTable.IsSlot(player)) return false;
@@ -171,6 +218,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// walking the same spiral, every in-map cell that has a territory owner and a building (object layer 1) makes every
     /// active player who has the cell explored spot that owner.
     /// </summary>
+    [ModApi]
     public void ExploreArea(MapPos center, int radius, int player)
     {
         var players = World.System<PlayerTable>();

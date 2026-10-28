@@ -9,6 +9,7 @@ using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Transport;
 
@@ -49,6 +50,7 @@ public sealed partial class TransportSystem
     /// <summary>
     /// The package in the settler's hands or claimed by him (<c>settler +0x30</c>), or null.
     /// </summary>
+    [ModApi]
     public Package? PackageOf(Settler s) => PackageById(s.Package);
 
     Flag? OwnFlagAt(Settler s, MapPos cell) => Net.FindFlagAt(s.Player, cell);
@@ -58,6 +60,7 @@ public sealed partial class TransportSystem
     /// down here; false without a package or a flag, else the flag admission <see cref="TransportNames.FlagAdmission"/>
     /// (<see cref="FlagAdmission"/>).
     /// </summary>
+    [ModApi]
     public bool TryPlacePackageOnFlag(Settler settler, Flag? flag)
     {
         if (PackageOf(settler) is not { } p || flag is null) return false;
@@ -68,6 +71,7 @@ public sealed partial class TransportSystem
     /// <c>NTransport::System::CanSwapPackagesAtFlag(carried, partner, flag)</c> S 0064d120
     /// (<see cref="FlagStacks{TPackage}.CanSwap"/>).
     /// </summary>
+    [ModApi]
     public static bool CanSwap(Package carried, Package partner, Flag flag) => flag.Stacks.CanSwap(carried, partner);
 
     /// <summary>
@@ -75,6 +79,7 @@ public sealed partial class TransportSystem
     /// goes to the other end of the carrier's street (the package chooser's <see cref="IPackageChooser.ChooseExchange"/>);
     /// null without his street, its two flags or a package in his hands.
     /// </summary>
+    [ModApi]
     public Package? FindSwapPackageAtStreetEnd(Carrier c, Flag flag)
     {
         if (Net.FindStreet(c.Street) is not { Start: { } a, End: { } b } || PackageOf(c) is not { } carried) return null;
@@ -86,6 +91,7 @@ public sealed partial class TransportSystem
     /// <c>NTransport::System::ShouldKeepWalkingToFlag(carrier, flag)</c> S 0064d1a0: with a reservation, whether the swap is
     /// allowed; else true for a building target whose final flag this is, or for a package already registered on a flag.
     /// </summary>
+    [ModApi]
     public bool ShouldKeepWalkingToFlag(Carrier c, Flag flag)
     {
         if (PackageOf(c) is not { } p) return false;
@@ -99,6 +105,7 @@ public sealed partial class TransportSystem
     /// <see cref="IPackageChooser.ChooseOnStreet"/> with the carrier's street, its two flags and the owner's flag on his cell;
     /// null without the street or its two flags.
     /// </summary>
+    [ModApi]
     public Package? ChoosePackageOnStreet(Carrier c)
     {
         if (Net.FindStreet(c.Street) is not { Start: { } a, End: { } b } street) return null;
@@ -149,11 +156,12 @@ public sealed partial class TransportSystem
     /// <summary>
     /// <c>NTransport::System::PutDownCarriedPackage(settler)</c> S 0064d590, the drop's hand-over: a carrier with a live
     /// reservation takes the partner off the flag he stands on (<see cref="DetachFromFlag"/> with that flag, even when the
-    /// partner lies elsewhere; else the reservation is dropped, and a flag that cannot accept the package
-    /// keeps it in his hands); the package leaves his hands and the partner, if any, becomes the carried package. On a flag
+    /// partner lies elsewhere; else the reservation is dropped), and the match's drop test keeps the package in his hands when
+    /// it says no (<see cref="IFlagAdmission.CanDrop"/>; the original's: no stack of the flag accepts it and no partner left); the package leaves his hands and the partner, if any, becomes the carried package. On a flag
     /// (a builder only with his site set) the package is attached if it is not yet, registered as a free package when it has
     /// no target, and placed (<see cref="OnPlacedOnFlag"/>); with no flag it is destroyed.
     /// </summary>
+    [ModApi]
     public void PutDownCarriedPackage(Settler s)
     {
         if (PackageOf(s) is not { } p) return;
@@ -172,7 +180,7 @@ public sealed partial class TransportSystem
                 }
                 else UnlinkReserved(c);
             }
-            if (!swapped && flag is not null && flag.Stacks.CannotAcceptPackage(p)) return;
+            if (flag is not null && !admission.CanDrop(new FlagAdmissionContext(this, s, p, flag), swapped)) return;
         }
         UnlinkCarried(p, s);
         if (s is Carrier carrier && PackageById(carrier.ReservedPackage) is { } next)
@@ -220,6 +228,7 @@ public sealed partial class TransportSystem
     /// (<c>CreatePackageAt</c> S 0064cd90 for an aborted construction; one pass of <c>SpillGoodsOntoFlag</c> S 0064d9d0). The
     /// caller tests <see cref="FlagStacks{TPackage}.IsFullForGood"/> first.
     /// </summary>
+    [ModApi]
     public Package PutPackageOnFlag(Flag flag, RegistryEntry good)
     {
         var p = CreatePackage(flag.Owner, good, flag.Cell, flag.FinePos);

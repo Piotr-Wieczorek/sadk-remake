@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -10,6 +11,7 @@ namespace Core.Game.Navy;
 /// <see cref="SeaRoutes.CanPlayerAssignShip"/>), its sea street (+0x68, the street of type 3 while it exists) and the stored
 /// path from A's exit to B's exit. Its cell is the path's first cell.
 /// </summary>
+[ModApi]
 public sealed class ShipRoute : MapEntity, IShipRouteView
 {
     public override EntityKind Kind => EntityKind.ShipRoute;
@@ -67,6 +69,7 @@ public sealed record ShipRouteAdded(EntityId Id, RegistryEntry? Type, int Owner,
 /// A docking position of a harbour exit (<c>NNavy::DockingPosition</c>, 0x30 bytes, navy.md §2.2): its water cell (+0x28) and the
 /// ship that reserved it (+0x08, none = free). A ship reserves it the moment it is ordered to the harbour.
 /// </summary>
+[ModApi]
 public sealed class DockingPosition
 {
     internal DockingPosition(HarbourExit exit, MapPos cell, EntityId ship)
@@ -96,6 +99,7 @@ public sealed class DockingPosition
 /// One exit of a harbour (<c>ai::navy::HarborExit</c>, 0x40 bytes, navy.md §2.2): its water cell (+0x38), the route leaving there
 /// (+0x18, at most one; none = unused exit) and its docking positions (+0x08, two per exit in all shipped data).
 /// </summary>
+[ModApi]
 public sealed class HarbourExit
 {
     readonly List<DockingPosition> docks = new();
@@ -134,6 +138,7 @@ public sealed class HarbourExit
 /// A harbour (<c>ai::navy::Harbor</c>, 0x58 bytes, navy.md §2.2; map-format.md §6.2): its facing type, its owner (the owner of the
 /// flag on its cell, −1 without one), its cell, its exits in stored order and the flag on its cell.
 /// </summary>
+[ModApi]
 public sealed class Harbour : MapEntity
 {
     readonly List<HarbourExit> exits = new();

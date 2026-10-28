@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -105,6 +106,7 @@ public sealed partial class ResourceSystem
     /// Then into the id index and the vector, onto the active list when it needs updates; the doodads on its vertex are
     /// checked (at once, or at the batch's close) and the construction flags around the cell invalidated.
     /// </summary>
+    [ModApi]
     public Deposit CreateDeposit(RegistryEntry type, MapPos cell, bool full, AddReason reason = AddReason.Placed)
     {
         var map = Map;
@@ -304,6 +306,7 @@ public sealed partial class ResourceSystem
     /// the vector, destroyed) and, inside a map-update batch, the next stage is added full at the same cell and vertex and
     /// the construction flags around the cell invalidated. Returns the next stage, or null.
     /// </summary>
+    [ModApi]
     public Deposit? HarvestDepositAt(MapPos cell)
     {
         var d = DepositAt(cell) ?? throw new InvalidOperationException($"no deposit at {cell} to harvest");
@@ -332,6 +335,7 @@ public sealed partial class ResourceSystem
     /// <c>NResources::System::KillDepositAt(cell)</c> S 00540e60 (Lua <c>map.killDeposits</c>): the cell's deposit is marked
     /// depleted and put on the active list when it is not on it.
     /// </summary>
+    [ModApi]
     public void KillDepositAt(MapPos cell)
     {
         var d = DepositAt(cell) ?? throw new InvalidOperationException($"no deposit at {cell}");
@@ -366,6 +370,7 @@ public sealed partial class ResourceSystem
     /// building's anchor (<see cref="FreeDepositSearch"/>) for a deposit whose good is the wanted good's mining good
     /// (<c>GoodDef.MiningGood</c>, good property +0xbc); null when none.
     /// </summary>
+    [ModApi]
     public Deposit? FindNearestFreeDeposit(MapPos start, RegistryEntry good, int radius)
     {
         var key = (good.Definition as GoodDef)?.MiningGood?.Entry;
@@ -377,6 +382,7 @@ public sealed partial class ResourceSystem
     /// <c>NResources::System::RemoveResourceAt(cell)</c> S 0053f790: the deposit of the cell's object layer 3 removed at once
     /// (<c>RemoveResource</c> S 0053f2a0; a forester whose walk to his new sapling cannot start, S 0077bc50); nothing without one.
     /// </summary>
+    [ModApi]
     public void RemoveDepositAt(MapPos cell)
     {
         if (DepositAt(cell) is { } d) RemoveDeposit(d, RemoveReason.Removed);
@@ -400,6 +406,7 @@ public sealed partial class ResourceSystem
     /// of blocked (0x1), deposit (0x80) and logic object (0x400); no flag (layer 0) and no dig reservation (layer 4) on the cell;
     /// no temporary sign doodad on its sample vertex (<see cref="DoodadSystem.FindAtCell"/> with type 1).
     /// </summary>
+    [ModApi]
     public bool IsDiggable(MapPos cell)
     {
         var map = Map;
@@ -445,6 +452,7 @@ public sealed partial class ResourceSystem
     /// blocked, for mining nor for ships; a type with tree types needs a pattern with a tree type, one that needs a
     /// plantable pattern a pattern for planting.
     /// </summary>
+    [ModApi]
     public bool CanPlaceDepositAt(MapPos cell, DepositDef type)
     {
         var map = Map;
@@ -462,6 +470,7 @@ public sealed partial class ResourceSystem
     /// <c>GameQuery::CanPlaceDepositWithClearance</c> S 0052ef40: <see cref="CanPlaceDepositAt"/>, and neither the cell nor one of
     /// its in-map neighbours is blocked (0x1).
     /// </summary>
+    [ModApi]
     public bool CanPlaceDepositWithClearance(MapPos cell, DepositDef type)
     {
         if (!CanPlaceDepositAt(cell, type)) return false;

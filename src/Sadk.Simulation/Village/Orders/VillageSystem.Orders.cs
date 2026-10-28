@@ -346,7 +346,7 @@ public sealed partial class VillageSystem
     {
         int category = order.Category;
         if ((category != 3 || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
-            return SpawnSoldierForOrder(supplier, (int)((GoodDef)order.Good.Definition!).Soldier.SoldierType);
+            return SpawnSoldierForOrder(supplier, order, (int)((GoodDef)order.Good.Definition!).Soldier.SoldierType);
         return SpawnSettlerOfGood(supplier, order.Good);
     }
 

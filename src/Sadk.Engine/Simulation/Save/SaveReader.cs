@@ -17,6 +17,7 @@ public sealed class SaveFormatException : Exception
 /// original's tagged-section form with its checks (<see cref="TaggedReader"/>); what cannot be read is a
 /// <see cref="SaveFormatException"/>.
 /// </summary>
+[ModApi]
 public sealed class SaveReader : TaggedReader
 {
     public SaveReader(byte[] data, int offset, int count, Registry.Registry? registry) : base(data, offset, count) => Registry = registry;

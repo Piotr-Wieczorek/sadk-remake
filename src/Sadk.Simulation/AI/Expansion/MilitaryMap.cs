@@ -125,6 +125,7 @@ public sealed class MilitaryMap
         var map = ai.Map;
         var village = ai.Village;
         ai.World.TryGetSystem<NavySystem>(out var navy);
+        ai.World.TryGetSystem<Core.Game.Military.MilitarySystem>(out var military);
         int threat = 0, unfinished = 0, score = 0, scoreCatapult = 0, threatCatapult = 0;
         var harbors = new List<MapPos>();
         int x0 = pos.X * 8, y0 = pos.Y * 8;
@@ -139,7 +140,8 @@ public sealed class MilitaryMap
                     score += d.Ai.Score;
                     int t = d.Ai.Threat;
                     if (d.Military.TerritoryBuilding && !d.Depot && d.Military.SoldierLimit != 0)
-                        t = b.Military.Garrison.Count * (t / d.Military.SoldierLimit);
+                        // the building's garrison policy (IGarrisonPolicy.Threat; the original's: garrison × (threat / limit))
+                        t = military is not null ? military.Garrisons.ThreatOf(b, t) : b.Military.Garrison.Count * (t / d.Military.SoldierLimit);
                     threat += t;
                     if (b.EffectiveConstruction.IsUnderConstruction) unfinished += t;
                     if (d.Military.Catapult)

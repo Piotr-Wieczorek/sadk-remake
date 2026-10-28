@@ -2,6 +2,7 @@ using Core.Game.Navy;
 using Core.Game.Net;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Transport;
 
@@ -19,7 +20,8 @@ public sealed partial class TransportSystem
     /// (<c>NavyLink_LinkCargoPackage</c>: the cargo's container and the package's ship reference, +0x98), <c>placedOnFlag = 0</c>.
     /// The package keeps its next waypoint, the opposite harbour's cell.
     /// </summary>
-    internal void LoadPackageIntoCargo(Ship ship, Package p)
+    [ModApi]
+    public void LoadPackageIntoCargo(Ship ship, Package p)
     {
         if (p.FlagRef is { } flag) DetachFromFlag(p, flag);
         ship.Packages.Add(p.Id);
@@ -35,7 +37,8 @@ public sealed partial class TransportSystem
     /// attached to the flag of the ship's harbour and placed (<see cref="OnPlacedOnFlag"/>: the next hop from there), otherwise it
     /// is destroyed. No capacity test: its only caller asked the flag's stacks first.
     /// </summary>
-    internal void UnloadPackageFromCargo(Ship ship, Package p, Flag harbourFlag)
+    [ModApi]
+    public void UnloadPackageFromCargo(Ship ship, Package p, Flag harbourFlag)
     {
         ship.Packages.Remove(p.Id);
         p.CargoShip = EntityId.None;
@@ -52,7 +55,8 @@ public sealed partial class TransportSystem
     /// A package of a destroyed ship's cargo (<c>NavyCargo::ReleaseAll</c> S 005bd0f0): <see cref="DiscardPackage"/>, whose
     /// destructor unlinks it from the cargo (<c>TransportMovement_Destruct</c> S 0064f270 → <c>NavyLink_UnlinkCargoPackage</c>).
     /// </summary>
-    internal void DiscardCargoPackage(Ship ship, Package p)
+    [ModApi]
+    public void DiscardCargoPackage(Ship ship, Package p)
     {
         ship.Packages.Remove(p.Id);
         p.CargoShip = EntityId.None;

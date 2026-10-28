@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
 using Core.Game.Village.Orders;
@@ -30,16 +31,19 @@ public sealed partial class Soldier : ISoldierView
     /// <summary>
     /// <c>Soldier+0x58</c>'s soldier fields (<c>GoodProperty+0x80..+0xb8</c>).
     /// </summary>
+    [ModApi]
     public SoldierSection? SoldierGood => (Profession.Definition as GoodDef)?.Soldier;
 
     /// <summary>
     /// <c>GoodProperty+0x80</c>: 0 sword, 1 bow.
     /// </summary>
+    [ModApi]
     public int SoldierKind => (int)(SoldierGood?.SoldierType ?? SoldierType.Sword);
 
     /// <summary>
     /// <c>GoodProperty+0x88</c> <c>health</c>: the maximum life points.
     /// </summary>
+    [ModApi]
     public int MaxHealth => SoldierGood?.Health ?? 0;
 
     /// <summary>

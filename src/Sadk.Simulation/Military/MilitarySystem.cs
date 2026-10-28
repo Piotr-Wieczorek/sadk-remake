@@ -1,6 +1,7 @@
 using Core.Game.Map;
 using Core.Game.Settlers;
 using Core.Game.Village;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -63,6 +64,7 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The strikes and the combat formulas.
     /// </summary>
+    [ModApi]
     public StrikeRules StrikeRules { get; }
 
     /// <summary>
@@ -78,6 +80,7 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The garrisons of the military buildings and their upkeep.
     /// </summary>
+    [ModApi]
     public Garrisons Garrisons { get; }
 
     /// <summary>
@@ -120,11 +123,13 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// The cinematic flag (<c>GameSystem+0xec</c>, S 00782b60 / S 00782bb0) through the sacrifices' seam
     /// (<see cref="IMilitarySacrifices"/>); false without one.
     /// </summary>
+    [ModApi]
     public bool CinematicActive => Sacrifices?.CinematicActive ?? false;
 
     /// <summary>
     /// The projectiles in creation order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Projectile> Projectiles => ProjectileList.List;
 
     /// <summary>
@@ -140,6 +145,7 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The registry's military configuration (<c>mi_*</c>); its constructor defaults without one.
     /// </summary>
+    [ModApi]
     public MilitaryConfigDef Config => config ??= World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
 
     /// <summary>
@@ -156,6 +162,7 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// A soldier by id, null when it is gone or no soldier.
     /// </summary>
+    [ModApi]
     public Soldier? SoldierById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) as Soldier : null;
 
     internal Building? BuildingById(EntityId id) => id.IsValid && World.TryGetSystem<VillageSystem>(out var v) ? v.ById(id) : null;
@@ -186,7 +193,8 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended; the projectiles flying at it and the catapult's own
     /// lose it (<see cref="ProjectileList.UnlinkBuildingProjectiles"/>). Returns the soldiers that attacked it, for a transfer.
     /// </summary>
-    internal List<EntityId> BuildingRemoved(Building b)
+    [ModApi]
+    public List<EntityId> BuildingRemoved(Building b)
     {
         if (FightController.FightOf(b) is { } f) FightController.ReleaseTargetBuilding(f, b);
         for (int slot = 0; slot < 3; slot++) Garrisons.ClearSlot(b, slot);
@@ -207,10 +215,16 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
         return attackers;
     }
 
+    /// <inheritdoc cref="ProjectileList.ShootAt"/>
+    [ModApi]
+    public Projectile ShootAt(Building source, Settler target, int damage, ProjectileType type) => ProjectileList.ShootAt(source, target, damage, type);
+
     /// <inheritdoc cref="Garrisons.IsPresentInBuilding"/>
+    [ModApi]
     public bool IsPresentInBuilding(Soldier s, bool ignoreFight) => Garrisons.IsPresentInBuilding(s, ignoreFight);
 
     /// <inheritdoc cref="Garrisons.LevelOf"/>
+    [ModApi]
     public int LevelOf(Soldier s) => Garrisons.LevelOf(s);
 
     /// <inheritdoc cref="FightController.IsPlayerInvolved"/>

@@ -229,6 +229,9 @@ public sealed partial class TransportSystem : ISaveSection
             p.RefreshCell();
             World.Emit(p.Added(AddReason.Loaded));
         }
+        // the overflow places (remake addition, not saved): a package on a flag with one but on none of its stacks goes back into it
+        foreach (var p in packages)
+            if (p.FlagRef is { Stacks.OverflowCapacity: > 0 } of && p.PlacedOnFlag && of.Stacks.FindStackOf(p) is null) of.Stacks.RestoreOverflow(p);
         var piled = new HashSet<Package>(ReferenceEqualityComparer.Instance);
         for (int player = 0; player < PlayerTable.SlotCount; player++)
             foreach (var f in Net.FlagsOf(player))

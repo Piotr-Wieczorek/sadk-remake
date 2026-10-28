@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -30,6 +31,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
 
     public int Count => classes.Sum(c => c.Count);
 
+    [ModApi]
     public Doodad? ById(EntityId id)
     {
         foreach (var c in classes)
@@ -144,6 +146,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// <c>RemoveDoodad</c> S 00544480: from its container and index; a blocking doodad clears grid bit 0x400; "doodad
     /// destroyed".
     /// </summary>
+    [ModApi]
     public void Remove(Doodad d, RemoveReason reason)
     {
         if (!classes[(int)d.Class].Remove(d.Id)) return;
@@ -160,6 +163,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// blocking type snapped to its cell's sample vertex; then by type: a lifetime of at least 1 makes it temporary, else
     /// not blocking static, else blocking with grid bit 0x400 on its cell; "doodad added".
     /// </summary>
+    [ModApi]
     public Doodad Add(Sadk.Engine.Registry.RegistryEntry type, FinePos at, AddReason reason = AddReason.Placed)
     {
         var def = type.Definition as DoodadDef ?? throw new ArgumentException($"{type} is not a doodad type", nameof(type));
@@ -187,6 +191,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// <c>NDoodads::System::FindDoodadAtFinePos</c> S 00544080 (read 2026-10-16): the static doodad indexed at the vertex, else the
     /// first temporary one (ascending id) drawn there, else the blocking one indexed there; null when none.
     /// </summary>
+    [ModApi]
     public Doodad? FindAt(FinePos v)
     {
         var map = World.System<MapSystem>();
@@ -202,6 +207,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// cell's sample vertex. Type <see cref="DoodadType.Landscape"/> (0): the static index, then the temporary doodads of type 0,
     /// then the blocking index; another type: only the temporary doodads of that type (the geologist's sign test).
     /// </summary>
+    [ModApi]
     public Doodad? FindAtCell(MapPos cell, DoodadType type)
     {
         var map = World.System<MapSystem>();

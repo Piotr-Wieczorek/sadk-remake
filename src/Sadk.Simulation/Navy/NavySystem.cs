@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.AI;
 using Core.Game.Entities;
 using Core.Game.Map;
@@ -100,16 +101,19 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// +0x28: the routes in map order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<ShipRoute> Routes => routes;
 
     /// <summary>
     /// +0x44: the harbours in map order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Harbour> Harbours => harbours;
 
     /// <summary>
     /// +0x1c: the ships in creation order; every per-tick loop walks it front to back.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Ship> Ships => ships;
 
     /// <summary>
@@ -135,6 +139,21 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     internal INavyAi? Ai { get; private set; }
 
     /// <summary>
+    /// The game rule <c>navy.routeCapacity</c> (<see cref="IRouteCapacityRule"/>).
+    /// </summary>
+    [ModApi]
+    public IRouteCapacityRule RouteCapacity => routeCapacity ??= World.Rules.Get<IRouteCapacityRule>();
+    IRouteCapacityRule? routeCapacity;
+
+    /// <summary>
+    /// The ships' state machine, the named piece <c>navy.ferry</c> (<see cref="ShipFerry"/>, a mod's class under the name).
+    /// </summary>
+    [ModApi]
+    public IShipFerry Ferry => ferry ??= World.Catalog.Named.TryGet<IShipFerry>(NavyNames.FerryRegistry, NavyNames.Ferry, out var f)
+        ? f : throw new InvalidOperationException($"no mod of the set registers the {NavyNames.Ferry}");
+    IShipFerry? ferry;
+
+    /// <summary>
     /// The systems beside the navy it asks, each the first of the world's systems that is one (null: none), taken once at the
     /// set-up, when every system of the world exists.
     /// </summary>
@@ -149,13 +168,16 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         Ai = systems.OfType<INavyAi>().FirstOrDefault();
     }
 
+    [ModApi]
     public ShipRoute? RouteById(EntityId id) => id.IsValid ? routeById.GetValueOrDefault(id) : null;
 
+    [ModApi]
     public Harbour? HarbourById(EntityId id) => id.IsValid ? harbourById.GetValueOrDefault(id) : null;
 
     /// <summary>
     /// <c>HarborList::FindAtPos(pos)</c> S 005b5d20: the first harbour in list order whose cell is the position; null for none.
     /// </summary>
+    [ModApi]
     public Harbour? HarbourAt(MapPos cell)
     {
         foreach (var h in harbours)
@@ -166,11 +188,13 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// <c>NNavy::System::FindShipByUnique</c> S 005b3810.
     /// </summary>
+    [ModApi]
     public Ship? ShipById(EntityId id) => id.IsValid ? shipById.GetValueOrDefault(id) : null;
 
     /// <summary>
     /// <c>NNavy::System::FindShipAtPosition</c> S 005b3960: the first ship in vector order whose cell is <paramref name="cell"/>.
     /// </summary>
+    [ModApi]
     public Ship? FindShipAtPosition(MapPos cell)
     {
         foreach (var s in ships)
@@ -224,15 +248,18 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     public (MapPos Water, MapPos Shore) FindShipPlacement(MapPos origin, int radius, int player) => Coast.FindShipPlacement(origin, radius, player);
 
     /// <inheritdoc cref="SeaRoutes.HasPlayerShip"/>
+    [ModApi]
     public bool HasPlayerShip(ShipRoute r, int player) => SeaRoutes.HasPlayerShip(r, player);
 
     /// <inheritdoc cref="SeaRoutes.PlayerShipOn"/>
+    [ModApi]
     public Ship? PlayerShipOn(ShipRoute r, int player) => SeaRoutes.PlayerShipOn(r, player);
 
     /// <inheritdoc cref="SeaRoutes.AreContinentsConnectedForPlayer"/>
     public bool AreContinentsConnectedForPlayer(int player, int a, int b) => SeaRoutes.AreContinentsConnectedForPlayer(player, a, b);
 
     /// <inheritdoc cref="ShipNavigation.MoveToTile"/>
+    [ModApi]
     public void MoveToTile(Ship s, MapPos target) => Navigation.MoveToTile(s, target);
 
     /// <inheritdoc cref="Expeditions.LinkShipUnit"/>

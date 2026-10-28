@@ -5,6 +5,7 @@ using Core.Game.Settlers;
 using Core.Game.Statistics;
 using Core.Game.Village;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Sacrifices;
@@ -67,71 +68,97 @@ public sealed partial class SacrificeSystem
 
     /// <summary>
     /// <c>ai::logic::Sacrifice::UpdateTimedEffects</c> S 00660960, every tick of a running sacrifice: nothing for a definition
-    /// without effects; else <c>progress = float(u32(tick − start)) / float(u32(duration))</c> in float32, and every effect of a
-    /// type above 15 whose threshold (as a float) is ≤ the progress and that has not fired is applied
-    /// (<see cref="ApplyEffect"/>) and marked, in list order. A duration of 0 is not guarded (the float division gives infinity,
-    /// or NaN on the start tick, which no threshold passes).
+    /// without effects; else <c>progress = float(u32(tick − start)) / float(u32(duration))</c> in float32, and every effect that
+    /// fires once (the original's types above 15, <see cref="ISacrificeEffect.FiresOnce"/>) whose threshold (as a float) is ≤ the
+    /// progress and that has not fired is applied (<c>Sacrifice::ApplyEffect</c> S 00660500, the effect registered under its
+    /// name: <see cref="ISacrificeEffect.Fire"/>) and marked, in list order. A duration of 0 is not guarded (the float division
+    /// gives infinity, or NaN on the start tick, which no threshold passes).
     /// </summary>
     void UpdateTimedEffects(RunningSacrifice s)
     {
-        var effects = s.Def.Effects;
-        if (effects.Count == 0) return;
+        var effects = EffectsOf(s);
+        if (effects.Length == 0) return;
         float elapsed = (float)unchecked((uint)(World.Tick - s.StartTick));
         float duration = (float)unchecked((uint)s.Def.Duration);
-        for (int i = 0; i < effects.Count; i++)
+        for (int i = 0; i < effects.Length; i++)
         {
             var e = effects[i];
-            if ((int)e.Type <= OneShotTypeAbove) continue;
+            if (!e.Code.FiresOnce) continue;
             float progress = elapsed / duration;
-            if (!((float)e.Threshold <= progress) || s.Fired[i]) continue;
-            ApplyEffect(s, e);
+            if (!(SacrificeEffectValues.Threshold(e.Row, e.Use) <= progress) || s.Fired[i]) continue;
+            e.Code.Fire(new SacrificeEffectContext(this, s, e.Row, e.Use));
             s.Fired[i] = true;
         }
     }
 
     /// <summary>
-    /// <c>Sacrifice::ApplyEffect</c> S 00660500: 1001 goods into the building's output stock, 1003 heal the owner's soldiers,
-    /// 1004 reveal the target's buildings, 1005 reveal every harbour, 1006 the map script's <c>sacrifice_execute</c>, 1007 reveal
-    /// the map, 1008 sink the target's finished ships; 1000, 1002 and any other type nothing.
+    /// One effect of a definition with the code its name resolves to: a row of the original's table (<see cref="Row"/>) or a
+    /// named use (<see cref="Use"/>).
     /// </summary>
-    void ApplyEffect(RunningSacrifice s, SacrificeEffect e)
+    internal readonly record struct ResolvedEffect(ISacrificeEffect Code, SacrificeEffect? Row, SlotUse? Use);
+
+    readonly Dictionary<RegistryEntry, ResolvedEffect[]> resolvedEffects = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<SacrificeEffectType, ISacrificeEffect> unknownEffects = new();
+
+    /// <summary>
+    /// The effects of a sacrifice's definition in order, each with its code (<see cref="SacrificeEffectNames"/>): the rows of
+    /// <see cref="SacrificeDef.Effects"/> by their type's name, then <see cref="SacrificeDef.NamedEffects"/> by theirs. A row
+    /// whose type has no name, or whose name no mod registers, runs as the original runs an unknown type.
+    /// </summary>
+    internal ResolvedEffect[] EffectsOf(RunningSacrifice s)
     {
-        switch (e.Type)
+        if (resolvedEffects.TryGetValue(s.Definition, out var done)) return done;
+        var def = s.Def;
+        var named = World.Catalog.Named;
+        var list = new ResolvedEffect[def.Effects.Count + def.NamedEffects.Count];
+        for (int i = 0; i < def.Effects.Count; i++)
         {
-            case SacrificeEffectType.FunctionGoodExchange:
-                GiveGoods(s, e);
-                break;
-            case SacrificeEffectType.FunctionSoldierHeal:
-                HealOwnUnits(s);
-                break;
-            case SacrificeEffectType.FunctionExploreEnemy:
-                RevealTargetBuildings(s);
-                break;
-            case SacrificeEffectType.FunctionExploreHarbors:
-                RevealHarbours(s, e.Arg1);
-                break;
-            case SacrificeEffectType.FunctionRunScript:
-                scriptSide?.SacrificeExecute(s.DefinitionId);
-                break;
-            case SacrificeEffectType.FunctionExploreMap:
-                if (World.TryGetSystem<MapSystem>(out var map)) map.ExploreArea(new MapPos(0, 0), RevealMapRadius, s.Owner);
-                break;
-            case SacrificeEffectType.FunctionDestroyShips:
-                SinkTargetShips(s);
-                break;
+            var row = def.Effects[i];
+            if (SacrificeEffectNames.Of(row.Type) is not { } name || !named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, name, out var code))
+            {
+                if (!unknownEffects.TryGetValue(row.Type, out code)) unknownEffects[row.Type] = code = new UnknownSacrificeEffect(row.Type);
+            }
+            list[i] = new ResolvedEffect(code, row, null);
         }
+        for (int i = 0; i < def.NamedEffects.Count; i++)
+        {
+            var use = def.NamedEffects[i];
+            if (!named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, use.Use, out var code))
+                throw new InvalidOperationException($"the sacrifice {s.Definition.Key} names the effect {use.Use}, which no mod of the set registers");
+            list[def.Effects.Count + i] = new ResolvedEffect(code, null, use);
+        }
+        resolvedEffects[s.Definition] = list;
+        return list;
     }
+
+    /// <summary>
+    /// The map script's side of <c>FunctionRunScript</c> (1006): <c>sacrifice_execute(definition id)</c> when a script is loaded.
+    /// </summary>
+    internal void RunScript(RunningSacrifice s) => scriptSide?.SacrificeExecute(s.DefinitionId);
+
+    /// <summary>
+    /// <c>FunctionExploreMap</c> (1007, S 00660020): the whole map explored for the owner (<see cref="RevealMapRadius"/> from (0, 0)).
+    /// </summary>
+    internal void RevealMap(RunningSacrifice s)
+    {
+        if (World.TryGetSystem<MapSystem>(out var map)) map.ExploreArea(new MapPos(0, 0), RevealMapRadius, s.Owner);
+    }
+
+    /// <summary>
+    /// The navy beside the sacrifices (<see cref="ISacrificeNavy"/>), null without one.
+    /// </summary>
+    internal ISacrificeNavy? NavySide => navySide;
 
     /// <summary>
     /// <c>Sacrifice::ApplyGiveGoods</c> S 0065ffc0: <c>arg2</c> times one unit of good <c>arg1</c> into the building's output
     /// stock (its worker carries them to the flag, one per walk), then <c>Statistics::AddGoodAmount(building owner, good, arg2)</c>,
     /// also for a non-positive count.
     /// </summary>
-    void GiveGoods(RunningSacrifice s, SacrificeEffect e)
+    internal void GiveGoods(RunningSacrifice s, RegistryEntry? good, int count)
     {
-        if (BuildingOf(s.Building) is not { } b || e.Good?.Entry is not { } good) return;
-        for (int i = 0; i < e.Arg2; i++) b.OutputStock.AddOne(good);
-        if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(b.Owner, good, e.Arg2);
+        if (BuildingOf(s.Building) is not { } b || good is null) return;
+        for (int i = 0; i < count; i++) b.OutputStock.AddOne(good);
+        if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(b.Owner, good, count);
         World.Emit(new BuildingStockChanged(b.Id));
     }
 
@@ -141,7 +168,7 @@ public sealed partial class SacrificeSystem
     /// half, clearing the remembered life points of the soldiers stocked in the owner's occupied barracks (<c>SettlerSpawn +0x10</c>),
     /// comes with the stocked soldiers (village-buildings.md §3.11).
     /// </summary>
-    void HealOwnUnits(RunningSacrifice s)
+    internal void HealOwnUnits(RunningSacrifice s)
     {
         if (!World.TryGetSystem<SettlerSystem>(out var settlers)) return;
         foreach (var settler in settlers.Of(SettlerType.Soldier).ToArray())
@@ -157,7 +184,7 @@ public sealed partial class SacrificeSystem
     /// has an explore radius above 0 and whose territory updater is active: the "reveal building" callback, then its explore
     /// radius explored around it for the owner.
     /// </summary>
-    void RevealTargetBuildings(RunningSacrifice s)
+    internal void RevealTargetBuildings(RunningSacrifice s)
     {
         if (Village is not { } village || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var b in village.Buildings.ToArray())
@@ -173,27 +200,13 @@ public sealed partial class SacrificeSystem
     /// <c>Sacrifice::ApplyRevealHarbors</c> S 00660100: every harbour of the navy (no owner filter): the callback, then a disc of
     /// <c>arg1</c> explored for the owner.
     /// </summary>
-    void RevealHarbours(RunningSacrifice s, int radius)
+    internal void RevealHarbours(RunningSacrifice s, int radius)
     {
         if (navySide is not { } navy || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var (id, cell) in navy.Harbours())
         {
             World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealNavyObject, id) { Sacrifice = s.Id, Owner = s.Owner, Cell = cell });
             map.ExploreArea(cell, radius, s.Owner);
-        }
-    }
-
-    /// <summary>
-    /// <c>Sacrifice::ApplySinkTargetShips</c> S 00660360: every ship of the target whose construction is complete is scheduled to
-    /// sink, then gets the callback; ships on the slipway are spared.
-    /// </summary>
-    void SinkTargetShips(RunningSacrifice s)
-    {
-        if (navySide is not { } navy) return;
-        foreach (var (id, cell) in navy.CompletedShipsOf(s.Target))
-        {
-            navy.ScheduleSinking(id);
-            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.SinkShip, id) { Sacrifice = s.Id, Owner = s.Owner, Cell = cell });
         }
     }
 }

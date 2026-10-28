@@ -1,6 +1,7 @@
 using Core.Game.Map;
 using Core.Game.Navy;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -21,6 +22,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// <summary>
     /// +0x88: a player's flags in creation order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Flag> FlagsOf(int player) => flagsByPlayer[player];
 
     /// <summary>
@@ -33,12 +35,14 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// </summary>
     public NetContinentIndex NetContinents { get; } = new();
 
+    [ModApi]
     public Flag? FlagById(EntityId id) => flags.GetValueOrDefault(id);
 
     /// <summary>
     /// <c>NNet::System::FindFlagAt(player, cell)</c> (S 00664d70 and its sibling): the player's flag whose id object layer 0 of
     /// the cell holds, or null.
     /// </summary>
+    [ModApi]
     public Flag? FindFlagAt(int player, MapPos cell)
     {
         var map = World.System<MapSystem>();
@@ -114,7 +118,8 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// <c>NNet::System::RemoveForeignStreetsInRadius(cell, radius)</c>, step 4 of a territory change
     /// (<see cref="MapSystem.OnTerritoryChangedAt"/>).
     /// </summary>
-    internal void RemoveForeignStreetsInRadius(MapPos cell, int radius) => OnRemoveForeignStreets(cell, radius);
+    [ModApi]
+    public void RemoveForeignStreetsInRadius(MapPos cell, int radius) => OnRemoveForeignStreets(cell, radius);
 
     public bool TryGetEntity(EntityId id, out object entity)
     {

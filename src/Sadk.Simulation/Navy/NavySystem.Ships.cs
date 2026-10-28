@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Net;
 using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
@@ -21,7 +22,7 @@ public sealed partial class NavySystem
     /// </summary>
     Ship NewShip(int player, MapPos cell, MapPos? buildCell)
     {
-        var s = new Ship { Owner = player };
+        var s = new Ship { Owner = player, Navy = this };
         s.Movement.Cell = cell;
         s.Movement.Target = cell;
         s.SyncCell();
@@ -44,6 +45,7 @@ public sealed partial class NavySystem
     /// <c>NNavy::System::CreateShip(player, cell)</c> S 005b42f0 (<c>na_createShip</c>, the editor, an ownership transfer): a finished
     /// ship on the cell, appended to the vector; no test that the cell is water.
     /// </summary>
+    [ModApi]
     public Ship CreateShip(int player, MapPos cell) => NewShip(player, cell, null);
 
     /// <summary>
@@ -56,6 +58,7 @@ public sealed partial class NavySystem
     /// <c>NNavy::System::EraseShipByUnique</c> S 005b3890 (<c>na_destroyShip</c>, an ownership transfer, a removed ship-building site):
     /// the first ship with the id destroyed at once, the order of the others kept; an unknown id does nothing.
     /// </summary>
+    [ModApi]
     public void EraseShip(EntityId id)
     {
         int i = ships.FindIndex(s => s.Id == id);
@@ -93,143 +96,50 @@ public sealed partial class NavySystem
     }
 
     /// <summary>
-    /// <c>NNavy::Ship::Update</c> S 005bb500 (navy.md §3.7), one ship of the navy's tick.
+    /// <c>NNavy::Ship::Update</c> S 005bb500 (navy.md §3.7), one ship of the navy's tick: the named piece <c>navy.ferry</c>
+    /// (<see cref="ShipFerry"/>).
     /// </summary>
-    void UpdateShip(Ship s)
+    void UpdateShip(Ship s) => Ferry.Update(new FerryContext(this, s));
+
+    /// <summary>
+    /// The branch of <c>NNavy::Ship::Update</c> S 005bb500 for a ship without a route in a state that needs one: its pending
+    /// passengers unassigned, an active expedition released, an active mission finished, state 0 (searching a route).
+    /// </summary>
+    internal void LeaveService(Ship s)
     {
-        if (s.State is ShipStates.Sinking or ShipStates.Sunk)
-        {
-            // PhaseTimer::Tick S 00775fd0: with a timer, one tick down; at < 1 the timer ends (id −1, left 0)
-            if (s.SinkTimerId != -1)
-            {
-                s.SinkTimerLeft--;
-                if (s.SinkTimerLeft < 1)
-                {
-                    s.SinkTimerId = -1;
-                    s.SinkTimerLeft = 0;
-                }
-            }
-            if (s.SinkTimerLeft < 1) s.State = ShipStates.Sunk;
-            return;
-        }
-        if (!s.Finished) return;
-        var m = s.Movement;
-        if (!m.Route.IsValid && s.State != ShipStates.SearchShipRoute && s.State != ShipStates.SinkScheduled)
-        {
-            Cargo.UnassignPendingSettlers(s);
-            if (s.ExpeditionActive) Expeditions.ReleaseAndDeactivate(s);
-            if (s.MilitaryActive) FinishMilitary(s);
-            s.State = ShipStates.SearchShipRoute;
-        }
-        var previous = m.Cell;
-        Navigation.UpdateMovement(s);
-        if (!m.LyingStill)
-        {
-            if (m.Cell != previous && Map.HasUnexploredInRadius(m.Cell, s.Owner, 3)) Map.ExploreArea(m.Cell, 3, s.Owner);
-            if (s.State == ShipStates.Unloading && Phase(s, 11)) Cargo.AssignWaitingSettlers(s);
-            return;
-        }
-        if (s.State == ShipStates.SinkScheduled)
-        {
-            s.StateCountdown--;
-            if (s.StateCountdown < 1) BeginSinking(s);
-            return;
-        }
-        // ai::navy::NavyCondition::Update S 005bdc30
-        if (m.MarkedTile.IsNone && !m.Route.IsValid) s.Condition--;
-        else if (s.Condition < 100) s.Condition++;
-        if (s.Condition < 1)
-        {
-            BeginSinking(s);
-            return;
-        }
-        switch (s.State)
-        {
-            case ShipStates.SearchShipRoute:
-                if (s.ExpeditionActive)
-                {
-                    s.State = ShipStates.Expedition;
-                    return;
-                }
-                if (s.MilitaryActive)
-                {
-                    s.State = ShipStates.MilitaryMission;
-                    return;
-                }
-                if (m.MarkedTile.IsNone) return;
-                Cargo.DisembarkOneSettler(s);
-                if (s.StateCountdown > 100)
-                {
-                    s.StateCountdown = 0;
-                    ReturnToOwnHarbour(s);
-                    return;
-                }
-                s.StateCountdown++;
-                return;
-            case ShipStates.WaitForPassengers:
-            {
-                if (s.StateCountdown < 101)
-                {
-                    s.StateCountdown++;
-                    return;
-                }
-                s.StateCountdown = 0;
-                if (HarbourById(m.TargetHarbour) is not { } here || RouteById(m.Route) is not { } r) return;
-                if (HarbourById(r.Opposite(here.Id)) is not { } there) return;
-                var hereFlag = Net?.FlagById(here.Flag);
-                var thereFlag = Net?.FlagById(there.Flag);
-                if ((hereFlag is not null && thereFlag is not null && Cargo.HasPendingCargoFor(hereFlag, thereFlag)) || !Cargo.IsEmpty(s))
-                {
-                    s.State = ShipStates.Loading;
-                    return;
-                }
-                if (hereFlag is not null && thereFlag is not null && Cargo.HasPendingCargoFor(thereFlag, hereFlag))
-                {
-                    Navigation.MoveToHarbour(s, there);
-                    s.State = ShipStates.Unloading;
-                }
-                return;
-            }
-            case ShipStates.Loading:
-                if (Cargo.LoadAtHarbour(s) || Cargo.UnloadOnePackage(s, true)) return;
-                if (s.StateCountdown <= Config.WaitTime)
-                {
-                    s.StateCountdown += Cargo.IsFull(s) ? Config.WaitTime + 1 : 1;
-                    return;
-                }
-                if (!Cargo.IsEmpty(s))
-                {
-                    Navigation.SailToOppositeRouteEnd(s);
-                    s.State = ShipStates.Unloading;
-                    return;
-                }
-                s.State = ShipStates.WaitForPassengers;
-                return;
-            case ShipStates.Unloading:
-                if (!Cargo.UnloadStep(s))
-                {
-                    s.State = ShipStates.WaitForPassengers;
-                    s.StateCountdown = 100;
-                }
-                return;
-            case ShipStates.Expedition:
-                if (Expeditions.Update(s)) s.State = m.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
-                return;
-            case ShipStates.MilitaryMission:
-                if (UpdateMilitary(s))
-                {
-                    s.State = ShipStates.SearchShipRoute;
-                    ReturnToOwnHarbour(s);
-                }
-                return;
-        }
+        Cargo.UnassignPendingSettlers(s);
+        if (s.ExpeditionActive) Expeditions.ReleaseAndDeactivate(s);
+        if (s.MilitaryActive) FinishMilitary(s);
+        s.State = ShipStates.SearchShipRoute;
     }
+
+    /// <summary>
+    /// A ship taken off its sea route (remake addition, the original's steps): <c>NavyLink_UnlinkMovementRoute</c> S 0053c3f0
+    /// (the route and the docking position released, the move stopped, the ship out of the route's list, the route's sea street
+    /// updated), then what the ship's update does to a ship that lost its route (S 005bb500: pending passengers unassigned, an
+    /// expedition or mission ended, state 0). Cargo aboard stays aboard. A ship in state 0 takes up the nearest own route again
+    /// after 100 still ticks (<see cref="ShipFerry"/>), unless a mod's state keeps it off. A ship without a route does nothing.
+    /// </summary>
+    [ModApi]
+    public void TakeOffRoute(Ship s)
+    {
+        if (RouteById(s.Movement.Route) is not { } r) return;
+        SeaRoutes.UnlinkMovementRoute(s, r);
+        LeaveService(s);
+    }
+
+    /// <summary>
+    /// A ship sent to a harbour (<c>Movement::MoveToHarbor</c> S 005b97f0): a docking position there reserved, along its route
+    /// when the harbour is an end of it, else straight to the dock. True when it already lies there.
+    /// </summary>
+    [ModApi]
+    public bool SailToHarbour(Ship s, Harbour h) => Navigation.MoveToHarbour(s, h);
 
     /// <summary>
     /// <c>Ship::BeginSinking</c> S 005bb010: condition −100; lying still → state 6 with the sinking timer at <c>sinkingTime</c>;
     /// otherwise the stop request (retried on the next still tick, since the condition stays below 1).
     /// </summary>
-    void BeginSinking(Ship s)
+    internal void BeginSinking(Ship s)
     {
         s.Condition = -100;
         if (s.Movement.LyingStill)
@@ -246,11 +156,13 @@ public sealed partial class NavySystem
     /// <c>Ship::ScheduleSinking</c> S 005bb210 (the sacrifice "destroy ships"): state 8, countdown 30, the stop request when not lying
     /// still.
     /// </summary>
+    [ModApi]
     public void ScheduleSinking(Ship s) => ScheduleSinking(s, 30);
 
     /// <summary>
     /// <c>Ship::ScheduleSinkingNoDelay</c> S 005bb250 (<c>na_sinkShipOnRoute</c>): the same with countdown 0.
     /// </summary>
+    [ModApi]
     public void ScheduleSinkingNoDelay(Ship s) => ScheduleSinking(s, 0);
 
     void ScheduleSinking(Ship s, int countdown)
@@ -263,57 +175,23 @@ public sealed partial class NavySystem
     /// <summary>
     /// <c>NNavy::Ship::IsSinkingOrSunk</c> S 005ac8d0: the ship's state is 6 (sinking), 7 (sunk) or 8 (sinking scheduled).
     /// </summary>
+    [ModApi]
     public static bool IsSinkingOrSunk(Ship s) => s.State is ShipStates.Sinking or ShipStates.Sunk or ShipStates.SinkScheduled;
 
     // ── Idle ships take up ferry service (§3.8) ────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// <c>Ship::ReturnToOwnHarbor</c> S 005bab60: the nearest own harbour with an own-to-own route for the ship
-    /// (<see cref="FindNearestHomeHarbour"/>); found: the ship linked to that route (<see cref="SeaRoutes.LinkMovementRoute"/>,
+    /// (<see cref="ShipFerry.FindHomeRoute"/>); found: the ship linked to that route (<see cref="SeaRoutes.LinkMovementRoute"/>,
     /// which may build the sea street), sent to the harbour, state 3.
     /// </summary>
-    void ReturnToOwnHarbour(Ship s)
+    [ModApi]
+    public void ReturnToOwnHarbour(Ship s)
     {
-        if (FindNearestHomeHarbour(s) is not { } found) return;
+        if (Ferry.FindHomeRoute(new FerryContext(this, s)) is not { } found) return;
         SeaRoutes.LinkMovementRoute(s, found.Route);
         Navigation.MoveToHarbour(s, found.Harbour);
         s.State = ShipStates.Unloading;
-    }
-
-    /// <summary>
-    /// <c>HarborList::FindNearestHomeHarborForShip</c> S 005b6370: of the harbours of the ship's player with an own route for it
-    /// (<see cref="FindOwnRouteForShip"/>), the one whose exit for that route is nearest to the ship, the first in list order on ties.
-    /// </summary>
-    (Harbour Harbour, ShipRoute Route)? FindNearestHomeHarbour(Ship s)
-    {
-        (Harbour, ShipRoute)? best = null;
-        int bestDistance = int.MaxValue;
-        foreach (var h in harbours)
-        {
-            if (h.Owner != s.Owner || FindOwnRouteForShip(h, s) is not { } exit) continue;
-            int d = HexGrid.Distance(exit.Cell, s.Movement.Cell);
-            if (d < bestDistance && RouteById(exit.Route) is { } r)
-            {
-                best = (h, r);
-                bestDistance = d;
-            }
-        }
-        return best;
-    }
-
-    /// <summary>
-    /// <c>Harbor::FindOwnRouteForShip</c> S 005b4c50: the first exit whose route has both ends owned by the ship's player and passes
-    /// <see cref="SeaRoutes.CanPlayerAssignShip"/> (the original's water-body test compares the ship's cell with itself: always true).
-    /// </summary>
-    HarbourExit? FindOwnRouteForShip(Harbour h, Ship s)
-    {
-        foreach (var e in h.Exits)
-        {
-            if (RouteById(e.Route) is not { } r) continue;
-            if (HarbourById(r.HarbourA)?.Owner != s.Owner || HarbourById(r.HarbourB)?.Owner != s.Owner) continue;
-            if (SeaRoutes.CanPlayerAssignShip(r, s.Owner)) return e;
-        }
-        return null;
     }
 
     /// <summary>
@@ -321,6 +199,7 @@ public sealed partial class NavySystem
     /// <see cref="SeaRoutes.CanPlayerAssignShip"/>; of the player's ships that are finished, have no route, lie still, hold an anchorage and
     /// stand on the exit cell's water body, the nearest by hex distance (limit 100000, the first in vector order on ties).
     /// </summary>
+    [ModApi]
     public Ship? FindNearestIdleShipAtHarbourExit(int player, HarbourExit exit)
     {
         if (RouteById(exit.Route) is not { } r || !SeaRoutes.CanPlayerAssignShip(r, player)) return null;
@@ -347,7 +226,8 @@ public sealed partial class NavySystem
     /// released, from the expedition's units when the ship's expedition is active (<c>Settler_UnlinkShip</c>), else from the
     /// mission's soldiers (<c>NavyLink_UnlinkMilitarySoldier</c>).
     /// </summary>
-    internal void ReleaseShipLink(Settler settler)
+    [ModApi]
+    public void ReleaseShipLink(Settler settler)
     {
         if (!settler.Ship.IsValid) return;
         if (ShipById(settler.Ship) is not { } ship)

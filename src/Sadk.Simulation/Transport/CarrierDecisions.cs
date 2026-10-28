@@ -1,13 +1,14 @@
 using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Transport;
 
 /// <summary>
-/// The carriers' decision points (docs/remake/mods.md §14.2): four named contracts of core.game whose base implementations
+/// The carriers' decision points (docs/remake/mods.md §14.2): five named contracts of core.game whose base implementations
 /// are the original's code, registered under the names here (<see cref="NamedImplementations"/>). The transport asks each
 /// by its name, resolved once when the world starts (<see cref="TransportSystem.Start"/>); a mod changes how carriers decide
 /// by registering its class under the same name (a later mod in load order replaces an earlier one), without Harmony.
@@ -64,6 +65,17 @@ public static class TransportNames
     /// The street carrier's state machine (<see cref="StreetCarrier"/>).
     /// </summary>
     public const string StreetCarrier = "carrier.street";
+
+    /// <summary>
+    /// The registry of <see cref="IReturnDepot"/>.
+    /// </summary>
+    public const string ReturnDepotRegistry = "returnDepot";
+
+    /// <summary>
+    /// Which depot takes a good no building ordered: a free package's return depot, the stock a giving-up carrier's unit goes
+    /// into (<see cref="ReturnDepotChooser"/>).
+    /// </summary>
+    public const string ReturnDepot = "transport.returnDepot";
 }
 
 /// <summary>
@@ -83,6 +95,14 @@ public interface IFlagAdmission
     /// admission state (an exchange reservation, the ticket, the blocked count, the package attached to the flag).
     /// </summary>
     bool TryPlace(in FlagAdmissionContext admission);
+
+    /// <summary>
+    /// The drop's own test, after the admission said yes and the put-down movie ran (<c>PutDownCarriedPackage</c> S 0064d590,
+    /// <see cref="TransportSystem.PutDownCarriedPackage"/>): true when the carrier lets go of his package on the flag, false
+    /// when he keeps it in his hands (and steps back to try again). Asked for street carriers only, as the original tests
+    /// only them; <paramref name="swapped"/> is true when his exchange partner has just been taken off the flag.
+    /// </summary>
+    bool CanDrop(in FlagAdmissionContext admission, bool swapped);
 }
 
 /// <summary>
@@ -119,10 +139,33 @@ public interface INextHop
 
 /// <summary>
 /// The package, the flag it goes on from and the flag it goes to (its target's flag, or the return building's flag the
-/// free packages' search is about to give it).
+/// free packages' search is about to give it), and why the transport asks (<see cref="NextHopPurpose"/>).
 /// </summary>
 [ModApi]
-public readonly record struct NextHopContext(TransportSystem Transport, Package Package, Flag From, Flag Target);
+public readonly record struct NextHopContext(TransportSystem Transport, Package Package, Flag From, Flag Target,
+    NextHopPurpose Purpose = NextHopPurpose.Route);
+
+/// <summary>
+/// Why the transport asks <see cref="INextHop"/> (a remake addition: the original's <c>GetNextHopFlagCell</c> S 006666d0 has no
+/// such argument). A rule that keeps its own account of the routes it hands out (a congestion router's load per flag)
+/// charges it only for <see cref="Route"/>.
+/// </summary>
+[ModApi]
+public enum NextHopPurpose
+{
+    /// <summary>
+    /// The answer becomes the package's next waypoint: a package put on a flag, a failed revalidation, a return building
+    /// assigned (<see cref="TransportSystem.SetNextHop"/>).
+    /// </summary>
+    Route,
+
+    /// <summary>
+    /// The answer is only looked at: the stacks' reserve rule (the hop after the next waypoint), the street swap, the free
+    /// packages' search for the street a package in a hand heads along. A probe's answer may also fill the package's
+    /// one-entry cache (<see cref="TransportSystem.ComputeNextHop"/>), which a later route reads without asking again.
+    /// </summary>
+    Probe,
+}
 
 /// <summary>
 /// Registers a next-hop rule (<see cref="INextHop"/>) under its name.
@@ -193,7 +236,27 @@ public interface ICarrierBehaviour
     /// One tick of an active carrier (<see cref="SettlerStates.IsActive"/>) on his street.
     /// </summary>
     void Update(in CarrierContext carrier);
+
+    /// <summary>
+    /// Waiting before a flag that refused his package (<c>GoToPackageTarget</c> step 0x14, S 0077a2f0): whether this tick he
+    /// asks the flag again (<see cref="TransportSystem.TryPlacePackageOnFlag"/>).
+    /// </summary>
+    bool IsRetryDue(in CarrierContext carrier, uint tick);
+
+    /// <summary>
+    /// The flag refused his package again (step 0x14 after a failed test): what he does about it while he keeps waiting (the
+    /// original: the street swap at the 200-tick phase).
+    /// </summary>
+    void OnRefusedAtFlag(in RefusedAtFlagContext refused);
 }
+
+/// <summary>
+/// A carrier waiting before a flag that refused his package (<see cref="ICarrierBehaviour.OnRefusedAtFlag"/>): the carrier
+/// with his movies and street, the package, the flag (null when there is none on the cell any more), the cell he wants to put
+/// it down at (his own when the package's next waypoint is off his street), and the tick.
+/// </summary>
+[ModApi]
+public readonly record struct RefusedAtFlagContext(CarrierContext Carrier, Package Package, Flag? Flag, MapPos Target, uint Tick);
 
 /// <summary>
 /// The carrier, his job movies (<see cref="TransportSystem.MoviesOf"/>) and his street (null when the street reference no
@@ -207,3 +270,32 @@ public readonly record struct CarrierContext(TransportSystem Transport, Carrier 
 /// </summary>
 [ModApi]
 public sealed class CarrierBehaviourAttribute(string name) : NamedAttribute(name);
+
+/// <summary>
+/// Which depot takes a good no building ordered (<c>BuildingList_FindNearestConnected</c> S 00557ef0 as its callers ask it),
+/// registered as <see cref="TransportNames.ReturnDepot"/> (<see cref="ReturnDepotAttribute"/>): the return depot of a free
+/// package on a flag or in a hand (<c>PackageNeedSystem::Update</c> S 006506a0) and the depot whose stock gets the unit a
+/// street carrier gives up (S 0077a0c0). The answer changes no state.
+/// </summary>
+[ModApi]
+[NamedContract(TransportNames.ReturnDepotRegistry)]
+public interface IReturnDepot
+{
+    /// <summary>
+    /// The depot for the package, null for none (no finished depot in the net continent of <see cref="ReturnDepotContext.From"/>).
+    /// </summary>
+    Building? Choose(in ReturnDepotContext choice);
+}
+
+/// <summary>
+/// The package, the flag the search starts from and the net kind it measures in (0 the goods net, 1 the walking net of the
+/// give-up).
+/// </summary>
+[ModApi]
+public readonly record struct ReturnDepotContext(TransportSystem Transport, Package Package, Flag From, int NetKind);
+
+/// <summary>
+/// Registers a return-depot choice (<see cref="IReturnDepot"/>) under its name.
+/// </summary>
+[ModApi]
+public sealed class ReturnDepotAttribute(string name) : NamedAttribute(name);

@@ -114,6 +114,7 @@ public sealed partial class RoughMover
         if (dist == 0) return false;
         float speed = m.Speed();
         float factor = SlopeRules.CellStepFactor(m.World.Grid, m.World.Terrain, StepCell, RequestedCell);
+        if (m.StepSpeed is { } adjust) (factor, speed) = adjust(false, factor, speed);
         m.Interpolator.StepRate = StepRate.Cell(dist, factor, speed);
         return true;
     }
@@ -246,6 +247,7 @@ public sealed partial class FineMover
         if (dist == 0) return false;
         float speed = m.Speed();
         float factor = SlopeRules.FineStepFactor(m.World.Terrain, StepPos, RequestedPos);
+        if (m.StepSpeed is { } adjust) (factor, speed) = adjust(true, factor, speed);
         m.Interpolator.StepRate = StepRate.Fine(dist, factor, speed);
         return true;
     }
@@ -318,6 +320,18 @@ public partial class Movement
     /// The street net of the walker's owner, needed for street walks.
     /// </summary>
     public IStreetNetwork? Streets { get; set; }
+
+    /// <summary>
+    /// The step's slope factor and speed as the walker's rule gives them (the settler's: <c>movement.stepSpeed</c>,
+    /// <see cref="IStepSpeedRule"/>), asked at every step start with the original's two; null: those unchanged.
+    /// </summary>
+    public StepSpeedAdjust? StepSpeed { get; set; }
+
+    /// <summary>
+    /// The form of <see cref="StepSpeed"/>: a fine step or a cell step, the original's slope factor and speed; the two the
+    /// step uses.
+    /// </summary>
+    public delegate (float SlopeFactor, float Speed) StepSpeedAdjust(bool fine, float slopeFactor, float speed);
 
     /// <summary>
     /// <c>+0x00</c>.

@@ -87,29 +87,9 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     }
 
     /// <summary>
-    /// <c>HarborExit::FindNearestFreeDockingPosition</c> S 005bc060: the docking positions in order; one occupied by a ship of the
-    /// same player → none; of the free ones the nearest to the ship's cell, the first on ties.
+    /// <c>HarborExit::FindNearestFreeDockingPosition</c> S 005bc060: the ship's state machine's choice (<see cref="ShipFerry.FindDock"/>).
     /// </summary>
-    DockingPosition? FindNearestFreeDockingPosition(HarbourExit exit, Ship ship)
-    {
-        DockingPosition? best = null;
-        int bestDistance = int.MaxValue;
-        foreach (var d in exit.Docks)
-        {
-            if (d.Ship.IsValid)
-            {
-                if (ShipById(d.Ship) is { } other && other.Owner == ship.Owner) return null;
-                continue;
-            }
-            int distance = HexGrid.Distance(d.Cell, ship.Movement.Cell);
-            if (distance < bestDistance)
-            {
-                best = d;
-                bestDistance = distance;
-            }
-        }
-        return best;
-    }
+    DockingPosition? FindNearestFreeDockingPosition(HarbourExit exit, Ship ship) => Navy.Ferry.FindDock(new FerryContext(Navy, ship), exit);
 
     /// <summary>
     /// <c>Harbor::FindDockingPositionOf</c> S 005b4da0: the position the ship reserved; null where the original returns its static

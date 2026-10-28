@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -11,6 +12,7 @@ namespace Core.Game.Sacrifices;
 /// original: <c>FILD; FDIV double 100.0</c> at 24-bit precision is one rounding of <c>a / 100</c>, which C# float division of the
 /// exact operands gives (S 006630b0).
 /// </summary>
+[ModApi]
 public sealed class SacrificeModifiers
 {
     readonly int[] flags = new int[TypeCount];
@@ -53,7 +55,8 @@ public sealed class SacrificeModifiers
     public float Effective(SacrificeEffectType type) => effective[(int)type];
 
     /// <summary>
-    /// The neutral state (<c>Slot_InitFloatDefaults</c> S 006634f0, S 00663530): flags 0, the three float arrays 1.0.
+    /// The neutral state (<c>Slot_InitFloatDefaults</c> S 006634f0, S 00663530): flags 0, the three float arrays 1.0; no named
+    /// value.
     /// </summary>
     internal void Reset()
     {
@@ -61,34 +64,59 @@ public sealed class SacrificeModifiers
         Array.Fill(ownBonus, 1f);
         Array.Fill(hostileDivisor, 1f);
         Array.Fill(effective, 1f);
+        values?.Clear();
     }
 
     /// <summary>
     /// <c>SacrificeModifiers::ApplySacrifice</c> S 00663630: only a sacrifice whose target player is this table's player, and
-    /// only when its definition has effects; then <c>ApplyEffectList</c> S 00663560: every effect of a type below 15 in list
-    /// order, the own rule when the sacrifice's owner is this table's player, the hostile rule otherwise.
+    /// only when its definition has effects; then <c>ApplyEffectList</c> S 00663560: every effect in list order offered to the
+    /// table (<see cref="ISacrificeEffect.Modify"/>): the original's types below 15 apply the own rule when the sacrifice's
+    /// owner is this table's player, the hostile rule otherwise; the others do nothing.
     /// </summary>
-    internal void ApplySacrifice(RunningSacrifice sacrifice)
+    internal void ApplySacrifice(RunningSacrifice sacrifice, SacrificeSystem.ResolvedEffect[] effects)
     {
         if (sacrifice.Target != Player) return;
-        foreach (var e in sacrifice.Def.Effects)
-        {
-            if ((int)e.Type >= TypeCount) continue;
-            if (sacrifice.Owner == Player) ApplyOwn(e);
-            else ApplyHostile(e);
-        }
+        foreach (var e in effects) e.Code.Modify(new SacrificeModifierContext(this, sacrifice, e.Row, e.Use));
     }
+
+    /// <summary>
+    /// A named value of the table (remake addition, mods.md §14.4): what a mod's effect sets while its sacrifice runs
+    /// (<see cref="ISacrificeEffect.Modify"/>), read by its rules and systems as the original's readers read the arrays;
+    /// <paramref name="neutral"/> while no running sacrifice set it. Reset with the table before every rebuild.
+    /// </summary>
+    public float Value(string name, float neutral = 1f) => values is not null && values.TryGetValue(name, out float v) ? v : neutral;
+
+    /// <summary>
+    /// Whether a running sacrifice set the named value (<see cref="Value"/>) since the last rebuild.
+    /// </summary>
+    public bool HasValue(string name) => values is not null && values.ContainsKey(name);
+
+    /// <summary>
+    /// Sets a named value (<see cref="Value"/>), from an effect's <see cref="ISacrificeEffect.Modify"/>.
+    /// </summary>
+    public void SetValue(string name, float value) => (values ??= new(StringComparer.Ordinal))[name] = value;
+
+    /// <summary>
+    /// Raises a named value to <paramref name="value"/> when it is unset or lower: two running sacrifices of the effect give
+    /// the stronger one, as the original's own bonuses do (<c>SacrificeModifiers_AssignMax</c> S 00663090).
+    /// </summary>
+    public void RaiseValue(string name, float value)
+    {
+        if (!HasValue(name) || Value(name) < value) SetValue(name, value);
+    }
+
+    SortedDictionary<string, float>? values;
 
     /// <summary>
     /// <c>ApplyOwnEffect</c> S 006630b0: types 1, 2, 3, 8, 9, 11 <c>ownBonus = max(ownBonus, a / 100)</c>; 4, 5
     /// <c>min(ownBonus, a / 100)</c>; 6 <c>max(ownBonus, a)</c>; 7, 10, 12 <c>flags = 1</c>; 14 <c>flags = a</c>; then
     /// <c>effective = ownBonus / hostileDivisor</c> (every type, 0 and 13 included).
     /// </summary>
-    void ApplyOwn(SacrificeEffect e)
+    internal void ApplyOwn(SacrificeEffectType type, int arg1)
     {
-        int t = (int)e.Type;
-        float a = e.Arg1;
-        switch (e.Type)
+        int t = (int)type;
+        float a = arg1;
+        switch (type)
         {
             case SacrificeEffectType.CarrierSpeed or SacrificeEffectType.SoldierArmor or SacrificeEffectType.SoldierDamage
                 or SacrificeEffectType.SoldierSpeed or SacrificeEffectType.ShipSpeed or SacrificeEffectType.BuildingArmor:
@@ -110,7 +138,7 @@ public sealed class SacrificeModifiers
                 flags[t] = 1;
                 break;
             case SacrificeEffectType.ExpandTerritory:
-                flags[t] = e.Arg1;
+                flags[t] = arg1;
                 break;
         }
         effective[t] = ownBonus[t] / hostileDivisor[t];
@@ -120,11 +148,11 @@ public sealed class SacrificeModifiers
     /// <c>ApplyHostileEffect</c> S 006631e0: types 1..6, 8, 9, 11 <c>hostileDivisor = max(hostileDivisor, a)</c>; 13
     /// <c>hostileDivisor = min(hostileDivisor, 1 / (a / 100))</c>; then <c>effective = ownBonus / hostileDivisor</c>.
     /// </summary>
-    void ApplyHostile(SacrificeEffect e)
+    internal void ApplyHostile(SacrificeEffectType type, int arg1)
     {
-        int t = (int)e.Type;
-        float a = e.Arg1;
-        switch (e.Type)
+        int t = (int)type;
+        float a = arg1;
+        switch (type)
         {
             case SacrificeEffectType.CarrierSpeed or SacrificeEffectType.SoldierArmor or SacrificeEffectType.SoldierDamage
                 or SacrificeEffectType.ProductionSpeed or SacrificeEffectType.ArcherAttackSpeed or SacrificeEffectType.ArcherHitChance
@@ -151,5 +179,11 @@ public sealed class SacrificeModifiers
             w.Single(effective[t]);
         }
         w.Int32(Player);
+        if (values is null) return;
+        foreach (var (name, value) in values)
+        {
+            w.String(name);
+            w.Single(value);
+        }
     }
 }

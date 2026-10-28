@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Core.Game.Map;
 using Sadk.Engine.Content;
@@ -16,11 +17,13 @@ public static class GroundResources
     /// <summary>
     /// The marker of an unlimited cell (S 00674650).
     /// </summary>
+    [ModApi]
     public static int Unlimited => 1000;
 
     /// <summary>
     /// The highest amount a cell holds (S 006745e0).
     /// </summary>
+    [ModApi]
     public static int Cap => 7;
 
     /// <summary>
@@ -28,6 +31,7 @@ public static class GroundResources
     /// (<see cref="GoodRulesDef.GroundResourceOnWater"/>, the original's <c>fish</c>), and only when one of its six neighbours
     /// is a shore cell (0x8); a land cell never holds such a good, any other only with the mining bit (0x10).
     /// </summary>
+    [ModApi]
     public static bool CanHoldResourceAt(this MapSystem map, MapPos cell, int type)
     {
         uint bits = map.GridStateAt(cell);
@@ -47,6 +51,7 @@ public static class GroundResources
     /// type gets <c>min(7, amount + n)</c>, an unlimited one counting as 7 (so it becomes limited); a cell of another type
     /// stays as it is.
     /// </summary>
+    [ModApi]
     public static void AddResourceAt(this MapSystem map, MapPos cell, int type, int n)
     {
         if (!map.CanHoldResourceAt(cell, type)) return;
@@ -60,6 +65,7 @@ public static class GroundResources
     /// <c>MapModifier::ConsumeResourceAtCell</c> S 00674650: only when the cell holds the type and is not unlimited: one unit
     /// less while the amount is positive (capped at 7), and at 0 the cell is empty.
     /// </summary>
+    [ModApi]
     public static void ConsumeResourceAt(this MapSystem map, MapPos cell, int type)
     {
         var r = map.ResourceAt(cell);
@@ -74,6 +80,7 @@ public static class GroundResources
     /// call returns false delivers nothing, so it gets <c>min(n, 8) − 1</c> products from a cell of amount <c>n</c>
     /// (map-resources.md §3.8).
     /// </summary>
+    [ModApi]
     public static bool ConsumeAnyResourceAt(this MapSystem map, MapPos cell)
     {
         var r = map.ResourceAt(cell);
@@ -160,6 +167,7 @@ public static class GroundResources
     /// S 00542d50): breadth-first from <c>start</c> over the cells within <c>radius</c> (hex distance only, not walkability);
     /// the first cell whose resource type is <c>type</c> (the mining good of the wanted product), or none.
     /// </summary>
+    [ModApi]
     public static MapPos FindNearestResourceCell(this MapSystem map, MapPos start, int type, int radius)
     {
         var search = new NearestResourceCell(map, start, type, radius);
@@ -181,10 +189,5 @@ public static class GroundResources
         }
     }
 
-    static void Set(MapSystem map, MapPos cell, CellResource r)
-    {
-        if (map.ResourceAt(cell) == r) return;
-        map.SetResource(cell, r);
-        map.World.Emit(new MapChanged(MapLayer.GroundResources, new GridRect(cell.X, cell.Y, cell.X, cell.Y)));
-    }
+    static void Set(MapSystem map, MapPos cell, CellResource r) => map.ChangeResource(cell, r);
 }

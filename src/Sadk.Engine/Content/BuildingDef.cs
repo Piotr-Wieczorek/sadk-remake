@@ -265,6 +265,7 @@ public class MilitarySection : DefSection
     int territoryRange, soldierLimit, exploreRadius, catapultDamage;
     bool catapult, casern, territoryBuilding;
     Ref<BuildingDef>? upgrade;
+    SlotUse garrison = new();
 
     /// <summary>
     /// <c>bp_setTerritoryRange</c>: cells of territory (9 / 10 / 11 guard house / tower / fortress).
@@ -305,6 +306,14 @@ public class MilitarySection : DefSection
     /// <c>bp_setUpgrade</c>: guard house → tower → fortress.
     /// </summary>
     public Ref<BuildingDef>? Upgrade { get => upgrade; set => Set(ref upgrade, value); }
+
+    /// <summary>
+    /// The garrison policy the type runs (core.game's <c>IGarrisonPolicy</c>, registry <c>garrisonPolicy</c>), with its
+    /// parameters: <c>&lt;Garrison use="garrisonslots.slots"/&gt;</c>. Empty (the original's data) runs
+    /// <c>garrison.original</c>. A remake field: the original has one garrison model.
+    /// </summary>
+    [OmitWhenEmpty]
+    public SlotUse Garrison { get => garrison; set => Set(ref garrison, value); }
 }
 
 /// <summary>

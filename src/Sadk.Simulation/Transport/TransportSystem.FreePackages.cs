@@ -5,6 +5,7 @@ using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Transport;
 
@@ -21,11 +22,13 @@ public sealed partial class TransportSystem
     /// <summary>
     /// <c>PackageNeedSystem+0x04</c>: the free packages in registration order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<FreePackage> FreePackages => free;
 
     /// <summary>
     /// <c>PackageNeedSystem::ContainsPackage</c>.
     /// </summary>
+    [ModApi]
     public bool IsFree(Package p) => freeOf.ContainsKey(p);
 
     /// <summary>
@@ -131,7 +134,8 @@ public sealed partial class TransportSystem
     /// <item>with a return building: without a carrier and without a next waypoint it is unlinked
     /// (<see cref="UnlinkReturningPackage"/>) and cleared;</item>
     /// <item>without one, lying on a flag (flag reference valid and <c>placedOnFlag</c>): the nearest connected finished
-    /// building of the depot list by kind-0 path cost (<see cref="NearestConnectedDepot"/>); when its entrance flag is the
+    /// building of the depot list by kind-0 path cost (<see cref="NearestConnectedDepot(Flag, int)"/>, asked through the match's
+    /// return-depot choice <see cref="TransportNames.ReturnDepot"/>); when its entrance flag is the
     /// package's flag the unit goes into its stock and the entry is erased with the package destroyed (<c>EraseTarget</c>
     /// S 00650430 with <c>destroy</c>), else the building is assigned from the flag's cell
     /// (<see cref="AssignReturnBuilding"/>);</item>
@@ -158,7 +162,7 @@ public sealed partial class TransportSystem
             }
             else if (p.FlagRef is { } flag && p.PlacedOnFlag)
             {
-                if (NearestConnectedDepot(flag, 0) is { } b)
+                if (ReturnDepotOf(p, flag, 0) is { } b)
                 {
                     if (b.EntranceFlag == flag.Id)
                     {
@@ -181,15 +185,15 @@ public sealed partial class TransportSystem
     {
         var next = s.Movement.NextFlag;
         if (next.X == -1) return;
-        if (Net.FindFlagAt(s.Player, MapGrid.Of(next)) is not { } heading || NearestConnectedDepot(heading, 0) is not { } b) return;
+        if (Net.FindFlagAt(s.Player, MapGrid.Of(next)) is not { } heading || ReturnDepotOf(e.Package, heading, 0) is not { } b) return;
         if (Net.FlagById(b.EntranceFlag) is not { } target || Net.FindStreet(new EntityId(s.Movement.Rough.Path.Street.CurrentStreet)) is not { } street) return;
-        if (street.Path.Contains(NextHopOf(e.Package, heading, target)))
+        if (street.Path.Contains(NextHopOf(e.Package, heading, target, NextHopPurpose.Probe)))
         {
             AssignReturnBuilding(e, b, heading.Cell);
             return;
         }
         var far = street.End is { } end && end.Cell == heading.Cell ? street.Start : street.End;
         if (far is null) return;
-        if (street.Path.Contains(NextHopOf(e.Package, far, target))) AssignReturnBuilding(e, b, far.Cell);
+        if (street.Path.Contains(NextHopOf(e.Package, far, target, NextHopPurpose.Probe))) AssignReturnBuilding(e, b, far.Cell);
     }
 }

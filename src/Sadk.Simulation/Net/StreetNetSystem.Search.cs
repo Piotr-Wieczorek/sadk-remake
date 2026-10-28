@@ -3,6 +3,7 @@ using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -26,6 +27,7 @@ public sealed partial class StreetNetSystem
     /// <c>[from][to]</c>; −2 when not connected. Simulation code only: a query from the presentation would fill the cache
     /// at another tick than on the other machines.
     /// </summary>
+    [ModApi]
     public int GetFlagPathCost(Flag from, Flag to, int netKind) => finder.GetFlagPathCost(cache, from, to, netKind);
 
     /// <summary>
@@ -33,6 +35,7 @@ public sealed partial class StreetNetSystem
     /// <paramref name="start"/> on the route (the start's own cell when it is the target), <see cref="MapPos.None"/> when
     /// not connected; never reads or fills the cache.
     /// </summary>
+    [ModApi]
     public MapPos GetNextHopFlagCell(Flag start, Flag target, int netKind, bool carrierPenalty) =>
         finder.GetNextHopFlag(start, target, netKind, carrierPenalty)?.Cell ?? MapPos.None;
 
@@ -42,6 +45,7 @@ public sealed partial class StreetNetSystem
     /// smallest hex distance to <paramref name="pos"/>; when the map continent of <paramref name="pos"/> is not −1, only flags
     /// on that continent. Null when none.
     /// </summary>
+    [ModApi]
     public Flag? FindNearestFlagWithLink(int player, MapPos pos, EntityId netContinent, int netKind)
     {
         int area = Map.InMap(pos) ? Map.ContinentAt(pos) : -1;

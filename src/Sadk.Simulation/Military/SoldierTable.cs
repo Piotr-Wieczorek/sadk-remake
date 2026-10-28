@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 
@@ -11,6 +12,7 @@ namespace Core.Game.Military;
 /// return "none" (null, −1) there instead.
 /// </para>
 /// </summary>
+[ModApi]
 public static class SoldierTable
 {
     /// <summary>

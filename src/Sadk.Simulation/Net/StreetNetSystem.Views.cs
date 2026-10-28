@@ -41,6 +41,9 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
             for (int k = 0; k < ids.Length; k++) ids[k] = s.Packages[k].Id;
             into.Add(new FlagStackView(s.GoodFilter, s.Count, s.Capacity) { Packages = ids });
         }
+        // the overflow place (remake addition, IFlagOverflowRule) as one more stack without a filter while it holds a package
+        if (f.Stacks.Overflow is { Count: > 0 } overflow)
+            into.Add(new FlagStackView(null, overflow.Count, f.Stacks.OverflowCapacity) { Packages = overflow.Select(p => p.Id).ToArray() });
         return true;
     }
 

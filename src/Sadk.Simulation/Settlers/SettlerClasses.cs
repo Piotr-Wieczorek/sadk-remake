@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
@@ -466,6 +467,7 @@ public sealed partial class Soldier : Settler
     /// <summary>
     /// <c>+0x1ec</c> (<c>Livepoints +0x0c</c>): the life points, the profession's <c>gp_setHealth</c> at the start.
     /// </summary>
+    [ModApi]
     public int HitPoints { get; set; }
 
     /// <summary>
@@ -502,6 +504,9 @@ public sealed partial class Soldier : Settler
     public bool TryCompleteOrderAtCurrentPos() => System.SoldierJobs?.TryCompleteOrderAtCurrentPos(this) ?? false;
 
     protected override void ReleaseLinks() => System.SoldierJobs?.ReleaseLinks(this);
+
+    // the soldier's own way to death (Soldier::Update S 0065a130 below 1 life point): its home and projectiles go first
+    protected override void ReleaseBeforeDying() => System.SoldierJobs?.ReleaseHomeAndProjectiles(this);
 
     protected override void UpdateClass()
     {

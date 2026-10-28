@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Military.Barracks;
 using Core.Game.Statistics;
 using Sadk.Engine.Simulation;
@@ -17,7 +18,8 @@ public sealed partial class VillageSystem
     /// <c>SoldierTraining::ctor</c> S 00566740, called by <c>Building::ctor_Place</c> S 0055d980 for every building with the
     /// owner's tribe.
     /// </summary>
-    void CreateTraining(Building b, Player owner) => b.Training = new SoldierTraining(b, MilitaryConfig, owner.Tribe);
+    [ModApi]
+    public void CreateTraining(Building b, Player owner) => b.Training = new SoldierTraining(b, MilitaryConfig, owner.Tribe);
 
     /// <summary>
     /// Step 6 of <c>Building::ctor_Place</c> S 0055d980: a type that is <c>territoryBuilding</c> and <c>depot</c> (the castle)
@@ -25,7 +27,8 @@ public sealed partial class VillageSystem
     /// (<c>SetSlotEnabled(0, false)</c>, <c>SetSlotEnabled(1, false)</c>, <c>SetUpgradeEnabled(false)</c>). With the castle's
     /// worker limit of 0 no worker ever runs its cycle either (military.md §3.4).
     /// </summary>
-    void SwitchOffHeadquartersTraining(Building b)
+    [ModApi]
+    public void SwitchOffHeadquartersTraining(Building b)
     {
         var d = b.Definition;
         if (b.Training is not { } t || !d.Military.TerritoryBuilding || !d.Depot) return;
@@ -39,14 +42,16 @@ public sealed partial class VillageSystem
     /// (<see cref="Building.ProductionEnabled"/>), a worker, and the training can start
     /// (<see cref="SoldierTraining.CanStart"/>).
     /// </summary>
-    bool CanStartTraining(Building b) =>
+    [ModApi]
+    public bool CanStartTraining(Building b) =>
         b.Training is { } t && t.IsAnyEnabled && b.WorkerCount > 0 && t.CanStart(OwnerTribe(b));
 
     /// <summary>
     /// The casern branch of <c>Production::StartProductionCycle</c> S 005657c0: the cycle runs and the training starts its next
     /// slot (<see cref="SoldierTraining.StartNext"/>).
     /// </summary>
-    void StartTraining(Building b)
+    [ModApi]
+    public void StartTraining(Building b)
     {
         b.Production.CycleRunning = true;
         b.Training?.StartNext(OwnerTribe(b));
@@ -57,7 +62,8 @@ public sealed partial class VillageSystem
     /// statistic (<c>RegisterProductionEvent</c>), the training finishes (<see cref="SoldierTraining.Finish"/>: each soldier made
     /// counted in the owner's statistics), the cycle ends.
     /// </summary>
-    void FinishTraining(Building b)
+    [ModApi]
+    public void FinishTraining(Building b)
     {
         var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
         statistics?.Productivity.RegisterEvent(Unique(b));
@@ -70,7 +76,8 @@ public sealed partial class VillageSystem
     /// slot 0 (the barracks' <c>bp_setGoods</c>), the training resynchronises its requests
     /// (<see cref="SoldierTraining.UpdateInputRequests"/>) instead of the recipe.
     /// </summary>
-    void RequestTrainingInputs(Building b)
+    [ModApi]
+    public void RequestTrainingInputs(Building b)
     {
         var d = b.Definition;
         if (WorkOf(d).IsMine(d) && !MineOwnerOf(b).IsStateNotDefault) return;

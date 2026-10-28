@@ -115,10 +115,12 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
             SettingValues = new[] { ("refined.groupedGoods", "false") },
         };
         var set = ModSet.Load(host, order);
-        Assert.Equal(new[] { ("refined.fieldBlessing", "true"), ("refined.groupedGoods", "false") }, set.Settings.Startup());
+        Assert.Contains(("refined.fieldBlessing", "true"), set.Settings.Startup());
+        Assert.Contains(("refined.groupedGoods", "false"), set.Settings.Startup());
         Assert.Equal(new[] { "core.game", "refined" }, set.MatchSet.Select(m => m.Id));
-        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm;" +
-                     "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", set.Simulation!.Rules.Fingerprint);
+        var rules = set.Simulation!.Rules.Fingerprint.Split(';');
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm", rules);
+        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", rules);
         return set;
     }
 

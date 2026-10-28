@@ -23,6 +23,27 @@ public sealed class MatchIdentityTests
     };
 
     [Fact]
+    public void ARuleOnlyOneSideRecordsIsTheSameWhileItRunsItsBaseAlone()
+    {
+        var before = new MatchIdentity { Rules = new (string, IReadOnlyList<RuleLayer>)[] { ("a.rule", new[] { new RuleLayer("core.game", "A") }) } };
+        // a file from before a new rule of core.game existed ran the rule's base code
+        var newRule = new MatchIdentity
+        {
+            Rules = new (string, IReadOnlyList<RuleLayer>)[]
+                { ("a.rule", new[] { new RuleLayer("core.game", "A") }), ("b.rule", new[] { new RuleLayer("core.game", "B") }) },
+        };
+        Assert.Empty(before.Compare(newRule, "the save"));
+        Assert.Empty(newRule.Compare(before, "the save"));
+        // a mod's layer over it is a difference
+        var layered = new MatchIdentity
+        {
+            Rules = new (string, IReadOnlyList<RuleLayer>)[]
+                { ("a.rule", new[] { new RuleLayer("core.game", "A") }), ("b.rule", new[] { new RuleLayer("core.game", "B"), new RuleLayer("refined", "C") }) },
+        };
+        Assert.Single(before.Compare(layered, "the save"));
+    }
+
+    [Fact]
     public void TheIdentityRoundTripsAndComparesPartByPart()
     {
         var w = new SimBinaryWriter();

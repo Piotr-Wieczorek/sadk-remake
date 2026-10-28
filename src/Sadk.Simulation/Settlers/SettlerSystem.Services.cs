@@ -128,6 +128,34 @@ public sealed partial class SettlerSystem
 
     SacrificeSystem? SacrificeSys { get; set; }
 
+    IStepSpeedRule? stepSpeed;
+
+    /// <summary>
+    /// The match's <c>movement.stepSpeed</c> (<see cref="IStepSpeedRule"/>).
+    /// </summary>
+    public IStepSpeedRule StepSpeedRule => stepSpeed ??= World.Rules.TryGet<IStepSpeedRule>(out var r) ? r : new OriginalStepSpeed();
+
+    /// <summary>
+    /// A settler's step-speed question for his movement (<see cref="Kernels.Movement.StepSpeed"/>): the match's
+    /// <c>movement.stepSpeed</c> asked with his owner, tribe, kind and profession and, for a street carrier on a cell of his
+    /// street, that street's type.
+    /// </summary>
+    internal Kernels.Movement.StepSpeedAdjust StepSpeedOf(Settler s)
+    {
+        var type = (s.Profession.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
+        return (fine, factor, speed) =>
+        {
+            var tribe = PlayerTable.IsSlot(s.Player) ? World.System<PlayerTable>()[s.Player].TribeDef : null;
+            var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, OwnStreetOf(s)));
+            return (answer.SlopeFactor, answer.Speed);
+        };
+    }
+
+    // the type of a street carrier's own street while he stands on one of its cells
+    StreetType? OwnStreetOf(Settler s) =>
+        s is Carrier { Street.IsValid: true } c && World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.FindStreet(c.Street) is { } street
+        && street.Path.Contains(c.Cell) ? street.Traffic.Type : null;
+
     internal void Emit(SimEvent e) => World.Emit(e);
 
     // what the kernels ask: the map's object layers 0 (flags) and 1 (buildings on their anchors), and the services

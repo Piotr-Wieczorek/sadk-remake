@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Village;
@@ -98,12 +99,15 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// </summary>
     internal FloodFill Flood => flood ??= new FloodFill(Map.Grid);
 
+    [ModApi]
     public Deposit? DepositById(EntityId id) => depositById.GetValueOrDefault(id);
+    [ModApi]
     public Animal? AnimalById(EntityId id) => animals.GetValueOrDefault(id);
 
     /// <summary>
     /// The deposit in a cell's object layer 3, or null.
     /// </summary>
+    [ModApi]
     public Deposit? DepositAt(MapPos cell)
     {
         var map = Map;
@@ -116,6 +120,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// The animals registered on a cell, in registration order (<c>animalsByCell</c>, keyed <c>y·W + x</c> without a bounds
     /// test, as the original's).
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Animal> AnimalsAt(MapPos cell) =>
         animalsByCell.TryGetValue(CellKey(cell), out var list) ? list : Array.Empty<Animal>();
 

@@ -15,6 +15,7 @@ namespace Core.Game.Navy;
 /// </summary>
 public static class ExpeditionStates
 {
+    // the states of NNavy::Expedition::Update S 005b8ac0 (navy.md §3.10)
     public const int SailToStart = 0, WaitStartIdle = 2, GatherCargo = 3, SailToTarget = 4, WaitingForOrders = 5, FoundColony = 6,
         Return = 7, WaitReturnIdle = 8;
 }

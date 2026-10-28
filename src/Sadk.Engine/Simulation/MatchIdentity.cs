@@ -168,13 +168,28 @@ public sealed record MatchIdentity
                 ? $"{what}'s systems run in another order or with other owners in this mod set"
                 : $"{what}'s systems differ from this mod set's: {Ids(missing)} missing, {Ids(added)} added");
         }
-        if (Rules is { } rules && current.Rules is { } by && RuleSet.FingerprintOf(rules) is var recorded && recorded != RuleSet.FingerprintOf(by))
+        if (Rules is { } rules && current.Rules is { } by && !SameRules(rules, by) && RuleSet.FingerprintOf(rules) is var recorded)
             warnings.Add($"{what} ran by the rules {recorded}; this mod set's are {RuleSet.FingerprintOf(by)}");
         if (StartupSettings is { } startup && current.StartupSettings is { } values && !startup.SequenceEqual(values))
             warnings.Add($"{what} ran with the startup settings {List(startup, "=")}; this mod set's are {List(values, "=")}");
         if (Named is { } named && current.Named is { } registered && !named.SequenceEqual(registered))
             warnings.Add($"{what} ran with the named implementations {List(named, "=")}; this mod set's are {List(registered, "=")}");
         return warnings;
+    }
+
+    // the same rules: every rule both record has the same layers, and a rule only one side records runs its base
+    // implementation alone there (one layer), the code it was made from, so a file written before the rule existed ran it too
+    static bool SameRules(IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> recorded,
+        IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> running)
+    {
+        var a = recorded.ToDictionary(r => r.Name, r => r.Layers);
+        var b = running.ToDictionary(r => r.Name, r => r.Layers);
+        foreach (var name in a.Keys.Union(b.Keys))
+        {
+            bool inA = a.TryGetValue(name, out var la), inB = b.TryGetValue(name, out var lb);
+            if (inA && inB ? !la!.SequenceEqual(lb!) : (inA ? la! : lb!).Count > 1) return false;
+        }
+        return true;
     }
 
     static string Short(string checksum) => checksum[..Math.Min(16, checksum.Length)];

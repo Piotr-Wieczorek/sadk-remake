@@ -20,7 +20,8 @@ namespace Core.Game.Transport;
 /// </para>
 /// <para>
 /// Completeness: S 0065b200 complete; the give-up of state 0x12 (S 0077a0c0, <c>BuildingList_FindNearestReachable</c>
-/// S 00557fe0 mode 0) complete; <c>IsCarrierAtPackageDestinationFlag</c> S 0064d280 complete.
+/// S 00557fe0 mode 0) complete; <c>IsCarrierAtPackageDestinationFlag</c> S 0064d280 complete; the waiting of step 0x14 of
+/// <c>GoToPackageTarget::Update</c> S 0077a2f0 (<see cref="IsRetryDue"/>, <see cref="OnRefusedAtFlag"/>) complete.
 /// </para>
 /// </summary>
 [ModApi]
@@ -223,7 +224,8 @@ public class StreetCarrier : ICarrierBehaviour
     /// <summary>
     /// The give-up of state 0x12 (S 0065b200, S 0077a0c0): the depot nearest by walking-net path cost from the owner's flag on
     /// the carrier's cell (<c>BuildingList_FindNearestReachable(list +0x20, player, cell, 100, mode 0, kind 1)</c> S 00557fe0,
-    /// whose mode 0 ignores the 100) gets one unit of the good; the package is discarded either way; the carrier waits again.
+    /// whose mode 0 ignores the 100; asked through the match's return-depot choice <see cref="TransportNames.ReturnDepot"/>, net kind
+    /// 1) gets one unit of the good; the package is discarded either way; the carrier waits again.
     /// </summary>
     protected virtual void GiveUp(in CarrierContext c)
     {
@@ -231,10 +233,28 @@ public class StreetCarrier : ICarrierBehaviour
         var carrier = c.Carrier;
         if (t.PackageOf(carrier) is { } p)
         {
-            if (t.Net.FindFlagAt(carrier.Player, carrier.Cell) is { } flag && t.NearestConnectedDepot(flag, 1) is { } b) t.Village.AddToStock(b, p.Good);
+            if (t.Net.FindFlagAt(carrier.Player, carrier.Cell) is { } flag && t.ReturnDepotOf(p, flag, 1) is { } b) t.Village.AddToStock(b, p.Good);
             t.DiscardPackage(p);
         }
         carrier.SetStateAndStartMovie(c.Movies.WaitForPackage, SettlerStates.CarrierWaitForPackage);
+    }
+
+    /// <summary>
+    /// The retry period of step 0x14 (<c>GoToPackageTarget::Update</c> S 0077a2f0): every 10th tick of the carrier's phase
+    /// (<see cref="PhaseSchedule"/>, <see cref="GoToPackageTarget.RetryPeriod"/>).
+    /// </summary>
+    public virtual bool IsRetryDue(in CarrierContext c, uint tick) => PhaseSchedule.IsDue(tick, c.Carrier.IdLo, GoToPackageTarget.RetryPeriod);
+
+    /// <summary>
+    /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase (<see cref="GoToPackageTarget.SwapPeriod"/>),
+    /// with a flag there, the street swap (<see cref="TransportSystem.TryStreetSwap"/>, streets-transport.md §3.10), which may
+    /// restart his walk. A mod that resolves a jam sooner (a hand-to-hand exchange) overrides it.
+    /// </summary>
+    public virtual void OnRefusedAtFlag(in RefusedAtFlagContext r)
+    {
+        var c = r.Carrier;
+        if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, GoToPackageTarget.SwapPeriod) && r.Flag is not null && c.Street is not null)
+            c.Transport.TryStreetSwap(c.Carrier, r.Package, c.Street, r.Flag, r.Target);
     }
 
     /// <summary>

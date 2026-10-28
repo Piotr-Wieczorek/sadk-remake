@@ -2,6 +2,7 @@ using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -29,7 +30,24 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>cfg_setMaxWaterStreetWaterDepth</c> (<c>GameConfig+0x40</c>).
     /// </summary>
+    [ModApi]
     public int MaxWaterStreetDepth => Config.MaxWaterStreetWaterDepth;
+
+    IWaterStreetRule? waterStreet;
+
+    /// <summary>
+    /// The match's <c>net.waterStreet</c> (<see cref="IWaterStreetRule"/>).
+    /// </summary>
+    [ModApi]
+    public IWaterStreetRule WaterStreet => waterStreet ??= World.Rules.TryGet<IWaterStreetRule>(out var r) ? r : new OriginalWaterStreet();
+
+    /// <summary>
+    /// The water cell may carry a water street of the player (<see cref="IWaterStreetRule.AllowsCell"/>; the original's
+    /// <c>Map_IsShallowWaterCell</c> S 0052e550).
+    /// </summary>
+    [ModApi]
+    public bool IsWaterStreetCell(MapPos cell, int player) =>
+        WaterStreet.AllowsCell(new WaterStreetCellQuery(player, cell, Map.WaterLevel - Map.HeightAt(cell.SampleVertex), MaxWaterStreetDepth));
 
     public override void Start(MatchSetup setup)
     {
@@ -50,11 +68,13 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// A player's streets in creation order (<c>streetsByPlayer</c>, +0x08), a street under construction included.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Street> Streets(int player) => streetsByPlayer[player];
 
     /// <summary>
     /// A street of any player by id (<c>FindStreetById</c>), or null.
     /// </summary>
+    [ModApi]
     public Street? FindStreet(EntityId id)
     {
         if (!id.IsValid) return null;
@@ -63,7 +83,8 @@ public sealed partial class StreetNetSystem
         return null;
     }
 
-    internal bool IsCarryingPackage(EntityId carrier)
+    [ModApi]
+    public bool IsCarryingPackage(EntityId carrier)
     {
         foreach (var h in hooks)
             if (h.IsCarryingPackage(carrier)) return true;
@@ -242,6 +263,7 @@ public sealed partial class StreetNetSystem
     /// after the first appended without notification and reported to the batch; (6) attached to both flags; (7) "added"
     /// raised once.
     /// </summary>
+    [ModApi]
     public Street? BuildStreet(int player, IReadOnlyList<MapPos> path, StreetType type)
     {
         if (path.Count == 0 || !Map.InMap(path[0])) return null;
@@ -307,6 +329,7 @@ public sealed partial class StreetNetSystem
     /// path cell, the street stable-erased from its owner's list, destroyed (<see cref="DestroyStreet"/>) and erased from the
     /// id map. False when no player has it.
     /// </summary>
+    [ModApi]
     public bool RemoveStreet(EntityId id)
     {
         for (int p = 0; p < streetById.Length; p++)

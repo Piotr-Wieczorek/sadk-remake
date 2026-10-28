@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Military;
@@ -112,17 +113,20 @@ public sealed partial class Fight : IFightView
     /// <summary>
     /// <c>Fight::AddShip</c> S 005706f0: the ship appended.
     /// </summary>
-    internal void AddShip(EntityId ship) => ships.Add(ship);
+    [ModApi]
+    public void AddShip(EntityId ship) => ships.Add(ship);
 
     /// <summary>
     /// <c>Fight::RemoveShip</c> S 00571500: the ship out of the list.
     /// </summary>
-    internal void RemoveShip(EntityId ship) => ships.Remove(ship);
+    [ModApi]
+    public void RemoveShip(EntityId ship) => ships.Remove(ship);
 
     /// <summary>
     /// The last ship out of the list (the fight's destructor while a ship's link cannot be resolved).
     /// </summary>
-    internal void RemoveLastShip() => ships.RemoveAt(ships.Count - 1);
+    [ModApi]
+    public void RemoveLastShip() => ships.RemoveAt(ships.Count - 1);
 
     /// <summary>
     /// <c>+0xcc/+0xcd</c>: always set together (<see cref="OpenFire"/>); the archers may shoot.

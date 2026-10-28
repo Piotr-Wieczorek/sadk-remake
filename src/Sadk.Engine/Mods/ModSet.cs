@@ -326,6 +326,8 @@ public sealed class ModSet : IModObjects
         // every building type runs a work behaviour some mod of the set registers, its parameters as the behaviour wants them
         // (docs/remake/mods.md §14.1)
         WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
+        // every sacrifice's named effects registered by some mod of the set, their parameters as the effect wants them (mods.md §14.4)
+        SacrificeEffectNames.Check(Registry, catalog.Named, diagnostics);
         Simulation = catalog;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)

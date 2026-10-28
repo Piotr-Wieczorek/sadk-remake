@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Net.Kernels;
@@ -73,8 +74,9 @@ public static class StreetLength
 }
 
 /// <summary>
-/// What <see cref="StreetTraffic.Update"/> asks the street net to order.
+/// What <see cref="StreetTraffic.Update"/> asks the street net to order (the answer of <see cref="IStreetUpgradeRule.Order"/>).
 /// </summary>
+[ModApi]
 public enum StreetOrder
 {
     /// <summary>
@@ -103,9 +105,10 @@ public enum StreetOrder
 /// if tickCounter > 6000:
 ///     n = trafficCount; tickCounter = 0; trafficCount = 0
 ///     avgTraffic = (avgTraffic + float(length * n)) * 0.5          # float32
-///     if tribe has a second carrier and type == Land and avgTraffic > 130.0: type = Upgraded
+///     if tribe has a second carrier and type == Land and avgTraffic > 130.0: type = Upgraded     # net.streetUpgrade
 /// ]]></code>
 /// </summary>
+[ModApi]
 public sealed class StreetTraffic
 {
     /// <summary>
@@ -116,6 +119,7 @@ public sealed class StreetTraffic
     /// <summary>
     /// The average above which a land street is upgraded (130.0, S 00668e10).
     /// </summary>
+    [ModApi]
     public static float UpgradeThreshold => 130f;
 
     /// <summary>
@@ -146,14 +150,12 @@ public sealed class StreetTraffic
     public StreetType Type { get; set; }
 
     /// <summary>
-    /// One update of an attached street. <c>length</c> is the street's length; <c>tribeHasSecondCarrier</c>: the owner
-    /// tribe's <c>tp_setSecondCarrierId</c> is set. The order part: a land or water street whose first carrier slot is
-    /// empty and which has no open order asks for a first carrier; an upgraded street whose second slot is empty and
-    /// which has no open order asks for a second carrier (it never orders a first carrier again); a sea street orders
-    /// nobody. <c>upgraded</c>: the street became type 1 in this update (raise "street upgraded").
+    /// One update of an attached street: the measuring period counted, at its end the average recomputed and the street
+    /// upgraded when the rule says so (<see cref="IStreetUpgradeRule.Upgrades"/>; <c>upgraded</c>: it became type 1 in this
+    /// update, raise "street upgraded"), then the order the rule gives (<see cref="IStreetUpgradeRule.Order"/>).
+    /// <paramref name="query"/> carries the owner's and the slots' part; the type and the average are the traffic's own.
     /// </summary>
-    public StreetOrder Update(int length, bool tribeHasSecondCarrier, bool firstCarrierValid, bool secondCarrierValid, bool hasOpenOrders,
-        out bool upgraded)
+    public StreetOrder Update(int length, IStreetUpgradeRule rule, StreetUpgradeQuery query, out bool upgraded)
     {
         upgraded = false;
         TickCounter++;
@@ -163,16 +165,12 @@ public sealed class StreetTraffic
             TickCounter = 0;
             TrafficCount = 0;
             AvgTraffic = (AvgTraffic + (float)(length * n)) * AverageWeight;
-            if (tribeHasSecondCarrier && Type == StreetType.Land && AvgTraffic > UpgradeThreshold)
+            if (rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
             {
                 Type = StreetType.Upgraded;
                 upgraded = true;
             }
         }
-        if (Type is StreetType.Land or StreetType.Water)
-            return !firstCarrierValid && !hasOpenOrders ? StreetOrder.FirstCarrier : StreetOrder.None;
-        if (Type == StreetType.Upgraded)
-            return !secondCarrierValid && !hasOpenOrders ? StreetOrder.SecondCarrier : StreetOrder.None;
-        return StreetOrder.None;
+        return rule.Order(query with { Type = Type, AverageTraffic = AvgTraffic });
     }
 }

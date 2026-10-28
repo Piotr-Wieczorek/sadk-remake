@@ -61,4 +61,30 @@ public abstract class GameSystem : SimSystem
     {
         if (e.Reason != RemoveReason.TypeChanged) handler(e);
     });
+
+    /// <summary>
+    /// A ship built at a shipyard is finished (<see cref="Navy.ShipCompleted"/>); the handler gets the ship.
+    /// </summary>
+    protected void OnShipCompleted(Action<Navy.Ship> handler) => On<Navy.ShipCompleted>(e =>
+    {
+        if (World.System<Navy.NavySystem>().ShipById(e.Ship) is { } ship) handler(ship);
+    });
+
+    /// <summary>
+    /// A sacrifice started (<see cref="SacrificeState"/> <c>Started</c>, its costs delivered); the handler gets the running
+    /// sacrifice. For an effect of the sacrifice's own, name it in the definition (<see cref="Sacrifices.ISacrificeEffect"/>).
+    /// </summary>
+    protected void OnSacrificeStarted(Action<Sacrifices.RunningSacrifice> handler) => On<SacrificeState>(e =>
+    {
+        if (e.State == SacrificeStateKind.Started && World.System<Sacrifices.SacrificeSystem>().FindRunning(e.Sacrifice) is { } s) handler(s);
+    });
+
+    /// <summary>
+    /// A sacrifice ended (<see cref="SacrificeState"/> <c>Removed</c>: expired, aborted or its building lost); the handler gets
+    /// the event, as the sacrifice is gone by then.
+    /// </summary>
+    protected void OnSacrificeEnded(Action<SacrificeState> handler) => On<SacrificeState>(e =>
+    {
+        if (e.State == SacrificeStateKind.Removed) handler(e);
+    });
 }

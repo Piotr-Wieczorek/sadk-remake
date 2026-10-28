@@ -1,0 +1,65 @@
+using Core.Game.Map;
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Net;
+
+/// <summary>
+/// What <see cref="IWaterStreetRule.AllowsCell"/> is asked: a water cell a player's water street would cross.
+/// </summary>
+/// <param name="Player">the street's owner</param>
+/// <param name="Cell">the cell</param>
+/// <param name="Depth">its water depth: the map's water level minus the height of its centre vertex (above 0 on water)</param>
+/// <param name="MaxDepth">the game config's <c>cfg_setMaxWaterStreetWaterDepth</c> (<see cref="Sadk.Engine.Content.GameConfigDef.MaxWaterStreetWaterDepth"/>)</param>
+[ModApi]
+public readonly record struct WaterStreetCellQuery(int Player, MapPos Cell, int Depth, int MaxDepth);
+
+/// <summary>
+/// What <see cref="IWaterStreetRule.AllowsLength"/> is asked: a water street about to be extended.
+/// </summary>
+/// <param name="Player">the street's owner</param>
+/// <param name="WaterCells">the water cells of the street with the extension (its crossing's length)</param>
+[ModApi]
+public readonly record struct WaterStreetLengthQuery(int Player, int WaterCells);
+
+/// <summary>
+/// <c>net.waterStreet</c>: which water a player's water street may cross. The base game's (core.game,
+/// <see cref="OriginalWaterStreet"/>): a cell of shallow water (<c>Map_IsShallowWaterCell</c> S 0052e550: depth above 0 and at
+/// most the config's maximum), as the street's endpoint test (<c>GameQuery::CanStreetStepTo</c> S 0052f5c0) and the street
+/// search's water step cost (<c>GetStepCostMode2</c> S 00776330) ask it; a crossing of any length (the original has no length
+/// rule; <c>StreetPlanner::ExtendTo</c> S 00663bf0 asks the remake's question). The territory test stays the original's: both
+/// cells of a step the owner's. The computer players' own street estimates (their flag search and step costs) keep the
+/// original's depth test.
+/// </summary>
+[ModApi]
+[GameRule("net.waterStreet")]
+public interface IWaterStreetRule
+{
+    /// <summary>
+    /// The water cell may carry the street.
+    /// </summary>
+    bool AllowsCell(in WaterStreetCellQuery query);
+
+    /// <summary>
+    /// The street may be extended to this many water cells.
+    /// </summary>
+    bool AllowsLength(in WaterStreetLengthQuery query);
+}
+
+/// <summary>
+/// core.game's <c>net.waterStreet</c> (<see cref="IWaterStreetRule"/>): shallow water only (S 0052e550), any length.
+/// </summary>
+[ModApi]
+[Rule]
+public class OriginalWaterStreet : IWaterStreetRule
+{
+    /// <summary>
+    /// <c>Map_IsShallowWaterCell</c> S 0052e550: <c>0 &lt; depth &lt;= maxDepth</c>.
+    /// </summary>
+    public virtual bool AllowsCell(in WaterStreetCellQuery q) => q.Depth > 0 && q.Depth <= q.MaxDepth;
+
+    /// <summary>
+    /// Any length (the original has no length rule).
+    /// </summary>
+    public virtual bool AllowsLength(in WaterStreetLengthQuery q) => true;
+}

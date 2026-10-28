@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Settlers;
@@ -61,7 +62,8 @@ public sealed class EnemyDistances : MilitaryPart
     /// <summary>
     /// <c>Distances::UpdateBuilding</c> S 00574d60.
     /// </summary>
-    internal void UpdateBuildingDistances(Building b)
+    [ModApi]
+    public void UpdateBuildingDistances(Building b)
     {
         int zoneBefore = Garrisons.ProximityZoneA(b);
         b.Military.EnemyDistanceA = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);

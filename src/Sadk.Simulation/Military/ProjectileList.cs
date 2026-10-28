@@ -54,6 +54,37 @@ public sealed class ProjectileList : MilitaryPart
     }
 
     /// <summary>
+    /// A projectile from a building at a settler (a remake addition for mods: in the original only soldiers shoot at soldiers,
+    /// <c>Bow::Shoot</c> S 0065f270, and only catapults shoot from a building, at buildings): the flight as a bow's,
+    /// <c>trunc(hexDistance × cfg_setBowFlightTimeFactor)</c>, the building its source as the catapult is
+    /// (<c>SetSourceCatapult</c> S 00572de0: kind 1, its anchor and owner, the kill credit), the settler its target (kind 0;
+    /// a soldier knows the projectile as one shot by a bow); <paramref name="damage"/> as the strike value. It lands as every
+    /// projectile does (<see cref="Update"/>): a soldier takes the damage (<see cref="StrikeRules.TakeDamage"/>), another
+    /// settler, which has no life points, is killed (<see cref="StrikeRules.HitSettler"/>); a target gone lands as nothing.
+    /// </summary>
+    public Projectile ShootAt(Building source, Settler target, int damage, Sadk.Engine.Content.ProjectileType type)
+    {
+        var p = new Projectile(World.Ids.NewId())
+        {
+            Type = (int)type,
+            FlightTicks = BowFlightTicks(HexGrid.Distance(target.Cell, source.Cell), GameConfig.BowFlightTimeFactor),
+            Damage = damage,
+        };
+        p.Target.Kind = 0;
+        p.Target.Settler = target.Id;
+        p.Target.Cell = target.Cell;
+        p.Target.Player = target.Owner;
+        if (target is Soldier soldier) soldier.IncomingProjectiles.Add(p);
+        p.Source.Kind = 1;
+        p.Source.Building = source.Id;
+        p.Source.Cell = source.Cell;
+        p.Source.Player = source.Owner;
+        List.Add(p);
+        Launched(p, source.Id, source.Owner, source.Cell, source.FinePos, target.Id);
+        return p;
+    }
+
+    /// <summary>
     /// The flight ticks of a projectile: the integer distance times the f32 factor, truncated (S 0065f2cd, S 005679b5).
     /// </summary>
     public static int BowFlightTicks(int distance, float factor) => (int)(distance * factor);
@@ -102,6 +133,13 @@ public sealed class ProjectileList : MilitaryPart
                 World.Emit(new StrikeLanded(p.Source.Settler, victim.Id, p.Source.Cell.SampleVertex, dealt));
                 hit = true;
             }
+            else if (p.Target.Kind == 0 && SettlerById(p.Target.Settler) is { } settler)
+            {
+                // a settler without life points (ShootAt; the original's projectiles fly only at soldiers)
+                int dealt = StrikeRules.HitSettler(settler, p.Source.Player, p.Damage);
+                World.Emit(new StrikeLanded(p.Source.Settler, settler.Id, p.Source.Cell.SampleVertex, dealt));
+                hit = true;
+            }
             else if (p.Target.Kind == 1 && BuildingById(p.Target.Building) is { } building)
             {
                 Catapults.OnCatapultHit(building, p);
@@ -112,6 +150,8 @@ public sealed class ProjectileList : MilitaryPart
             World.Emit(new ProjectileEnded(p.Id, hit));
         }
     }
+
+    Settler? SettlerById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) : null;
 
     // the projectile's destructor: its links to the target soldier, the shooter's bow and the catapult go
     void DeleteProjectile(Projectile p)

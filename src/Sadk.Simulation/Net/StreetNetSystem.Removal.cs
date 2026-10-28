@@ -3,6 +3,7 @@ using Core.Game.Map;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine;
 
 namespace Core.Game.Net;
 
@@ -21,6 +22,7 @@ public sealed partial class StreetNetSystem
     /// (<see cref="IStreetNetHooks.RemoveBuilding"/>). Returns the index in the owner's list where the next flag now is, or
     /// −1 when no player has the flag.
     /// </summary>
+    [ModApi]
     public int RemoveFlag(EntityId id)
     {
         for (int p = 0; p < flagById.Length; p++)
@@ -148,19 +150,28 @@ public sealed partial class StreetNetSystem
         }
     }
 
+    IStreetUpgradeRule? streetUpgrade;
+
+    /// <summary>
+    /// The match's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>).
+    /// </summary>
+    [ModApi]
+    public IStreetUpgradeRule StreetUpgrade => streetUpgrade ??= World.Rules.TryGet<IStreetUpgradeRule>(out var r) ? r : new OriginalStreetUpgrade();
+
     /// <summary>
     /// <c>NNet::Street::Update</c> S 00668e10 (<see cref="StreetTraffic"/>): the measuring period, the upgrade of a busy land
     /// street when the owner's tribe has a second carrier (<c>tp_setSecondCarrierId</c>; "street upgraded" raised), then an
     /// order for the empty slot when the street has no open order: the street-carrier settler good
     /// (<see cref="GoodRulesDef.StreetCarrier"/>) for a land or water street, the tribe's second carrier for an upgraded
-    /// one (<see cref="IStreetNetHooks.CreateStreetOrder"/>, the village's order system).
+    /// one (<see cref="IStreetNetHooks.CreateStreetOrder"/>, the village's order system). The upgrade and the order are the
+    /// match's <c>net.streetUpgrade</c> (<see cref="StreetUpgrade"/>).
     /// </summary>
     void UpdateStreet(Street street)
     {
         var tribe = World.System<PlayerTable>()[street.Owner].TribeDef;
         var second = tribe?.SecondCarrier?.Entry;
-        var order = street.Traffic.Update(street.Length, second is not null, street.Carrier.IsValid, street.SecondCarrier.IsValid,
-            street.Orders.Count > 0, out bool upgraded);
+        var order = street.Traffic.Update(street.Length, StreetUpgrade, new StreetUpgradeQuery(street.Owner, tribe, street.Traffic.Type,
+            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0), out bool upgraded);
         if (upgraded) World.Emit(new StreetUpgraded(street.Id, street.Owner));
         var good = order switch
         {

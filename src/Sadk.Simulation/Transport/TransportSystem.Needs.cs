@@ -2,6 +2,7 @@ using Core.Game.Logic;
 using Core.Game.Net;
 using Core.Game.Transport.Kernels;
 using Core.Game.Village;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -87,9 +88,11 @@ public sealed partial class TransportSystem
     /// The node of a need (need vtable +0xc): its target flag, the building's entrance flag or the flag of the ship's harbour
     /// (<c>TransportTarget::GetTargetFlag</c> S 0064ef20).
     /// </summary>
+    [ModApi]
     public Flag? TargetFlagOf(NeedGood n) => n.Building is { } b ? Net.FlagById(b.EntranceFlag) : ShipHarbourFlag(n.Ship);
 
-    Flag? EntranceFlagOf(Building b) => Net.FlagById(b.EntranceFlag);
+    [ModApi]
+    public Flag? EntranceFlagOf(Building b) => Net.FlagById(b.EntranceFlag);
 
     // ── requests (§3.11 "Creating and cancelling") ──────────────────────────────────────────────────────────────────
 
@@ -97,6 +100,7 @@ public sealed partial class TransportSystem
     /// <c>NeedGoods::AddRequest(good)</c> S 0064eb80 with <c>NeedSystem::CreateNeed</c> S 00652420: one need for one unit,
     /// stamped with the current tick, appended to the needs, to the building's list and to the open index. Draws no id.
     /// </summary>
+    [ModApi]
     public NeedGood AddRequest(Building b, RegistryEntry good)
     {
         var n = new NeedGood(b, EntityId.None, good, World.Tick);
@@ -327,6 +331,7 @@ public sealed partial class TransportSystem
     /// <c>best = −1</c>, so the −2 "no connection" of <c>GetFlagPathCost</c> S 00667f30 (the path search failed although the
     /// net continents match) wins over every reachable building.
     /// </summary>
+    [ModApi]
     public Building? NearestConnectedSupplier(Flag from, RegistryEntry good, bool ignoreGoodFlags)
     {
         Building? best = null;
@@ -350,10 +355,19 @@ public sealed partial class TransportSystem
     /// entrance flag is in the net continent of the kind of <paramref name="from"/> with the smallest path cost of that kind,
     /// the earlier on a tie; the −2 "no connection" cost wins as in <see cref="NearestConnectedSupplier"/>.
     /// </summary>
-    public Building? NearestConnectedDepot(Flag from, int netKind)
+    [ModApi]
+    public Building? NearestConnectedDepot(Flag from, int netKind) => NearestConnectedDepot(from, netKind, null);
+
+    /// <summary>
+    /// <see cref="NearestConnectedDepot(Flag, int)"/> among the depots <paramref name="accepts"/> passes (null: every one);
+    /// when it passes none of the candidates, the nearest of all, as the original chooses it. One pass: every candidate's path
+    /// cost is asked as the original asks it (the path cost cache is saved state), the test only picks among them.
+    /// </summary>
+    [ModApi]
+    public Building? NearestConnectedDepot(Flag from, int netKind, Func<Building, bool>? accepts)
     {
-        Building? best = null;
-        int bestCost = -1;
+        Building? best = null, bestAccepted = null;
+        int bestCost = -1, bestAcceptedCost = -1;
         foreach (var b in Village.Depots)
         {
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(netKind) != from.NetContinent(netKind)) continue;
@@ -363,9 +377,21 @@ public sealed partial class TransportSystem
                 best = b;
                 bestCost = cost;
             }
+            if (accepts is not null && (cost < bestAcceptedCost || bestAcceptedCost == -1) && accepts(b))
+            {
+                bestAccepted = b;
+                bestAcceptedCost = cost;
+            }
         }
-        return best;
+        return accepts is null ? best : bestAccepted ?? best;
     }
+
+    /// <summary>
+    /// The match's return-depot choice, <see cref="TransportNames.ReturnDepot"/>, asked for the package from the flag in the
+    /// net kind (0 the goods net, 1 the walking net).
+    /// </summary>
+    [ModApi]
+    public Building? ReturnDepotOf(Package p, Flag from, int netKind) => returnDepot.Choose(new ReturnDepotContext(this, p, from, netKind));
 
     /// <summary>
     /// <c>Transport_FindSupplierBuilding</c> S 006517d0: <see cref="NearestConnectedSupplier"/>, then, when asked, its settler
@@ -386,15 +412,38 @@ public sealed partial class TransportSystem
     /// </summary>
     void DispatchFromBuilding(Building b, NeedGood n)
     {
-        if (EntranceFlagOf(b) is not { } flag || flag.Stacks.IsFullForGood(n.Good) || StreetCarrierGood is not { } carrier) return;
-        if (Village.SpawnCarrier(b, carrier) is not { } c) return;
+        if (SpawnWithPackage(b, n.Good) is { } p) AssignToNeed(p, n);
+    }
+
+    /// <summary>
+    /// One unit of a good out of a depot without a need (a remake addition: the original sends goods out of a depot only for a
+    /// need, <c>DispatchFromBuilding</c> S 00651770): the dispatch's own steps and tests (<see cref="ITransportVillage.IsReadyToSpawn"/>:
+    /// its spawn cooldown at 0 and fewer than two settlers out; the good in its output stock; its entrance flag not full for
+    /// the good; the street-carrier good), the carrier spawned with the unit in his hands. He puts it down at the entrance flag
+    /// (<c>Carrier::UpdateDropOffAfterSpawn</c> S 0065ad70), where it becomes a free package and goes to the depot the match's
+    /// return-depot choice gives it (<see cref="TransportNames.ReturnDepot"/>; the base choice is this depot itself, so a mod
+    /// that pushes stock out lets this depot refuse the good). Null when a test fails; the package otherwise.
+    /// </summary>
+    [ModApi]
+    public Package? SendOut(Building depot, RegistryEntry good)
+    {
+        if (!depot.Definition.Depot || depot.Construction.IsUnderConstruction || !Village.IsReadyToSpawn(depot) || !depot.OutputStock.HasGood(good)) return null;
+        return SpawnWithPackage(depot, good);
+    }
+
+    // the part of S 00651770 / SpawnCarrierWithPackage S 0064d020 before the need: nothing when the entrance flag is full for the
+    // good; else the carrier spawned, linked to the depot, one unit out of the stock, the package created in his hands
+    Package? SpawnWithPackage(Building b, RegistryEntry good)
+    {
+        if (EntranceFlagOf(b) is not { } flag || flag.Stacks.IsFullForGood(good) || StreetCarrierGood is not { } carrier) return null;
+        if (Village.SpawnCarrier(b, carrier) is not { } c) return null;
         Village.LinkSettlerToDepot(b, c.Id);
         c.SendingBuilding = b.Id;
-        Village.TakeFromStock(b, n.Good);
-        var p = CreatePackage(b.Owner, n.Good, c.Cell, c.FinePos);
+        Village.TakeFromStock(b, good);
+        var p = CreatePackage(b.Owner, good, c.Cell, c.FinePos);
         LinkCarried(p, c);
         p.RefreshCell();
-        AssignToNeed(p, n);
+        return p;
     }
 
     /// <summary>
@@ -548,6 +597,7 @@ public sealed partial class TransportSystem
     /// building removes it when it takes the good), <c>Depot::CollectGoods</c> on the building, the package destroyed. A free
     /// package with a return building (S 006509a0): one unit into that building's stock, the package destroyed.
     /// </summary>
+    [ModApi]
     public void DeliverPackage(Package p)
     {
         if (servedBy.TryGetValue(p, out var n))
@@ -575,6 +625,7 @@ public sealed partial class TransportSystem
     /// <c>NTransport::System::DiscardPackage</c> S 0064cc90: a serving package unlinks its carrier (or reservation), clears its
     /// target and reopens its need; a free package is unregistered; any other unlinks its carrier; then it is destroyed.
     /// </summary>
+    [ModApi]
     public void DiscardPackage(Package p)
     {
         if (servedBy.TryGetValue(p, out var n))

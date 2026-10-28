@@ -65,6 +65,7 @@ public sealed class SaveSectionAttribute : Attribute
 /// What the original does not save is rebuilt the way the original rebuilds it, not saved; a system that keeps state the
 /// original neither saves nor rebuilds (state of the remake's own) writes it into <see cref="SavePart.Extension"/>.
 /// </summary>
+[ModApi]
 public interface ISaveSection
 {
     void Save(SaveWriter w);
@@ -195,6 +196,7 @@ public static class MapPartSections
 /// <summary>
 /// What a loading section is handed: the world being built, its build (the registry, warnings) and the save's versions.
 /// </summary>
+[ModApi]
 public sealed class SaveLoad
 {
     internal SaveLoad(World world, WorldBuild build, SaveGame save)

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
@@ -40,11 +41,13 @@ public sealed partial class SettlerSystem : SimSystem
     /// <summary>
     /// The settlers of a type (<c>ESettlerType</c>) in creation order.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<Settler> Of(SettlerType type) => lists[(int)type];
 
     /// <summary>
     /// Every settler, list by list in type order 0..5.
     /// </summary>
+    [ModApi]
     public IEnumerable<Settler> All
     {
         get
@@ -59,6 +62,7 @@ public sealed partial class SettlerSystem : SimSystem
     /// <summary>
     /// A settler by id.
     /// </summary>
+    [ModApi]
     public Settler? ById(EntityId id) => byId.GetValueOrDefault(id);
 
     public override void Start(MatchSetup setup)

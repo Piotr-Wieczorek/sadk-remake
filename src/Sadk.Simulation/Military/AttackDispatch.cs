@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -271,7 +272,8 @@ public sealed class AttackDispatch : MilitaryPart
     /// player's <c>NAI::StrengthCounter</c> (vftable S 007ea5dc, both slots <c>CountBuilding</c> S 0059ec60) of its strength
     /// estimate <c>AiAttack_EstimateStrengthRatio</c> S 0059f290; the sea test runs for both (it fills the persistent path cache).
     /// </summary>
-    internal void DispatchAttackers(int attacker, Building target, float fraction, Action<Building, int> overland, Action<Building, int> bySea)
+    [ModApi]
+    public void DispatchAttackers(int attacker, Building target, float fraction, Action<Building, int> overland, Action<Building, int> bySea)
     {
         foreach (var b in Village.TerritoryBuildings.ToArray())
         {
@@ -300,7 +302,8 @@ public sealed class AttackDispatch : MilitaryPart
     /// <c>Attack::DispatchDefenders</c> S 00576400: the target's own garrison completely, every other territory building of the
     /// defender <see cref="ScaledAttackerCount"/> of its available soldiers and the fraction, overland.
     /// </summary>
-    internal void DispatchDefenders(Fight f, float fraction)
+    [ModApi]
+    public void DispatchDefenders(Fight f, float fraction)
     {
         if (BuildingById(f.Target) is not { } target) return;
         DispatchDefenders(target, fraction, (b, n) => SendSoldiers(f, b, n));
@@ -313,7 +316,8 @@ public sealed class AttackDispatch : MilitaryPart
     /// the fraction when above 0, always through the connector's slot 0 (overland). The connector is the fight's
     /// <c>AttackConnector</c> (<see cref="FightController.UpdateFight"/>) or the computer player's strength counter (S 0059f350).
     /// </summary>
-    internal void DispatchDefenders(Building target, float fraction, Action<Building, int> overland)
+    [ModApi]
+    public void DispatchDefenders(Building target, float fraction, Action<Building, int> overland)
     {
         int defender = target.Owner;
         foreach (var b in Village.TerritoryBuildings.ToArray())

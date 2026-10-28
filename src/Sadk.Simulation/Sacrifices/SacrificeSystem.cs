@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Military;
 using Core.Game.Village;
 using Sadk.Engine.Content;
@@ -124,6 +125,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <summary>
     /// The sacrifice definition with an original id, or null (<c>PropertiesDb::GetSacrificeProperty</c>).
     /// </summary>
+    [ModApi]
     public RegistryEntry? Definition(int id)
     {
         if (definitions.TryGetValue(id, out var e)) return e;
@@ -159,6 +161,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <summary>
     /// A player's modifier table; a neutral one for an index that is not a slot.
     /// </summary>
+    [ModApi]
     public SacrificeModifiers Modifiers(int player) => PlayerTable.IsSlot(player) ? players[player].Modifiers : Neutral;
 
     static readonly SacrificeModifiers Neutral = new(-1);

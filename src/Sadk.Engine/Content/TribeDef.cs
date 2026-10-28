@@ -68,6 +68,15 @@ public class TribeDef : Def
     public DefList<Ref<SacrificeDef>> AllowedSacrifices { get; } = new();
 
     /// <summary>
+    /// The sacrifices offered to the tribe's players beside the map's list (remake addition, mods.md §14.4): a mod's sacrifice
+    /// becomes choosable at the temple by naming it here (<c>&lt;Update kind="tribe" key="bavarians"&gt;&lt;OfferedSacrifices&gt;
+    /// &lt;Add&gt;alchemy.mineralBav&lt;/Add&gt;&lt;/OfferedSacrifices&gt;&lt;/Update&gt;</c>), where the original takes the list from the
+    /// map file alone (<c>MapInfo +0x204</c>).
+    /// </summary>
+    [OmitWhenEmpty]
+    public DefList<Ref<SacrificeDef>> OfferedSacrifices { get; } = new();
+
+    /// <summary>
     /// <c>tp_setSecondCarrierId</c>: the second carrier of an upgraded street.
     /// </summary>
     public Ref<GoodDef>? SecondCarrier { get => secondCarrier; set => Set(ref secondCarrier, value); }

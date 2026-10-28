@@ -1,4 +1,5 @@
 using Core.Game.Settlers;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Military;
@@ -7,6 +8,7 @@ namespace Core.Game.Military;
 /// <c>ai::military::MilitaryProjectile</c> (0xd8, S 00572b80; military.md §2.7, §3.7): an arrow, bolt, sling stone or catapult
 /// stone in the air.
 /// </summary>
+[ModApi]
 public sealed partial class Projectile
 {
     internal Projectile(EntityId id) => Id = id;
@@ -51,6 +53,7 @@ public sealed partial class Projectile
 /// <c>ProjectileOwner</c> (0x54): kind 0 soldier, 1 building, else a position; the references, the cell (<c>+0x48</c>) and the
 /// player (<c>+0x50</c>, the kill credit).
 /// </summary>
+[ModApi]
 public sealed partial class ProjectileOwner
 {
     public int Kind { get; internal set; } = 2;

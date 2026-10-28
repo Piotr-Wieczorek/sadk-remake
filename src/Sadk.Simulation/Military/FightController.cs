@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -250,7 +251,7 @@ public sealed class FightController : MilitaryPart
 
     internal static int SideOf(Fight f, Soldier s) => s.Player != f.AttackerPlayer ? 1 : 0;
 
-    bool SideHasEngageable(Fight f, int side)
+    internal bool SideHasEngageable(Fight f, int side)
     {
         foreach (var id in f.Sides[side].SoldierList)
             if (SoldierById(id) is { } s && !s.FightState.LeftFight) return true;
@@ -295,7 +296,8 @@ public sealed class FightController : MilitaryPart
     /// count down, assignDirty, the gathering slots again; the last attacker gone while the target stands and is not the
     /// attacker's: <c>!attack failed</c> to the attacker, <c>!attack averted</c> to the target's owner), then the reference.
     /// </summary>
-    internal void UnlinkFromFight(Soldier s, Fight f)
+    [ModApi]
+    public void UnlinkFromFight(Soldier s, Fight f)
     {
         int side = SideOf(f, s);
         var list = f.Sides[side];
@@ -571,29 +573,22 @@ public sealed class FightController : MilitaryPart
     // ── capture (military.md §3.8) ─────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Fight::CanSoldierEnterTargetBuilding</c> S 00571440 with <c>CanSoldierOccupyTarget</c> S 005707d0 and
-    /// <c>HasFreeSlotForSoldier</c> S 00576900: the target is the attacker's or the defenders have no engageable soldier; the
-    /// soldier is of the required kind (the target's kind when it is the attacker's, else the majority kind of the attackers,
-    /// sword on a tie); fewer better attackers of its kind than the capacity left.
+    /// <c>Fight::CanSoldierEnterTargetBuilding</c> S 00571440: the fight's target's garrison policy decides
+    /// (<see cref="IGarrisonPolicy.CanEnter"/>, the original's test in <see cref="GarrisonPolicy.CanEnter"/>); false without a
+    /// target.
     /// </summary>
     internal bool CanSoldierEnterTargetBuilding(Fight f, Soldier s)
     {
         if (BuildingById(f.Target) is not { } target) return false;
-        bool owned = target.Owner == f.AttackerPlayer;
-        if (!owned && SideHasEngageable(f, 1)) return false;
-        int required = owned ? target.SoldierKind : (Math.Max(0, f.Sides[0].CountByKind[0]) < f.Sides[0].CountByKind[1] ? 1 : 0);
-        if (s.SoldierKind != required) return false;
-        int better = 0;
-        foreach (var a in SideSoldiers(f, 0))
-            if (a.SoldierKind == s.SoldierKind && a.Building != target.Id && a.HitPoints > s.HitPoints) better++;
-        int inside = Garrisons.GarrisonOf(target).Count(g => g.Player == s.Player);
-        return better < Garrisons.Capacity(target) - inside;
+        var (policy, g) = Garrisons.PolicyOf(target);
+        return policy.CanEnter(g, f, s);
     }
 
     /// <summary>
     /// <c>Military_SoldierCaptureTargetBuilding</c> S 00571af0: the target of an enemy is destroyed when it is a headquarters
     /// (<c>!Castle was destroyed!</c> to every other player with the owner's name, removed with spilling), else it changes owner
-    /// (<see cref="VillageSystem.TransferBuildingOwnership"/> with the messages) and takes the capturer's kind; then the
+    /// (<see cref="VillageSystem.TransferBuildingOwnership"/> with the messages) and its garrison policy keeps what it keeps of the
+    /// capturer (<see cref="IGarrisonPolicy.Captured"/>: its kind); then the
     /// soldier is taken into the new building when it has room (<c>TryAssignSoldierToBuilding</c> S 00574c50).
     /// </summary>
     internal void CaptureTargetBuilding(Soldier s)
@@ -612,24 +607,23 @@ public sealed class FightController : MilitaryPart
             }
             var captured = Village.TransferBuildingOwnership(target, s.Player, true);
             if (captured is null) return;
-            captured.SoldierKind = s.SoldierKind;
+            var (policy, g) = Garrisons.PolicyOf(captured);
+            policy.Captured(g, s);
             target = captured;
         }
         if (target.Owner == s.Player) TryAssignSoldierToBuilding(target, s);
     }
 
     /// <summary>
-    /// <c>Military_TryAssignSoldierToBuilding</c> S 00574c50: while <c>wanted − garrison − orders − 1 &lt; 0</c> an open order is
-    /// cancelled; with none left and still negative the soldier is not taken; else it leaves its old home, leaves the mission of
+    /// <c>Military_TryAssignSoldierToBuilding</c> S 00574c50: the building's garrison policy makes room or refuses
+    /// (<see cref="IGarrisonPolicy.TakeIn"/>: while <c>wanted − garrison − orders − 1 &lt; 0</c> an open order is cancelled; with
+    /// none left and still negative the soldier is not taken); a soldier taken leaves its old home, leaves the mission of
     /// the ship that brought it (<c>NavyLink_UnlinkMilitarySoldier</c> S 0053c0a0) and joins the garrison.
     /// </summary>
     void TryAssignSoldierToBuilding(Building b, Soldier s)
     {
-        while (Garrisons.WantedGarrison(b) - b.Military.Garrison.Count - b.Orders.Count - 1 < 0)
-        {
-            if (b.Orders.Count == 0) return;
-            Village.RemoveOrder(b.Orders[0]);
-        }
+        var (policy, g) = Garrisons.PolicyOf(b);
+        if (!policy.TakeIn(g, s)) return;
         if (BuildingById(s.Building) is { } old) UnlinkSoldierQuietly(old, s);
         // [known] S 00574c50 unlinks a valid ship reference (+0xf8) through NavyLink_UnlinkMilitarySoldier: the soldier's link and
         // its entry in the mission's soldiers. Without the list entry the mission (S 005ba250 state 5) would wait for a soldier
@@ -654,7 +648,8 @@ public sealed class FightController : MilitaryPart
     /// The transfer's re-binding (<c>TransferBuildingOwnership</c> S 0055a210 step 7): the remembered attackers into the new
     /// building's attacker list, the remembered fight re-attached (<c>LinkFightToTargetBuilding</c>; the defender stays).
     /// </summary>
-    internal void Rebind(Building b, List<EntityId> attackers, EntityId fight)
+    [ModApi]
+    public void Rebind(Building b, List<EntityId> attackers, EntityId fight)
     {
         foreach (var id in attackers)
             if (SoldierById(id) is { } a)

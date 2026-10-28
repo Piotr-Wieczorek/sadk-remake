@@ -22,7 +22,8 @@ public sealed partial class SacrificeSystem
     /// <c>NSacrifice::System::StartSacrifice</c> S 0065f5a0 → <c>SacrificePlayerData::StartSacrifice</c> S 006624f0 on the record
     /// of the building's owner: the sacrifice made (a new unique id, the start tick, one cleared fired bit per effect) and
     /// appended, building and sacrifice linked both ways, the "started" callback, the modifier tables rebuilt
-    /// (<see cref="RecomputeModifiers"/>), then the territory toggle for every effect of type 14.
+    /// (<see cref="RecomputeModifiers"/>), then every effect's start in list order (<see cref="ISacrificeEffect.Started"/>: the
+    /// original's territory toggle of type 14, <c>StartToggleEffects</c> S 00661cf0).
     /// </summary>
     RunningSacrifice StartSacrifice(Building b, RegistryEntry definition, int target)
     {
@@ -34,8 +35,7 @@ public sealed partial class SacrificeSystem
         World.Emit(new SacrificeState(b.Id, SacrificeStateKind.Started)
             { Sacrifice = s.Id, Definition = definition, Owner = s.Owner, Target = s.Target });
         RecomputeModifiers();
-        foreach (var e in s.Def.Effects)
-            if (e.Type == SacrificeEffectType.ExpandTerritory) RecalcTerritoryForPlayer(record.PlayerHandle, true);
+        foreach (var e in EffectsOf(s)) e.Code.Started(new SacrificeEffectContext(this, s, e.Row, e.Use));
         return s;
     }
 
@@ -43,13 +43,13 @@ public sealed partial class SacrificeSystem
     /// <c>SacrificePlayerData::RemoveSacrifice(unique)</c> S 006620a0, the only way a sacrifice ends: the "removed" callback; the
     /// unlink (the sacrifice's building cleared, <see cref="OnExpired"/> on the building's part); the cool-down started in the
     /// owner's record (a unique insert: an older entry keeps its tick); the sacrifice erased (the order of the rest kept); the
-    /// tables rebuilt; then the territory toggle for every effect of type 14, without notification. <c>building</c> is the
+    /// tables rebuilt; then every effect's end in list order (<see cref="ISacrificeEffect.Ended"/>: the original's territory
+    /// toggle of type 14 without notification, <c>StopToggleEffects</c> S 00661d60). <c>building</c> is the
     /// building when the caller has it (its destruction: it has already left the village's lookup).
     /// </summary>
     internal void RemoveSacrifice(RunningSacrifice s, Building? building = null)
     {
         var record = players.First(p => p.Sacrifices.Contains(s));
-        var def = s.Def;
         building ??= BuildingOf(s.Building);
         World.Emit(new SacrificeState(s.Building, SacrificeStateKind.Removed)
             { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Target = s.Target });
@@ -58,8 +58,7 @@ public sealed partial class SacrificeSystem
         players[s.Owner].Regenerations.TryAdd(s.DefinitionId, World.Tick);
         record.Sacrifices.Remove(s);
         RecomputeModifiers();
-        foreach (var e in def.Effects)
-            if (e.Type == SacrificeEffectType.ExpandTerritory) RecalcTerritoryForPlayer(record.PlayerHandle, false);
+        foreach (var e in EffectsOf(s)) e.Code.Ended(new SacrificeEffectContext(this, s, e.Row, e.Use));
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ public sealed partial class SacrificeSystem
         foreach (var p in players) p.Modifiers.Reset();
         foreach (var p in players)
             foreach (var s in p.Sacrifices)
-                foreach (var t in players) t.Modifiers.ApplySacrifice(s);
+                foreach (var t in players) t.Modifiers.ApplySacrifice(s, EffectsOf(s));
         if (Village is { } village)
             foreach (var b in village.Buildings) b.TerritoryBonus = TerritoryBonus(b.Owner);
     }
@@ -125,7 +124,7 @@ public sealed partial class SacrificeSystem
     /// S 00565300: when active, the border contacts and, when the range now exceeds the explore radius, a disc of the range
     /// explored for the owner).
     /// </summary>
-    void RecalcTerritoryForPlayer(int player, bool enable)
+    internal void RecalcTerritoryForPlayer(int player, bool enable)
     {
         if (!World.TryGetSystem<MapSystem>(out var map) || Village is not { } village) return;
         var anchor = MapPos.None;

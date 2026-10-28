@@ -1,3 +1,4 @@
+using Core.Game.Net;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -36,4 +37,24 @@ public sealed class GroupsAdmitEveryNeed(IGroupMembershipRule below) : IGroupMem
 {
     public float? Admit(in GroupMembershipQuery query) =>
         query.BuildingType.Definition is BuildingDef type ? type.Production.ArrangementValue : below.Admit(query);
+}
+
+/// <summary>
+/// <c>net.waterStreet</c>, changed: a water street crosses water of any depth, and its crossing is limited by its length, at most
+/// <see cref="MaxWaterCells"/> water cells (the setting <c>refined.waterStreetLength</c>). The original bounds a water street
+/// only by the depth of each cell (<c>Map_IsShallowWaterCell</c> S 0052e550, <c>cfg_setMaxWaterStreetWaterDepth</c>) and has no
+/// length rule, so a narrow but deep strait cannot be crossed while a wide shallow bay can. The territory test stays the
+/// original's. Switch: <c>refined.longWaterStreets</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.LongWaterStreets)]
+public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetRule
+{
+    /// <summary>
+    /// The most water cells a water street crosses.
+    /// </summary>
+    [StartupSetting(RefinedSettings.WaterStreetLength)] public int MaxWaterCells { get; set; } = 12;
+
+    public bool AllowsCell(in WaterStreetCellQuery query) => query.Depth > 0;
+
+    public bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && below.AllowsLength(query);
 }

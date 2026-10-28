@@ -149,7 +149,7 @@ public sealed class StreetSearch : IAStarStepCost
         if ((bits & (GridBits.Border | GridBits.LogicObject | GridBits.ShipTile)) != 0) return -1;
         if (Map.TerritoryAt(to) != Player) return -1;
         if ((bits & GridBits.Shore) != 0) return 2;
-        return StreetRules.IsShallowWaterCell(Map, to, net.MaxWaterStreetDepth) ? 1 : -1;
+        return net.IsWaterStreetCell(to, Player) ? 1 : -1;   // Map_IsShallowWaterCell S 0052e550 as net.waterStreet asks it
     }
 
     // GetStepCostMode3 S 007761f0

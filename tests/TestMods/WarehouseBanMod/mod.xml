@@ -1,0 +1,10 @@
+<Mod id="warehouseban" version="1.0.0">
+  <Title>A warehouse refuses a good</Title>
+  <Description>A depot can forbid a good: no free good goes there, and its stock of the good is carried to the nearest depot that takes it.</Description>
+  <Dependencies>
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/WarehouseBanMod.dll</Simulation>
+  </Assemblies>
+</Mod>

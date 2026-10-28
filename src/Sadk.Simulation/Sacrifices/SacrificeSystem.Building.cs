@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -272,6 +273,7 @@ public sealed partial class SacrificeSystem
     /// <summary>
     /// A running sacrifice by id (<c>FindSacrificeById</c> S 00661f50 over the eight records).
     /// </summary>
+    [ModApi]
     public RunningSacrifice? FindRunning(EntityId id)
     {
         foreach (var p in players)
@@ -303,5 +305,5 @@ public sealed partial class SacrificeSystem
             if (i != except && table[i].Active) Send(i, key, arg);
     }
 
-    Building? BuildingOf(EntityId id) => id.IsValid ? Village?.ById(id) : null;
+    internal Building? BuildingOf(EntityId id) => id.IsValid ? Village?.ById(id) : null;
 }

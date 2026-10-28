@@ -76,6 +76,7 @@ public sealed partial class VillageSystem : IEntityProvider
     /// <summary>
     /// +0x14: the building with an id, or null.
     /// </summary>
+    [ModApi]
     public Building? ById(EntityId id) => byId.GetValueOrDefault(id);
 
     /// <summary>

@@ -1,5 +1,8 @@
 using Sadk.Engine.Simulation;
+using Core.Game.Net;
 using Core.Game.Net.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 
 namespace Sadk.Tests.Simulation.Kernels;
 
@@ -94,6 +97,22 @@ public class NetKernelTests
         Assert.Equal(0, StreetLength.Measure(Array.Empty<StreetStep>()));
     }
 
+    // the kernel with core.game's net.streetUpgrade (the original's switch of S 00668e10); "second" stands for a tribe with a
+    // second-carrier good
+    static readonly RegistryEntry Oxen = NewGood();
+
+    static RegistryEntry NewGood()
+    {
+        var r = new Sadk.Engine.Registry.Registry();
+        BaseKinds.Register(r, "engine");
+        r.Define(BaseKinds.Good, "oxen", new GoodDef { Name = "Oxen" }, "core.game", 0x301);
+        return r.Get(BaseKinds.Good, "oxen");
+    }
+
+    static StreetOrder Up(StreetTraffic t, bool second, bool first, bool secondValid, bool open, out bool upgraded) =>
+        t.Update(10, new OriginalStreetUpgrade(), new StreetUpgradeQuery(0, null, t.Type, t.AvgTraffic, second ? Oxen : null, first, secondValid, open),
+            out upgraded);
+
     [Fact]
     public void TrafficIsMeasuredEvery6001UpdatesAndUpgradesAbove130()
     {
@@ -102,40 +121,40 @@ public class NetKernelTests
         for (int i = 0; i < 6000; i++)
         {
             if (i < 27) t.TrafficCount++;
-            t.Update(10, true, true, false, false, out upgraded);
+            Up(t, true, true, false, false, out upgraded);
             Assert.False(upgraded);
         }
         Assert.Equal(27, t.TrafficCount);
         // the 6001st update measures, upgrades, and the same update already orders the second carrier
-        Assert.Equal(StreetOrder.SecondCarrier, t.Update(10, true, true, false, false, out upgraded));
+        Assert.Equal(StreetOrder.SecondCarrier, Up(t, true, true, false, false, out upgraded));
         Assert.True(upgraded);
         Assert.Equal(135f, t.AvgTraffic);                    // (0 + 10 · 27) · 0.5
         Assert.Equal(StreetType.Upgraded, t.Type);
         Assert.Equal((0, 0), (t.TickCounter, t.TrafficCount));
         // an upgraded street orders its second carrier, never a first one
-        Assert.Equal(StreetOrder.SecondCarrier, t.Update(10, true, false, false, false, out _));
-        Assert.Equal(StreetOrder.None, t.Update(10, true, false, false, true, out _));
+        Assert.Equal(StreetOrder.SecondCarrier, Up(t, true, false, false, false, out _));
+        Assert.Equal(StreetOrder.None, Up(t, true, false, false, true, out _));
     }
 
     [Fact]
     public void ExactlyOneHundredThirtyDoesNotUpgradeNorDoesATribeWithoutSecondCarrier()
     {
         var even = new StreetTraffic { TrafficCount = 26, TickCounter = 6000 };
-        even.Update(10, true, true, false, false, out bool upgraded);
+        Up(even, true, true, false, false, out bool upgraded);
         Assert.False(upgraded);
         Assert.Equal(130f, even.AvgTraffic);
         // the next period halves the average when nothing was carried
         even.TickCounter = 6000;
-        even.Update(10, true, true, false, false, out _);
+        Up(even, true, true, false, false, out _);
         Assert.Equal(65f, even.AvgTraffic);
 
         var scots = new StreetTraffic { TrafficCount = 100, TickCounter = 6000 };
-        scots.Update(10, false, true, false, false, out upgraded);
+        Up(scots, false, true, false, false, out upgraded);
         Assert.False(upgraded);
         Assert.Equal(StreetType.Land, scots.Type);
-        Assert.Equal(StreetOrder.FirstCarrier, scots.Update(10, false, false, false, false, out _));
-        Assert.Equal(StreetOrder.None, new StreetTraffic { Type = StreetType.Sea }.Update(10, true, false, false, false, out _));
-        Assert.Equal(StreetOrder.FirstCarrier, new StreetTraffic { Type = StreetType.Water }.Update(10, true, false, false, false, out _));
+        Assert.Equal(StreetOrder.FirstCarrier, Up(scots, false, false, false, false, out _));
+        Assert.Equal(StreetOrder.None, Up(new StreetTraffic { Type = StreetType.Sea }, true, false, false, false, out _));
+        Assert.Equal(StreetOrder.FirstCarrier, Up(new StreetTraffic { Type = StreetType.Water }, true, false, false, false, out _));
     }
 
     [Fact]

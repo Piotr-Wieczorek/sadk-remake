@@ -1,6 +1,7 @@
 using Core.Game.AI;
 using Core.Game.Settlers;
 using Core.Game.Village;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Military;
@@ -17,6 +18,7 @@ namespace Core.Game.Military;
 /// cinematic, no harbour.
 /// </para>
 /// </remarks>
+[ModApi]
 public interface IMilitarySacrifices
 {
     /// <summary>
@@ -152,6 +154,7 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// The sacrifices' seam (<see cref="IMilitarySacrifices"/>); null = neutral.
     /// </summary>
+    [ModApi]
     public IMilitarySacrifices? Sacrifices { get; private set; }
 
     /// <summary>

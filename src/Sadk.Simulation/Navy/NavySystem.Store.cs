@@ -109,6 +109,7 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
             int owner = r.Int32();
             var s = Ship.Load(r, owner, out var orders);
             if (orders.Count > 0) pendingOrders[s] = orders;
+            s.Navy = this;
             ships.Add(s);
             if (!shipById.TryAdd(s.Id, s)) load.Warn($"the ship id {s.Id} is stored twice");
         }

@@ -311,7 +311,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     /// <c>NNavy::Military::Finish</c> S 005ba190: inactive; the fight unlinked (<see cref="UnlinkMilitaryFight"/>); every mission
     /// soldier unlinked, last to first; the ship taken off its route (<see cref="UnlinkMilitaryRoute"/>).
     /// </summary>
-    void FinishMilitary(Ship s)
+    internal void FinishMilitary(Ship s)
     {
         s.MilitaryActive = false;
         if (s.MilitaryFight.IsValid) UnlinkMilitaryFight(Military?.FightController.FightById(s.MilitaryFight), s);
@@ -382,7 +382,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     /// or all left the fight; 5 board the returning soldiers → 6 when all are aboard; 6 sail to the other end → 7; 7 one off per
     /// <c>% 5</c> tick, a mission soldier among them unlinked; nobody left → <see cref="FinishMilitary"/>, over.
     /// </summary>
-    bool UpdateMilitary(Ship s)
+    internal bool UpdateMilitary(Ship s)
     {
         if (!s.MilitaryActive || !s.Movement.LyingStill) return false;
         var route = RouteById(s.Movement.Route);

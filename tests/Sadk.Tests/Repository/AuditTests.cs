@@ -58,8 +58,8 @@ public class AuditTests : IClassFixture<AuditTests.Run>
         Assert.Contains(result.Findings, f => f.Subject == "SeaRoutes.CanPlayerAssignShip" && f.Rule is "fixed-decision" or "private-decision" or "call");
 
     [Fact]
-    public void FindsTheReturnDepotDecisionWithTheStreetCarrierAsCaller() =>
-        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedDepot" && f.Reason.Contains("StreetCarrier."));
+    public void FindsTheSupplierDecisionWithItsCallers() =>
+        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier" && f.Reason.Contains("TransportSystem.Dispatch"));
 
     [Fact]
     public void FindsTheClosedSacrificeEffectSwitch() =>

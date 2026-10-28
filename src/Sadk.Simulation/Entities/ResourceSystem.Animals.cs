@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Content;
@@ -281,6 +282,7 @@ public sealed partial class ResourceSystem
     /// "animal added"; into the id map and counted in its home block. A spawn point and a breeder then set state 6
     /// (<see cref="SpawnAnimalWalking"/>).
     /// </summary>
+    [ModApi]
     public Animal SpawnAnimal(RegistryEntry type, MapPos cell, AddReason reason = AddReason.Spawned)
     {
         var a = new Animal { Type = type, TypeId = type.Id, Home = cell, Cell = cell, Target = cell, Next = MapPos.None, Registered = cell };
@@ -317,6 +319,7 @@ public sealed partial class ResourceSystem
     /// state 9; a hunter's link broken without erasing (<see cref="UnlinkHunter"/>, which sets a dead animal back to 2 or 0);
     /// "animal removed"; a running step stopped; unregistered from its cell; out of the id map.
     /// </summary>
+    [ModApi]
     public void EraseAnimal(Animal a, RemoveReason reason)
     {
         if (!animals.TryGetValue(a.Id, out var held) || held != a) return;
@@ -351,6 +354,7 @@ public sealed partial class ResourceSystem
     /// <c>NResources::System::FindHuntableAnimalAt(cell)</c> S 0053ee60: the first animal registered on the cell that is alive and
     /// unreserved.
     /// </summary>
+    [ModApi]
     public Animal? FindHuntableAnimalAt(MapPos cell)
     {
         foreach (var a in AnimalsAt(cell))
@@ -362,6 +366,7 @@ public sealed partial class ResourceSystem
     /// <c>Resources_FindNearestHuntableAnimal(owner, anchor, radius)</c> S 005407a0 (<see cref="HuntableAnimalSearch"/>): the nearest
     /// huntable animal with goods for the hunter's tribe whose walk target the hunter's player explored; null when none.
     /// </summary>
+    [ModApi]
     public Animal? FindNearestHuntableAnimal(int player, RegistryEntry? tribe, MapPos start, int radius)
     {
         var search = new HuntableAnimalSearch(Map, this, player, tribe, start, radius);
