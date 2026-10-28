@@ -446,7 +446,8 @@ times and saves for you:
 - `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
 - `Rest(ticks)`: a wait.
 
-The Salt Works' job above as C#, with its ticks as parameters (`handlingTicks`, `workTicks`):
+The same job as C# (the shipped `salzfeld` mod needs none and has none; this form, with its ticks as parameters
+`handlingTicks` and `workTicks`, is where a job that decides would start):
 
 ```csharp
 [WorkBehaviour("salzfeld.saltWork")]
