@@ -242,17 +242,30 @@ public sealed class SlotPolicy : GarrisonPolicy
 
     /// <summary>
     /// The supply sends a level exactly where a slot set by hand waits for it: an exchange of this building (order slot 2)
-    /// takes its good only; a building order a level that a hand-set slot lacks, unless a default slot is free (any level).
+    /// takes its good only; a kind exchange (order slot 1) the level of the hand-set slot its old soldier holds; a building
+    /// order a level that a hand-set slot lacks, unless a default slot is free (any level).
     /// The building's other open orders count as their slots' (each by its good's level), so a soldier stronger than the
     /// order asks is not taken for a slot another order already serves.
     /// </summary>
     public override bool Accepts(in GarrisonContext g, Core.Game.Village.Orders.SettlerOrder order, RegistryEntry good)
     {
         if (order.SoldierSlot == 2) return ReferenceEquals(good, order.Good);
-        if (order.SoldierSlot >= 0) return true;
         var levels = LevelsOf(g);
+        var tribe = g.Garrisons.TribeOf(g.Building.Owner);
+        var config = g.Military.Config;
+        int Level(RegistryEntry e) => tribe is not null ? SoldierTable.FindSoldierLevel(config, tribe, e) : -1;
+        if (order.SoldierSlot == 1)
+        {
+            // a kind exchange replaces one soldier (ExchangeWrongKindSoldiers S 00560190): in a hand-set slot only that slot's
+            // level of the new kind comes, in a default slot the strongest, as the original sends
+            var (_, _, placed) = Assign(g, false);
+            for (int i = 0; i < placed.Length; i++)
+                if (placed[i].Any(x => x.Id == order.SlotSoldier)) return levels[i] < 0 || Level(good) == levels[i];
+            return true;
+        }
+        if (order.SoldierSlot >= 0) return true;
         var (fill, _, _) = Assign(g, true, except: order);
-        int level = g.Garrisons.TribeOf(g.Building.Owner) is { } tribe ? SoldierTable.FindSoldierLevel(g.Military.Config, tribe, good) : -1;
+        int level = Level(good);
         for (int i = 0; i < fill.Length; i++)
             if (levels[i] < 0 ? fill[i] == 0 : levels[i] == level && fill[i] < PerSlot(levels[i])) return true;
         return false;

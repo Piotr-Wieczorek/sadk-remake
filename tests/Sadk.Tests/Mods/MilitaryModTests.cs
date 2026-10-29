@@ -234,6 +234,47 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(4, b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == 0));
     }
 
+    [Heavy]
+    [Fact]
+    public void ASwitchOfTheSoldiersKindBringsTheHandSetLevels()
+    {
+        if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
+        PlayKindSwitch(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    // every slot set by hand to level index 1 and filled with swordsmen, then the building switched to bowmen: the kind
+    // exchange brings bowmen of level index 1 only (the maintainer saw the strongest come first and be exchanged again)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayKindSwitch(ModSet set)
+    {
+        var world = Match(set);
+        var military = world.System<MilitarySystem>();
+        Assert.True(world.Execute(new SetFarAllocationFactor(1f), 0).Accepted);
+        Assert.True(world.Execute(new SetMediumAllocationFactor(1f), 0).Accepted);
+        var b = Place(world, set.Registry.Get("building", "guardHouseBav"), true);
+        int slots = Garrisons.Capacity(b);
+        for (int i = 0; i < slots; i++)
+            Assert.True(world.Execute(new ComponentAction(b.Id.Value, "garrisonslots.slots", i * 8 + 1 + 1), 0).Accepted);
+        var host = MatchKit.Host(world);
+        int places = 2 * slots;
+        bool Holds(int kind) => b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && s.SoldierKind == kind
+            && military.LevelOf(s) == 1 && military.Garrisons.IsPresentInBuilding(s, true)) == places;
+        for (int i = 0; i < 6000 && !Holds(0); i++) host.Step(1);
+        Assert.True(Holds(0), "the swordsmen of level index 1 did not fill the slots");
+
+        Assert.True(world.Execute(new ToggleSoldierKind(b.Id.Value), 0).Accepted);
+        var others = new SortedSet<string>();
+        for (int i = 0; i < 8000 && !Holds(1); i++)
+        {
+            host.Step(1);
+            foreach (var id in b.Military.Garrison)
+                if (military.SoldierById(id) is { SoldierKind: 1 } s && military.LevelOf(s) != 1) others.Add($"bowman {id.Value} of level {military.LevelOf(s)}");
+        }
+        Assert.Empty(others);
+        Assert.True(Holds(1), "the bowmen of level index 1 did not fill the slots");
+    }
+
     /// <summary>
     /// The slots' client part (<c>tests/TestMods/GarrisonSlotsMod/Client</c>), an extension of core.game's military box: the
     /// settler list shows one button per slot, a slot's places its soldiers, orders and empty places; the ring's choice sends
