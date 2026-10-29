@@ -14,7 +14,8 @@ public sealed partial class StreetNetSystem
     /// <item>an attached street is split: its path copied; its first carrier unlinked without discarding his package (not in
     /// batch editing); the street removed (<see cref="RemoveStreet"/>); path A = the old path up to and including the cell,
     /// path B = the old path from its end backwards down to the cell; the flag made and registered; <see cref="BuildStreet"/>
-    /// of A, then of B, both land streets with fresh traffic; the carrier linked to A or B
+    /// of A, then of B, both of the type <c>net.streetSplit</c> gives (<see cref="StreetSplit"/>; the original's literal 0, land
+    /// streets) with fresh traffic; the carrier linked to A or B
     /// (<see cref="AssignCarrierToSplitStreet"/>);</item>
     /// <item>a street under construction is taken off the map, the flag made and registered, the street put back on the map
     /// (so the cell's bit and layer are decided again).</item>
@@ -33,6 +34,7 @@ public sealed partial class StreetNetSystem
             return made;
         }
         var path = street.Path.ToList();
+        var halves = StreetSplit.HalfType(new StreetSplitQuery(street.Owner, street.StreetType, street.Traffic.AvgTraffic));
         var carrier = BatchEditing ? EntityId.None : street.Carrier;
         if (carrier.IsValid) UnlinkCarrier(street, 1, discardPackage: false);
         RemoveStreet(street.Id);
@@ -45,8 +47,8 @@ public sealed partial class StreetNetSystem
         pathB.Add(cell);
         var flag = CreateFlag(cell, player);
         RegisterFlag(flag);
-        var a = BuildStreet(player, path, StreetType.Land);
-        var b = BuildStreet(player, pathB, StreetType.Land);
+        var a = BuildStreet(player, path, halves);
+        var b = BuildStreet(player, pathB, halves);
         if (carrier.IsValid) AssignCarrierToSplitStreet(a, b, carrier);
         return flag;
     }

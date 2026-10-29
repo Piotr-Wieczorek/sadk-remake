@@ -58,3 +58,15 @@ public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetR
 
     public bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && below.AllowsLength(query);
 }
+
+/// <summary>
+/// <c>net.streetSplit</c>, changed: a flag placed on a paved (upgraded) street keeps both halves paved. The original builds
+/// both as land streets (<c>NNet::System::PlaceFlag</c> S 00666900, a literal type 0), so a busy street loses its upgrade for
+/// at least one measuring period (6001 ticks) by a flag the player puts on it. The halves still start with fresh traffic.
+/// Switch: <c>refined.pavedSplits</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.PavedSplits)]
+public sealed class PavedHalvesStayPaved(IStreetSplitRule below) : IStreetSplitRule
+{
+    public StreetType HalfType(in StreetSplitQuery query) => query.Type == StreetType.Upgraded ? StreetType.Upgraded : below.HalfType(query);
+}

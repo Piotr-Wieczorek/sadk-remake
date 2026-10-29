@@ -169,6 +169,19 @@ public sealed class StreetNetTests
     }
 
     [Fact]
+    public void RefinedKeepsThePavedHalvesOfASplitStreetPaved()
+    {
+        // net.streetSplit: the original's halves are land streets; refined keeps an upgraded street's halves upgraded, a
+        // land street's land, and its switch off gives the original's
+        var paved = new StreetSplitQuery(0, StreetType.Upgraded, 150f);
+        Assert.Equal(StreetType.Land, MatchKit.Catalog().Rules.Get<IStreetSplitRule>().HalfType(paved));
+        var refined = MatchKit.RefinedCatalog().Rules.Get<IStreetSplitRule>();
+        Assert.Equal(StreetType.Upgraded, refined.HalfType(paved));
+        Assert.Equal(StreetType.Land, refined.HalfType(paved with { Type = StreetType.Land }));
+        Assert.Equal(StreetType.Land, MatchKit.RefinedCatalog(("pavedSplits", "false")).Rules.Get<IStreetSplitRule>().HalfType(paved));
+    }
+
+    [Fact]
     public void RemovingAFlagRemovesItsStreetsAndAFlagOnLostTerritoryGoesInTheNextTick()
     {
         if (Open() is not { } s) return;

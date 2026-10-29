@@ -151,6 +151,13 @@ public sealed partial class StreetNetSystem
     }
 
     IStreetUpgradeRule? streetUpgrade;
+    IStreetSplitRule? streetSplit;
+
+    /// <summary>
+    /// The match's <c>net.streetSplit</c> (<see cref="IStreetSplitRule"/>).
+    /// </summary>
+    [ModApi]
+    public IStreetSplitRule StreetSplit => streetSplit ??= World.Rules.TryGet<IStreetSplitRule>(out var r) ? r : new OriginalStreetSplit();
 
     /// <summary>
     /// The match's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>).

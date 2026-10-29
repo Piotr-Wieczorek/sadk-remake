@@ -43,6 +43,11 @@ public sealed class RefinedSettings : ISettingsStage
     /// </summary>
     public const string WaterStreetLength = "waterStreetLength";
 
+    /// <summary>
+    /// <see cref="PavedHalvesStayPaved"/> on or off.
+    /// </summary>
+    public const string PavedSplits = "pavedSplits";
+
     public void Declare(ModSettings settings)
     {
         // beside the game's options on core.game's tab (a tab of refined's own when core.game adds none, mods.md §6.2)
@@ -51,5 +56,6 @@ public sealed class RefinedSettings : ISettingsStage
         settings.Bool(GroupedGoods, true, SettingScope.Startup, "Grouped goods reach every building that ordered them (the olympic flame)");
         settings.Bool(LongWaterStreets, true, SettingScope.Startup, "Water streets cross deep water too, limited by their length");
         settings.Int(WaterStreetLength, 12, 2, 40, SettingScope.Startup, "The most water cells a water street crosses");
+        settings.Bool(PavedSplits, true, SettingScope.Startup, "A flag placed on a paved street keeps both halves paved");
     }
 }

@@ -3,3 +3,4 @@
 !refined.groupedGoods	Grouped goods reach every building that ordered them, the olympic flame too
 !refined.longWaterStreets	Water streets cross deep water too, limited by their length
 !refined.waterStreetLength	The most water cells a water street crosses
+!refined.pavedSplits	A flag placed on a paved street keeps both halves paved

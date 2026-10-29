@@ -542,6 +542,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Gam
   and its running traffic average;
 - `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
   owner, tribe, kind and, for a street carrier on his own street, that street's type;
+- `net.streetSplit` (`IStreetSplitRule`, base `OriginalStreetSplit`): the type both halves get when a flag placed on a
+  street splits it (land in the original, S 00666900); refined's `PavedHalvesStayPaved` keeps a paved street's halves paved;
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
   refined's `WaterStreetsByLength` allows any depth up to a length;
@@ -1099,9 +1101,9 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
   `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
   `ShipFerry`, `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
-- `Core.Game.Net`: `Flag`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
-  `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetUpgradeQuery`, `WaterStreetCellQuery`,
-  `WaterStreetLengthQuery`
+- `Core.Game.Net`: `Flag`, `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`,
+  `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitQuery`,
+  `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
 - `Core.Game.Rendering.Buildings`: `IBuildingPlaces`

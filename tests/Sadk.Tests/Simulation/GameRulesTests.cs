@@ -131,7 +131,7 @@ public sealed class GameRulesTests
         var noBlessing = MatchKit.RefinedCatalog(("fieldBlessing", "false")).Rules.Fingerprint.Split(';');
         Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", noBlessing);
         Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", noBlessing);
-        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false")).Rules.Fingerprint);
+        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false")).Rules.Fingerprint);
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed class GameRulesTests
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var core = MatchKit.Build(map, MatchKit.Setup(map));
-        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false")));
+        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false")));
         var refined = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog());
         Assert.Equal(core.ComputeChecksum(), off.ComputeChecksum());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
