@@ -188,6 +188,52 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(limit - 1 + 4, loaded.System<MilitarySystem>().Garrisons.CapacityOf(loaded.System<VillageSystem>().ById(b.Id)!));
     }
 
+    [Heavy]
+    [Fact]
+    public void HandSetSlotsOfTwoLevelsAreSuppliedAtTheirLevels()
+    {
+        if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
+        PlayMixedSlots(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    // slot 0 set to the top level, slot 1 to four of level 0, right after placing: the supply sends each order its level, so no
+    // more top soldiers come than the top slot and the default slots take, and slot 1 fills with level 0 (the maintainer saw
+    // the strongest come first)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayMixedSlots(ModSet set)
+    {
+        var world = Match(set);
+        var military = world.System<MilitarySystem>();
+        Assert.True(world.Execute(new SetFarAllocationFactor(1f), 0).Accepted);
+        Assert.True(world.Execute(new SetMediumAllocationFactor(1f), 0).Accepted);
+        var b = Place(world, set.Registry.Get("building", "guardHouseBav"), true);
+        var tribe = military.Garrisons.TribeOf(0)!;
+        int top = SoldierTable.GetMaxSoldierLevel(military.Config, tribe, b.SoldierKind);
+        Assert.True(top > 0);
+        int TopNow() => b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == top)
+            + b.Orders.Count(o => SoldierTable.FindSoldierLevel(military.Config, tribe, o.Good) == top);
+        int topBefore = TopNow();
+        Assert.True(world.Execute(new ComponentAction(b.Id.Value, "garrisonslots.slots", 0 * 8 + top + 1), 0).Accepted);
+        Assert.True(world.Execute(new ComponentAction(b.Id.Value, "garrisonslots.slots", 1 * 8 + 0 + 1), 0).Accepted);
+        var host = MatchKit.Host(world);
+        int most = 0;
+        string when = "";
+        for (int i = 0; i < 4000 && b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == 0) < 4; i++)
+        {
+            host.Step(1);
+            if (TopNow() > most)
+            {
+                most = TopNow();
+                when = $"tick {i}: garrison [{string.Join(", ", b.Military.Garrison.Select(id => military.SoldierById(id) is { } s ? $"{military.LevelOf(s)}{(military.Garrisons.IsPresentInBuilding(s, true) ? "" : " on the way")}" : "?"))}], orders [{string.Join(", ", b.Orders.Select(o => $"{SoldierTable.FindSoldierLevel(military.Config, tribe, o.Good)} slot {o.SoldierSlot}"))}]";
+            }
+        }
+        // the top slot's one, and one in each default slot (a default slot takes the strongest available)
+        int allowed = topBefore + 1 + (Garrisons.Capacity(b) - 2);
+        Assert.True(most <= allowed, $"{most} top-level soldiers at once ({allowed} allowed); {when}");
+        Assert.Equal(4, b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == 0));
+    }
+
     /// <summary>
     /// The slots' client part (<c>tests/TestMods/GarrisonSlotsMod/Client</c>), an extension of core.game's military box: the
     /// settler list shows one button per slot, a slot's places its soldiers, orders and empty places; the ring's choice sends

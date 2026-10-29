@@ -140,9 +140,11 @@ public sealed class SlotPolicy : GarrisonPolicy
 
     /// <summary>
     /// The fill of the wanted slots: per slot the soldiers (present or not, in garrison order) and the open orders that take
-    /// it, a hand-set slot those of its level, a default slot one of any level; and the soldiers left over.
+    /// it (all but <paramref name="except"/>), a hand-set slot those of its level, a default slot one of any level; and the
+    /// soldiers left over.
     /// </summary>
-    (int[] Fill, List<Soldier> Unplaced, List<Soldier>[] Placed) Assign(in GarrisonContext g, bool withOrders, List<RegistryEntry>[]? orders = null)
+    (int[] Fill, List<Soldier> Unplaced, List<Soldier>[] Placed) Assign(in GarrisonContext g, bool withOrders, List<RegistryEntry>[]? orders = null,
+        Core.Game.Village.Orders.SettlerOrder? except = null)
     {
         var levels = LevelsOf(g);
         int slots = SlotCount(g);
@@ -171,7 +173,7 @@ public sealed class SlotPolicy : GarrisonPolicy
         }
         if (withOrders && tribe is not null)
             foreach (var o in g.Building.Orders)
-                if (Place(SoldierTable.FindSoldierLevel(g.Military.Config, tribe, o.Good)) is var i and >= 0)
+                if (!ReferenceEquals(o, except) && Place(SoldierTable.FindSoldierLevel(g.Military.Config, tribe, o.Good)) is var i and >= 0)
                 {
                     fill[i]++;
                     orders?[i].Add(o.Good);
@@ -241,13 +243,15 @@ public sealed class SlotPolicy : GarrisonPolicy
     /// <summary>
     /// The supply sends a level exactly where a slot set by hand waits for it: an exchange of this building (order slot 2)
     /// takes its good only; a building order a level that a hand-set slot lacks, unless a default slot is free (any level).
+    /// The building's other open orders count as their slots' (each by its good's level), so a soldier stronger than the
+    /// order asks is not taken for a slot another order already serves.
     /// </summary>
     public override bool Accepts(in GarrisonContext g, Core.Game.Village.Orders.SettlerOrder order, RegistryEntry good)
     {
         if (order.SoldierSlot == 2) return ReferenceEquals(good, order.Good);
         if (order.SoldierSlot >= 0) return true;
         var levels = LevelsOf(g);
-        var (fill, _, _) = Assign(g, false);
+        var (fill, _, _) = Assign(g, true, except: order);
         int level = g.Garrisons.TribeOf(g.Building.Owner) is { } tribe ? SoldierTable.FindSoldierLevel(g.Military.Config, tribe, good) : -1;
         for (int i = 0; i < fill.Length; i++)
             if (levels[i] < 0 ? fill[i] == 0 : levels[i] == level && fill[i] < PerSlot(levels[i])) return true;
