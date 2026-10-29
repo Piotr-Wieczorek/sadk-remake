@@ -2,7 +2,7 @@
 // original draws blend mode 1 and the shaders whose passes blend. The renderer orders the instances of a blended
 // batch back to front.
 void fragment() {
-	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	if (object_clipped(CAMERA_VISIBLE_LAYERS) || object_faded(FRAGCOORD.xy, CAMERA_POSITION_WORLD)) discard;
 	vec4 t = object_texel(UV);
 	if (t.a < SADK_ALPHA_REF) discard;
 	vec4 haze = object_haze();

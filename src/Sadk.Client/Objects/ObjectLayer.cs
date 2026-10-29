@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Core.Game.Rendering.Buildings;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Godot;
@@ -11,6 +12,7 @@ namespace Core.Game.Rendering.Objects;
 /// visual (null for an element with <c>meshType="none"</c>, which is placed but never drawn), its transform and instance
 /// data, its region, the batches it belongs to, and its visibility (§4.7).
 /// </summary>
+[ModApi]
 public sealed class MapObjectRecord
 {
     public required ObjectId Id { get; init; }
@@ -120,7 +122,37 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     public IReadOnlyList<string> Log => visuals?.Log ?? (IReadOnlyList<string>)Array.Empty<string>();
 
     public int Count => records.Count;
+
+    /// <summary>
+    /// The map's objects as drawn: element, kind (<c>mapobject.tree</c>, <c>mapobject.stone</c>, … from
+    /// <c>shaders/fx-map.xml</c>), transform and visual with its mesh bounds.
+    /// </summary>
+    [ModApi]
     public IEnumerable<MapObjectRecord> Records => records.Values;
+
+    /// <summary>
+    /// The global shader parameter of <see cref="NearFade"/>, read by every map object shader (<c>objects/common.gdshaderinc</c>).
+    /// </summary>
+    public const string NearFadeGlobal = "sadk_objects_near_fade";
+
+    /// <summary>
+    /// The distance from the camera within which the map objects fade out (the remake's own, in world units; 0, the default,
+    /// draws them whole as the original does): a pixel nearer than it is dropped in an ordered dither, all of it inside a
+    /// third of it, so a camera among the trees (a mod's first person) sees through a crown instead of its cut at the near
+    /// plane. It holds for every view of the renderer while it is set; the setter of a mod puts 0 back when it is done.
+    /// </summary>
+    [ModApi]
+    public float NearFade
+    {
+        get => nearFade;
+        set
+        {
+            nearFade = MathF.Max(0f, value);
+            RenderingServer.GlobalShaderParameterSet(NearFadeGlobal, nearFade);
+        }
+    }
+
+    float nearFade;
     public int BatchCount => batches.Count;
     public int RegionCount => regions.Count;
 
@@ -195,6 +227,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         }
         placer = null;
         placed = 0;
+        if (nearFade != 0) NearFade = 0;
         occlusion?.RemoveOccluders(OcclusionSource);
         occlusion = null;
         decals?.Clear();

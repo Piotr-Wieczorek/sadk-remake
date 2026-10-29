@@ -5,6 +5,7 @@
 !firstperson.back	Rückwärts gehen
 !firstperson.left	Nach links gehen
 !firstperson.right	Nach rechts gehen
-!firstperson.jump	Springen (im Wasser auftauchen)
+!firstperson.jump	Springen (im Wasser und im Flug aufsteigen)
 !firstperson.sprint	Rennen
-!firstperson.dive	Tauchen
+!firstperson.dive	Tauchen (im Flug sinken)
+!firstperson.fly	Fliegen oder landen

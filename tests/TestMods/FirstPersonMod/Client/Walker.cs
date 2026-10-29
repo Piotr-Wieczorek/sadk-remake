@@ -37,17 +37,18 @@ public interface IWalkWorld
 /// </summary>
 /// <param name="Move">the walking direction on the ground in the view's frame: x to the right, y forward, each −1..1</param>
 /// <param name="Yaw">the view's turn about the up axis in radians (0 looks along Godot's −z)</param>
-/// <param name="Jump">jump on the ground, rise in the water</param>
-/// <param name="Sprint">run</param>
-/// <param name="Dive">sink in the water</param>
+/// <param name="Jump">jump on the ground, rise in the water and in flight</param>
+/// <param name="Sprint">run (fly faster)</param>
+/// <param name="Dive">sink in the water and in flight</param>
 public readonly record struct WalkInput(Vector2 Move, float Yaw, bool Jump = false, bool Sprint = false, bool Dive = false);
 
 /// <summary>
 /// The first person's body and its movement rules (the mod's own; the original has no first person): it walks on the
 /// terrain's heights and up slopes no steeper than <see cref="MaxSlope"/>, jumps and falls, sprints, swims at the water
-/// level where the water is deeper than its body and dives below it, and keeps out of obstacles, the map's edge and every
-/// cell the fog of war hides (<see cref="IWalkWorld"/>). A move that is refused is tried along each axis alone, so the body
-/// slides along a wall.
+/// level where the water is deeper than its body and dives below it, flies (<see cref="Flying"/>: no gravity, the jump key
+/// rises and the dive key sinks, over slopes of any steepness, landing where it sinks onto the ground or the water), and
+/// keeps out of obstacles, the map's edge and every cell the fog of war hides (<see cref="IWalkWorld"/>). A move that is
+/// refused is tried along each axis alone, so the body slides along a wall.
 /// </summary>
 public sealed class Walker
 {
@@ -70,6 +71,16 @@ public sealed class Walker
     /// The jump's start speed and the fall's acceleration (units per second, per second squared).
     /// </summary>
     public const float JumpSpeed = 5f, Gravity = 14f;
+
+    /// <summary>
+    /// Units per second in flight: across, sprinting across, and up or down (sprinting twice that).
+    /// </summary>
+    public const float FlySpeed = 9f, FlySprintSpeed = 28f, FlyClimbSpeed = 7f;
+
+    /// <summary>
+    /// The highest the feet fly above the ground or the water.
+    /// </summary>
+    public const float FlyCeiling = 120f;
 
     /// <summary>
     /// The steepest slope walked up (rise over run): steeper ground is a wall unless the body is above it.
@@ -105,6 +116,23 @@ public sealed class Walker
     /// The body swims: the water is deeper than the body's float level.
     /// </summary>
     public bool Swimming { get; private set; }
+
+    /// <summary>
+    /// The body flies. Set it to take off (from the ground or the water) or to drop; it ends by itself where the body sinks
+    /// onto the ground or the water.
+    /// </summary>
+    public bool Flying
+    {
+        get => flying;
+        set
+        {
+            flying = value;
+            VerticalSpeed = 0;
+            if (value) OnGround = Swimming = false;
+        }
+    }
+
+    bool flying;
 
     /// <summary>
     /// The eye's position.
@@ -166,6 +194,11 @@ public sealed class Walker
 
     void StepOnce(IWalkWorld world, WalkInput input, float dt)
     {
+        if (flying)
+        {
+            Fly(world, input, dt);
+            return;
+        }
         float floating = FloatLevel(world);
         float groundHere = world.GroundAt(Feet.X, Feet.Z);
         Swimming = groundHere < floating && Feet.Y <= floating + 0.05f;
@@ -220,6 +253,32 @@ public sealed class Walker
         Feet = Feet with { Y = y };
     }
 
+    void Fly(IWalkWorld world, WalkInput input, float dt)
+    {
+        var move = input.Move.LengthSquared() > 1 ? input.Move.Normalized() : input.Move;
+        float speed = input.Sprint ? FlySprintSpeed : FlySpeed;
+        float sin = MathF.Sin(input.Yaw), cos = MathF.Cos(input.Yaw);
+        var wish = (new Vector2(cos, -sin) * move.X + new Vector2(-sin, -cos) * move.Y) * speed * dt;
+        if (wish.LengthSquared() > 0) MoveAcross(world, wish);
+        float ground = world.GroundAt(Feet.X, Feet.Z), floating = FloatLevel(world);
+        float bottom = MathF.Max(ground, floating);
+        float climb = FlyClimbSpeed * (input.Sprint ? 2 : 1) * dt;
+        float y = Feet.Y + (input.Jump ? climb : 0) - (input.Dive ? climb : 0);
+        y = MathF.Min(y, bottom + FlyCeiling);
+        if (y <= bottom)
+        {
+            // sunk onto the ground or the water: the flight ends there (flown over rising ground, the body stays above it)
+            y = bottom;
+            if (input.Dive)
+            {
+                flying = false;
+                Swimming = ground < floating;
+                OnGround = !Swimming;
+            }
+        }
+        Feet = Feet with { Y = y };
+    }
+
     void MoveAcross(IWalkWorld world, Vector2 wish)
     {
         if (TryMove(world, wish)) return;
@@ -235,7 +294,7 @@ public sealed class Walker
         float from = world.GroundAt(Feet.X, Feet.Z), to = world.GroundAt(x, z);
         float run = d.Length();
         // up a slope steeper than the body climbs: refused, unless the feet are above the new ground or swim over it
-        bool floatingOver = to < FloatLevel(world);
+        bool floatingOver = to < FloatLevel(world) || flying;
         if (!floatingOver && to > Feet.Y + 1e-3f && run > 0 && (to - MathF.Max(from, Feet.Y)) / run > MaxSlope) return false;
         if (world.Blocked(new Vector3(x, MathF.Max(Feet.Y, to), z), Radius, BodyHeight)) return false;
         Feet = new Vector3(x, Feet.Y, z);
@@ -244,19 +303,108 @@ public sealed class Walker
 }
 
 /// <summary>
+/// An upright obstacle: a circle on the ground from <see cref="Bottom"/> up to <see cref="Top"/> (a tree's trunk, a stone).
+/// </summary>
+public readonly record struct Post(float X, float Z, float Radius, float Bottom, float Top)
+{
+    /// <summary>
+    /// The trunk of a tree as a share of its crown's narrower width, and its least and greatest radius (the mod's choice).
+    /// </summary>
+    public const float TrunkShare = 0.08f, LeastTrunk = 0.25f, GreatestTrunk = 0.7f;
+
+    /// <summary>
+    /// The footprint of a stone as a share of its narrower width (its mesh tapers), and its least radius.
+    /// </summary>
+    public const float StoneShare = 0.4f, LeastStone = 0.3f;
+
+    /// <summary>
+    /// The map objects that stop the body: the trees and the stones, by the kind of their shader (<c>shaders/fx-map.xml</c>).
+    /// </summary>
+    public const string TreeKind = "mapobject.tree", StoneKind = "mapobject.stone";
+
+    /// <summary>
+    /// The post of a map object of <paramref name="kind"/> placed by <paramref name="transform"/> with its mesh's
+    /// <paramref name="bounds"/>: a tree's trunk at its origin as high as the tree, a stone's footprint as high as the
+    /// stone; null for any other kind (bushes, wheat, flowers and flags are walked through, and fade).
+    /// </summary>
+    public static Post? Of(string kind, Transform3D transform, Aabb bounds)
+    {
+        bool tree = kind == TreeKind;
+        if (!tree && kind != StoneKind) return null;
+        var box = transform * bounds;
+        float narrow = MathF.Min(box.Size.X, box.Size.Z);
+        if (!(narrow > 0) || !float.IsFinite(box.End.Y)) return null;
+        var at = tree ? transform.Origin : box.GetCenter();
+        float radius = tree ? Math.Clamp(TrunkShare * narrow, LeastTrunk, GreatestTrunk) : MathF.Max(LeastStone, StoneShare * narrow);
+        return new Post(at.X, at.Z, radius, MathF.Min(box.Position.Y, transform.Origin.Y), box.End.Y);
+    }
+}
+
+/// <summary>
+/// The posts by square buckets of <see cref="Bucket"/> units, for the ones near the body.
+/// </summary>
+public sealed class PostIndex
+{
+    /// <summary>
+    /// A bucket's side: a map cell.
+    /// </summary>
+    public const float Bucket = 6f;
+
+    readonly Dictionary<(int, int), List<Post>> buckets = new();
+    readonly List<Post> near = new();
+
+    /// <summary>
+    /// The number of posts held.
+    /// </summary>
+    public int Count { get; private set; }
+
+    /// <summary>
+    /// Holds these posts in place of the ones before.
+    /// </summary>
+    public void Fill(IEnumerable<Post> posts)
+    {
+        foreach (var list in buckets.Values) list.Clear();
+        Count = 0;
+        foreach (var p in posts)
+        {
+            var key = Key(p.X, p.Z);
+            if (!buckets.TryGetValue(key, out var list)) buckets[key] = list = new List<Post>();
+            list.Add(p);
+            Count++;
+        }
+    }
+
+    /// <summary>
+    /// The posts whose centre lies within <paramref name="distance"/> of <paramref name="at"/> across (a list reused by the
+    /// next call).
+    /// </summary>
+    public IReadOnlyList<Post> Near(Vector3 at, float distance)
+    {
+        near.Clear();
+        var (x0, z0) = Key(at.X - distance, at.Z - distance);
+        var (x1, z1) = Key(at.X + distance, at.Z + distance);
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                if (buckets.TryGetValue((x, z), out var list))
+                    foreach (var p in list)
+                    {
+                        float dx = p.X - at.X, dz = p.Z - at.Z;
+                        if (dx * dx + dz * dz <= distance * distance) near.Add(p);
+                    }
+        return near;
+    }
+
+    static (int, int) Key(float x, float z) => ((int)MathF.Floor(x / Bucket), (int)MathF.Floor(z / Bucket));
+}
+
+/// <summary>
 /// The walker's world in a match (<see cref="IWalkWorld"/>) from what any client mod reads: the map's geometry
 /// (<see cref="MapGeometry.HeightAt"/>, <see cref="MapGeometry.WaterY"/>, <see cref="MapGeometry.CellAt"/>,
-/// <see cref="MapGeometry.Extent"/>), whether the fog of war shows a cell, the cells' grid states (a blocked land cell holds
-/// a tree, a stone or a building's anchor: a post of <see cref="PostRadius"/> at its centre) and the buildings' boxes near
-/// the body.
+/// <see cref="MapGeometry.Extent"/>), whether the fog of war shows a cell, the posts of the trees and stones near the body
+/// (<see cref="Post"/>, from the map's objects) and the buildings' boxes near it.
 /// </summary>
 public sealed class MapWalkWorld : IWalkWorld
 {
-    /// <summary>
-    /// The radius of a blocked cell's post (the mod's choice: about a tree's trunk and crown near the ground).
-    /// </summary>
-    public const float PostRadius = 0.8f;
-
     /// <summary>
     /// How far the body keeps inside the map's extent.
     /// </summary>
@@ -264,19 +412,19 @@ public sealed class MapWalkWorld : IWalkWorld
 
     readonly MapGeometry g;
     readonly Func<int, int, bool> shows;
-    readonly Func<int, int, uint> gridState;
+    readonly Func<Vector3, float, IEnumerable<Post>> postsNear;
     readonly Func<Vector3, float, IEnumerable<Aabb>> boxesNear;
 
     /// <param name="geometry">the map's geometry</param>
     /// <param name="shows">whether the fog of war shows a cell (x, y)</param>
-    /// <param name="gridState">a cell's grid state bits (<see cref="GridBits"/>)</param>
+    /// <param name="postsNear">the posts within a distance of a point (the trees' and stones')</param>
     /// <param name="boxesNear">the obstacles' boxes within a distance of a point (the buildings')</param>
-    public MapWalkWorld(MapGeometry geometry, Func<int, int, bool> shows, Func<int, int, uint> gridState,
+    public MapWalkWorld(MapGeometry geometry, Func<int, int, bool> shows, Func<Vector3, float, IEnumerable<Post>> postsNear,
                         Func<Vector3, float, IEnumerable<Aabb>> boxesNear)
     {
         g = geometry;
         this.shows = shows;
-        this.gridState = gridState;
+        this.postsNear = postsNear;
         this.boxesNear = boxesNear;
     }
 
@@ -293,18 +441,13 @@ public sealed class MapWalkWorld : IWalkWorld
 
     public bool Blocked(Vector3 feet, float radius, float height)
     {
-        // the posts of the blocked land cells around the body
-        if (g.CellAt(feet.X, feet.Z) is { } at)
-            for (int y = at.Y - 1; y <= at.Y + 1; y++)
-                for (int x = at.X - 1; x <= at.X + 1; x++)
-                {
-                    if (x < 0 || y < 0 || x >= g.Map.Width || y >= g.Map.Height) continue;
-                    uint bits = gridState(x, y);
-                    if ((bits & GridBits.Blocked) == 0 || (bits & GridBits.Water) != 0) continue;
-                    var p = g.CellCenter(new MapPos(x, y));
-                    float dx = p.X - feet.X, dz = p.Z - feet.Z, r = radius + PostRadius;
-                    if (dx * dx + dz * dz < r * r) return true;
-                }
+        // the trees' and stones' posts around the body, where the body is not above or below them
+        foreach (var p in postsNear(feet, radius + Post.GreatestTrunk + 4f))
+        {
+            if (feet.Y >= p.Top || feet.Y + height <= p.Bottom) continue;
+            float dx = p.X - feet.X, dz = p.Z - feet.Z, r = radius + p.Radius;
+            if (dx * dx + dz * dz < r * r) return true;
+        }
         // the buildings' boxes: the body's circle against the box's ground rectangle, where the body is not above the box
         foreach (var b in boxesNear(feet, 12f))
         {

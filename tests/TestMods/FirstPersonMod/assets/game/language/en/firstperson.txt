@@ -5,6 +5,7 @@
 !firstperson.back	Walk back
 !firstperson.left	Walk left
 !firstperson.right	Walk right
-!firstperson.jump	Jump (rise in the water)
+!firstperson.jump	Jump (rise in the water and in flight)
 !firstperson.sprint	Sprint
-!firstperson.dive	Dive
+!firstperson.dive	Dive (sink in flight)
+!firstperson.fly	Fly or land

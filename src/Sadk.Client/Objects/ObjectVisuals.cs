@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Formats.Settings;
@@ -39,6 +40,7 @@ public sealed class ObjectVisual
     /// <summary>
     /// The mesh's bounds in model space.
     /// </summary>
+    [ModApi]
     public required Aabb Bounds { get; init; }
 
     /// <summary>

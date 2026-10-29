@@ -26,7 +26,7 @@ void light() {
 }
 
 void fragment() {
-	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	if (object_clipped(CAMERA_VISIBLE_LAYERS) || object_faded(FRAGCOORD.xy, CAMERA_POSITION_WORLD)) discard;
 	vec4 t = object_texel(UV);
 	ALBEDO = sadk_lin(t.rgb * v_ground_occlusion);
 	spec_mask = t.a;

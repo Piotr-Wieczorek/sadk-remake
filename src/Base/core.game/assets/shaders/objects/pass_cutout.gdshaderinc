@@ -4,7 +4,7 @@
 // blending only softens the filtered edge pixels of textures with one-bit alpha.
 #include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 void fragment() {
-	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	if (object_clipped(CAMERA_VISIBLE_LAYERS) || object_faded(FRAGCOORD.xy, CAMERA_POSITION_WORLD)) discard;
 	vec4 t = object_texel(UV);
 	vec4 haze = object_haze();
 	ALBEDO = sadk_lin(object_colour(t, COLOR)) * haze.a;

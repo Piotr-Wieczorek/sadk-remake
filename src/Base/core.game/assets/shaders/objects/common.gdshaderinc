@@ -32,6 +32,18 @@ bool object_clipped(uint camera_layers) {
 	return world_pos.y < sadk_water_level && (clip_water || sadk_is_mirror_pass(camera_layers));
 }
 
+// The fade near the eye (the remake's own; ObjectLayer.NearFade, 0 = off, the match camera's view): a pixel closer to the
+// camera than sadk_objects_near_fade is dropped in a 4 x 4 ordered dither, all of it inside a third of that distance, so
+// a view inside a tree's crown or a bush sees through it instead of the near plane's cut.
+global uniform float sadk_objects_near_fade;
+const int OBJECT_BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+bool object_faded(vec2 frag, vec3 camera) {
+	if (sadk_objects_near_fade <= 0.0) return false;
+	float keep = smoothstep(sadk_objects_near_fade * 0.33, sadk_objects_near_fade, distance(world_pos, camera));
+	ivec2 p = ivec2(frag) & ivec2(3);
+	return (float(OBJECT_BAYER[p.y * 4 + p.x]) + 0.5) / 16.0 > keep;
+}
+
 // The instance's translation in the original's axes (mat._41, _42, _43) and its y scale (mat._22), which the
 // original's vertex animations read.
 vec3 object_origin_d3d(mat4 model) { return sadk_to_d3d(model[3].xyz); }

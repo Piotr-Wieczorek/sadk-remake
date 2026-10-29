@@ -21,9 +21,12 @@ public sealed class FirstPersonTests
         return new MapGeometry(m, (1.5f, 0.001f, 1.2990375f));
     }
 
-    static MapWalkWorld World(MapGeometry g, Func<int, int, bool>? shows = null, Func<int, int, uint>? grid = null,
-                              params Aabb[] boxes) =>
-        new(g, shows ?? ((_, _) => true), grid ?? ((_, _) => 0u), (_, _) => boxes);
+    static MapWalkWorld World(MapGeometry g, Func<int, int, bool>? shows = null, Post[]? posts = null, params Aabb[] boxes)
+    {
+        var index = new PostIndex();
+        index.Fill(posts ?? Array.Empty<Post>());
+        return new(g, shows ?? ((_, _) => true), (p, d) => index.Near(p, d), (_, _) => boxes);
+    }
 
     // the yaw that walks along +x (forward at yaw 0 is −z; a quarter turn to the right is −π/2)
     const float East = -MathF.PI / 2;
@@ -152,7 +155,7 @@ public sealed class FirstPersonTests
     }
 
     [Fact]
-    public void ABuildingsBoxAndABlockedCellsPostStopTheWalker()
+    public void ABuildingsBoxAndATreesTrunkStopTheWalker()
     {
         var g = Map();
         var start = g.CellCenter(new MapPos(4, 8));
@@ -161,15 +164,69 @@ public sealed class FirstPersonTests
         var world = World(g, boxes: house);
         var walker = Walk(new Walker(start, world), world, 3f, new WalkInput(new Vector2(0, 1), East));
         Assert.InRange(walker.Feet.X, start.X + 3, house.Position.X - Walker.Radius + 0.01f);
-        // a tree on the cell east of the start: the body stops before its post
-        var tree = new MapPos(5, 8);
-        var trees = World(g, grid: (x, y) => x == tree.X && y == tree.Y ? GridBits.Blocked : 0u);
-        var post = g.CellCenter(tree);
+        // a tree 5 units east of the start, its crown 5 units wide and 8 tall: the body stops before its trunk
+        var crown = new Aabb(new Vector3(-2.5f, 0, -2.5f), new Vector3(5, 8, 5));
+        var tree = Post.Of(Post.TreeKind, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
+        Assert.Equal(Post.TrunkShare * 5, tree.Radius, 3);
+        Assert.Equal(8f, tree.Top, 3);
+        var trees = World(g, posts: new[] { tree });
         var w2 = Walk(new Walker(start, trees), trees, 3f, new WalkInput(new Vector2(0, 1), East));
-        Assert.True(post.X - w2.Feet.X >= Walker.Radius + MapWalkWorld.PostRadius - 0.01f, $"stood {post.X - w2.Feet.X} before the post");
-        // a blocked water cell is no post (swimming over it)
-        var sea = World(g, grid: (_, _) => GridBits.Blocked | GridBits.Water);
-        Assert.False(sea.Blocked(post, Walker.Radius, Walker.BodyHeight));
+        Assert.True(tree.X - w2.Feet.X >= Walker.Radius + tree.Radius - 0.01f, $"stood {tree.X - w2.Feet.X} before the trunk");
+        Assert.True(tree.X - w2.Feet.X < 1.5f, "walked under the crown up to the trunk");
+        // a stone takes its footprint; a bush (any other kind) is walked through
+        var stone = Post.Of(Post.StoneKind, Transform3D.Identity, new Aabb(new Vector3(-1, 0, -1), new Vector3(2, 1, 2)))!.Value;
+        Assert.Equal(Post.StoneShare * 2, stone.Radius, 3);
+        Assert.Null(Post.Of("mapobject.plain", Transform3D.Identity, crown));
+    }
+
+    [Fact]
+    public void TheWalkerFliesOverATreeAndLandsWhereItSinks()
+    {
+        var g = Map();
+        var start = g.CellCenter(new MapPos(4, 8));
+        var crown = new Aabb(new Vector3(-2.5f, 0, -2.5f), new Vector3(5, 8, 5));
+        var tree = Post.Of(Post.TreeKind, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
+        var world = World(g, posts: new[] { tree });
+        var walker = new Walker(start, world) { Flying = true };
+        Assert.False(walker.OnGround);
+        // up for 2 seconds: no gravity pulls it back
+        Walk(walker, world, 2f, new WalkInput(Vector2.Zero, 0, Jump: true));
+        Assert.Equal(2 * Walker.FlyClimbSpeed, walker.Feet.Y, 1);
+        Walk(walker, world, 1f, new WalkInput(Vector2.Zero, 0));
+        Assert.Equal(2 * Walker.FlyClimbSpeed, walker.Feet.Y, 1);
+        // across, above the tree's top: past it, at the flying speed
+        Walk(walker, world, 1f, new WalkInput(new Vector2(0, 1), East));
+        Assert.Equal(start.X + Walker.FlySpeed, walker.Feet.X, 1);
+        // down: it lands on the ground and walks again
+        Walk(walker, world, 3f, new WalkInput(Vector2.Zero, 0, Dive: true));
+        Assert.False(walker.Flying);
+        Assert.True(walker.OnGround);
+        Assert.Equal(0, walker.Feet.Y, 3);
+        // flying low it meets the trunk as a walker does
+        var low = new Walker(start, world) { Flying = true };
+        Walk(low, world, 2f, new WalkInput(new Vector2(0, 1), East));
+        Assert.True(tree.X - low.Feet.X >= Walker.Radius + tree.Radius - 0.01f, "flew through the trunk");
+        // over deep water a sinking flight ends swimming, and it never flies above its ceiling
+        var sea = World(Map((_, _) => -5000));
+        var swimmer = new Walker(g.CellCenter(new MapPos(8, 8)), sea) { Flying = true };
+        Walk(swimmer, sea, 1f, new WalkInput(Vector2.Zero, 0, Dive: true));
+        Assert.True(swimmer.Swimming);
+        var high = new Walker(start, world) { Flying = true };
+        Walk(high, world, 20f, new WalkInput(Vector2.Zero, 0, Jump: true, Sprint: true));
+        Assert.Equal(Walker.FlyCeiling, high.Feet.Y, 2);
+    }
+
+    [Fact]
+    public void ThePostIndexFindsThePostsNearAPoint()
+    {
+        var index = new PostIndex();
+        index.Fill(new[] { new Post(0, 0, 0.3f, 0, 5), new Post(5, 0, 0.3f, 0, 5), new Post(-13, 7, 0.3f, 0, 5) });
+        Assert.Equal(3, index.Count);
+        Assert.Single(index.Near(new Vector3(0.5f, 0, 0), 2));
+        Assert.Equal(2, index.Near(new Vector3(2.5f, 0, 0), 3).Count);
+        Assert.Single(index.Near(new Vector3(-12, 0, 6), 2));
+        index.Fill(Array.Empty<Post>());
+        Assert.Empty(index.Near(Vector3.Zero, 100));
     }
 
     [Fact]

@@ -1216,6 +1216,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`, `HudWidgetContext.Name`,
   `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`,
   `HudWidgets.Register`, `IHudWidget`
+- `Core.Game.Rendering.Objects`: `MapObjectRecord`, `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Particles`: `IParticles`
 - `Core.Game.Rendering.Selection`: `BoxMember`, `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
   `DepotBoxPart.SetSlot`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
