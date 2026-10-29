@@ -26,4 +26,25 @@ public interface IBuildingPlaces
     /// transform when the model has no such bone or no name is given); null when there is no such building.
     /// </summary>
     Transform3D? LinkTransform(long id, string? bone);
+
+    /// <summary>
+    /// A building's box in its model's space with the building's world transform, which turns it (a tighter fit than
+    /// <see cref="WorldBounds"/>, the axis-aligned box around the turned one); null when there is no such building.
+    /// </summary>
+    (Transform3D World, Aabb Local)? TurnedBounds(long id);
+
+    /// <summary>
+    /// How far along a ray from <paramref name="origin"/> in the direction <paramref name="dir"/> (world units of it) the
+    /// building's pick mesh is first crossed, as the world picks test it (its state under construction included), within
+    /// <paramref name="max"/>; null when it is not, or there is no such building or pick mesh. A body walking among the
+    /// buildings tests its radius against the walls with it.
+    /// </summary>
+    float? HitDistance(long id, Vector3 origin, Vector3 dir, float max);
+
+    /// <summary>
+    /// Whether a point lies inside the building's pick mesh (its state under construction included): the mesh lies above it
+    /// and around it in every level direction within the building's size (<see cref="BuildingPickMesh.Encloses"/>); false
+    /// for no such building or pick mesh.
+    /// </summary>
+    bool Contains(long id, Vector3 point);
 }

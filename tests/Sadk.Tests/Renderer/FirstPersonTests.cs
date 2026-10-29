@@ -25,7 +25,7 @@ public sealed class FirstPersonTests
     {
         var index = new PostIndex();
         index.Fill(posts ?? Array.Empty<Post>());
-        return new(g, shows ?? ((_, _) => true), (p, d) => index.Near(p, d), (_, _) => boxes);
+        return new(g, shows ?? ((_, _) => true), (p, d) => index.Near(p, d), MapWalkWorld.Boxes(boxes));
     }
 
     // the yaw that walks along +x (forward at yaw 0 is −z; a quarter turn to the right is −π/2)
@@ -166,17 +166,76 @@ public sealed class FirstPersonTests
         Assert.InRange(walker.Feet.X, start.X + 3, house.Position.X - Walker.Radius + 0.01f);
         // a tree 5 units east of the start, its crown 5 units wide and 8 tall: the body stops before its trunk
         var crown = new Aabb(new Vector3(-2.5f, 0, -2.5f), new Vector3(5, 8, 5));
-        var tree = Post.Of(Post.TreeKind, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
+        var tree = Post.Of(SolidShape.Trunk, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
         Assert.Equal(Post.TrunkShare * 5, tree.Radius, 3);
         Assert.Equal(8f, tree.Top, 3);
         var trees = World(g, posts: new[] { tree });
         var w2 = Walk(new Walker(start, trees), trees, 3f, new WalkInput(new Vector2(0, 1), East));
         Assert.True(tree.X - w2.Feet.X >= Walker.Radius + tree.Radius - 0.01f, $"stood {tree.X - w2.Feet.X} before the trunk");
         Assert.True(tree.X - w2.Feet.X < 1.5f, "walked under the crown up to the trunk");
-        // a stone takes its footprint; a bush (any other kind) is walked through
-        var stone = Post.Of(Post.StoneKind, Transform3D.Identity, new Aabb(new Vector3(-1, 0, -1), new Vector3(2, 1, 2)))!.Value;
-        Assert.Equal(Post.StoneShare * 2, stone.Radius, 3);
-        Assert.Null(Post.Of("mapobject.plain", Transform3D.Identity, crown));
+        // a block takes its footprint and is stood on; a trunk is not
+        var stone = Post.Of(SolidShape.Block, Transform3D.Identity, new Aabb(new Vector3(-1, 0, -1), new Vector3(2, 1, 2)))!.Value;
+        Assert.Equal(Post.BlockShare * 2, stone.Radius, 3);
+        Assert.True(stone.Standable);
+        Assert.False(tree.Standable);
+    }
+
+    [Fact]
+    public void TheSolidsDataNamesKindsAndElementsAndTheFirstMatchDecides()
+    {
+        var rules = SolidRules.Parse(System.Xml.Linq.XDocument.Parse(
+            "<Solids><Trunk kind='mapobject.tree'/><Trunk element='DeadTree*'/><Block element='ice_*'/><Block element='Chest'/>"
+            + "<Block kind='mapobject.tree' element='never'/><Wall element='x'/><Block/></Solids>"));
+        Assert.Equal(5, rules.Count);
+        Assert.Equal(SolidShape.Trunk, rules.ShapeOf("mapobject.tree", "tree_18"));
+        Assert.Equal(SolidShape.Trunk, rules.ShapeOf("mapobject.plain", "deadtree02"));
+        Assert.Equal(SolidShape.Block, rules.ShapeOf("mapobject.plain", "ice_01static"));
+        Assert.Equal(SolidShape.Block, rules.ShapeOf("mapobject.plain", "Chest"));
+        Assert.Null(rules.ShapeOf("mapobject.plain", "OpenChest"));
+        Assert.Null(rules.ShapeOf("mapobject.plain", "Fern01"));
+        Assert.Equal(0, SolidRules.Parse(null).Count);
+    }
+
+    [Fact]
+    public void TheWalkerStepsOntoALowBlockAndJumpsOntoAHighOne()
+    {
+        var g = Map();
+        var start = g.CellCenter(new MapPos(4, 8));
+        // a chest 0.4 high 3 units east, a rock 1.0 high 3 units west
+        var chest = new Post(start.X + 3, start.Z, 1f, 0, 0.4f, true);
+        var rock = new Post(start.X - 3, start.Z, 1f, 0, 1.0f, true);
+        var world = World(g, posts: new[] { chest, rock });
+        var walker = Walk(new Walker(start, world), world, 0.6f, new WalkInput(new Vector2(0, 1), East));
+        Assert.Equal(0.4f, walker.Feet.Y, 3);
+        Assert.True(walker.OnGround);
+        // off its far side and down again
+        Walk(walker, world, 1f, new WalkInput(new Vector2(0, 1), East));
+        Assert.Equal(0f, walker.Feet.Y, 3);
+        // the rock stops a walk, a jump lands on it
+        const float West = MathF.PI / 2;
+        var climber = Walk(new Walker(start, world), world, 1f, new WalkInput(new Vector2(0, 1), West));
+        Assert.True(climber.Feet.X >= rock.X + rock.Radius + Walker.Radius - 0.01f, "walked into the rock");
+        Assert.Equal(0f, climber.Feet.Y, 3);
+        climber.Step(world, new WalkInput(Vector2.Zero, West, Jump: true), 1f / 60);
+        Walk(climber, world, 0.5f, new WalkInput(new Vector2(0, 1), West));
+        Walk(climber, world, 0.5f, new WalkInput(Vector2.Zero, West));
+        Assert.Equal(1.0f, climber.Feet.Y, 3);
+        Assert.True(climber.OnGround);
+    }
+
+    [Fact]
+    public void AnIceFloeIsStoodOnOverDeepWater()
+    {
+        // a sea 5 units deep, an ice floe whose top is 0.2 above the water
+        var g = Map((_, _) => -5000);
+        var at = g.CellCenter(new MapPos(8, 8));
+        var floe = new Post(at.X, at.Z, 3f, g.WaterY - 0.5f, g.WaterY + 0.2f, true);
+        var world = World(g, posts: new[] { floe });
+        var walker = new Walker(at + new Vector3(0, 5, 0), world);
+        Walk(walker, world, 1f, new WalkInput(Vector2.Zero, 0));
+        Assert.False(walker.Swimming);
+        Assert.True(walker.OnGround);
+        Assert.Equal(g.WaterY + 0.2f, walker.Feet.Y, 3);
     }
 
     [Fact]
@@ -185,7 +244,7 @@ public sealed class FirstPersonTests
         var g = Map();
         var start = g.CellCenter(new MapPos(4, 8));
         var crown = new Aabb(new Vector3(-2.5f, 0, -2.5f), new Vector3(5, 8, 5));
-        var tree = Post.Of(Post.TreeKind, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
+        var tree = Post.Of(SolidShape.Trunk, new Transform3D(Basis.Identity, start + new Vector3(5, 0, 0)), crown)!.Value;
         var world = World(g, posts: new[] { tree });
         var walker = new Walker(start, world) { Flying = true };
         Assert.False(walker.OnGround);

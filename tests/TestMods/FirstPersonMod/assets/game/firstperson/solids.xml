@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The map objects that stop the first person's body (the mod's own choice: the original has no collision for map objects).
+  An entry names a shader kind (shaders/fx-map.xml) or a landscape element of map_objects.xml ("*" for any run of characters,
+  without regard to case); the first entry that matches decides. A Trunk stands at the object's origin as high as the object;
+  a Block is the object's footprint as high as it, and the body stands on it (it steps onto one up to half a unit high).
+  Every other object (grass, ferns, bushes, flowers, mushrooms, shells, bones, fog) is walked through and fades near the eye.
+  Another mod adds or changes entries with a patch of this file.
+-->
+<Solids>
+  <Trunk kind="mapobject.tree"/>
+  <Trunk element="DeadTree*"/>
+  <Trunk element="Cactus*"/>
+  <Block kind="mapobject.stone"/>
+  <Block kind="mapobject.routebuoy"/>
+  <Block element="rock*"/>
+  <Block element="lavarock*"/>
+  <Block element="medrock*"/>
+  <Block element="underwaterStone*"/>
+  <Block element="Stone0*"/>
+  <Block element="stoneHighland*"/>
+  <Block element="ice_*"/>
+  <Block element="iceberg*"/>
+  <Block element="Chest"/>
+  <Block element="OpenChest"/>
+  <Block element="fingerpost*"/>
+  <Block element="Sign_*"/>
+  <Block element="wreck*"/>
+  <Block element="Anchor01"/>
+  <Block element="Tent"/>
+</Solids>

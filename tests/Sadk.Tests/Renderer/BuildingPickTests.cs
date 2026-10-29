@@ -36,6 +36,33 @@ public sealed class BuildingPickTests
     static readonly Vector3 Down = new Vector3(0, -1, 0);
 
     [Fact]
+    public void The_nearest_hit_is_the_distance_to_the_wall_in_front_within_the_reach()
+    {
+        // the column turned and moved: a level ray from 3 units west of its centre meets its west wall 2 units on
+        var m = Column();
+        var world = new Transform3D(Basis.Identity, new Vector3(100, 5, -40));
+        var from = new Vector3(97, 7, -40);
+        Assert.Equal(2f, m.NearestHit(from, Vector3.Right, world, null, -1, 10f)!.Value, 4);
+        Assert.Null(m.NearestHit(from, Vector3.Right, world, null, -1, 1.5f));        // beyond the reach
+        Assert.Null(m.NearestHit(from, Vector3.Left, world, null, -1, 10f));          // behind the ray
+        Assert.Null(m.NearestHit(from + new Vector3(0, 10, 0), Vector3.Right, world, null, -1, 10f)); // above it
+        // turned by 45 degrees the wall in front is the corner at √2 from the centre
+        var turned = new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 4), new Vector3(100, 5, -40));
+        Assert.Equal(3f - MathF.Sqrt(2), m.NearestHit(from, Vector3.Right, turned, null, -1, 10f)!.Value, 3);
+    }
+
+    [Fact]
+    public void The_model_encloses_a_point_inside_it_and_not_one_beside_or_under_it()
+    {
+        var m = Column();
+        var world = new Transform3D(new Basis(Vector3.Up, 0.4f), new Vector3(100, 5, -40));
+        Assert.True(m.Encloses(new Vector3(100.3f, 8, -39.8f), world, null, -1, 20f));
+        Assert.False(m.Encloses(new Vector3(102.5f, 8, -40), world, null, -1, 20f));    // beside it: a way out
+        Assert.False(m.Encloses(new Vector3(100, 2, -40), world, null, -1, 20f));       // under it: below its bottom
+        Assert.False(m.Encloses(new Vector3(100.3f, 8, -39.8f), world, null, -1, 0.5f)); // the walls beyond the reach
+    }
+
+    [Fact]
     public void A_ray_through_the_model_hits_and_one_beside_it_misses()
     {
         var m = Column();

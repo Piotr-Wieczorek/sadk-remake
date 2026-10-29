@@ -76,9 +76,18 @@ public sealed partial class FirstPersonView : Node
     public const float LookPerPixel = 0.003f, FieldOfView = 75f, Near = 0.05f;
 
     /// <summary>
-    /// The distance from the eye within which the map objects fade out while inside (<see cref="ObjectLayer.NearFade"/>).
+    /// The distance from the eye within which the map objects fade out while inside (<see cref="ObjectLayer.NearFade"/>): the
+    /// body's reach, so what pokes into the eye (a branch, a bush) dissolves and a trunk the body stands against stays.
     /// </summary>
-    public const float FadeDistance = 2.5f;
+    public const float FadeDistance = Walker.Radius;
+
+    /// <summary>
+    /// The heights above the feet at which the body feels for walls (knee, chest and the eye), and the directions it feels in.
+    /// </summary>
+    static readonly float[] WallHeights = { 0.4f, 1.2f, Walker.EyeHeight + 0.1f };
+
+    static readonly Vector3[] WallDirections = Enumerable.Range(0, 8)
+        .Select(i => new Vector3(MathF.Cos(i * MathF.PI / 4), 0, MathF.Sin(i * MathF.PI / 4))).ToArray();
 
     /// <summary>
     /// How often the trees' and stones' posts are taken again from the map's objects (seconds of real time): trees grow and
@@ -92,6 +101,7 @@ public sealed partial class FirstPersonView : Node
     MapWalkWorld? world;
     Walker? walker;
     readonly PostIndex posts = new();
+    SolidRules? solids;
     double postsAge = double.MaxValue;
     IDisposable? camera, hud, pointer;
     float yaw, pitch;
@@ -165,7 +175,7 @@ public sealed partial class FirstPersonView : Node
         walker = new Walker(at, w);
         if (c.Renderer.Layer<ObjectLayer>() is { } objects) objects.NearFade = FadeDistance;
         Pose();
-        GD.Print($"firstperson: inside at ({at.X:0.0}, {at.Y:0.00}, {at.Z:0.0}), looking {yaw:0.00}");
+        GD.Print($"firstperson: inside at ({at.X:0.0}, {at.Y:0.00}, {at.Z:0.0}), looking {yaw:0.00}; {posts.Count} solid objects ({solids?.Count ?? 0} rules)");
         return true;
     }
 
@@ -187,40 +197,65 @@ public sealed partial class FirstPersonView : Node
     }
 
     /// <summary>
-    /// The walker's world in the match: the map's geometry, the fog of war's shown cells, the trees' and stones' posts of
-    /// <paramref name="posts"/> (<see cref="PostsOf"/>) and the buildings' boxes (<see cref="IBuildingPlaces.WorldBounds"/>)
-    /// near the body.
+    /// The walker's world in the match: the map's geometry, the fog of war's shown cells, the solid objects' posts of
+    /// <paramref name="posts"/> (<see cref="PostsOf"/>) and the buildings' walls near the body (<see cref="WallsOf"/>).
     /// </summary>
-    public static MapWalkWorld WorldOf(MatchContext c, PostIndex posts)
+    public static MapWalkWorld WorldOf(MatchContext c, PostIndex posts) =>
+        new(c.Geometry, (x, y) => c.Renderer.Services.Get<IFogOfWar>()?.ShowsCell(x, y) ?? true, (p, distance) => posts.Near(p, distance),
+            WallsOf(c));
+
+    /// <summary>
+    /// The buildings' walls (<see cref="IBuildingPlaces"/>): a body near a building (inside its turned box grown by the
+    /// body's radius) overlaps it when its middle or its eye lies inside the building's pick mesh
+    /// (<see cref="IBuildingPlaces.Contains"/>: the model's hollow rooms), when the pick mesh lies above its feet within its
+    /// height (under eaves too low for the head), or when a ray at knee, chest or eye
+    /// height in one of eight directions meets the pick mesh within the radius (<see cref="IBuildingPlaces.HitDistance"/>), so
+    /// the body walks along the walls themselves and between buildings, and the eye never enters a building's mesh.
+    /// </summary>
+    public static WallTest WallsOf(MatchContext c)
     {
         var g = c.Geometry;
-        var fog = c.Renderer.Services.Get<IFogOfWar>();
-        var places = c.Renderer.Services.Get<IBuildingPlaces>();
         var near = new List<EntityId>();
-        var boxes = new List<Aabb>();
-        return new MapWalkWorld(g,
-            (x, y) => fog?.ShowsCell(x, y) ?? true,
-            (p, distance) => posts.Near(p, distance),
-            (p, distance) =>
+        return (feet, radius, height) =>
+        {
+            if (c.Renderer.Services.Get<IBuildingPlaces>() is not { } places || g.CellAt(feet.X, feet.Z) is not { } cell) return false;
+            near.Clear();
+            c.World.Query(EntityKind.Building, new GridRect(cell.X - 3, cell.Y - 3, cell.X + 3, cell.Y + 3), near);
+            foreach (var id in near)
             {
-                boxes.Clear();
-                if (places is null || g.CellAt(p.X, p.Z) is not { } cell) return boxes;
-                int r = (int)MathF.Ceiling(distance / 6f) + 1;
-                near.Clear();
-                c.World.Query(EntityKind.Building, new GridRect(cell.X - r, cell.Y - r, cell.X + r, cell.Y + r), near);
-                foreach (var id in near)
-                    if (places.WorldBounds(id.Value) is { } box) boxes.Add(box);
-                return boxes;
-            });
+                if (places.TurnedBounds(id.Value) is not var (world, box)) continue;
+                var local = world.AffineInverse() * feet;
+                float scale = world.Basis.Scale.X > 0 ? world.Basis.Scale.X : 1f, reach = radius / scale;
+                if (local.Y >= box.End.Y || local.Y + height / scale <= box.Position.Y) continue;
+                if (local.X < box.Position.X - reach || local.X > box.End.X + reach
+                    || local.Z < box.Position.Z - reach || local.Z > box.End.Z + reach) continue;
+                // inside the building's model (its hollow rooms): at the body's middle or its eye
+                if (places.Contains(id.Value, feet + new Vector3(0, height * 0.5f, 0))
+                    || places.Contains(id.Value, feet + new Vector3(0, MathF.Min(Walker.EyeHeight, height), 0))) return true;
+                // the head's room: nothing of the building (a roof's eaves, a wall's top) above the feet within the body's height,
+                // so the eye is never inside the building's mesh
+                if (places.HitDistance(id.Value, feet + new Vector3(0, 0.05f, 0), Vector3.Up, height + 0.1f) is not null) return true;
+                foreach (float h in WallHeights)
+                {
+                    if (h >= height) continue;
+                    var from = feet + new Vector3(0, h, 0);
+                    foreach (var dir in WallDirections)
+                        if (places.HitDistance(id.Value, from, dir, radius) is not null) return true;
+                }
+            }
+            return false;
+        };
     }
 
     /// <summary>
-    /// The posts of the map's objects as the renderer draws them (<see cref="ObjectLayer.Records"/>, <see cref="Post.Of"/>).
+    /// The posts of the map's solid objects as the renderer draws them (<see cref="ObjectLayer.Records"/>, by
+    /// <paramref name="solids"/>, <see cref="Post.Of"/>).
     /// </summary>
-    public static IEnumerable<Post> PostsOf(ObjectLayer objects)
+    public static IEnumerable<Post> PostsOf(ObjectLayer objects, SolidRules solids)
     {
         foreach (var r in objects.Records)
-            if (r.Visual is { } v && Post.Of(r.Kind, r.Transform, v.Bounds) is { } post) yield return post;
+            if (r.Visual is { } v && solids.ShapeOf(r.Kind, r.Element) is { } shape && Post.Of(shape, r.Transform, v.Bounds) is { } post)
+                yield return post;
     }
 
     void RefreshPosts(bool force = false)
@@ -228,7 +263,8 @@ public sealed partial class FirstPersonView : Node
         postsAge += c.Renderer.Clock.RealDelta;
         if (!force && postsAge < PostsEvery) return;
         postsAge = 0;
-        posts.Fill(c.Renderer.Layer<ObjectLayer>() is { } objects ? PostsOf(objects) : Array.Empty<Post>());
+        solids ??= SolidRules.Parse(c.Render.Document(SolidRules.File));
+        posts.Fill(c.Renderer.Layer<ObjectLayer>() is { } objects ? PostsOf(objects, solids) : Array.Empty<Post>());
     }
 
     public override void _Input(InputEvent e)

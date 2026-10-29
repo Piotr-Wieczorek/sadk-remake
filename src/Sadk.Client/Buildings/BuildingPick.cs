@@ -74,6 +74,69 @@ public sealed class BuildingPickMesh
     }
 
     /// <summary>
+    /// The nearest crossing of the half ray from <paramref name="origin"/> along <paramref name="dir"/> with the triangles that
+    /// <see cref="IntersectRay"/> tests (the remake's own, for a mod's body against a building's walls: the original only asks
+    /// whether a line crosses), as the ray's parameter in world units of <paramref name="dir"/>; null when none crosses within
+    /// <paramref name="max"/>.
+    /// </summary>
+    public float? NearestHit(Vector3 origin, Vector3 dir, Transform3D world, PickPlane? clip, int count, float max)
+    {
+        float? best = null;
+        foreach (float hit in Hits(origin, dir, world, clip, count))
+            if (hit <= max && (best is null || hit < best)) best = hit;
+        return best;
+    }
+
+    /// <summary>
+    /// Whether the mesh encloses a point (the remake's own): the half rays from it up and in eight level directions all meet
+    /// the triangles <see cref="IntersectRay"/> tests within <paramref name="reach"/>. A hollow room of a model encloses its
+    /// inside; a point beside a wall or under a beam has a way out. A model need not be closed for it, which a count of
+    /// crossings would need (beams and scaffolds are open).
+    /// </summary>
+    public bool Encloses(Vector3 point, Transform3D world, PickPlane? clip, int count, float reach)
+    {
+        if (NearestHit(point, Vector3.Up, world, clip, count, reach) is null) return false;
+        foreach (var dir in Around)
+            if (NearestHit(point, dir, world, clip, count, reach) is null) return false;
+        return true;
+    }
+
+    static readonly Vector3[] Around = Enumerable.Range(0, 8)
+        .Select(i => new Vector3(MathF.Cos((i + 0.5f) * MathF.PI / 4), 0, MathF.Sin((i + 0.5f) * MathF.PI / 4))).ToArray();
+
+    // the ray's parameters at the triangles it crosses ahead of its origin (Möller–Trumbore; the parameter is the same in the
+    // mesh's space, which an affine map keeps)
+    IEnumerable<float> Hits(Vector3 origin, Vector3 dir, Transform3D world, PickPlane? clip, int count)
+    {
+        if (count < 1) count = TriangleCount;
+        count = Math.Min(count, TriangleCount);
+        var inv = world.AffineInverse();
+        var o = inv * origin;
+        var d = inv.Basis * dir;
+        for (int t = 0; t < count; t++)
+        {
+            var v0 = Positions[Indices[3 * t]];
+            var v1 = Positions[Indices[3 * t + 1]];
+            var v2 = Positions[Indices[3 * t + 2]];
+            if (clip is { } plane && Behind(plane, v0, v1, v2)) continue;
+            var e1 = v1 - v0;
+            var e2 = v2 - v0;
+            var p = d.Cross(e2);
+            float det = e1.Dot(p);
+            if (MathF.Abs(det) < 1e-8f) continue;
+            float inverse = 1f / det;
+            var s = o - v0;
+            float u = s.Dot(p) * inverse;
+            if (u < 0f || u > 1f) continue;
+            var q = s.Cross(e1);
+            float v = d.Dot(q) * inverse;
+            if (v < 0f || u + v > 1f) continue;
+            float hit = e2.Dot(q) * inverse;
+            if (hit >= 0f) yield return hit;
+        }
+    }
+
+    /// <summary>
     /// <c>Plane::ClassifyTriangle</c> S 006eb5e0 returning 2: no vertex lies in front of the plane
     /// (<c>a·x + b·y + c·z + d &gt; 0</c>), so a triangle on the plane counts as behind it.
     /// </summary>

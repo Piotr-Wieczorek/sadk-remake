@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Core.Game.Rendering;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -14,6 +16,12 @@ public interface IWalkWorld
     /// The ground's height at a point (the drawn terrain, <see cref="MapGeometry.HeightAt"/>).
     /// </summary>
     float GroundAt(float x, float z);
+
+    /// <summary>
+    /// What the feet stand on at a point: the ground, or the top of something to stand on there (a stone, an ice floe) that
+    /// is no higher than <see cref="Walker.StepUp"/> above <paramref name="feetY"/>.
+    /// </summary>
+    float SupportAt(float x, float z, float feetY);
 
     /// <summary>
     /// The water plane's height (<see cref="MapGeometry.WaterY"/>).
@@ -93,6 +101,11 @@ public sealed class Walker
     public const float StepDown = 0.6f;
 
     /// <summary>
+    /// The highest thing to stand on (a stone, an ice floe, a chest) the body steps onto without a jump.
+    /// </summary>
+    public const float StepUp = 0.5f;
+
+    /// <summary>
     /// The head above the water while swimming on its surface.
     /// </summary>
     public const float HeadAboveWater = 0.35f;
@@ -143,7 +156,7 @@ public sealed class Walker
     /// <param name="world">the world it starts in</param>
     public Walker(Vector3 feet, IWalkWorld world)
     {
-        float ground = world.GroundAt(feet.X, feet.Z);
+        float ground = world.SupportAt(feet.X, feet.Z, feet.Y);
         float floating = FloatLevel(world);
         Feet = new Vector3(feet.X, MathF.Max(ground, MathF.Min(feet.Y, floating)), feet.Z);
         if (ground < floating) Feet = Feet with { Y = floating };
@@ -200,7 +213,7 @@ public sealed class Walker
             return;
         }
         float floating = FloatLevel(world);
-        float groundHere = world.GroundAt(Feet.X, Feet.Z);
+        float groundHere = world.SupportAt(Feet.X, Feet.Z, Feet.Y);
         Swimming = groundHere < floating && Feet.Y <= floating + 0.05f;
         // the horizontal wish, turned by the view's yaw (Godot: forward is −z, right is +x at yaw 0)
         var move = input.Move.LengthSquared() > 1 ? input.Move.Normalized() : input.Move;
@@ -210,7 +223,7 @@ public sealed class Walker
         var right = new Vector2(cos, -sin);
         var wish = (right * move.X + forward * move.Y) * speed * dt;
         if (wish.LengthSquared() > 0) MoveAcross(world, wish);
-        float ground = world.GroundAt(Feet.X, Feet.Z);
+        float ground = world.SupportAt(Feet.X, Feet.Z, Feet.Y);
         float y = Feet.Y;
         if (Swimming)
         {
@@ -260,7 +273,7 @@ public sealed class Walker
         float sin = MathF.Sin(input.Yaw), cos = MathF.Cos(input.Yaw);
         var wish = (new Vector2(cos, -sin) * move.X + new Vector2(-sin, -cos) * move.Y) * speed * dt;
         if (wish.LengthSquared() > 0) MoveAcross(world, wish);
-        float ground = world.GroundAt(Feet.X, Feet.Z), floating = FloatLevel(world);
+        float ground = world.SupportAt(Feet.X, Feet.Z, Feet.Y), floating = FloatLevel(world);
         float bottom = MathF.Max(ground, floating);
         float climb = FlyClimbSpeed * (input.Sprint ? 2 : 1) * dt;
         float y = Feet.Y + (input.Jump ? climb : 0) - (input.Dive ? climb : 0);
@@ -293,7 +306,8 @@ public sealed class Walker
         if (!world.MayEnter(x, z)) return false;
         float from = world.GroundAt(Feet.X, Feet.Z), to = world.GroundAt(x, z);
         float run = d.Length();
-        // up a slope steeper than the body climbs: refused, unless the feet are above the new ground or swim over it
+        // up a slope of the terrain steeper than the body climbs: refused, unless the feet are above the new ground or swim
+        // over it (something to stand on is stepped onto: Blocked lets it pass up to StepUp, the next step stands on it)
         bool floatingOver = to < FloatLevel(world) || flying;
         if (!floatingOver && to > Feet.Y + 1e-3f && run > 0 && (to - MathF.Max(from, Feet.Y)) / run > MaxSlope) return false;
         if (world.Blocked(new Vector3(x, MathF.Max(Feet.Y, to), z), Radius, BodyHeight)) return false;
@@ -303,40 +317,102 @@ public sealed class Walker
 }
 
 /// <summary>
-/// An upright obstacle: a circle on the ground from <see cref="Bottom"/> up to <see cref="Top"/> (a tree's trunk, a stone).
+/// How a solid map object stops the body (<see cref="SolidRules"/>).
 /// </summary>
-public readonly record struct Post(float X, float Z, float Radius, float Bottom, float Top)
+public enum SolidShape
 {
     /// <summary>
-    /// The trunk of a tree as a share of its crown's narrower width, and its least and greatest radius (the mod's choice).
+    /// A trunk at the object's origin as high as the object (trees, dead trees, cacti): walked under the crown up to it.
+    /// </summary>
+    Trunk,
+
+    /// <summary>
+    /// The object's footprint as high as the object, to stand on (stones, rocks, ice, chests, buoys, signs, wrecks).
+    /// </summary>
+    Block,
+}
+
+/// <summary>
+/// An upright obstacle: a circle on the ground from <see cref="Bottom"/> up to <see cref="Top"/> (a trunk, a stone);
+/// <see cref="Standable"/> when the body may stand on its top.
+/// </summary>
+public readonly record struct Post(float X, float Z, float Radius, float Bottom, float Top, bool Standable = false)
+{
+    /// <summary>
+    /// A trunk as a share of the object's narrower width, and its least and greatest radius (the mod's choice).
     /// </summary>
     public const float TrunkShare = 0.08f, LeastTrunk = 0.25f, GreatestTrunk = 0.7f;
 
     /// <summary>
-    /// The footprint of a stone as a share of its narrower width (its mesh tapers), and its least radius.
+    /// A block's footprint radius as a share of its narrower width (its mesh tapers), and its least radius.
     /// </summary>
-    public const float StoneShare = 0.4f, LeastStone = 0.3f;
+    public const float BlockShare = 0.4f, LeastBlock = 0.3f;
 
     /// <summary>
-    /// The map objects that stop the body: the trees and the stones, by the kind of their shader (<c>shaders/fx-map.xml</c>).
+    /// The post of a solid map object placed by <paramref name="transform"/> with its mesh's <paramref name="bounds"/>;
+    /// null for an object without a size.
     /// </summary>
-    public const string TreeKind = "mapobject.tree", StoneKind = "mapobject.stone";
-
-    /// <summary>
-    /// The post of a map object of <paramref name="kind"/> placed by <paramref name="transform"/> with its mesh's
-    /// <paramref name="bounds"/>: a tree's trunk at its origin as high as the tree, a stone's footprint as high as the
-    /// stone; null for any other kind (bushes, wheat, flowers and flags are walked through, and fade).
-    /// </summary>
-    public static Post? Of(string kind, Transform3D transform, Aabb bounds)
+    public static Post? Of(SolidShape shape, Transform3D transform, Aabb bounds)
     {
-        bool tree = kind == TreeKind;
-        if (!tree && kind != StoneKind) return null;
         var box = transform * bounds;
         float narrow = MathF.Min(box.Size.X, box.Size.Z);
         if (!(narrow > 0) || !float.IsFinite(box.End.Y)) return null;
-        var at = tree ? transform.Origin : box.GetCenter();
-        float radius = tree ? Math.Clamp(TrunkShare * narrow, LeastTrunk, GreatestTrunk) : MathF.Max(LeastStone, StoneShare * narrow);
-        return new Post(at.X, at.Z, radius, MathF.Min(box.Position.Y, transform.Origin.Y), box.End.Y);
+        bool trunk = shape == SolidShape.Trunk;
+        var at = trunk ? transform.Origin : box.GetCenter();
+        float radius = trunk ? Math.Clamp(TrunkShare * narrow, LeastTrunk, GreatestTrunk) : MathF.Max(LeastBlock, BlockShare * narrow);
+        return new Post(at.X, at.Z, radius, MathF.Min(box.Position.Y, transform.Origin.Y), box.End.Y, !trunk);
+    }
+}
+
+/// <summary>
+/// Which map objects stop the body and how (the mod's own data, <c>game/firstperson/solids.xml</c>, which another mod may
+/// patch; the original has no collision for map objects): <c>&lt;Trunk/&gt;</c> and <c>&lt;Block/&gt;</c> entries with a
+/// <c>kind</c> (the shader kind of <c>shaders/fx-map.xml</c>, <c>mapobject.tree</c>) or an <c>element</c> (a landscape
+/// element's name of <c>map_objects.xml</c>, <c>*</c> for any run of characters, without regard to case); the first entry
+/// that matches an object decides. Any other object (grass, ferns, bushes, flowers, mushrooms) is walked through, and fades.
+/// </summary>
+public sealed class SolidRules
+{
+    /// <summary>
+    /// The data's logical path.
+    /// </summary>
+    public const string File = "game/firstperson/solids.xml";
+
+    readonly List<(SolidShape Shape, string? Kind, Regex? Element)> entries = new();
+
+    /// <summary>
+    /// The number of entries.
+    /// </summary>
+    public int Count => entries.Count;
+
+    /// <summary>
+    /// The rules of a solids document (none for null).
+    /// </summary>
+    public static SolidRules Parse(XDocument? doc)
+    {
+        var rules = new SolidRules();
+        foreach (var e in doc?.Root?.Elements() ?? Enumerable.Empty<XElement>())
+        {
+            if (!Enum.TryParse<SolidShape>(e.Name.LocalName, out var shape)) continue;
+            var kind = (string?)e.Attribute("kind");
+            var element = (string?)e.Attribute("element") is { Length: > 0 } pattern
+                ? new Regex("^" + Regex.Escape(pattern).Replace("\\*", ".*") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                : null;
+            if (kind is null && element is null) continue;
+            rules.entries.Add((shape, kind, element));
+        }
+        return rules;
+    }
+
+    /// <summary>
+    /// How an object of the shader kind <paramref name="kind"/> and landscape element <paramref name="element"/> stops the
+    /// body; null when it does not.
+    /// </summary>
+    public SolidShape? ShapeOf(string kind, string element)
+    {
+        foreach (var (shape, k, e) in entries)
+            if ((k is null || k == kind) && (e is null || e.IsMatch(element))) return shape;
+        return null;
     }
 }
 
@@ -398,10 +474,15 @@ public sealed class PostIndex
 }
 
 /// <summary>
+/// Whether a body of a radius standing at its feet and of a height overlaps a wall (the buildings').
+/// </summary>
+public delegate bool WallTest(Vector3 feet, float radius, float height);
+
+/// <summary>
 /// The walker's world in a match (<see cref="IWalkWorld"/>) from what any client mod reads: the map's geometry
 /// (<see cref="MapGeometry.HeightAt"/>, <see cref="MapGeometry.WaterY"/>, <see cref="MapGeometry.CellAt"/>,
-/// <see cref="MapGeometry.Extent"/>), whether the fog of war shows a cell, the posts of the trees and stones near the body
-/// (<see cref="Post"/>, from the map's objects) and the buildings' boxes near it.
+/// <see cref="MapGeometry.Extent"/>), whether the fog of war shows a cell, the posts of the solid map objects near the body
+/// (<see cref="Post"/>, <see cref="SolidRules"/>) and the buildings' walls (<see cref="WallTest"/>).
 /// </summary>
 public sealed class MapWalkWorld : IWalkWorld
 {
@@ -410,25 +491,57 @@ public sealed class MapWalkWorld : IWalkWorld
     /// </summary>
     public const float EdgeMargin = 3f;
 
+    /// <summary>
+    /// How far from the body the posts are looked for (the widest block's radius included).
+    /// </summary>
+    public const float PostReach = 12f;
+
     readonly MapGeometry g;
     readonly Func<int, int, bool> shows;
     readonly Func<Vector3, float, IEnumerable<Post>> postsNear;
-    readonly Func<Vector3, float, IEnumerable<Aabb>> boxesNear;
+    readonly WallTest walls;
 
     /// <param name="geometry">the map's geometry</param>
     /// <param name="shows">whether the fog of war shows a cell (x, y)</param>
-    /// <param name="postsNear">the posts within a distance of a point (the trees' and stones')</param>
-    /// <param name="boxesNear">the obstacles' boxes within a distance of a point (the buildings')</param>
-    public MapWalkWorld(MapGeometry geometry, Func<int, int, bool> shows, Func<Vector3, float, IEnumerable<Post>> postsNear,
-                        Func<Vector3, float, IEnumerable<Aabb>> boxesNear)
+    /// <param name="postsNear">the posts whose centre lies within a distance of a point</param>
+    /// <param name="walls">whether a body overlaps a building's walls</param>
+    public MapWalkWorld(MapGeometry geometry, Func<int, int, bool> shows, Func<Vector3, float, IEnumerable<Post>> postsNear, WallTest walls)
     {
         g = geometry;
         this.shows = shows;
         this.postsNear = postsNear;
-        this.boxesNear = boxesNear;
+        this.walls = walls;
     }
 
+    /// <summary>
+    /// Walls of boxes on the ground (a body overlaps one where its circle meets the box's ground rectangle and it is neither
+    /// above nor below the box), for worlds made by hand.
+    /// </summary>
+    public static WallTest Boxes(params Aabb[] boxes) => (feet, radius, height) =>
+    {
+        foreach (var b in boxes)
+        {
+            if (feet.Y >= b.End.Y || feet.Y + height <= b.Position.Y) continue;
+            float cx = Math.Clamp(feet.X, b.Position.X, b.End.X), cz = Math.Clamp(feet.Z, b.Position.Z, b.End.Z);
+            float dx = feet.X - cx, dz = feet.Z - cz;
+            if (dx * dx + dz * dz < radius * radius) return true;
+        }
+        return false;
+    };
+
     public float GroundAt(float x, float z) => g.HeightAt(x, z);
+
+    public float SupportAt(float x, float z, float feetY)
+    {
+        float support = g.HeightAt(x, z);
+        foreach (var p in postsNear(new Vector3(x, feetY, z), PostReach))
+        {
+            if (!p.Standable || p.Top <= support || p.Top > feetY + Walker.StepUp) continue;
+            float dx = p.X - x, dz = p.Z - z;
+            if (dx * dx + dz * dz < p.Radius * p.Radius) support = p.Top;
+        }
+        return support;
+    }
 
     public float WaterY => g.WaterY;
 
@@ -441,21 +554,14 @@ public sealed class MapWalkWorld : IWalkWorld
 
     public bool Blocked(Vector3 feet, float radius, float height)
     {
-        // the trees' and stones' posts around the body, where the body is not above or below them
-        foreach (var p in postsNear(feet, radius + Post.GreatestTrunk + 4f))
+        // the solid objects' posts around the body, where the body is not above or below them (one to stand on is stepped onto
+        // up to StepUp)
+        foreach (var p in postsNear(feet, radius + PostReach))
         {
-            if (feet.Y >= p.Top || feet.Y + height <= p.Bottom) continue;
+            if (feet.Y >= p.Top - (p.Standable ? Walker.StepUp : 0f) || feet.Y + height <= p.Bottom) continue;
             float dx = p.X - feet.X, dz = p.Z - feet.Z, r = radius + p.Radius;
             if (dx * dx + dz * dz < r * r) return true;
         }
-        // the buildings' boxes: the body's circle against the box's ground rectangle, where the body is not above the box
-        foreach (var b in boxesNear(feet, 12f))
-        {
-            if (feet.Y >= b.End.Y || feet.Y + height <= b.Position.Y) continue;
-            float cx = Math.Clamp(feet.X, b.Position.X, b.End.X), cz = Math.Clamp(feet.Z, b.Position.Z, b.End.Z);
-            float dx = feet.X - cx, dz = feet.Z - cz;
-            if (dx * dx + dz * dz < radius * radius) return true;
-        }
-        return false;
+        return walls(feet, radius, height);
     }
 }

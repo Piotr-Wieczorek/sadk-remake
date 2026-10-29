@@ -210,22 +210,35 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// </list>
     /// False for no such building or one without a pick mesh.
     /// </summary>
-    public bool RayHits(long id, Vector3 origin, Vector3 dir)
+    public bool RayHits(long id, Vector3 origin, Vector3 dir) =>
+        PickOf(id) is var (mesh, world, plane, count) && mesh.IntersectRay(origin, dir, world, plane, count);
+
+    public float? HitDistance(long id, Vector3 origin, Vector3 dir, float max) =>
+        PickOf(id) is var (mesh, world, plane, count) ? mesh.NearestHit(origin, dir, world, plane, count, max) : null;
+
+    public bool Contains(long id, Vector3 point) =>
+        PickOf(id) is var (mesh, world, plane, count) && records.TryGetValue(id, out var r)
+        && mesh.Encloses(point, world, plane, count, (world * r.Visual.Bounds).Size.Length());
+
+    public (Transform3D World, Aabb Local)? TurnedBounds(long id) =>
+        records.TryGetValue(id, out var r) ? (r.Node.Transform, r.Visual.Bounds) : null;
+
+    // the pick mesh the building's ray test uses now (see RayHits), with its clip plane and triangle count; null for none
+    (BuildingPickMesh Mesh, Transform3D World, PickPlane? Plane, int Count)? PickOf(long id)
     {
-        if (!records.TryGetValue(id, out var r) || r.Visual.Pick is not { } pick) return false;
+        if (!records.TryGetValue(id, out var r) || r.Visual.Pick is not { } pick) return null;
         var world = r.Node.Transform;
         if (r.State.UnderConstruction)
         {
             int stage = r.Demolition >= 0 ? 0 : BuildingRules.Stage(r.Visual.StageCount, r.State.Frame);
             if (stage > 0 && r.Visual.FramePick is { } frame && stage < r.Visual.FrameTriangles.Count
                 && r.Visual.FrameTriangles[stage] is var count and > 0)
-                return frame.IntersectRay(origin, dir, world, null, count);
+                return (frame, world, null, count);
             float progress = r.Construction.BuildCurrent;
-            if (!(progress > 0f)) return false;
-            var plane = BuildingPickMesh.ConstructionPlane(world.Origin.Y, r.Visual.ModelHeight, progress);
-            return pick.IntersectRay(origin, dir, world, plane, -1);
+            if (!(progress > 0f)) return null;
+            return (pick, world, BuildingPickMesh.ConstructionPlane(world.Origin.Y, r.Visual.ModelHeight, progress), -1);
         }
-        return pick.IntersectRay(origin, dir, world, null, -1);
+        return (pick, world, null, -1);
     }
 
     /// <summary>
