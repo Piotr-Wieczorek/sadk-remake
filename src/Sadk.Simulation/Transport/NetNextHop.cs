@@ -16,8 +16,18 @@ namespace Core.Game.Transport;
 /// </summary>
 [ModApi]
 [NextHop(TransportNames.NextHop)]
-public class NetNextHop : INextHop
+public class NetNextHop : StackedPiece<NetNextHop, INextHop>, INextHop
 {
+    /// <summary>
+    /// The base game's next hop (or a mod's that replaces it).
+    /// </summary>
+    public NetNextHop() { }
+
+    /// <summary>
+    /// A next hop over the one registered before it.
+    /// </summary>
+    protected NetNextHop(INextHop below) : base(below) { }
+
     /// <inheritdoc/>
-    public virtual MapPos NextHop(in NextHopContext hop) => hop.Transport.Net.GetNextHopFlagCell(hop.From, hop.Target, 0, true);
+    public virtual MapPos NextHop(in NextHopContext hop) => Below is { } below ? below.NextHop(hop) : hop.Transport.Net.GetNextHopFlagCell(hop.From, hop.Target, 0, true);
 }

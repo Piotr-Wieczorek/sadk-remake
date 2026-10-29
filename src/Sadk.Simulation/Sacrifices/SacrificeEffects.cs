@@ -145,7 +145,9 @@ static class SacrificeEffectValues
 
 /// <summary>
 /// The base of a sacrifice effect: every moment does nothing, the effect fires once (at its threshold, 0 by default). A mod's
-/// effect derives from it and overrides what it needs:
+/// effect derives from it and overrides what it needs. A mod's effect under a name another registers (core.game's, a mod's
+/// before it) wraps that one when its constructor takes <see cref="ISacrificeEffect"/> (<see cref="StackedPiece{TSelf, TContract}"/>):
+/// then every member it does not override, and <c>base</c>, is the effect below.
 /// <code><![CDATA[
 /// [SacrificeEffect("alchemy.restoreDeposits")]              // <Effect use="alchemy.restoreDeposits"/>
 /// public sealed class RestoreDeposits : NamedSacrificeEffect
@@ -164,28 +166,41 @@ static class SacrificeEffectValues
 /// ]]></code>
 /// </summary>
 [ModApi]
-public abstract class NamedSacrificeEffect : ISacrificeEffect
+public abstract class NamedSacrificeEffect : StackedPiece<NamedSacrificeEffect, ISacrificeEffect>, ISacrificeEffect
 {
-    /// <inheritdoc/>
-    public virtual void Modify(in SacrificeModifierContext c) { }
+    /// <summary>
+    /// An effect of its own (or one that replaces the name).
+    /// </summary>
+    protected NamedSacrificeEffect() { }
+
+    /// <summary>
+    /// An effect over the one registered under its name before it.
+    /// </summary>
+    protected NamedSacrificeEffect(ISacrificeEffect below) : base(below) { }
 
     /// <inheritdoc/>
-    public virtual void Started(in SacrificeEffectContext c) { }
+    public virtual void Modify(in SacrificeModifierContext c) => Below?.Modify(c);
 
     /// <inheritdoc/>
-    public virtual void Ended(in SacrificeEffectContext c) { }
+    public virtual void Started(in SacrificeEffectContext c) => Below?.Started(c);
 
     /// <inheritdoc/>
-    public virtual bool FiresOnce => true;
+    public virtual void Ended(in SacrificeEffectContext c) => Below?.Ended(c);
 
     /// <inheritdoc/>
-    public virtual void Fire(in SacrificeEffectContext c) { }
+    public virtual bool FiresOnce => Below?.FiresOnce ?? true;
+
+    /// <inheritdoc/>
+    public virtual void Fire(in SacrificeEffectContext c) => Below?.Fire(c);
 
     /// <summary>
     /// The problems of a named use's parameters; the base checks <c>arg1</c>, <c>arg2</c> (integers) and <c>threshold</c>
-    /// (a number).
+    /// (a number), or asks the effect below.
     /// </summary>
-    public virtual IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
+    public virtual IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        Below?.CheckParameters(use, registry) ?? CheckArguments(use);
+
+    static IEnumerable<string> CheckArguments(SlotUse use)
     {
         foreach (var name in new[] { "arg1", "arg2" })
             if (use.Get(name) is { } v && !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
@@ -340,18 +355,35 @@ public class ExploreMapEffect : NamedSacrificeEffect
 /// <summary>
 /// 1008, <c>Sacrifice::ApplySinkTargetShips</c> S 00660360: every finished ship of the target scheduled to sink, then the
 /// callback; ships on the slipway are spared. <see cref="Sinks"/> is the step a mod overrides to spare more (a docked fleet):
-/// derive from this class and register it under the same name.
+/// derive from this class, wrap the effect before it (a constructor taking <see cref="ISacrificeEffect"/>) and register it
+/// under the same name; <c>base.Sinks</c> asks the mods below.
 /// </summary>
 [ModApi, SacrificeEffect("sacrifice.functionDestroyShips")]
 public class DestroyShipsEffect : NamedSacrificeEffect
 {
+    /// <summary>
+    /// The base game's effect.
+    /// </summary>
+    public DestroyShipsEffect() { }
+
+    /// <summary>
+    /// The effect over the one registered before it.
+    /// </summary>
+    protected DestroyShipsEffect(ISacrificeEffect below) : base(below) { }
+
     /// <inheritdoc/>
     public override void Fire(in SacrificeEffectContext c)
     {
+        if (Below is { } below)
+        {
+            below.Fire(c);
+            return;
+        }
         if (c.Sacrifices.NavySide is not { } navy) return;
+        var top = TopmostOf<DestroyShipsEffect>();
         foreach (var (id, cell) in navy.CompletedShipsOf(c.Target))
         {
-            if (!Sinks(c, id)) continue;
+            if (!top.Sinks(c, id)) continue;
             navy.ScheduleSinking(id);
             c.World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.SinkShip, id) { Sacrifice = c.Sacrifice.Id, Owner = c.Owner, Cell = cell });
         }
@@ -360,7 +392,7 @@ public class DestroyShipsEffect : NamedSacrificeEffect
     /// <summary>
     /// Whether a finished ship of the target sinks; the original sinks every one (true).
     /// </summary>
-    protected virtual bool Sinks(in SacrificeEffectContext c, EntityId ship) => true;
+    protected virtual bool Sinks(in SacrificeEffectContext c, EntityId ship) => NextBelowOf<DestroyShipsEffect>()?.Sinks(c, ship) ?? true;
 }
 
 /// <summary>

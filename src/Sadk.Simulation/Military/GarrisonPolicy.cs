@@ -144,8 +144,9 @@ public interface IGarrisonPolicy
 }
 
 /// <summary>
-/// Registers a garrison policy (<see cref="IGarrisonPolicy"/>) under its name; a later mod's class under the same name
-/// replaces the earlier one.
+/// Registers a garrison policy (<see cref="IGarrisonPolicy"/>) under its name; a later mod's class under the same name wraps
+/// the earlier one when its constructor takes <see cref="IGarrisonPolicy"/> (<see cref="StackedPiece{TSelf, TContract}"/>),
+/// else replaces it.
 /// <code><![CDATA[
 /// [GarrisonPolicy("garrisonslots.slots")]
 /// public sealed class SlotPolicy : GarrisonPolicy { ... }
@@ -158,12 +159,23 @@ public sealed class GarrisonPolicyAttribute(string name) : NamedAttribute(name);
 /// The original's garrison policy, <see cref="GarrisonPolicies.Original"/>: a building holds up to its HP-scaled soldier
 /// limit of soldiers of its kind, fills itself with level-0 soldiers to the owner's zone fraction, promotes its lowest idle
 /// soldier toward the tribe's maximum, dismisses the weakest. Each member is the original's code at the address it names; a
-/// mod's policy derives from it and overrides what it changes.
+/// mod's policy derives from it and overrides what it changes. A policy over the one registered before it under its name
+/// (its constructor takes <see cref="IGarrisonPolicy"/>) leaves the members it does not override, and <c>base</c>, to that one.
 /// </summary>
 [ModApi]
 [GarrisonPolicy(GarrisonPolicies.Original)]
-public class GarrisonPolicy : IGarrisonPolicy
+public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGarrisonPolicy
 {
+    /// <summary>
+    /// The original's policy (or a mod's that replaces a name).
+    /// </summary>
+    public GarrisonPolicy() { }
+
+    /// <summary>
+    /// A policy over the one registered before it under its name.
+    /// </summary>
+    protected GarrisonPolicy(IGarrisonPolicy below) : base(below) { }
+
     /// <summary>
     /// The one object a military falls back on when no mod of the set registers <see cref="GarrisonPolicies.Original"/>.
     /// </summary>
@@ -172,7 +184,7 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// <summary>
     /// <c>Building::GetHpScaledSoldierCapacity</c> S 0055c1a0: <c>max(1, trunc(hitpointRatio × soldierLimit))</c>.
     /// </summary>
-    public virtual int Capacity(in GarrisonContext g) => Garrisons.Capacity(g.Building);
+    public virtual int Capacity(in GarrisonContext g) => Below?.Capacity(g) ?? Garrisons.Capacity(g.Building);
 
     /// <summary>
     /// <c>Military_GetDesiredGarrisonSize</c> S 00574980: <c>max(occupied ? 0 : 1, trunc(capacity × fraction[zone(A)] + 0.5))</c>,
@@ -180,9 +192,10 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// </summary>
     public virtual int WantedSize(in GarrisonContext g)
     {
+        if (Below is { } below) return below.WantedSize(g);
         var b = g.Building;
         int zone = Garrisons.Zone(b.Military.EnemyDistanceA);
-        int wanted = (int)(Capacity(g) * (double)g.Garrisons.Fraction(b.Owner, zone) + 0.5);
+        int wanted = (int)(Top.Capacity(g) * (double)g.Garrisons.Fraction(b.Owner, zone) + 0.5);
         int minimum = b.TerritoryActive ? 0 : 1;
         return minimum <= wanted ? wanted : minimum;
     }
@@ -191,12 +204,13 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// S 00574a00: the level-0 soldier of the building's kind for the owner's tribe.
     /// </summary>
     public virtual RegistryEntry? NextOrder(in GarrisonContext g) =>
+        Below is { } below ? below.NextOrder(g) :
         g.Garrisons.TribeOf(g.Building.Owner) is { } tribe ? SoldierTable.GetSoldier(g.Military.Config, tribe, g.Building.SoldierKind, 0)?.Entry : null;
 
     /// <summary>
     /// <c>Soldiers::FindWeakestSoldier(true)</c> S 00566220 (<see cref="Weakest"/> among the soldiers present in no fight).
     /// </summary>
-    public virtual Soldier? Surplus(in GarrisonContext g) => Weakest(g, true);
+    public virtual Soldier? Surplus(in GarrisonContext g) => Below is { } below ? below.Surplus(g) : Weakest(g, true);
 
     /// <summary>
     /// <c>Soldiers::FindWeakestSoldier(presentOnly)</c> S 00566220: the lowest level (from 5 down, strict, the first of that level
@@ -225,17 +239,18 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// <summary>
     /// S 00565020: every soldier in stock (the highest level is taken).
     /// </summary>
-    public virtual bool Accepts(in GarrisonContext g, Village.Orders.SettlerOrder order, RegistryEntry good) => true;
+    public virtual bool Accepts(in GarrisonContext g, Village.Orders.SettlerOrder order, RegistryEntry good) => Below?.Accepts(g, order, good) ?? true;
 
     /// <summary>
     /// S 005609b0 (<c>Soldiers::AllSoldiersOfKind</c>): the soldier is of the building's kind.
     /// </summary>
-    public virtual bool Fits(in GarrisonContext g, Soldier s) => s.SoldierKind == g.Building.SoldierKind;
+    public virtual bool Fits(in GarrisonContext g, Soldier s) => Below?.Fits(g, s) ?? s.SoldierKind == g.Building.SoldierKind;
 
     /// <summary>
     /// S 00560190: the level-0 soldier of the building's kind (<see cref="NextOrder"/>'s good) through order slot 1.
     /// </summary>
-    public virtual GarrisonOrder? Replacement(in GarrisonContext g, Soldier s) => NextOrder(g) is { } good ? new GarrisonOrder(good) : null;
+    public virtual GarrisonOrder? Replacement(in GarrisonContext g, Soldier s) =>
+        Below is { } below ? below.Replacement(g, s) : Top.NextOrder(g) is { } good ? new GarrisonOrder(good) : null;
 
     /// <summary>
     /// <c>Military::UpgradeLowestSoldier</c> S 00560250: the lowest level among the idle soldiers; below the tribe's maximum of
@@ -243,6 +258,7 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// </summary>
     public virtual (Soldier Soldier, RegistryEntry Good)? Promotion(in GarrisonContext g)
     {
+        if (Below is { } below) return below.Promotion(g);
         var garrisons = g.Garrisons;
         var b = g.Building;
         var config = g.Military.Config;
@@ -269,6 +285,7 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// </summary>
     public virtual bool CanEnter(in GarrisonContext g, Fight fight, Soldier s)
     {
+        if (Below is { } below) return below.CanEnter(g, fight, s);
         var target = g.Building;
         var fights = g.Military.FightController;
         bool owned = target.Owner == fight.AttackerPlayer;
@@ -279,13 +296,17 @@ public class GarrisonPolicy : IGarrisonPolicy
         foreach (var a in fights.SideSoldiers(fight, 0))
             if (a.SoldierKind == s.SoldierKind && a.Building != target.Id && a.HitPoints > s.HitPoints) better++;
         int inside = g.Garrisons.GarrisonOf(target).Count(x => x.Player == s.Player);
-        return better < Capacity(g) - inside;
+        return better < Top.Capacity(g) - inside;
     }
 
     /// <summary>
     /// S 00571af0: the captured building takes the capturer's kind.
     /// </summary>
-    public virtual void Captured(in GarrisonContext g, Soldier capturer) => g.Building.SoldierKind = capturer.SoldierKind;
+    public virtual void Captured(in GarrisonContext g, Soldier capturer)
+    {
+        if (Below is { } below) below.Captured(g, capturer);
+        else g.Building.SoldierKind = capturer.SoldierKind;
+    }
 
     /// <summary>
     /// <c>Military_TryAssignSoldierToBuilding</c> S 00574c50: while <c>wanted − garrison − orders − 1 &lt; 0</c> an open order is
@@ -293,8 +314,10 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// </summary>
     public virtual bool TakeIn(in GarrisonContext g, Soldier s)
     {
+        if (Below is { } below) return below.TakeIn(g, s);
         var b = g.Building;
-        while (WantedSize(g) - b.Military.Garrison.Count - b.Orders.Count - 1 < 0)
+        var top = Top;
+        while (top.WantedSize(g) - b.Military.Garrison.Count - b.Orders.Count - 1 < 0)
         {
             if (b.Orders.Count == 0) return false;
             g.Military.Village.RemoveOrder(b.Orders[0]);
@@ -307,5 +330,6 @@ public class GarrisonPolicy : IGarrisonPolicy
     /// whether present or not.
     /// </summary>
     public virtual int Threat(in GarrisonContext g, int typeThreat) =>
+        Below?.Threat(g, typeThreat) ??
         g.Building.Military.Garrison.Count * (typeThreat / g.Building.Definition.Military.SoldierLimit);
 }

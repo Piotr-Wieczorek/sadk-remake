@@ -15,11 +15,11 @@ public sealed class OneOverflowPlace(IFlagOverflowRule below) : IFlagOverflowRul
 }
 
 /// <summary>
-/// The street carrier of core.game with a sooner way out of a jam: refused by a full flag, he tries the street swap at every
-/// refusal instead of every 200 ticks.
+/// The street carrier below (core.game's, or a mod's) with a sooner way out of a jam: refused by a full flag, he tries the
+/// street swap at every refusal instead of every 200 ticks.
 /// </summary>
 [CarrierBehaviour(TransportNames.StreetCarrier)]
-public sealed class SwapAtOnce : StreetCarrier
+public sealed class SwapAtOnce(ICarrierBehaviour below) : StreetCarrier(below)
 {
     public override void OnRefusedAtFlag(in RefusedAtFlagContext refused)
     {
@@ -29,17 +29,17 @@ public sealed class SwapAtOnce : StreetCarrier
 }
 
 /// <summary>
-/// The next hop of core.game, with the account a congestion router keeps: the hops handed out as routes (a probe is not
-/// charged).
+/// The next hop below (core.game's, or a mod's router), with the account a congestion router keeps: the hops handed out as
+/// routes (a probe is not charged). A plain wrapper of the contract: it keeps the one below and asks it.
 /// </summary>
 [NextHop(TransportNames.NextHop)]
-public sealed class CountingRouter : NetNextHop
+public sealed class CountingRouter(INextHop below) : INextHop
 {
-    public override MapPos NextHop(in NextHopContext hop)
+    public MapPos NextHop(in NextHopContext hop)
     {
         // only a route is charged: a probe changes no state
         if (hop.Purpose == NextHopPurpose.Route) hop.Transport.World.System<Routes>().Routed++;
-        return base.NextHop(hop);
+        return below.NextHop(hop);
     }
 }
 

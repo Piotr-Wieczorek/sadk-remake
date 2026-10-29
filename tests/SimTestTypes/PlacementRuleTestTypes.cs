@@ -15,6 +15,37 @@ public sealed class EverywhereNearWater : IPlacementRule
 }
 
 /// <summary>
+/// A mod's rule over the one registered under its name before it (core.game's, or a mod's): it keeps that one and asks it.
+/// </summary>
+[PlacementRule("placement.nearWater")]
+public sealed class WrappedNearWater(IPlacementRule below) : IPlacementRule
+{
+    public IPlacementRule Below { get; } = below;
+
+    public bool Allows(in PlacementSite site) => Below.Allows(site);
+}
+
+/// <summary>
+/// A second mod's rule over the first's.
+/// </summary>
+[PlacementRule("placement.nearWater")]
+public sealed class WrappedAgainNearWater(IPlacementRule below) : IPlacementRule
+{
+    public IPlacementRule Below { get; } = below;
+
+    public bool Allows(in PlacementSite site) => Below.Allows(site);
+}
+
+/// <summary>
+/// Wraps a name nothing is registered under.
+/// </summary>
+[PlacementRule("test.nothingBelow")]
+public sealed class WrapsNothing(IPlacementRule below) : IPlacementRule
+{
+    public bool Allows(in PlacementSite site) => below.Allows(site);
+}
+
+/// <summary>
 /// Not a placement rule: it implements no named contract.
 /// </summary>
 [PlacementRule("test.loose")]

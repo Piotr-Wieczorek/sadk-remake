@@ -27,11 +27,22 @@ namespace Core.Game.Transport;
 /// </summary>
 [ModApi]
 [FlagAdmission(TransportNames.FlagAdmission)]
-public class FlagAdmission : IFlagAdmission
+public class FlagAdmission : StackedPiece<FlagAdmission, IFlagAdmission>, IFlagAdmission
 {
+    /// <summary>
+    /// The base game's admission (or a mod's that replaces it).
+    /// </summary>
+    public FlagAdmission() { }
+
+    /// <summary>
+    /// An admission over the one registered before it.
+    /// </summary>
+    protected FlagAdmission(IFlagAdmission below) : base(below) { }
+
     /// <inheritdoc/>
     public virtual bool TryPlace(in FlagAdmissionContext a)
     {
+        if (Below is { } below) return below.TryPlace(a);
         var t = a.Transport;
         var p = a.Package;
         var flag = a.Flag;
@@ -49,12 +60,13 @@ public class FlagAdmission : IFlagAdmission
                 return true;
             }
         }
-        if (CannotTake(a))
+        var top = Top;
+        if (top.CannotTake(a))
         {
-            Refuse(a);
+            top.Refuse(a);
             return false;
         }
-        if (p.FlagRef is null) return AdmitByTicket(a);
+        if (p.FlagRef is null) return top.AdmitByTicket(a);
         return true;
     }
 
@@ -64,13 +76,14 @@ public class FlagAdmission : IFlagAdmission
     /// On a flag whose overflow place has room (<see cref="IFlagOverflowRule"/>, a remake addition) he lets go too.
     /// </summary>
     public virtual bool CanDrop(in FlagAdmissionContext a, bool swapped) =>
+        Below?.CanDrop(a, swapped) ??
         swapped || !a.Flag.Stacks.CannotAcceptPackage(a.Package) || a.Flag.Stacks.HasOverflowRoom;
 
     /// <summary>
     /// The flag cannot take the package (<see cref="FlagStacks{TPackage}.CannotTakePackage"/>) and its overflow place, if it
     /// has one (<see cref="IFlagOverflowRule"/>, a remake addition; the original's flag has none), is full.
     /// </summary>
-    protected virtual bool CannotTake(in FlagAdmissionContext a) => a.Flag.Stacks.CannotTakePackage(a.Package) && !a.Flag.Stacks.HasOverflowRoom;
+    protected virtual bool CannotTake(in FlagAdmissionContext a) => Lower?.CannotTake(a) ?? a.Flag.Stacks.CannotTakePackage(a.Package) && !a.Flag.Stacks.HasOverflowRoom;
 
     /// <summary>
     /// A refusal: <c>AddFlagFullWaitTick</c> S 006513b0 (blocked count +1, ticket <c>+= 19 − rank</c>), and every 180th time
@@ -80,6 +93,11 @@ public class FlagAdmission : IFlagAdmission
     /// </summary>
     protected virtual void Refuse(in FlagAdmissionContext a)
     {
+        if (Lower is { } lower)
+        {
+            lower.Refuse(a);
+            return;
+        }
         var p = a.Package;
         // AddFlagFullWaitTick S 006513b0
         p.BlockedCount++;
@@ -97,6 +115,7 @@ public class FlagAdmission : IFlagAdmission
     /// </summary>
     protected virtual bool AdmitByTicket(in FlagAdmissionContext a)
     {
+        if (Lower is { } lower) return lower.AdmitByTicket(a);
         var stacks = a.Flag.Stacks;
         var p = a.Package;
         if (stacks.LastServedTicket < p.Ticket)

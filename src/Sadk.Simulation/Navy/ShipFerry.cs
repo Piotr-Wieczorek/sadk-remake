@@ -68,7 +68,9 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// handler per state of the original's switch (<see cref="UpdateState"/>), the route an idle ship takes up S 005b6370
 /// (<see cref="FindHomeRoute"/>) and the docking choice S 005bc060 (<see cref="FindDock"/>).
 /// <para>
-/// A mod extends it by deriving from it and registering its class under the same name. Its own states are numbered from
+/// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the ferry before
+/// it (a constructor taking <see cref="IShipFerry"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every step of the
+/// mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
 /// <see cref="FirstModState"/>: it enters one (<see cref="FerryContext.Enter"/>) and handles it in an override of
 /// <see cref="UpdateState"/>, passing every other state to the base. A ship without a route in a state that
 /// <see cref="NeedsRoute"/> leaves its service (the original's every state but 0 and 8); a mod's state that keeps a ship off
@@ -81,8 +83,18 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// </summary>
 [ModApi]
 [Ferry(NavyNames.Ferry)]
-public class ShipFerry : IShipFerry
+public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
 {
+    /// <summary>
+    /// The base game's ferry (or a mod's that replaces it).
+    /// </summary>
+    public ShipFerry() { }
+
+    /// <summary>
+    /// A ferry over the one registered before it.
+    /// </summary>
+    protected ShipFerry(IShipFerry below) : base(below) { }
+
     /// <summary>
     /// The first state number a mod's ship may use; the original's are 0..8 (<see cref="ShipStates"/>).
     /// </summary>
@@ -91,6 +103,11 @@ public class ShipFerry : IShipFerry
     /// <inheritdoc/>
     public virtual void Update(in FerryContext c)
     {
+        if (Below is { } below)
+        {
+            below.Update(c);
+            return;
+        }
         var navy = c.Navy;
         var s = c.Ship;
         if (s.State is ShipStates.Sinking or ShipStates.Sunk)
@@ -110,7 +127,7 @@ public class ShipFerry : IShipFerry
         }
         if (!s.Finished) return;
         var m = s.Movement;
-        if (!m.Route.IsValid && NeedsRoute(c, s.State)) navy.LeaveService(s);
+        if (!m.Route.IsValid && Top.NeedsRoute(c, s.State)) navy.LeaveService(s);
         var previous = m.Cell;
         navy.Navigation.UpdateMovement(s);
         if (!m.LyingStill)
@@ -133,28 +150,35 @@ public class ShipFerry : IShipFerry
             navy.BeginSinking(s);
             return;
         }
-        UpdateState(c, s.State);
+        Top.UpdateState(c, s.State);
     }
 
     /// <summary>
     /// Whether a ship in the state leaves its service when it has no route (its pending passengers unassigned, its expedition
     /// and mission ended, state 0): every state but <c>SearchShipRoute</c> (0) and <c>SinkScheduled</c> (8).
     /// </summary>
-    protected virtual bool NeedsRoute(in FerryContext c, int state) => state != ShipStates.SearchShipRoute && state != ShipStates.SinkScheduled;
+    protected virtual bool NeedsRoute(in FerryContext c, int state) =>
+        Lower?.NeedsRoute(c, state) ?? (state != ShipStates.SearchShipRoute && state != ShipStates.SinkScheduled);
 
     /// <summary>
     /// The switch of S 005bb500 over the ship's state, for a finished ship lying still and afloat.
     /// </summary>
     protected virtual void UpdateState(in FerryContext c, int state)
     {
+        if (Lower is { } lower)
+        {
+            lower.UpdateState(c, state);
+            return;
+        }
+        var top = Top;
         switch (state)
         {
-            case ShipStates.SearchShipRoute: OnSearchShipRoute(c); return;
-            case ShipStates.WaitForPassengers: OnWaitForPassengers(c); return;
-            case ShipStates.Loading: OnLoading(c); return;
-            case ShipStates.Unloading: OnUnloading(c); return;
-            case ShipStates.Expedition: OnExpedition(c); return;
-            case ShipStates.MilitaryMission: OnMilitaryMission(c); return;
+            case ShipStates.SearchShipRoute: top.OnSearchShipRoute(c); return;
+            case ShipStates.WaitForPassengers: top.OnWaitForPassengers(c); return;
+            case ShipStates.Loading: top.OnLoading(c); return;
+            case ShipStates.Unloading: top.OnUnloading(c); return;
+            case ShipStates.Expedition: top.OnExpedition(c); return;
+            case ShipStates.MilitaryMission: top.OnMilitaryMission(c); return;
         }
     }
 
@@ -164,6 +188,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnSearchShipRoute(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnSearchShipRoute(c);
+            return;
+        }
         var s = c.Ship;
         if (s.ExpeditionActive)
         {
@@ -192,6 +221,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnWaitForPassengers(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnWaitForPassengers(c);
+            return;
+        }
         var navy = c.Navy;
         var s = c.Ship;
         var m = s.Movement;
@@ -223,6 +257,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnLoading(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnLoading(c);
+            return;
+        }
         var navy = c.Navy;
         var s = c.Ship;
         if (navy.Cargo.LoadAtHarbour(s) || navy.Cargo.UnloadOnePackage(s, true)) return;
@@ -245,6 +284,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnUnloading(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnUnloading(c);
+            return;
+        }
         var s = c.Ship;
         if (!c.Navy.Cargo.UnloadStep(s))
         {
@@ -258,6 +302,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnExpedition(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnExpedition(c);
+            return;
+        }
         var s = c.Ship;
         if (c.Navy.Expeditions.Update(s)) s.State = s.Movement.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
     }
@@ -267,6 +316,11 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual void OnMilitaryMission(in FerryContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnMilitaryMission(c);
+            return;
+        }
         var s = c.Ship;
         if (c.Navy.UpdateMilitary(s))
         {
@@ -282,13 +336,14 @@ public class ShipFerry : IShipFerry
     /// </summary>
     public virtual (Harbour Harbour, ShipRoute Route)? FindHomeRoute(in FerryContext c)
     {
+        if (Below is { } below) return below.FindHomeRoute(c);
         var navy = c.Navy;
         var s = c.Ship;
         (Harbour, ShipRoute)? best = null;
         int bestDistance = int.MaxValue;
         foreach (var h in navy.Harbours)
         {
-            if (h.Owner != s.Owner || FindOwnRoute(c, h) is not { } exit) continue;
+            if (h.Owner != s.Owner || Top.FindOwnRoute(c, h) is not { } exit) continue;
             int d = HexGrid.Distance(exit.Cell, s.Movement.Cell);
             if (d < bestDistance && navy.RouteById(exit.Route) is { } r)
             {
@@ -306,6 +361,7 @@ public class ShipFerry : IShipFerry
     /// </summary>
     protected virtual HarbourExit? FindOwnRoute(in FerryContext c, Harbour h)
     {
+        if (Lower is { } lower) return lower.FindOwnRoute(c, h);
         var navy = c.Navy;
         foreach (var e in h.Exits)
         {
@@ -322,6 +378,7 @@ public class ShipFerry : IShipFerry
     /// </summary>
     public virtual DockingPosition? FindDock(in FerryContext c, HarbourExit exit)
     {
+        if (Below is { } below) return below.FindDock(c, exit);
         DockingPosition? best = null;
         int bestDistance = int.MaxValue;
         foreach (var d in exit.Docks)

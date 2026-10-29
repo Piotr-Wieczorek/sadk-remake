@@ -47,7 +47,7 @@ public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRu
 /// The fleet's ship: a docked state that keeps a ship off the routes, and docks shared by the ships of one player.
 /// </summary>
 [Ferry(NavyNames.Ferry)]
-public sealed class FleetFerry : ShipFerry
+public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
 {
     /// <summary>
     /// Docked: anchored off the routes, which the ferry service leaves alone. It lies still without a route, as an idle ship
@@ -109,11 +109,11 @@ public sealed record Dock(long Ship) : IGameCommand
 }
 
 /// <summary>
-/// The sink sacrifice spares docked ships.
+/// The sink sacrifice spares docked ships, and those a mod below spares.
 /// </summary>
 [SacrificeEffect("sacrifice.functionDestroyShips")]
-public sealed class SpareDockedShips : DestroyShipsEffect
+public sealed class SpareDockedShips(ISacrificeEffect below) : DestroyShipsEffect(below)
 {
     protected override bool Sinks(in SacrificeEffectContext c, EntityId ship) =>
-        c.World.System<NavySystem>().ShipById(ship)?.State != FleetFerry.Docked;
+        c.World.System<NavySystem>().ShipById(ship)?.State != FleetFerry.Docked && base.Sinks(c, ship);
 }

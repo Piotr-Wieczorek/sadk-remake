@@ -173,10 +173,30 @@ public sealed class PlacementRuleTests
             typeof(SimTestTypes.TwiceRuleA), typeof(SimTestTypes.TwiceRuleB)) });
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one named contract"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.AbstractRule") && e.Contains("must be concrete"));
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.RuleWithArgument") && e.Contains("constructor without parameters"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.RuleWithArgument") && e.Contains("needs a public constructor"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.NamelessRule") && e.Contains("needs a name"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.TwiceRuleB") && e.Contains("test.twice"));
         Assert.Equal(5, c.Diagnostics.Errors.Count());
+    }
+
+    // a mod's class whose constructor takes the contract wraps the one registered before it; a second mod's wraps the first's;
+    // the record lists the stack bottom first, as a rule's layers; a wrapper with nothing below it is an error
+    [Fact]
+    public void AModsClassTakingTheContractWrapsTheOneBeforeItAndStacks()
+    {
+        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("first", typeof(SimTestTypes.WrappedNearWater)),
+            SimulationSource.Of("second", typeof(SimTestTypes.WrappedAgainNearWater)) });
+        Assert.Empty(c.Diagnostics.Errors);
+        Assert.True(c.Named.TryGet<IPlacementRule>(PlacementRules.Registry, NearWater.Name, out var rule));
+        var top = Assert.IsType<SimTestTypes.WrappedAgainNearWater>(rule);
+        var middle = Assert.IsType<SimTestTypes.WrappedNearWater>(top.Below);
+        Assert.IsType<NearWater>(middle.Below);
+        Assert.Contains(("placement:placement.nearWater",
+            $"core.game:{typeof(NearWater).FullName}>first:{typeof(SimTestTypes.WrappedNearWater).FullName}>second:{typeof(SimTestTypes.WrappedAgainNearWater).FullName}"),
+            c.Named.Record!);
+
+        var lone = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.WrapsNothing)) });
+        Assert.Contains(lone.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.WrapsNothing") && e.Contains("nothing is registered"));
     }
 
     // a mod's rule under the base name replaces core.game's, and the match records it with the named implementations

@@ -11,7 +11,9 @@ namespace Core.Game.Transport;
 /// S 0065b200 (streets-transport.md §3.8, settlers-jobs.md §3.6.2), one virtual handler per state of the original's switch
 /// (<see cref="UpdateState"/>).
 /// <para>
-/// A mod extends it by deriving from it and registering its class under the same name. Its own states are numbered from
+/// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the carrier
+/// before it (a constructor taking <see cref="ICarrierBehaviour"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every
+/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
 /// <see cref="FirstModState"/>: it enters one from an overridden handler (the base handler run, then the state set) and
 /// handles it in an override of <see cref="UpdateState"/>, passing every other state to the base. A state the base does not
 /// know does nothing, as in the original's switch. The presentation sees a mod's state as a state change
@@ -26,8 +28,18 @@ namespace Core.Game.Transport;
 /// </summary>
 [ModApi]
 [CarrierBehaviour(TransportNames.StreetCarrier)]
-public class StreetCarrier : ICarrierBehaviour
+public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICarrierBehaviour
 {
+    /// <summary>
+    /// The base game's street carrier (or a mod's that replaces it).
+    /// </summary>
+    public StreetCarrier() { }
+
+    /// <summary>
+    /// A street carrier over the one registered before it.
+    /// </summary>
+    protected StreetCarrier(ICarrierBehaviour below) : base(below) { }
+
     /// <summary>
     /// The first state number a mod's carrier behaviour may use; the original's settler states are below 0x40
     /// (<see cref="SettlerStates"/>).
@@ -35,40 +47,58 @@ public class StreetCarrier : ICarrierBehaviour
     public const int FirstModState = 0x100;
 
     /// <inheritdoc/>
-    public virtual void Update(in CarrierContext c) => UpdateState(c, c.Carrier.State);
+    public virtual void Update(in CarrierContext c)
+    {
+        if (Below is { } below) below.Update(c);
+        else Top.UpdateState(c, c.Carrier.State);
+    }
 
     /// <summary>
     /// The switch of S 0065b200 over the carrier's state.
     /// </summary>
     protected virtual void UpdateState(in CarrierContext c, int state)
     {
+        if (Lower is { } lower)
+        {
+            lower.UpdateState(c, state);
+            return;
+        }
+        var top = Top;
         switch (state)
         {
-            case SettlerStates.Ready: OnReady(c); return;
-            case SettlerStates.CarrierLeaveBuilding: OnLeaveBuilding(c); return;
-            case SettlerStates.ToPackageTargetOrNpcWalk: OnCarry(c); return;
-            case SettlerStates.CarrierEnterOrReturnFromIdle: OnEnterBuilding(c); return;
-            case SettlerStates.CarrierDeliver: OnDeliver(c); return;
-            case SettlerStates.CarrierLeaveAfterDelivery: OnLeaveAfterDelivery(c); return;
-            case SettlerStates.CarrierWaitForPackage: OnWaitForPackage(c); return;
-            case SettlerStates.CarrierToPackageFlag: OnToPackageFlag(c); return;
-            case SettlerStates.CarrierPickup: OnPickup(c); return;
-            case SettlerStates.CarrierPutDown: OnPutDown(c); return;
-            case SettlerStates.CarrierStepBackOrNpcFineWalk: OnStepBack(c); return;
+            case SettlerStates.Ready: top.OnReady(c); return;
+            case SettlerStates.CarrierLeaveBuilding: top.OnLeaveBuilding(c); return;
+            case SettlerStates.ToPackageTargetOrNpcWalk: top.OnCarry(c); return;
+            case SettlerStates.CarrierEnterOrReturnFromIdle: top.OnEnterBuilding(c); return;
+            case SettlerStates.CarrierDeliver: top.OnDeliver(c); return;
+            case SettlerStates.CarrierLeaveAfterDelivery: top.OnLeaveAfterDelivery(c); return;
+            case SettlerStates.CarrierWaitForPackage: top.OnWaitForPackage(c); return;
+            case SettlerStates.CarrierToPackageFlag: top.OnToPackageFlag(c); return;
+            case SettlerStates.CarrierPickup: top.OnPickup(c); return;
+            case SettlerStates.CarrierPutDown: top.OnPutDown(c); return;
+            case SettlerStates.CarrierStepBackOrNpcFineWalk: top.OnStepBack(c); return;
         }
     }
 
     /// <summary>
     /// State 1: out of the building (0x11).
     /// </summary>
-    protected virtual void OnReady(in CarrierContext c) =>
-        c.Carrier.SetStateAndStartMovie(c.Carrier.OwnLeaveBuilding, SettlerStates.CarrierLeaveBuilding);
+    protected virtual void OnReady(in CarrierContext c)
+    {
+        if (Lower is { } lower) lower.OnReady(c);
+        else c.Carrier.SetStateAndStartMovie(c.Carrier.OwnLeaveBuilding, SettlerStates.CarrierLeaveBuilding);
+    }
 
     /// <summary>
     /// State 0x11: out of the building, then waiting for a package (0x16).
     /// </summary>
     protected virtual void OnLeaveBuilding(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnLeaveBuilding(c);
+            return;
+        }
         if (c.Carrier.OwnLeaveBuilding.Update()) c.Carrier.SetStateAndStartMovie(c.Movies.WaitForPackage, SettlerStates.CarrierWaitForPackage);
     }
 
@@ -79,6 +109,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnCarry(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnCarry(c);
+            return;
+        }
         var m = c.Movies;
         if (m.GoToPackageTarget.Update())
         {
@@ -87,7 +122,7 @@ public class StreetCarrier : ICarrierBehaviour
             else c.Carrier.SetStateAndStartMovie(m.PutDownPackage, SettlerStates.CarrierPutDown);
             return;
         }
-        if (m.GoToPackageTarget.IsFlagFullWaitExceeded) GiveUp(c);
+        if (m.GoToPackageTarget.IsFlagFullWaitExceeded) Top.GiveUp(c);
     }
 
     /// <summary>
@@ -95,6 +130,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnEnterBuilding(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnEnterBuilding(c);
+            return;
+        }
         if (c.Movies.EnterBuilding.Update()) c.Carrier.State = SettlerStates.CarrierDeliver;
     }
 
@@ -103,6 +143,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnDeliver(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnDeliver(c);
+            return;
+        }
         if (c.Transport.PackageOf(c.Carrier) is { HasTargetReference: true } delivered)
         {
             if (c.Street is not null) c.Street.Traffic.TrafficCount++;
@@ -116,6 +161,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnLeaveAfterDelivery(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnLeaveAfterDelivery(c);
+            return;
+        }
         if (!c.Carrier.OwnLeaveBuilding.Update()) return;
         if (c.Transport.HoldsInHand(c.Carrier)) c.Carrier.SetStateAndStartMovie(c.Movies.PutDownPackage, SettlerStates.CarrierPutDown);
         else c.Carrier.SetStateAndStartMovie(c.Movies.WaitForPackage, SettlerStates.CarrierWaitForPackage);
@@ -127,6 +177,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnWaitForPackage(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnWaitForPackage(c);
+            return;
+        }
         var carrier = c.Carrier;
         var m = c.Movies;
         if (!m.WaitForPackage.Update()) return;
@@ -155,6 +210,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnToPackageFlag(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnToPackageFlag(c);
+            return;
+        }
         var carrier = c.Carrier;
         var m = c.Movies;
         if (!m.MoveToStreetPosition.Update()) return;
@@ -176,6 +236,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnPickup(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnPickup(c);
+            return;
+        }
         var carrier = c.Carrier;
         var m = c.Movies;
         if (!m.Pickup.Update()) return;
@@ -192,6 +257,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnPutDown(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnPutDown(c);
+            return;
+        }
         var carrier = c.Carrier;
         var m = c.Movies;
         var street = c.Street;
@@ -218,6 +288,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void OnStepBack(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.OnStepBack(c);
+            return;
+        }
         if (!c.Carrier.Movement.IsBusy) c.Carrier.SetStateAndStartMovie(c.Movies.GoToPackageTarget, SettlerStates.ToPackageTargetOrNpcWalk);
     }
 
@@ -229,6 +304,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     protected virtual void GiveUp(in CarrierContext c)
     {
+        if (Lower is { } lower)
+        {
+            lower.GiveUp(c);
+            return;
+        }
         var t = c.Transport;
         var carrier = c.Carrier;
         if (t.PackageOf(carrier) is { } p)
@@ -243,7 +323,8 @@ public class StreetCarrier : ICarrierBehaviour
     /// The retry period of step 0x14 (<c>GoToPackageTarget::Update</c> S 0077a2f0): every 10th tick of the carrier's phase
     /// (<see cref="PhaseSchedule"/>, <see cref="GoToPackageTarget.RetryPeriod"/>).
     /// </summary>
-    public virtual bool IsRetryDue(in CarrierContext c, uint tick) => PhaseSchedule.IsDue(tick, c.Carrier.IdLo, GoToPackageTarget.RetryPeriod);
+    public virtual bool IsRetryDue(in CarrierContext c, uint tick) =>
+        Below?.IsRetryDue(c, tick) ?? PhaseSchedule.IsDue(tick, c.Carrier.IdLo, GoToPackageTarget.RetryPeriod);
 
     /// <summary>
     /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase (<see cref="GoToPackageTarget.SwapPeriod"/>),
@@ -252,6 +333,11 @@ public class StreetCarrier : ICarrierBehaviour
     /// </summary>
     public virtual void OnRefusedAtFlag(in RefusedAtFlagContext r)
     {
+        if (Below is { } below)
+        {
+            below.OnRefusedAtFlag(r);
+            return;
+        }
         var c = r.Carrier;
         if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, GoToPackageTarget.SwapPeriod) && r.Flag is not null && c.Street is not null)
             c.Transport.TryStreetSwap(c.Carrier, r.Package, c.Street, r.Flag, r.Target);

@@ -21,18 +21,30 @@ namespace Core.Game.Transport;
 /// </summary>
 [ModApi]
 [PackageChooser(TransportNames.ChoosePackage)]
-public class PackageChooser : IPackageChooser
+public class PackageChooser : StackedPiece<PackageChooser, IPackageChooser>, IPackageChooser
 {
+    /// <summary>
+    /// The base game's chooser (or a mod's that replaces it).
+    /// </summary>
+    public PackageChooser() { }
+
+    /// <summary>
+    /// A chooser over the one registered before it.
+    /// </summary>
+    protected PackageChooser(IPackageChooser below) : base(below) { }
+
     /// <summary>
     /// <c>NTransport::System::CarrierChoosePackageOnStreet(carrier)</c> S 0064d8d0
     /// (<see cref="Kernels.PackageChoice{TFlag, TPackage}.ChooseOnStreet"/>).
     /// </summary>
     public virtual Package? ChooseOnStreet(in StreetChoiceContext choice) =>
+        Below is { } below ? below.ChooseOnStreet(choice) :
         choice.Transport.Choice.ChooseOnStreet(choice.Start, choice.End, choice.StandingOn);
 
     /// <summary>
     /// <c>FindBestSwapPackageOnFlag</c> S 0064d2f0 (<see cref="Kernels.PackageChoice{TFlag, TPackage}.FindBestSwapPackageOnFlag"/>).
     /// </summary>
     public virtual Package? ChooseExchange(in ExchangeChoiceContext choice) =>
+        Below is { } below ? below.ChooseExchange(choice) :
         choice.Transport.Choice.FindBestSwapPackageOnFlag(choice.Flag, choice.Toward, choice.Carried);
 }

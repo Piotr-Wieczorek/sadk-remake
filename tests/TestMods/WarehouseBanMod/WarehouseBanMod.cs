@@ -99,14 +99,14 @@ public sealed class Bans : GameSystem, ISaveSection, IBansView
 }
 
 /// <summary>
-/// The return depot of a free good: the nearest one that does not forbid it (core.game falls back on the nearest of all when
-/// none takes it, so a good never stays without a destination).
+/// The return depot of a free good: the nearest one that does not forbid it, nor refuses it in a mod below (core.game falls
+/// back on the nearest of all when none takes it, so a good never stays without a destination).
 /// </summary>
 [ReturnDepot(TransportNames.ReturnDepot)]
-public sealed class RefusingDepots : ReturnDepotChooser
+public sealed class RefusingDepots(IReturnDepot below) : ReturnDepotChooser(below)
 {
     protected override bool Accepts(in ReturnDepotContext choice, Building depot) =>
-        !choice.Transport.World.System<Bans>().Forbids(depot, choice.Package.Good);
+        !choice.Transport.World.System<Bans>().Forbids(depot, choice.Package.Good) && base.Accepts(choice, depot);
 }
 
 /// <summary>

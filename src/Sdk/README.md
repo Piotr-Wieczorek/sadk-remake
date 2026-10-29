@@ -564,10 +564,59 @@ for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Gam
 [Rule]                                                  // the Scots' streets are upgraded too (tests/TestMods/ScotsRoadsMod)
 public sealed class ScotsCarriersRun(IStepSpeedRule below) : IStepSpeedRule
 {
-    public StepSpeed Step(in StepSpeedQuery q) =>
-        q.OwnStreet == StreetType.Upgraded && q.Tribe?.Entry?.Key == "scots" ? new StepSpeed(1f, q.Speed * 1.2f) : below.Step(q);
+    public StepSpeed Step(in StepSpeedQuery q)
+    {
+        var step = below.Step(q);                       // what the rules below make of the step
+        if (q.OwnStreet != StreetType.Upgraded || q.Tribe?.Entry?.Key != "scots") return step;
+        return new StepSpeed(step.SlopeFactor / q.SlopeFactor, step.Speed * 1.2f);   // the slope's part taken out, a fifth faster
+    }
 }
 ```
+
+### Named pieces stack
+
+Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
+(`[Ferry]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`, `[PackageChooser]`, `[ReturnDepot]`,
+`[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`). Your class under a name core.game or another
+mod registers decides by its public constructor how it stands to the one before it, as a rule does:
+
+- a constructor that takes the contract **wraps** it: your class gets that object and builds on it. Mods stack in load
+  order, so name the mod whose piece you build on among your dependencies (core.game for the base game's);
+- a constructor without parameters **replaces** it (and every piece below it).
+
+The simplest wrapper implements the contract and asks the piece below:
+
+```csharp
+[NextHop(TransportNames.NextHop)]                       // tests/TestMods/AntiStallMod
+public sealed class CountingRouter(INextHop below) : INextHop
+{
+    public MapPos NextHop(in NextHopContext hop)
+    {
+        if (hop.Purpose == NextHopPurpose.Route) hop.Transport.World.System<Routes>().Routed++;
+        return below.NextHop(hop);
+    }
+}
+```
+
+core.game's overridable base classes (`ShipFerry`, `StreetCarrier`, `FlagAdmission`, `NetNextHop`, `PackageChooser`,
+`ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`) derive from
+`StackedPiece<TSelf, TContract>`: derive from one, take the contract in your constructor and pass it to the base, and
+override the steps you change. Every step you do not override runs the piece below; `base.Step(...)` in your override
+goes one piece down; and the base game's code at the bottom calls each step on the uppermost piece, so the steps every mod
+overrides all take part, as hooks where each calls the next:
+
+```csharp
+[ReturnDepot(TransportNames.ReturnDepot)]               // tests/TestMods/WarehouseBanMod
+public sealed class RefusingDepots(IReturnDepot below) : ReturnDepotChooser(below)
+{
+    protected override bool Accepts(in ReturnDepotContext c, Building depot) =>
+        !c.Transport.World.System<Bans>().Forbids(depot, c.Package.Good) && base.Accepts(c, depot);   // and the mods below
+}
+```
+
+A match records each name's stack bottom first (`core.game:Core.Game.Transport.ReturnDepotChooser>warehouseban:…`), as
+it records a rule's layers. A step a subclass of a base class adds (`DestroyShipsEffect.Sinks`) reaches the nearest piece
+of that subclass (`TopmostOf<T>()`, `NextBelowOf<T>()`), so a plain wrapper above it does not cut it off.
 
 ### Sacrifice effects
 
@@ -614,8 +663,9 @@ its own:
 
 `c.Owner`, `c.Target`, `c.Building`, `c.Sacrifice` and the effect's values (`c.Arg1`, `c.Arg2`, `c.Threshold`, and
 `c.Use` for your own parameters) come with the context. One object serves every match, so an effect keeps no state; what
-it remembers lives in a system of your mod. A later mod's effect under a name replaces the earlier one, the base game's
-too: derive from `DestroyShipsEffect` and override `Sinks(c, ship)` to spare ships from the sink sacrifice. A definition
+it remembers lives in a system of your mod. An effect under a name another mod or the base game registers wraps it or
+replaces it (see "Named pieces stack"): `SpareDockedShips(ISacrificeEffect below) : DestroyShipsEffect(below)` overrides
+`Sinks(c, ship)` to spare docked ships and asks `base.Sinks` for those the mods below spare. A definition
 that names an effect no loaded mod registers, or parameters it refuses (`CheckParameters`), stops the load. A mod's
 sacrifice is offered at the temples of the tribes whose `OfferedSacrifices` name it (the original offers the map file's
 list only), or in code with `sacrifice.OfferTo(World, player)`.
@@ -635,11 +685,11 @@ ships off the routes and lets several ferries of a player serve one route (its s
 {
     [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
 
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Ferries : below.Capacity(q);
+    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, below.Capacity(q)) : below.Capacity(q);
 }
 
 [Ferry(NavyNames.Ferry)]
-public sealed class FleetFerry : ShipFerry
+public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)   // over the ferry before it
 {
     public const int Docked = FirstModState;
     protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
@@ -661,8 +711,9 @@ dismisses), `Accepts` (which soldier a supplier sends: the original sends the hi
 `Captured`/`TakeIn` (the conquest), `Threat` (the computer players' estimate). The military keeps the mechanics around
 them (the orders, the exchanges, the links, the cooldowns). A policy keeps no state: what it remembers of a building is a
 component on it (`b.Component<T>(name)`), set by the `ComponentAction` command. `Garrisons.PolicyOf(b)` gives a building's
-policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. The test mod
-`tests/TestMods/GarrisonSlotsMod` keeps slots by soldier level.
+policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. A policy under a name another mod
+registers (`garrison.original` for every building that names none) wraps it when its constructor takes `IGarrisonPolicy`
+(see "Named pieces stack"). The test mod `tests/TestMods/GarrisonSlotsMod` keeps slots by soldier level.
 
 A building shoots with `b.ShootAt(settler, damage, type)` (`MilitarySystem.ShootAt`): a projectile with the bow's flight
 time from the building; it lands as every projectile does, a soldier takes the damage (`StrikeRules.TakeDamage`, its
@@ -692,8 +743,8 @@ public sealed class OnContinent : IPlacementRule
 ```
 
 A rule reads the world and changes nothing, draws no random number and keeps no state. A building that names a rule no
-loaded mod registers, or parameters its rule refuses, stops the load naming the building. A later mod's rule of the same
-name replaces the earlier one; a match records which mod's rule ran.
+loaded mod registers, or parameters its rule refuses, stops the load naming the building. A rule under a name another
+mod registers wraps it or replaces it (see "Named pieces stack"); a match records which mods' rules ran.
 
 ### Work behaviours
 
@@ -751,7 +802,8 @@ ticks="30"/>: kind="wrok" is no action kind (handlingFirstHalf, handling, work, 
 A job that decides (another query, a choice between targets, a count) is C#: a class with `[WorkBehaviour("name")]` in
 your simulation assembly (name `core.game` among your dependencies), named by the definition with the parameters it
 reads (`<Behaviour use="salzfeld.saltWork" workTicks="3500"/>`). One object serves every match, so it keeps no state of
-its own. A later mod's class under a name replaces the earlier one, the base game's too. The step list is built on the
+its own. A class under a name another mod or the base game registers wraps it or replaces it (see "Named pieces
+stack"). The step list is built on the
 **step library**: derive from `StepBehaviour` and plan the worker's job with the same steps, which the library walks,
 times and saves for you:
 
@@ -809,8 +861,9 @@ overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each wi
 ### Carriers
 
 How carriers decide is five named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
-in a base class with virtual steps. Derive from the base class and register your class under the same name; the later mod
-in load order wins, and a match records which mod's piece ran:
+in a base class with virtual steps. Derive from the base class and register your class under the same name; with a
+constructor that takes the contract it wraps the piece before it, keeping that one's steps (see "Named pieces stack"), and
+a match records the stack:
 
 - `transport.flagAdmission` (`FlagAdmission`, `[FlagAdmission]`): may a settler put his package down at a flag; refused,
   he waits before it and the refusals count toward a street carrier giving the package up. Its steps: `CannotTake`,
@@ -840,7 +893,7 @@ swap, a router's account) in tests/TestMods use them.
 
 ```csharp
 [FlagAdmission(TransportNames.FlagAdmission)]                       // planks never lie on a street's own flags
-public sealed class NoPlanksOnStreetFlags : FlagAdmission
+public sealed class NoPlanksOnStreetFlags(IFlagAdmission below) : FlagAdmission(below)
 {
     protected override bool CannotTake(in FlagAdmissionContext a) =>
         base.CannotTake(a) || (!a.Flag.Building.IsValid && a.Package.Good.Key.Contains("plank"));
@@ -1296,11 +1349,11 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
   `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `ScriptReport`,
   `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`,
+  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
+  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
+  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
+  `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
   `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
