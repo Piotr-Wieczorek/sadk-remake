@@ -6,5 +6,6 @@
   </Dependencies>
   <Assemblies>
     <Simulation>bin/WarehouseBanMod.dll</Simulation>
+    <Client>bin/WarehouseBanMod.Client.dll</Client>
   </Assemblies>
 </Mod>

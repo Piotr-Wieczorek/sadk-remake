@@ -961,6 +961,23 @@ Mods may define Godot node types: `public partial class RaidPanel : PanelContain
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
 
+### Military flags
+
+Which buildings carry a military flag and what it shows is the original's rule (a building with soldiers and a territory,
+or the headquarters: `BuildingRules.HasMilitaryFlag`, S 0055fd00) unless a mod's provider says otherwise:
+`BuildingFlags.Register(IMilitaryFlagProvider)` in your client part's `OnLoad`, asked before the original and the last
+loaded first. `HasFlag(type)` claims a building type, `FlagOf(world, building)` gives its `MilitaryFlagState` each frame
+(null leaves it to the next provider). The test mod `tests/TestMods/ArcheryMod` gives its archery tower, which holds no
+soldiers, the bow flag:
+
+```csharp
+public sealed class ArcheryFlag : IMilitaryFlagProvider
+{
+    public bool HasFlag(BuildingDef type) => type.Entry?.Key.StartsWith("archery.tower", StringComparison.Ordinal) == true;
+    public MilitaryFlagState? FlagOf(IWorldView world, EntityId building) => new(Active: true, Soldiers: 0, Bow: true, Military: false, Zone: 0);
+}
+```
+
 ### Info boxes and action buttons
 
 What a click on the world shows is an info box by name (`Core.Game.Rendering.Selection`): the base game's are the
@@ -988,6 +1005,40 @@ ctx.Own(SelectionActions.AddToBox(SelectionKind.Depot, "mymod.refill"));    // o
 A box's part (`InfoBoxPart`) reads its content from the world's views in `Update` every frame into its own fields and
 writes its members in `Refresh` through the view (`Member`, `SetEntries`, `SetWorker`); keep its buffers, so an open box
 makes no garbage. `tests/TestMods/SelectionMod` is a complete example.
+
+To change a box that exists (the base game's or another mod's) without copying it, extend it by name: every shown
+instance makes your `InfoBoxExtension`, which runs after the box's own steps. Its `Update` may change the part's content
+before the part writes it, its `Refresh` draws over the members, and a click reaches the extensions first (the last loaded
+first; return true to take it). Several mods' extensions of one box stack. The base game's boxes open for this:
+
+- the store box (`DepotBoxPart`): its wares (`List`, `SetSlot`), the collection flags (`Flags`), and a good's click
+  (`GoodClicked`, before the original's flag toggle; `ClickGood` runs the whole click);
+- the military box (`MilitaryBoxPart`): its `Content` (the soldier list, `InfoBoxMilitary.SoldierEntry` and
+  `OrderEntry` make entries as the original does), and the soldier list's click (`ListClicked`);
+- a good button's indicators: `GoodSlot.NotAvailable` is the original's `goodNotAvailable` icon,
+  `UiGoodButton.SetIndicator` shows any picture of the button's template.
+
+```csharp
+ctx.Own(InfoBoxes.Extend(SelectionKind.Depot, part => new Marks()));
+
+sealed class Marks : InfoBoxExtension
+{
+    public override void Update(IWorldView world, SelectionTarget target, int local)
+    {
+        var store = (DepotBoxPart)Part;
+        for (int i = 0; i < store.List.Count; i++)
+            if (IsMarked(world, target, store.List[i].Good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
+    }
+
+    public override bool GoodClicked(string list, RegistryEntry good) => false;   // true: the click is yours
+}
+```
+
+A choice among a few values opened at a control is a `UiRadialMenu` (`Sadk.Presentation.Ui`): a ring of round
+buttons in the theme's look (the variation `RadialMenuButton`; `GroupFrame` and `MarkedGlow` draw a line around
+controls that belong together and a glow around a value set by hand). `tests/TestMods/WarehouseBanMod/Client` (a third
+state of the store's flags) and `tests/TestMods/GarrisonSlotsMod/Client` (the military box by slot, with a ring of
+levels) are complete examples.
 
 ### HUD widgets
 
@@ -1106,20 +1157,22 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
-- `Core.Game.Rendering.Buildings`: `IBuildingPlaces`
+- `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `ICharacterPlaces`
 - `Core.Game.Rendering.FogOfWar`: `IFogOfWar`
 - `Core.Game.Rendering.Hud`: `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`,
   `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Name`, `HudWidgetContext.Press`,
   `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`
 - `Core.Game.Rendering.Particles`: `IParticles`
-- `Core.Game.Rendering.Selection`: `BoxMember`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxPart`,
-  `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`,
-  `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`,
+- `Core.Game.Rendering.Selection`: `BoxMember`, `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
+  `DepotBoxPart.SetSlot`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
+  `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxView.AddMember`,
+  `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`,
+  `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`,
   `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Box`, `MenuSelection.Cell`,
   `MenuSelection.GameTarget`, `MenuSelection.Kind`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
-  `MenuSelection.Target`, `MenuSelection.World`, `SelectionAction`, `SelectionActions.AddToBox`,
-  `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`
+  `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `SelectionAction`,
+  `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
   `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
@@ -1195,7 +1248,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
   `WorldServices.Register`
-- `Sadk.Presentation.Ui`: `UiTips.RegisterProvider`
+- `Sadk.Presentation.Ui`: `GoodSlot`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`,
+  `UiTips.RegisterProvider`
 
 ## Rules that keep the game stable
 

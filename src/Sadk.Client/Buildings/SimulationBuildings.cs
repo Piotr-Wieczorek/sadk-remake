@@ -53,7 +53,7 @@ public sealed class SimulationBuildings : IBuildingSource
                 var spawn = new BuildingSpawn(a.Id.Value, a.Type?.Key ?? "", a.Tribe?.Key ?? "", a.Owner, colour, new Cell(a.Cell.X, a.Cell.Y), state);
                 if (!current.ContainsKey(a.Id.Value)) order.Add(a.Id.Value);
                 current[a.Id.Value] = (spawn, state);
-                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingRules.HasMilitaryFlag(def)) flagged.Add(a.Id.Value);
+                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingFlags.HasFlag(def)) flagged.Add(a.Id.Value);
                 else flagged.Remove(a.Id.Value);
                 if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef { Military.Catapult: true }) catapults.Add(a.Id.Value);
                 else catapults.Remove(a.Id.Value);
@@ -122,7 +122,7 @@ public sealed class SimulationBuildings : IBuildingSource
     }
 
     /// <summary>
-    /// After a frame's ticks: the military flags of the buildings that have one (<see cref="BuildingRules.HasMilitaryFlag"/>), read
+    /// After a frame's ticks: the military flags of the buildings that have one (<see cref="BuildingFlags.HasFlag"/>: a mod's provider or the original's rule), read
     /// from the world's views as the original's flag renderer reads the logic each frame (<c>DrawFlags</c> S 006d2820), and the
     /// catapults' running shots (<see cref="BuildingState.CatapultFiring"/>); a changed state goes to the layer.
     /// </summary>
@@ -131,7 +131,7 @@ public sealed class SimulationBuildings : IBuildingSource
         foreach (long id in flagged)
         {
             if (!current.TryGetValue(id, out var b)) continue;
-            var flag = BuildingRules.FlagOf(world, new EntityId(id));
+            var flag = BuildingFlags.FlagOf(world, new EntityId(id));
             if (flag == b.State.Flag) continue;
             var state = b.State with { Flag = flag };
             current[id] = (b.Spawn, state);

@@ -182,12 +182,86 @@ public abstract class InfoBoxPart
     /// </summary>
     public virtual Vector2 SizeOf(UiElement own, Vector2 size) => size;
 
-    internal void Init(IInfoBox box, string layoutHeadline, InfoBoxView? view)
+    /// <summary>
+    /// The selection the box sends its commands through: the view's, or the one given to <see cref="InfoBoxes.Read"/>; null
+    /// when there is none.
+    /// </summary>
+    public MenuSelection? Selection => View?.Selection ?? readSelection;
+
+    /// <summary>
+    /// The mods' extensions of this instance (<see cref="InfoBoxes.Extend"/>), in the order they were registered.
+    /// </summary>
+    public IReadOnlyList<InfoBoxExtension> Extensions => extensions.ConvertAll(e => e.Extension);
+
+    MenuSelection? readSelection;
+    List<(InfoBoxes.Extender From, InfoBoxExtension Extension)> extensions = new();
+
+    internal void Init(IInfoBox box, string layoutHeadline, InfoBoxView? view, MenuSelection? selection = null)
     {
         Box = box;
         LayoutHeadline = layoutHeadline;
         Headline = layoutHeadline;
         View = view;
+        readSelection = selection;
+        extensions = InfoBoxes.ExtensionsOf(this);
+    }
+
+    // the extensions whose registration still stands (a mod taken away leaves its instances behind until the box opens again)
+    List<(InfoBoxes.Extender From, InfoBoxExtension Extension)> Live()
+    {
+        extensions.RemoveAll(e => e.From.Removed);
+        return extensions;
+    }
+
+    /// <summary>
+    /// <see cref="Update"/>, then every extension's.
+    /// </summary>
+    internal void UpdateWithExtensions(IWorldView world, SelectionTarget target, int local)
+    {
+        Update(world, target, local);
+        foreach (var (_, e) in Live()) e.Update(world, target, local);
+    }
+
+    /// <summary>
+    /// <see cref="Build"/>, then every extension's.
+    /// </summary>
+    internal void BuildWithExtensions(UiElement own, Vector2 size)
+    {
+        Build(own, size);
+        foreach (var (_, e) in Live()) e.Build(own, size);
+    }
+
+    /// <summary>
+    /// <see cref="Refresh"/>, then every extension's.
+    /// </summary>
+    internal void RefreshWithExtensions()
+    {
+        Refresh();
+        foreach (var (_, e) in Live()) e.Refresh();
+    }
+
+    /// <summary>
+    /// A click on a button of one of the box's good lists: the extensions are asked first, the last registered first; the box's
+    /// own <see cref="ListClicked"/> runs when none of them takes the click.
+    /// </summary>
+    internal void ClickList(UiGoodList list, int index)
+    {
+        var live = Live();
+        for (int i = live.Count - 1; i >= 0; i--)
+            if (live[i].Extension.ListClicked(list, index)) return;
+        ListClicked(list, index);
+    }
+
+    /// <summary>
+    /// A good of the box's list <paramref name="list"/> was clicked (the store box's ware and soldier buttons): whether an
+    /// extension took the click, the last registered asked first. A box calls it before its own reaction.
+    /// </summary>
+    protected bool GoodClickedByExtension(string list, Sadk.Engine.Registry.RegistryEntry good)
+    {
+        var live = Live();
+        for (int i = live.Count - 1; i >= 0; i--)
+            if (live[i].Extension.GoodClicked(list, good)) return true;
+        return false;
     }
 
     /// <summary>
@@ -235,6 +309,65 @@ public abstract class InfoBoxPart
 }
 
 /// <summary>
+/// A mod's extension of a box by name (<see cref="InfoBoxes.Extend"/>): one instance per shown instance of the box
+/// (<see cref="Part"/>), called after the box's own steps, so it changes what the box shows and what a click does without copying
+/// the box. Its <see cref="Update"/> may change the part's content before the part writes its members (the store box's
+/// <see cref="DepotBoxPart.SetSlot"/>, the military box's <see cref="MilitaryBoxPart.Content"/>); its <see cref="Refresh"/>
+/// draws over the members the part wrote; a click reaches the extensions first.
+/// <code><![CDATA[
+/// ctx.Own(InfoBoxes.Extend(SelectionKind.Depot, part => new MyStoreMarks()));
+///
+/// sealed class MyStoreMarks : InfoBoxExtension
+/// {
+///     public override void Update(IWorldView world, SelectionTarget target, int local)
+///     {
+///         var store = (DepotBoxPart)Part;
+///         for (int i = 0; i < store.List.Count; i++)
+///             if (Marked(world, target, store.List[i].Good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
+///     }
+///
+///     public override bool GoodClicked(string list, RegistryEntry good) => false; // true: the click is the mod's
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi]
+public abstract class InfoBoxExtension
+{
+    /// <summary>
+    /// The shown box this extends.
+    /// </summary>
+    public InfoBoxPart Part { get; internal set; } = null!;
+
+    /// <summary>
+    /// After the part's <see cref="InfoBoxPart.Update"/>, every frame: reads the world's views and may change the part's
+    /// content before it is written.
+    /// </summary>
+    public virtual void Update(IWorldView world, SelectionTarget target, int local) { }
+
+    /// <summary>
+    /// After the part built its members (<see cref="InfoBoxPart.Build"/>): adds members of the extension's own.
+    /// </summary>
+    public virtual void Build(UiElement own, Vector2 size) { }
+
+    /// <summary>
+    /// After the part wrote its members (<see cref="InfoBoxPart.Refresh"/>), every frame.
+    /// </summary>
+    public virtual void Refresh() { }
+
+    /// <summary>
+    /// A button of one of the box's good lists was clicked (after its unit focus): true takes the click, so neither the
+    /// extensions registered before nor the box react to it.
+    /// </summary>
+    public virtual bool ListClicked(UiGoodList list, int index) => false;
+
+    /// <summary>
+    /// A good of the box's list <paramref name="list"/> (a member name) was clicked, for the boxes whose click is about a good
+    /// (the store box, <see cref="DepotBoxPart.ClickGood"/>): true takes the click.
+    /// </summary>
+    public virtual bool GoodClicked(string list, Sadk.Engine.Registry.RegistryEntry good) => false;
+}
+
+/// <summary>
 /// The info box types by name (mods.md §14.3) and the rules that choose one for a selection. The base game's boxes and their
 /// choice (<see cref="SelectionRules.Compute"/>) come from core.game's client entry; a mod's choice rules are asked first,
 /// the last loaded first, and the original's rule answers when none of them does.
@@ -243,6 +376,50 @@ public static class InfoBoxes
 {
     static readonly NamedRegistry<IInfoBox> boxes = new();
     static readonly List<(object Handle, Func<IWorldView, int, SelectionTarget, string?> Choose)> choices = new();
+    static readonly List<Extender> extenders = new();
+
+    /// <summary>
+    /// A registered extension of a box (<see cref="Extend"/>).
+    /// </summary>
+    internal sealed class Extender(string box, Func<InfoBoxPart, InfoBoxExtension?> make)
+    {
+        public string Box { get; } = box;
+        public Func<InfoBoxPart, InfoBoxExtension?> Make { get; } = make;
+        public volatile bool Removed;
+    }
+
+    /// <summary>
+    /// Registers an extension of the box <paramref name="box"/> (any box by name, the base game's or a mod's): every shown
+    /// instance of it makes one with <paramref name="make"/> (null: none for this instance), called after the box's own steps
+    /// (<see cref="InfoBoxExtension"/>). Several extensions of a box stack in load order; a click asks the last loaded first.
+    /// Dispose the result to take it away (a box shown keeps none of it after its next step).
+    /// </summary>
+    [ModApi]
+    public static IDisposable Extend(string box, Func<InfoBoxPart, InfoBoxExtension?> make)
+    {
+        var extender = new Extender(box, make);
+        lock (extenders) extenders.Add(extender);
+        return new Unregister(() =>
+        {
+            extender.Removed = true;
+            lock (extenders) extenders.Remove(extender);
+        });
+    }
+
+    // the extensions of a new shown instance of its box
+    internal static List<(Extender From, InfoBoxExtension Extension)> ExtensionsOf(InfoBoxPart part)
+    {
+        var made = new List<(Extender, InfoBoxExtension)>();
+        Extender[] all;
+        lock (extenders) all = extenders.Where(e => e.Box == part.Box.Name).ToArray();
+        foreach (var e in all)
+            if (e.Make(part) is { } extension)
+            {
+                extension.Part = part;
+                made.Add((e, extension));
+            }
+        return made;
+    }
 
     /// <summary>
     /// Registers a box under its name (over an earlier one of that name); dispose the result to take it away.
@@ -295,14 +472,16 @@ public static class InfoBoxes
 
     /// <summary>
     /// The content of the box of <paramref name="name"/> for the selected object, read without a view (for the tests and the
-    /// tools); <paramref name="layoutHeadline"/> is the layout's headline of the box. Null when the box is unknown or has no
-    /// shown instance.
+    /// tools), with the extensions of the box (<see cref="Extend"/>);
+    /// <paramref name="layoutHeadline"/> is the layout's headline of the box, <paramref name="selection"/> the one its clicks
+    /// send through (<see cref="InfoBoxPart.Selection"/>). Null when the box is unknown or has no shown instance.
     /// </summary>
-    public static InfoBoxPart? Read(IWorldView world, string? name, SelectionTarget target, string layoutHeadline = "", int local = -1)
+    public static InfoBoxPart? Read(IWorldView world, string? name, SelectionTarget target, string layoutHeadline = "", int local = -1,
+                                    MenuSelection? selection = null)
     {
         if (Find(name) is not { } box || box.Open() is not { } part) return null;
-        part.Init(box, layoutHeadline, null);
-        part.Update(world, target, local);
+        part.Init(box, layoutHeadline, null, selection);
+        part.UpdateWithExtensions(world, target, local);
         return part;
     }
 

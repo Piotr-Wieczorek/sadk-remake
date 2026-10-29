@@ -4,5 +4,6 @@
   <Dependencies><Requires id="core.game"/></Dependencies>
   <Assemblies>
     <Simulation>bin/GarrisonSlotsMod.dll</Simulation>
+    <Client>bin/GarrisonSlotsMod.Client.dll</Client>
   </Assemblies>
 </Mod>

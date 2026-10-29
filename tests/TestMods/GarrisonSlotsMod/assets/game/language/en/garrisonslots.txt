@@ -1,0 +1,3 @@
+// garrisonslots' texts (key TAB text, as the original's tables)
+!garrisonslots.auto	Auto
+!garrisonslots.auto_tip	Default: the strongest soldiers available, promoted as usual

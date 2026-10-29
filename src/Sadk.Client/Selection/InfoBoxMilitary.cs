@@ -2,6 +2,7 @@ using Core.Game.Military;
 using Core.Game.Military.Barracks;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -17,8 +18,10 @@ public readonly record struct CostButton(RegistryEntry Good, string Text);
 
 /// <summary>
 /// What the military box (<c>InfoBoxTerritoryBuilding</c>, kind 3) and the barracks box (<c>InfoBoxCasern</c>, kind 2) show
-/// (ingame-ui.md §3.6).
+/// (ingame-ui.md §3.6). A mod's extension of the box replaces it (<see cref="MilitaryBoxPart.Content"/>), e.g. with
+/// <c>with { Soldiers = …, Capacity = … }</c>.
 /// </summary>
+[ModApi]
 public sealed record MilitaryBoxContent
 {
     // ── the military box (InfoBoxTerritoryBuilding::Update S 0063a4b0) ──
@@ -107,16 +110,31 @@ public static class InfoBoxMilitary
         var soldiers = new List<GoodSlot>();
         foreach (var id in m.Garrison)
             if (world.TryGet<ISoldierView>(id, out var s))
-                soldiers.Add(new GoodSlot(s.Type, Amount: 1, Max: 1, Moving: s.NotArrived, Unit: id)
-                {
-                    Fighting = s.Fighting, Upgrading = s.PairedSoldier.IsValid, Progress = s.LifeRatio, TipKind = RichTipKinds.Soldier,
-                });
-        foreach (var good in m.OpenOrders) soldiers.Add(new GoodSlot(good, Amount: 0, Max: 1, NotAvailable: true));
+                soldiers.Add(SoldierEntry(id, s));
+        foreach (var good in m.OpenOrders) soldiers.Add(OrderEntry(good));
         return new MilitaryBoxContent
         {
             Capacity = Math.Min(SoldierButtons, m.Capacity), Soldiers = soldiers, Zone = m.Zone, Health = b.HitpointRatio,
         };
     }
+
+    /// <summary>
+    /// A garrison soldier's entry (<c>GoodListEntry::InitFromSettler</c> S 0062fed0): its good, amount and maximum 1, moving
+    /// while it has not arrived, fighting, upgrading while paired, its life as the health bar, the soldier tip with the soldier.
+    /// </summary>
+    [ModApi]
+    public static GoodSlot SoldierEntry(EntityId id, ISoldierView s) =>
+        new(s.Type, Amount: 1, Max: 1, Moving: s.NotArrived, Unit: id)
+        {
+            Fighting = s.Fighting, Upgrading = s.PairedSoldier.IsValid, Progress = s.LifeRatio, TipKind = RichTipKinds.Soldier,
+        };
+
+    /// <summary>
+    /// An open soldier order's entry (<c>GoodList::SetFromSoldiers</c> S 00649c00): its good, amount 0, maximum 1, "not
+    /// available".
+    /// </summary>
+    [ModApi]
+    public static GoodSlot OrderEntry(RegistryEntry good) => new(good, Amount: 0, Max: 1, NotAvailable: true);
 
     /// <summary>
     /// <c>InfoBoxCasern::Update</c> S 0063b590 (the original takes the local player's tribe; the box shows only the local
@@ -196,7 +214,9 @@ public static class InfoBoxMilitary
 
 /// <summary>
 /// The military box (<c>InfoBoxTerritoryBuilding</c>, kind 3; <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0) and the
-/// barracks box (<c>InfoBoxCasern</c>, kind 2; <c>InfoBoxCasern::Update</c> S 0063b590): <see cref="Content"/>.
+/// barracks box (<c>InfoBoxCasern</c>, kind 2; <c>InfoBoxCasern::Update</c> S 0063b590): <see cref="Content"/>. A mod changes
+/// what they show with an extension (<see cref="InfoBoxes.Extend"/>) that replaces <see cref="Content"/> in its update and draws
+/// over the members in its refresh; a click on the soldier list reaches it first (<see cref="InfoBoxExtension.ListClicked"/>).
 /// </summary>
 public sealed class MilitaryBoxPart : InfoBoxPart
 {
@@ -248,9 +268,10 @@ public sealed class MilitaryBoxPart : InfoBoxPart
 
     /// <summary>
     /// The box's content (<see cref="InfoBoxMilitary.Territory"/>, <see cref="InfoBoxMilitary.Casern"/>), null without a
-    /// selected building.
+    /// selected building; an extension's update may replace it until the next update (the box writes its members from it).
     /// </summary>
-    public MilitaryBoxContent? Content { get; private set; }
+    [ModApi]
+    public MilitaryBoxContent? Content { get; set; }
 
     public override void Update(IWorldView world, SelectionTarget target, int local)
     {

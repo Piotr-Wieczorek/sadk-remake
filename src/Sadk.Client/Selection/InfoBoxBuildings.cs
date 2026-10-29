@@ -3,6 +3,7 @@ using Core.Game.Logic;
 using Core.Game.Military;
 using Core.Game.Rendering.Panels;
 using Core.Game.Village;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -350,7 +351,9 @@ public sealed class ProductionBoxPart : InfoBoxPart
 
 /// <summary>
 /// The store box (<c>InfoBoxDepot</c>, kind 0xd; <c>InfoBoxDepot::Update</c> S 00633b60): the tribe's wares with their stock,
-/// the collection flags, and the castle's soldier tab.
+/// the collection flags, and the castle's soldier tab. A mod changes what it shows and what a click does with an extension
+/// (<see cref="InfoBoxes.Extend"/>): its update marks entries (<see cref="SetSlot"/>, e.g. <see cref="GoodSlot.NotAvailable"/>),
+/// its <see cref="InfoBoxExtension.GoodClicked"/> takes a good's click before the collection flag's toggle.
 /// </summary>
 public sealed class DepotBoxPart : InfoBoxPart
 {
@@ -395,11 +398,20 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// good (the first cost of the second carrier, <c>GetSecondCarrierFirstCostGoodId</c>) counts the store's settlers of the
     /// second carrier's type after its <c>+</c> instead.
     /// </summary>
+    [ModApi]
     public IReadOnlyList<GoodSlot> List => list;
+
+    /// <summary>
+    /// Replaces the ware entry <paramref name="index"/> of <see cref="List"/> until the next update (an extension's
+    /// <see cref="InfoBoxExtension.Update"/>, before the box writes its buttons).
+    /// </summary>
+    [ModApi]
+    public void SetSlot(int index, GoodSlot slot) => list[index] = slot;
 
     /// <summary>
     /// The store's collection flags (<c>GoodFlags</c>): a ware's arrow shows while its flag is on.
     /// </summary>
+    [ModApi]
     public IReadOnlyDictionary<RegistryEntry, bool> Flags => flags;
 
     /// <summary>
@@ -516,11 +528,25 @@ public sealed class DepotBoxPart : InfoBoxPart
         }
     }
 
-    // InfoBoxDepot::OnChildClicked S 00632e40: a good button of the box's lists toggles its good's collection flag
+    // InfoBoxDepot::OnChildClicked S 00632e40: a good button of the box's lists (the button's good id neither 0 nor −1)
     public override void ListClicked(UiGoodList list, int index)
     {
         if (index >= list.Items.Count || list.Items[index].Entry?.Good is not { } good) return;
-        View?.ClickGood(good);
+        ClickGood(list.Name, good);
+    }
+
+    /// <summary>
+    /// A good of the box's list <paramref name="list"/> (<c>goods</c>, <c>soldiers0</c>, <c>soldiers1</c>) clicked: an extension
+    /// that takes the click (<see cref="InfoBoxExtension.GoodClicked"/>), else <c>InfoBoxDepot::OnChildClicked</c> S 00632e40,
+    /// the toggle of the good's collection flag (<c>SendToggleGoodFlag</c> S 00781720, through the view's
+    /// <see cref="InfoBoxView.GoodClicked"/>, or the selection's without a view).
+    /// </summary>
+    [ModApi]
+    public void ClickGood(string list, RegistryEntry good)
+    {
+        if (GoodClickedByExtension(list, good)) return;
+        if (View is { } view) view.ClickGood(good);
+        else Selection?.ToggleGoodFlag(good);
     }
 }
 

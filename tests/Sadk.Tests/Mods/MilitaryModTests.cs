@@ -4,6 +4,8 @@ using Core.Game;
 using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Net;
+using Core.Game.Rendering.Selection;
+using Core.Game.Sacrifices;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Assets;
@@ -180,6 +182,87 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(limit - 1 + 4, loaded.System<MilitarySystem>().Garrisons.CapacityOf(loaded.System<VillageSystem>().ById(b.Id)!));
     }
 
+    /// <summary>
+    /// The slots' client part (<c>tests/TestMods/GarrisonSlotsMod/Client</c>), an extension of core.game's military box: the
+    /// settler list shows one button per slot, a slot's places its soldiers, orders and empty places; the ring's choice sends
+    /// the slot's command, after which the slot shows its four places, set by hand. Taken away with the mod.
+    /// </summary>
+    [Fact]
+    public void TheMilitaryBoxShowsTheSlotsAndTheRingSetsOne()
+    {
+        if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
+        var registration = RegisterSlotsBox(set);
+        PlaySlotsBox(set);
+        registration.Dispose();
+        Assert.True(set.Unload().Clean);
+        // no selected building: the box reads nothing of the world
+        Renderer.BaseSelection.Ensure();
+        Assert.Empty(InfoBoxes.Read(null!, SelectionKind.TerritoryBuilding, new SelectionTarget(GameSelection.None, EntityId.None))!.Extensions);
+    }
+
+    // the client part into the mod's context, its extension registered as its client entry does (core.game's client entry
+    // needs a running Godot, so the test loads no client code through the mod set)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IDisposable RegisterSlotsBox(ModSet set)
+    {
+        var sim = set.Mods.Single(m => m.Id == "garrisonslots").Code.Single(a => a.GetName().Name == "GarrisonSlotsMod");
+        var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
+            .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "GarrisonSlotsMod.Client", "bin", "GarrisonSlotsMod.Client.dll"));
+        return (IDisposable)client.GetType("GarrisonSlotsMod.SlotsBox")!.GetMethod("Register")!.Invoke(null, null)!;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlaySlotsBox(ModSet set)
+    {
+        var world = Match(set);
+        var b = Place(world, set.Registry.Get("building", "guardHouseBav"), true);
+        var s = Renderer.BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => world.Execute(c, 0).Accepted);
+        var host = MatchKit.Host(world);
+        host.Step(GarrisonAllocation.Period + 1);
+        Assert.True(s.SelectAt(b.Cell));
+        Assert.Equal(SelectionKind.TerritoryBuilding, s.Kind);
+        MilitaryBoxPart Read() =>
+            Assert.IsType<MilitaryBoxPart>(InfoBoxes.Read(world, s.Kind, s.Target, "", 0, s));
+        var part = Read();
+        // the mod's types live in its own load context: read through reflection
+        var extension = Assert.Single(part.Extensions);
+        Assert.Equal("SlotsBox", extension.GetType().Name);
+        IReadOnlyList<object> Groups(object e) => ((System.Collections.IEnumerable)e.GetType().GetProperty("Groups")!.GetValue(e)!).Cast<object>().ToList();
+        T Get<T>(object o, string name) => (T)o.GetType().GetProperty(name)!.GetValue(o)!;
+        int slots = Garrisons.Capacity(b);
+        var groups = Groups(extension);
+        Assert.Equal(slots, groups.Count);
+        Assert.Equal(slots, part.Content!.Capacity);
+        Assert.Equal(slots, part.Content.Soldiers.Count);
+        // the default slots: one place each, the soldier, its order, or empty; no unit to focus (the click is the ring)
+        Assert.All(groups, g => Assert.Equal(-1, Get<int>(g, "Level")));
+        Assert.All(groups, g => Assert.Single(Get<IReadOnlyList<Sadk.Presentation.Ui.GoodSlot>>(g, "Places")));
+        Assert.All(part.Content.Soldiers, e => Assert.Null(e.Unit));
+        int filled = b.Military.Garrison.Count + b.Orders.Count;
+        Assert.Equal(Math.Min(slots, filled), groups.Count(g => Get<IReadOnlyList<Sadk.Presentation.Ui.GoodSlot>>(g, "Places")[0].Good is not null));
+        // the ring of slot 0: the default (in force) and the tribe's levels of the building's kind
+        var military = world.System<MilitarySystem>();
+        int levels = SoldierTable.LevelRange(military.Config, military.Garrisons.TribeOf(0)!, b.SoldierKind, true).Count();
+        var choices = ((System.Collections.IEnumerable)extension.GetType().GetMethod("Choices")!
+            .Invoke(extension, new object[] { -1, new Func<RegistryEntry, Godot.Texture2D?>(_ => null) })!).Cast<object>().ToList();
+        Assert.Equal(1 + levels, choices.Count);
+        // a choice sends the slot's command: slot 0 to level index 0, which holds four
+        extension.GetType().GetMethod("Choose")!.Invoke(extension, new object[] { 0, 0 });
+        Assert.Equal(new ComponentAction(b.Id.Value, "garrisonslots.slots", 0 * 8 + 0 + 1), s.Sent[^1]);
+        part = Read();
+        var first = Groups(Assert.Single(part.Extensions))[0];
+        Assert.Equal(0, Get<int>(first, "Level"));
+        Assert.True(Get<bool>(first, "HandSet"));
+        Assert.Equal(4, Get<IReadOnlyList<Sadk.Presentation.Ui.GoodSlot>>(first, "Places").Count);
+        Assert.Equal(slots, part.Content!.Soldiers.Count);
+        // another player's building: no ring, no command
+        var sent = s.Sent.Count;
+        var foreign = InfoBoxes.Read(world, s.Kind, s.Target, "", 1, s)!.Extensions.Single();
+        foreign.GetType().GetMethod("Choose")!.Invoke(foreign, new object[] { 0, -1 });
+        Assert.Equal(sent, s.Sent.Count);
+    }
+
     [Heavy]
     [Fact]
     public void TheHumanWaveRaisesTheGroupSuperiorityOfItsOwnerOnly()
@@ -207,6 +290,51 @@ public sealed class MilitaryModTests : IDisposable
         // three standing swordsmen deal twice one soldier's net damage (armour 0), with the original's 0.2 1.4 times
         Assert.Equal(2.0, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true, 0.5), 5);
         Assert.Equal(1.4, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true), 5);
+    }
+
+    [Heavy]
+    [Fact]
+    public void TheHumanWaveStartedInAMatchRaisesItsOwnersSuperiorityOnly()
+    {
+        if (Load("HumanWaveMod", "humanwave") is not { } set) return;
+        PlayHumanWaveInMatch(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    // the doctrine as a player gets it: offered by the tribe's data, researched and ordered at a temple, its costs delivered,
+    // started; the combat rule then reads the running sacrifice through the match's own sacrifices view
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayHumanWaveInMatch(ModSet set)
+    {
+        var world = Match(set);
+        var def = set.Registry.Get(BaseKinds.Sacrifice, "humanwave.doctrineBav");
+        var sacrifices = world.System<SacrificeSystem>();
+        Assert.Contains(def.Id, sacrifices.OfferedTo(0));
+        var temple = Place(world, set.Registry.Get(BaseKinds.Building, "sacrificeBav"), street: false);
+        if (sacrifices.CheckCanOrder(temple, def.Id) == 4)
+        {
+            Assert.True(world.Execute(new StartSacrificeResearch(temple.Id.Value, def.Id), 0).Accepted);
+            Run(world, def.As<SacrificeDef>().ResearchDuration + 50);
+        }
+        Assert.Equal(0, sacrifices.CheckCanOrder(temple, def.Id));
+        sacrifices.Order(temple, def.Id);
+        foreach (var cost in def.As<SacrificeDef>().Costs) temple.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
+        Assert.Equal(0, sacrifices.CheckCanStart(temple));
+        sacrifices.StartOrdered(temple);
+        Run(world, 1);
+        var strikes = world.System<MilitarySystem>().StrikeRules;
+        Assert.Equal(0.5, strikes.SuperiorityOf(0, 3), 6);
+        Assert.Equal(StrikeRules.Superiority, strikes.SuperiorityOf(1, 3), 6);
+    }
+
+    static void Run(World world, int ticks)
+    {
+        for (int i = 0; i < ticks; i++)
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+            world.TakeEvents();
+        }
     }
 
     /// <summary>

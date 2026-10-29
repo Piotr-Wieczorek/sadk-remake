@@ -177,7 +177,7 @@ public sealed partial class InfoBoxView
                 {
                     // GoodButton::OnClicked runs before the parent's OnChildClicked (S 004b12d0 is the last call)
                     UnitFocusRequested?.Invoke(k < list.Items.Count ? list.Items[k].Entry?.Unit : null);
-                    part?.ListClicked(list, k);
+                    part?.ClickList(list, k);
                 };
                 c = list;
             }

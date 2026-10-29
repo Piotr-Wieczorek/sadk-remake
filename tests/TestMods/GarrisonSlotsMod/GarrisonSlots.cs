@@ -50,9 +50,22 @@ public sealed class SlotsType : IComponentType
 }
 
 /// <summary>
+/// One slot of a building as its box shows it: its level (−1 the default), the soldiers it holds (<see cref="Places"/>: four of
+/// level index 0, two of 1, one otherwise), the soldiers in it and the open orders that will fill it, in garrison order.
+/// </summary>
+public sealed record SlotView(int Level, int Places, IReadOnlyList<EntityId> Soldiers, IReadOnlyList<RegistryEntry> Orders);
+
+/// <summary>
+/// The slots of a building for the presentation (<see cref="IComponentStateView{TView}"/>): the slots it has now (the
+/// HP-scaled capacity), and the levels a slot can be set to with their soldier goods (the tribe's levels of the building's
+/// kind, ascending).
+/// </summary>
+public sealed record SlotsView(IReadOnlyList<SlotView> Slots, IReadOnlyList<(int Level, RegistryEntry Good)> Levels);
+
+/// <summary>
 /// The slots' levels of one building; −1 is the default.
 /// </summary>
-public sealed class SlotsState : ComponentState
+public sealed class SlotsState : ComponentState, IComponentStateView<SlotsView>
 {
     public int[] Levels { get; } = Enumerable.Repeat(-1, SlotsType.MaxSlots).ToArray();
 
@@ -69,6 +82,14 @@ public sealed class SlotsState : ComponentState
     public override void WriteChecksum(ChecksumWriter w)
     {
         foreach (int l in Levels) w.Int32(l);
+    }
+
+    public SlotsView View(in ComponentContext component)
+    {
+        var military = component.World.System<MilitarySystem>();
+        return component.World.System<VillageSystem>().ById(component.Entity) is { } b && military.Garrisons.PolicyOf(b.Definition) is SlotPolicy policy
+            ? policy.Slots(new GarrisonContext(military, b))
+            : new SlotsView(Array.Empty<SlotView>(), Array.Empty<(int, RegistryEntry)>());
     }
 }
 
@@ -121,7 +142,7 @@ public sealed class SlotPolicy : GarrisonPolicy
     /// The fill of the wanted slots: per slot the soldiers (present or not, in garrison order) and the open orders that take
     /// it, a hand-set slot those of its level, a default slot one of any level; and the soldiers left over.
     /// </summary>
-    (int[] Fill, List<Soldier> Unplaced, List<Soldier>[] Placed) Assign(in GarrisonContext g, bool withOrders)
+    (int[] Fill, List<Soldier> Unplaced, List<Soldier>[] Placed) Assign(in GarrisonContext g, bool withOrders, List<RegistryEntry>[]? orders = null)
     {
         var levels = LevelsOf(g);
         int slots = SlotCount(g);
@@ -150,8 +171,31 @@ public sealed class SlotPolicy : GarrisonPolicy
         }
         if (withOrders && tribe is not null)
             foreach (var o in g.Building.Orders)
-                if (Place(SoldierTable.FindSoldierLevel(g.Military.Config, tribe, o.Good)) is var i and >= 0) fill[i]++;
+                if (Place(SoldierTable.FindSoldierLevel(g.Military.Config, tribe, o.Good)) is var i and >= 0)
+                {
+                    fill[i]++;
+                    orders?[i].Add(o.Good);
+                }
         return (fill, unplaced, placed);
+    }
+
+    /// <summary>
+    /// The building's slots as its box shows them (<see cref="SlotsView"/>), by the fill the policy decides with.
+    /// </summary>
+    public SlotsView Slots(in GarrisonContext g)
+    {
+        var levels = LevelsOf(g);
+        var orders = new List<RegistryEntry>[SlotCount(g)];
+        for (int i = 0; i < orders.Length; i++) orders[i] = new();
+        var (_, _, placed) = Assign(g, true, orders);
+        var slots = new SlotView[placed.Length];
+        for (int i = 0; i < slots.Length; i++)
+            slots[i] = new SlotView(levels[i], PerSlot(levels[i]), placed[i].Select(s => s.Id).ToArray(), orders[i].ToArray());
+        var choices = new List<(int, RegistryEntry)>();
+        if (g.Garrisons.TribeOf(g.Building.Owner) is { } tribe)
+            foreach (int level in SoldierTable.LevelRange(g.Military.Config, tribe, g.Building.SoldierKind, true))
+                if (Good(g, level) is { } good) choices.Add((level, good));
+        return new SlotsView(slots, choices);
     }
 
     // the level good of the building's kind

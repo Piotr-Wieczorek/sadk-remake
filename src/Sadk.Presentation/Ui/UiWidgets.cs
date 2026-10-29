@@ -580,8 +580,10 @@ public partial class UiButton : TextureButton, IUiTipOwner
 /// <summary>
 /// One entry of a good list (<c>ai::ui::GoodListEntry</c>, 0x38 bytes; S 0064a3b0, S 0064a150, S 006308b0): the good, the
 /// counts (amount, maximum, the extra count after a <c>+</c>), the indicator flags, the unit the button focuses (null: none, the
-/// default entry's unique −1, <c>GoodListEntry::Init</c> S 0062fdc0), the unit's progress (−1 none).
+/// default entry's unique −1, <c>GoodListEntry::Init</c> S 0062fdc0), the unit's progress (−1 none). <see cref="NotAvailable"/>
+/// is the original's <c>goodNotAvailable</c> icon (<c>templates.xml</c> <c>goodIngameButton</c>), shown while the arrow is not.
 /// </summary>
+[Sadk.Engine.ModApi]
 public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good, int Amount = 0, int Max = 0, int Extra = 0, bool Arrow = false,
     bool NotAvailable = false, bool Moving = false, bool Working = false, Sadk.Engine.Simulation.EntityId? Unit = null)
 {
@@ -737,7 +739,21 @@ public sealed partial class UiGoodButton : UiButton
     /// <summary>
     /// Whether an indicator is shown.
     /// </summary>
+    [Sadk.Engine.ModApi]
     public bool Shows(string indicator) => indicators.TryGetValue(indicator, out var c) && c.Visible;
+
+    /// <summary>
+    /// Shows or hides an indicator picture of the button's template (<c>arrow</c>, <c>notAvailable</c>, <c>upgrading</c>,
+    /// <c>moving</c>, <c>fighting</c>, <c>working</c>, <c>health</c>) until the button is written again (<see cref="Set"/>,
+    /// <see cref="Clear"/>); false when the template has no such indicator.
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public bool SetIndicator(string indicator, bool on)
+    {
+        if (!indicators.TryGetValue(indicator, out var c)) return false;
+        c.Visible = on;
+        return true;
+    }
 
     void Show(string name, bool on)
     {

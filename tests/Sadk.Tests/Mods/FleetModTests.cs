@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using Core.Game.Village;
+using Core.Game;
 using Core.Game.Map;
 using Core.Game.Navy;
 using Core.Game.Sacrifices;
@@ -51,6 +53,63 @@ public sealed class FleetModTests : IDisposable
         Play(set);
         var result = set.Unload();
         Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+    }
+
+    [Heavy]
+    [Fact]
+    public void TheSinkSacrificeSparesADockedShip()
+    {
+        if (!MatchKit.Available || MatchKit.Conversion is not { } conversion) return;
+        var package = Path.Combine(AppContext.BaseDirectory, "testmods", "FleetMod");
+        foreach (var f in Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(kit.ModsFolder, "fleet", Path.GetRelativePath(package, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(f, target);
+        }
+        var set = Load(conversion);
+        PlaySink(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    // player 1, a god, runs its tribe's sink sacrifice at player 0 (the original's effect through the mod's SpareDockedShips):
+    // the docked ship stays afloat, the ferries sink
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlaySink(ModSet set)
+    {
+        var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
+        var (world, navy, ships) = Open(new World(set.Simulation!, MatchKit.Setup(map) with { GodPlayers = new[] { 1 } }, new WorldInputs(set.Registry, map.Map)));
+        Step(world, 400);
+        var dock = set.Simulation!.Commands.Types.Single(t => t.Id == "fleet.dock").Type;
+        Assert.True(world.Execute((IGameCommand)Activator.CreateInstance(dock, ships[0].Id.Value)!, 0).Accepted);
+        Step(world, 100);
+
+        var village = world.System<VillageSystem>();
+        var players = world.System<PlayerTable>();
+        string tribe = players[1].TribeDef!.Entry!.Key;
+        var templeType = set.Registry.Get(BaseKinds.Building, tribe switch { "bavarians" => "sacrificeBav", "egyptians" => "sacrificeClay", _ => "sacrifice" });
+        var sinkKey = tribe switch { "bavarians" => "sacrifice_destroyShips", "egyptians" => "sacrifice_destroyShipsEgypt", _ => "sacrifice_destroyShipsScots" };
+        var sink = set.Registry.Get(BaseKinds.Sacrifice, sinkKey);
+        var castle = village.Buildings.First(b => b.Owner == 1);
+        var q = world.System<MapSystem>().Query;
+        var cell = HexGrid.Spiral(castle.Cell, 16).First(c => HexGrid.Distance(c, castle.Cell) >= 4 && q.CanPlaceBuildingTypeAt(templeType.As<BuildingDef>(), c, 1));
+        var temple = village.PlaceBuilding(players[1], templeType, cell);
+        var sacrifices = world.System<SacrificeSystem>();
+        if (sacrifices.CheckCanOrder(temple, sink.Id) == 4)
+        {
+            Assert.True(world.Execute(new StartSacrificeResearch(temple.Id.Value, sink.Id), 1).Accepted);
+            Step(world, sink.As<SacrificeDef>().ResearchDuration + 50);
+        }
+        Assert.Equal(0, sacrifices.CheckCanOrder(temple, sink.Id));
+        sacrifices.Order(temple, sink.Id);
+        sacrifices.SetTarget(temple, 0);
+        foreach (var cost in sink.As<SacrificeDef>().Costs) temple.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
+        Assert.Equal(0, sacrifices.CheckCanStart(temple));
+        sacrifices.StartOrdered(temple);
+        Step(world, 60);
+        Assert.False(NavySystem.IsSinkingOrSunk(ships[0]));
+        Assert.Equal(ShipFerry.FirstModState, ships[0].State);
+        Assert.True(NavySystem.IsSinkingOrSunk(ships[1]));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

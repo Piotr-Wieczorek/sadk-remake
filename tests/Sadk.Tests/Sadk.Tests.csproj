@@ -33,6 +33,8 @@
     <ProjectReference Include="../TestMods/HudMod/HudMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/ArcheryMod/ArcheryMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/HumanWaveMod/HumanWaveMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitKindMod/TraitKindMod.csproj" ReferenceOutputAssembly="false" />
@@ -46,6 +48,7 @@
     <ProjectReference Include="../../src/Mods/Refined/Refined.csproj" />
     <!-- the logistics test mods of the accessibility pass, loaded into matches from their assemblies (Simulation/LogisticsModTests) -->
     <ProjectReference Include="../TestMods/WarehouseBanMod/WarehouseBanMod.csproj" />
+    <ProjectReference Include="../TestMods/WarehouseBanMod/Client/WarehouseBanMod.Client.csproj" />
     <ProjectReference Include="../TestMods/ScotsRoadsMod/ScotsRoadsMod.csproj" />
     <ProjectReference Include="../TestMods/AntiStallMod/AntiStallMod.csproj" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
@@ -54,7 +57,7 @@
     <ProjectReference Include="../../src/Sadk.Audit/Sadk.Audit.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

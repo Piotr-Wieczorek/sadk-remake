@@ -107,14 +107,14 @@ public sealed partial class InfoBoxView : Control
             }
             part.Init(info, box.Headline, this);
         }
-        part.Update(world, target, local);
+        part.UpdateWithExtensions(world, target, local);
         shownTarget = target;
         // a new box or another shape of its members builds it again; it fades in unless it showed already with that shape (another
         // box of the same element keeps its place, as the original's one box object of the element does); another shape of the
         // components' sections builds it again without a fade
         bool fade = !Visible || builtVariant != part.Variant;
         if (fade || builtBox != info || builtSections != ComponentSectionsView.Shape(part.Sections)) Build(box, part);
-        part.Refresh();
+        part.RefreshWithExtensions();
         sections?.Refresh(this, part.Sections);
         if (!fade) return;
         UiFader.Of(this).In(fadeIn, from: 0f);
@@ -253,7 +253,7 @@ public sealed partial class InfoBoxView : Control
         body.AddChild(help);
 
         // the box's own members in its own size: the sections only add to the frame below them
-        if (ui is not null && box.Own is { } members) content.Build(ui.Templates.Element(members), new Vector2(size.X, ownHeight));
+        if (ui is not null && box.Own is { } members) content.BuildWithExtensions(ui.Templates.Element(members), new Vector2(size.X, ownHeight));
         if (slot is not null)
             sections = ComponentSectionsView.Build(this, ui!, slot, body, content.Sections, ownHeight, size, () => shownTarget.Id, c => Selection?.Send(c));
     }

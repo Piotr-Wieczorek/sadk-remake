@@ -4,5 +4,6 @@
   <Dependencies><Requires id="core.game"/></Dependencies>
   <Assemblies>
     <Simulation>bin/ArcheryMod.dll</Simulation>
+    <Client>bin/ArcheryMod.Client.dll</Client>
   </Assemblies>
 </Mod>

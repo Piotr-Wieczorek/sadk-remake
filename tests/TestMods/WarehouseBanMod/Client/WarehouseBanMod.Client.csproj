@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- the mod's client part (a source mod's <ClientSources>, tools/source-mod.sh): the info box extension, with Godot -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WarehouseBanMod.csproj" Private="false" />
+    <ProjectReference Include="../../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="../../../../src/Sadk.Client/Sadk.Client.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

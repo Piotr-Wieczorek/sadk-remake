@@ -11,4 +11,8 @@
   <Sacrifice key="humanwave.doctrineEgypt" parent="humanwave.doctrineBav">
     <Costs><Item Good="hammer" Amount="6"/><Item Good="cornBread" Amount="6"/><Item Good="fish" Amount="6"/></Costs>
   </Sacrifice>
+  <!-- offered at the tribes' temples, beside a map's own list -->
+  <Update kind="tribe" key="bavarians"><OfferedSacrifices><Add>humanwave.doctrineBav</Add></OfferedSacrifices></Update>
+  <Update kind="tribe" key="scots"><OfferedSacrifices><Add>humanwave.doctrineScots</Add></OfferedSacrifices></Update>
+  <Update kind="tribe" key="egyptians"><OfferedSacrifices><Add>humanwave.doctrineEgypt</Add></OfferedSacrifices></Update>
 </Defs>

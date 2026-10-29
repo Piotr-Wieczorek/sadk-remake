@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Godot;
 using Sadk.Formats.Map;
 
@@ -214,6 +215,7 @@ public sealed record BuildingUpgrade(string Target, float Frame, float Build);
 /// <param name="Military">a military building: the texture follows <paramref name="Zone"/></param>
 /// <param name="Zone"><c>Military::GetProximityZoneA</c> S 0055fbb0: 0, 1 or 2, -1 while the territory component is
 /// inactive</param>
+[ModApi]
 public sealed record MilitaryFlagState(bool Active, int Soldiers, bool Bow, bool Military, int Zone);
 
 /// <summary>

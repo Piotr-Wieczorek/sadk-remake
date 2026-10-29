@@ -27,6 +27,21 @@ public static class ThemeVariations
     public const string ErrorText = "ErrorText";
 
     /// <summary>
+    /// <c>Button</c>: a choice of a ring of choices (<see cref="UiRadialMenu"/>), round; drawn pressed for the choice in force.
+    /// </summary>
+    public const string RadialMenuButton = "RadialMenuButton";
+
+    /// <summary>
+    /// <c>Panel</c>: a line around controls that belong together (the soldiers of one garrison slot), drawn over them.
+    /// </summary>
+    public const string GroupFrame = "GroupFrame";
+
+    /// <summary>
+    /// <c>Panel</c>: a glow around a control whose value was set by hand (a garrison slot's level), drawn over it.
+    /// </summary>
+    public const string MarkedGlow = "MarkedGlow";
+
+    /// <summary>
     /// <c>PanelContainer</c>: a dialog over the screen (the options), opaque, with its margins.
     /// </summary>
     public const string Dialog = "Dialog";

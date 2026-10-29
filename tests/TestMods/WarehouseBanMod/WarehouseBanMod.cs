@@ -7,11 +7,22 @@ using Sadk.Engine.Simulation;
 namespace WarehouseBanMod;
 
 /// <summary>
+/// The presentation's read of the bans (<see cref="IWorldView.View{TView}"/>).
+/// </summary>
+public interface IBansView
+{
+    /// <summary>
+    /// Whether the depot forbids the good.
+    /// </summary>
+    bool Forbids(EntityId depot, RegistryEntry good);
+}
+
+/// <summary>
 /// The forbidden goods of the depots, saved and checksummed: a forbidden good's stock goes out, one unit at a time, to the
 /// nearest depot that takes it; a depot whose flag for the good is switched on again (it pulls the good in) no longer forbids it.
 /// </summary>
 [SimSystem("warehouseban.bans", After = "core.game.transport")]
-public sealed class Bans : GameSystem, ISaveSection
+public sealed class Bans : GameSystem, ISaveSection, IBansView
 {
     /// <summary>
     /// How often a depot sends a unit of a forbidden good out.
@@ -22,7 +33,9 @@ public sealed class Bans : GameSystem, ISaveSection
 
     public IReadOnlyCollection<(long Depot, int Good)> All => bans;
 
-    public bool Forbids(Building depot, RegistryEntry good) => bans.Contains((depot.Id.Value, good.Id));
+    public bool Forbids(Building depot, RegistryEntry good) => Forbids(depot.Id, good);
+
+    public bool Forbids(EntityId depot, RegistryEntry good) => bans.Contains((depot.Value, good.Id));
 
     /// <summary>
     /// The depot forbids the good (its pull flag switched off), or allows it again.

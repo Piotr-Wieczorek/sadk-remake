@@ -5,6 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the client part is its own assembly (Client/, with Godot) -->
+    <Compile Remove="Client/**" />
+    <None Remove="Client/**" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
     <ProjectReference Include="../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
   </ItemGroup>
