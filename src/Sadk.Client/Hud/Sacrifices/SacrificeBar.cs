@@ -237,7 +237,7 @@ public sealed partial class SacrificeBar : Control
     Texture2D? Picture(RegistryEntry def)
     {
         if (pictures.TryGetValue(def, out var t)) return t;
-        t = def.Definition is SacrificeDef d ? ui.Picture(icons.OfSacrifice(d.Name)) : null;
+        t = def.Definition is SacrificeDef d ? ui.Picture(SacrificeIcons.Of(d, icons)) : null;
         pictures[def] = t;
         return t;
     }

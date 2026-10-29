@@ -337,7 +337,8 @@ public sealed class SacrificeBoxPart : InfoBoxPart
 
     static void SetSacrificeButton(InfoBoxView view, UiSacrificeButton button, SacrificeButtonLook look)
     {
-        button.Set(look, view.Picture(view.Goods.OfSacrifice(look.Name)));
+        // the definition's own icon, the original's by name, else its first cost good's (SacrificeIcons)
+        button.Set(look, view.Picture(look.Definition.Definition is SacrificeDef def ? SacrificeIcons.Of(def, view.Goods) : view.Goods.OfSacrifice(look.Name)));
         if (view.Builder is { } builder) button.TipMaker ??= def => new SacrificeTip(builder, def, good => view.Picture(view.Goods.Of(good.Name)));
         if (button.Wired) return;
         button.Wired = true;

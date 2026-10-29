@@ -100,8 +100,10 @@ public sealed class HudWidgetContext
     public IntentEmitter Intents => Match.Intents;
 
     /// <summary>
-    /// The match (the base game's widgets read its parts).
+    /// The match (the base game's widgets read its parts; the marked ones, <see cref="MatchContext.World"/>,
+    /// <see cref="MatchContext.Renderer"/>, <see cref="MatchContext.Geometry"/>, <see cref="MatchContext.View"/>, are a mod's).
     /// </summary>
+    [ModApi]
     public MatchContext Match { get; }
 
     /// <summary>

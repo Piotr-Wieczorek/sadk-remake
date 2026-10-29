@@ -1,0 +1,2 @@
+// demo's texts (key TAB text, as the original's tables)
+!demo.more	Demo of idea 4: a mod's action past the original's four buttons (it only writes to the log)

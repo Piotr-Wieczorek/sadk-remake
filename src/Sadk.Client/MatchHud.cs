@@ -48,6 +48,7 @@ public sealed class MatchHud : IDisposable
             foreach (var quest in script.Quests) quests.Note(quest, world.Tick);
         var match = c.Match;
         Frame.Paused = () => match.Paused;
+        Frame.Shown = () => match.HudShown;
         Frame.Build(c, build, quests);
     }
 

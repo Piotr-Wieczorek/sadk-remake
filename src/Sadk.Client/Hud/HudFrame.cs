@@ -361,9 +361,16 @@ public sealed partial class HudFrame : Control
         }
     }
 
+    /// <summary>
+    /// Whether the HUD is shown (<see cref="MatchView.HudShown"/>); its hotkeys work only then.
+    /// </summary>
+    public Func<bool> Shown { get; set; } = () => true;
+
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        // the hotkeys click their buttons while they are shown and enabled (HandleHotkey S 0049ffc0): the widgets in order
+        // the hotkeys click their buttons while they are shown and enabled (HandleHotkey S 0049ffc0): the widgets in order;
+        // none while the HUD is hidden (MatchView.HideHud)
+        if (!Shown()) return;
         foreach (var part in parts)
             if (part.Key(e))
             {

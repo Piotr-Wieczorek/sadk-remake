@@ -1,0 +1,2 @@
+// Texte von demo (Schlüssel TAB Text)
+!demo.more	Demo zu Idee 4: eine Aktion eines Mods über die vier Knöpfe des Originals hinaus (sie schreibt nur ins Protokoll)

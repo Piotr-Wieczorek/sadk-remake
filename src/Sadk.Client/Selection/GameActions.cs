@@ -14,7 +14,7 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering.Selection;
 
 /// <summary>
-/// An action of the four action buttons by name (mods.md §14.3; <c>nMenu::ActionButton</c>, ingame-ui.md §3.7, game-commands.md
+/// An action of the action buttons by name (mods.md §14.3; <c>nMenu::ActionButton</c>, ingame-ui.md §3.7, game-commands.md
 /// §5.1): its availability for the selection with the failure code (<c>RefreshAvailability</c> S 00623da0), what it does
 /// (<c>ExecuteAction</c> S 00623730: the typed command it sends, or its own step), whether it asks for a confirmation first,
 /// the action a button shows instead (a toggle by the selected object's state), and its look: the icon's cell in the table of
@@ -22,13 +22,12 @@ namespace Core.Game.Rendering.Selection;
 /// the name (<c>&lt;Name&gt;_&lt;code&gt;</c> under <c>actionfailurecodes</c>), so the base game's actions are named as the
 /// original's <c>g_ActionNames</c> (S 0087fe78).
 /// <code><![CDATA[
-/// ctx.Own(SelectionActions.Register(new SelectionAction("mymod.refill")
+/// ctx.Own(SelectionActions.Add(new SelectionAction("mymod.refill")
 /// {
 ///     Tooltip = "!REFILL", Icon = (5, 1),
 ///     Availability = s => s.World.TryGet<IBuildingView>(s.Target.Id, out _) ? (true, 0) : (false, 1),
 ///     Command = s => new MyRefill(s.Target.Id.Value),
-/// }));
-/// ctx.Own(SelectionActions.AddToBox(SelectionKind.Depot, "mymod.refill"));
+/// }, SelectionKind.Depot, SelectionKind.Production));
 /// ]]></code>
 /// </summary>
 /// <param name="Name">the action's name, the key of the registry and of the failure texts</param>
@@ -135,11 +134,38 @@ public static class SelectionActions
     public static IDisposable Register(SelectionAction action) => actions.Register(action.Name, action);
 
     /// <summary>
-    /// Adds the action of a name to the box of a name: it takes the first hidden button of the box's four (the added actions in
-    /// the order of their names). Dispose the result to take it away.
+    /// Adds the action of a name to the box of a name: it takes the button after the box's own actions (the added actions in
+    /// the order of their names), past the original's four as well, where the panel grows its half circle
+    /// (<see cref="ActionPanelRules.Geometry"/>). Dispose the result to take it away.
     /// </summary>
     [ModApi]
     public static IDisposable AddToBox(string box, string action) => added.Register(box + "\n" + action, (box, action));
+
+    /// <summary>
+    /// <see cref="Register"/> and <see cref="AddToBox"/> in one: the action registered under its name and added to each of the
+    /// boxes (selection kinds) named; dispose the result to take all of it away.
+    /// </summary>
+    /// <param name="action">the action, with its availability and its command or step</param>
+    /// <param name="boxes">the boxes whose buttons show it (<see cref="SelectionKind"/> or a mod's box)</param>
+    [ModApi]
+    public static IDisposable Add(SelectionAction action, params string[] boxes)
+    {
+        var handles = new List<IDisposable> { Register(action) };
+        foreach (var box in boxes) handles.Add(AddToBox(box, action.Name));
+        return new All(handles);
+    }
+
+    // disposes its handles once, the last first
+    sealed class All(List<IDisposable> handles) : IDisposable
+    {
+        List<IDisposable>? handles = handles;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref handles, null) is not { } h) return;
+            for (int i = h.Count - 1; i >= 0; i--) h[i].Dispose();
+        }
+    }
 
     /// <summary>
     /// The action of a name, null for none.
@@ -162,7 +188,7 @@ public static class SelectionActions
 }
 
 /// <summary>
-/// The original's actions of the four action buttons (ingame-ui.md §3.7, game-commands.md §5.1), by their names in
+/// The original's actions of its four action buttons (ingame-ui.md §3.7, game-commands.md §5.1), by their names in
 /// <c>g_ActionNames</c> (31 strings, S 0087fe78, filled by S 007c81c0; 0, <c>Action_None</c>, is a hidden button), with their
 /// tooltips (<c>g_IngameCommandNames</c> S 0087fb10, initialiser S 007c7e35), their icon cells (S 00622f40), their highlight
 /// (red: <c>SetAction</c>) and their confirmation; their availability is <c>ActionButton::RefreshAvailability</c> S 00623da0 and

@@ -569,12 +569,18 @@ a definition names more in `NamedEffects`, with the parameters the effect reads.
 `tests/TestMods/AlchemyMod` is a whole sacrifice in data and one class:
 
 ```xml
-<Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="3000" RegenerationDelay="18000">
+<Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" IconTexture="ui_buffs" IconRegion="92 224 40 40"
+           Duration="3000" RegenerationDelay="18000">
   <Costs><Item Good="gemstonesBav" Amount="10"/><Item Good="goldBav" Amount="10"/> … </Costs>
   <NamedEffects><Effect use="alchemy.restoreDeposits"/></NamedEffects>
 </Sacrifice>
 <Update kind="tribe" key="bavarians"><OfferedSacrifices><Add>alchemy.mineralBav</Add></OfferedSacrifices></Update>
 ```
+
+Its texts are the `Name` (`mineralAlchemy`) and `Name_desc` keys of the mod's text tables. Its icon in the sacrifice boxes
+and the sacrifice bar is `IconTexture` (a texture as the layouts name one, or a file of `game/gfx/`
+with its extension) at `IconRegion` (`x y width height`); without them the original's `iconconfig.xml <Sacrifices>` entry
+of its name, else the icon of its first cost good.
 
 ```csharp
 [SacrificeEffect("alchemy.restoreDeposits")]
@@ -995,12 +1001,17 @@ ctx.Own(InfoBoxes.Register(new InfoBox("mymod.well", "infoboxBuildingDefault", (
 }));
 ctx.Own(InfoBoxes.RegisterChoice((world, local, target) =>
     world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local && b.Type?.Key == "well" ? "mymod.well" : null));
-ctx.Own(SelectionActions.Register(new SelectionAction("mymod.refill")
+ctx.Own(SelectionActions.Add(new SelectionAction("mymod.refill")
 {
     Tooltip = "!mymod.refill", Icon = (5, 1), Command = s => new Refill(s.Target.Id.Value),
-}));
-ctx.Own(SelectionActions.AddToBox(SelectionKind.Depot, "mymod.refill"));    // on the store box's first free button
+}, SelectionKind.Depot));    // registered, and on the store box after its own actions
 ```
+
+An action added to a box (`SelectionActions.Add(action, boxes...)`, or `AddToBox` for one registered already) takes the
+button after the box's own. The panel has the original's four buttons; with more actions its half circle grows (the
+buttons evenly over the layout's arc, its radius as large as their distance needs), so a fifth action is shown, not
+dropped; hotkeys 1..4 and 5..0 press the first ten. `tests/TestMods/FleetMod/Client` adds a dock button to the ship and
+sea-route boxes and extends the route box (`ShipBoxPart.ShowShip`) with a choice of every ship on the route.
 
 A box's part (`InfoBoxPart`) reads its content from the world's views in `Update` every frame into its own fields and
 writes its members in `Refresh` through the view (`Member`, `SetEntries`, `SetWorker`); keep its buffers, so an open box
@@ -1069,6 +1080,34 @@ Widgets are built in the order of their registrations, lower numbers first, so a
 earlier one. The base game's widgets use 100 to 430, in the order the original attaches them. A widget can also take
 a hotkey (`Key`), update each frame (`Process`) and read the match's events (`Note`, `Flush`). If you register under
 a base element's name (`btSpeed`), your widget replaces the base game's until your mod unloads.
+
+### The match's screen: camera, HUD, mouse pointer and keys
+
+A client part that needs the running match but no element of the layout registers a **match part**
+(`Core.Game.Rendering.MatchParts`): every match calls it once its HUD is built, with the match (`MatchContext`: `World`,
+`Renderer`, `Geometry`, `Local`, `View`, `Intents`), and disposes what it returns when the match closes. The match's
+screen is shared through handles you dispose to give back what you took:
+
+| You write | It is |
+|---|---|
+| `c.View.TakeCamera(this)` | the renderer's camera (`c.Renderer.Camera`) is yours: the match camera steps aside, the camera setting and the HUD's jumps wait; disposing restores its projection and puts the match camera on the point you left the view at (`c.Renderer.Focus`, which you set with `c.Renderer.SetView(feet, eyeDistance)`) |
+| `c.View.HideHud("mymod")` | the HUD hidden (its panels, the selection ring and the placement marker, the pause panel's picture, the mouse pointer); the keys that open panels and the clicks on the world do nothing; `HudRevealed` tells you when the end of the game or the settings panel showed it again |
+| `CursorMode.Request("mymod", CursorState.Captured)` | the mouse pointer hidden or captured (`Sadk.Presentation.Ui`); the strongest standing request wins, so nobody undoes another's; never set `Input.MouseMode` yourself |
+| `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
+
+The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The test mod `tests/TestMods/FirstPersonMod`
+walks the map in first person on these alone: its view node (`ProcessPriority = WorldRenderer.CameraProcessPriority`)
+takes the camera, hides the HUD, captures the pointer and moves on the map's heights (`c.Geometry.HeightAt`, `WaterY`,
+`CellAt`), kept out of what the fog of war hides (`c.Renderer.Services.Get<IFogOfWar>().ShowsCell`):
+
+```csharp
+ctx.Own(MatchParts.Register("firstperson", c =>
+{
+    var view = new FirstPersonView(c);       // a Node: TakeCamera, HideHud and CursorMode.Request on its key
+    c.Renderer.AddChild(view);
+    return view.Installed;                   // leaves the first person and frees the node
+}));
+```
 
 ### The UI's look
 
@@ -1156,23 +1195,29 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitQuery`,
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
-- `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`, `MatchView.HudShown`
+- `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
+  `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
+  `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`,
+  `MatchParts`, `MatchView.CameraOwner`, `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`,
+  `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.TakeCamera`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `ICharacterPlaces`
 - `Core.Game.Rendering.FogOfWar`: `IFogOfWar`
 - `Core.Game.Rendering.Hud`: `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`,
-  `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Name`, `HudWidgetContext.Press`,
-  `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`
+  `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`, `HudWidgetContext.Name`,
+  `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`,
+  `HudWidgets.Register`, `IHudWidget`
 - `Core.Game.Rendering.Particles`: `IParticles`
 - `Core.Game.Rendering.Selection`: `BoxMember`, `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
   `DepotBoxPart.SetSlot`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
   `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxView.AddMember`,
   `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`,
   `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`,
-  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Box`, `MenuSelection.Cell`,
+  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Box`, `MenuSelection.Cell`,
   `MenuSelection.GameTarget`, `MenuSelection.Kind`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
   `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `SelectionAction`,
-  `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`
+  `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`,
+  `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
   `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
@@ -1247,9 +1292,11 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
   `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
-  `WorldServices.Register`
-- `Sadk.Presentation.Ui`: `GoodSlot`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`,
-  `UiTips.RegisterProvider`
+  `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
+  `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
+- `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
+- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`,
+  `UiRadialMenu`, `UiTips.RegisterProvider`
 
 ## Rules that keep the game stable
 

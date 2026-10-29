@@ -41,6 +41,7 @@
     <ProjectReference Include="../TestMods/TraitUserMod/TraitUserMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/AlchemyMod/AlchemyMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/FleetMod/FleetMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/FleetMod/Client/FleetMod.Client.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
@@ -51,13 +52,15 @@
     <ProjectReference Include="../TestMods/WarehouseBanMod/Client/WarehouseBanMod.Client.csproj" />
     <ProjectReference Include="../TestMods/ScotsRoadsMod/ScotsRoadsMod.csproj" />
     <ProjectReference Include="../TestMods/AntiStallMod/AntiStallMod.csproj" />
+    <!-- the first-person test mod's movement rules (Renderer/FirstPersonTests) -->
+    <ProjectReference Include="../TestMods/FirstPersonMod/Client/FirstPersonMod.Client.csproj" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
     <!-- the accessibility audit over the repository's sources (Repository/AuditTests) -->
     <ProjectReference Include="../../src/Sadk.Audit/Sadk.Audit.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../TestMods/FleetMod/Client/FleetMod.Client.csproj;../../src/Mods/Refined/Refined.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

@@ -1,0 +1,3 @@
+// Texte von fleet (Schlüssel TAB Text)
+!fleet.dock	Schiff vor Anker legen: weg von seiner Route, wo es liegt
+!fleet.undock	Anker lichten: zurück auf die Seerouten

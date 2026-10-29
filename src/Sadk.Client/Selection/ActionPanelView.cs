@@ -10,13 +10,14 @@ namespace Core.Game.Rendering.Selection;
 /// with <c>btAction1..4</c> at their layout places, centred on the cursor and clamped to the screen when it opens
 /// (<c>PositionAtCursor</c> S 005f0880), the smart cursor then putting the mouse on the box's focused button
 /// (<see cref="ActionPanelRules"/>). The picture is the strip with as many circles as buttons are shown, and the panel hides
-/// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
+/// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). More actions than the layout's buttons (a mod's) stand on the grown
+/// half circle (<see cref="ActionPanelRules.Geometry"/>) over a background of the remake's own (<see cref="ActionPanelArcBackground"/>). Each button shows its action's icon from the
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="SelectionAction.Tooltip"/>) or, when unavailable, the failure
 /// text of its code; an unavailable button is disabled (<c>ActionButton::SetAvailability</c> S 00623470) and its icon greyed
 /// out: the base game's <c>shaders/ui/unavailable.gdshader</c> takes its colours to grey and darkens it (the original lays the <c>mapping_marked</c>
 /// picture of <c>roundingamebutton</c> over the icon instead; the remake's greying cannot sit beside the icon, the maintainer's
 /// decision 2026-10-28). Over the icon of an available button its own shape draws its state picture
-/// (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
+/// (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>), 5..0 the buttons past the original's four. An action that needs a confirmation opens the panel's
 /// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
 /// text <c>!Are you sure you want to execute this action?</c>, mode Yes / No; <c>ShowExecuteConfirmation</c> S 005f0c80).
 /// <para>
@@ -40,13 +41,15 @@ public sealed partial class ActionPanelView : Control
     readonly MenuSelection selection = null!;
     readonly Func<string, Texture2D?> texture = null!;
     readonly Action<int> press = null!;
-    readonly TextureButton[] buttons = new TextureButton[4];
-    readonly TextureRect[] rings = new TextureRect[4];
-    readonly TextureRect[] states = new TextureRect[4];
+    readonly List<TextureButton> buttons = new();
+    readonly List<TextureRect> rings = new();
+    readonly List<TextureRect> states = new();
     AtlasTexture? markedPicture, normalPicture, cursorOverPicture, pressedPicture;
-    readonly string?[] shownAction = new string?[4];
+    readonly List<string?> shownAction = new();
     TextureRect? background;
+    ActionPanelArcBackground? arcBackground;
     int backgroundCount = -1;
+    ActionPanelGeometry geometry = null!;
     readonly UiBuilder? ui;
     readonly Material? unavailable;
     UiMessageBox? confirmBox;
@@ -101,7 +104,18 @@ public sealed partial class ActionPanelView : Control
     /// <summary>
     /// A button's action as shown (null hidden) and whether it is enabled.
     /// </summary>
-    public (string? Action, bool Enabled) Button(int i) => (shownAction[i], buttons[i] is { } b && b.Visible && !b.Disabled);
+    public (string? Action, bool Enabled) Button(int i) =>
+        i >= 0 && i < buttons.Count ? (shownAction[i], buttons[i] is { } b && b.Visible && !b.Disabled) : (null, false);
+
+    /// <summary>
+    /// The buttons built so far (the layout's, and one per action past them once shown).
+    /// </summary>
+    public int ButtonCount => buttons.Count;
+
+    /// <summary>
+    /// The panel's size and its buttons' places for the buttons shown now (<see cref="ActionPanelRules.Geometry"/>).
+    /// </summary>
+    public ActionPanelGeometry Geometry => geometry;
 
     /// <summary>
     /// A right press on the panel or one of its buttons after the panel's own handling: <c>OnMouseButton1Down</c> S 005f06f0
@@ -120,20 +134,44 @@ public sealed partial class ActionPanelView : Control
         cursorOverPicture = Picture(layout.CursorOver);
         pressedPicture = Picture(layout.CursorOverAndPressed);
         AddChild(background);
+        arcBackground = new ActionPanelArcBackground { Name = "ArcBackground", ButtonSize = layout.ButtonSize, Visible = false };
+        AddChild(arcBackground);
+        geometry = ActionPanelRules.Geometry(layout, layout.ButtonPos.Length);
         BuildAttackSlider();
-        for (int i = 0; i < 4; i++)
+        AddButtons(Math.Max(layout.ButtonPos.Length, MenuSelection.MinButtons));
+        // the message box stands under the panel's parent, the HUD root (ActionButtonPanel::Create S 005f06ca)
+        if (ui is not null && layout.MessageBox is { } element)
+        {
+            var box = confirmBox = new UiMessageBox(ui, ui.Templates.Element(element));
+            // ShowExecuteConfirmation S 005f0c80: the title, the text and mode 1 (Yes / No)
+            box.Title = "!Execute Action";
+            box.Text = "!Are you sure you want to execute this action?";
+            box.SetMode(UiMessageBoxMode.YesNo);
+            // ActionButton::Update S 00624430 runs the pending action when IsConfirmationAccepted S 005f05a0 (the answer YesOrOk)
+            box.Answered += r => selection.Confirm(r == UiMessageBoxResult.YesOrOk);
+            Callable.From(() => GetParent()?.AddChild(box)).CallDeferred();
+        }
+        else GD.PrintErr("core.game.select: the action panel has no <messagebox>; actions that need a confirmation cannot be confirmed");
+    }
+
+    // the buttons up to count, each with its ring and its state picture, at the layout's places (the grown half circle moves
+    // them, Place)
+    void AddButtons(int count)
+    {
+        for (int i = buttons.Count; i < count; i++)
         {
             int index = i;
+            var at = i < geometry.ButtonPos.Length ? geometry.ButtonPos[i] : Vector2.Zero;
             var ring = new TextureRect
             {
-                Size = layout.HighlightSize, Position = layout.ButtonPos[i] + (layout.ButtonSize - layout.HighlightSize) / 2,
+                Size = layout.HighlightSize, Position = at + (layout.ButtonSize - layout.HighlightSize) / 2,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
-            // named as the layout's btAction1..4, so a pointer can find them
+            // named as the layout's btAction1..4 (and on for the buttons past them), so a pointer can find them
             var b = new UiTipButton
             {
-                Name = $"btAction{i + 1}", Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
-                StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
+                Name = $"btAction{i + 1}", Position = at, Size = layout.ButtonSize, IgnoreTextureSize = true,
+                StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None, Visible = false,
             };
             // the button shape's state picture (marked, pressed, hovered or normal), drawn over the icon [known]: the PictureButton
             // draw S 004b3a60 (ActionButton vftable 007ee284 slot 1) renders the background shape +0x468 first, whose mapping
@@ -157,23 +195,45 @@ public sealed partial class ActionPanelView : Control
             AddChild(ring);
             AddChild(b);
             b.AddChild(state);
-            buttons[i] = b;
-            rings[i] = ring;
-            states[i] = state;
+            buttons.Add(b);
+            rings.Add(ring);
+            states.Add(state);
+            shownAction.Add(null);
         }
-        // the message box stands under the panel's parent, the HUD root (ActionButtonPanel::Create S 005f06ca)
-        if (ui is not null && layout.MessageBox is { } element)
+    }
+
+    // the buttons shown, from button 1 on (SetSelectionKind fills them without gaps)
+    int ShownCount()
+    {
+        int n = 0;
+        for (int i = 0; i < selection.Actions.Count; i++)
+            if (selection.ShownAction(i) is not null) n++;
+        return n;
+    }
+
+    // the panel's size and places for n buttons shown: the layout's (its picture's strip) or the grown half circle (its own
+    // background); a button without a place (no arc in the layout) stays hidden
+    void Place(int n)
+    {
+        geometry = ActionPanelRules.Geometry(layout, n);
+        Size = geometry.Size;
+        for (int i = 0; i < buttons.Count; i++)
         {
-            var box = confirmBox = new UiMessageBox(ui, ui.Templates.Element(element));
-            // ShowExecuteConfirmation S 005f0c80: the title, the text and mode 1 (Yes / No)
-            box.Title = "!Execute Action";
-            box.Text = "!Are you sure you want to execute this action?";
-            box.SetMode(UiMessageBoxMode.YesNo);
-            // ActionButton::Update S 00624430 runs the pending action when IsConfirmationAccepted S 005f05a0 (the answer YesOrOk)
-            box.Answered += r => selection.Confirm(r == UiMessageBoxResult.YesOrOk);
-            Callable.From(() => GetParent()?.AddChild(box)).CallDeferred();
+            var at = i < geometry.ButtonPos.Length ? geometry.ButtonPos[i] : Vector2.Zero;
+            buttons[i].Position = at;
+            rings[i].Position = at + (layout.ButtonSize - layout.HighlightSize) / 2;
         }
-        else GD.PrintErr("core.game.select: the action panel has no <messagebox>; actions that need a confirmation cannot be confirmed");
+        if (background is not null)
+        {
+            background.Visible = !geometry.Generated;
+            background.Size = layout.Size;
+        }
+        if (arcBackground is not null)
+        {
+            arcBackground.Visible = geometry.Generated;
+            arcBackground.Size = geometry.Size;
+            arcBackground.Show(geometry, n);
+        }
     }
 
     Control? attackSlider;
@@ -229,14 +289,18 @@ public sealed partial class ActionPanelView : Control
     /// <summary>
     /// Opens the panel centred on a screen position, clamped to the screen (<c>PositionAtCursor</c> S 005f0880), then, with
     /// the smart cursor on (<see cref="CoreGameSettings.SmartCursorName"/>), puts the mouse on the centre of button
-    /// <paramref name="focus"/> (0..3; −1 none: the box's <c>focusedActionButton</c>, <see cref="ActionPanelRules.FocusButton"/>).
-    /// A panel without a button stays hidden (<c>LayoutVisibleButtons</c> S 005f0df0).
+    /// <paramref name="focus"/> (0 the first; −1 none: the box's <c>focusedActionButton</c>, <see cref="ActionPanelRules.FocusButton"/>).
+    /// A panel without a button stays hidden (<c>LayoutVisibleButtons</c> S 005f0df0). The grown half circle
+    /// (<see cref="ActionPanelRules.Geometry"/>) puts its <see cref="ActionPanelGeometry.Anchor"/> on the position.
     /// </summary>
     public void OpenAt(Vector2 screen, int focus = -1)
     {
         var view = GetViewportRect().Size;
-        var pos = screen - layout.Size / 2;
-        Position = new Vector2(Math.Clamp(pos.X, 0, Math.Max(0, view.X - layout.Size.X)), Math.Clamp(pos.Y, 0, Math.Max(0, view.Y - layout.Size.Y)));
+        int shown = ShownCount();
+        if (IsNodeReady() && (shown != backgroundCount || geometry is null)) Place(shown);
+        var g = geometry ?? ActionPanelRules.Geometry(layout, shown);
+        var pos = screen - g.Anchor;
+        Position = new Vector2(Math.Clamp(pos.X, 0, Math.Max(0, view.X - g.Size.X)), Math.Clamp(pos.Y, 0, Math.Max(0, view.Y - g.Size.Y)));
         // Open S 005f04e0: the running fade stopped (a fade-out too), then a linear fade-in from 0
         UiTips.ClearAnimations(this);
         Visible = true;
@@ -245,7 +309,7 @@ public sealed partial class ActionPanelView : Control
         if (!Visible) return;
         GD.Print($"core.game.select: action panel centred on {screen}, at {Position}");
         UiTips.FadeIn(this, eased: false);
-        if (ActionPanelRules.WarpTarget(layout, focus, CoreGameSettings.SmartCursor) is { } at) Warp(at);
+        if (ActionPanelRules.WarpTarget(geometry ?? g, layout.ButtonSize, focus, CoreGameSettings.SmartCursor) is { } at) Warp(at);
     }
 
     // Cursor::WarpToWidgetCenter S 004927b0: the mouse to a point of the panel (in the viewport's pixels)
@@ -277,14 +341,19 @@ public sealed partial class ActionPanelView : Control
     public void Refresh()
     {
         if (!IsNodeReady()) return;
+        AddButtons(selection.Actions.Count);
+        int shown = ShownCount();
+        if (shown != backgroundCount) Place(shown);
         int visible = 0;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < buttons.Count; i++)
         {
             var action = selection.ShownAction(i);
             var known = SelectionActions.Find(action);
             if (action is not null) visible++;
             var b = buttons[i];
-            b.Visible = action is not null;
+            // a button past the places (a layout without an arc) stays hidden
+            b.Visible = action is not null && i < geometry.ButtonPos.Length;
+            if (!b.Visible) rings[i].Visible = false;
             if (action is null)
             {
                 shownAction[i] = null;
@@ -316,7 +385,7 @@ public sealed partial class ActionPanelView : Control
         if (visible != backgroundCount && background is not null)
         {
             backgroundCount = visible;
-            background.Texture = Picture(ActionPanelRules.Picture(layout.Picture, visible));
+            if (!geometry.Generated) background.Texture = Picture(ActionPanelRules.Picture(layout.Picture, visible));
         }
         // the confirmation opens (MessageBox2::Show S 0062c0d0: with the smart cursor the mouse goes to its first button) and
         // closes with the answer
@@ -344,7 +413,7 @@ public sealed partial class ActionPanelView : Control
     public override void _Input(InputEvent e)
     {
         if (!Visible) return;
-        // any key closes the panel (unless confirming); the key still goes on, the hotkeys 1..4 too (OnKeyDown S 005f0770)
+        // any key closes the panel (unless confirming); the key still goes on, the hotkeys too (OnKeyDown S 005f0770)
         if (e is InputEventKey { Pressed: true, Echo: false }) CloseUnlessConfirming();
     }
 

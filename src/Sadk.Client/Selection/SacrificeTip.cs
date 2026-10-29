@@ -55,6 +55,43 @@ public static class SacrificeTipRules
 }
 
 /// <summary>
+/// A sacrifice's icon in the sacrifice boxes and the sacrifice bar: the definition's own (<see cref="SacrificeDef.IconTexture"/>
+/// and <see cref="SacrificeDef.IconRegion"/>), else the original's by name (<c>iconconfig.xml &lt;Sacrifices&gt;</c>,
+/// <c>IconConfig::LoadFromXml</c> S 00611320), else [the remake's own] the large icon of its first cost good that has one, so a
+/// mod's sacrifice without an icon still shows a picture (the original's button is drawn without one then).
+/// </summary>
+public static class SacrificeIcons
+{
+    /// <summary>
+    /// The icon of <paramref name="def"/> (the order of the class's summary); null when none of them has one.
+    /// </summary>
+    public static UiPicture? Of(SacrificeDef def, GoodIcons icons)
+    {
+        if (Own(def) is { } own) return own;
+        if (icons.OfSacrifice(def.Name) is { } original) return original;
+        foreach (var cost in def.Costs)
+            if (cost.Good?.Entry?.Definition is GoodDef good && icons.Of(good.Name) is { } picture)
+                return picture;
+        return null;
+    }
+
+    /// <summary>
+    /// The definition's own icon: its texture (a name of <c>game/gfx/</c> as the layouts write one, <see cref="UiLayout.TexturePath"/>;
+    /// a name with an extension other than <c>.dds</c> the file of <c>game/gfx/</c> itself) at its region; null when either is
+    /// empty or the region is not four numbers with a size.
+    /// </summary>
+    public static UiPicture? Own(SacrificeDef def)
+    {
+        if (string.IsNullOrWhiteSpace(def.IconTexture) || UiLayout.Numbers(def.IconRegion) is not { Length: 4 } r || r[2] <= 0 || r[3] <= 0)
+            return null;
+        string texture = def.IconTexture.Trim();
+        string path = System.IO.Path.HasExtension(texture) && !texture.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)
+            ? $"game/gfx/{texture}" : UiLayout.TexturePath(texture);
+        return new UiPicture(path, new Rect2(r[0], r[1], r[2], r[3]));
+    }
+}
+
+/// <summary>
 /// The tooltip of a sacrifice button (<c>nMenu::TooltipSacrifice</c>, kind 1 of <c>Tooltip::CreateByKind</c> S 0062bc70;
 /// <c>ShowFor</c> S 00647740), built from <c>templates.xml &lt;tipSacrifice&gt;</c> (260 × 220): the frame
 /// (<c>background</c>), the sacrifice's name (<c>lbSacrificeName</c>), the separator, the description (<c>description</c>,

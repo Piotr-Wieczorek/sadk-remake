@@ -81,6 +81,17 @@ public sealed class EnvironmentAndWaterTests
     }
 
     [Fact]
+    public void ALevelRayIsAMissNotANaN()
+    {
+        // a first-person camera looking level along the original's z: the plane y = 0 is cut at no finite point
+        var g = Map();
+        var origin = new Vector3(0, 2, -30);
+        var (x, z) = MapEnvironment.FocusPoint(g, origin, new Vector3(0, 0, 1));
+        Assert.Equal(0f, x, 4);
+        Assert.Equal((60 * (-30 + 1000f) + 1000f * -30f) / 1060f, z, 2);
+    }
+
+    [Fact]
     public void AMissingValueCountsAsZeroAndAMissingFogIsNoFog()
     {
         var env = Env(1);

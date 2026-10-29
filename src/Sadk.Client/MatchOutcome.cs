@@ -36,7 +36,14 @@ public sealed partial class MatchView
         completionShown = true;
         outcome.Text = "!core.game.match.victory";
         outcome.Visible = true;
-        gameEnd?.Open(true);
+        OpenGameEnd(true);
+    }
+
+    // the end dialog over the HUD, shown again for it when it was hidden (MatchView.HideHud)
+    void OpenGameEnd(bool won)
+    {
+        RevealHud();
+        gameEnd?.Open(won);
     }
 
     /// <summary>
@@ -60,13 +67,13 @@ public sealed partial class MatchView
                 outcome.Text = won ? "!core.game.match.victory" : "!core.game.match.defeat";
                 // a map whose completion was shown already (DontWantToLose) is not shown again (RecordMapCompleted S 0057b330
                 // keeps the map state 1)
-                if ((!outcome.Visible || won) && !(won && completionShown)) gameEnd?.Open(won);
+                if ((!outcome.Visible || won) && !(won && completionShown)) OpenGameEnd(won);
                 outcome.Visible = true;
                 break;
             case PlayerDefeated { WasActive: true } d when d.Index == seat.Slot && !outcome.Visible:
                 outcome.Text = "!core.game.match.eliminated";
                 outcome.Visible = true;
-                gameEnd?.Open(false);
+                OpenGameEnd(false);
                 break;
         }
     }

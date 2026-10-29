@@ -38,8 +38,9 @@ public sealed class PausePanelOverlay : Overlay
     {
         var layout = ctx.Documents?.Get(LayoutFile) is { } doc ? PausePanelLayout.Read(doc) : null;
         if (layout is null) GD.PrintErr($"core.game.pausepanel: {LayoutFile} has no <pause> panel; it is drawn without its pictures");
-        view = new PausePanelView(layout ?? PausePanelLayout.Empty, Texture);
+        view = new PausePanelView(layout ?? PausePanelLayout.Empty, Texture) { PictureShown = match.HudShown };
         match.PauseChanged += OnPauseChanged;
+        match.HudChanged += OnHudChanged;
         // a pause that ended before the panel opened still shows it once, fading out (the original fades out from 1)
         if (match.Paused) view.FadeIn();
         else view.FadeOut(Close);
@@ -56,9 +57,16 @@ public sealed class PausePanelOverlay : Overlay
         if (!paused) view?.FadeOut(Close);
     }
 
+    // the HUD hidden (MatchView.HideHud): the paused world is drawn without the panel's picture
+    void OnHudChanged(bool shown)
+    {
+        if (view is not null) view.PictureShown = shown;
+    }
+
     public override void Closed()
     {
         match.PauseChanged -= OnPauseChanged;
+        match.HudChanged -= OnHudChanged;
         view = null;
     }
 
@@ -167,6 +175,16 @@ public sealed partial class PausePanelView : Control
         Name = "PausePanel";
         MouseFilter = MouseFilterEnum.Ignore;
         PanelAlpha = 0;
+    }
+
+    /// <summary>
+    /// Whether the panel's picture (the dim, the bar, the text) is drawn: not while the HUD is hidden
+    /// (<see cref="MatchView.HideHud"/>); the fades go on underneath.
+    /// </summary>
+    public bool PictureShown
+    {
+        get => dim.Visible;
+        set => dim.Visible = bar.Visible = text.Visible = value;
     }
 
     static AtlasTexture? Region(string? path, Rect2 region, Func<string, Texture2D?> texture) =>

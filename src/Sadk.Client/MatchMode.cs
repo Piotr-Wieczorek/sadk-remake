@@ -162,20 +162,6 @@ public sealed partial class MatchView : Node3D
     Sadk.Engine.Text.TextService? mapTexts;
     MatchHud? hud;
     CanvasLayer? hudLayer;
-
-    /// <summary>
-    /// The game screen's panels are shown (the HUD toggle F10, <c>core.game.hud.toggle</c>; <c>hud=false</c> starts without
-    /// them): hidden, only the world is drawn, for pictures of it.
-    /// </summary>
-    [ModApi]
-    public bool HudShown
-    {
-        get => hudLayer?.Visible ?? false;
-        set
-        {
-            if (hudLayer is not null) hudLayer.Visible = value;
-        }
-    }
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
@@ -336,6 +322,8 @@ public sealed partial class MatchView : Node3D
         // cbMenu takes the back button's place
         if (frame.Frame.Menu is not null) back.Visible = false;
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
+        // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
+        installs.Add(MatchParts.InstallAll(c));
         if (p.Stats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = p.Stats;
         ShowReport();
@@ -352,8 +340,10 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     (Control Ui, Button Back) BuildScreen(IntentEmitter intents, MatchParams p)
     {
-        var hudLayer = this.hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
+        var hudLayer = this.hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
         AddChild(hudLayer);
+        // hud=false: the HUD toggle's hiding from the start (F10 shows it)
+        if (!p.Hud) ToggleHud();
         var ui = UiTheme.Root("Ui");
         hudLayer.AddChild(ui);
         var panel = debugBox = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
@@ -533,11 +523,12 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
-    /// The camera to a cell (a message row's left click, a good button: <c>FocusOnCell</c> S 00785fe0).
+    /// The camera to a cell (a message row's left click, a good button: <c>FocusOnCell</c> S 00785fe0); nothing while another
+    /// owner has the camera (<see cref="TakeCamera"/>).
     /// </summary>
     public void FocusCell(MapPos cell)
     {
-        if (map is null || !map.Geometry.Map.InMap(cell.X, cell.Y)) return;
+        if (map is null || CameraOwner is not null || !map.Geometry.Map.InMap(cell.X, cell.Y)) return;
         if (original is not null) original.FocusOn(map.Geometry.CellCenter(cell));
         else orbit?.JumpTo(map.Geometry.CellCenter(cell));
     }
@@ -548,7 +539,7 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     void FocusPoint(Vector3 at)
     {
-        if (map is null) return;
+        if (map is null || CameraOwner is not null) return;
         if (original is not null) original.FocusOnPoint(at, map.Geometry);
         else orbit?.JumpTo(at);
     }
@@ -561,7 +552,7 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     internal void FocusVertex(int vx, int vy, bool jump)
     {
-        if (map is null) return;
+        if (map is null || CameraOwner is not null) return;
         var at = map.Geometry.Vertex(vx, vy);
         if (original is not null)
         {
@@ -638,14 +629,19 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     internal void GoToMessage(MapPos cell)
     {
+        if (CameraOwner is not null) return;
         original?.ToStandardMode();
         FocusCell(cell);
     }
 
     /// <summary>
-    /// The typed cheat's view toggle: the original's camera in or out of free flight.
+    /// The typed cheat's view toggle: the original's camera in or out of free flight; nothing while another owner has the
+    /// camera.
     /// </summary>
-    internal void ToggleFreeFlight() => original?.ToggleFreeFlight();
+    internal void ToggleFreeFlight()
+    {
+        if (CameraOwner is null) original?.ToggleFreeFlight();
+    }
 
     // the active players in slot order (the player table, ai::player::PlayerTable)
     static IEnumerable<IPlayerView> ActivePlayers(IWorldView world)
@@ -715,7 +711,7 @@ public sealed partial class MatchView : Node3D
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)
-        if (!posed && CoreGameSettings.Camera != match.CameraStyle) UseCamera(CoreGameSettings.Camera);
+        if (!posed && CameraOwner is null && CoreGameSettings.Camera != match.CameraStyle) UseCamera(CoreGameSettings.Camera);
         feeds.Frame();
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
@@ -733,6 +729,7 @@ public sealed partial class MatchView : Node3D
     {
         if (closed) return;
         closed = true;
+        EndScreen();
         Loading?.Dispose();
         if (worldBuild is not null)
         {

@@ -57,7 +57,8 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
 
 /// <summary>
 /// The action button panel as the layout gives it (<c>&lt;actionbuttonpanel&gt;</c>, <c>&lt;actionbuttons&gt;</c>, the
-/// <c>bt_action1..4</c> and <c>roundingamebutton</c> templates, the failure texts; ingame-ui.md §3.7).
+/// <c>bt_action1..4</c> and <c>roundingamebutton</c> templates, the failure texts; ingame-ui.md §3.7). <c>ButtonPos</c> holds the
+/// places of <c>btAction1..n</c>, as many as the layout has (the shipped one four).
 /// </summary>
 public sealed record ActionPanelLayout(Vector2 Size, UiPicture? Picture, Vector2[] ButtonPos, Vector2 ButtonSize, string IconTexture,
     Vector2 IconStart, Vector2 IconSize, Vector2 IconSpacing, UiPicture? HighlightGreen, UiPicture? HighlightRed, Vector2 HighlightSize,
@@ -162,14 +163,15 @@ public sealed class SelectionLayout
             problems.Add($"{UiLayout.IngameFile}: no <actionbuttonpanel> or <actionbuttons>; no action buttons");
             return null;
         }
-        var pos = new Vector2[4];
+        // btAction1..n while they exist (the original loads its four by name, LoadFromXml S 005f0f00; a layout patch may give more)
+        var pos = new List<Vector2>();
         string? template = null;
-        for (int i = 0; i < 4; i++)
+        for (int i = 1; panel.Element($"btAction{i}") is { } b; i++)
         {
-            var b = panel.Element($"btAction{i + 1}");
-            pos[i] = UiLayout.Pair(b?.Element("deployment"), "pos") ?? Vector2.Zero;
-            template ??= (string?)b?.Attribute("template");
+            pos.Add(UiLayout.Pair(b.Element("deployment"), "pos") ?? Vector2.Zero);
+            template ??= (string?)b.Attribute("template");
         }
+        if (pos.Count < 3) problems.Add($"{UiLayout.IngameFile}: <actionbuttonpanel> has {pos.Count} btAction buttons; without three no half circle for more actions");
         // bt_action1 → roundingamebutton: the button's size, its background texture (the icons' atlas) and its highlights
         var root = templates?.Root;
         var bt = template is null ? null : root?.Element(template);
@@ -186,7 +188,7 @@ public sealed class SelectionLayout
         foreach (var e in panel.Descendants("actionfailurecodes").Elements())
             if ((string?)e.Attribute("tag") is { } tag) failures[e.Name.LocalName] = tag;
         return new ActionPanelLayout(UiLayout.Pair(panel.Element("deployment"), "size") ?? Vector2.Zero,
-            UiLayout.Picture(panel.Element("shape")), pos, buttonSize, iconTexture is null ? "" : UiLayout.TexturePath(iconTexture),
+            UiLayout.Picture(panel.Element("shape")), pos.ToArray(), buttonSize, iconTexture is null ? "" : UiLayout.TexturePath(iconTexture),
             UiLayout.Pair(icons, "start") ?? Vector2.Zero, UiLayout.Pair(icons, "size") ?? Vector2.Zero,
             UiLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
         {

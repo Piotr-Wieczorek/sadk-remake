@@ -106,13 +106,14 @@ public static class MapEnvironment
     /// <c>Camera_BuildScreenCenterRay</c> S 0068cdc0) hits the ground (<see cref="GroundRay.HitApprox"/>); when it misses or the
     /// hit lies farther than 1000 the point 1000 along the ray is taken. With <c>d</c> the horizontal distance from the camera
     /// to that point, the result is <c>(60·hit + d·camera) / (60 + d)</c> in x and z, rounded to floats as the original stores
-    /// them.
+    /// them. A level ray (<c>direction.y</c> 0, which the original's camera never casts but a mod's first-person camera does)
+    /// cuts the plane at no finite point, and its NaN would light the frame with NaN: the remake takes it as a miss.
     /// </summary>
     public static (float X, float Z) FocusPoint(MapGeometry g, Vector3 origin, Vector3 direction)
     {
         var hit = Vector3.Zero;
         float t = GroundRay.HitApprox(g, origin, direction, ref hit);
-        if (t < 0 || t > 1000)
+        if (t < 0 || t > 1000 || !float.IsFinite(t) || !float.IsFinite(hit.X + hit.Z))
         {
             var far = new Vector3(direction.X * 1000f, direction.Y * 1000f, direction.Z * 1000f);
             hit = new Vector3(origin.X + far.X, origin.Y + far.Y, origin.Z + far.Z);

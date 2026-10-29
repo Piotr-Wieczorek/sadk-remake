@@ -2,6 +2,7 @@ using Godot;
 using Core.Game.Logic;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -24,12 +25,20 @@ public enum ShipRouteMode
 /// What the ship box (<c>InfoBoxShip</c>, kind 1) and the ship-route box (<c>InfoBoxShipRoute</c>, kind 0) show (ingame-ui.md
 /// §3.6).
 /// </summary>
+[ModApi]
 public sealed record ShipBoxContent
 {
     /// <summary>
-    /// The ship shown: the selected ship, or the local player's first ship in the route's list; none for a route without one.
+    /// The ship shown: the selected ship, or the local player's first ship in the route's list (or the one asked for,
+    /// <see cref="ShipBoxPart.ShownShip"/>); none for a route without one.
     /// </summary>
     public EntityId Ship { get; init; } = EntityId.None;
+
+    /// <summary>
+    /// The route box's every ship of the local player on the route, in the route's list order (the original's rules give a
+    /// player one; a mod may give more); the ship box's the selected ship alone.
+    /// </summary>
+    public IReadOnlyList<EntityId> Ships { get; init; } = Array.Empty<EntityId>();
 
     /// <summary>
     /// The route box's part.
@@ -119,9 +128,12 @@ public static class InfoBoxShips
     /// <summary>
     /// The content of the ship box (<paramref name="route"/> false) or the ship-route box for the selected ship or route, and the
     /// headline: the shown ship's name key (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0), <c>!NO SHIP</c> for a route without one of
-    /// the local player's, else <paramref name="headline"/>; null content without a selected ship or route.
+    /// the local player's, else <paramref name="headline"/>; null content without a selected ship or route. The route box shows
+    /// the local player's first ship in the route's list (S 0063cb70), or <paramref name="shown"/> when that is one of them [the
+    /// remake's own seam for a mod that gives a player several ships on a route; the original's rules give one].
     /// </summary>
-    public static (ShipBoxContent? Content, string Headline) Content(IWorldView world, bool route, SelectionTarget target, string headline, int local)
+    public static (ShipBoxContent? Content, string Headline) Content(IWorldView world, bool route, SelectionTarget target, string headline, int local,
+        EntityId? shown = null)
     {
         var navy = world.View<INavyQueries>();
         if (!route)
@@ -129,18 +141,22 @@ public static class InfoBoxShips
             if (target.Kind != GameSelection.Ship || !world.TryGet<IShipView>(target.Id, out var ship)) return (null, headline);
             return (new ShipBoxContent
             {
-                Ship = target.Id, Goods = CountGoods(world, ship.Packages), Settlers = CountSettlers(world, ship.CargoSettlers),
+                Ship = target.Id, Ships = new[] { target.Id }, Goods = CountGoods(world, ship.Packages),
+                Settlers = CountSettlers(world, ship.CargoSettlers),
             }, navy?.ShipNameKey(target.Id) ?? headline);
         }
         // the route: the selected one, or the route of a selected ship
         var routeId = target.Kind == GameSelection.ShipRoute ? target.Id
             : target.Kind == GameSelection.Ship && world.TryGet<IShipView>(target.Id, out var selected) ? selected.Route : EntityId.None;
         if (!world.TryGet<IShipRouteView>(routeId, out var shipRoute)) return (null, headline);
+        var own = new List<EntityId>();
         foreach (var id in shipRoute.Ships)
+            if (world.TryGet<IShipView>(id, out var o) && o.Owner == local) own.Add(id);
+        foreach (var id in shown is { } want && own.Contains(want) ? own.Where(x => x == want) : own)
         {
-            if (!world.TryGet<IShipView>(id, out var s) || s.Owner != local) continue;
+            if (!world.TryGet<IShipView>(id, out var s)) continue;
             var mode = s.ExpeditionActive ? ShipRouteMode.Expedition : s.MilitaryActive ? ShipRouteMode.Military : ShipRouteMode.Transport;
-            var box = new ShipBoxContent { Ship = id, Mode = mode, StateKey = StateKey(s) };
+            var box = new ShipBoxContent { Ship = id, Ships = own, Mode = mode, StateKey = StateKey(s) };
             box = mode switch
             {
                 ShipRouteMode.Transport => box with { Goods = CountGoods(world, s.Packages), Settlers = CountSettlers(world, s.CargoSettlers) },
@@ -276,6 +292,7 @@ public sealed class ShipBoxPart : InfoBoxPart
     /// <summary>
     /// The box's content (<see cref="InfoBoxShips.Content"/>), null without a selected ship or route.
     /// </summary>
+    [ModApi]
     public ShipBoxContent? Content { get; private set; }
 
     // InfoBoxShipRoute::ClearField1b08 S 0063c570 (UpdateDescription, when the box opens): the ship picture is drawn again
@@ -286,11 +303,29 @@ public sealed class ShipBoxPart : InfoBoxPart
     /// </summary>
     public EntityId PreviewShip => previewShip;
 
+    /// <summary>
+    /// The ship the route box shows when it is one of the local player's on the route (<see cref="ShipBoxContent.Ships"/>), else
+    /// the first of them, the original's (none: the first) [the remake's own seam for a mod's several ships per route].
+    /// </summary>
+    [ModApi]
+    public EntityId ShownShip { get; private set; } = EntityId.None;
+
+    /// <summary>
+    /// The route box shows <paramref name="ship"/> from now on (<see cref="ShownShip"/>), its content read again at once, so an
+    /// extension's <see cref="InfoBoxExtension.Update"/> can switch the ship in the frame it decides; the ship box ignores it.
+    /// </summary>
+    [ModApi]
+    public void ShowShip(IWorldView world, SelectionTarget target, int local, EntityId ship)
+    {
+        ShownShip = ship;
+        if (route) (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local, ShownShip);
+    }
+
     public override void Update(IWorldView world, SelectionTarget target, int local)
     {
         base.Update(world, target, local);
         Help = route ? InfoBoxShips.RouteHelp : InfoBoxShips.ShipHelp;
-        (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local);
+        (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local, ShownShip);
     }
 
     // InfoBoxShip::Update S 0063c100 / InfoBoxShipRoute::Update S 0063cb70

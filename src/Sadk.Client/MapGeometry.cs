@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -57,6 +58,7 @@ public sealed class MapGeometry
     /// <summary>
     /// The water plane's world height.
     /// </summary>
+    [ModApi]
     public float WaterY => SeaLevel * HeightScale;
 
     /// <param name="map">the map</param>
@@ -106,6 +108,7 @@ public sealed class MapGeometry
     /// <summary>
     /// A cell's sample vertex as a Godot position.
     /// </summary>
+    [ModApi]
     public Vector3 CellCenter(MapPos c)
     {
         var v = HexGrid.SampleVertex(c);
@@ -132,6 +135,7 @@ public sealed class MapGeometry
     /// <summary>
     /// The map's extent in Godot's x and z: (x0, x1, z0, z1) with x0 &lt; x1 and z0 &lt; z1.
     /// </summary>
+    [ModApi]
     public (float X0, float X1, float Z0, float Z1) Extent =>
         (OriginX, D3DX(Map.VertexWidth - 1, 1), -D3DZ(Map.VertexHeight - 1), -D3DZ(0));
 
@@ -202,11 +206,13 @@ public sealed class MapGeometry
     /// <summary>
     /// The terrain's height at a Godot (x, z), clamped to the map: the drawn surface (<see cref="HeightMode"/>).
     /// </summary>
+    [ModApi]
     public float HeightAt(float x, float z) => Surface.HeightAt(x, z, HeightMode);
 
     /// <summary>
     /// The cell whose sample vertex is nearest to a Godot (x, z); null outside the map.
     /// </summary>
+    [ModApi]
     public Cell? CellAt(float x, float z)
     {
         float d3dz = -z;

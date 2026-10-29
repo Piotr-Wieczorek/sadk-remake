@@ -1,6 +1,7 @@
 <Defs>
-  <!-- one definition per tribe, as the base game's: every cost good is a tribe's own -->
-  <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" Duration="20" RegenerationDelay="18000">
+  <!-- one definition per tribe, as the base game's: every cost good is a tribe's own; the icon a cell of ui_buffs no original
+       sacrifice uses (the globe) -->
+  <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" IconTexture="ui_buffs" IconRegion="92 224 40 40" Duration="20" RegenerationDelay="18000">
     <Costs>
       <Item Good="gemstonesBav" Amount="10"/>
       <Item Good="goldBav" Amount="10"/>

@@ -20,7 +20,7 @@ public sealed record SacrificeEffect(SacrificeEffectType Type, int Arg1, int Arg
 [ModApi]
 public class SacrificeDef : Def
 {
-    string name = "unknown", gfxName = "unknown", buffGfxName = "unknown";
+    string name = "unknown", gfxName = "unknown", buffGfxName = "unknown", iconTexture = "", iconRegion = "";
     int duration = 1, researchDuration, regenerationDelay = 1;
     SacrificeTarget target = SacrificeTarget.Owner;
     bool abortable = true, forCampaign;
@@ -42,6 +42,22 @@ public class SacrificeDef : Def
     /// </summary>
     [Presentation]
     public string BuffGfxName { get => buffGfxName; set => Set(ref buffGfxName, value); }
+
+    /// <summary>
+    /// The sacrifice's own icon [the remake's own, for a sacrifice the original's <c>iconconfig.xml &lt;Sacrifices&gt;</c> has no
+    /// entry for]: a texture as the layouts name one (<c>ui_buffs</c>, a file of <c>game/gfx/</c>; with an extension, such as a
+    /// mod's <c>myicon.png</c>, the file itself), with <see cref="IconRegion"/>. Empty: the icon of <c>iconconfig.xml</c> by
+    /// <see cref="Name"/>, as the original.
+    /// </summary>
+    [Presentation, OmitWhenEmpty]
+    public string IconTexture { get => iconTexture; set => Set(ref iconTexture, value); }
+
+    /// <summary>
+    /// The icon's cell in <see cref="IconTexture"/>: <c>"x y width height"</c> in pixels, as <c>iconconfig.xml</c>'s <c>pos</c>
+    /// and <c>size</c> (<c>"400 180 40 40"</c>, a cell of <c>ui_buffs</c> no original sacrifice uses).
+    /// </summary>
+    [Presentation, OmitWhenEmpty]
+    public string IconRegion { get => iconRegion; set => Set(ref iconRegion, value); }
 
     /// <summary>
     /// <c>sf_setDuration</c>: ticks; default 1.

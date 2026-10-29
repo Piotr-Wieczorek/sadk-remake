@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
@@ -14,8 +15,10 @@ namespace Core.Game.Rendering;
 public sealed record MatchContext
 {
     public required RenderContext Render { get; init; }
+    [ModApi]
     public required IntentEmitter Intents { get; init; }
     public required MatchParams Params { get; init; }
+    [ModApi]
     public required MatchView View { get; init; }
     public required CurrentMatch Match { get; init; }
 
@@ -29,6 +32,7 @@ public sealed record MatchContext
     /// <summary>
     /// The world as built, through its read-only views (sim-boundary.md §6.1).
     /// </summary>
+    [ModApi]
     public required IWorldView World { get; init; }
 
     public required MatchSetup Setup { get; init; }
@@ -37,6 +41,7 @@ public sealed record MatchContext
     /// The registry the world's types come from (the debug commands look their types up in it).
     /// </summary>
     public required Sadk.Engine.Registry.Registry? Registry { get; init; }
+    [ModApi]
     public required MapRenderer Renderer { get; init; }
 
     /// <summary>
@@ -74,8 +79,10 @@ public sealed record MatchContext
     /// <summary>
     /// The local player's slot (<see cref="MatchSeat.Slot"/>).
     /// </summary>
+    [ModApi]
     public int Local => Seat.Slot;
 
+    [ModApi]
     public MapGeometry Geometry => Map.Geometry;
 
     /// <summary>

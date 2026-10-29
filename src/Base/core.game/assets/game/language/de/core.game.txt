@@ -62,7 +62,7 @@
 !core.game.camera.look	Umsehen
 !core.game.pause	Pause
 !core.game.cyclespeed	Spielgeschwindigkeit
-!core.game.hud.toggle	Oberfläche ausblenden
+!core.game.hud.toggle	Oberfläche und Mauszeiger ausblenden
 !core.game.save	Schnellspeichern
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen
@@ -76,3 +76,9 @@
 !core.game.action2	Aktion 2
 !core.game.action3	Aktion 3
 !core.game.action4	Aktion 4
+!core.game.action5	Aktion 5
+!core.game.action6	Aktion 6
+!core.game.action7	Aktion 7
+!core.game.action8	Aktion 8
+!core.game.action9	Aktion 9
+!core.game.action10	Aktion 10

@@ -10,7 +10,7 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// The world-click state machine of the game screen (<c>nMenu::MenuSelection</c>, ingame-ui.md §2.9, §3.5-§3.7) without its
 /// views: the mode (1 normal, 2 build placement, 3 street placement), the selected object and its selection kind, the clicked
-/// cell, the actions on the four buttons with their availability, the pending confirmation and the street placement mode
+/// cell, the actions on the buttons (the original's four, more when mods add them) with their availability, the pending confirmation and the street placement mode
 /// (<see cref="StreetBuildMode"/>). Everything here is presentation state (sim-boundary.md §7); it reaches the simulation only
 /// through the commands it hands to <c>submit</c>. The build menu's part of mode 2 is the build controller's.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class MenuSelection
     readonly Func<IWorldView> world;
     readonly Func<MapPos, uint> flags;
     readonly Func<IGameCommand, bool> submit;
-    readonly string?[] actions = new string?[4];
+    readonly List<string?> actions = new(new string?[MinButtons]);
     readonly List<IGameCommand> outbox = new();
 
     /// <param name="world">the world's views (valid between two advances)</param>
@@ -85,8 +85,15 @@ public sealed class MenuSelection
     public MapPos Cell { get; private set; } = MapPos.None;
 
     /// <summary>
-    /// The actions on buttons 1..4 by name (<see cref="SelectionActions"/>), null hidden.
+    /// The original's buttons (<c>btAction1..4</c>, <c>ActionButtonPanel +0x288</c>): <see cref="Actions"/> has at least as many.
     /// </summary>
+    public const int MinButtons = 4;
+
+    /// <summary>
+    /// The actions on the buttons by name (<see cref="SelectionActions"/>), from button 1 on without gaps, then null (hidden)
+    /// up to <see cref="MinButtons"/>: the original's four, and more when a mod adds actions past them.
+    /// </summary>
+    [ModApi]
     public IReadOnlyList<string?> Actions => actions;
 
     /// <summary>
@@ -233,28 +240,26 @@ public sealed class MenuSelection
 
     /// <summary>
     /// <c>SetSelectionKind</c> S 00616f40: the attack slider hidden, the box of the kind chosen (<see cref="IInfoBox.Selected"/>:
-    /// kind 6 binds the attack slider to the selected building, updates its labels and shows it) and its four actions on the
-    /// buttons, the actions mods added to the box on its hidden ones; the box changes with the kind; with
-    /// <paramref name="refreshPanel"/> the panel opens.
+    /// kind 6 binds the attack slider to the selected building, updates its labels and shows it) and its actions on the buttons
+    /// from button 1 on without gaps (the original fills its four so); the box changes with the kind; with
+    /// <paramref name="refreshPanel"/> the panel opens. The actions mods added to the box follow the box's own
+    /// (<see cref="SelectionActions.Add"/>, <see cref="SelectionActions.AddToBox"/>), on the buttons past the original's four as well [the remake's own: the original
+    /// has four buttons; a fifth action is shown on the growing half circle, <see cref="ActionPanelRules.Geometry"/>].
     /// </summary>
     public void SetKind(string? kind, bool refreshPanel)
     {
         AttackSlider.Hide();
         Kind = kind;
-        Array.Clear(actions);
+        actions.Clear();
         if (InfoBoxes.Find(kind) is { } box)
         {
             box.Selected(this);
-            var own = box.Actions(this);
-            for (int i = 0; i < actions.Length && i < own.Count; i++) actions[i] = own[i];
-            int free = 0;
+            foreach (var own in box.Actions(this))
+                if (own is not null) actions.Add(own);
             foreach (var added in SelectionActions.AddedTo(box.Name))
-            {
-                while (free < actions.Length && actions[free] is not null) free++;
-                if (free == actions.Length) break;
-                actions[free] = added;
-            }
+                if (!actions.Contains(added)) actions.Add(added);
         }
+        while (actions.Count < MinButtons) actions.Add(null);
         Changed?.Invoke();
         if (refreshPanel && kind != SelectionKind.None) PanelRequested?.Invoke();
     }
@@ -269,7 +274,7 @@ public sealed class MenuSelection
         SceneTarget = SelectionTarget.None;
         Kind = SelectionKind.None;
         PendingConfirmation = null;
-        Array.Clear(actions);
+        ClearActions();
         Cell = MapPos.None;
         PanelClosed?.Invoke();
         PreviewRequested?.Invoke(Target);
@@ -409,6 +414,12 @@ public sealed class MenuSelection
         SetKind(kind, refreshPanel: false);
     }
 
+    void ClearActions()
+    {
+        actions.Clear();
+        while (actions.Count < MinButtons) actions.Add(null);
+    }
+
     bool Exists(SelectionTarget t)
     {
         var w = world();
@@ -451,17 +462,19 @@ public sealed class MenuSelection
     /// </summary>
     public string? ShownAction(int button)
     {
+        if (button < 0 || button >= actions.Count) return null;
         var a = actions[button];
         return SelectionActions.Find(a) is { } action ? action.ShownFor(this) : a;
     }
 
     /// <summary>
-    /// A button pressed (or its hotkey 1..4): an available action that needs a confirmation opens it; any other runs
-    /// (<c>ExecuteAction</c>). Returns the action, null when nothing happened.
+    /// A button pressed (0 the first; or its hotkey 1..4, and 5..0 for the buttons past the original's four): an available action
+    /// that needs a confirmation opens it; any other runs (<c>ExecuteAction</c>). Returns the action, null when nothing happened
+    /// (no such button among <see cref="Actions"/>).
     /// </summary>
     public string? Press(int button)
     {
-        if (button < 0 || button > 3) return null;
+        if (button < 0 || button >= actions.Count) return null;
         var action = ShownAction(button);
         if (action is null || !Availability(action).Available) return null;
         if (SelectionActions.Find(action) is { Confirm: true })

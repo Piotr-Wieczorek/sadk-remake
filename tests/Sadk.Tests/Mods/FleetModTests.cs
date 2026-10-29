@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Core.Game.Village;
+using Core.Game.Rendering.Selection;
 using Core.Game;
 using Core.Game.Map;
 using Core.Game.Navy;
@@ -70,6 +71,100 @@ public sealed class FleetModTests : IDisposable
         var set = Load(conversion);
         PlaySink(set);
         Assert.True(set.Unload().Clean);
+    }
+
+    /// <summary>
+    /// The fleet's client part (<c>tests/TestMods/FleetMod/Client</c>) on core.game's opened surface: the sea route's box of
+    /// both ships (the clicked one first, the other chosen in the box), the dock button on the route box's fourth button that
+    /// docks the ship the box shows, and on the docked ship's own box the undock button. Taken away with its registration.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void TheRouteBoxShowsEveryShipAndItsButtonDocksTheShownOne()
+    {
+        if (!MatchKit.Available || MatchKit.Conversion is not { } conversion) return;
+        var package = Path.Combine(AppContext.BaseDirectory, "testmods", "FleetMod");
+        foreach (var f in Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(kit.ModsFolder, "fleet", Path.GetRelativePath(package, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(f, target);
+        }
+        var set = Load(conversion);
+        RegisterPlayAndRemoveClient(set);
+        Assert.Null(Core.Game.Rendering.Selection.SelectionActions.Find("fleet.dock"));
+        Assert.True(set.Unload().Clean);
+    }
+
+    // in a frame of its own, so nothing of the mod's types stays referenced by the test's frame
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void RegisterPlayAndRemoveClient(ModSet set)
+    {
+        var registration = RegisterClient(set);
+        try
+        {
+            PlayClient(set);
+        }
+        finally
+        {
+            registration.Dispose();
+        }
+    }
+
+    // the client part into the mod's load context, registered as its client entry does (core.game's client entry needs a
+    // running Godot, so the test loads no client code through the mod set)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IDisposable RegisterClient(ModSet set)
+    {
+        Renderer.BaseSelection.Ensure();
+        var sim = set.Mods.Single(m => m.Id == "fleet").Code.Single(a => a.GetName().Name == "FleetMod");
+        var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
+            .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "FleetMod.Client", "bin", "FleetMod.Client.dll"));
+        return (IDisposable)client.GetType("Fleet.FleetClient")!.GetMethod("Register")!.Invoke(null, null)!;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayClient(ModSet set)
+    {
+        var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
+        var (world, navy, ships) = Open(new World(set.Simulation!, MatchKit.Setup(map), new WorldInputs(set.Registry, map.Map)));
+        Step(world, 400);
+        Assert.All(ships, x => Assert.Equal(Route, x.Movement.Route));
+        var s = Renderer.BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => world.Execute(c, 0).Accepted);
+        // a click on the second ship: the route's box (MakeUniqueFromState S 00615a10), the route's three actions and the dock
+        s.RefreshFrom(new SelectionTarget(GameSelection.Ship, ships[1].Id), refreshPanel: false);
+        Assert.Equal(SelectionKind.ShipRoute, s.Kind);
+        Assert.Equal(new[] { GameActions.ShipRouteStartExpedition, GameActions.ShipRouteStopExpedition, GameActions.ShipRouteFinishExpedition, "fleet.dock" },
+            s.Actions);
+        var part = Assert.IsType<ShipBoxPart>(InfoBoxes.Read(world, s.Kind, s.Target, "", 0, s));
+        var extension = Assert.Single(part.Extensions);
+        Assert.Equal("RouteShips", extension.GetType().Name);
+        // both ships of the player in the box (in the route's list order), the clicked one shown
+        var onRoute = part.Content!.Ships;
+        Assert.Equal(ships.Select(x => x.Id).Order(), onRoute.Order());
+        Assert.Equal(ships[1].Id, part.Content.Ship);
+        // the other chosen in the box: shown in the same frame, and the dock button acts on it
+        extension.GetType().GetMethod("Choose")!.Invoke(extension, new object[] { onRoute.ToList().IndexOf(ships[0].Id) });
+        extension.Update(world, s.Target, 0);
+        Assert.Equal(ships[0].Id, part.Content!.Ship);
+        Assert.Equal("fleet.dock", s.Press(3));
+        Assert.Equal("Dock", s.Sent[^1].GetType().Name);
+        Assert.Equal(ships[0].Id.Value, (long)s.Sent[^1].GetType().GetProperty("Ship")!.GetValue(s.Sent[^1])!);
+        Step(world, 600);
+        Assert.Equal(ShipFerry.FirstModState, ships[0].State);
+        Assert.False(ships[0].Movement.Route.IsValid);
+        // the docked ship: off the routes, its own box, the button shows undock, and its press sends the command again
+        s.RefreshFrom(new SelectionTarget(GameSelection.Ship, ships[0].Id), refreshPanel: false);
+        Assert.Equal(SelectionKind.Ship, s.Kind);
+        Assert.Equal("fleet.dock", s.Actions[0]);
+        Assert.Equal("fleet.undock", s.ShownAction(0));
+        Assert.Equal("fleet.undock", s.Press(0));
+        Step(world, 400);
+        Assert.Equal(Route, ships[0].Movement.Route);
+        // no ship selected: the button cannot be pressed
+        s.Reset();
+        Assert.Equal((false, 1), s.Availability("fleet.dock"));
     }
 
     // player 1, a god, runs its tribe's sink sacrifice at player 0 (the original's effect through the mod's SpareDockedShips):

@@ -111,11 +111,23 @@ public sealed partial class BuildController : Node
         (ActionKey(2), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key2 } }),
         (ActionKey(3), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key3 } }),
         (ActionKey(4), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key4 } }),
+        // the buttons past the original's four [the remake's own]: keys 5..9 and 0, free in the original's layout hotkeys
+        (ActionKey(5), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key5 } }),
+        (ActionKey(6), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key6 } }),
+        (ActionKey(7), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key7 } }),
+        (ActionKey(8), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key8 } }),
+        (ActionKey(9), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key9 } }),
+        (ActionKey(10), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key0 } }),
     };
 
     /// <summary>
-    /// The input action of an action button's hotkey (<c>btAction1..4</c>, hotkeys 1..4 in <c>menuingame.xml</c>); it emits
-    /// <c>core.game.action {button}</c>.
+    /// The action buttons with a hotkey: the original's four (<c>btAction1..4</c>) and six more for a mod's actions past them.
+    /// </summary>
+    public const int ActionHotkeys = 10;
+
+    /// <summary>
+    /// The input action of an action button's hotkey (<c>btAction1..4</c>, hotkeys 1..4 in <c>menuingame.xml</c>; 5..10 the
+    /// remake's keys 5..9 and 0 for the buttons past them); it emits <c>core.game.action {button}</c>.
     /// </summary>
     public static string ActionKey(int button) => $"core.game.action{button}";
 
@@ -400,7 +412,7 @@ public sealed partial class BuildController : Node
                 intents.Emit(action);
                 return;
             }
-        for (int b = 1; b <= 4; b++)
+        for (int b = 1; b <= ActionHotkeys; b++)
             if (e.IsActionPressed(ActionKey(b)))
             {
                 GetViewport().SetInputAsHandled();
@@ -424,15 +436,15 @@ public sealed partial class BuildController : Node
             selection.Cancel(silent: false);
             return;
         }
-        // clicks on the world
+        // clicks on the world; none while the HUD is hidden (MatchView.HideHud: its selection and placement are not seen)
         if (e is not InputEventMouseButton mb) return;
         if (mb.ButtonIndex == MouseButton.Left)
         {
             // left clicks on the world are swallowed while the session hangs (OnMouseButton0Down S 005eaae0)
-            if (WorldClick(mb, ref leftDown) && !match.Hanging && Pointer.CellUnder(mb.Position) is { } c) Click(c, mb.Position);
+            if (WorldClick(mb, ref leftDown) && !match.Hanging && match.HudShown && Pointer.CellUnder(mb.Position) is { } c) Click(c, mb.Position);
         }
         // no IsGameHanging gate on the right press (S 005eab40), unlike the left one
-        else if (mb.ButtonIndex == MouseButton.Right && WorldClick(mb, ref rightDown)) RightClick();
+        else if (mb.ButtonIndex == MouseButton.Right && WorldClick(mb, ref rightDown) && match.HudShown) RightClick();
     }
 
     /// <summary>

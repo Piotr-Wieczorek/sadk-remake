@@ -11,7 +11,7 @@ namespace Core.Game.Rendering.Selection;
 /// <list type="bullet">
 /// <item><description><c>core.game.select {x, y}</c>: a left click on the cell as the mode takes it (mode 1 selects what lies
 /// there or opens the build menu or the create-flag box; mode 3 extends the street).</description></item>
-/// <item><description><c>core.game.action {button, confirm?}</c>: action button 1..4 pressed (the hotkeys 1..4); with
+/// <item><description><c>core.game.action {button, confirm?}</c>: action button 1.. pressed (the hotkeys 1..4, 5..0 past them); with
 /// <c>confirm</c> a confirmation it opens is answered yes.</description></item>
 /// <item><description><c>core.game.street {x, y}</c>: the local player's flag on the cell selected and its "build street"
 /// action run (street placement starts there).</description></item>

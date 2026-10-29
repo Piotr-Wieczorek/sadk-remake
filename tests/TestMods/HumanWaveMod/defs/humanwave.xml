@@ -1,7 +1,8 @@
 <Defs>
   <!-- Doctrine of the Human Wave, one per tribe: a desperation attack paid in the tribe's hammers, bread and fish. For its
-       duration the owner's sword groups lose less to the group dampening (HumanWave.cs). -->
-  <Sacrifice key="humanwave.doctrineBav" Name="humanwave.doctrine" GfxName="carrierSpeedGfx" Duration="3000" Category="Fight"
+       duration the owner's sword groups lose less to the group dampening (HumanWave.cs). Its icon is a cell of ui_buffs no
+       original sacrifice uses (the fist). -->
+  <Sacrifice key="humanwave.doctrineBav" Name="humanwave.doctrine" GfxName="carrierSpeedGfx" IconTexture="ui_buffs" IconRegion="400 180 40 40" Duration="3000" Category="Fight"
              Target="Owner" RegenerationDelay="3600" ResearchDuration="9000">
     <Costs><Item Good="hammer" Amount="6"/><Item Good="bread" Amount="6"/><Item Good="fishBav" Amount="6"/></Costs>
   </Sacrifice>

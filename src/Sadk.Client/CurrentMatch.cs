@@ -32,7 +32,8 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// The input action of the HUD toggle (F10; the original's hidden developer icon <c>!Hide Ui for screenies...</c> of
     /// <c>nMenu::Game::SetupHud</c> S 005ed700, which the release never shows): it emits <c>core.game.hud.toggle</c>, which
-    /// shows or hides the game screen's panels for pictures of the world (<see cref="MatchView.HudShown"/>).
+    /// hides the game screen's panels, the world's markers and the mouse pointer for pictures of the world, and shows them
+    /// again (<see cref="MatchView.HideHud"/>).
     /// </summary>
     public const string HudAction = "core.game.hud.toggle";
 
@@ -119,9 +120,42 @@ public sealed partial class CurrentMatch
 
     /// <summary>
     /// Whether the game screen takes a key of <c>action</c> now: the pause key always, the others not while the session
-    /// hangs.
+    /// hangs, and while the HUD is hidden only those that open no hidden panel (<see cref="KeysWithoutHud"/>).
     /// </summary>
-    public bool TakesKey(string action) => action == PauseAction || !Hanging;
+    public bool TakesKey(string action) => action == PauseAction || !Hanging && (HudShown || KeysWithoutHud.Contains(action));
+
+    /// <summary>
+    /// The HUD toggle (<see cref="HudAction"/>): the toggle's hiding of the game screen on or off
+    /// (<see cref="MatchView.HideHud"/>: the panels, the world's markers and the mouse pointer).
+    /// </summary>
+    [Handler(HudAction)]
+    void ToggleHud() => View.Target?.ToggleHud();
+
+    /// <summary>
+    /// The game screen's panels are shown (<see cref="MatchView.HudShown"/>); true outside a match.
+    /// </summary>
+    public bool HudShown => View.Target?.HudShown ?? true;
+
+    /// <summary>
+    /// The HUD was shown (true) or hidden (false); the pause panel follows it.
+    /// </summary>
+    public event Action<bool>? HudChanged;
+
+    internal void NoteHud(bool shown) => HudChanged?.Invoke(shown);
+
+    /// <summary>
+    /// A dialog the player must answer opens: the HUD is shown again (<see cref="MatchView.RevealHud"/>).
+    /// </summary>
+    internal void RevealHud() => View.Target?.RevealHud();
+
+    /// <summary>
+    /// The game screen's keys that work while the HUD is hidden besides the pause: the speed, the HUD toggle, the save and the
+    /// settings panel (which shows the HUD again).
+    /// </summary>
+    static readonly HashSet<string> KeysWithoutHud = new(StringComparer.Ordinal)
+    {
+        SpeedAction, HudAction, SaveAction, Panels.IngameSettingsPanel.SettingsAction,
+    };
 
     /// <summary>
     /// The pause key (<c>nMenu::System::TogglePause</c> S 005da400): offline only (a local session), with the game screen
@@ -131,15 +165,6 @@ public sealed partial class CurrentMatch
     /// (<c>nMenu::Game::SetPaused</c> S 005ea9b0). The original's chat line <c>!Pause</c> for a session of another role cannot
     /// happen: the roles that have peers return before it.
     /// </summary>
-    /// <summary>
-    /// The HUD toggle (<see cref="HudAction"/>): the game screen's panels hidden or shown again.
-    /// </summary>
-    [Handler(HudAction)]
-    void ToggleHud()
-    {
-        if (View.Target is { } view) view.HudShown = !view.HudShown;
-    }
-
     [Handler("core.game.pause")]
     void TogglePause()
     {

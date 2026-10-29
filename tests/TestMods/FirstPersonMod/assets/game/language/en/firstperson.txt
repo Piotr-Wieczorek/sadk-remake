@@ -1,0 +1,10 @@
+// the first-person mod's texts (key TAB text): its keys on the keys tab
+!firstperson	First person
+!firstperson.toggle	First person on or off
+!firstperson.forward	Walk forward
+!firstperson.back	Walk back
+!firstperson.left	Walk left
+!firstperson.right	Walk right
+!firstperson.jump	Jump (rise in the water)
+!firstperson.sprint	Sprint
+!firstperson.dive	Dive

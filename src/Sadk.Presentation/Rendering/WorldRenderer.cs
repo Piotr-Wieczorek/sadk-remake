@@ -141,6 +141,7 @@ public partial class WorldRenderer : Node3D
     /// field of view of 50° at every aspect and near plane 1 (renderer.md §8.1); a world-specific renderer may change it.
     /// Its far plane follows the fog (renderer.md §11.1); its pose belongs to whoever moves it.
     /// </summary>
+    [ModApi]
     public Camera3D Camera { get; } = null!;
 
     /// <summary>
@@ -162,6 +163,7 @@ public partial class WorldRenderer : Node3D
     /// What the layers offer one another while a world is shown (renderer.md §2.2): a layer resolves the services it uses in
     /// its <c>Show</c>, by interface, never another layer by its type.
     /// </summary>
+    [ModApi]
     public RenderServices Services { get; } = new();
 
     /// <summary>
@@ -181,11 +183,13 @@ public partial class WorldRenderer : Node3D
     /// The eye distance up to which the world's fog keeps its own distances; beyond it the fog follows the zoom
     /// (<see cref="FogMode.Dynamic"/>, renderer.md §11.1). For a match map the original's farthest eye distance.
     /// </summary>
+    [ModApi]
     public float ReferenceEyeDistance { get; }
 
     /// <summary>
     /// The ground point the camera looks at (the environment and the fog are measured from it).
     /// </summary>
+    [ModApi]
     public Vector3 Focus { get; private set; }
 
     /// <summary>
@@ -217,6 +221,7 @@ public partial class WorldRenderer : Node3D
     /// from the previous frame's camera and trails the scene while it moves. Stays above the presentation clock's
     /// <c>int.MinValue</c>.
     /// </summary>
+    [ModApi]
     public const int CameraProcessPriority = -1000;
 
     /// <param name="worldKind">the kind of world, the key of its registered layers</param>
@@ -380,6 +385,7 @@ public partial class WorldRenderer : Node3D
     /// Where the camera looks: the ground focus point and the eye's distance from it. A camera controller calls this
     /// whenever it moves the camera.
     /// </summary>
+    [ModApi]
     public void SetView(Vector3 focus, float eyeDistance)
     {
         Focus = focus;

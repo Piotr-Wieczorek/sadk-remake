@@ -62,7 +62,7 @@
 !core.game.camera.look	Look around
 !core.game.pause	Pause
 !core.game.cyclespeed	Game speed
-!core.game.hud.toggle	Hide the interface
+!core.game.hud.toggle	Hide the interface and the mouse pointer
 !core.game.save	Quick save
 !core.game.settings	Game settings
 !core.game.options	Options
@@ -76,3 +76,9 @@
 !core.game.action2	Action 2
 !core.game.action3	Action 3
 !core.game.action4	Action 4
+!core.game.action5	Action 5
+!core.game.action6	Action 6
+!core.game.action7	Action 7
+!core.game.action8	Action 8
+!core.game.action9	Action 9
+!core.game.action10	Action 10

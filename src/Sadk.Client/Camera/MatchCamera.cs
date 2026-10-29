@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
+using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Camera;
 
@@ -111,7 +112,9 @@ public sealed partial class MatchCamera : Node
     readonly Func<Vector3?> home = null!;
     readonly HashSet<string> held = new();
     Vector2 anchor, lastMouse;
-    bool anchored, mouseKnown, cursorHidden, shift, lastMouseKnown;
+    bool anchored, mouseKnown, shift, lastMouseKnown;
+    // the look-around's hidden pointer, asked of the pointer's owner (CursorMode) while it stands
+    IDisposable? cursorHidden;
     float lastDt;
 
     /// <summary>
@@ -322,17 +325,31 @@ public sealed partial class MatchCamera : Node
         if (!dragging) anchored = false;
         lastMouse = viewport.GetMousePosition();
         lastMouseKnown = true;
-        if (cursor.Show is { } show && show == cursorHidden)
+        if (cursor.Show is { } show)
         {
-            cursorHidden = !show;
-            Input.MouseMode = show ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Hidden;
+            if (!show) cursorHidden ??= CursorMode.Request(Look, CursorState.Hidden);
+            else ReleaseCursor();
         }
         Apply();
     }
 
-    public override void _ExitTree()
+    void ReleaseCursor()
     {
-        if (cursorHidden) Input.MouseMode = Input.MouseModeEnum.Visible;
-        cursorHidden = false;
+        cursorHidden?.Dispose();
+        cursorHidden = null;
     }
+
+    /// <summary>
+    /// The camera steps aside (<see cref="MatchView.TakeCamera"/>): the held keys and buttons end and the look-around's hidden
+    /// pointer is given back, so nothing of a hold outlives it.
+    /// </summary>
+    public void Park()
+    {
+        held.Clear();
+        anchored = false;
+        lastMouseKnown = false;
+        ReleaseCursor();
+    }
+
+    public override void _ExitTree() => ReleaseCursor();
 }

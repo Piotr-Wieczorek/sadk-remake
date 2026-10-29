@@ -240,6 +240,8 @@ public sealed partial class IngameSettingsPanel : Control
     public void Open(int tab = -1)
     {
         if (Me is not { } me) return;
+        // a panel the player works in: the HUD shown again when it was hidden (MatchView.HideHud)
+        match.RevealHud();
         if (IsOpen)
         {
             if (tabs is not null && tab >= 0 && tab < tabs.Pages.Count) tabs.Select(tab, notify: false);

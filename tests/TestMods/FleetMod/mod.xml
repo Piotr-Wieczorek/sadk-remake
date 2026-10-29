@@ -1,7 +1,9 @@
 <Mod id="fleet" version="1.0.0">
   <Title>Fleet</Title>
-  <Description>The maintainer's idea 3 (accessibility pass): several ferries of a player per sea route (fleet.ferriesPerRoute, two by default), sharing the exit's docks; a ship docked off the routes, kept afloat at its anchorage and spared by the sink sacrifice.</Description>
+  <Description>The maintainer's idea 3 (accessibility pass): several ferries of a player per sea route (fleet.ferriesPerRoute, two by default), sharing the exit's docks; a ship docked off the routes, kept afloat at its anchorage and spared by the sink sacrifice; a dock / undock button for an own ship, and the sea route's box shows each of the player's ships on the route.</Description>
+  <Dependencies><Requires id="core.game"/></Dependencies>
   <Assemblies>
     <Simulation>bin/FleetMod.dll</Simulation>
+    <Client>bin/FleetMod.Client.dll</Client>
   </Assemblies>
 </Mod>

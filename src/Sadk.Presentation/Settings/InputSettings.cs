@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using System.Xml.Linq;
 using Godot;
 using Sadk.Engine.Settings;
@@ -216,6 +217,7 @@ public static class InputActions
     /// Declares an action unless it exists: the player's bindings when the settings have them, else <c>defaults</c>.
     /// The bindings in effect are recorded in the settings, so the file lists the action. False when the action existed.
     /// </summary>
+    [ModApi]
     public static bool Declare(string action, IEnumerable<InputEvent> defaultEvents)
     {
         if (InputMap.HasAction(action)) return false;
@@ -253,6 +255,7 @@ public static class InputActions
     /// <summary>
     /// Takes an action out of the map (its bindings stay in the settings).
     /// </summary>
+    [ModApi]
     public static void Remove(string action)
     {
         if (InputMap.HasAction(action)) InputMap.EraseAction(action);
