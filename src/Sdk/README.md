@@ -498,12 +498,21 @@ a class marked `[Rule]` in its simulation assembly, without Harmony: a construct
 order (name `core.game` among your dependencies, and any mod whose rule you build on). `Setting` names a bool startup
 setting of your mod that switches the implementation; while it is off, the rule is the one below.
 
+**Build on the answer below.** Another mod may sit below yours (or above it), so a wrapper starts from what the rule below
+answers and changes only what it is about: double `below.Amount(q)`, not `q.Amount`; add a place to `below.Capacity(q)`;
+take the larger of your value and below's where yours is a minimum; turn only the base answer you fix
+(`below.HalfType(q) == StreetType.Land`) into yours. A wrapper that answers some queries without asking below silences every
+mod beneath it for those queries, and a replacement silences them all, so replace only when your rule is meant to be the
+whole decision. Where the rule below must not see a part of the query, ask it with that part changed
+(`below.AllowsCell(q with { MaxDepth = int.MaxValue })`, refined's water streets of any depth). The shipped mods do so:
+`src/Mods/Refined/RefinedRules.cs`, `tests/TestMods/ScotsRoadsMod`.
+
 ```csharp
 [Rule(Setting = "richFisheries")]                       // declared in your settings stage, SettingScope.Startup
 public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
 {
     public int Amount(in ProductAmountQuery q) =>
-        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? q.Amount * 2 : below.Amount(q);
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? below.Amount(q) * 2 : below.Amount(q);
 }
 ```
 
@@ -518,7 +527,7 @@ public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
     [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;   // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
 
     public int Amount(in ProductAmountQuery q) =>
-        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? q.Amount * Factor : below.Amount(q);
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? below.Amount(q) * Factor : below.Amount(q);
 }
 ```
 

@@ -31,15 +31,16 @@ public sealed class FleetSettings : ISettingsStage
 }
 
 /// <summary>
-/// Several ferries of a player per sea route (two by default, the setting <c>fleet.ferriesPerRoute</c>); expeditions and sea
-/// attacks keep the original's one. A harbour exit has two docks: a ferry beyond them waits for a free one.
+/// Several ferries of a player per sea route: at least the setting <c>fleet.ferriesPerRoute</c> (two by default), more where
+/// the rule below allows more; expeditions and sea attacks keep the rule below's (the original's one). A harbour exit has two
+/// docks: a ferry beyond them waits for a free one.
 /// </summary>
 [Rule]
 public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
 {
     [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
 
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Ferries : below.Capacity(q);
+    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, below.Capacity(q)) : below.Capacity(q);
 }
 
 /// <summary>

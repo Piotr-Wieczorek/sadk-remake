@@ -5,13 +5,13 @@ using Sadk.Engine.Simulation;
 namespace AntiStallMod;
 
 /// <summary>
-/// <c>transport.flagOverflow</c>: every flag has one overflow place, so a carrier before a full flag can put his package down
-/// and take the next one.
+/// <c>transport.flagOverflow</c>: every flag has one overflow place more than the rule below gives it (the original none), so a
+/// carrier before a full flag can put his package down and take the next one.
 /// </summary>
 [Rule]
-public sealed class OneOverflowPlace : IFlagOverflowRule
+public sealed class OneOverflowPlace(IFlagOverflowRule below) : IFlagOverflowRule
 {
-    public int Capacity(in FlagOverflowQuery query) => 1;
+    public int Capacity(in FlagOverflowQuery query) => below.Capacity(query) + 1;
 }
 
 /// <summary>

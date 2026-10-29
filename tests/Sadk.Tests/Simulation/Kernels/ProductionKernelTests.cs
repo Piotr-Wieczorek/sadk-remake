@@ -102,6 +102,26 @@ public class ProductionKernelTests
         Assert.Equal(6, output.GetCount(c.EgyptCorn));
     }
 
+    /// <summary>
+    /// The refined rule builds on the rule below it: over a mod's rule that adds a unit to every product, a blessed farm yields
+    /// twice the mod's amount, and the original's own doubling of <c>corn</c> is not applied a second time.
+    /// </summary>
+    [Fact]
+    public void TheRefinedBlessingDoublesWhatAModBelowYields()
+    {
+        IProductAmountRule refined = new global::Refined.FieldBlessingOfEveryFarm(new OneMore(Original));
+        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(c.Farm, 0, 0, 0, refined));
+        Assert.Equal((c.Corn, 4), ProductionRules.ProductOutput(c.Farm, 0, 0, 1, refined));
+        Assert.Equal((c.EgyptCorn, 8), ProductionRules.ProductOutput(EgyptFarm, 0, 0, 1, refined));
+        Assert.Equal((c.Bread, 2), ProductionRules.ProductOutput(c.Bakery, 0, 0, 1, refined));
+    }
+
+    // a mod's rule below refined: one unit more of every product
+    sealed class OneMore(IProductAmountRule below) : IProductAmountRule
+    {
+        public int Amount(in ProductAmountQuery query) => below.Amount(query) + 1;
+    }
+
     // an Egyptian farm as the data has it (farmClay: egyptCorn, working mode 2), its amount 3 to tell the numbers apart
     BuildingDef EgyptFarm
     {
