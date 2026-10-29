@@ -3,3 +3,5 @@
 !archery.settlerLife	Lebenspunkte eines Siedlers, auf den der Bogenschützenturm schießt
 !archery.farHitPercent	Trefferchance des Bogenschützenturms am Rand seiner Reichweite (Prozent der nahen)
 !archery.restAfterKill	Ticks, die ein Bogenschützenturm nach einem tödlichen Treffer ruht
+archery.tower	Bogenschützenturm
+archery.tower_desc	Ein Wachturm mit Bogenschützen: er schießt auf feindliche Siedler in seiner Reichweite, auf Träger zuerst, und ruht nach jedem Treffer, der tötet.

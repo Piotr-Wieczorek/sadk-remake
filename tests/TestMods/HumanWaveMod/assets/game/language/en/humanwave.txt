@@ -1,0 +1,3 @@
+// humanwave's texts (key TAB text, as the original's tables)
+humanwave.doctrine	Doctrine of the Human Wave
+humanwave.doctrine_desc	For its duration your swordsmen fighting together lose less to the crowding of a group: three of them strike twice as hard as one. A desperate assault, paid in hammers, bread and fish.

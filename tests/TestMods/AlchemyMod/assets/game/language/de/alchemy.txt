@@ -1,0 +1,3 @@
+// Texte von alchemy (Schlüssel TAB Text, wie die Tabellen des Originals)
+mineralAlchemy	Segen der Mineralalchemie
+mineralAlchemy_desc	Der Boden deines Gebiets füllt sich wieder: jedes Vorkommen kehrt zu der Menge zurück, die es bei der ersten Besiedlung hatte.

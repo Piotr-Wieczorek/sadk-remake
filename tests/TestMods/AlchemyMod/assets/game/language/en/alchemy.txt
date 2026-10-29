@@ -1,0 +1,3 @@
+// alchemy's texts (key TAB text, as the original's tables)
+mineralAlchemy	Blessing of Mineral Alchemy
+mineralAlchemy_desc	The ground of your territory is filled again: every deposit returns to the amount it held when the land was first settled.
