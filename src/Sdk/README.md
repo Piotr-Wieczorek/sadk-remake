@@ -1156,7 +1156,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitQuery`,
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
-- `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`
+- `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`, `MapServices.Register`, `MatchView.HudShown`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `ICharacterPlaces`
 - `Core.Game.Rendering.FogOfWar`: `IFogOfWar`

@@ -62,6 +62,7 @@
 !core.game.camera.look	Umsehen
 !core.game.pause	Pause
 !core.game.cyclespeed	Spielgeschwindigkeit
+!core.game.hud.toggle	Oberfläche ausblenden
 !core.game.save	Schnellspeichern
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Godot;
@@ -160,6 +161,21 @@ public sealed partial class MatchView : Node3D
     ScriptUiPresenter? scriptUi;
     Sadk.Engine.Text.TextService? mapTexts;
     MatchHud? hud;
+    CanvasLayer? hudLayer;
+
+    /// <summary>
+    /// The game screen's panels are shown (the HUD toggle F10, <c>core.game.hud.toggle</c>; <c>hud=false</c> starts without
+    /// them): hidden, only the world is drawn, for pictures of it.
+    /// </summary>
+    [ModApi]
+    public bool HudShown
+    {
+        get => hudLayer?.Visible ?? false;
+        set
+        {
+            if (hudLayer is not null) hudLayer.Visible = value;
+        }
+    }
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
@@ -255,6 +271,7 @@ public sealed partial class MatchView : Node3D
         match.Begin(running);
         installs.Add(() => match.End(running));
         installs.Add(match.MessageArchive.Bind(new Messages.LocalMessageArchive(messages, local)));
+        installs.Add(match.View.Bind(this));
         Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
         var colours = new PlayerColours(PlayerPalette(rc));
@@ -335,7 +352,7 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     (Control Ui, Button Back) BuildScreen(IntentEmitter intents, MatchParams p)
     {
-        var hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
+        var hudLayer = this.hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
         AddChild(hudLayer);
         var ui = UiTheme.Root("Ui");
         hudLayer.AddChild(ui);

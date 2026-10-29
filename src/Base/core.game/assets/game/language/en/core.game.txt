@@ -62,6 +62,7 @@
 !core.game.camera.look	Look around
 !core.game.pause	Pause
 !core.game.cyclespeed	Game speed
+!core.game.hud.toggle	Hide the interface
 !core.game.save	Quick save
 !core.game.settings	Game settings
 !core.game.options	Options

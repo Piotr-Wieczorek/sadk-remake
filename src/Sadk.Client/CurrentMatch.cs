@@ -30,6 +30,13 @@ public sealed partial class CurrentMatch
     public const string SpeedAction = "core.game.cyclespeed";
 
     /// <summary>
+    /// The input action of the HUD toggle (F10; the original's hidden developer icon <c>!Hide Ui for screenies...</c> of
+    /// <c>nMenu::Game::SetupHud</c> S 005ed700, which the release never shows): it emits <c>core.game.hud.toggle</c>, which
+    /// shows or hides the game screen's panels for pictures of the world (<see cref="MatchView.HudShown"/>).
+    /// </summary>
+    public const string HudAction = "core.game.hud.toggle";
+
+    /// <summary>
     /// The game screen's keys with their default keys, declared by core.game's client entry point (rebindable in
     /// <c>settings.xml &lt;Input&gt;</c>).
     /// </summary>
@@ -37,6 +44,7 @@ public sealed partial class CurrentMatch
     {
         (PauseAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.P } }),
         (SpeedAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.V } }),
+        (HudAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.F10 } }),
     };
 
     readonly IntentEmitter intents;
@@ -51,6 +59,11 @@ public sealed partial class CurrentMatch
     /// into the local player's <c>Messages</c> record (<see cref="SaveMatch"/>).
     /// </summary>
     internal MatchBinding<Messages.LocalMessageArchive> MessageArchive { get; } = new();
+
+    /// <summary>
+    /// The running match's view, bound by the match while it runs.
+    /// </summary>
+    internal MatchBinding<MatchView> View { get; } = new();
 
     /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
@@ -118,6 +131,15 @@ public sealed partial class CurrentMatch
     /// (<c>nMenu::Game::SetPaused</c> S 005ea9b0). The original's chat line <c>!Pause</c> for a session of another role cannot
     /// happen: the roles that have peers return before it.
     /// </summary>
+    /// <summary>
+    /// The HUD toggle (<see cref="HudAction"/>): the game screen's panels hidden or shown again.
+    /// </summary>
+    [Handler(HudAction)]
+    void ToggleHud()
+    {
+        if (View.Target is { } view) view.HudShown = !view.HudShown;
+    }
+
     [Handler("core.game.pause")]
     void TogglePause()
     {
