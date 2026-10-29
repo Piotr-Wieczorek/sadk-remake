@@ -216,15 +216,16 @@ public sealed class StrikeRules : MilitaryPart
 
     /// <summary>
     /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt"/>): it has no life
-    /// points, so any hit kills it through the dying path (<see cref="Settler.Kill"/>); not while the cinematic flag is set, as
-    /// <c>Livepoints::Damage</c> S 0065dc20 takes no damage then. No kill is credited (the statistics count soldiers).
-    /// Returns the damage dealt: <paramref name="value"/> when it killed, else 0.
+    /// points, so a hit with damage kills it through the dying path (<see cref="Settler.Kill"/>), one without (0: a miss, or a
+    /// wound a mod counts itself) harms nothing; not while the cinematic flag is set, as <c>Livepoints::Damage</c> S 0065dc20
+    /// takes no damage then. No kill is credited (the statistics count soldiers). Returns the damage dealt:
+    /// <paramref name="value"/> when it killed, else 0.
     /// </summary>
     [ModApi]
     public int HitSettler(Settler victim, int attackerPlayer, int value)
     {
         if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value);
-        if (CinematicActive || !victim.Kill()) return 0;
+        if (value <= 0 || CinematicActive || !victim.Kill()) return 0;
         return value;
     }
 

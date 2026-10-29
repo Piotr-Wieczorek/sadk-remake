@@ -3,6 +3,7 @@ using Core.Game.Military;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Content;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -12,8 +13,12 @@ namespace ArcheryMod;
 /// The archery tower's bow (idea 1): <c>&lt;Component use="archery.shooter" level="1"/&gt;</c> on a finished tower shoots at
 /// the nearest enemy settler within the bow's range, a carrier before any other (the point is the enemy's logistics),
 /// with the hit damage, range, cooldown and projectile of the tribe's bow soldier of the level index (the owner's damage
-/// bonus applied as the soldier's would be). An arrow kills a settler without life points and hurts a soldier. The tower
-/// needs no explorer inside, cannot be attacked or captured (its soldier limit is the watchtower's 0), and every arrow hits.
+/// bonus applied as the soldier's would be). An arrow hits by the original's bow roll (<see cref="StrikeRules.HitThreshold"/>:
+/// the bow's blocking chance, +50 against a moving target, the owner's archer sacrifice) and then by the distance: the
+/// chance falls from full next to the tower to <see cref="FarHitPercent"/> % of it at the range's edge. A settler that is
+/// no soldier has <see cref="SettlerLife"/> life points here (the mod's <see cref="Wounds"/>; the original gives it none),
+/// a soldier takes the damage as from a bowman. After a kill the tower rests <see cref="RestAfterKill"/> ticks. The tower
+/// needs no explorer inside and cannot be attacked or captured (its soldier limit is the watchtower's 0).
 /// </summary>
 [ComponentType(Name)]
 public sealed class ShooterType : IComponentType
@@ -25,15 +30,105 @@ public sealed class ShooterType : IComponentType
         if (use.Int("level", 1) is < 0 or > 4) yield return "level must be 0 to 4";
     }
 
-    public ComponentState Create(in ComponentContext component) => new ShooterState(component.Use.Int("level", 1));
+    /// <summary>
+    /// The life points of a settler that is no soldier (<c>archery.settlerLife</c>).
+    /// </summary>
+    [StartupSetting("settlerLife")] public int SettlerLife { get; set; } = 30;
+
+    /// <summary>
+    /// The hit chance's share at the range's edge, in percent (<c>archery.farHitPercent</c>).
+    /// </summary>
+    [StartupSetting("farHitPercent")] public int FarHitPercent { get; set; } = 50;
+
+    /// <summary>
+    /// The ticks a tower rests after a kill (<c>archery.restAfterKill</c>).
+    /// </summary>
+    [StartupSetting("restAfterKill")] public int RestAfterKill { get; set; } = 300;
+
+    public ComponentState Create(in ComponentContext component) => new ShooterState(component.Use.Int("level", 1), this);
+}
+
+/// <summary>
+/// The archery tower's settings: its startup settings on core.game's GAME tab.
+/// </summary>
+public sealed class ArcheryMod : IMod
+{
+    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new ArcherySettings());
+}
+
+/// <summary>
+/// <see cref="ShooterType"/>'s numbers as startup settings.
+/// </summary>
+public sealed class ArcherySettings : ISettingsStage
+{
+    public void Declare(ModSettings settings)
+    {
+        settings.Section("archery", tab: "game");
+        settings.Int("settlerLife", 30, 1, 200, SettingScope.Startup, "The life points of a settler the archery tower shoots at");
+        settings.Int("farHitPercent", 50, 0, 100, SettingScope.Startup, "The archery tower's hit chance at the edge of its range, in percent of the near one");
+        settings.Int("restAfterKill", 300, 0, 3000, SettingScope.Startup, "The ticks an archery tower rests after a kill");
+    }
+}
+
+/// <summary>
+/// The wounds of the settlers without life points the archery towers hit: the damage each has taken, saved and hashed with
+/// the match; a settler's entry goes with it.
+/// </summary>
+[SimSystem("archery.wounds", After = "core.game.military")]
+public sealed class Wounds : GameSystem, ISaveSection
+{
+    readonly SortedDictionary<long, int> taken = new();
+
+    public override void Start(MatchSetup setup) => On<EntityRemoved>(e => taken.Remove(e.Id.Value));
+
+    /// <summary>
+    /// The damage the settler has taken with this hit added.
+    /// </summary>
+    public int Add(Settler settler, int damage) => taken[settler.Id.Value] = taken.GetValueOrDefault(settler.Id.Value) + damage;
+
+    /// <summary>
+    /// The damage the settler has taken.
+    /// </summary>
+    public int Of(Settler settler) => taken.GetValueOrDefault(settler.Id.Value);
+
+    public void Save(SaveWriter w)
+    {
+        w.Int32(taken.Count);
+        foreach (var (id, damage) in taken)
+        {
+            w.Int64(id);
+            w.Int32(damage);
+        }
+    }
+
+    public void Load(SaveReader r, SaveLoad load)
+    {
+        taken.Clear();
+        int n = r.Int32();
+        for (int i = 0; i < n; i++) taken[r.Int64()] = r.Int32();
+    }
+
+    public override void WriteState(ChecksumWriter w)
+    {
+        foreach (var (id, damage) in taken)
+        {
+            w.Int64(id);
+            w.Int32(damage);
+        }
+    }
 }
 
 /// <summary>
 /// One tower's cooldown and the arrows it shot.
 /// </summary>
-public sealed class ShooterState(int level) : ComponentState
+public sealed class ShooterState(int level, ShooterType type) : ComponentState
 {
     public int Level { get; } = level;
+
+    /// <summary>
+    /// The settlers this tower has killed.
+    /// </summary>
+    public int Kills { get; set; }
 
     /// <summary>
     /// The ticks until the next shot may leave.
@@ -58,8 +153,32 @@ public sealed class ShooterState(int level) : ComponentState
         if (military.Garrisons.TribeOf(tower.Owner) is not { } tribe
             || SoldierTable.GetSoldier(military.Config, tribe, 1, Level)?.Definition?.Soldier is not { } bow) return;
         if (Target(world, tower, bow.BowRange) is not { } target) return;
-        tower.ShootAt(target, military.StrikeRules.HitDamageOf(bow, tower.Owner), bow.ProjectileType);
         Cooldown = bow.AttackTime;
+        // the original's bow roll (NMovie::Fight::Start S 007798d0: a hit when the threshold is below rand % 100), then the
+        // distance's: full next to the tower, FarHitPercent % of it at the range's edge
+        int threshold = StrikeRules.HitThreshold(bow.BlockingChance, target.Movement.IsBusy, true, military.Sacrifices?.ArcherHitChanceFactor(tower.Owner) ?? 1f);
+        bool hit = threshold < (int)(world.Random.Next() % 100);
+        int d = Math.Max(1, HexGrid.Distance(tower.Cell, target.Cell));
+        int share = 100 - (100 - type.FarHitPercent) * (d - 1) / Math.Max(1, bow.BowRange - 1);
+        hit &= (int)(world.Random.Next() % 100) < share;
+        int damage = military.StrikeRules.HitDamageOf(bow, tower.Owner);
+        if (target is Soldier)
+        {
+            // a soldier takes any arrow's damage (at least 1): only a hit flies at him
+            if (!hit) return;
+            tower.ShootAt(target, damage, bow.ProjectileType);
+        }
+        else
+        {
+            // a settler without life points: the wound is counted at the shot, the arrow that reaches the life kills
+            bool lethal = hit && world.System<Wounds>().Add(target, damage) >= type.SettlerLife;
+            tower.ShootAt(target, lethal ? damage : 0, bow.ProjectileType);
+            if (lethal)
+            {
+                Kills++;
+                Cooldown = Math.Max(Cooldown, type.RestAfterKill);
+            }
+        }
         Shots++;
     }
 
@@ -91,17 +210,20 @@ public sealed class ShooterState(int level) : ComponentState
     {
         w.Int32(Cooldown);
         w.Int32(Shots);
+        w.Int32(Kills);
     }
 
     public override void Load(SaveReader r, SaveLoad load)
     {
         Cooldown = r.Int32();
         Shots = r.Int32();
+        Kills = r.Int32();
     }
 
     public override void WriteChecksum(ChecksumWriter w)
     {
         w.Int32(Cooldown);
         w.Int32(Shots);
+        w.Int32(Kills);
     }
 }

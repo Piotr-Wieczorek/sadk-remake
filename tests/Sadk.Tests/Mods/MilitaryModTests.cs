@@ -113,12 +113,16 @@ public sealed class MilitaryModTests : IDisposable
         Assert.NotNull(carrier);
         var host = MatchKit.Host(world);
         var events = new List<SimEvent>();
-        for (int i = 0; i < 400 && !carrier.IsDying; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
-        Assert.True(carrier.IsDying, "the carrier was not hit");
-        var shot = Assert.Single(events.OfType<ProjectileAdded>(), e => e.Source == b.Id);
-        Assert.Equal(carrier.Id, shot.Target);
-        Assert.Contains(events.OfType<StrikeLanded>(), e => e.Target == carrier.Id);
-        Assert.Equal(1, ShotsOf(b));
+        for (int i = 0; i < 3000 && !carrier.IsDying; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
+        Assert.True(carrier.IsDying, "the carrier was not killed");
+        // 30 life points and the bow's damage: several arrows, some of them misses by the bow roll and the distance
+        var shots = events.OfType<ProjectileAdded>().Where(e => e.Source == b.Id).ToList();
+        Assert.All(shots, s => Assert.Equal(carrier.Id, s.Target));
+        Assert.True(shots.Count >= 3, $"{shots.Count} arrows");
+        Assert.Equal(shots.Count, ShotsOf(b));
+        // the arrow that kills is the last; the tower rests after it
+        Assert.Contains(events.OfType<StrikeLanded>(), e => e.Target == carrier.Id && e.Damage > 0);
+        Assert.True(CooldownOf(b) > 200, $"the tower rests {CooldownOf(b)} ticks");
         // the dying path: the skeleton doodad 14 ticks in, the settler erased as died
         var dying = new List<SimEvent>();
         for (int i = 0; i < 200 && world.System<SettlerSystem>().ById(carrier.Id) is not null; i++)
@@ -130,6 +134,8 @@ public sealed class MilitaryModTests : IDisposable
 
     // the mod's state type is the mod's; the test reads it through reflection, as the mod is loaded in its own context
     static int ShotsOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Shots")!.GetValue(b.Component("archery.shooter")!.State)!;
+
+    static int CooldownOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Cooldown")!.GetValue(b.Component("archery.shooter")!.State)!;
 
     [Heavy]
     [Fact]

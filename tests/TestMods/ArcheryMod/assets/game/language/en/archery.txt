@@ -1,0 +1,5 @@
+// the archery mod's texts (key TAB text): the labels of its settings on the Options screen
+!archery	Archery tower
+!archery.settlerLife	The life points of a settler the archery tower shoots at
+!archery.farHitPercent	The archery tower's hit chance at the edge of its range (percent of the near one)
+!archery.restAfterKill	The ticks an archery tower rests after a kill

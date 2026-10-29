@@ -1,0 +1,5 @@
+// Texte der Bogenschützen-Mod (Schlüssel TAB Text): die Beschriftungen ihrer Einstellungen
+!archery	Bogenschützenturm
+!archery.settlerLife	Lebenspunkte eines Siedlers, auf den der Bogenschützenturm schießt
+!archery.farHitPercent	Trefferchance des Bogenschützenturms am Rand seiner Reichweite (Prozent der nahen)
+!archery.restAfterKill	Ticks, die ein Bogenschützenturm nach einem tödlichen Treffer ruht
