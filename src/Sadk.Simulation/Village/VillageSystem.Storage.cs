@@ -61,7 +61,7 @@ public sealed partial class VillageSystem
     /// a disabled settler good every open order of the building for it; an enabled ware files one request when none is
     /// unassigned, an enabled settler good one order when the building has none for it.
     /// </summary>
-    void KeepStock(Building b)
+    public void KeepStock(Building b)
     {
         foreach (var (good, enabled) in b.GoodFlags.ToArray())
         {

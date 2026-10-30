@@ -1,3 +1,4 @@
+using Sadk.Engine;
 namespace Core.Game.Settlers;
 
 /// <summary>
@@ -5,6 +6,7 @@ namespace Core.Game.Settlers;
 /// numbers because saves store them and the checksum compares them. A number can mean different things in different
 /// classes; the names say which.
 /// </summary>
+[ModApi]
 public static class SettlerStates
 {
     /// <summary>

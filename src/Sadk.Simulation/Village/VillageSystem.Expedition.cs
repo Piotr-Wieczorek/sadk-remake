@@ -26,6 +26,7 @@ public sealed partial class VillageSystem
         orders.Add(o);
         ship.ExpeditionOrders.Add(o);
         IndexOrder(o, ship.Owner);
+        Announce(o);
         return o;
     }
 
@@ -52,7 +53,7 @@ public sealed partial class VillageSystem
     /// (<c>Construction::Complete</c>); its territory updater activated (<c>TerritoryUpdater::Activate</c> S 00565350: its own source
     /// and its sight). Null when the tribe has no expedition building (the original's lookup is fatal then).
     /// </summary>
-    internal Building? PlaceExpeditionBuilding(int player, MapPos cell, RegistryEntry type)
+    public Building? PlaceExpeditionBuilding(int player, MapPos cell, RegistryEntry type)
     {
         var map = World.System<MapSystem>();
         map.AddTerritorySource(cell, 4, player, false);

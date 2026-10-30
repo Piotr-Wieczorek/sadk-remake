@@ -573,7 +573,7 @@ public sealed class SoldierJobs : MilitaryPart
         if (FightController.GroupTargetOf(f, s) is not { } target)
         {
             fs.CellB = MapPos.None;
-            fs.CellB = FightCellSearch.FindFreeGatheringCell(f, FightController.SideOf(f, s), s.SoldierKind, MapPos.None);
+            fs.CellB = FightCellSearch.FindFreeGatheringCell(f, FightController.SideOf(f, s), s.IsRanged, MapPos.None);
         }
         else
         {
@@ -618,7 +618,7 @@ public sealed class SoldierJobs : MilitaryPart
             return;
         }
         if (s.Timer.Remaining > 0f) return;
-        if (s.SoldierKind == 0)
+        if (!s.IsRanged)
         {
             if (!o.Movement.IsBusy && HexGrid.Distance(o.FinePos, s.FinePos) < 2)
             {

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Military;
@@ -35,7 +36,8 @@ public sealed class VillageWorkerJobs(VillageSystem village, TransportSystem? tr
 
     World World => village.World;
 
-    internal WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, village, CarryWorld, military);
+    [ModApi]
+    public WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, village, CarryWorld, military);
 
     internal Building? WorkplaceOf(SettlerCore s) => s is Worker w ? village.ById(w.WorkplaceBuilding) : null;
 
@@ -133,7 +135,8 @@ public sealed class VillageWorkerJobs(VillageSystem village, TransportSystem? tr
     /// <c>ReturnFromIdle</c> (0x13) at the idle position, else <c>CatapultAttack</c> (0x1d); otherwise false. Without a military
     /// system nothing starts.
     /// </summary>
-    internal bool TryStartCatapultAttack(Worker worker, Building b, WorkerMovies movies)
+    [ModApi]
+    public bool TryStartCatapultAttack(Worker worker, Building b, WorkerMovies movies)
     {
         if (military is null || movies.CatapultAttack is not { } attack) return false;
         military.Catapults.SelectCatapultTarget(b);

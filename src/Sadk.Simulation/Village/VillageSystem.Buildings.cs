@@ -128,7 +128,7 @@ public sealed partial class VillageSystem : IEntityProvider
     /// (<c>Building::IsFootprintOutsideTerritory</c> S 0055c0b0: <c>IsPlayerTerritoryCell</c> without water or border allowance)
     /// is marked; the village's update removes it (<see cref="Update()"/>).
     /// </summary>
-    internal void MarkBuildingsOutsideTerritoryNear(MapPos pos, int radius)
+    public void MarkBuildingsOutsideTerritoryNear(MapPos pos, int radius)
     {
         var q = World.System<MapSystem>().Query;
         foreach (var b in buildings)

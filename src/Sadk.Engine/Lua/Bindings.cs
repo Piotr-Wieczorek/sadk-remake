@@ -5,6 +5,7 @@ namespace Sadk.Engine.Lua;
 /// <summary>
 /// What a binding does to the game (lua.md §5.1): the class decides where it may be called.
 /// </summary>
+[ModApi]
 public enum BindingClass
 {
     /// <summary>
@@ -74,6 +75,7 @@ public static class BindingClasses
 /// A class whose <c>[LuaFunction]</c> methods form one global Lua table (lua.md §10).
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+[ModApi]
 public sealed class LuaLibraryAttribute : Attribute
 {
     public LuaLibraryAttribute(string table) => Table = table;
@@ -84,6 +86,7 @@ public sealed class LuaLibraryAttribute : Attribute
 /// A method callable from Lua as <c>&lt;table&gt;.&lt;name&gt;(...)</c>: <c>LuaResult Method(LuaArgs a)</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
+[ModApi]
 public sealed class LuaFunctionAttribute : Attribute
 {
     public LuaFunctionAttribute(string name) => Name = name;
@@ -95,6 +98,7 @@ public sealed class LuaFunctionAttribute : Attribute
 /// Base of every binding class. A later library with the same table and function name replaces the function (a mod
 /// fixing a binding without Harmony, lua.md §10).
 /// </summary>
+[ModApi]
 public abstract class LuaLibrary
 {
     public string TableName =>
@@ -114,6 +118,7 @@ public abstract class LuaLibrary
 /// A Lua error raised by a binding: aborts the running callback at the failing statement, as the original's
 /// errors do (lua.md §2.7), and is logged with the script's file and line.
 /// </summary>
+[ModApi]
 public sealed class LuaBindingException : Exception
 {
     public LuaBindingException(string message) : base(message) { }
@@ -122,6 +127,7 @@ public sealed class LuaBindingException : Exception
 /// <summary>
 /// A table passed to a binding, read-only, in the state's iteration order.
 /// </summary>
+[ModApi]
 public interface ILuaTable
 {
     IEnumerable<(object Key, object? Value)> Pairs();
@@ -133,6 +139,7 @@ public interface ILuaTable
 /// one byte per character), <c>bool</c>, <c>ILuaTable</c>, <c>null</c> for nil. The accessors implement the original's conventions
 /// once (lua.md §5.1, lua-runtime.md §2.2): extra arguments are ignored, missing ones are nil.
 /// </summary>
+[ModApi]
 public readonly struct LuaArgs
 {
     readonly object?[] values;
@@ -203,6 +210,7 @@ public readonly struct LuaArgs
 /// What a binding returns: <b>no value</b> on a failed guard (nil in an expression, so <c>x == false</c> is not satisfied),
 /// never <c>false</c> or 0 (lua.md §5.1); otherwise one or more values (<c>double</c>, <c>string</c>, <c>bool</c>, <c>null</c>).
 /// </summary>
+[ModApi]
 public readonly struct LuaResult
 {
     public object?[] Values { get; }

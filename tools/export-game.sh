@@ -26,7 +26,7 @@ out=${1:?usage: export-game.sh <output folder> windows|linux [windows|linux]}
 shift
 [ $# -gt 0 ] || { echo "name windows and/or linux" >&2; exit 2; }
 # the mods shipped as sources (tests/TestMods; they are not built with the export)
-source_mods="WarehouseBanMod ScotsRoadsMod AntiStallMod FleetMod AlchemyMod GarrisonSlotsMod ArcheryMod HumanWaveMod DemoMod CombatDemoMod FirstPersonMod"
+source_mods="WarehouseBanMod ScotsRoadsMod AntiStallMod FleetMod AlchemyMod GarrisonSlotsMod ArcheryMod HumanWaveMod DemoMod CombatDemoMod FirstPersonMod GuildMod HillMod HeraldMod"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 

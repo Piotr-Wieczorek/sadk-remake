@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -11,5 +12,6 @@ namespace Core.Game;
 /// tribe's bonus list when the player gets it (<c>Depot::AddInitialStock</c> S 0055b020: both lists are added to the start
 /// building's depot).
 /// </summary>
+[ModApi]
 public sealed record PlayerStart(Player Player, MapPos Position, RegistryEntry? StartBuilding, IReadOnlyList<(int Good, int Amount)> InitialGoods,
     IReadOnlyList<GoodAmount> Bonus);

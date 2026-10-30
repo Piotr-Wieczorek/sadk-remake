@@ -247,7 +247,7 @@ public sealed partial class VillageSystem
     /// the remake's components of the finished building (<see cref="SyncComponents"/>, mods.md §14.2; none for the original's
     /// types).
     /// </summary>
-    void CompleteConstruction(Building b)
+    public void CompleteConstruction(Building b)
     {
         b.Requests.ClearAll();
         var site = b.EffectiveConstruction;
@@ -304,7 +304,7 @@ public sealed partial class VillageSystem
     /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
     /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
     /// </summary>
-    internal void ActivateTerritory(Building b, MapSystem map)
+    public void ActivateTerritory(Building b, MapSystem map)
     {
         var d = b.Definition;
         if (d.Military.TerritoryRange > 0)
@@ -339,7 +339,7 @@ public sealed partial class VillageSystem
     /// (<see cref="DetectBorderContacts"/>) and, when the territory range now exceeds the explore radius, explores the disc of
     /// the range for the owner.
     /// </summary>
-    internal void RefreshTerritory(Building b, MapSystem map)
+    public void RefreshTerritory(Building b, MapSystem map)
     {
         if (!b.TerritoryActive) return;
         DetectBorderContacts(b, map);

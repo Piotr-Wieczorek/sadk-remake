@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Transport;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Registry;
@@ -41,6 +42,7 @@ public sealed class WareRequest
 /// transport (<see cref="TransportSystem.AddRequest"/>), which serves it once a street connects a supplier; without a
 /// transport system they stay unserved.
 /// </summary>
+[ModApi]
 public sealed class WareRequests : IWareRequests
 {
     readonly List<WareRequest> requests = new();
@@ -117,7 +119,7 @@ public sealed class WareRequests : IWareRequests
     /// <c>NeedGoods::LinkPackage(package)</c> S 0064e800 (from <c>TransportLink_LinkPackageToOrder</c> S 0053c8c0): the package
     /// goes to the first element of its good without one; nothing when there is none.
     /// </summary>
-    internal void LinkPackage(Package p)
+    public void LinkPackage(Package p)
     {
         foreach (var r in requests)
             if (ReferenceEquals(r.Good, p.Good) && !r.Assigned)
@@ -131,7 +133,7 @@ public sealed class WareRequests : IWareRequests
     /// <c>NeedGoods::UnlinkPackage(package)</c> S 0064e880 (from <c>TransportLink_UnlinkPackageFromOrder</c>): the first element
     /// that holds the package becomes open again; the element stays.
     /// </summary>
-    internal void UnlinkPackage(EntityId package)
+    public void UnlinkPackage(EntityId package)
     {
         foreach (var r in requests)
             if (r.Package.IsValid && r.Package == package)

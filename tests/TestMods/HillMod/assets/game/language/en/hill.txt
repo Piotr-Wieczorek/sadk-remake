@@ -1,0 +1,4 @@
+// the hill's texts (key TAB text, as the original's tables)
+HILL_QUEST	Hold the hill
+hill.banner	Banner
+hill.bannerWeaver	Banner Weaver

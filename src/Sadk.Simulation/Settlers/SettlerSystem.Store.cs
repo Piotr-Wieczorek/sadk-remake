@@ -33,7 +33,8 @@ public sealed partial class SettlerSystem : ISaveSection
     /// <summary>
     /// <c>NSettlers::System::Load</c> S 00656430: clears the lists and the flag, reads the flag and the lists in type order;
     /// the NPC list only from version 1 on. Each settler is made for the load by its list's type (no new id, cell (0, 0)) and
-    /// reads its record; the lookup by id is filled as the settlers come.
+    /// reads its record (a mod's settler: by the class its profession names, <see cref="ClassOf"/>); the lookup by id is filled as
+    /// the settlers come.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
@@ -52,15 +53,9 @@ public sealed partial class SettlerSystem : ISaveSection
             {
                 int player = r.Int32();
                 var profession = r.Entry(BaseKinds.Good) ?? throw r.Fail("a settler without a profession");
-                Settler s = t switch
-                {
-                    SettlerTypes.Worker => new Worker(this, EntityId.None, player, profession, origin),
-                    SettlerTypes.Constructor => new Constructor(this, EntityId.None, player, profession, origin),
-                    SettlerTypes.Carrier => new Carrier(this, EntityId.None, player, profession, origin),
-                    SettlerTypes.Soldier => new Soldier(this, EntityId.None, player, profession, origin),
-                    SettlerTypes.Specialist => new Specialist(this, EntityId.None, player, profession, origin),
-                    _ => new Npc(this, EntityId.None, player, profession, origin),
-                };
+                // the class by the list's type, as the original's ctor_ForLoad; a mod's class by the name its good gives
+                var name = (profession.Definition as GoodDef) is { SettlerClass.Length: > 0 } named ? named.SettlerClass : SettlerClassNames.Of((SettlerType)t)!;
+                var s = Make(ClassNamed(name), new SettlerInit(this, EntityId.None, player, profession, origin), (SettlerType)t);
                 s.LoadRecord(r, load);
                 if (!s.Id.IsValid || !byId.TryAdd(s.Id, s)) throw r.Fail($"a settler with the id {s.Id} twice or none");
                 lists.Add(t, s);

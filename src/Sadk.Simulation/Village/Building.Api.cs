@@ -14,7 +14,7 @@ public sealed partial class Building
     /// <summary>
     /// The village that holds the building (set where the village makes one: a placement, a load, an ownership change).
     /// </summary>
-    internal VillageSystem Village { get; init; } = null!;
+    public VillageSystem Village { get; internal init; } = null!;
 
     /// <summary>
     /// Whether the building's type is the entry of <paramref name="key"/> (<c>b.Is("woodcutter")</c>).

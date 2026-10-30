@@ -134,9 +134,9 @@ public sealed class FightCellSearch : MilitaryPart
     /// <c>Fight::FindFreeGatheringCell</c> S 00572810 (a soldier without a group): the flood fill from the gathering cell of the
     /// soldier's slot (<see cref="FightController.PickGatheringSlot"/>); the result is the last cell tested when none is accepted.
     /// </summary>
-    internal MapPos FindFreeGatheringCell(Fight f, int side, int kind, MapPos exempt)
+    internal MapPos FindFreeGatheringCell(Fight f, int side, bool ranged, MapPos exempt)
     {
-        int slot = FightController.PickGatheringSlot(f, side, kind);
+        int slot = FightController.PickGatheringSlot(f, side, ranged);
         var start = slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
         if (!Map.InMap(start)) return start;
         var search = new CellSearch(this, f, exempt, false);
@@ -149,7 +149,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// </summary>
     internal MapPos FindFreeGroupCell(Fight f, int side, int kind, MapPos exempt)
     {
-        int slot = FightController.PickGatheringSlot(f, side, kind);
+        int slot = FightController.PickGatheringSlot(f, side, kind != 0);
         var start = slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
         if (!Map.InMap(start)) return start;
         var search = new CellSearch(this, f, exempt, true);

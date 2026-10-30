@@ -146,5 +146,5 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// The owner's sacrifice modifier 14 (<see cref="IVillageSacrifices.TerritoryBonus"/>), set at placement and by the sacrifices
     /// whenever their tables change (<c>SacrificeSystem.RecomputeModifiers</c>), so it is always the table's value.
     /// </summary>
-    internal int TerritoryBonus { get; set; }
+    public int TerritoryBonus { get; internal set; }
 }

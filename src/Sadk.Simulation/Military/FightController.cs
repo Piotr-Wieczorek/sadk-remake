@@ -489,13 +489,14 @@ public sealed class FightController : MilitaryPart
     }
 
     /// <summary>
-    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: a sword soldier the side's slot; a bow attacker slot 1 when the side's
-    /// slot is 0, else 0; a bow defender slot 2 when the side's slot is 0, else 0.
+    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: a sword soldier (kind 0, one that fights at its opponent's side) the
+    /// side's slot; a bow attacker (kind 1, one that fights from afar) slot 1 when the side's slot is 0, else 0; a bow defender
+    /// slot 2 when the side's slot is 0, else 0.
     /// </summary>
-    internal static int PickGatheringSlot(Fight f, int side, int kind)
+    internal static int PickGatheringSlot(Fight f, int side, bool ranged)
     {
         int slot = f.Sides[side].GatheringSlot;
-        if (kind == 0) return slot;
+        if (!ranged) return slot;
         if (side == 0) return slot == 0 ? 1 : 0;
         return slot == 0 ? 2 : 0;
     }
@@ -507,7 +508,7 @@ public sealed class FightController : MilitaryPart
     internal void RequestReassign(Fight f, Soldier s)
     {
         f.AssignDirty = true;
-        if (s.SoldierKind == 0 && SoldierById(s.FightState.Opponent) is { } o && !o.Movement.IsBusy) f.OpenFire();
+        if (!s.IsRanged && SoldierById(s.FightState.Opponent) is { } o && !o.Movement.IsBusy) f.OpenFire();
     }
 
     // ── groups as the soldier sees them ───────────────────────────────────────────────────────────────────────────────
@@ -554,7 +555,7 @@ public sealed class FightController : MilitaryPart
     /// </summary>
     internal bool IsMeleeGroupNotOutnumbered(Fight f, Soldier s)
     {
-        if (s.SoldierKind != 0) return false;
+        if (s.IsRanged) return false;
         int side = SideOf(f, s);
         if (GroupContaining(f, side, s) is not { } own) return false;
         var g = GroupByMemberAndTarget(f, 1 - side, own.Target, s.Id);

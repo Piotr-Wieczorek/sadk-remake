@@ -30,8 +30,8 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Production::RequestAllInputs</c> S 00565a70 (<see cref="ProductionRules.RequestAllInputs"/>); barracks hand over to
-    /// the soldier training (<see cref="RequestTrainingInputs"/>).
+    /// <c>Production::RequestAllInputs</c> S 00565a70 through the match's production cycle
+    /// (<see cref="IProductionCycle.RequestInputs"/>); barracks hand over to the soldier training (<see cref="RequestTrainingInputs"/>).
     /// </summary>
     public void RequestAllInputs(Building b)
     {
@@ -41,12 +41,28 @@ public sealed partial class VillageSystem
             RequestTrainingInputs(b);
             return;
         }
-        if (OwnerTribeDef(b) is not { } tribe) return;
-        ProductionRules.RequestAllInputs(d, WorkOf(d), b.InputStock, b.Requests, tribe, MineOwnerOf(b), b.Hitpoints);
+        Production.RequestInputs(ProductionOf(b));
     }
 
+    IProductionCycle? production;
+
     /// <summary>
-    /// <c>Production::CanStartProduction</c> S 00565bd0, asked by the worker (<see cref="ProductionRules.CanStart"/>): production
+    /// The match's production cycle, <see cref="VillageNames.Production"/> (core.game's <see cref="ProductionCycle"/>, the
+    /// original's; a mod's over it): every production call of the village goes through it.
+    /// </summary>
+    public IProductionCycle Production => production ??=
+        World.Catalog.Named.TryGet<IProductionCycle>(VillageNames.ProductionRegistry, VillageNames.Production, out var cycle) ? cycle
+            : throw new InvalidOperationException($"the village asks for {VillageNames.Production}, which no mod of the set registers");
+
+    /// <summary>
+    /// The question the village asks the production cycle about the building: the building and its type's recipe
+    /// (<see cref="ProductionRules.RecipeOf"/>).
+    /// </summary>
+    public ProductionContext ProductionOf(Building b) => new(this, b, ProductionRules.RecipeOf(b.Definition));
+
+    /// <summary>
+    /// <c>Production::CanStartProduction</c> S 00565bd0, asked by the worker, through the match's production cycle
+    /// (<see cref="IProductionCycle.CanStart"/>; core.game's <see cref="ProductionCycle.CanStart"/>): production
     /// on and a worker; an animal breeder below the animal cap of its block; a mine with a linked resource cell and, when it must
     /// eat, enough food; any other building with its recipe in the input stock. Barracks: the soldier training
     /// (<see cref="CanStartTraining"/>).
@@ -55,10 +71,10 @@ public sealed partial class VillageSystem
     {
         var d = b.Definition;
         if (d.Military.Casern) return CanStartTraining(b);
-        return ProductionRules.CanStart(d, WorkOf(d), b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
+        return Production.CanStart(ProductionOf(b));
     }
 
-    int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
+    internal int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
 
     /// <summary>
     /// <c>NVillage::Production::ProducesGoods</c> S 00565550: product slot 0 is set and the type is not a catapult (whose slot 0
@@ -73,7 +89,8 @@ public sealed partial class VillageSystem
     public static RegistryEntry? ProductMiningGood(BuildingDef d) => MiningGoodOf(d);
 
     /// <summary>
-    /// <c>Production::StartProductionCycle</c> S 005657c0 (<see cref="ProductionRules.Start"/>): the cycle runs; the recipe
+    /// <c>Production::StartProductionCycle</c> S 005657c0 through the match's production cycle
+    /// (<see cref="IProductionCycle.Start"/>): the cycle runs; the recipe
     /// leaves the input stock and is requested again at once (an either-group input: one alternative per unit, in the owner
     /// tribe's goods order). Barracks start the training's next slot instead (<see cref="StartTraining"/>).
     /// </summary>
@@ -81,18 +98,18 @@ public sealed partial class VillageSystem
     {
         var d = b.Definition;
         if (d.Military.Casern) StartTraining(b);
-        else if (OwnerTribeDef(b) is { } tribe) ProductionRules.Start(d, WorkOf(d), b.Production, b.InputStock, b.Requests, tribe, MineOwnerOf(b));
-        else b.Production.CycleRunning = true;
+        else Production.Start(ProductionOf(b));
         World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
         World.Emit(new BuildingStockChanged(b.Id));
     }
 
     /// <summary>
-    /// <c>Production::GetProductionDuration</c> S 00565ed0 (<see cref="ProductionRules.Duration"/>): <c>productionTime</c>, for
+    /// <c>Production::GetProductionDuration</c> S 00565ed0 through the match's production cycle
+    /// (<see cref="IProductionCycle.Duration"/>, asked for the barracks too): <c>productionTime</c>, for
     /// modes 6 and 10 (the work behaviour's <see cref="Work.IWorkBehaviour.ScalesWithProductionSpeed"/>) times the owner's
     /// production-speed factor (<see cref="IVillageSacrifices.ProductionSpeedFactor"/>, 1.0 without sacrifices).
     /// </summary>
-    public float ProductionDuration(Building b) => ProductionRules.Duration(b.Definition, WorkOf(b), Sacrifices?.ProductionSpeedFactor(b.Owner) ?? 1f);
+    public float ProductionDuration(Building b) => Production.Duration(ProductionOf(b));
 
     IProductAmountRule? productAmount;
 
@@ -104,7 +121,9 @@ public sealed partial class VillageSystem
     public IProductAmountRule ProductAmount => productAmount ??= World.Rules.Get<IProductAmountRule>();
 
     /// <summary>
-    /// <c>Production::OnProductionFinished</c> S 00565f80: a mine first takes one unit of its linked cell
+    /// <c>Production::OnProductionFinished</c> S 00565f80 through the match's production cycle
+    /// (<see cref="IProductionCycle.Finish"/>), announced (<see cref="ProductionChanged"/>, and <see cref="ProductsDelivered"/>
+    /// when it delivered): a mine first takes one unit of its linked cell
     /// (<see cref="ConsumeFieldResource"/>) and, when that fails, drops the link and delivers nothing; otherwise
     /// <c>DeliverProducts</c> S 00565990: the production event of the productivity statistic, then the products (slot 0 and 1,
     /// each its amount as the rule <c>production.productAmount</c> gives it, <see cref="ProductAmount"/>) into the
@@ -116,22 +135,13 @@ public sealed partial class VillageSystem
         var d = b.Definition;
         IReadOnlyList<(RegistryEntry Good, int Amount)> delivered = Array.Empty<(RegistryEntry, int)>();
         if (d.Military.Casern) FinishTraining(b);
-        else
-        {
-            bool deliver = true;
-            if (WorkOf(d).IsMine(d) && !ConsumeFieldResource(b))
-            {
-                b.FieldConnection = MapPos.None;
-                deliver = false;
-            }
-            var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
-            if (deliver) statistics?.Productivity.RegisterEvent(Unique(b));
-            delivered = ProductionRules.Finish(d, b.Production, b.OutputStock, b.Owner, Sacrifices?.CornDoublingFlag(b.Owner) ?? 0,
-                ProductAmount, deliver);
-            foreach (var (good, amount) in delivered) statistics?.AddGoodAmount(b.Owner, good, amount);
-        }
+        else delivered = Production.Finish(ProductionOf(b));
         World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
-        if (delivered.Count > 0) World.Emit(new BuildingStockChanged(b.Id));
+        if (delivered.Count > 0)
+        {
+            World.Emit(new BuildingStockChanged(b.Id));
+            World.Emit(new ProductsDelivered(b.Id, delivered));
+        }
         return delivered;
     }
 
@@ -140,7 +150,7 @@ public sealed partial class VillageSystem
     /// linked cell (<see cref="GroundResources.ConsumeAnyResourceAt"/>): true when the cell had a type and is not empty
     /// afterwards (1000 never runs out); a cell of amount <c>n</c> gives <c>min(n, 8) − 1</c> products.
     /// </summary>
-    bool ConsumeFieldResource(Building b)
+    internal bool ConsumeFieldResource(Building b)
     {
         var map = World.System<MapSystem>();
         return map.InMap(b.FieldConnection) && map.ConsumeAnyResourceAt(b.FieldConnection);

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
@@ -17,6 +18,7 @@ namespace Core.Game.Settlers;
 /// without a job goes home, finds no home, strays and dies (settlers-jobs.md §3.4).
 /// </para>
 /// </remarks>
+[ModApi]
 public enum HomeList
 {
     Depot = 0,
@@ -26,6 +28,7 @@ public enum HomeList
 /// <summary>
 /// The two modes of <c>BuildingList_FindNearestReachable</c> S 00557fe0 (settlers-jobs.md §3.4).
 /// </summary>
+[ModApi]
 public enum HomeSearch
 {
     /// <summary>
@@ -45,6 +48,7 @@ public enum HomeSearch
 /// A building a settler may go home to, as the settler code reads it: its id, its anchor (<c>building +0x20</c>) and its
 /// flag (<c>building +0xa0</c>, none when invalid).
 /// </summary>
+[ModApi]
 public readonly record struct HomeBuilding(EntityId Id, MapPos Anchor, EntityId Flag)
 {
     public static HomeBuilding None => new(EntityId.None, MapPos.None, EntityId.None);
@@ -56,6 +60,7 @@ public readonly record struct HomeBuilding(EntityId Id, MapPos Anchor, EntityId 
 /// The village's side of going home (settlers-jobs.md §3.2, §3.3, §3.4), implemented by the system that holds the
 /// buildings.
 /// </summary>
+[ModApi]
 public interface ISettlerHomes
 {
     /// <summary>

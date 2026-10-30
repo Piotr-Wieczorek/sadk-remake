@@ -163,10 +163,11 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>Player::Deactivate</c> S 005839a0: every need, production, building mirror, cell and harbour dropped; the player's
+    /// <c>Player::Deactivate</c> S 005839a0 (the map scripts' <c>logic.ai_disable</c>): every need, production, building mirror, cell and harbour dropped; the player's
     /// buildings stay in the world.
     /// </summary>
-    internal void Deactivate()
+    [Sadk.Engine.ModApi]
+    public void Deactivate()
     {
         foreach (var b in Buildings.Values.ToList()) ShutdownBuilding(b);
         Buildings.Clear();

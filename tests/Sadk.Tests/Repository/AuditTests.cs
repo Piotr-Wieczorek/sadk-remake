@@ -72,9 +72,9 @@ public class AuditTests : IClassFixture<AuditTests.Run>
 
     [Fact]
     public void FindsCrossSystemCallsThroughPartialClasses() =>
-        // a private member called from another system: a partial class with parts in two folders (VillageSystem's training
-        // part is in Military, Building's in Military/Barracks)
-        Assert.Contains(Of(Category.CrossSystemCall, "call"), f => f.Area != f.SubjectArea && f.Reason.StartsWith("private "));
+        // a non-public member called from another area, found through the class's parts in other folders too; the village's
+        // private ones (VillageSystem's parts in Military and MapScript) are opened, the client's internal ones remain
+        Assert.Contains(Of(Category.CrossSystemCall, "call"), f => f.Area != f.SubjectArea && (f.Reason.StartsWith("private ") || f.Reason.StartsWith("internal ")));
 
     [Fact]
     public void ListsTheEventsWithTheirEmittersAndHandlers()

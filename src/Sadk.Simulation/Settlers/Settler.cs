@@ -361,6 +361,14 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     public virtual MapPos WorkingPlaceCell => MapPos.None;
 
     /// <summary>
+    /// The class's own destructor, the first step of the settler's destruction (S 006568b0 runs the class dtor before the
+    /// base's): the carrier's jobs (<c>Carrier::dtor</c> S 0065afb0), the soldier's (<c>Soldier::dtor</c> S 0065a4e0), the
+    /// builder's ship link (<c>Constructor::dtor</c> S 0065e600); nothing for the others. The base's part follows (the carried
+    /// package discarded, the home, workplace and flag-queue links released).
+    /// </summary>
+    internal virtual void DestroyClass() { }
+
+    /// <summary>
     /// Slot 14: release the links before going home (empty for the base, Constructor and NPC, S 005657b0).
     /// </summary>
     protected virtual void ReleaseLinks() { }
@@ -368,7 +376,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// <summary>
     /// The kernel's view of slot 11, for the street walk movies.
     /// </summary>
-    internal GridCell WorkingPlaceGridCell() => MapGrid.Of(WorkingPlaceCell);
+    public GridCell WorkingPlaceGridCell() => MapGrid.Of(WorkingPlaceCell);
 
     public override string ToString() => $"{SettlerType} {Id} ({Profession.Key}) at {Cell}, state {State}";
 }

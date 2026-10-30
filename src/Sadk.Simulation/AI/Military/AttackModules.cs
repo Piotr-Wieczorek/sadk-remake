@@ -297,6 +297,7 @@ public sealed class AiFightRecord
 /// (+0x08). All arithmetic is float32 in the original's order: the x87 runs at 24-bit precision (<see cref="Logic.X87Single"/>),
 /// so every operation rounds to a float.
 /// </summary>
+[Sadk.Engine.ModApi]
 public sealed class StrengthTally
 {
     public float[] Strength { get; } = new float[2];

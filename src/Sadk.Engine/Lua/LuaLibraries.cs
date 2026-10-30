@@ -4,6 +4,7 @@ namespace Sadk.Engine.Lua;
 /// The kinds of Lua state (lua.md §2.2): the data stage, a match, the short-lived recording states (cutscene paths,
 /// <c>menu.cfg</c>, info pages), and the UI.
 /// </summary>
+[ModApi]
 public enum LuaContext { DataStage, Match, Recording, Ui }
 
 /// <summary>

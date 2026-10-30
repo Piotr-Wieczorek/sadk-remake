@@ -77,11 +77,12 @@ public sealed partial class SettlerSystem : SimSystem
     /// <summary>
     /// <c>NSettlers::System::CreateSettler(player, cell, good)</c> S 00656500 with the creator's <c>leaveBuilding</c>: by the
     /// good's settler type the creator (S 006560d0..006563a0) makes the settler (a new unique id, then its movement on the
-    /// cell, state 1) and appends it to its list; with <paramref name="leaveBuilding"/> (always for a constructor or
-    /// specialist, whose constructors pass it) the settler is in state 0 and its <c>LeaveBuilding</c> walk has started.
-    /// A good of no settler type creates nothing and draws no id. The settler is announced
-    /// (<see cref="EntityAdded"/>, <see cref="AddReason.Spawned"/>) before its walk starts; nothing of the simulation lies
-    /// between the two.
+    /// cell, state 1) and appends it to its list; the creator is the good's settler class (<see cref="ClassOf"/>: a mod's class
+    /// the good names, else the base class of its type, the original's). With <paramref name="leaveBuilding"/> (always for a
+    /// constructor or specialist, whose constructors pass it: <see cref="ISettlerClass.AlwaysLeavesBuilding"/>) the settler is
+    /// in state 0 and its <c>LeaveBuilding</c> walk has started. A good of no settler type creates nothing and draws no id. The
+    /// settler is announced (<see cref="EntityAdded"/>, <see cref="AddReason.Spawned"/>) before its walk starts; nothing of the
+    /// simulation lies between the two.
     /// </summary>
     public Settler? CreateSettler(int player, MapPos cell, RegistryEntry good, bool leaveBuilding)
     {
@@ -89,31 +90,60 @@ public sealed partial class SettlerSystem : SimSystem
         var type = def.SettlerType;
         if (type is < SettlerType.Worker or > SettlerType.Npc) return null;
         var id = World.Ids.NewId();
-        Settler s = type switch
-        {
-            SettlerType.Worker => new Worker(this, id, player, good, cell),
-            SettlerType.Constructor => new Constructor(this, id, player, good, cell),
-            SettlerType.Carrier => new Carrier(this, id, player, good, cell),
-            SettlerType.Soldier => new Soldier(this, id, player, good, cell),
-            SettlerType.Specialist => new Specialist(this, id, player, good, cell),
-            _ => new Npc(this, id, player, good, cell),
-        };
+        var c = ClassNamed(SettlerClassNames.Of(def)!);
+        var s = Make(c, new SettlerInit(this, id, player, good, cell), type);
         lists.Add((int)type, s);
         byId[id] = s;
         Emit(new EntityAdded(id, EntityKind.Settler, good, player, cell, s.FinePos, AddReason.Spawned));
-        if (leaveBuilding || type is SettlerType.Constructor or SettlerType.Specialist) s.BeginLeavingBuilding();
+        if (leaveBuilding || c.AlwaysLeavesBuilding) s.BeginLeavingBuilding();
+        return s;
+    }
+
+    /// <summary>
+    /// The settler class the settlers of a profession are made of (<see cref="SettlerClassNames.Of(GoodDef)"/>) in the world's
+    /// mod set; null for a good of no settler type.
+    /// </summary>
+    [ModApi]
+    public ISettlerClass? ClassOf(GoodDef good) => SettlerClassNames.Of(good) is { } name ? ClassNamed(name) : null;
+
+    /// <summary>
+    /// Whether a settler of the profession that a map script or a building sends out walks out of the building first: its
+    /// class's <see cref="ISettlerClass.LeavesBuilding"/> (every class of the original but the carrier and the soldier); false
+    /// for a good of no settler type.
+    /// </summary>
+    [ModApi]
+    public bool LeavesBuilding(RegistryEntry good) => good.Definition is GoodDef def && ClassOf(def) is { LeavesBuilding: true };
+
+    readonly Dictionary<string, ISettlerClass> classes = new(StringComparer.Ordinal);
+
+    // the class registered under the name; a name no mod registers is an InvalidOperationException (a mod set checks its goods when it
+    // loads, SettlerClassNames.Check)
+    ISettlerClass ClassNamed(string name)
+    {
+        if (classes.TryGetValue(name, out var c)) return c;
+        if (!World.Catalog.Named.TryGet<ISettlerClass>(SettlerClassNames.Registry, name, out c))
+            throw new InvalidOperationException($"the settler class {name} is registered by no mod of the set");
+        return classes[name] = c;
+    }
+
+    // a settler of the class, which must be in the list of the profession's type
+    static Settler Make(ISettlerClass c, in SettlerInit init, SettlerType type)
+    {
+        var s = c.Create(init);
+        if (s.SettlerType != type || !ReferenceEquals(s.System, init.System))
+            throw new InvalidOperationException($"the settler class {c.GetType().FullName} made a {s.SettlerType} settler of {init.Profession.Key} for the list {type}");
         return s;
     }
 
     /// <summary>
     /// <c>se_createSettler(player, good, x, y)</c> S 005ae160: nothing for a player index of 8 or more, an inactive player or
-    /// a cell outside the map; workers, constructors, specialists and NPCs leave a building, carriers and soldiers do not.
+    /// a cell outside the map; workers, constructors, specialists and NPCs leave a building, carriers and soldiers do not
+    /// (<see cref="LeavesBuilding"/>).
     /// </summary>
     public Settler? CreateFromScript(int player, RegistryEntry good, MapPos cell)
     {
         if (player is < 0 or >= 8 || !World.System<PlayerTable>().IsActive(player) || !World.System<MapSystem>().InMap(cell)) return null;
-        var type = (good.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
-        return CreateSettler(player, cell, good, type is not (SettlerType.Carrier or SettlerType.Soldier));
+        return CreateSettler(player, cell, good, LeavesBuilding(good));
     }
 
     /// <summary>
@@ -137,16 +167,12 @@ public sealed partial class SettlerSystem : SimSystem
         else builder.ConstructionShip = EntityId.None;
     }
 
-    // the destructors (S 006568b0 and the class dtors): a carrier's own (Carrier::dtor S 0065afb0, the carrier jobs), a
-    // soldier's own (Soldier::dtor S 0065a4e0, the soldier jobs), a builder's ship link (Constructor::dtor S 0065e600), then the
-    // carried package discarded and the home reference unlinked (Settler_UnlinkHomeBuilding S 0053bf80); the other links are
-    // released by their owners
+    // the destructors (S 006568b0 and the class dtors): the class's own first (Settler.DestroyClass: Carrier::dtor S 0065afb0,
+    // Soldier::dtor S 0065a4e0, Constructor::dtor S 0065e600), then the carried package discarded and the home reference
+    // unlinked (Settler_UnlinkHomeBuilding S 0053bf80); the other links are released by their owners
     void Destroy(Settler s, RemoveReason reason, EntityId into)
     {
-        if (s is Carrier carrier) CarrierJobs?.Destroyed(carrier);
-        if (s is Soldier soldier) SoldierJobs?.Destroyed(soldier);
-        // Constructor::dtor S 0065e600: the ship link (the site link is the village's, Workplaces below)
-        if (s is Constructor { ConstructionShip.IsValid: true } builder) UnlinkShipConstructor(builder);
+        s.DestroyClass();
         if (s.Package.IsValid) Transport?.DiscardPackage(s);
         Homes?.UnlinkHome(s);
         Workplaces?.SettlerDestroyed(s);

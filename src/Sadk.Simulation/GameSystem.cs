@@ -87,4 +87,23 @@ public abstract class GameSystem : SimSystem
     {
         if (e.State == SacrificeStateKind.Removed) handler(e);
     });
+
+    /// <summary>
+    /// A settler was made in play (<see cref="EntityAdded"/> of a settler with <see cref="AddReason.Spawned"/>: the village's
+    /// orders, a script, a mod's <see cref="Settlers.SettlerExtensions.SpawnSettler(World, RegistryEntry, int, MapPos, bool)"/>);
+    /// not a loaded one. The handler gets the settler, before its first update.
+    /// </summary>
+    protected void OnSettlerSpawned(Action<Settlers.Settler> handler) => On<EntityAdded>(e =>
+    {
+        if (e.Kind == EntityKind.Settler && e.Reason == AddReason.Spawned && World.System<Settlers.SettlerSystem>().ById(e.Id) is { } s) handler(s);
+    });
+
+    /// <summary>
+    /// A settler went away (<see cref="EntityRemoved"/> of a settler: it entered a depot, died or was removed); the handler gets
+    /// the event, as the settler no longer exists when it runs.
+    /// </summary>
+    protected void OnSettlerRemoved(Action<EntityRemoved> handler) => On<EntityRemoved>(e =>
+    {
+        if (e.Kind == EntityKind.Settler) handler(e);
+    });
 }

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map.Kernels;
 
 namespace Core.Game.Settlers.Kernels;
@@ -12,6 +13,7 @@ namespace Core.Game.Settlers.Kernels;
 /// Update S 00777590 of MoveToWorkingPlace) and keep no state of their own (settlers-jobs.md §3.5.5).
 /// </para>
 /// </remarks>
+[ModApi]
 public sealed class MoveToPosition(SettlerCore owner) : Movie(owner), IArgMovie<GridCell>
 {
     /// <summary>
@@ -27,6 +29,7 @@ public sealed class MoveToPosition(SettlerCore owner) : Movie(owner), IArgMovie<
 /// <c>NMovie::MoveToFinePosition</c> (vftable S 00834774): <c>MoveToFinePos(pos)</c> (S 00779630); finished when the
 /// movement is not busy.
 /// </summary>
+[ModApi]
 public sealed class MoveToFinePosition(SettlerCore owner) : Movie(owner), IArgMovie<FinePoint>
 {
     /// <summary>
@@ -43,6 +46,7 @@ public sealed class MoveToFinePosition(SettlerCore owner) : Movie(owner), IArgMo
 /// to the centre of the rough mover's current cell (the cell of the last cell-grid walk) when that cell is inside the map,
 /// else to the centre of the logic cell; finished when the movement is not busy.
 /// </summary>
+[ModApi]
 public sealed class ReturnToLogicGrid(SettlerCore owner) : Movie(owner)
 {
     /// <inheritdoc/>

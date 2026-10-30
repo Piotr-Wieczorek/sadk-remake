@@ -169,6 +169,9 @@ public sealed partial class Carrier : Settler
 
     protected override void ReleaseLinks() => System.CarrierJobs?.ReleaseLinks(this);
 
+    // Carrier::dtor S 0065afb0: the carrier jobs
+    internal override void DestroyClass() => System.CarrierJobs?.Destroyed(this);
+
     bool HoldsDeliverablePackage => System.CarrierJobs?.HoldsDeliverablePackage(this) ?? false;
 
     protected override void UpdateClass()
@@ -226,6 +229,12 @@ public sealed partial class Constructor : Settler
     public BuilderMovies? Movies { get; internal set; }
 
     public override EntityId Workplace => Site;
+
+    // Constructor::dtor S 0065e600: the ship link (the site link is the village's, released with the base's part)
+    internal override void DestroyClass()
+    {
+        if (ConstructionShip.IsValid) System.UnlinkShipConstructor(this);
+    }
 
     public override MapPos WorkingPlaceCell => System.ConstructorJobs?.SiteFlagCell(this) ?? MapPos.None;
 
@@ -337,6 +346,7 @@ public sealed partial class Specialist : Settler
 /// </list>
 /// So an NPC that was not centred when its target was set re-centres and stays (§3.10).
 /// </summary>
+[ModApi]
 public sealed partial class Npc : Settler
 {
     readonly MoveToPosition moveToPosition;
@@ -504,6 +514,9 @@ public sealed partial class Soldier : Settler
     public bool TryCompleteOrderAtCurrentPos() => System.SoldierJobs?.TryCompleteOrderAtCurrentPos(this) ?? false;
 
     protected override void ReleaseLinks() => System.SoldierJobs?.ReleaseLinks(this);
+
+    // Soldier::dtor S 0065a4e0: the soldier jobs
+    internal override void DestroyClass() => System.SoldierJobs?.Destroyed(this);
 
     // the soldier's own way to death (Soldier::Update S 0065a130 below 1 life point): its home and projectiles go first
     protected override void ReleaseBeforeDying() => System.SoldierJobs?.ReleaseHomeAndProjectiles(this);

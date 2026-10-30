@@ -7,7 +7,13 @@ namespace Core.Game.MapScript;
 /// Base of the map script's binding tables (<c>logic</c>, <c>menu</c>, <c>ui</c>, <c>gfx</c>, <c>Default</c>; docs/remake/lua.md §5,
 /// §6, §10): the world of the calling state and the original's shared guards (lua-runtime.md §2.3). One library instance
 /// serves every match state; the world is found through the calling state (<see cref="MapScriptSystem.Of"/>).
+/// <para>
+/// A mod's map-script functions derive from it too: its own table (<c>ModContext.AddLuaLibrary</c>) or functions added to one
+/// of core.game's tables (<c>ModContext.ExtendLuaTable</c>: <c>[LuaLibrary("logic")]</c> keeps every function of the original's
+/// <c>logic</c> table and adds, or replaces, only the mod's).
+/// </para>
 /// </summary>
+[Sadk.Engine.ModApi]
 public abstract class MapScriptLibrary : LuaLibrary
 {
     /// <summary>

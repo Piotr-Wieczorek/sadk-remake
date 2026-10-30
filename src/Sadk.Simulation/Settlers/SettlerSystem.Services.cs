@@ -102,12 +102,12 @@ public sealed partial class SettlerSystem
     /// <summary>
     /// The owner's flags as the leave movie asks for them.
     /// </summary>
-    internal IFlagWorld Flags => Kernels;
+    public IFlagWorld Flags => Kernels;
 
     /// <summary>
     /// Buildings at cells as the enter movie asks for them.
     /// </summary>
-    internal IBuildingWorld Buildings => Kernels;
+    public IBuildingWorld Buildings => Kernels;
 
     /// <summary>
     /// The street-route provider of a player's settlers: the street net's, or one without streets.

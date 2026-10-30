@@ -1,0 +1,15 @@
+<Defs>
+  <!-- The banner the hill's holders fly: a ware of the Bavarians, made by the banner weaver, a copy of the Bavarians' sawmill
+       (its model, size, costs, worker and work) that makes banners from its logs. The computer players want banners
+       (Hill.cs: WantBanners, BannersMatter), so they build the weaver. -->
+  <Good key="hill.banner" Name="hill.banner" Type="Ware"/>
+  <Building key="hill.bannerWeaver" parent="sawMillBav" Name="hill.bannerWeaver">
+    <Production>
+      <Product Good="hill.banner" Amount="1"/>
+    </Production>
+  </Building>
+  <Update kind="tribe" key="bavarians">
+    <Buildings><Add>hill.bannerWeaver</Add></Buildings>
+    <Goods><Add>hill.banner</Add></Goods>
+  </Update>
+</Defs>

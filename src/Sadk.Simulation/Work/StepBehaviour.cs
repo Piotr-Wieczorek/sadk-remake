@@ -72,7 +72,7 @@ public abstract class StepBehaviour : WorkBehaviour
     /// </summary>
     protected abstract Job Plan(in WorkContext job);
 
-    internal Job PlanFor(in WorkContext job) => Plan(job);
+    public Job PlanFor(in WorkContext job) => Plan(job);
 
     /// <summary>
     /// Plans the job and runs it up to its first step that takes time; false (the worker rests) without the gatherers' movies.
@@ -587,7 +587,7 @@ public sealed class JobState
 {
     readonly MapPos[] targets;
 
-    internal JobState(string behaviour, Job job)
+    public JobState(string behaviour, Job job)
     {
         Behaviour = behaviour;
         Job = job;
@@ -636,5 +636,5 @@ public sealed class JobState
     /// </summary>
     public IReadOnlyList<MapPos> Targets => targets;
 
-    internal void SetTarget(int slot, MapPos cell) => targets[slot] = cell;
+    public void SetTarget(int slot, MapPos cell) => targets[slot] = cell;
 }

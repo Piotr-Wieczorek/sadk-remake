@@ -50,12 +50,12 @@ public sealed class StrikeRules : MilitaryPart
     {
         var good = s.SoldierGood;
         int attackTime = good?.AttackTime ?? 0;
-        int duration = s.SoldierKind == 0 ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
+        int duration = !s.IsRanged ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
         bool moving = SoldierById(s.FightState.Opponent) is { } o && o.Movement.IsBusy;
         // [original-bug] S 007798d0: the threshold is the striker's own gp_setBlockingChance (soldier data +0x98), so it acts
         // as the striker's miss chance and grows with its level, instead of the defender's chance to block; a refined fix
         // takes the defender's
-        int threshold = HitThreshold(good?.BlockingChance ?? 0, moving, s.SoldierKind == 1, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f);
+        int threshold = HitThreshold(good?.BlockingChance ?? 0, moving, s.IsRanged, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f);
         int roll = (int)(World.Random.Next() % 100);
         if (threshold < roll) s.FightState.StrikeHits = true;
         s.Timer.Start(ActionKinds.Work, duration);
@@ -78,7 +78,7 @@ public sealed class StrikeRules : MilitaryPart
                 break;
             }
         if (!fires || SoldierById(s.FightState.Opponent) is not { } o) return;
-        if (s.SoldierKind == 0)
+        if (!s.IsRanged)
         {
             if (!s.FightState.StrikeHits || s.FightState.Fight is not { } f) return;
             int value = StrikeValue(f, s);
@@ -126,8 +126,8 @@ public sealed class StrikeRules : MilitaryPart
             foreach (var id in g.Members)
                 if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
             var target = SoldierById(g.Target);
-            double superiority = s.SoldierKind == 1 ? Superiority : SuperiorityOf(s.Player, standing);
-            m = StrikeMultiplier(s.SoldierKind, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
+            double superiority = s.IsRanged ? Superiority : SuperiorityOf(s.Player, standing);
+            m = StrikeMultiplier(s.IsRanged ? 1 : 0, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
         }
         return StrikeValue(baseValue, m);
     }
@@ -170,7 +170,8 @@ public sealed class StrikeRules : MilitaryPart
     }
 
     /// <summary>
-    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow; for a sword with <paramref name="standing"/> members not
+    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow (<paramref name="kind"/> 1: the caller passes 1 for a soldier
+    /// that fights from afar, <see cref="Soldier.IsRanged"/>); for a sword with <paramref name="standing"/> members not
     /// moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
     /// <c>(A + (D − A) × f) / D</c> (<c>D</c> the striker's hit damage, <c>A</c> the target's armor).
     /// </summary>

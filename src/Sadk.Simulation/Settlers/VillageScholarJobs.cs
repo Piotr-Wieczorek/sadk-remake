@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Net;
 using Core.Game.Village;
 using Sadk.Engine.Simulation;
@@ -17,7 +18,8 @@ public sealed class VillageScholarJobs(VillageSystem village) : ISpecialistJobs
     /// (<c>GoDigging::StartSearchPosition</c>: a flood fill and a draw); then <c>ReturnFromIdle</c> (0x13) at the idle position,
     /// else <c>GoDigging</c> (0x1d), whose own start searches (and draws) again.
     /// </summary>
-    internal bool TryStartDigging(Worker w)
+    [ModApi]
+    public bool TryStartDigging(Worker w)
     {
         var jobs = village.WorkerJobs;
         if (village.GathererJobs.GatherersOf(w) is not { } g || !g.GoDigging.StartSearchPosition()) return false;
@@ -28,7 +30,8 @@ public sealed class VillageScholarJobs(VillageSystem village) : ISpecialistJobs
     /// <summary>
     /// <c>Worker::UpdateDiggingJob</c> S 0065ccc0: state 0x1d, <c>GoDigging</c> finished → stamp, <c>ReturnHome</c> (0x21).
     /// </summary>
-    internal bool UpdateDigging(Worker w)
+    [ModApi]
+    public bool UpdateDigging(Worker w)
     {
         if (w.State != SettlerStates.Work || village.GathererJobs.GatherersOf(w) is not { } g) return false;
         if (g.GoDigging.Update())

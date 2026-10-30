@@ -48,7 +48,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The settlers (core.game's <see cref="SettlerSystem"/>); null without them.
     /// </summary>
-    SettlerSystem? SettlerSys { get; set; }
+    public SettlerSystem? SettlerSys { get; private set; }
 
     /// <summary>
     /// The computer players' side (<see cref="IVillageAi"/>); null = no computer players.
@@ -311,7 +311,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Hitpoints::ApplyDamage</c> S 0055b970 (the catapult's hit): the points subtracted, then the change handler.
     /// </summary>
-    internal void ApplyBuildingDamage(Building b, int damage)
+    public void ApplyBuildingDamage(Building b, int damage)
     {
         b.Hitpoints -= damage;
         OnHitpointsChanged(b);
@@ -336,49 +336,23 @@ public sealed partial class VillageSystem
     internal void FitInputsToLimit(Building b)
     {
         var d = b.Definition;
-        if (b.ProductionEnabled) RebalanceInputRequests(b);
+        if (b.ProductionEnabled) Production.RebalanceInputs(ProductionOf(b));
         if (!d.Depot) b.InputStock.ClampEntriesTo(ProductionRules.HpScaledStockLimit(d, b.Hitpoints));
-    }
-
-    /// <summary>
-    /// <c>Production::RebalanceInputRequests</c> S 00565f00 (read 2026-10-16): for a type with a good in product slot 0
-    /// (<c>HasGoods(0)</c>, the only test: a <c>casern</c> or an <c>ignoreGoodCosts</c> type such as the Olympic flame is
-    /// rebalanced too), <c>AdjustInputRequest</c> S 00565620 per entry of that good's recipe: above the hit-point-scaled limit the
-    /// surplus is cancelled from the open requests, then moved from the input to the output stock; below it the difference is
-    /// requested (<c>RequestMissingInput</c> S 005654f0).
-    /// </summary>
-    void RebalanceInputRequests(Building b)
-    {
-        var d = b.Definition;
-        int limit = ProductionRules.HpScaledStockLimit(d, b.Hitpoints);
-        foreach (var entry in ProductionRules.RecipeOf(d))
-        {
-            if (entry.Good?.Entry is not { } good) continue;
-            int have = b.InputStock.GetCount(good) + b.Requests.CountRequested(good);
-            if (have > limit)
-            {
-                int surplus = have - limit;
-                while (surplus > 0 && b.Requests.CancelRequest(good)) surplus--;
-                if (surplus > 0) b.InputStock.TransferEntry(b.OutputStock, good, surplus);
-            }
-            else if (have < limit)
-                for (int i = have; i < limit; i++) b.Requests.AddRequest(good);
-        }
     }
 
     /// <summary>
     /// A player message (<c>PlayerMessages::Post</c>; <c>refresh</c>: the "post or refresh" variant) with the building type's
     /// name as its argument, at the building's anchor.
     /// </summary>
-    internal void PostMessage(int player, string key, int category, Building b, bool refresh = false) =>
+    public void PostMessage(int player, string key, int category, Building b, bool refresh = false) =>
         World.Emit(new MessagePosted(player, key, category, b.Cell) { Args = new[] { b.Definition.Name }, Refresh = refresh });
 
-    internal TribeDef? OwnerTribeDef(Building b) =>
+    public TribeDef? OwnerTribeDef(Building b) =>
         PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe?.Definition as TribeDef : b.Tribe?.Definition as TribeDef;
 
-    internal RegistryEntry? OwnerTribe(Building b) => PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe : b.Tribe;
+    public RegistryEntry? OwnerTribe(Building b) => PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe : b.Tribe;
 
-    internal static ulong Unique(Building b) => unchecked((ulong)b.Id.Value);
+    public static ulong Unique(Building b) => unchecked((ulong)b.Id.Value);
 
-    internal ProductivityTable Productivity => World.System<StatisticsSystem>().Productivity;
+    public ProductivityTable Productivity => World.System<StatisticsSystem>().Productivity;
 }

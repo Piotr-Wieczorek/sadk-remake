@@ -29,7 +29,8 @@ public sealed partial class World
     /// the extensions. Within a part the order is the tick order with each system's move (<see cref="SaveSectionAttribute"/>
     /// <c>After</c> or <c>Before</c>) applied in turn, in tick order of the moving systems, as a build phase's moves are
     /// (<see cref="BuildOrderAttribute"/>); a move whose anchor has no section in the part is left out. A system that implements
-    /// <see cref="ISaveSection"/> without the attribute is an extension.
+    /// <see cref="ISaveSection"/> without the attribute is an extension, and so is one with <see cref="SavedAttribute"/> members
+    /// (<see cref="SavedFields"/>: they follow its own section's bytes).
     /// </summary>
     public IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)> SaveOrder => saveOrder ??= ComputeSaveOrder();
 
@@ -38,7 +39,7 @@ public sealed partial class World
         var result = new List<(SimSystem, SaveSectionAttribute)>();
         foreach (var part in new[] { SavePart.Logic, SavePart.Extension })
         {
-            var list = systems.Where(s => s is ISaveSection && Where(s).Part == part).ToList();
+            var list = systems.Where(s => IsSection(s, part)).ToList();
             foreach (var s in list.ToArray())
             {
                 var where = Where(s);
@@ -59,6 +60,11 @@ public sealed partial class World
 
     static SaveSectionAttribute Where(SimSystem s) =>
         s.GetType().GetCustomAttribute<SaveSectionAttribute>() ?? new SaveSectionAttribute(SavePart.Extension);
+
+    // a section of the part: the logic part's are the original's (ISaveSection only); an extension is an ISaveSection or a
+    // system with [Saved] members
+    static bool IsSection(SimSystem s, SavePart part) =>
+        Where(s).Part == part && (s is ISaveSection || (part == SavePart.Extension && SavedFields.Has(s.GetType())));
 
     /// <summary>
     /// Writes the world as a save (<c>GameFile_Save</c> S 005aa260 for map type 110; save-format.md §2.5, §3.1): the map part
@@ -93,7 +99,8 @@ public sealed partial class World
         {
             if (where.Part != SavePart.Extension) continue;
             var ext = new SaveWriter(0x400);
-            ((ISaveSection)s).Save(ext);
+            if (s is ISaveSection section) section.Save(ext);
+            if (SavedFields.Has(s.GetType())) SavedFields.Save(s, ext);
             extensions.Add((s.Id, ext.ToArray()));
         }
         SaveGame.WriteRemakePart(w, this, extensions);
@@ -187,13 +194,15 @@ public sealed partial class World
             if (where.Part != SavePart.Extension) continue;
             if (save.Extension(s.Id, Registry) is { } ext)
             {
-                ((ISaveSection)s).Load(ext, load);
+                if (s is ISaveSection section) section.Load(ext, load);
+                if (SavedFields.Has(s.GetType())) SavedFields.Load(s, ext, load);
                 ext.ExpectEnd($"the extension section of {s.Id}");
             }
             else load.Warn($"the save has no section of {s.Id}: its state is the one the map part gave it");
         }
         foreach (var id in save.Extensions.Keys)
-            if (SystemById(id) is not ISaveSection) load.Warn($"the save's section of {id} has no system in this mod set: skipped");
+            if (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension))
+                load.Warn($"the save's section of {id} has no system in this mod set: skipped");
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
         if (save.Identity is { } saved)
@@ -202,7 +211,8 @@ public sealed partial class World
         // game entered starts at 1.0 (save-format.md §7, a game saved at speed 3 ran at speed 1 after the load, live
         // 2026-10-12), so a game saved at another speed continues at 1 (and its checksums differ by the speed)
         if (save.Setup is not null && save.NetTickLength != Session.NetTickLength) Session.SetNetTickLength(save.NetTickLength);
-        foreach (var (s, _) in SaveOrder) ((ISaveSection)s).Relink(load);
+        foreach (var (s, _) in SaveOrder)
+            if (s is ISaveSection section) section.Relink(load);
         Emit(new LoadRebuildBegin(Tick));
     }
 
@@ -257,6 +267,7 @@ public sealed partial class World
         {
             var w = new ChecksumWriter();
             s.WriteState(w);
+            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
             result.Add((s.Id, w.Value));
         }
         return result;

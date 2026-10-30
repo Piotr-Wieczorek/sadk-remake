@@ -44,21 +44,21 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// <summary>
     /// <c>NeedsConstruction::RebuildTypeMaps</c> S 005936e0: for every good of the tribe, its producer in the normal map
     /// (types with <c>size</c> ≠ 8 and working mode ≠ 3) and in the special map (<c>size</c> 8 or working mode 3), each the
-    /// first tribe building that produces the good in slot 0 or 1 (<c>FindProducerBuilding</c> S 00592c40).
+    /// first tribe building that produces the good in slot 0 or 1 (<c>FindProducerBuilding</c> S 00592c40): the rule
+    /// <c>ai.producer</c> (<see cref="IAiProducerRule"/>).
     /// </summary>
     internal void RebuildTypeMaps()
     {
         typeMaps[0].Clear();
         typeMaps[1].Clear();
         if (player.Tribe is not { } tribe) return;
+        var rule = player.System.ProducerRule;
         foreach (int good in player.Data.GoodsOf(tribe))
         {
-            if (AiData.FindProducer(tribe, good, IsNormal) is { } normal) typeMaps[0][good] = AiData.IdOf(normal);
-            if (AiData.FindProducer(tribe, good, b => !IsNormal(b)) is { } special) typeMaps[1][good] = AiData.IdOf(special);
+            if (rule.Producer(new AiProducerQuery(tribe, good, false)) is { } normal) typeMaps[0][good] = AiData.IdOf(normal);
+            if (rule.Producer(new AiProducerQuery(tribe, good, true)) is { } special) typeMaps[1][good] = AiData.IdOf(special);
         }
     }
-
-    static bool IsNormal(BuildingDef b) => b.Size != 8 && b.Production.WorkingMode != BuildingWorkingMode.Fishing;
 
     /// <summary>
     /// <c>LookupMappedType(good, special)</c>: the producer of the map, −1 for none.
@@ -70,7 +70,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// (existing) and the placed needs of <c>needsA</c> per good (planned); for each planned good in ascending signed id that
     /// production control wants and that <see cref="CanStaffProducer"/> allows:
     /// <code><![CDATA[
-    /// score = (planned - existing) * aiPriority(G, tribe)
+    /// score = (planned - existing) * aiPriority(G, tribe)   // the rule ai.goodPriority
     ///       * max((100 - max(stock + mobile, 1)) / 100, 0.001) / max(existing, 0.2) * max(averageProductivity, 0.1)
     /// ]]></code>
     /// the highest score above 0 wins (strictly). Its first need in <c>needsA</c> with a cell and without a production becomes the
@@ -90,7 +90,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
         {
             var g = player.Data.Good(good);
             if (g is null || !IsProductionWanted(g) || !CanStaffProducer(good)) continue;
-            int priority = player.Tribe is { } t ? AiPriority(g, t) : 0;
+            int priority = player.Tribe is { } t ? player.System.GoodPriorityRule.Priority(new AiGoodPriorityQuery(player.Slot, t, g)) : 0;
             int ex = existing.GetValueOrDefault(good);
             float score = (count - ex) * priority;
             int stock = player.MobileStock(good) + player.Stock(good);
@@ -115,12 +115,6 @@ public sealed partial class NeedsConstruction : IOrderOwner
             AiPlayer.UnlinkNeedCell(need, cell);
         }
     }
-
-    /// <summary>
-    /// <c>GoodProperty::GetAiPriority(tribe)</c> S 00554bc0: the good's priority for the tribe, 0 when it has none.
-    /// </summary>
-    static int AiPriority(GoodDef g, TribeDef tribe) =>
-        g.Ai.Priority.FirstOrDefault(kv => ReferenceEquals(kv.Key.Entry?.Definition, tribe)).Value;
 
     /// <summary>
     /// <c>ProductionControl::IsProductionWanted</c> S 0058bb80 (§3.9), the economy's, as <c>SelectConstruction</c> S 00593190

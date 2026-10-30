@@ -293,7 +293,7 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// The remake's extension (<see cref="AiRemakeStateSystem"/>): the back-off pair, which the original does not save.
     /// </summary>
-    internal void SetBackoff(int counter, int limit)
+    public void SetBackoff(int counter, int limit)
     {
         BackoffCounter = counter;
         BackoffLimit = limit;

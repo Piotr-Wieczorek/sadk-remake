@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
@@ -7,6 +8,7 @@ namespace Core.Game.MapScript;
 /// interprets only <see cref="Kind"/>, <see cref="Finished"/> and <see cref="Failed"/>; the rest is data for the UI and the
 /// script.
 /// </summary>
+[ModApi]
 public sealed class QuestSlot
 {
     /// <summary>
@@ -75,6 +77,7 @@ public sealed class QuestSlot
 /// scripts through <c>logic.q_*</c> and, in every win condition but 5, slot 0 by the victory code. Every change raises
 /// <see cref="QuestChanged"/>. Saved with the map script's section (save-format.md §3.3 item 11).
 /// </summary>
+[ModApi]
 public sealed class QuestSlots
 {
     /// <summary>
@@ -159,9 +162,10 @@ public sealed class QuestSlots
     }
 
     /// <summary>
-    /// Sets a flag field and raises the event when it changed.
+    /// Sets a flag field and raises the event when it changed (the victory code's <c>SetFinished</c> S 0053a730 and
+    /// <c>SetFailed</c> S 0053a750, with the visibility).
     /// </summary>
-    internal void Set(int index, World world, bool? finished = null, bool? failed = null, bool? visible = null)
+    public void Set(int index, World world, bool? finished = null, bool? failed = null, bool? visible = null)
     {
         var s = slots[index];
         bool changed = false;

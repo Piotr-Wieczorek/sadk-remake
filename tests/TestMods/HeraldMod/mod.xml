@@ -1,0 +1,8 @@
+<Mod id="heralds" version="1.0.0">
+  <Title>Heralds</Title>
+  <Description>A profession of its own (accessibility pass, settler classes by name): a herald hired at a finished building of his owner walks from building to building, calls at each for a while, and counts his calls and rounds; his good names his settler class, which runs his state machine and saves his state.</Description>
+  <Dependencies><Requires id="core.game"/></Dependencies>
+  <Assemblies>
+    <Simulation>bin/HeraldMod.dll</Simulation>
+  </Assemblies>
+</Mod>

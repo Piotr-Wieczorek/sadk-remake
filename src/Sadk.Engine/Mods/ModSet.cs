@@ -328,6 +328,8 @@ public sealed class ModSet : IModObjects
         WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
         // every sacrifice's named effects registered by some mod of the set, their parameters as the effect wants them (mods.md §14.4)
         SacrificeEffectNames.Check(Registry, catalog.Named, diagnostics);
+        // every good's settler class registered by some mod of the set (mods.md §14.4)
+        SettlerClassNames.Check(Registry, catalog.Named, diagnostics);
         Simulation = catalog;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)

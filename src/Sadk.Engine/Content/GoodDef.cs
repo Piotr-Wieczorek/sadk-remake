@@ -15,6 +15,7 @@ public class GoodDef : Def
     float value = 1.0f;
     Ref<GoodDef>? gfxGood, arrangementGood, miningGood;
     SettlerType settlerType = SettlerType.None;
+    string settlerClass = "";
 
     /// <summary>
     /// <c>gp_addCost(good, input, n)</c>: the recipe. For a ware the inputs per produced unit, for a settler the goods
@@ -86,6 +87,16 @@ public class GoodDef : Def
     public SettlerType SettlerType { get => settlerType; set => Set(ref settlerType, value); }
 
     /// <summary>
+    /// The settler class a settler of this profession is made of (docs/remake/mods.md §14.4): a name registered in the mod
+    /// set's registry <see cref="SettlerClassNames.Registry"/> (core.game's <c>[SettlerClass("…")]</c>), so a mod's profession
+    /// runs a state machine of its own. Empty (the original's goods, which have no such field): the base class of
+    /// <see cref="SettlerType"/> (<see cref="SettlerClassNames.Of(GoodDef)"/>), the class the original's creator picks by the type
+    /// (<c>NSettlers::System::CreateSettler</c> S 00656500).
+    /// </summary>
+    [OmitWhenEmpty]
+    public string SettlerClass { get => settlerClass; set => Set(ref settlerClass, value); }
+
+    /// <summary>
     /// The soldier fields (military.md).
     /// </summary>
     public SoldierSection Soldier { get; } = new();
@@ -111,11 +122,31 @@ public class SoldierSection : DefSection
     int hitDamage, health, armor, attackWaitTime, blockingChance;
     int attackTime = 17, bowRange = 6;
     ProjectileType projectileType = ProjectileType.None;
+    SoldierReach reach;
 
     /// <summary>
-    /// <c>gp_setSoldierType</c>; default sword.
+    /// <c>gp_setSoldierType</c>; default sword. The kind's index (0 sword, 1 bow) is the soldier's place in the military
+    /// table (<c>MilitaryConfig</c>), a military building's garrison kind and the fight lists; how the soldier fights is
+    /// <see cref="IsRanged"/>.
     /// </summary>
     public SoldierType SoldierType { get => soldierType; set => Set(ref soldierType, value); }
+
+    /// <summary>
+    /// How the soldier fights (docs/remake/mods.md §14.4, soldier kinds as data): <c>Reach="Ranged"</c> from afar (it shoots
+    /// projectiles over its <see cref="BowRange"/>), <c>Reach="Melee"</c> at its opponent's side. <see cref="SoldierReach.OfKind"/>,
+    /// as every good of the original: by <see cref="SoldierType"/>, the original's only distinction (the bow fights from afar,
+    /// military.md §3.5); it is left out of the registry checksum. Read <see cref="IsRanged"/>.
+    /// </summary>
+    [OmitWhenEmpty]
+    public SoldierReach Reach { get => reach; set => Set(ref reach, value); }
+
+    /// <summary>
+    /// The soldier fights from afar: <see cref="Reach"/>, or the bow's kind when the data names none. Every rule of a
+    /// soldier's own fighting that the original keys by the kind's index (a strike's duration and hit chance, the group
+    /// superiority, the gathering cell, the opening fire, the melee approach) asks this.
+    /// </summary>
+    [RegistryIgnore]
+    public bool IsRanged => reach == SoldierReach.Ranged || (reach == SoldierReach.OfKind && soldierType == SoldierType.Bow);
 
     /// <summary>
     /// <c>gp_setHitDamage</c>: base damage per strike.
@@ -161,6 +192,28 @@ public class SoldierSection : DefSection
     /// <c>gp_setProjectileType</c> (<c>Bow::Shoot</c> S 0065f270); default none.
     /// </summary>
     public ProjectileType ProjectileType { get => projectileType; set => Set(ref projectileType, value); }
+}
+
+/// <summary>
+/// How a soldier fights (<see cref="SoldierSection.Reach"/>).
+/// </summary>
+[ModApi]
+public enum SoldierReach
+{
+    /// <summary>
+    /// By its kind, as the original: a bow from afar, a sword at its opponent's side.
+    /// </summary>
+    OfKind = 0,
+
+    /// <summary>
+    /// At its opponent's side (the sword's way).
+    /// </summary>
+    Melee = 1,
+
+    /// <summary>
+    /// From afar, shooting projectiles (the bow's way).
+    /// </summary>
+    Ranged = 2,
 }
 
 /// <summary>

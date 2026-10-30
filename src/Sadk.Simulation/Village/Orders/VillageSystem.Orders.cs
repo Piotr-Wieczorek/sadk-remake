@@ -62,6 +62,7 @@ public sealed partial class VillageSystem
         o.Building = b;
         b.Orders.Add(o);
         IndexOrder(o, b.Owner);
+        Announce(o);
         return o;
     }
 
@@ -76,8 +77,12 @@ public sealed partial class VillageSystem
         var o = new SettlerOrder(World.Ids.NewId(), good, World.Tick) { Street = street, StreetFlag = streetFlag.Id };
         orders.Add(o);
         IndexOrder(o, streetFlag.Owner);
+        Announce(o);
         return o;
     }
+
+    // a new order announced (not one a save brings back)
+    void Announce(SettlerOrder o) => World.Emit(new SettlerOrderCreated(o.Id, o.Good, o.IndexCategory));
 
     void IndexOrder(SettlerOrder o, int player)
     {
@@ -116,12 +121,13 @@ public sealed partial class VillageSystem
         if (o.SoldierSlot >= 0) MilitarySys?.Garrisons.OnSlotOrderRemoved(o);
         if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) navy.ShipById(o.Ship)?.ExpeditionOrders.Remove(o);
         o.Building = null;
+        World.Emit(new SettlerOrderRemoved(o.Id, o.Good));
     }
 
     /// <summary>
     /// <c>OrderContainer::CancelAllOrders</c> S 0055bc10: every order of the building, last to first.
     /// </summary>
-    void CancelAllOrders(Building b)
+    public void CancelAllOrders(Building b)
     {
         for (int i = b.Orders.Count - 1; i >= 0; i--) RemoveOrder(b.Orders[i]);
     }
@@ -129,7 +135,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>OrderContainer::CancelOrdersForGood</c> S 0055bcd0: every order of the building for the good, last to first.
     /// </summary>
-    void CancelOrdersForGood(Building b, RegistryEntry good)
+    public void CancelOrdersForGood(Building b, RegistryEntry good)
     {
         for (int i = b.Orders.Count - 1; i >= 0; i--)
             if (ReferenceEquals(b.Orders[i].Good, good)) RemoveOrder(b.Orders[i]);
@@ -152,7 +158,9 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>OrderSystem::Update</c> S 005626c0 (§3.12): players 0..7, categories 0..6, each bucket entry in creation order, and per
+    /// <c>OrderSystem::Update</c> S 005626c0 (§3.12), its decisions asked of the match's settler orders (<see cref="OrderService"/>:
+    /// the supplier, whether it can supply, the order, the spawn, the link), each served order announced
+    /// (<see cref="SettlerOrderServed"/>): players 0..7, categories 0..6, each bucket entry in creation order, and per
     /// entry its nodes: the target flags of its orders, one per goods network (net continent 0) in order of first occurrence
     /// (<c>OrderIterator::AddUniqueNode</c> S 005695b0). For each node: the supplier for the node's flag; when it can supply
     /// and its spawn cooldown is 0, an order of the entry is selected for the node, the supplier is searched again for that
@@ -161,6 +169,7 @@ public sealed partial class VillageSystem
     /// </summary>
     void UpdateOrders()
     {
+        var service = OrderService;
         for (int player = 0; player < 8; player++)
         {
             bool promotionServed = false;
@@ -173,19 +182,22 @@ public sealed partial class VillageSystem
                     var entry = entries[e];
                     foreach (var node in Nodes(entry))
                     {
-                        var supplier = FindSupplierBuilding(node.Owner, entry.Good, node.Cell, category);
+                        var at = new OrderContext(this, node.Owner, entry.Good, category);
+                        var supplier = service.FindSupplier(at, node.Cell);
                         if (supplier is null)
                         {
                             if (category == 4) ReleaseUnsuppliedExchange(entry, node);
                             continue;
                         }
-                        if (!CanBuildingSupply(supplier, entry.Good, category) || supplier.SpawnCooldown != 0) continue;
-                        var order = category is 1 or 2 ? SelectPromotionOrder(entry, node, category) : SelectOrder(entry, node, category);
+                        if (!service.CanSupply(at, supplier) || supplier.SpawnCooldown != 0) continue;
+                        var order = service.Select(at, entry.Orders, node);
                         if (order is null || TargetFlag(order) is not { } flag) continue;
-                        supplier = FindSupplierBuilding(flag.Owner, entry.Good, flag.Cell, category);
-                        if (supplier is null || !CanBuildingSupply(supplier, entry.Good, category)) continue;
-                        var settler = SpawnSettlerForOrder(supplier, order);
-                        LinkSettlerToDestination(settler, order);
+                        var to = at with { Player = flag.Owner };
+                        supplier = service.FindSupplier(to, flag.Cell);
+                        if (supplier is null || !service.CanSupply(to, supplier)) continue;
+                        var settler = service.Spawn(to, supplier, order);
+                        service.Deliver(to, settler, order);
+                        World.Emit(new SettlerOrderServed(order.Id, order.Good, order.Building?.Id ?? EntityId.None, supplier.Id, settler));
                         RemoveOrder(order);
                         if (category == 1) promotionServed = true;
                     }
@@ -208,16 +220,16 @@ public sealed partial class VillageSystem
     /// (a later order wins only when strictly greater; S 00652ab0, S 00651330); categories 0, 4, 5 and 6, the oldest order
     /// (smallest tick) whose target flag is in the node's goods network, the earlier on a tie.
     /// </summary>
-    SettlerOrder? SelectOrder(OrderEntry entry, Flag node, int category)
+    internal SettlerOrder? SelectOrderOriginal(IReadOnlyList<SettlerOrder> candidates, RegistryEntry good, Flag node, int category)
     {
         SettlerOrder? best = null;
         int bestScore = 0;
-        foreach (var o in entry.Orders)
+        foreach (var o in candidates)
         {
             if (TargetFlag(o) is not { } f || f.NetContinent(0) != node.NetContinent(0)) continue;
             if (category == 3)
             {
-                int score = (World.Tick - o.Tick) - OrderStockScoreFactor * (o.Building?.OutputStock.GetCount(entry.Good) ?? 0);
+                int score = (World.Tick - o.Tick) - OrderStockScoreFactor * (o.Building?.OutputStock.GetCount(good) ?? 0);
                 if (best is null || score > bestScore) (best, bestScore) = (o, score);
             }
             else if (best is null || o.Tick < best.Tick) best = o;
@@ -225,19 +237,38 @@ public sealed partial class VillageSystem
         return best;
     }
 
+    ISettlerOrders? orderService;
+
+    /// <summary>
+    /// The match's settler orders, <see cref="VillageNames.Orders"/> (core.game's <see cref="SettlerOrderService"/>, the
+    /// original's; a mod's over it): the order system's supplier search, its choice of order, the spawn and the link go through it.
+    /// </summary>
+    public ISettlerOrders OrderService => orderService ??=
+        World.Catalog.Named.TryGet<ISettlerOrders>(VillageNames.OrdersRegistry, VillageNames.Orders, out var service) ? service
+            : throw new InvalidOperationException($"the village asks for {VillageNames.Orders}, which no mod of the set registers");
+
     /// <summary>
     /// The weight of a unit already in the requesting store in the category-3 score (S 00652ab0).
     /// </summary>
     public static int OrderStockScoreFactor => 10;
 
     /// <summary>
-    /// <c>OrderSystem_FindSupplierBuilding(player, good, pos, 0, category)</c> S 00562280 for a non-soldier good: candidate 1,
+    /// <c>OrderSystem_FindSupplierBuilding(player, good, pos, 0, category)</c> S 00562280, asked through the match's settler
+    /// orders (<see cref="ISettlerOrders.FindSupplier"/>; core.game's runs <see cref="FindSupplierOriginal"/>), for a non-soldier
+    /// good: candidate 1,
     /// the nearest connected finished depot holding the good (its good flags ignored unless the category is 3); candidate 2
     /// (not for category 3 unless the good is the owner tribe's second carrier): with a cost list the nearest depot holding
     /// every cost good, else the nearest connected depot at all. Both found and different: the one nearer by hex distance to
     /// the position, candidate 1 on a tie. Soldier goods come with the military (none found).
     /// </summary>
-    public Building? FindSupplierBuilding(int player, RegistryEntry good, MapPos pos, int category)
+    public Building? FindSupplierBuilding(int player, RegistryEntry good, MapPos pos, int category) =>
+        OrderService.FindSupplier(new OrderContext(this, player, good, category), pos);
+
+    /// <summary>
+    /// The base game's supplier search (<see cref="SettlerOrderService.FindSupplier"/>), S 00562280 as
+    /// <see cref="FindSupplierBuilding"/> describes it.
+    /// </summary>
+    internal Building? FindSupplierOriginal(int player, RegistryEntry good, MapPos pos, int category)
     {
         if (good.Definition is not GoodDef def) return null;
         if (IsSoldierGood(good)) return FindSoldierSupplier(player, good, pos, category);
@@ -311,9 +342,9 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>NNet::System::GetFlagPathCost(from, to, kind)</c> S 00667f30 (kind 0 goods, 1 walking).
     /// </summary>
-    internal int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
+    public int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
 
-    internal Flag? EntranceFlagOf(Building b) =>
+    public Flag? EntranceFlagOf(Building b) =>
         b.EntranceFlag.IsValid && World.TryGetSystem<StreetNetSystem>(out var net) ? net.FlagById(b.EntranceFlag) : null;
 
     /// <summary>
@@ -321,7 +352,7 @@ public sealed partial class VillageSystem
     /// owner tribe's second carrier: the output stock holds it; otherwise <c>SettlerSpawn::CanSupplyGood</c> S 005643c0 (the
     /// output stock holds it or can afford its cost list, an empty list always). Soldier goods come with the military.
     /// </summary>
-    bool CanBuildingSupply(Building b, RegistryEntry good, int category)
+    internal bool CanBuildingSupplyOriginal(Building b, RegistryEntry good, int category)
     {
         if (b.SpawnCooldown != 0) return false;
         if (IsSoldierGood(good))
@@ -334,7 +365,7 @@ public sealed partial class VillageSystem
         return CanSupplyGood(b, good);
     }
 
-    internal static bool CanSupplyGood(Building b, RegistryEntry good) =>
+    public static bool CanSupplyGood(Building b, RegistryEntry good) =>
         b.OutputStock.HasGood(good) || b.OutputStock.CanAffordCost((good.Definition as GoodDef)?.Costs ?? (IReadOnlyList<GoodAmount>)Array.Empty<GoodAmount>());
 
     /// <summary>
@@ -342,7 +373,7 @@ public sealed partial class VillageSystem
     /// S 00564e00 on the supplier: the good taken from its output stock (<see cref="ConsumeSettlerGood"/>), then the settler
     /// made at its entrance for its owner, leaving the building (carriers and soldiers have creators of their own).
     /// </summary>
-    EntityId SpawnSettlerForOrder(Building supplier, SettlerOrder order)
+    internal EntityId SpawnSettlerForOrderOriginal(Building supplier, SettlerOrder order)
     {
         int category = order.Category;
         if ((category != 3 || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
@@ -350,7 +381,7 @@ public sealed partial class VillageSystem
         return SpawnSettlerOfGood(supplier, order.Good);
     }
 
-    internal EntityId SpawnSettlerOfGood(Building supplier, RegistryEntry good)
+    public EntityId SpawnSettlerOfGood(Building supplier, RegistryEntry good)
     {
         ConsumeSettlerGood(supplier, good);
         var type = (good.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
@@ -376,7 +407,7 @@ public sealed partial class VillageSystem
     /// <c>VillageOrder_LinkSettlerToDestination</c> S 00561e20: category 3, the building becomes the settler's destination;
     /// otherwise by settler type, a worker joins the building's worker slots, a builder is bound to the site.
     /// </summary>
-    void LinkSettlerToDestination(EntityId settler, SettlerOrder order)
+    internal void LinkSettlerToDestinationOriginal(EntityId settler, SettlerOrder order)
     {
         if (!settler.IsValid) return;
         if (order.SoldierSlot >= 0)

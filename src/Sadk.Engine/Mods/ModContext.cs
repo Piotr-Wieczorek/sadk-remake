@@ -108,6 +108,29 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Functions added to a table another mod's library installs (core.game's <c>logic</c> for the map scripts): the class's
+    /// <c>[LuaFunction]</c> methods go into the global table its <c>[LuaLibrary]</c> names, after the libraries of the mods
+    /// loaded before, so the table keeps every function of theirs and a function of the same name replaces only that one
+    /// (<see cref="AddLuaLibrary(LuaContext, LuaLibrary)"/> replaces the whole library of the name). The binding classes are
+    /// checked as for a library of its own.
+    /// <code><![CDATA[
+    /// [LuaLibrary("logic")]
+    /// public sealed class HillFunctions : MapScriptLibrary
+    /// {
+    ///     [LuaFunction("hill_getHolder")]
+    ///     public LuaResult Holder(LuaArgs a) => LuaResult.One(World.System<Hill>().Holder);
+    /// }
+    /// // in OnLoad: ctx.ExtendLuaTable(LuaContext.Match, new HillFunctions());
+    /// ]]></code>
+    /// </summary>
+    public void ExtendLuaTable(LuaContext context, LuaLibrary library)
+    {
+        LuaBinder.CheckClasses(library, context);
+        LuaLibraries.Add((context, new LuaLibraryEntry($"{library.TableName}+{Id}:{library.GetType().FullName}", Id,
+            state => state.Install(library))));
+    }
+
+    /// <summary>
     /// A library installed by code of its own (a table built by hand).
     /// </summary>
     public void AddLuaLibrary(LuaContext context, string name, Action<LuaState> install) =>

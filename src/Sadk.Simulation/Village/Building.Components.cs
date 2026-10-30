@@ -105,9 +105,11 @@ public sealed partial class Building
     }
 
     /// <summary>
-    /// <c>SettlerSpawn+0x08</c> <c>spawnCooldown</c>: ticks until the building supplies the next settler order.
+    /// <c>SettlerSpawn+0x08</c> <c>spawnCooldown</c>: ticks until the building supplies the next settler order (10 after each
+    /// settler it releases, S 00564360; counted down by the building's update). A mod may set it: the order system and the
+    /// transport's settler spawn wait while it is above 0.
     /// </summary>
-    public int SpawnCooldown { get; internal set; }
+    public int SpawnCooldown { get; set; }
 
     /// <summary>
     /// <c>SettlerSpawn</c> <c>bBusy</c>: set while the building releases all its stored settlers (§3.11).

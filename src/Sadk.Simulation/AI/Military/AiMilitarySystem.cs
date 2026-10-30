@@ -179,6 +179,21 @@ public sealed partial class AiMilitarySystem
 
     MilitarySystem? MilitarySys => Player.World.TryGetSystem<MilitarySystem>(out var m) ? m : null;
 
+    IAiAttackRule? attackRule;
+    IAiStrengthRule? strengthRule;
+
+    /// <summary>
+    /// The world's <c>ai.attack</c> rule (<see cref="IAiAttackRule"/>).
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public IAiAttackRule AttackRule => attackRule ??= Player.World.Rules.TryGet<IAiAttackRule>(out var r) ? r : OriginalAiAttack.Instance;
+
+    /// <summary>
+    /// The world's <c>ai.strength</c> rule (<see cref="IAiStrengthRule"/>).
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public IAiStrengthRule StrengthRule => strengthRule ??= Player.World.Rules.TryGet<IAiStrengthRule>(out var r) ? r : OriginalAiStrength.Instance;
+
     SimRandom Rng => Player.World.Random;
 
     /// <summary>
@@ -499,20 +514,18 @@ public sealed partial class AiMilitarySystem
             float ratio = EstimateStrengthRatio(b, Player.GamePlayer.Index, attackers, defenders);
             if (ratio < 0f) continue;
             if (maxRatio < ratio) maxRatio = ratio;
-            var mode = profile.MilitaryMode;
-            if (ratio < 0.25f || (mode == AiMilitaryMode.Safe && ratio < 0.5f))
+            var decision = new AiAttackQuery(Player.GamePlayer.Index, b, profile, ratio);
+            if (AttackRule.TooWeak(decision))
             {
                 fallback = b.Cell;
                 anyFallback = true;
                 continue;
             }
-            float k = ModeFactor(mode);
+            float k = ModeFactor(profile.MilitaryMode);
             float ownStrength = MilitaryStrength(Player.GamePlayer.Index);
-            float divisor = 1f <= ownStrength ? ownStrength : 1f;
-            float quotient = MilitaryStrength(b.Owner) / divisor;
+            float enemyStrength = MilitaryStrength(b.Owner);
             uint failed = Player.TerritoryMap.At(t.Pos).Counters[TerritoryMapElement.AttacksWithoutCapture];
-            float threshold = MathF.Sqrt(quotient) * k + (float)failed * 0.1f;
-            if (threshold <= ratio)
+            if (AttackRule.Attacks(decision, new AiAttackWeights(k, ownStrength, enemyStrength, failed)))
             {
                 if (military.AttackDispatch.Availability(Player.GamePlayer.Index, b, true) == 0)
                 {
@@ -696,7 +709,7 @@ public sealed partial class AiMilitarySystem
         if (sum == 0f) return -1f;
         var defenders = new StrengthTally();
         military.AttackDispatch.DispatchDefenders(target, defenceFraction, (b, n) => CountBuilding(military, defenders, attacker, b, n));
-        return StrengthTally.RatioSquared(attackers, defenders);
+        return StrengthRule.Ratio(new AiStrengthRatioQuery(attackers, defenders));
     }
 
     /// <summary>
@@ -721,7 +734,7 @@ public sealed partial class AiMilitarySystem
                     int count = b.OutputStock.GetCount(good);
                     if (count <= 0) continue;
                     var def = soldier.Definition.Soldier;
-                    float strength = SoldierStrength(military, def, def.Health, b.Owner) * count;
+                    float strength = StrengthOf(military, def, def.Health, b.Owner) * count;
                     tally.Strength[kind] = strength + tally.Strength[kind];
                     tally.Count[kind] += count;
                 }
@@ -736,7 +749,7 @@ public sealed partial class AiMilitarySystem
         {
             if (military.SoldierById(id) is not { SoldierGood: { } good } s) continue;
             bool eligible = counterPlayer == b.Owner ? military.Garrisons.IsAvailableInBuilding(s) : !s.FightState.IsInFight;
-            if (eligible) sum = SoldierStrength(military, good, s.HitPoints, s.Player) + sum;
+            if (eligible) sum = StrengthOf(military, good, s.HitPoints, s.Player) + sum;
         }
         int m = n > present ? present : n;
         int k = b.SoldierKind;
@@ -757,14 +770,19 @@ public sealed partial class AiMilitarySystem
     /// the effective armour factor; each <c>trunc(f32(value · factor) + 0.5)</c>), every step rounded to a float (0.8 and 0.2 the
     /// f32 constants widened, S 007e7ad8, S 007e6d70).
     /// </summary>
-    public static float SoldierStrength(MilitarySystem military, SoldierSection good, int health, int player)
-    {
-        float damageFactor = military.Sacrifices?.SoldierDamageFactor(player) ?? 1f;
-        float armorFactor = military.Sacrifices?.SoldierArmorFactor(player) ?? 1f;
-        int bonus = AttackDispatch.ScaledAttackerCount(good.HitDamage, damageFactor);
-        int armor = AttackDispatch.ScaledAttackerCount(good.Armor, armorFactor);
-        return SoldierStrength(good.Health, bonus, armor, good.AttackWaitTime, good.BlockingChance, health);
-    }
+    public static float SoldierStrength(MilitarySystem military, SoldierSection good, int health, int player) =>
+        OriginalAiStrength.Instance.Soldier(Query(military, good, health, player));
+
+    /// <summary>
+    /// A soldier's strength by the world's <c>ai.strength</c> rule (<see cref="IAiStrengthRule.Soldier"/>, S 0059e6c0 in the
+    /// base game).
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public float StrengthOf(MilitarySystem military, SoldierSection good, int health, int player) =>
+        StrengthRule.Soldier(Query(military, good, health, player));
+
+    static AiSoldierStrengthQuery Query(MilitarySystem military, SoldierSection good, int health, int player) =>
+        new(player, good, health, military.Sacrifices?.SoldierDamageFactor(player) ?? 1f, military.Sacrifices?.SoldierArmorFactor(player) ?? 1f);
 
     /// <summary>
     /// The arithmetic of S 0059e6c0 with the modified hit damage <paramref name="bonus"/> (B) and armour <paramref name="armor"/> (C).
@@ -920,11 +938,11 @@ public sealed partial class AiMilitarySystem
             {
                 if (military.SoldierById(id) is not { SoldierGood: { } good } s || s.FightState.LeftFight) continue;
                 int kind = s.SoldierKind;
-                tally.Strength[kind] = tally.Strength[kind] + SoldierStrength(military, good, s.HitPoints, s.Player);
+                tally.Strength[kind] = tally.Strength[kind] + StrengthOf(military, good, s.HitPoints, s.Player);
                 tally.Count[kind]++;
             }
         }
-        return StrengthTally.RatioSquared(ours, theirs);
+        return StrengthRule.Ratio(new AiStrengthRatioQuery(ours, theirs));
     }
 
     /// <summary>

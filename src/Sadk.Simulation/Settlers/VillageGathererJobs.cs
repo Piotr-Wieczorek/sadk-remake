@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Logic;
 using Core.Game.Settlers.Kernels;
@@ -35,12 +36,14 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
 
     Building? WorkplaceOf(Worker w) => village.ById(w.WorkplaceBuilding);
 
-    internal GathererMovies? GatherersOf(Worker w) => village.WorkerJobs.MoviesOf(w).Gatherers;
+    [ModApi]
+    public GathererMovies? GatherersOf(Worker w) => village.WorkerJobs.MoviesOf(w).Gatherers;
 
     /// <summary>
     /// The deposit the worker's workplace has linked (<c>building +0x50</c>), or null.
     /// </summary>
-    internal Deposit? LinkedDeposit(Worker w) =>
+    [ModApi]
+    public Deposit? LinkedDeposit(Worker w) =>
         WorkplaceOf(w) is { Deposit.IsValid: true } b ? resources?.DepositById(b.Deposit) : null;
 
     /// <summary>
@@ -78,7 +81,8 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
     /// <summary>
     /// <c>VillageLink_UnlinkDeposit</c> S 0053c530: both references cleared.
     /// </summary>
-    internal void UnlinkDeposit(Building b, Deposit d)
+    [ModApi]
+    public void UnlinkDeposit(Building b, Deposit d)
     {
         if (b.Deposit == d.Id) b.Deposit = EntityId.None;
         resources?.Release(d);
@@ -151,13 +155,15 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
     /// <summary>
     /// The worker's last work tick (<c>lastWorkTick</c>) set to the current tick.
     /// </summary>
-    internal void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
+    [ModApi]
+    public void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
 
     /// <summary>
     /// <c>NLogic::Statistics::RegisterProductionEvent(building)</c>: the productivity statistic's event, <paramref name="events"/>
     /// times (more than once only for a step-list job's long work, <see cref="StepBehaviour"/>).
     /// </summary>
-    internal void RegisterProductionEvent(Building b, int events = 1)
+    [ModApi]
+    public void RegisterProductionEvent(Building b, int events = 1)
     {
         if (!World.TryGetSystem<StatisticsSystem>(out var statistics)) return;
         for (int i = 0; i < events; i++) statistics.Productivity.RegisterEvent(VillageSystem.Unique(b));

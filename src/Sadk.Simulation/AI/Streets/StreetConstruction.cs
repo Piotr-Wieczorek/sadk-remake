@@ -577,7 +577,7 @@ public sealed class StreetConstruction
     /// <summary>
     /// The remake's extension: the source flag's cell (+0x18), which the original does not save.
     /// </summary>
-    internal void SetSourceCell(MapPos cell) => SourceCell = cell;
+    public void SetSourceCell(MapPos cell) => SourceCell = cell;
 
     /// <summary>
     /// <c>StreetConstruction::Store</c> S 005a2280: active; the cursor; the source id (one 64-bit write); retries; the tried

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -8,6 +9,7 @@ namespace Core.Game.Entities;
 /// An entity on the map: its identity (the stored or a new unique id), kind, type, owner, cell and drawing vertex, and the
 /// events that announce it (sim-boundary.md §5.1).
 /// </summary>
+[ModApi]
 public abstract class MapEntity : IEntityView
 {
     public EntityId Id { get; internal set; } = EntityId.None;
@@ -105,6 +107,7 @@ public static class AnimalStates
 /// it. Its <see cref="MapEntity.Cell"/> is the movement's current cell (+0x30) and its <see cref="MapEntity.FinePos"/> that
 /// cell's sample vertex.
 /// </summary>
+[ModApi]
 public sealed class Animal : MapEntity, IMotionView
 {
     public override EntityKind Kind => EntityKind.Animal;

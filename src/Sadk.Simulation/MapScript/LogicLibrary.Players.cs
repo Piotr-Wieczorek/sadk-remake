@@ -304,8 +304,8 @@ public sealed partial class LogicLibrary
     // ---- changes
 
     /// <summary>
-    /// <c>logic.pl_changeTeam(p, team)</c> → <c>NLogic::System::SetPlayerTeam</c> S 00527b30 (players-victory.md §3.12): the team
-    /// written; for every building of the player in the village's territory-building list (+0x3c) whose territory updater is
+    /// <c>logic.pl_changeTeam(p, team)</c> → <c>NLogic::System::SetPlayerTeam</c> S 00527b30 (players-victory.md §3.12,
+    /// <see cref="PlayerTable.ChangeTeam"/>): the team written; for every building of the player in the village's territory-building list (+0x3c) whose territory updater is
     /// active, <c>ExploreArea(anchor, explore radius (+0xac), player)</c>, so the new allies share the view; then
     /// <c>spotted[j] = 1</c> for every active slot <c>j</c> that is not an enemy. The reverse direction is not set.
     /// </summary>
@@ -313,13 +313,7 @@ public sealed partial class LogicLibrary
     public LuaResult ChangeTeam(LuaArgs a)
     {
         if (ActivePlayer(a) is not { } p) return LuaResult.None;
-        p.SetTeam(a.Int(1));
-        if (Sys<VillageSystem>() is { } village && Sys<MapSystem>() is { } map)
-            foreach (var b in village.TerritoryBuildings.ToArray())
-                if (b.Owner == p.Index && b.TerritoryActive) map.ExploreArea(b.Cell, b.Definition.Military.ExploreRadius, p.Index);
-        var table = Sys<PlayerTable>()!;
-        for (int j = 0; j < PlayerTable.SlotCount; j++)
-            if (table[j].Active && !p.IsEnemyOf(table[j])) p.SetSpotted(j);
+        Sys<PlayerTable>()!.ChangeTeam(p.Index, a.Int(1));
         return LuaResult.None;
     }
 
@@ -385,15 +379,14 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.pl_setName(p, name)</c>: <c>Player::SetName</c>; the name is shown as it is, not as a text key.
+    /// <c>logic.pl_setName(p, name)</c>: <c>Player::SetName</c> (<see cref="PlayerTable.Rename"/>); the name is shown as it is,
+    /// not as a text key.
     /// </summary>
     [LuaFunction("pl_setName", Class = BindingClass.Sim)]
     public LuaResult SetName(LuaArgs a)
     {
         if (ActivePlayer(a) is not { } p) return LuaResult.None;
-        string name = a.String(1);
-        p.Rename(name, false);
-        World.Emit(new PlayerRenamed(p.Index, name, false));
+        Sys<PlayerTable>()!.Rename(p.Index, a.String(1));
         return LuaResult.None;
     }
 

@@ -1,0 +1,5 @@
+<Defs>
+  <!-- the herald's profession: a settler good in the NPC list (a figure of its own, which the village never orders), made of
+       the mod's settler class; he shows with a helper's tool -->
+  <Good key="heralds.herald" Name="herald" Type="Settler" SettlerType="Npc" SettlerClass="heralds.herald"/>
+</Defs>

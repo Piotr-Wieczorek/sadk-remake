@@ -1,5 +1,6 @@
 using Core.Game.Logic;
 using Core.Game.Work;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -10,6 +11,7 @@ namespace Core.Game.Village.Kernels;
 /// The open ware requests of one building (<c>NTransport::NeedGoods</c>, <c>Depot+0x44</c>), as far as the production
 /// rules use them. Transport implements it.
 /// </summary>
+[ModApi]
 public interface IWareRequests
 {
     /// <summary>
@@ -102,6 +104,7 @@ public static class ProductionRules
     /// The recipe: the cost list of the good in product slot 0, or the type's own (<see cref="ProductionSection.Recipe"/>, a
     /// mod's; <see cref="ProductionSection.Inputs"/>); empty without a product.
     /// </summary>
+    [ModApi]
     public static IReadOnlyList<GoodAmount> RecipeOf(BuildingDef type) =>
         type.Production.Product.Good is null ? GoodLists.Empty : type.Production.Inputs();
 
@@ -110,6 +113,7 @@ public static class ProductionRules
     /// (<c>tp_addGood</c>) in script order that have a positive amount in the group good's own cost list. A member that is
     /// not in the tribe's list is never requested or consumed.
     /// </summary>
+    [ModApi]
     public static IEnumerable<RegistryEntry> GroupMembers(RegistryEntry group, TribeDef tribe)
     {
         if (group.Definition is not GoodDef g) yield break;
@@ -134,12 +138,19 @@ public static class ProductionRules
     /// type's work behaviour.
     /// </summary>
     public static bool CanStart(BuildingDef type, IWorkBehaviour work, ProductionState state, int workerCount, Stock input, MineOwner owner,
-        bool resourceCellLinked, int animalsInBlock)
+        bool resourceCellLinked, int animalsInBlock) =>
+        CanStart(type, work, state, workerCount, input, owner, resourceCellLinked, animalsInBlock, RecipeOf(type));
+
+    /// <summary>
+    /// <see cref="CanStart(BuildingDef, IWorkBehaviour, ProductionState, int, Stock, MineOwner, bool, int)"/> with the recipe
+    /// given (<see cref="ProductionContext.Recipe"/>: a production cycle asks it with another recipe, the type's by default).
+    /// </summary>
+    public static bool CanStart(BuildingDef type, IWorkBehaviour work, ProductionState state, int workerCount, Stock input, MineOwner owner,
+        bool resourceCellLinked, int animalsInBlock, IReadOnlyList<GoodAmount> recipe)
     {
         ThrowIfCasern(type);
         if (!state.Enabled || workerCount == 0) return false;
         if (work.LimitsAnimalsInBlock && animalsInBlock > AnimalBreedingLimit) return false;
-        var recipe = RecipeOf(type);
         if (work.IsMine(type))
             return MineRules.CanStart(resourceCellLinked, input.TotalUnits, recipe.Count > 0 ? recipe[0].Amount : 0, owner.MustEat);
         return recipe.Count == 0 || input.HasAll(recipe);
@@ -157,11 +168,17 @@ public static class ProductionRules
     /// </list>
     /// </summary>
     public static void Start(BuildingDef type, IWorkBehaviour work, ProductionState state, Stock input, IWareRequests requests,
-        TribeDef ownerTribe, MineOwner owner)
+        TribeDef ownerTribe, MineOwner owner) => Start(type, work, state, input, requests, ownerTribe, owner, RecipeOf(type));
+
+    /// <summary>
+    /// <see cref="Start(BuildingDef, IWorkBehaviour, ProductionState, Stock, IWareRequests, TribeDef, MineOwner)"/> with the
+    /// recipe given (<see cref="ProductionContext.Recipe"/>).
+    /// </summary>
+    public static void Start(BuildingDef type, IWorkBehaviour work, ProductionState state, Stock input, IWareRequests requests,
+        TribeDef ownerTribe, MineOwner owner, IReadOnlyList<GoodAmount> recipe)
     {
         ThrowIfCasern(type);
         state.CycleRunning = true;
-        var recipe = RecipeOf(type);
         if (work.IsMine(type) && !owner.MustEat) return;
         if (recipe.Count == 0) return;
         var firstGood = GoodLists.GoodOf(recipe[0]);
@@ -244,6 +261,7 @@ public static class ProductionRules
     /// <c>GetHpScaledStockLimit</c> S 0055c200: <c>stockLimit</c> for a type without hit points (<c>health &lt;= 0</c>);
     /// otherwise <c>max(1, trunc(hitpoints / health × stockLimit))</c> in float32 (<c>Hitpoints::GetRatio</c> S 0055b850).
     /// </summary>
+    [ModApi]
     public static int HpScaledStockLimit(BuildingDef type, int hitpoints)
     {
         int limit = type.Production.StockLimit;
@@ -257,6 +275,7 @@ public static class ProductionRules
     /// <c>RequestMissingInput</c> S 005654f0: <c>missing = target - inputStock[good] - requested[good]</c> single-unit
     /// requests. Returns the requests filed.
     /// </summary>
+    [ModApi]
     public static int RequestMissingInput(RegistryEntry good, int target, Stock input, IWareRequests requests)
     {
         int missing = target - input.GetCount(good) - requests.CountRequested(good);
@@ -272,13 +291,19 @@ public static class ProductionRules
     /// every recipe entry up to <see cref="HpScaledStockLimit"/>.
     /// </summary>
     public static void RequestAllInputs(BuildingDef type, IWorkBehaviour work, Stock input, IWareRequests requests, TribeDef ownerTribe,
-        MineOwner owner, int hitpoints)
+        MineOwner owner, int hitpoints) => RequestAllInputs(type, work, input, requests, ownerTribe, owner, hitpoints, RecipeOf(type));
+
+    /// <summary>
+    /// <see cref="RequestAllInputs(BuildingDef, IWorkBehaviour, Stock, IWareRequests, TribeDef, MineOwner, int)"/> with the
+    /// recipe given (<see cref="ProductionContext.Recipe"/>).
+    /// </summary>
+    public static void RequestAllInputs(BuildingDef type, IWorkBehaviour work, Stock input, IWareRequests requests, TribeDef ownerTribe,
+        MineOwner owner, int hitpoints, IReadOnlyList<GoodAmount> recipe)
     {
         if (work.IsMine(type) && !owner.IsStateNotDefault) return;
         if (type.Production.Product.Good is null) return;
         ThrowIfCasern(type);
         if (type.Production.IgnoreGoodCosts) return;
-        var recipe = RecipeOf(type);
         if (recipe.Count == 0) return;
         var first = GoodLists.GoodOf(recipe[0]);
         if (IsEitherGroup(first))

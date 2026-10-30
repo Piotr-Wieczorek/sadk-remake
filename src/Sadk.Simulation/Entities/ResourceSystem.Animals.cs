@@ -307,6 +307,7 @@ public sealed partial class ResourceSystem
     /// S 00538f40) and an animal breeder (<c>NSettlers::Worker::Update</c> S 0065d7f0, working mode 10, at its building's anchor)
     /// make it: on the next update it steps to its neighbour in direction 1.
     /// </summary>
+    [ModApi]
     public Animal SpawnAnimalWalking(RegistryEntry type, MapPos cell)
     {
         var a = SpawnAnimal(type, cell);
@@ -402,6 +403,7 @@ public sealed partial class ResourceSystem
     /// The hunter's kill (<c>NMovie::GoHunting::Update</c> S 0077cba0 with <c>Animal::SetState5</c> S 00541b00): state 5 and the
     /// counter 0, unless the animal is already dead or dying.
     /// </summary>
+    [ModApi]
     public void Kill(Animal a)
     {
         if (a.IsDead) return;

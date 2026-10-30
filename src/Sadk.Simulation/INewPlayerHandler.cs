@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
@@ -10,6 +11,7 @@ namespace Core.Game;
 /// once, the depot filled with <see cref="PlayerStart.InitialGoods"/> and <see cref="PlayerStart.Bonus"/>, the player's stocks
 /// recounted).
 /// </summary>
+[ModApi]
 public interface INewPlayerHandler
 {
     /// <summary>

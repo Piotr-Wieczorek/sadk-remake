@@ -37,15 +37,18 @@ public abstract partial class MoviePackage
 
     /// <summary>
     /// A package whose class the remake runs without its own <c>Save</c> (the catapult attack's step is all its state:
-    /// its sub-movies store nothing).
+    /// its sub-movies store nothing): the tag, version 0, and the step; a mod's package of leaf movies saves itself so.
     /// </summary>
-    internal void SaveStepOnly(SaveWriter w, string tag)
+    public void SaveStepOnly(SaveWriter w, string tag)
     {
         w.Section(tag, 0);
         SaveStep(w);
     }
 
-    internal void LoadStepOnly(SaveReader r, string tag)
+    /// <summary>
+    /// Reads what <see cref="SaveStepOnly"/> wrote.
+    /// </summary>
+    public void LoadStepOnly(SaveReader r, string tag)
     {
         r.Section(tag, 0);
         LoadStep(r);

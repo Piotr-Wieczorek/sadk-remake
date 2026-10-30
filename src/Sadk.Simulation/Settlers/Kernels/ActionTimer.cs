@@ -1,3 +1,4 @@
+using Sadk.Engine;
 namespace Core.Game.Settlers.Kernels;
 
 /// <summary>
@@ -5,6 +6,7 @@ namespace Core.Game.Settlers.Kernels;
 /// the named movies). The kind tells the presentation which action animation plays; the simulation waits only on
 /// <see cref="ActionTimer.Remaining"/>.
 /// </summary>
+[ModApi]
 public static class ActionKinds
 {
     /// <summary>
@@ -47,6 +49,7 @@ public static class ActionKinds
 /// in tick <c>N + ceil(duration)</c> and the movie that waits for it sees that in the same tick.
 /// </para>
 /// </summary>
+[ModApi]
 public sealed class ActionTimer
 {
     /// <summary>

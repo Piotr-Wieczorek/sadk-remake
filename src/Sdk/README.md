@@ -355,10 +355,20 @@ the same for every player of a match:
 [SimSystem("vikings.raids", After = "core.game.military")]
 public sealed class RaidSystem : SimSystem
 {
+    [Saved] public Dictionary<int, int> RaidsByPlayer = new();       // saved, loaded and in the desync check
     public override void Update() { /* World.Tick, World.Random — the simulation's own generator */ }
-    public override void WriteChecksum(ChecksumWriter w) { /* your state, for the desync check */ }
 }
 ```
+
+**Saving your state.** Mark what your system remembers with `[Saved]` and the engine saves it (in the remake's part of the
+save, under your system's id), loads it and puts it in the lockstep checksum and the state hash; you write no save code.
+A member may hold numbers, `bool`, `string`, enums, `EntityId`, `MapPos`, a `RegistryEntry`, a class of your own with
+`[Saved]` members, and lists, arrays, sets and dictionaries of them (sets and dictionaries are written in key order, so
+every machine writes the same bytes). Each member is saved under its name (`[Saved(Name = "raids")]` keeps it when you
+rename the field), so a save of an older version of your mod still loads: a member it lacks keeps its starting value, one
+you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`. Write
+your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
+may be combined, the marked members follow your own section.
 
 `Sadk.Headless validate-mods` lists every command and the order of the systems. The base game's systems, in their
 order:
@@ -414,7 +424,8 @@ The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Dis
 Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
 `Start` to what happens to buildings and gets the building itself: `OnBuildingPlaced`, `OnBuildingCompleted`,
 `OnBuildingTypeChanged` (each hands over the `Building`) and `OnBuildingRemoved` (the `BuildingRemoved` event, as the
-building is gone by then):
+building is gone by then); for settlers `OnSettlerSpawned` (the `Settler`, made in play, before its first update) and
+`OnSettlerRemoved` (the `EntityRemoved` event: it entered a depot, died or was removed):
 
 ```csharp
 [SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
@@ -485,6 +496,24 @@ the operation it names (the original's code path, cited in its description) and 
 | the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
 | a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
 | a settler | `s.Kill()` | the dying path (the skeleton doodad, erased as died); false when it is dying already (`s.IsDying`) |
+| a building | `b.OutputOf(good)`, `b.InputOf(good)` | the units in its output (a store's stock, a workshop's products) or input stock |
+| a building | `b.AddOutput(good, n)`, `b.TakeOutput(good, n)`, `b.AddInput`, `b.TakeInput` | `VillageSystem.AddToStock`, `TakeFromStock` (`Stock::AddEntry` S 00539e10, `RemoveEntry` S 0053a2f0), announced |
+| a building | `b.RequestInput(good, n)` | `RequestMissingInput` S 005654f0: ware requests until stock and requests hold `n` |
+| a building | `b.SetProduction(on)` | `VillageSystem.SetProductionEnabled` (`Production::SetEnabled` S 00565ff0) |
+| a building | `b.Order(settlerGood)`, `b.CancelOrders()` | `VillageSystem.CreateBuildingOrder` (S 00562940), `CancelAllOrders` (S 0055bc10) |
+| a building | `b.AddWorker(settler)`, `b.SpawnWorker()` | `VillageSystem.LinkWorker` (S 0053c410), `SpawnWorker` (S 0055b6a0) |
+| a building | `b.Complete()`, `b.StartUpgrade()` | `VillageSystem.CompleteConstruction` (S 0055ef00), `StartUpgrade` when nothing blocks it |
+| a building | `b.Damage(n)`, `b.Heal(n)` | `VillageSystem.ApplyBuildingDamage` (S 0055b970), `HealBuilding` (up to the type's health), through `Hitpoints::OnChanged` S 0055b8b0 |
+| a building | `b.Destroy()`, `b.HandOver(player)` | `VillageSystem.DestroyBuilding` (S 0055a7a0), `TransferBuildingOwnership` (S 0055a210) |
+| the world | `World.ComputerPlayer(i)` | `ComputerPlayerSystem.Of`: the computer player of a slot, null without one |
+| a computer player | `ai.Want(good)` | `AiPlayer.Want`: a need for the good, as the build order makes one (S 0058d370) |
+| the world | `World.Settler(id)` | `SettlerSystem.ById` |
+| the world | `World.SpawnSettler(good, player, cell, leaveBuilding)` | `SettlerSystem.CreateSettler` (S 00656500): made by the good's settler class, announced, walking out of the building it stands in |
+| a building | `b.SpawnSettler(good)` | the same for the building's owner at its entrance, as the village sends one out (a carrier or soldier stands at the door) |
+| a settler | `s.SendHome()`, `s.Remove()` | `Settler.StopAndSetState3` (S 00656740: the job lost, home to the nearest depot), `SettlerSystem.RemoveSettler` (S 00654c20: erased at once) |
+| a map figure | `npc.MoveTo(cell)` | `Npc.SetMoveTargetCell` (`se_moveNPCTo` S 0065df90) |
+| the world | `World.SpawnAnimal(type, cell, walking)`, `animal.Kill(World)` | `ResourceSystem.SpawnAnimal` (S 00540f40), `SpawnAnimalWalking`, `Kill` (S 00541b00: dead as by a hunter's shot) |
+| the players | `players.ChangeTeam(player, team)`, `players.Rename(player, name)` | `NLogic::System::SetPlayerTeam` (S 00527b30: the team, the shared view, the spotted allies), `Player::SetName` announced |
 
 The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
 rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
@@ -538,8 +567,8 @@ with the original. `validate-mods` lists every rule with its layers. The engine 
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
 buildings a goods distribution group serves); the shipped `refined` mod changes both. A mod may declare rules of its own
 (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change, as core.game does
-for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Game.Navy`, `Core.Game.Net`,
-`Core.Game.Settlers`, `Core.Game.Transport`):
+for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Military`, `Core.Game.Navy`, `Core.Game.Net`,
+`Core.Game.Settlers`, `Core.Game.Transport`, `Core.Game.Victory`):
 
 - `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
   original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
@@ -556,6 +585,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.Military`, `Core.Gam
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
   refined's `WaterStreetsByLength` allows any depth up to a length;
+- `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
+- `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`: the computer players' (below, "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
   a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there; a
   package registered there on its carrier's way counts as on the flag, as one on a stack does (admitted, let go).
@@ -577,8 +608,9 @@ public sealed class ScotsCarriersRun(IStepSpeedRule below) : IStepSpeedRule
 
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
 (`[Ferry]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`, `[PackageChooser]`, `[ReturnDepot]`,
-`[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`). Your class under a name core.game or another
-mod registers decides by its public constructor how it stands to the one before it, as a rule does:
+`[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`, `[ProductionCycle]`, `[SettlerOrders]`,
+`[VictoryCondition]`, `[SettlerClass]`). Your class under a name core.game or another mod registers decides by its
+public constructor how it stands to the one before it, as a rule does:
 
 - a constructor that takes the contract **wraps** it: your class gets that object and builds on it. Mods stack in load
   order, so name the mod whose piece you build on among your dependencies (core.game for the base game's);
@@ -599,7 +631,8 @@ public sealed class CountingRouter(INextHop below) : INextHop
 ```
 
 core.game's overridable base classes (`ShipFerry`, `StreetCarrier`, `FlagAdmission`, `NetNextHop`, `PackageChooser`,
-`ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`) derive from
+`ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`, `ProductionCycle`,
+`SettlerOrderService`, `VictoryCondition`) derive from
 `StackedPiece<TSelf, TContract>`: derive from one, take the contract in your constructor and pass it to the base, and
 override the steps you change. Every step you do not override runs the piece below; `base.Step(...)` in your override
 goes one piece down; and the base game's code at the bottom calls each step on the uppermost piece, so the steps every mod
@@ -718,8 +751,87 @@ registers (`garrison.original` for every building that names none) wraps it when
 A building shoots with `b.ShootAt(settler, damage, type)` (`MilitarySystem.ShootAt`): a projectile with the bow's flight
 time from the building; it lands as every projectile does, a soldier takes the damage (`StrikeRules.TakeDamage`, its
 armour and the kill credit), any other settler, which has no life points, dies (`StrikeRules.HitSettler`, `Settler.Kill`).
-`StrikeRules.HitDamageOf(good, player)` is what a soldier of that good would deal with the player's bonus. The test mod
+`StrikeRules.HitDamageOf(good, player)` is what a soldier of that good would deal with the player's bonus.
+
+How a soldier fights is its good's data: `<Soldier Reach="Ranged"/>` shoots from afar over its `BowRange`, `Reach="Melee"`
+strikes at its opponent's side; without it the soldier fights as its kind does in the original (the bow from afar, the
+sword at close quarters). Every rule of a soldier's own fighting asks it (`soldier.IsRanged`: a strike's duration and hit
+chance, the sword group's superiority, the gathering cell, the first contact that opens fire, the melee approach), so a
+javelin thrower in the sword's table (`SoldierType="Sword" Reach="Ranged"`) serves in the sword garrisons and levels and
+shoots. The kind's index (`SoldierType`, `soldier.SoldierKind`) stays the soldier's place in the military table, its
+building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The test mod
 `tests/TestMods/ArcheryMod` is a watchtower upgrade that shoots at enemy carriers.
+
+### Victory conditions
+
+How a match is won is a **victory condition** (`Core.Game.Victory.IVictoryCondition`), registered by name with
+`[VictoryCondition("…")]`; the rule `victory.condition` (`IVictoryConditionRule`) names the one a match runs from its win
+condition number (`OriginalVictoryCondition`: 1 `victory.destroyAllEnemies`, 2 `victory.conquer`, 3 `victory.coin`,
+5 `victory.scenario`, every other number `victory.endless`). The victory system keeps the original's order around the
+condition's steps (S 00535d70): at tick 0 `Begin` (the victory quest), the eliminations (`IsEliminated`: a slot
+without a headquarters),
+every playing slot's `UpdateProgress`, the first playing slot that `IsReached` declared the winner (`DeclareWinner`, which
+a condition may call itself, as the scenario does), the progress events (`ShowsProgress`, `Progress`), then the local
+player's quest (`UpdateLocalQuest`). Derive from `VictoryCondition` (the steps every mode shares) or one of core.game's
+(`DestroyAllEnemiesVictory`, `ConquerVictory`, `CoinVictory`, `ScenarioVictory`, `EndlessVictory`); a condition under
+one of their names that takes `IVictoryCondition` in its constructor wraps it (see "Named pieces stack"). A condition
+keeps no state: what it counts goes into a system of your mod with `[Saved]` members. `VictoryContext` gives the world,
+the player table, the victory state and the quest slots (`QuestSlots.SetQuest`, `SetText`, `Set`):
+
+```csharp
+[Rule(Setting = "holdTheHill")]                         // tests/TestMods/HillMod
+public sealed class HillMatches(IVictoryConditionRule below) : IVictoryConditionRule
+{
+    public string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? below.Condition(q) : "hill.hold";
+}
+
+[VictoryCondition("hill.hold")]
+public sealed class HoldTheHill : VictoryCondition
+{
+    [StartupSetting("hillTicks")] public int Ticks { get; set; } = 3000;
+    public override void UpdateProgress(in VictoryContext c, int player) { /* count the held ticks into HillState */ }
+    public override bool IsReached(in VictoryContext c, int player) => c.World.System<HillState>().HeldTicks[player] >= Ticks;
+    public override (int Current, int Goal) Progress(in VictoryContext c, int player) => (c.World.System<HillState>().HeldTicks[player], Ticks);
+    public override bool ShowsProgress(in VictoryContext c) => true;
+}
+```
+
+`VictorySystem.Condition` and `ConditionName` say which condition a match runs.
+
+### Computer players
+
+The computer players' decisions a mod changes are game rules of `Core.Game.AI` (see "Game rules"): `ai.goodPriority`
+(`IAiGoodPriorityRule`, how much a good is worth building: the good's `gp_setAiPriority` weight for the tribe, a good with 0
+is never built), `ai.producer` (`IAiProducerRule`, which building type builds a good: the first of the tribe that produces
+it), `ai.attack` (`IAiAttackRule`: `TooWeak`, then after the mode's draw `Attacks`, with the strength ratio, the mode
+factor and both players' strengths) and `ai.strength` (`IAiStrengthRule`: one soldier's worth and the ratio of two tallied
+sides). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
+the player wants it: `World.ComputerPlayer(i)` (null without a computer player in the slot) and `ai.Want(good)`, a need as
+the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
+scripts' `logic.ai_disable`. The test mod `tests/TestMods/HillMod` makes the computer players build its banner weaver.
+
+### Map-script functions and statistics categories
+
+A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
+its `OnLoad`: a class derived from `Core.Game.MapScript.MapScriptLibrary` with `[LuaLibrary("logic")]` and `[LuaFunction]`
+methods (`LuaResult Name(LuaArgs a)`, a `BindingClass` that says what it does). The table keeps every function of the
+original's; one of the same name replaces only that function. `ctx.AddLuaLibrary` installs a table of the mod's own (and
+replaces a library of the same name whole).
+
+```csharp
+[LuaLibrary("logic")]
+public sealed class HillFunctions : MapScriptLibrary
+{
+    [LuaFunction("hill_getHeldTicks", Class = BindingClass.Query)]
+    public LuaResult HeldTicks(LuaArgs a) =>
+        IsSlot(a.Int(0)) && Sys<HillState>() is { } s ? LuaResult.Of(s.HeldTicks[a.Int(0)]) : LuaResult.None;
+}
+```
+
+A statistics category is a system of the mod derived from `Core.Game.Statistics.StatisticCategory`: it samples
+`Sample(player)` for every player with active statistics once per 600-tick period at its `Phase`, keeps the samples as the
+original keeps its series (`Samples`, `LatestValue`, saved with the match) and announces each one
+(`StatisticCategorySampled`). Place it `After = "core.game.statistics"`; `StatisticsSystem.Categories` lists a match's.
 
 ### Placement rules
 
@@ -858,6 +970,70 @@ Salzfeld's other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a 
 `assets\game\language\<language>\salzfeld.txt` (a building's name is its text key). A behaviour that is no job of steps
 overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each with the original's decision point).
 
+### Production and orders
+
+The village's two big decisions are named pieces of core.game (`Core.Game.Village`, `VillageNames`), each the original's
+code in a base class with virtual steps; derive from it and register your class under the same name, with a constructor
+that takes the contract to wrap the piece before it (see "Named pieces stack"):
+
+- `village.production` (`ProductionCycle`, `[ProductionCycle]`): the production cycle of every building whose worker
+  produces (the barracks' cycle is the soldier training's): `CanStart` (S 00565bd0), `Start` (S 005657c0: the recipe leaves
+  the input stock and is requested again), `Duration` (S 00565ed0), `Finish` (S 00565f80) with `Products` (what a finished
+  cycle delivers, S 00565990: product slots 0 and 1), `RequestInputs` (S 00565a70) and `RebalanceInputs` (S 00565f00). The
+  context carries the building and the recipe the cycle works with (the type's): ask the steps below with another recipe
+  (`base.CanStart(c with { Recipe = other })`) to run the base game's rules over an alternative input;
+- `village.orders` (`SettlerOrderService`, `[SettlerOrders]`): how the village serves its settler orders (a worker for a
+  workplace, a builder for a site, a soldier for a garrison, a carrier for a street): `FindSupplier` (S 00562280, the
+  military and the expeditions ask it too), `CanSupply` (S 00562440), `Select` (which waiting order the supplier serves
+  first, S 00569430 and for the promotions S 00569290), `Spawn` (S 005624f0) and `Deliver` (where the settler goes,
+  S 00561e20: a settler of a kind of your own goes nowhere until your `Deliver` links him). The order system's loop around
+  them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
+  between two.
+
+The test mod `tests/TestMods/GuildMod` changes two production chains and the order rules, its state in `[Saved]` members of
+its system:
+
+```csharp
+[ProductionCycle(VillageNames.Production)]
+public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(below)
+{
+    public override bool CanStart(in ProductionContext c) =>                 // a pretzel bakery without flour bakes with corn
+        base.CanStart(c) || (OnCorn(c) is { } corn && base.CanStart(c with { Recipe = corn }));
+
+    protected override IReadOnlyList<(RegistryEntry Good, int Amount)> Products(in ProductionContext c)
+    {
+        var products = base.Products(c);                                    // and every third plank of a sawmill brings a wood
+        if (!c.Building.Is("sawMillBav") || !c.World.System<GuildLedger>().CountPlank(c.Building)) return products;
+        return [.. products, (c.World.Registry!.Get("good", "wood"), 1)];
+    }
+    // Start bakes on corn the same way, RequestInputs keeps two corn requested (b.RequestInput(corn, 2))
+}
+
+[SettlerOrders(VillageNames.Orders)]
+public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderService(below)
+{
+    public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)
+    {
+        if (c.Category == 0)                                                // a workshop's builder or worker first
+        {
+            var workshops = orders.Where(o => o.Building is { } b && Guilds.IsWorkshop(b)).ToList();
+            if (workshops.Count > 0 && base.Select(c, workshops, node) is { } first) return first;
+        }
+        return base.Select(c, orders, node);
+    }
+}
+```
+
+What the village does is announced: `ProductsDelivered` (a cycle's goods, after `ProductionChanged`), `SettlerOrderCreated`,
+`SettlerOrderServed` (the order's building, the supplier and the settler) and `SettlerOrderRemoved`, besides the building
+events above. The operations the other systems call are the village's marked surface: `PlaceBuilding`, `RemoveBuilding`,
+`DestroyBuilding`, `TransferBuildingOwnership`, `ConquerBuilding`, `ChangeType`, `StartUpgrade`, `CompleteConstruction`,
+`ActivateTerritory`, `RefreshTerritory`, `ApplyBuildingDamage`, `HealBuilding`, `AddToStock`, `TakeFromStock`, `CollectGoods`,
+`KeepStock`, `ToggleGoodFlag`, `CreateBuildingOrder`, `CreateSlotOrder`, `RemoveOrder`, `CancelAllOrders`,
+`CancelOrdersForGood`, `FindSupplierBuilding`, `GetSupplyStatus`, `SpawnSettlerOfGood`, `SpawnStockedSoldier`,
+`LinkWorker`, `UnlinkWorker`, `LinkBuilder`, `SpawnWorker`, `SetProductionEnabled`, `PostMessage`, `PostMilitaryMessage`;
+a command about a building checks it with `VillageCommandChecks.Exists`.
+
 ### Carriers
 
 How carriers decide is five named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
@@ -904,6 +1080,56 @@ One object serves every match, so it keeps no state. What your piece remembers (
 in a system of your mod, keyed by the flag's or the carrier's id, saved and checksummed by it; the piece finds it through
 its context's `Transport.World.System<T>()`.
 
+### Settler classes
+
+What a settler is, its state machine and its saved state, is its **settler class**, named by its profession's good:
+`<Good key="heralds.herald" Type="Settler" SettlerType="Npc" SettlerClass="heralds.herald"/>`. A good that names none is
+made of the base class of its `SettlerType`, as the original makes them (`settler.worker`, `settler.constructor`,
+`settler.carrier`, `settler.soldier`, `settler.specialist`, `settler.npc`, which core.game registers); `SettlerType` stays the
+list the settler is in (`Npc` for a figure of its own: the village orders a tribe's workers, builders, carriers and soldiers
+as their base classes). The class is registered with `[SettlerClass("name")]` and makes the settler; the settler derives
+from `NamedSettler`, which gives it the whole base of a walking figure (leaving the building it was made in, going home,
+dying) and asks your `UpdateState(state)` every tick it is active. The shipped test mod `tests/TestMods/HeraldMod` is a
+herald who walks from flag to flag of his owner's buildings and calls at each:
+
+```csharp
+[SettlerClass("heralds.herald")]
+public sealed class HeraldClass : ISettlerClass
+{
+    public Settler Create(in SettlerInit init) => new Herald(init);
+}
+
+public sealed class Herald(SettlerInit init) : NamedSettler(init)
+{
+    public const int Walking = FirstModState, Calling = FirstModState + 1;   // your states from FirstModState
+
+    [Saved] public EntityId Target = EntityId.None;                          // saved with him, loaded, checksummed
+    [Saved] public int Calls;
+
+    protected override void UpdateState(int state)
+    {
+        switch (state)
+        {
+            case SettlerStates.Ready: WalkOn(); return;                      // he has left the building he was hired at
+            case Walking when !IsWalking: Act(ActionKinds.Work, 30, Calling); return;
+            case Calling when !IsActing: Calls++; WalkOn(); return;
+        }
+    }
+
+    void WalkOn() { /* the next building's flag: Target = b.Id; if (!WalkTo(b.Flag()!.Cell, Walking)) GoHome(); */ }
+}
+```
+
+The steps: `WalkTo(cell, state)` (a walk over the map; `IsWalking` while it lasts; false when no path starts), `Act(kind,
+ticks, state)` (the action timer and its clip, `IsActing`), `GoHome()` (the job lost: home to the nearest depot, where he
+enters and is gone), `Kill()`. The movies of the base game (`Core.Game.Settlers.Kernels`: `MoveToPosition`,
+`MoveToStreetPosition`, `EnterBuilding`, `LeaveBuilding`, ...) are there for more; save what a movie of yours keeps in
+`SaveOwn`, `LoadOwn` and `WriteOwnChecksum`. A settler of your class is made wherever the game makes one of its profession:
+`World.SpawnSettler(good, player, cell)` or `building.SpawnSettler(good)` from your command, a map script's
+`se_createSettler`, and a save reads it back by the class its profession names. A good that names a class no loaded mod
+registers stops the load naming the good. A class under a base name wraps or replaces it (see "Named pieces stack"). What
+the screen shows of a mod's profession (its figure, its animations) is the presentation's data, as for the base game's.
+
 ### Components and panel sections
 
 A building type can carry **components with their own state**: `Components` lists them by name with parameters
@@ -927,18 +1153,15 @@ public sealed class YeastType : IComponentType
     public void Execute(ComponentState s, int action, in ComponentContext c, CommandContext cmd) => ((YeastState)s).Yeast = 0;
 }
 
-public sealed class YeastState(int limit) : ComponentState, IInspectable
+public sealed class YeastState(int limit) : SavedComponentState, IInspectable
 {
-    public int Yeast { get; set; }
+    [Saved] public int Yeast { get; set; }                       // saved, loaded and checksummed
 
     public override void Tick(in ComponentContext c)
     {
         if (Yeast < limit && c.World.System<VillageSystem>().ById(c.Entity) is { Production.CycleRunning: true }) Yeast++;
     }
 
-    public override void Save(SaveWriter w) => w.Int32(Yeast);
-    public override void Load(SaveReader r, SaveLoad load) => Yeast = r.Int32();
-    public override void WriteChecksum(ChecksumWriter w) => w.Int32(Yeast);
 
     public string Title => "!YEAST";
     public void Describe(in ComponentContext c, List<ComponentRow> rows)
@@ -952,8 +1175,8 @@ public sealed class YeastState(int limit) : ComponentState, IInspectable
 The base game makes a building's states when it is finished (`OnConstructionSite => true` makes them on the site
 already), ticks them after the village's update building by building, keeps them on an upgrade (by name) and when the
 building changes hands, and removes them with the building. A state is simulation state like a system's: integers and the
-world's random generator, written in `Save` and `WriteChecksum`; the base game saves it in its own block of the save, so a
-load without your mod skips it with a warning. A work behaviour reaches its building's components with
+world's random generator, its `[Saved]` members (or your own `Save`, `Load` and `WriteChecksum` on a plain
+`ComponentState`); the base game saves it in its own block of the save, so a load without your mod skips it with a warning. A work behaviour reaches its building's components with
 `job.Building.Component<YeastState>("brewery.yeast")`.
 
 A state that implements `IInspectable` shows a **section** in the building's info box, below the original's members:
@@ -1230,17 +1453,25 @@ covers its public members. Anything unmarked may change in any version without n
 to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
-- `Core.Game`: `GameSystem`, `Player`, `PlayerTable`
-- `Core.Game.Entities`: `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`,
-  `DoodadSystem.Remove`, `GroundResources.AddResourceAt`, `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`,
-  `GroundResources.ConsumeAnyResourceAt`, `GroundResources.ConsumeResourceAt`,
-  `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`, `ResourceSystem.AnimalById`,
-  `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`,
-  `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`,
-  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
-  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
-  `ResourceSystem.KillDepositAt`, `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`
+- `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
+- `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.Want`, `ComputerPlayerExtensions`,
+  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`
+- `Core.Game.AI.Military`: `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
+  `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthRatioQuery`,
+  `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
+- `Core.Game.AI.Needs`: `AiGoodPriorityQuery`, `AiProducerQuery`, `IAiGoodPriorityRule`, `IAiProducerRule`
+- `Core.Game.Entities`: `Animal`, `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`,
+  `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
+  `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
+  `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
+  `MapEntity`, `ResourceSystem.AnimalById`, `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`,
+  `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
+  `ResourceSystem.DepositById`, `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
+  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
+  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
+  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
 - `Core.Game.Map`: `MapSystem`
+- `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`,
   `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
   `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
@@ -1290,7 +1521,15 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`,
   `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
   `WorkerPauseEffect`
-- `Core.Game.Settlers`: `IStepSpeedRule`, `Settler`, `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`
+- `Core.Game.Settlers`: `HomeBuilding`, `HomeList`, `HomeSearch`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
+  `NamedSettler`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerExtensions`, `SettlerInit`, `SettlerStates`,
+  `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`,
+  `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`,
+  `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`,
+  `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
+- `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
+  `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
+- `Core.Game.Statistics`: `StatisticCategory`, `StatisticCategorySampled`, `StatisticsSystem.Categories`
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowQuery`, `ICarrierBehaviour`, `IFlagAdmission`,
   `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`, `NextHopAttribute`,
@@ -1299,7 +1538,17 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `TransportNames`, `TransportSystem`
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`
-- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `VillageSystem`
+- `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
+  `IVictoryCondition`, `IVictoryConditionRule`, `ScenarioVictory`, `SideSumVictory`, `VictoryCondition`,
+  `VictoryConditionAttribute`, `VictoryConditionNames`, `VictoryConditionQuery`, `VictoryContext`,
+  `VictorySystem.Condition`, `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareWinner`,
+  `WinConditions`
+- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IProductionCycle`,
+  `ISettlerOrders`, `OrderContext`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`,
+  `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`,
+  `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+- `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
+  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`
 - `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
   `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
@@ -1311,12 +1560,15 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
   `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
   `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
-  `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`,
-  `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierSection`,
-  `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `WorkBehaviourNames`
+  `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`,
+  `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,
+  `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
+  `TribeDef`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
   `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
+- `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
+  `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
 - `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `ModContext`, `ModSettings.Bool`, `ModSettings.Changed`,
   `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
   `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
@@ -1347,13 +1599,14 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
   `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
   `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `ScriptReport`,
-  `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`,
-  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
-  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
-  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
-  `WorldBuildEnd`, `WorldBuildPhase`
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`,
+  `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`,
+  `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`,
+  `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
   `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`

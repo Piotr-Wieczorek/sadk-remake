@@ -24,7 +24,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// A player message of the military (type 1) with the building type's name, at the building's anchor.
     /// </summary>
-    internal void PostMilitaryMessage(int player, string key, Building b, bool refresh = false)
+    public void PostMilitaryMessage(int player, string key, Building b, bool refresh = false)
     {
         if (PlayerTable.IsSlot(player)) PostMessage(player, key, 1, b, refresh);
     }
@@ -33,7 +33,7 @@ public sealed partial class VillageSystem
     /// A player message of the military (type 1) with the building type's name, at another cell (the catapult's hit messages,
     /// S 0055e080).
     /// </summary>
-    internal void PostMilitaryMessage(int player, string key, Building b, MapPos cell, bool refresh = false)
+    public void PostMilitaryMessage(int player, string key, Building b, MapPos cell, bool refresh = false)
     {
         if (PlayerTable.IsSlot(player))
             World.Emit(new MessagePosted(player, key, 1, cell) { Args = new[] { b.Definition.Name }, Refresh = refresh });
@@ -42,17 +42,18 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>OrderContainer::CancelAllOrders</c> S 0055bc10, for the military's kind toggle.
     /// </summary>
-    internal void CancelAllOrdersOf(Building b) => CancelAllOrders(b);
+    public void CancelAllOrdersOf(Building b) => CancelAllOrders(b);
 
     /// <summary>
     /// <c>MilitaryOrderSlot::CreateSoldierOrder</c> S 00568970 → <c>OrderLink_LinkMilitarySlotSoldier</c> S 0053d2f0: a new order
     /// whose slot record holds the building and the old soldier; indexed under its category (1 also under 2).
     /// </summary>
-    internal SettlerOrder CreateSlotOrder(Building b, int slot, EntityId oldSoldier, RegistryEntry good)
+    public SettlerOrder CreateSlotOrder(Building b, int slot, EntityId oldSoldier, RegistryEntry good)
     {
         var o = new SettlerOrder(World.Ids.NewId(), good, World.Tick) { SoldierSlot = slot, SlotBuilding = b, SlotSoldier = oldSoldier };
         orders.Add(o);
         IndexOrder(o, b.Owner);
+        Announce(o);
         return o;
     }
 
@@ -165,7 +166,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// A stocked soldier released: the good consumed, the soldier made at the entrance, its remembered value restored.
     /// </summary>
-    internal Soldier? SpawnStockedSoldier(Building b, RegistryEntry good)
+    public Soldier? SpawnStockedSoldier(Building b, RegistryEntry good)
     {
         ConsumeSettlerGood(b, good);
         if (SettlerSys?.CreateSettler(b.Owner, b.Entrance, good, false) is not Soldier s) return null;
@@ -222,7 +223,7 @@ public sealed partial class VillageSystem
     /// owner, the good, the cell one step in direction 1 from the building's cell (<c>MapPos_StepDir1</c> S 0052d8e0, the door
     /// flag's cell); see <see cref="GetSupplyStatus(int, RegistryEntry, MapPos)"/>.
     /// </summary>
-    internal int GetSupplyStatus(Building b, RegistryEntry good) => GetSupplyStatus(b.Owner, good, HexGrid.Step(b.Cell, 1));
+    public int GetSupplyStatus(Building b, RegistryEntry good) => GetSupplyStatus(b.Owner, good, HexGrid.Step(b.Cell, 1));
 
     /// <summary>
     /// <c>OrderIterator</c>'s choice for categories 1 and 2 (<c>VillageOrderBucket_SelectLeastLoadedSoldierOrder</c> S 00569290):
@@ -230,12 +231,12 @@ public sealed partial class VillageSystem
     /// first accumulates its load weight (<c>(1 / A²) / open orders</c>, skipped while A is −1, S 00568910); the highest weight
     /// wins (strictly), and its weight is reset to 0.
     /// </summary>
-    SettlerOrder? SelectPromotionOrder(OrderEntry entry, Flag node, int category)
+    internal SettlerOrder? SelectPromotionOrderOriginal(IReadOnlyList<SettlerOrder> candidates, Flag node, int category)
     {
         int zone = category == 1 ? 2 : 1;
         SettlerOrder? best = null;
         float bestWeight = 0f;
-        foreach (var o in entry.Orders)
+        foreach (var o in candidates)
         {
             if (o.SlotBuilding is not { } b || TargetFlag(o) is not { } f || f.NetContinent(1) != node.NetContinent(1)) continue;
             if (Garrisons.ProximityZoneA(b) != zone) continue;
@@ -255,7 +256,7 @@ public sealed partial class VillageSystem
     /// </summary>
     void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node)
     {
-        if (SelectOrder(entry, node, 4) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
+        if (OrderService.Select(new OrderContext(this, node.Owner, entry.Good, 4), entry.Orders, node) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
         if (MilitarySys is { } military && military.SoldierById(order.SlotSoldier) is { } old) military.Garrisons.ReleaseSoldier(b, old);
     }
 

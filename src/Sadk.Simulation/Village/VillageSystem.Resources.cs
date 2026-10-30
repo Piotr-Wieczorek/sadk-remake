@@ -11,7 +11,7 @@ namespace Core.Game.Village;
 /// </remarks>
 public sealed partial class VillageSystem : IResourceLinkHandler
 {
-    internal ResourceSystem? ResourceSys { get; private set; }
+    public ResourceSystem? ResourceSys { get; private set; }
 
     /// <summary>
     /// A deposit reserved by the building went away (<c>VillageLink_UnlinkDeposit</c>): the building forgets it.

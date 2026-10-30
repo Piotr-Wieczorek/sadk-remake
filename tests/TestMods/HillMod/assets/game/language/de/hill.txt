@@ -1,0 +1,4 @@
+// die Texte des Hügels (Schlüssel TAB Text, wie die Tabellen des Originals)
+HILL_QUEST	Halte den Hügel
+hill.banner	Banner
+hill.bannerWeaver	Bannerweberei

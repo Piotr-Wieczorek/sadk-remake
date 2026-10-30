@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map.Kernels;
 
 namespace Core.Game.Settlers.Kernels;
@@ -12,6 +13,7 @@ namespace Core.Game.Settlers.Kernels;
 /// in N, advance at the start of N + 1 before that update (settlers-jobs.md §4).
 /// </para>
 /// </summary>
+[ModApi]
 public partial class SettlerCore
 {
     /// <summary>
@@ -65,6 +67,7 @@ public partial class SettlerCore
 /// ("could start"), <see cref="Update"/> slot 6 ("finished"). Movies keep their state between ticks; a settler runs one
 /// top-level movie at a time and its state number says which.
 /// </summary>
+[ModApi]
 public abstract partial class Movie(SettlerCore owner)
 {
     /// <summary>
@@ -87,6 +90,7 @@ public abstract partial class Movie(SettlerCore owner)
 /// <summary>
 /// A movie whose start takes a target (slots 4 and 5, <c>Start(arg)</c>).
 /// </summary>
+[ModApi]
 public interface IArgMovie<in T>
 {
     /// <summary>
@@ -105,6 +109,7 @@ public interface IArgMovie<in T>
 /// next tick.
 /// </para>
 /// </summary>
+[ModApi]
 public abstract partial class MoviePackage(SettlerCore owner) : Movie(owner)
 {
     /// <summary>
@@ -134,6 +139,7 @@ public abstract partial class MoviePackage(SettlerCore owner) : Movie(owner)
 /// <summary>
 /// The step ids of the packages (settlers-jobs.md §2.10; one numbering shared by every package).
 /// </summary>
+[ModApi]
 public static class MovieSteps
 {
     /// <summary>

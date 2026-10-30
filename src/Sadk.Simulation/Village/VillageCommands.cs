@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -105,7 +106,11 @@ public sealed record ContinueConstruction(long Building) : IGameCommand
     }
 }
 
-static class VillageCommandChecks
+/// <summary>
+/// The checks the village's commands share, for a mod's commands about a building too.
+/// </summary>
+[ModApi]
+public static class VillageCommandChecks
 {
     /// <summary>
     /// The handlers look the building up by unique id and ignore the command when it does not exist (village-buildings.md

@@ -453,7 +453,11 @@ public sealed partial class World : IWorldView
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
         Catalog.Named.WriteChecksum(w);
-        foreach (var s in systems) s.WriteChecksum(w);
+        foreach (var s in systems)
+        {
+            s.WriteChecksum(w);
+            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+        }
         Ids.WriteChecksum(w);
         return w.Value;
     }
@@ -471,7 +475,11 @@ public sealed partial class World : IWorldView
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
         Catalog.Named.WriteChecksum(w);
-        foreach (var s in systems) s.WriteState(w);
+        foreach (var s in systems)
+        {
+            s.WriteState(w);
+            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+        }
         Ids.WriteChecksum(w);
         return w.Value;
     }
