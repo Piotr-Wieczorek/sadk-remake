@@ -86,7 +86,11 @@ public static class WorkBehaviourNames
             if (e.Definition is not BuildingDef d || d.Production.Behaviour is not { Use.Length: > 0 } use) continue;
             if (!named.TryGet<ISlotUseCheck>(Registry, use.Use, out var behaviour)) continue;
             IEnumerable<string> problems;
-            try { problems = behaviour.CheckParameters(use, registry).ToList(); }
+            try
+            {
+                problems = (behaviour is INamedSlotUseCheck withNames ? withNames.CheckParameters(use, registry, named)
+                    : behaviour.CheckParameters(use, registry)).ToList();
+            }
             catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
             foreach (var p in problems) diagnostics.Error(e.Owner, $"work behaviour {use.Use}: {p}", e.ToString());
         }

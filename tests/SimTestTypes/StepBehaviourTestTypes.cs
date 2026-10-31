@@ -55,3 +55,27 @@ public sealed class CarryingSteps : StepBehaviour
         return new Job().Carry(product.Good!.Entry!).Act(ActionKinds.Work, 20).Deliver().Produce(product);
     }
 }
+
+/// <summary>
+/// A step kind of a mod (<see cref="IJobStepKind"/>): counts <c>ticks</c> (1 or more) down in the job's timer.
+/// </summary>
+[JobStepKind(Name)]
+public sealed class TallyStep : IJobStepKind
+{
+    public const string Name = "test.tally";
+
+    public IEnumerable<string> CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry) =>
+        use.Int("ticks", 0) < 1 ? new[] { "ticks must be 1 or more" } : Array.Empty<string>();
+
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step)
+    {
+        state.Cost = state.Timer = step.Parameters!.Int("ticks", 0);
+        state.Phase = 1;
+        return StepOutcome.Running;
+    }
+
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) =>
+        --state.Timer > 0 ? StepOutcome.Running : StepOutcome.Done;
+
+    public int Cost(in WorkContext job, JobStep step) => step.Parameters!.Int("ticks", 0);
+}

@@ -18,3 +18,17 @@ public interface ISlotUseCheck
     /// </summary>
     IEnumerable<string> CheckParameters(SlotUse use, Registry.Registry registry);
 }
+
+/// <summary>
+/// An <see cref="ISlotUseCheck"/> whose uses name further code of the mod set by name (a step list's steps of a mod's step
+/// kinds): the load asks this form, with the set's named implementations, where it has them
+/// (<see cref="Content.WorkBehaviourNames.Check"/>).
+/// </summary>
+[ModApi]
+public interface INamedSlotUseCheck : ISlotUseCheck
+{
+    /// <summary>
+    /// The problems of one use, as <see cref="ISlotUseCheck.CheckParameters"/>, with the names the mod set registers.
+    /// </summary>
+    IEnumerable<string> CheckParameters(SlotUse use, Registry.Registry registry, NamedImplementations named);
+}

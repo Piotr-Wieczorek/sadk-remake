@@ -4,6 +4,7 @@ using Core.Game.Net;
 using Core.Game.Settlers;
 using Core.Game.Transport;
 using Core.Game.Village;
+using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using SimTestTypes;
@@ -17,16 +18,19 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class StepBehaviourTests
 {
-    static SimulationSource Mod => SimulationSource.Of("test", typeof(NothingFoundSteps), typeof(CarryingSteps), typeof(TwoFallbackSteps));
+    static SimulationSource Mod => SimulationSource.Of("test", typeof(NothingFoundSteps), typeof(CarryingSteps), typeof(TwoFallbackSteps),
+        typeof(TallyStep));
+
+    static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(string behaviour) => Woodcutter(new SlotUse(behaviour));
 
     /// <summary>
-    /// The woodcutter placed and connected to the castle, its definition naming <paramref name="behaviour"/>; null without a
-    /// conversion.
+    /// The woodcutter placed and connected to the castle, its definition's behaviour <paramref name="behaviour"/>; null without
+    /// a conversion.
     /// </summary>
-    static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(string behaviour)
+    static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(SlotUse behaviour)
     {
         if (MatchKit.RegistryWith(r => r.Entries(BaseKinds.Building).First(x => x.Key == "woodCutter").As<BuildingDef>()
-                .Production.Behaviour = new SlotUse(behaviour)) is not { } registry) return null;
+                .Production.Behaviour = behaviour) is not { } registry) return null;
         var map = MatchMaps.Load(MatchKit.Vfs, registry, "MP_2P_steinfjord");
         var setup = MatchKit.WithoutComputers(map) with { GodPlayers = new[] { 0 } };
         var world = new World(MatchKit.Catalog(Mod), setup, new WorldInputs(registry, map.Map));
@@ -120,6 +124,43 @@ public sealed class StepBehaviourTests
         Assert.True(sawTake, "the second branch ran");
         Assert.Equal(output + 1, site.OutputStock.GetCount(product));
         Assert.Equal(0, site.InputStock.GetCount(product));
+    }
+
+    /// <summary>
+    /// A step list with a step of a mod's kind (<c>test.tally</c>, counting 30 ticks in the job's timer) before the product:
+    /// the step runs in the job's phase and timer, a save in the middle of it loads with its timer, and after it the job goes
+    /// on to the product.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AModsStepKindRunsInTheJobAndIsSavedWithIt()
+    {
+        var steps = new SlotUse("work.steps");
+        steps.Children.Add(new SlotUse(TallyStep.Name, ("ticks", "30")));
+        steps.Children.Add(new SlotUse("Produce"));
+        if (Woodcutter(steps) is not var (world, host, site)) return;
+        var product = site.Definition.Production.Product.Good!.Entry!;
+        Worker? worker = null;
+        for (int i = 0; i < 3000 && worker is null; i++)
+        {
+            host.Step(1);
+            if (WorkerOf(world, site) is { StepJob: { Step: 0, Phase: 1 } } w) worker = w;
+        }
+        Assert.NotNull(worker);
+        var job = worker.StepJob!;
+        Assert.Equal(JobStepKind.Custom, job.Job.Steps[0].Kind);
+        Assert.Equal((30, 30), (job.Cost, job.Timer));   // begun this tick, not yet counted
+        host.Step(10);
+        Assert.Equal(20, worker.StepJob!.Timer);
+        var loaded = World.Load(world.Catalog, world.Registry!, SaveGame.Parse(host.Save(), world.Registry!));
+        Assert.Empty(loaded.BuildWarnings);
+        var lw = (Worker)loaded.System<SettlerSystem>().ById(worker.Id)!;
+        Assert.Equal((0, 1, 20), (lw.StepJob!.Step, lw.StepJob.Phase, lw.StepJob.Timer));
+        int output = site.OutputStock.GetCount(product);
+        host.Step(19);
+        Assert.Equal(output, site.OutputStock.GetCount(product));
+        host.Step(1);   // the 20th count ends the step; the product follows in the same tick
+        Assert.Equal(output + site.Definition.Production.Product.Amount, site.OutputStock.GetCount(product));
     }
 
     [Heavy]

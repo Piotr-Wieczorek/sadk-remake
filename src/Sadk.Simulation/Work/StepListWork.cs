@@ -3,6 +3,7 @@ using Core.Game.Settlers.Kernels;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
 
 namespace Core.Game.Work;
 
@@ -47,11 +48,14 @@ namespace Core.Game.Work;
 /// <item><description><c>&lt;Otherwise/&gt;</c>: starts a branch (<see cref="Job.Otherwise"/>): when a step cannot be done,
 /// the steps of the next branch run from its first in place of the rest; several, tried in order, the last branch's failure
 /// ending the job; each with steps before and after it.</description></item>
+/// <item><description>any other element: a step of the kind a mod registers under that name (<see cref="IJobStepKind"/>,
+/// <c>&lt;guild.pray ticks="40"/&gt;</c>, the name as written), its attributes the step's parameters, which the kind checks
+/// (<see cref="Job.Do"/>).</description></item>
 /// </list>
 /// A job that needs another query, a decision or a loop is a coded <see cref="StepBehaviour"/>, whose <see cref="Job.Find"/>
 /// takes any <see cref="ITargetQuery"/>.
 /// <para>
-/// The list is checked when the mod set loads and when a world starts (<see cref="CheckParameters"/>, run by
+/// The list is checked when the mod set loads and when a world starts (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>, run by
 /// <see cref="WorkBehaviourNames.Check"/>): an unknown step, kind, query or good, a
 /// missing or malformed parameter, a parameter the step does not take, a <c>WalkTo target="found"</c> without a <c>Find</c>
 /// before it, a misplaced <c>Otherwise</c>, each a load error naming the file, the line, the step's number and the step. The
@@ -64,7 +68,7 @@ namespace Core.Game.Work;
 /// </para>
 /// </summary>
 [WorkBehaviour(Name)]
-public sealed class StepListWork : StepBehaviour
+public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
 {
     public const string Name = "work.steps";
 
@@ -89,21 +93,27 @@ public sealed class StepListWork : StepBehaviour
 
     /// <summary>
     /// The building's step list as a job. The list was checked when the mod set loaded and when the world started
-    /// (<see cref="CheckParameters"/>), so the plan meets no problem; one would throw.
+    /// (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>), so the plan meets no problem; one would throw.
     /// </summary>
     protected override Job Plan(in WorkContext job)
     {
         var production = job.Building.Definition.Production;
-        return Read(production.Behaviour, production, job.Village.World.Registry!, problems: null);
+        return Read(production.Behaviour, production, job.Village.World.Registry!, job.Village.World.Catalog.Named, problems: null);
     }
 
     /// <summary>
-    /// The problems of the step list (see the class), each <c>file:line: step n &lt;Step …/&gt;: what is wrong</c>.
+    /// The problems of the step list (see the class), each <c>file:line: step n &lt;Step …/&gt;: what is wrong</c>; without the
+    /// mod set's names a step of a mod's kind is unknown (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>).
     /// </summary>
-    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
+    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => CheckParameters(use, registry, null);
+
+    /// <summary>
+    /// The problems of the step list with the step kinds the mod set registers.
+    /// </summary>
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry, NamedImplementations? named)
     {
         var problems = new List<string>();
-        Read(use, production: null, registry, problems);
+        Read(use, production: null, registry, named, problems);
         return problems;
     }
 
@@ -114,7 +124,7 @@ public sealed class StepListWork : StepBehaviour
     /// The one reading of a step list: with <paramref name="problems"/> the load's check, which collects every problem (the
     /// building's values, <paramref name="production"/>, are not known then); without it the plan, which throws on the first.
     /// </summary>
-    static Job Read(SlotUse use, ProductionSection? production, Registry registry, List<string>? problems)
+    static Job Read(SlotUse use, ProductionSection? production, Registry registry, NamedImplementations? named, List<string>? problems)
     {
         var job = new Job();
         JobTarget? found = null;
@@ -216,7 +226,16 @@ public sealed class StepListWork : StepBehaviour
                     lastOtherwise = i;
                     break;
                 default:
-                    Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce, Rest, Otherwise)");
+                    if (named is null || !named.TryGet<IJobStepKind>(JobStepKinds.Registry, step.Use, out var custom))
+                    {
+                        Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce, Rest, Otherwise, or a step kind a mod registers)");
+                        break;
+                    }
+                    IEnumerable<string> customProblems;
+                    try { customProblems = custom.CheckParameters(step, registry).ToList(); }
+                    catch (Exception x) when (x is FormatException or ArgumentException) { customProblems = new[] { x.Message }; }
+                    foreach (var p in customProblems) Fail(p);
+                    if (ok) job.Do(custom, step);
                     break;
             }
         }

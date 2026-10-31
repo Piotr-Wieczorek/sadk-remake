@@ -1001,7 +1001,37 @@ public sealed class SaltWork : StepBehaviour
 ```
 
 `Plan` reads only the definition: a saved game rebuilds the job from it and puts back where the worker was.
-`CheckParameters` runs once for every building that names the behaviour when the mods load. The building's panel is the
+`CheckParameters` runs once for every building that names the behaviour when the mods load.
+
+A step the library lacks is a **step kind** of your own: a class with `[JobStepKind("name")]` implementing
+`IJobStepKind`. A step list writes it as an element by its name, its attributes the step's parameters
+(`<guild.pray ticks="40"/>`, beside the base game's steps and in their branches), and a `StepBehaviour` appends it with
+`Do(kind, parameters)`. `Begin` runs when the job reaches the step and answers `StepOutcome.Done`, `Failed` (the next
+branch runs) or `Running`; a running step sets the job's `Phase` (not 0) and gets `Continue` every tick until it is done
+or fails. Keep its progress in the job's `Phase`, `Timer` and `Cost` (the save keeps them; the building's progress counts
+`Cost` less `Timer` as done), and give `Cost` ahead so the progress bar knows the step's length before it starts.
+`CheckParameters` checks each use when the mods load, so a malformed step stops the load like the base game's:
+
+```csharp
+[JobStepKind("guild.pray")]
+public sealed class Pray : IJobStepKind
+{
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("ticks", 0) < 1 ? new[] { "ticks must be 1 or more" } : Array.Empty<string>();
+
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step)
+    {
+        state.Cost = state.Timer = step.Parameters!.Int("ticks", 0);
+        state.Phase = 1;
+        return StepOutcome.Running;
+    }
+
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) =>
+        --state.Timer > 0 ? StepOutcome.Running : StepOutcome.Done;
+
+    public int Cost(in WorkContext job, JobStep step) => step.Parameters!.Int("ticks", 0);
+}
+``` The building's panel is the
 original's production box, chosen from its data (a product, `StockLimit` -1 for the plain one without input slots). The
 Salzfeld's other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a copy of the Oxen Breeding),
 `patches\salzfeld.xml` (its model descriptor in `buildings.xml` and its build-menu icon) and its texts in
@@ -1615,8 +1645,9 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`
-- `Core.Game.Work`: `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`, `JobTarget`,
-  `StepBehaviour`, `TargetQueries`, `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkContext`
+- `Core.Game.Work`: `IJobStepKind`, `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`,
+  `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
+  `WorkBehaviourAttribute`, `WorkContext`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
@@ -1656,20 +1687,20 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`,
   `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
   `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapScriptView`, `IMapView`,
-  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
-  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
-  `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`,
-  `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`,
-  `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`,
-  `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
-  `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`,
-  `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`,
-  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
-  `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
-  `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
-  `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
+  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`,
+  `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`,
+  `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
+  `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
+  `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
+  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`, `NamedAttribute`,
+  `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
+  `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
+  `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,
+  `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`,
+  `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`,
+  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`,
+  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
   `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
   `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
   `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`

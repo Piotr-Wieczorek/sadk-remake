@@ -126,6 +126,7 @@ public abstract class StepBehaviour : WorkBehaviour
                     JobStepKind.Act => ActTicks(job, step.Ticks),
                     JobStepKind.Rest => step.Ticks,
                     JobStepKind.WalkTo when dest != MapPos.None => HexGrid.Distance(at, dest),
+                    JobStepKind.Custom => step.Custom!.Cost(job, step),
                     _ => 0,
                 };
             if (dest != MapPos.None) at = dest;
@@ -156,8 +157,6 @@ public abstract class StepBehaviour : WorkBehaviour
         return (int)Math.Max(1, ticks / ProductivityTable.DecayPeriod);
     }
 
-    enum Outcome { Running, Done, Failed }
-
     /// <summary>
     /// The step machine: the current step begun or continued; a step done gives way to the next in the same tick, a failed
     /// one to the first step of the next branch (the last branch's failure ends the job); past the last step of its branch the
@@ -175,8 +174,8 @@ public abstract class StepBehaviour : WorkBehaviour
             }
             var step = steps[s.Step];
             var outcome = s.Phase == 0 ? Begin(job, s, step) : Continue(job, s, step);
-            if (outcome == Outcome.Running) return;
-            if (outcome == Outcome.Failed)
+            if (outcome == StepOutcome.Running) return;
+            if (outcome == StepOutcome.Failed)
             {
                 if (s.Branch + 1 >= s.Job.Branches.Count)
                 {
@@ -195,57 +194,57 @@ public abstract class StepBehaviour : WorkBehaviour
 
     const int Leaving = 1, Walking = 2, GoingHome = 3, Timing = 1;
 
-    Outcome Begin(in WorkContext job, JobState s, JobStep step)
+    StepOutcome Begin(in WorkContext job, JobState s, JobStep step)
     {
         var (village, worker, b) = job;
         switch (step.Kind)
         {
             case JobStepKind.Find:
                 var found = step.Query!.Find(job);
-                if (found == MapPos.None) return Outcome.Failed;
+                if (found == MapPos.None) return StepOutcome.Failed;
                 s.SetTarget(step.Target.Index, found);
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.WalkTo:
                 if (step.Target.IsDoor)
                 {
-                    if (AtHome(job)) return Outcome.Done;
+                    if (AtHome(job)) return StepOutcome.Done;
                     s.Cost = HexGrid.Distance(worker.Cell, b.Entrance);
                     s.Phase = GoingHome;
                     worker.SetStateAndStartMovie(village.GathererJobs.GatherersOf(worker)!.ReturnHome, SettlerStates.ReturnHome);
-                    return Outcome.Running;
+                    return StepOutcome.Running;
                 }
                 var dest = s.Targets[step.Target.Index];
-                if (dest == MapPos.None) return Outcome.Failed;
+                if (dest == MapPos.None) return StepOutcome.Failed;
                 s.Cost = HexGrid.Distance(worker.Cell, dest);
                 if (AtHome(job))
                 {
                     s.Phase = Leaving;
-                    return worker.SetStateAndStartMovie(worker.LeaveBuilding, SettlerStates.Work) ? Outcome.Running : Outcome.Failed;
+                    return worker.SetStateAndStartMovie(worker.LeaveBuilding, SettlerStates.Work) ? StepOutcome.Running : StepOutcome.Failed;
                 }
                 worker.State = SettlerStates.Work;
                 s.Phase = Walking;
-                return StartWalk(worker, dest) ? Outcome.Running : Outcome.Failed;
+                return StartWalk(worker, dest) ? StepOutcome.Running : StepOutcome.Failed;
             case JobStepKind.Act:
                 int ticks = ActTicks(job, step.Ticks);
-                if (ticks <= 0) return Outcome.Done;
+                if (ticks <= 0) return StepOutcome.Done;
                 worker.State = SettlerStates.Work;
                 worker.Timer.Start(step.ActionKind, ticks);
                 s.Cost = s.Timer = ticks;
                 s.Phase = Timing;
-                return Outcome.Running;
+                return StepOutcome.Running;
             case JobStepKind.Rest:
-                if (step.Ticks <= 0) return Outcome.Done;
+                if (step.Ticks <= 0) return StepOutcome.Done;
                 worker.State = SettlerStates.Rest;
                 s.Cost = s.Timer = step.Ticks;
                 s.Phase = Timing;
-                return Outcome.Running;
+                return StepOutcome.Running;
             case JobStepKind.Carry:
                 if (village.World.TryGetSystem<TransportSystem>(out var transport))
                 {
                     DropCarried(transport, worker);
                     transport.CreateCarriedPackage(worker, step.Good!);
                 }
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Deliver:
                 if (worker.CarriedGood is { } carried && village.World.TryGetSystem<TransportSystem>(out var t))
                 {
@@ -253,45 +252,49 @@ public abstract class StepBehaviour : WorkBehaviour
                     b.InputStock.AddEntry(carried, 1);
                     village.World.Emit(new BuildingStockChanged(b.Id));
                 }
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Consume:
                 if (village.World.TryGetSystem<TransportSystem>(out var used)) DropCarried(used, worker);
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Take:
-                if (b.InputStock.GetCount(step.Good!) <= 0) return Outcome.Failed;
+                if (b.InputStock.GetCount(step.Good!) <= 0) return StepOutcome.Failed;
                 b.InputStock.RemoveOne(step.Good!);
                 b.Requests.AddRequest(step.Good!);
                 village.World.Emit(new BuildingStockChanged(b.Id));
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Produce:
                 Produce(job, step.Good!, step.Amount, ProductivityEvents(job, s));
-                return Outcome.Done;
+                return StepOutcome.Done;
+            case JobStepKind.Custom:
+                return step.Custom!.Begin(job, s, step);
             default:
                 throw new InvalidOperationException($"unknown job step {step.Kind}");
         }
     }
 
-    Outcome Continue(in WorkContext job, JobState s, JobStep step)
+    StepOutcome Continue(in WorkContext job, JobState s, JobStep step)
     {
         var (village, worker, _) = job;
         switch (step.Kind)
         {
             case JobStepKind.WalkTo when s.Phase == Leaving:
-                if (!worker.LeaveBuilding.Update()) return Outcome.Running;
+                if (!worker.LeaveBuilding.Update()) return StepOutcome.Running;
                 s.Phase = Walking;
-                return StartWalk(worker, s.Targets[step.Target.Index]) ? Outcome.Running : Outcome.Failed;
+                return StartWalk(worker, s.Targets[step.Target.Index]) ? StepOutcome.Running : StepOutcome.Failed;
             case JobStepKind.WalkTo when s.Phase == Walking:
-                return worker.Movement.IsBusy ? Outcome.Running : Outcome.Done;
+                return worker.Movement.IsBusy ? StepOutcome.Running : StepOutcome.Done;
             case JobStepKind.WalkTo when s.Phase == GoingHome:
-                if (!village.GathererJobs.GatherersOf(worker)!.ReturnHome.Update()) return Outcome.Running;
+                if (!village.GathererJobs.GatherersOf(worker)!.ReturnHome.Update()) return StepOutcome.Running;
                 worker.State = SettlerStates.Work;
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Act:
-                if (--s.Timer > 0) return Outcome.Running;
+                if (--s.Timer > 0) return StepOutcome.Running;
                 village.GathererJobs.Stamp(worker);
-                return Outcome.Done;
+                return StepOutcome.Done;
             case JobStepKind.Rest:
-                return --s.Timer > 0 ? Outcome.Running : Outcome.Done;
+                return --s.Timer > 0 ? StepOutcome.Running : StepOutcome.Done;
+            case JobStepKind.Custom:
+                return step.Custom!.Continue(job, s, step);
             default:
                 throw new InvalidOperationException($"the job step {step.Kind} has no phase {s.Phase}");
         }
@@ -396,6 +399,9 @@ public enum JobStepKind
 
     /// <summary>A unit from the building's input stock (<see cref="Job.Take"/>).</summary>
     Take,
+
+    /// <summary>A step of a kind a mod registers (<see cref="Job.Do"/>, <see cref="IJobStepKind"/>).</summary>
+    Custom,
 }
 
 /// <summary>
@@ -408,9 +414,11 @@ public enum JobStepKind
 /// <param name="Ticks">an act's or a rest's ticks</param>
 /// <param name="Good">a carry's or a produce's good</param>
 /// <param name="Amount">a produce's units</param>
+/// <param name="Custom">a mod's step kind (<see cref="JobStepKind.Custom"/>)</param>
+/// <param name="Parameters">a mod's step's parameters (a step list's element)</param>
 [ModApi]
 public sealed record JobStep(JobStepKind Kind, ITargetQuery? Query = null, JobTarget Target = default, int ActionKind = 0, int Ticks = 0,
-    RegistryEntry? Good = null, int Amount = 0);
+    RegistryEntry? Good = null, int Amount = 0, IJobStepKind? Custom = null, SlotUse? Parameters = null);
 
 /// <summary>
 /// A target of a job: a slot a <see cref="Job.Find"/> fills (its index), or the building's door (<see cref="Door"/>).
@@ -576,6 +584,17 @@ public sealed class Job
     public Job Rest(int ticks) => Add(new JobStep(JobStepKind.Rest, Ticks: ticks));
 
     /// <summary>
+    /// A step of a mod's kind (<see cref="IJobStepKind"/>) with <paramref name="parameters"/> (what a step list's element
+    /// gives it); a behaviour gets the kind of a name from the world's catalog (<c>World.Catalog.Named</c>, registry
+    /// <see cref="JobStepKinds.Registry"/>).
+    /// </summary>
+    public Job Do(IJobStepKind kind, SlotUse? parameters = null)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        return Add(new JobStep(JobStepKind.Custom, Custom: kind, Parameters: parameters));
+    }
+
+    /// <summary>
     /// The steps added from here on are a new branch, which runs when a step of the branch before it cannot be done.
     /// </summary>
     public Job Otherwise()
@@ -625,14 +644,15 @@ public sealed class JobState
     public int Step { get; internal set; }
 
     /// <summary>
-    /// 0 before the step begins; then the step's phase (a walk's leave, walk or way home; an act's or rest's timer).
+    /// 0 before the step begins; then the step's phase (a walk's leave, walk or way home; an act's or rest's timer; what a mod's
+    /// step kind sets, <see cref="IJobStepKind"/>). Saved with the job.
     /// </summary>
-    public int Phase { get; internal set; }
+    public int Phase { get; set; }
 
     /// <summary>
-    /// The ticks an act or a rest has left.
+    /// The ticks an act or a rest has left (a mod's step kind's counter). Saved with the job.
     /// </summary>
-    public int Timer { get; internal set; }
+    public int Timer { get; set; }
 
     /// <summary>
     /// The cost of the finished steps (ticks of acts, cells of walks).
@@ -640,9 +660,10 @@ public sealed class JobState
     public int Done { get; internal set; }
 
     /// <summary>
-    /// The cost of the current step as it began.
+    /// The cost of the current step as it began (the building's progress counts it done less <see cref="Timer"/>). Saved with
+    /// the job.
     /// </summary>
-    public int Cost { get; internal set; }
+    public int Cost { get; set; }
 
     /// <summary>
     /// The found targets by slot, <see cref="MapPos.None"/> before their find.

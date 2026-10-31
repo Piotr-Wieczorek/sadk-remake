@@ -3,6 +3,7 @@ using Core.Game.Work;
 using Sadk.Engine.Content;
 using Sadk.Engine.Data;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
 
 namespace Sadk.Tests.Simulation;
 
@@ -45,8 +46,28 @@ public sealed class StepListTests
             """;
         Assert.Empty(XmlDefinitions.Apply(r, "mod", DataSubStage.Definitions, new[] { ("defs/steps.xml", Encoding.UTF8.GetBytes(xml)) }));
         var errors = new Sadk.Engine.Diagnostics();
-        WorkBehaviourNames.Check(r, SimKit.Catalog(SimKit.CoreGame).Named, errors);
+        WorkBehaviourNames.Check(r, SimKit.Catalog(SimKit.CoreGame, SimulationSource.Of("mod", typeof(SimTestTypes.TallyStep))).Named, errors);
         return errors.Texts();
+    }
+
+    /// <summary>
+    /// A step of a mod's kind (<see cref="IJobStepKind"/>, here <c>test.tally</c>) by its name as the element; the kind checks
+    /// its parameters; a name no mod registers is no step.
+    /// </summary>
+    [Fact]
+    public void AModsStepKindIsAStepByItsName()
+    {
+        Assert.Empty(Check("""
+            <test.tally ticks="30"/>
+            <Produce/>
+            """));
+        var errors = Check("""
+            <test.tally/>
+            <test.nope/>
+            """);
+        Assert.Contains(errors, e => e.Contains("defs/steps.xml:4: step 1 <test.tally/>: ticks must be 1 or more"));
+        Assert.Contains(errors, e => e.Contains("defs/steps.xml:5: step 2 <test.nope/>: no such step") && e.Contains("a step kind a mod registers"));
+        Assert.Equal(2, errors.Count);
     }
 
     [Fact]
