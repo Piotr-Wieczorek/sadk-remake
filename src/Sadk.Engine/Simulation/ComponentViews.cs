@@ -15,6 +15,10 @@ namespace Sadk.Engine.Simulation;
 ///     rows.Add(new ComponentButton("!EMPTY!", EmptyAction));
 /// }
 /// ]]></code>
+/// <para>
+/// A section written as data for the component (<see cref="ComponentSectionDef"/>) shows in place of these rows; a state
+/// whose section is written so needs no <c>IInspectable</c>.
+/// </para>
 /// </summary>
 [ModApi]
 public interface IInspectable

@@ -73,3 +73,38 @@ public sealed class CounterState(int step) : ComponentState, IInspectable, IComp
         rows.Add(new ComponentButton("!RESET", 1));
     }
 }
+
+/// <summary>
+/// Counts its ticks up to <c>limit</c> (a parameter); its state describes no section, so its section is written as data
+/// (ComponentSectionTests, mods.md §14.4); action 1 sets the count to 0.
+/// </summary>
+[ComponentType(Name)]
+public sealed class PlainCounterType : IComponentType
+{
+    public const string Name = "test.plainCounter";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("limit", 1) < 1 ? new[] { "limit must be 1 or more" } : Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new PlainCounterState(component.Use.Int("limit", 1));
+
+    public CommandResult Validate(ComponentState state, int action, in ComponentContext component, CommandContext command) =>
+        action == 1 ? CommandResult.Ok : CommandResult.Refused("component-action");
+
+    public void Execute(ComponentState state, int action, in ComponentContext component, CommandContext command) => ((PlainCounterState)state).Count = 0;
+}
+
+/// <summary>
+/// The plain counter's state: the count, and whether it reached the limit.
+/// </summary>
+public sealed class PlainCounterState(int limit) : SavedComponentState
+{
+    [Saved] public int Count { get; set; }
+
+    public bool Full => Count >= limit;
+
+    public override void Tick(in ComponentContext component)
+    {
+        if (!Full) Count++;
+    }
+}

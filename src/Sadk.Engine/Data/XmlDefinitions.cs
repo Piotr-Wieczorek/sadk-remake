@@ -35,7 +35,9 @@ namespace Sadk.Engine.Data;
 /// naming the key's entry, the rest of the child being the value;</description></item>
 /// <item><description>a <see cref="SlotUse"/> (a placement rule, a work behaviour) is an element whose <c>use</c> attribute names the code,
 /// whose other attributes are its parameters and whose child elements are its children (<see cref="SlotUse.Children"/>: the
-/// element's name, its attributes and its own children; <c>&lt;Behaviour use="work.steps"&gt;&lt;Find shore="8"/&gt;…</c>).</description></item>
+/// element's name, its attributes and its own children; <c>&lt;Behaviour use="work.steps"&gt;&lt;Find shore="8"/&gt;…</c>); in a
+/// <see cref="UseList"/> an item without a <c>use</c> attribute is named by its element
+/// (<c>&lt;Rows&gt;&lt;Bar value="{Yeast}"/&gt;</c>).</description></item>
 /// </list>
 /// Every reference must name an entry defined by the end of the mod's XML of the sub-stage. Errors (an unknown kind,
 /// member, entry or key, a bad value, a parent not defined yet) name the file, the line, the entry and the member path;
@@ -434,7 +436,11 @@ public sealed class XmlDefinitions
                 continue;
             }
             var itemPath = $"{path}[{i++}]";
-            if (!ReadValue(child, list.ItemType, null, what, itemPath, out var item)) continue;
+            object? item;
+            // an item of a UseList without a use attribute is named by its element (<Rows><Bar value="{Yeast}"/></Rows>)
+            if (list is UseList && child.Name.LocalName != "Add" && child.Attribute("use") is null)
+                item = ReadSlotUseBody(child, child.Name.LocalName, what, itemPath, Array.Empty<string>());
+            else if (!ReadValue(child, list.ItemType, null, what, itemPath, out item)) continue;
             if (item is null && list.ItemType.IsValueType && Nullable.GetUnderlyingType(list.ItemType) is null)
             {
                 Error(child, what, $"{itemPath}: an empty item");

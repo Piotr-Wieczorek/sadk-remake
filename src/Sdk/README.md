@@ -1217,6 +1217,30 @@ your type validates and executes. The look is the template `componentSection` th
 `templates.xml` (`patches/component-sections.xml` of `base/core.game`); patch it to restyle the sections.
 `tests/TestMods/ComponentMod` is a complete example.
 
+The section can also be **written as data** instead of `IInspectable`: a `<ComponentSection>` whose key is the component's
+name, its rows elements named by their kind, their attributes bound to the state with `{Name}`:
+
+```xml
+<ComponentSection key="brewery.yeast" Title="!YEAST">
+  <Rows>
+    <Bar label="!YEAST_STOCK" value="{Yeast}" max="{limit}"/>
+    <Text text="!YEAST_GROWING" unless="{Full}"/>
+    <Good good="weissbeer" count="{Yeast}"/>
+    <Button text="!EMPTY" action="1" if="{Yeast}"/>
+  </Rows>
+</ComponentSection>
+```
+
+`{Yeast}` is a public property of the state (as written), else a parameter of the component's use (`{limit}` of
+`<Component use="brewery.yeast" limit="6"/>`). A number (`value`, `max`, `count`) is one binding or a number, `action` a
+number; a text is a text key as it is, or a text with bindings filled in (`"{Yeast} of {limit}"`); `good` a good's key
+or a binding to one. `if` and `unless` show a row only while a binding is (not) true: a number other than 0, `true`, a
+non-empty text. The rows are `Text` (`text`), `Bar` (`value`, `max`, `label`), `Good` (`good`, `count`) and `Button`
+(`text`, `action`); the load names a misspelt row, parameter or binding. A written section takes the place of the rows
+the state describes, so another mod changes or restyles your section with `<Update kind="componentSection"
+key="brewery.yeast">`, and a component whose section is written needs no `IInspectable`. Sections are presentation: they
+stay out of the registry checksum, so mod sets that differ only in sections still play together.
+
 The screen sees a state only through views. When your own presentation code (an info box of your own, a world layer)
 needs more than the section's rows, give the state a **snapshot**: a record of values (numbers, text, ids, registry
 entries, never the state or another simulation object) that it makes when asked, by implementing
@@ -1595,7 +1619,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`,
   `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,
   `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
-  `TribeDef`, `WorkBehaviourNames`
+  `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
   `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
@@ -1614,32 +1638,32 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`, `ChecksumWriter`, `CommandContext`,
   `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`, `CommandRecordHandler`, `CommandResolved`,
   `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`, `ComponentGood`, `ComponentRow`,
-  `ComponentSection`, `ComponentState`, `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`,
-  `ConstructionChanged`, `DepositDepleted`, `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`,
-  `EntityStateChanged`, `FightChanged`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`,
-  `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`,
-  `GridRect`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
-  `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
-  `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
-  `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`,
-  `IMapInfoView`, `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
-  `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
-  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`,
-  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
-  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
-  `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`,
-  `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`,
-  `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
-  `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
-  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`,
-  `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`,
-  `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`,
-  `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
+  `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`, `ComponentText`,
+  `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`,
+  `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `FightChanged`,
+  `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`,
+  `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipQuery`, `HarbourLinked`,
+  `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`,
+  `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`,
+  `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
+  `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapScriptView`, `IMapView`,
+  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
+  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
+  `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`,
+  `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`,
+  `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`,
+  `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
+  `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`,
+  `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`,
+  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
+  `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
+  `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
+  `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
+  `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
+  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `RenderServices`, `WorldLayers.Register`,
   `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`

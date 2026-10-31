@@ -108,3 +108,11 @@ public sealed class SlotUse : Freezable
     public string ToElement() =>
         $"<{Use}{string.Concat(Parameters.Select(p => $" {p.Name}=\"{p.Value}\""))}/>";
 }
+
+/// <summary>
+/// A list of uses each named by its element in XML definitions, as a use's children are: <c>&lt;Rows&gt;&lt;Bar value="{Yeast}"/&gt;</c>
+/// is the use <c>Bar</c> with the parameter <c>value</c> (a <c>use</c> attribute names it instead, and <c>&lt;Add use="…"&gt;</c>
+/// appends). A plain <c>DefList&lt;SlotUse&gt;</c> (placement rules) wants the <c>use</c> attribute on every item.
+/// </summary>
+[ModApi]
+public sealed class UseList : DefList<SlotUse>;

@@ -162,5 +162,6 @@ public static class ComponentTypes
                     foreach (var p in problems) diagnostics.Error(e.Owner, $"component {use}: {p}", e.ToString());
                 }
             }
+        ComponentSections.Check(catalog, registry, diagnostics);
     }
 }

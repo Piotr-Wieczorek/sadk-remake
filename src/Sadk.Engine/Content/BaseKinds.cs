@@ -7,7 +7,7 @@ namespace Sadk.Engine.Content;
 /// <c>ModSet.EngineOwner</c>), so a mod adds records of them without depending on core.game: one per table of the
 /// original's <c>PropertiesDb</c> (properties-data.md §2.1), plus <c>config</c> for its three singleton blocks and the sign
 /// table. Professions and soldier ranks are goods (type <c>Settler</c>) in the original's one goods table, so there is no
-/// separate <c>job</c> kind.
+/// separate <c>job</c> kind. Beside them the remake's <c>componentSection</c> (<see cref="Simulation.ComponentSectionDef"/>).
 /// </summary>
 [ModApi]
 public static class BaseKinds
@@ -56,6 +56,8 @@ public static class BaseKinds
         registry.DefineKind<HarbourDef>(Harbour, owner, orderedByOriginalId: true);
         registry.DefineKind<SoundDef>(Sound, owner, orderedByOriginalId: true);
         registry.DefineKind<Def>(Config, owner);
+        // a remake addition: the components' panel sections written as data (mods.md §14.4)
+        registry.DefineKind<Simulation.ComponentSectionDef>(Simulation.ComponentSections.Kind, owner);
     }
 
     /// <summary>

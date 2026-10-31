@@ -97,10 +97,22 @@ public sealed partial class VillageSystem : IComponentView
         List<ComponentSection>? sections = null;
         foreach (var c in b.ComponentStates)
         {
-            if (c.State is not IInspectable inspectable) continue;
+            var context = new ComponentContext(World, b.Id, c.Use);
             var rows = new List<ComponentRow>();
-            inspectable.Describe(new ComponentContext(World, b.Id, c.Use), rows);
-            (sections ??= new()).Add(new ComponentSection(c.Name, inspectable.Title, rows));
+            string title;
+            // a section written as data takes the place of the one the state describes
+            if (World.Registry is { } registry && ComponentSections.Of(registry, c.Name) is { } written)
+            {
+                ComponentSections.Describe(written, c.State, context, rows);
+                title = ComponentSections.TitleOf(written, c.State, context);
+            }
+            else if (c.State is IInspectable inspectable)
+            {
+                inspectable.Describe(context, rows);
+                title = inspectable.Title;
+            }
+            else continue;
+            (sections ??= new()).Add(new ComponentSection(c.Name, title, rows));
         }
         return (IReadOnlyList<ComponentSection>?)sections ?? Array.Empty<ComponentSection>();
     }
