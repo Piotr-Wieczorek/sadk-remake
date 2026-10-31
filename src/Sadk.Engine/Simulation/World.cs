@@ -88,6 +88,8 @@ public interface IWorldView
 public sealed partial class World : IWorldView
 {
     readonly SimSystem[] systems;
+    // per system whether its Update runs (false for a system another took the slot of, SimSystemAttribute.Replaces)
+    readonly bool[] ticks;
 
     /// <summary>
     /// The systems that hold entities, in tick order: the ones <see cref="TryGet{TView}"/> and <see cref="Query"/> ask.
@@ -128,6 +130,7 @@ public sealed partial class World : IWorldView
         Session = new SessionState(this, setup);
         MapBatch = new MapUpdateBatch(this);
         systems = catalog.Systems.Select(s => s.Create()).ToArray();
+        ticks = catalog.Systems.Select(s => s.ReplacedBy is null).ToArray();
         for (int i = 0; i < systems.Length; i++)
         {
             systems[i].Attach(this, catalog.Systems[i].Id);
@@ -420,9 +423,10 @@ public sealed partial class World : IWorldView
     public void UpdateSystems()
     {
         DeliverEvents();   // anything emitted outside a system or command since the last delivery
-        foreach (var s in systems)
+        for (int i = 0; i < systems.Length; i++)
         {
-            s.Update();
+            if (!ticks[i]) continue;
+            systems[i].Update();
             DeliverEvents();
         }
     }

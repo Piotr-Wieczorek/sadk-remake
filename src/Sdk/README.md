@@ -387,6 +387,12 @@ you removed is skipped with a warning. A component's state does the same by deri
 your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
 may be combined, the marked members follow your own section.
 
+**Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
+named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
+section and its checksum, so every other system (and yours) calls it as before; only its tick is yours. One mod replaces a
+system; a later mod replaces the replacement. A replacement names no `After` or `Before`. To change one decision of a system,
+a game rule or a named piece is the smaller tool; replace the tick when the whole schedule is yours.
+
 `Sadk.Headless validate-mods` lists every command and the order of the systems. The base game's systems, in their
 order:
 

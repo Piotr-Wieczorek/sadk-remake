@@ -59,3 +59,37 @@ public sealed class SavedCounter : SimSystem
 
     public override void Update() => Ticks++;
 }
+
+/// <summary>
+/// A second mod's system that takes the slot of <see cref="SavedCounter"/>'s tick (the counter keeps its state, its own tick
+/// no longer runs).
+/// </summary>
+[SimSystem("replacer.counter", Replaces = "test.savedCounter")]
+public sealed class CounterReplacement : SimSystem
+{
+    [Saved] public int Calls;
+
+    public override void Update()
+    {
+        Calls++;
+        World.System<SavedCounter>().PerBuilding[new EntityId(1)] = Calls;   // it may call the replaced system
+    }
+}
+
+/// <summary>
+/// A third mod's system replacing the counter again (an error: it replaces the replacement instead).
+/// </summary>
+[SimSystem("again.counter", Replaces = "test.savedCounter")]
+public sealed class SecondCounterReplacement : SimSystem;
+
+/// <summary>
+/// A replacement with an anchor (an error: it takes the replaced system's slot).
+/// </summary>
+[SimSystem("anchored.counter", Replaces = "test.savedCounter", After = "core.game.map")]
+public sealed class AnchoredReplacement : SimSystem;
+
+/// <summary>
+/// A replacement of a system no mod declares (an error).
+/// </summary>
+[SimSystem("orphan.counter", Replaces = "test.nothing")]
+public sealed class OrphanReplacement : SimSystem;

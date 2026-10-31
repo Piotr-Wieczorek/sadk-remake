@@ -134,10 +134,13 @@ public sealed class SimulationCatalog
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
                 else if (t.GetConstructor(Type.EmptyTypes) is null) diagnostics.Error(source.Owner, $"{s.Id}: {where} needs a public constructor without parameters");
                 else if (declared.Find(d => d.Id == s.Id) is { } first) diagnostics.Error(source.Owner, $"declares the system {s.Id} a second time (first: {first.Type.FullName})");
+                else if (s.Replaces is not null && (s.After is not null || s.Before is not null))
+                    diagnostics.Error(source.Owner, $"the system {s.Id} replaces {s.Replaces} and takes its slot: it names no After or Before");
                 else declared.Add(new SystemType(s.Id, source.Owner, t, s.After, s.Before)
                 {
                     BuildOrders = t.GetCustomAttributes<BuildOrderAttribute>().ToList(),
                     Base = source.BuiltIn,
+                    Replaces = s.Replaces,
                 });
             }
         }
@@ -200,20 +203,50 @@ public sealed class SimulationCatalog
         var known = systems.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         bool ok = true;
         foreach (var s in systems)
+        {
             foreach (var (name, after) in new[] { (s.After, true), (s.Before, false) })
                 if (name is not null && !known.Contains(name))
                 {
                     diagnostics.Error(s.Owner, $"the system {s.Id} runs {(after ? "after" : "before")} {name}, which no loaded mod declares");
                     ok = false;
                 }
+            if (s.Replaces is { } replaced && !known.Contains(replaced))
+            {
+                diagnostics.Error(s.Owner, $"the system {s.Id} replaces {replaced}, which no loaded mod declares");
+                ok = false;
+            }
+            if (s.Base && s.Replaces is not null)
+            {
+                diagnostics.Error(s.Owner, $"the base system {s.Id} replaces {s.Replaces}: only a mod's system replaces one");
+                ok = false;
+            }
+        }
         if (!ok) return Array.Empty<SystemType>();
         var order = BaseOrder(systems.Where(s => s.Base).ToList(), diagnostics);
         if (order is null) return Array.Empty<SystemType>();
         // the mods' systems slotted right after an anchor, so a later one goes behind them
         var slottedAfter = new Dictionary<string, List<SystemType>>(StringComparer.Ordinal);
+        var replacedBy = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var s in ModInsertionOrder(systems.Where(s => !s.Base).ToList()))
         {
             int Position(string id) => order.FindIndex(x => x.Id == id);
+            if (s.Replaces is { } replaced)
+            {
+                // its slot: right after the replaced system, which stays (state, saves) without its tick
+                if (Position(replaced) < 0)
+                {
+                    diagnostics.Error(s.Owner, $"the system {s.Id} replaces {replaced}, a system of a mod loaded after it (or declared after it in its mod)");
+                    return Array.Empty<SystemType>();
+                }
+                if (replacedBy.TryGetValue(replaced, out var first))
+                {
+                    diagnostics.Error(s.Owner, $"the system {s.Id} replaces {replaced}, which {first} replaces already: replace {first} instead");
+                    return Array.Empty<SystemType>();
+                }
+                replacedBy[replaced] = s.Id;
+                order.Insert(Position(replaced) + 1, s);
+                continue;
+            }
             if (s.After is { } a && Position(a) < 0 || s.Before is { } b0 && Position(b0) < 0)
             {
                 diagnostics.Error(s.Owner, $"the system {s.Id} names {(Position(s.After ?? "") < 0 ? s.After : s.Before)}, a system of a mod loaded after it (or declared after it in its mod): name a system that is already in place");
@@ -239,6 +272,9 @@ public sealed class SimulationCatalog
             else at = order.Count;
             order.Insert(at, s);
         }
+        // a replaced system keeps its place for the world's build and its saves; the replacement runs its tick
+        for (int i = 0; i < order.Count; i++)
+            if (replacedBy.TryGetValue(order[i].Id, out var by)) order[i] = order[i] with { ReplacedBy = by };
         return order;
     }
 

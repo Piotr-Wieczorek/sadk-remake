@@ -77,6 +77,22 @@ public sealed class SimSystemAttribute : Attribute
     public string? Before { get; set; }
 
     /// <summary>
+    /// The id of a system whose slot in the tick this one takes (docs/remake/mods.md §14.4): it runs where that one ran,
+    /// and that one's <see cref="SimSystem.Update"/> no longer runs. The replaced system stays in the world with its state,
+    /// its operations, its save section and its checksum (the other systems and the replacement call it as before); only
+    /// its tick is this one's now. A base system or one of a mod loaded earlier, replaced once (a later mod replaces the
+    /// replacement instead); not with <see cref="After"/> or <see cref="Before"/>.
+    /// <code><![CDATA[
+    /// [SimSystem("mymod.statistics", Replaces = "core.game.statistics")]
+    /// public sealed class EveryTickStatistics : SimSystem
+    /// {
+    ///     public override void Update() => World.System<StatisticsSystem>().Sample(World.Tick);   // its own schedule
+    /// }
+    /// ]]></code>
+    /// </summary>
+    public string? Replaces { get; set; }
+
+    /// <summary>
     /// A bool <see cref="Mods.SettingScope.Startup"/> setting (a name without a dot is the mod's own) that switches the system, as
     /// <see cref="RuleAttribute.Setting"/> switches a rule: while it is false the system is not declared, as if the mod had
     /// none (no tick, no state, not in the match's record of systems), so the other systems are placed relative to systems
@@ -100,6 +116,17 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     /// are slotted into.
     /// </summary>
     public bool Base { get; init; }
+
+    /// <summary>
+    /// The id of the system whose slot this one takes (<see cref="SimSystemAttribute.Replaces"/>), or null.
+    /// </summary>
+    public string? Replaces { get; init; }
+
+    /// <summary>
+    /// The id of the system that took this one's slot in the tick, or null: this one's <see cref="SimSystem.Update"/> does not
+    /// run.
+    /// </summary>
+    public string? ReplacedBy { get; init; }
 
     internal SimSystem Create()
     {
