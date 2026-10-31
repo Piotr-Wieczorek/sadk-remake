@@ -15,7 +15,9 @@ namespace Core.Game.Military;
 /// The strike of a soldier (military.md §3.7), owned by <see cref="MilitarySystem"/>: its start with the hit roll
 /// (<c>NMovie::Fight::Start</c> S 007798d0), its hit (<c>TryApplyStrike</c> S 00779980), and the combat formulas: the strike value
 /// (<c>Fight::ComputeSoldierStrikeValue</c> S 005721a0), the hit threshold, the group multiplier
-/// (<c>FightGroup::GetStrikeMultiplier</c> S 005735b0), the damage taken (<c>Soldier::TakeDamage</c> S 00659260).
+/// (<c>FightGroup::GetStrikeMultiplier</c> S 005735b0), the damage taken (<c>Soldier::TakeDamage</c> S 00659260). The hit
+/// threshold, the strike value and the damage are asked of the world's <c>military.strike</c> rule (<see cref="IStrikeRule"/>),
+/// the group's superiority of <c>military.groupSuperiority</c>.
 /// </summary>
 public sealed class StrikeRules : MilitaryPart
 {
@@ -51,11 +53,13 @@ public sealed class StrikeRules : MilitaryPart
         var good = s.SoldierGood;
         int attackTime = good?.AttackTime ?? 0;
         int duration = !s.IsRanged ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
-        bool moving = SoldierById(s.FightState.Opponent) is { } o && o.Movement.IsBusy;
+        var opponent = SoldierById(s.FightState.Opponent);
+        bool moving = opponent is not null && opponent.Movement.IsBusy;
         // [original-bug] S 007798d0: the threshold is the striker's own gp_setBlockingChance (soldier data +0x98), so it acts
-        // as the striker's miss chance and grows with its level, instead of the defender's chance to block; a refined fix
-        // takes the defender's
-        int threshold = HitThreshold(good?.BlockingChance ?? 0, moving, s.IsRanged, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f);
+        // as the striker's miss chance and grows with its level, instead of the defender's chance to block; the query carries
+        // the opponent's, which a refined rule may take
+        int threshold = HitThresholdOf(new HitThresholdQuery(s.Player, good?.BlockingChance ?? 0, opponent?.SoldierGood?.BlockingChance ?? 0,
+            moving, s.IsRanged, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f));
         int roll = (int)(World.Random.Next() % 100);
         if (threshold < roll) s.FightState.StrikeHits = true;
         s.Timer.Start(ActionKinds.Work, duration);
@@ -120,17 +124,43 @@ public sealed class StrikeRules : MilitaryPart
         var good = s.SoldierGood!;
         int baseValue = HitDamageOf(s);
         float m = 1f;
+        int standing = 0;
         if (FightController.GroupContaining(f, FightController.SideOf(f, s), s) is { } g)
         {
-            int standing = 0;
             foreach (var id in g.Members)
                 if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
             var target = SoldierById(g.Target);
             double superiority = s.IsRanged ? Superiority : SuperiorityOf(s.Player, standing);
             m = StrikeMultiplier(s.IsRanged ? 1 : 0, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
         }
-        return StrikeValue(baseValue, m);
+        return StrikeValueOf(new StrikeValueQuery(s.Player, baseValue, m, s.IsRanged, standing));
     }
+
+    IStrikeRule? strikeRule;
+
+    /// <summary>
+    /// The world's <c>military.strike</c> rule (<see cref="IStrikeRule"/>).
+    /// </summary>
+    public IStrikeRule StrikeRule => strikeRule ??= World.Rules.TryGet<IStrikeRule>(out var r) ? r : OriginalStrike.Instance;
+
+    /// <summary>
+    /// The hit threshold of a strike by the world's <c>military.strike</c> rule: it hits when the threshold is below a draw
+    /// <c>% 100</c> (S 007798d0). A mod's own shot (a tower's) asks it too, so the rule of another mod holds for it.
+    /// </summary>
+    [ModApi]
+    public int HitThresholdOf(in HitThresholdQuery query) => StrikeRule.HitThreshold(query);
+
+    /// <summary>
+    /// The value a sword's hit deals before the victim's armour, by the world's <c>military.strike</c> rule (S 005721a0).
+    /// </summary>
+    [ModApi]
+    public int StrikeValueOf(in StrikeValueQuery query) => StrikeRule.StrikeValue(query);
+
+    /// <summary>
+    /// The life points a hit takes, by the world's <c>military.strike</c> rule (S 00659260).
+    /// </summary>
+    [ModApi]
+    public int DamageOf(in DamageQuery query) => StrikeRule.Damage(query);
 
     IGroupSuperiorityRule? superiorityRule;
 
@@ -194,8 +224,9 @@ public sealed class StrikeRules : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Soldier::TakeDamage</c> S 00659260: armor <c>trunc(armor × factor + 0.5)</c>, <c>max(1, value − armor)</c> taken (not
-    /// while the cinematic flag is set); below 1 life point afterwards the attacker's player is credited a kill
+    /// <c>Soldier::TakeDamage</c> S 00659260: armor <c>trunc(armor × factor + 0.5)</c>, the damage of the world's
+    /// <c>military.strike</c> rule taken (the original's <c>max(1, value − armor)</c>; not while the cinematic flag is set);
+    /// below 1 life point afterwards the attacker's player is credited a kill
     /// (<see cref="StatisticsSystem.AddKill"/>, whatever the soldier's life points before, so an overkill counts again) and the
     /// fight state is released. Returns the net damage.
     /// </summary>
@@ -203,8 +234,7 @@ public sealed class StrikeRules : MilitaryPart
     public int TakeDamage(Soldier victim, int attackerPlayer, int value)
     {
         int armor = ArmorOf(victim);
-        int net = value - armor;
-        if (net < 1) net = 1;
+        int net = DamageOf(new DamageQuery(attackerPlayer, victim.Player, value, armor));
         victim.Damage(net);
         LifeChanged(victim);
         if (victim.HitPoints < 1)

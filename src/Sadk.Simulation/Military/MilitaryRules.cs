@@ -46,3 +46,87 @@ public sealed class OriginalGroupSuperiority : IGroupSuperiorityRule
 
     public double Superiority(in GroupSuperiorityQuery query) => StrikeRules.Superiority;
 }
+
+/// <summary>
+/// The query of <see cref="IStrikeRule.HitThreshold"/>: the striker's owner, its good's blocking chance
+/// (<c>gp_setBlockingChance</c>, soldier data +0x98) and its opponent's (0 without one), whether the opponent moves, whether the
+/// striker fights from afar (<see cref="Settlers.Soldier.IsRanged"/>), and its owner's archer hit-chance factor (the
+/// sacrifices'; 1 without one).
+/// </summary>
+[ModApi]
+public readonly record struct HitThresholdQuery(int Player, int BlockingChance, int OpponentBlockingChance, bool OpponentMoving, bool Ranged,
+    float ArcherHitChanceFactor);
+
+/// <summary>
+/// The query of <see cref="IStrikeRule.StrikeValue"/>: the striker's owner, its base value (the hit damage times its owner's
+/// damage bonus, + 0.5, truncated: <see cref="StrikeRules.HitDamageOf(Settlers.Soldier)"/>), the group multiplier (1 outside a sword
+/// group: <see cref="StrikeRules.StrikeMultiplier(int, int, int, int?, bool, double)"/>), whether it fights from afar, and
+/// its group's members standing (0 outside one).
+/// </summary>
+[ModApi]
+public readonly record struct StrikeValueQuery(int Player, int BaseValue, float Multiplier, bool Ranged, int Standing);
+
+/// <summary>
+/// The query of <see cref="IStrikeRule.Damage"/>: the attacker's owner (−1 without one: a mod's shot), the victim's owner,
+/// the strike's value and the victim's armour (its good's times its owner's armour bonus, + 0.5, truncated:
+/// <see cref="StrikeRules.ArmorOf"/>).
+/// </summary>
+[ModApi]
+public readonly record struct DamageQuery(int AttackerPlayer, int VictimPlayer, int Value, int Armor);
+
+/// <summary>
+/// <c>military.strike</c>: a soldier's strike in numbers (military.md §3.7). <see cref="HitThreshold"/> decides whether a
+/// strike hits (it hits when the threshold is below a draw <c>% 100</c>, <c>NMovie::Fight::Start</c> S 007798d0),
+/// <see cref="StrikeValue"/> what a sword's hit deals (<c>Fight::ComputeSoldierStrikeValue</c> S 005721a0), <see cref="Damage"/>
+/// what a hit takes from the victim's life points (<c>Soldier::TakeDamage</c> S 00659260, a sword's hit and a projectile's
+/// alike). core.game's (<see cref="OriginalStrike"/>) is the original's; a wrapper builds on the answer below:
+/// <code><![CDATA[
+/// [Rule]
+/// public sealed class ShieldWall(IStrikeRule below) : IStrikeRule
+/// {
+///     public int HitThreshold(in HitThresholdQuery q) => below.HitThreshold(q);
+///     public int StrikeValue(in StrikeValueQuery q) => below.StrikeValue(q);
+///     public int Damage(in DamageQuery q) => Math.Max(1, below.Damage(q) - 2);   // two points less, never none
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi]
+[GameRule("military.strike")]
+public interface IStrikeRule
+{
+    /// <summary>
+    /// The hit threshold: the strike hits when it is below the draw <c>% 100</c>.
+    /// </summary>
+    int HitThreshold(in HitThresholdQuery query);
+
+    /// <summary>
+    /// The value a sword's hit deals before the victim's armour.
+    /// </summary>
+    int StrikeValue(in StrikeValueQuery query);
+
+    /// <summary>
+    /// The life points a hit takes.
+    /// </summary>
+    int Damage(in DamageQuery query);
+}
+
+/// <summary>
+/// core.game's <c>military.strike</c> (<see cref="IStrikeRule"/>), the original's: the striker's own blocking chance, +50
+/// against a moving opponent, a bow's <c>threshold − trunc(factor × 100) + 100</c> (S 007798d0; [original-bug]: the
+/// striker's chance, not the opponent's, see <see cref="StrikeRules.StartStrike"/>); <c>trunc(f32(base × m) + 0.99)</c>
+/// (S 005721a0); <c>max(1, value − armour)</c> (S 00659260).
+/// </summary>
+[Rule]
+public sealed class OriginalStrike : IStrikeRule
+{
+    /// <summary>
+    /// The one object the formulas fall back on without a world (tests).
+    /// </summary>
+    public static OriginalStrike Instance { get; } = new();
+
+    public int HitThreshold(in HitThresholdQuery q) => StrikeRules.HitThreshold(q.BlockingChance, q.OpponentMoving, q.Ranged, q.ArcherHitChanceFactor);
+
+    public int StrikeValue(in StrikeValueQuery q) => StrikeRules.StrikeValue(q.BaseValue, q.Multiplier);
+
+    public int Damage(in DamageQuery q) => Math.Max(1, q.Value - q.Armor);
+}

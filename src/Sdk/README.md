@@ -573,6 +573,12 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Mili
 - `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
   original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
   reads `q.Sacrifices.RunningOf(q.Player)` (the test mod `tests/TestMods/HumanWaveMod`);
+- `military.strike` (`IStrikeRule`, base `OriginalStrike`): a soldier's strike in numbers. `HitThreshold` decides whether
+  it hits (below a draw `% 100`; the original takes the striker's own blocking chance, +50 against a moving opponent, a
+  bow's hit-chance factor; the query also carries the opponent's chance), `StrikeValue` what a sword's hit deals (the base
+  value times the group multiplier, rounded), `Damage` what a hit takes (`max(1, value − armour)`, a projectile's too).
+  A mod's own shot asks the same rule (`military.StrikeRules.HitThresholdOf(q)`, `DamageOf(q)`), so another mod's change
+  holds for it;
 - `navy.routeCapacity` (`IRouteCapacityRule`): how many ships of one player a sea route takes (one in the original), the
   query saying whether the ship would be a ferry;
 - `net.streetUpgrade` (`IStreetUpgradeRule`, base `OriginalStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
@@ -1474,14 +1480,15 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
 - `Core.Game.Map`: `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
-- `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`,
+- `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `DamageQuery`,
   `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
   `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
-  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityQuery`, `IGarrisonPolicy`,
-  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`,
-  `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
-  `StrikeRules.HitThreshold`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.SuperiorityOf`,
-  `StrikeRules.TakeDamage`
+  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityQuery`, `HitThresholdQuery`,
+  `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`,
+  `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
+  `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
+  `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
+  `StrikeRules.TakeDamage`, `StrikeValueQuery`
 - `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
   `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
   `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,

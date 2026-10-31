@@ -156,7 +156,8 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
         Cooldown = bow.AttackTime;
         // the original's bow roll (NMovie::Fight::Start S 007798d0: a hit when the threshold is below rand % 100), then the
         // distance's: full next to the tower, FarHitPercent % of it at the range's edge
-        int threshold = StrikeRules.HitThreshold(bow.BlockingChance, target.Movement.IsBusy, true, military.Sacrifices?.ArcherHitChanceFactor(tower.Owner) ?? 1f);
+        int threshold = military.StrikeRules.HitThresholdOf(new HitThresholdQuery(tower.Owner, bow.BlockingChance,
+            (target as Soldier)?.SoldierGood?.BlockingChance ?? 0, target.Movement.IsBusy, true, military.Sacrifices?.ArcherHitChanceFactor(tower.Owner) ?? 1f));
         bool hit = threshold < (int)(world.Random.Next() % 100);
         int d = Math.Max(1, HexGrid.Distance(tower.Cell, target.Cell));
         int share = 100 - (100 - type.FarHitPercent) * (d - 1) / Math.Max(1, bow.BowRange - 1);

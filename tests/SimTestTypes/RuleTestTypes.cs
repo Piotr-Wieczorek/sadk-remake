@@ -89,3 +89,18 @@ public sealed class AnswerSwitchSettings : ISettingsStage
     }
 }
 
+
+/// <summary>
+/// A mod's <c>military.strike</c> over core.game's: every hit takes twice what the rule below says, and a strike against a
+/// moving opponent is as likely as against a standing one (the moving penalty taken out of the answer below).
+/// </summary>
+[Rule]
+public sealed class HeavyBlows(Core.Game.Military.IStrikeRule below) : Core.Game.Military.IStrikeRule
+{
+    public int HitThreshold(in Core.Game.Military.HitThresholdQuery q) =>
+        below.HitThreshold(q) - (q.OpponentMoving ? Core.Game.Military.StrikeRules.MovingPenalty : 0);
+
+    public int StrikeValue(in Core.Game.Military.StrikeValueQuery q) => below.StrikeValue(q);
+
+    public int Damage(in Core.Game.Military.DamageQuery q) => 2 * below.Damage(q);
+}

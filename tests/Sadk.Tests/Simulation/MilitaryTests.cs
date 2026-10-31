@@ -81,6 +81,26 @@ public sealed class MilitaryTests(ITestOutputHelper output)
         Assert.Equal(1f, StrikeRules.StrikeMultiplier(1, 3, 10, 5, true));
     }
 
+    // military.strike: core.game's rule answers as the original's formulas; a mod's wrapper loaded in a match changes what the
+    // strike rules ask (the hit threshold against a moving opponent, the damage)
+    [Fact]
+    public void TheStrikeIsAGameRuleAModBuildsOn()
+    {
+        var original = OriginalStrike.Instance;
+        Assert.Equal(StrikeRules.HitThreshold(2, true, false, 1f), original.HitThreshold(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
+        Assert.Equal(StrikeRules.StrikeValue(10, 0.8f), original.StrikeValue(new StrikeValueQuery(0, 10, 0.8f, false, 2)));
+        Assert.Equal(5, original.Damage(new DamageQuery(0, 1, 10, 5)));
+        Assert.Equal(1, original.Damage(new DamageQuery(0, 1, 3, 5)));
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map), MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.HeavyBlows))));
+        var strike = world.System<MilitarySystem>().StrikeRules;
+        Assert.IsType<SimTestTypes.HeavyBlows>(strike.StrikeRule);
+        Assert.Equal(10, strike.DamageOf(new DamageQuery(0, 1, 10, 5)));
+        Assert.Equal(2, strike.HitThresholdOf(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
+        Assert.Equal(8, strike.StrikeValueOf(new StrikeValueQuery(0, 10, 0.8f, false, 2)));
+    }
+
     [Fact]
     public void HitChanceIsTheStrikersOwnBlockingChance()
     {
