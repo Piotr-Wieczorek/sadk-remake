@@ -112,7 +112,7 @@ public sealed class WorldPointer
     {
         var w = host.World;
         var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
-        var ship = renderer.Layer<Characters.CharacterLayer>() is { } characters
+        var ship = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters
             ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
         return new WorldHits(WorldPicks.Building(hit, w), ship, WorldPicks.Route(hit, w));
     }
@@ -144,8 +144,8 @@ public sealed class WorldPointer
         var mouse = owner.GetViewport().GetMousePosition();
         var origin = camera.ProjectRayOrigin(mouse);
         var dir = camera.ProjectRayNormal(mouse);
-        var settler = renderer.Layer<Characters.CharacterLayer>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
-        var buildings = renderer.Layer<Buildings.BuildingLayer>();
+        var settler = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
+        var buildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
         var hits = Hits(origin, dir);
         return HoverTipRules.For(w, local, hovered, settler, hits.Building, id => buildings?.Node(id.Value) is not null, Sadk.Engine.Text.Locale.Fetch,
             hits.Ship);

@@ -6,7 +6,8 @@ namespace Core.Game.Rendering.Characters;
 /// <summary>
 /// Where the characters are drawn, for what the other layers and the scene's effects put on them (docs/remake/renderer.md
 /// §2.2, §9, §14): the goods they carry, the movies on a healed soldier or a sinking ship, a strike's effect. core.game's
-/// <see cref="CharacterLayer"/> serves it; a layer resolves it from <see cref="WorldRenderer.Services"/> when it is shown.
+/// <see cref="CharacterLayer"/> serves it; a layer resolves it from <see cref="WorldRenderer.Services"/> when it is shown, the
+/// interface (the picks, the selection ring, the ship box's picture) when it reads.
 /// </summary>
 [ModApi]
 public interface ICharacterPlaces
@@ -43,4 +44,21 @@ public interface ICharacterPlaces
     /// A character's position as last sampled, or null when there is no such character.
     /// </summary>
     Vector3? Position(long id);
+
+    /// <summary>
+    /// Where the top of a character's posed box is (what an overlay over a soldier stands on); false when there is no such
+    /// character or it has no visual.
+    /// </summary>
+    bool TryTop(long id, out Vector3 top);
+
+    /// <summary>
+    /// A character's render record (its visual, transform, drawn state), or null when there is no such character: what the
+    /// interface's picks test (a ship's hull, a settler's sphere).
+    /// </summary>
+    CharacterRecord? Get(long id);
+
+    /// <summary>
+    /// The characters' render records, settlers, animals and ships.
+    /// </summary>
+    IEnumerable<CharacterRecord> Records { get; }
 }

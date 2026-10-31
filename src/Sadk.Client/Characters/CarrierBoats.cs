@@ -68,7 +68,7 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
         public long Boat = -1;
         public float Draft, BobPhase;
         public bool OnBoat, Cargo;
-        public EffectEmitter? Fx;
+        public IEffectHandle? Fx;
     }
 
     readonly Dictionary<long, WaterStreet> streets = new();
@@ -275,7 +275,7 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     }
 
     // the emitter while Godot still holds it, else none
-    static EffectEmitter? Live(EffectEmitter? e) => e is not null && GodotObject.IsInstanceValid(e) ? e : null;
+    static IEffectHandle? Live(IEffectHandle? e) => e is { Alive: true } ? e : null;
 }
 
 /// <summary>

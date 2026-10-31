@@ -28,6 +28,18 @@ public interface IBuildingPlaces
     Transform3D? LinkTransform(long id, string? bone);
 
     /// <summary>
+    /// A building's box as the world picks bound it (<c>Building::GetWorldBounds</c> S 006ab270), or null when there is no
+    /// such building.
+    /// </summary>
+    Aabb? PickBounds(long id);
+
+    /// <summary>
+    /// Whether a ray crosses the building's pick mesh (the world picks' own test of a building, <c>S2CG::Building::Render</c>
+    /// S 006aae60); false for no such building.
+    /// </summary>
+    bool RayHits(long id, Vector3 origin, Vector3 dir);
+
+    /// <summary>
     /// A building's box in its model's space with the building's world transform, which turns it (a tighter fit than
     /// <see cref="WorldBounds"/>, the axis-aligned box around the turned one); null when there is no such building.
     /// </summary>

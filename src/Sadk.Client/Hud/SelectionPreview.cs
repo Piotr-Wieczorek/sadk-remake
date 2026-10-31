@@ -134,8 +134,6 @@ public sealed partial class SelectionPreview : SubViewport
     {
         if (target.IsNone) return null;
         if (target.Kind == GameSelection.Building) return renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(target.Id.Value);
-        if (renderer.Layer<ObjectLayer>()?.Get(new ObjectId(target.Id.Value)) is { Visual: { } visual } record)
-            return record.Transform * visual.Bounds;
-        return null;
+        return renderer.Services.Get<IObjectPlaces>()?.WorldBounds(new ObjectId(target.Id.Value));
     }
 }

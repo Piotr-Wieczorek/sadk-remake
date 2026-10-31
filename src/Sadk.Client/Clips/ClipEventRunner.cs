@@ -97,7 +97,7 @@ public sealed class ClipParticleEvent : ClipEvent
     /// <summary>
     /// The effect it started, or null (none yet, unknown, the detail off or the budget full).
     /// </summary>
-    public EffectEmitter? Emitter { get; private set; }
+    public IEffectHandle? Emitter { get; private set; }
 
     protected internal override void Begin(double now, float localTime, float rate)
     {
@@ -110,7 +110,7 @@ public sealed class ClipParticleEvent : ClipEvent
 
     protected internal override bool Update(float localTime)
     {
-        if (Emitter is not { } em || !GodotObject.IsInstanceValid(em)) return false;
+        if (Emitter is not { Alive: true } em) return false;
         if (Duration > 0f && localTime >= Start + Duration)
         {
             particles.Stop(em, immediate: true);
@@ -122,7 +122,7 @@ public sealed class ClipParticleEvent : ClipEvent
 
     protected internal override void Destroy()
     {
-        if (Emitter is { } em && GodotObject.IsInstanceValid(em)) particles.Stop(em, immediate: true);
+        if (Emitter is { Alive: true } em) particles.Stop(em, immediate: true);
     }
 
     // the place's position plus the offset turned by its rotation, and that rotation (Quaternion::FromMatrix44, RotateVec3)

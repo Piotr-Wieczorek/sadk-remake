@@ -358,7 +358,7 @@ public sealed class ShipBoxPart : InfoBoxPart
         {
             // drawn once per ship into a 128 × 128 picture (RenderShipPreview S 0068cb60: the ship's world box framed as the
             // selection picture frames an object), bound to picShip; the cache is reset when the box opens (S 0063c570)
-            if (view.Renderer?.Layer<CharacterLayer>() is { } characters
+            if (view.Renderer?.Services.Get<ICharacterPlaces>() is { } characters
                 && WorldPicks.ShipBounds(characters, c.Ship.Value, view.Renderer.Clock.Game) is { } box
                 && view.Preview("ShipPreview", InfoBoxShips.PreviewSize) is { } preview
                 && preview.DrawBounds(box, $"ship {c.Ship}"))

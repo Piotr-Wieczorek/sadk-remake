@@ -159,7 +159,7 @@ public static class WorldPicks
     /// </summary>
     public static bool OwnTest(MapRenderer renderer, MapObjectPickList.Entry e, Vector3 origin, Vector3 dir) => e.Kind switch
     {
-        MapObjectPickList.BuildingKind => renderer.Layer<BuildingLayer>()?.RayHits(e.Id.Value, origin, dir) ?? false,
+        MapObjectPickList.BuildingKind => renderer.Services.Get<IBuildingPlaces>()?.RayHits(e.Id.Value, origin, dir) ?? false,
         _ => true,
     };
 
@@ -169,9 +169,8 @@ public static class WorldPicks
     /// </summary>
     public static Aabb? Bounds(MapRenderer renderer, MapObjectPickList.Entry e) => e.Kind switch
     {
-        MapObjectPickList.BuildingKind => renderer.Layer<BuildingLayer>()?.PickBounds(e.Id.Value),
-        MapObjectPickList.BuoyKind => renderer.Layer<ObjectLayer>()?.Get(new ObjectId(e.Id.Value, e.End)) is { Visual: { } v } r
-            ? r.Transform * v.Bounds : null,
+        MapObjectPickList.BuildingKind => renderer.Services.Get<IBuildingPlaces>()?.PickBounds(e.Id.Value),
+        MapObjectPickList.BuoyKind => renderer.Services.Get<IObjectPlaces>()?.WorldBounds(new ObjectId(e.Id.Value, e.End)),
         _ => null,
     };
 
@@ -203,7 +202,7 @@ public static class WorldPicks
     /// 0 or beyond and strictly nearer than the best so far) and whose model the ray meets (<see cref="MeshHit"/>); its logic
     /// ship, none when no ship is hit.
     /// </summary>
-    public static EntityId Ship(CharacterLayer layer, ShipFeed? feed, Vector3 origin, Vector3 dir, double time)
+    public static EntityId Ship(ICharacterPlaces layer, ShipFeed? feed, Vector3 origin, Vector3 dir, double time)
     {
         float best = float.MaxValue;
         EntityId hit = EntityId.None;
@@ -328,7 +327,7 @@ public static class WorldPicks
     /// A ship's world box (<c>S2CG::Ship::GetWorldBounds</c>: the hull mesh's box as loaded, turned by the world matrix), for its
     /// picture in the ship-route box (<c>ScreenPickHelper::RenderShipPreview</c> S 0068cb60); null for a ship that is not drawn.
     /// </summary>
-    public static Aabb? ShipBounds(CharacterLayer layer, long ship, double time)
+    public static Aabb? ShipBounds(ICharacterPlaces layer, long ship, double time)
     {
         if (layer.Get(ship) is not { Visual: { } visual } r || visual.Look.Levels.Length == 0) return null;
         var (min, max) = visual.Look.Levels[0].Bounds;

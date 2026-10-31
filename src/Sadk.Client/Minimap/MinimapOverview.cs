@@ -195,7 +195,7 @@ public sealed partial class MinimapOverview : SubViewport
                 requested = false;
                 Place();
                 long t0 = Stopwatch.GetTimestamp();
-                renderer.Layer<ObjectLayer>()?.HoldAll();
+                renderer.Services.Get<IObjectPlaces>()?.HoldAll();
                 holdTicks = Stopwatch.GetTimestamp() - t0;
                 // the batches upload the held objects in the layer's next frame, which runs before this frame's draw
                 stage = Stage.Holding;
@@ -211,7 +211,7 @@ public sealed partial class MinimapOverview : SubViewport
                 gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewportRid());
                 drawMs = LastDraw;
                 long t1 = Stopwatch.GetTimestamp();
-                renderer.Layer<ObjectLayer>()?.ReleaseAll();
+                renderer.Services.Get<IObjectPlaces>()?.ReleaseAll();
                 holdTicks += Stopwatch.GetTimestamp() - t1;
                 Drawn = true;
                 measureFrames = 0;

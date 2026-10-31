@@ -24,7 +24,7 @@ public sealed class BuildPlacement
     readonly Func<MapPos, uint> flags;
     readonly int local;
     readonly BuildMenuView menu;
-    readonly BuildOverlayLayer? overlay;
+    readonly IBuildOverlay? overlay;
     readonly InfoMaps.InfoOverlayPanel? infoOverlays;
     readonly MeshInstance3D marker = new() { Name = "BuildMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D markerMaterial = new()
@@ -69,13 +69,13 @@ public sealed class BuildPlacement
         {
             var templates = rc.Document(UiLayout.TemplatesFile);
             // the soldier overlays stand on their characters' tops (OverlaySettler::UpdatePositionFromSettler S 0064ba40)
-            var characters = renderer.Layer<Characters.CharacterLayer>();
+            var characters = renderer.Services.Get<Characters.ICharacterPlaces>();
             infoOverlays = new InfoMaps.InfoOverlayPanel(new UiBuilder(templates, rc.Texture), templates, iconConfig,
                 () => host.World, shown.Geometry, local, id => characters is not null && characters.TryTop(id.Value, out var top) ? (Vector3?)top : null);
             worldUi.AddChild(infoOverlays);
             infoOverlays.Sync();
         }
-        overlay = renderer.Layer<BuildOverlayLayer>();
+        overlay = renderer.Services.Get<IBuildOverlay>();
         // the overlay's player is the game screen's (its +0xfff4, the local player; Scene::RenderPostFxAndOverlay S 00680a00), and
         // AddCellsInRect S 006b36d0 draws nothing for a player whose active byte (+0x50) is clear. The byte changes only in
         // Player::Reset S 005bea50, before the map is shown, so no change of it needs to mark the overlay's blocks.

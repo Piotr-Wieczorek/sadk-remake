@@ -56,7 +56,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         public bool Gone;
         // the fire points in the node's space (InitFirePoints S 006ac510) and their emitters (UpdateFireEffects S 006abbb0)
         public Vector3[] FirePoints = Array.Empty<Vector3>();
-        public EffectEmitter?[] Fires = Array.Empty<EffectEmitter?>();
+        public IEffectHandle?[] Fires = Array.Empty<IEffectHandle?>();
         // the fog flag (Building +0xc4): set when the building is made, then the anchor's explored state at every exploration
         // change of the viewing player over it (renderer.md §4.5)
         public bool FogVisible = true;
@@ -421,7 +421,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         var r = Make(spawn.Id, v, spawn.Cell, spawn.Heading, spawn.Type, spawn.Tribe);
         r.Spawn = spawn;
         r.FirePoints = FirePointsOf(r);
-        r.Fires = new EffectEmitter?[r.FirePoints.Length];
+        r.Fires = new IEffectHandle?[r.FirePoints.Length];
         r.Node.FirePoints = r.FirePoints.Length;
         r.Node.OwnerSlot = spawn.Owner;
         r.Node.OwnerColour = spawn.OwnerColour;
@@ -814,7 +814,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         for (int i = 0; i < r.Fires.Length; i++)
         {
             var f = r.Fires[i];
-            bool live = f is not null && GodotObject.IsInstanceValid(f) && f.Emits;
+            bool live = f is { Alive: true, Emits: true };
             if (i < burning)
             {
                 if (!live) r.Fires[i] = particles.Start(BuildingRules.FireEffect, r.Node, r.FirePoints[i]);

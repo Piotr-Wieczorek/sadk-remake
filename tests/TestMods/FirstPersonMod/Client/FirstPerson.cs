@@ -45,7 +45,7 @@ public sealed class ClientEntry : IClientMod
 /// hidden (<see cref="MatchView.HideHud"/>) and the mouse pointer captured for the mouse look
 /// (<see cref="CursorMode.Request"/>); W, A, S, D walk, Shift sprints, Space jumps (rises in the water), C dives, F takes off
 /// and drops (in flight Space rises and C sinks); the body is the <see cref="Walker"/> on the map's heights, stopped by the
-/// trees, stones and buildings (<see cref="MapWalkWorld"/>). The map objects fade near the eye (<see cref="ObjectLayer.NearFade"/>)
+/// trees, stones and buildings (<see cref="MapWalkWorld"/>). The map objects fade near the eye (<see cref="IObjectPlaces.NearFade"/>)
 /// instead of being cut by the near plane. Under the water the screen is tinted.
 /// The pause key still pauses; every other key and button is the mod's while it is inside. The end of the game or the
 /// settings panel showing the HUD again (<see cref="MatchView.HudRevealed"/>) leaves the first person.
@@ -76,7 +76,7 @@ public sealed partial class FirstPersonView : Node
     public const float LookPerPixel = 0.003f, FieldOfView = 75f, Near = 0.05f;
 
     /// <summary>
-    /// The distance from the eye within which the map objects fade out while inside (<see cref="ObjectLayer.NearFade"/>): the
+    /// The distance from the eye within which the map objects fade out while inside (<see cref="IObjectPlaces.NearFade"/>): the
     /// body's reach, so what pokes into the eye (a branch, a bush) dissolves and a trunk the body stands against stays.
     /// </summary>
     public const float FadeDistance = Walker.Radius;
@@ -173,7 +173,7 @@ public sealed partial class FirstPersonView : Node
         cam.KeepAspect = Camera3D.KeepAspectEnum.Width;
         cam.Fov = FieldOfView;
         walker = new Walker(at, w);
-        if (c.Renderer.Layer<ObjectLayer>() is { } objects) objects.NearFade = FadeDistance;
+        if (c.Renderer.Services.Get<IObjectPlaces>() is { } objects) objects.NearFade = FadeDistance;
         Pose();
         GD.Print($"firstperson: inside at ({at.X:0.0}, {at.Y:0.00}, {at.Z:0.0}), looking {yaw:0.00}; {posts.Count} solid objects ({solids?.Count ?? 0} rules)");
         return true;
@@ -188,7 +188,7 @@ public sealed partial class FirstPersonView : Node
         if (IsInstanceValid(c.View)) c.View.HudRevealed -= Leave;
         walker = null;
         underwater.Visible = false;
-        if (IsInstanceValid(c.Renderer) && c.Renderer.Layer<ObjectLayer>() is { } objects) objects.NearFade = 0;
+        if (IsInstanceValid(c.Renderer) && c.Renderer.Services.Get<IObjectPlaces>() is { } objects) objects.NearFade = 0;
         pointer?.Dispose();
         hud?.Dispose();
         camera?.Dispose();
@@ -248,10 +248,10 @@ public sealed partial class FirstPersonView : Node
     }
 
     /// <summary>
-    /// The posts of the map's solid objects as the renderer draws them (<see cref="ObjectLayer.Records"/>, by
+    /// The posts of the map's solid objects as the renderer draws them (<see cref="IObjectPlaces.Records"/>, by
     /// <paramref name="solids"/>, <see cref="Post.Of"/>).
     /// </summary>
-    public static IEnumerable<Post> PostsOf(ObjectLayer objects, SolidRules solids)
+    public static IEnumerable<Post> PostsOf(IObjectPlaces objects, SolidRules solids)
     {
         foreach (var r in objects.Records)
             if (r.Visual is { } v && solids.ShapeOf(r.Kind, r.Element) is { } shape && Post.Of(shape, r.Transform, v.Bounds) is { } post)
@@ -264,7 +264,7 @@ public sealed partial class FirstPersonView : Node
         if (!force && postsAge < PostsEvery) return;
         postsAge = 0;
         solids ??= SolidRules.Parse(c.Render.Document(SolidRules.File));
-        posts.Fill(c.Renderer.Layer<ObjectLayer>() is { } objects ? PostsOf(objects, solids) : Array.Empty<Post>());
+        posts.Fill(c.Renderer.Services.Get<IObjectPlaces>() is { } objects ? PostsOf(objects, solids) : Array.Empty<Post>());
     }
 
     public override void _Input(InputEvent e)

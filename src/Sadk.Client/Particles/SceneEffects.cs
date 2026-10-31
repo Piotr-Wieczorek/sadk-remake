@@ -50,7 +50,7 @@ public sealed class SceneEffects
     sealed class Site
     {
         public bool Scaffold, Upgrading;
-        public readonly EffectEmitter?[] Buffs = new EffectEmitter?[6];
+        public readonly IEffectHandle?[] Buffs = new IEffectHandle?[6];
     }
 
     sealed class Flight
@@ -58,14 +58,14 @@ public sealed class SceneEffects
         public required ProjectileAdded Added;
         public required ProjectileLook Look;
         public required Vector3 Start;
-        public EffectEmitter? Trail;
+        public IEffectHandle? Trail;
     }
 
     readonly MapRenderer renderer;
     readonly MapGeometry geometry;
     readonly int viewer;
     readonly double tickSeconds;
-    readonly Dictionary<long, MoviePlay> sacrificeMovies = new();
+    readonly Dictionary<long, IMovieHandle> sacrificeMovies = new();
     readonly Dictionary<long, SacrificeDef> running = new();
     readonly Dictionary<long, Site> sites = new();
     readonly Dictionary<long, Flight> flights = new();
@@ -339,7 +339,7 @@ public sealed class SceneEffects
                 var buff = (BuildingBuff)i;
                 if (tests[buff] is not { } runs) continue;
                 var e = s.Buffs[i];
-                bool live = e is not null && GodotObject.IsInstanceValid(e) && e.Emits;
+                bool live = e is { Alive: true, Emits: true };
                 if (runs && !live)
                 {
                     s.Buffs[i] = particles.Start(BuildingBuffs.EffectOf(buff), node, Vector3.Zero);

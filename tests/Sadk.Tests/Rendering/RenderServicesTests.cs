@@ -78,20 +78,20 @@ public sealed class RenderServicesTests
     {
         public readonly List<(string Effect, double StartedAt)> Started = new();
 
-        public EffectEmitter? Start(string effect, Godot.Node3D? owner, Godot.Vector3 position, double? startedAt = null) =>
+        public IEffectHandle? Start(string effect, Godot.Node3D? owner, Godot.Vector3 position, double? startedAt = null) =>
             Start(effect, owner, new Godot.Transform3D(Godot.Basis.Identity, position), startedAt);
 
-        public EffectEmitter? Start(string effect, Godot.Node3D? owner, Godot.Transform3D at, double? startedAt = null)
+        public IEffectHandle? Start(string effect, Godot.Node3D? owner, Godot.Transform3D at, double? startedAt = null)
         {
             Started.Add((effect, startedAt ?? double.NaN));
             return null;
         }
 
-        public EffectEmitter? OneShot(string effect, Godot.Vector3 world) => Start(effect, null, world);
-        public void Follow(EffectEmitter? e, Func<double, Godot.Vector3> where) { }
-        public void Stop(EffectEmitter? e, bool immediate) { }
-        public MoviePlay? Play(string? movie, Godot.Node3D? owner, Func<string?, Godot.Transform3D> place, double? startTime = null) => null;
-        public void StopMovie(MoviePlay? play) { }
+        public IEffectHandle? OneShot(string effect, Godot.Vector3 world) => Start(effect, null, world);
+        public void Follow(IEffectHandle? e, Func<double, Godot.Vector3> where) { }
+        public void Stop(IEffectHandle? e, bool immediate) { }
+        public IMovieHandle? Play(string? movie, Godot.Node3D? owner, Func<string?, Godot.Transform3D> place, double? startTime = null) => null;
+        public void StopMovie(IMovieHandle? play) { }
     }
 
     [Fact]
@@ -158,6 +158,25 @@ public sealed class RenderServicesTests
     [Fact]
     public void NoLayerLooksAnotherUpByItsType() =>
         Assert.Empty(Hits(LayerFolders, new Regex(@"\.Layer<", RegexOptions.CultureInvariant), Drivers));
+
+    /// <summary>
+    /// The interface's reads of the drawn world (the selection, its ring and picture, the hover tooltip, the build mode's picks
+    /// and overlay, the minimap's overview) and a mod's camera go through the services, so a mod's layer that serves them
+    /// replaces core.game's for the interface too.
+    /// </summary>
+    [Fact]
+    public void TheInterfaceReadsTheLayersThroughTheirServices() =>
+        Assert.Empty(Hits(["src/Sadk.Client/Selection", "src/Sadk.Client/Hud", "src/Sadk.Client/BuildMode", "src/Sadk.Client/Minimap",
+            "tests/TestMods/FirstPersonMod"], new Regex(@"\.Layer<", RegexOptions.CultureInvariant), []));
+
+    /// <summary>
+    /// The layers hold the effects and movies they start as the service's handles (<see cref="IEffectHandle"/>,
+    /// <see cref="IMovieHandle"/>), never as the particle layer's own classes, so a mod's particle service can give its own.
+    /// </summary>
+    [Fact]
+    public void TheLayersHoldParticleHandles() =>
+        Assert.Empty(Hits(LayerFolders.Where(f => !f.EndsWith("/Particles", StringComparison.Ordinal)),
+            new Regex(@"\b(EffectEmitter\b(?!\.RotationOf)|MoviePlay\b)", RegexOptions.CultureInvariant), Drivers));
 
     [Fact]
     public void NoLayerReadsTheProcessClock()

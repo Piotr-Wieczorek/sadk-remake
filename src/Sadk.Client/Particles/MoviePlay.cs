@@ -26,7 +26,7 @@ namespace Core.Game.Rendering.Particles;
 /// offsets and velocities; presentation only.
 /// </para>
 /// </summary>
-public sealed class MoviePlay
+public sealed class MoviePlay : IMovieHandle
 {
     internal MoviePlay(EffectMovie movie, Node3D? owner, Func<string?, Transform3D> place, double startTime)
     {

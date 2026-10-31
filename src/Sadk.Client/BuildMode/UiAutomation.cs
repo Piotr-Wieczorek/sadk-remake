@@ -79,7 +79,7 @@ public sealed class UiAutomation
     {
         if (renderer.Map is not { } map || owner.GetViewport().GetCamera3D() is not { } camera) return null;
         Vector3? at = null;
-        if (settler is { } type && renderer.Layer<Characters.CharacterLayer>() is { } characters)
+        if (settler is { } type && renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters)
         {
             foreach (var r in characters.Records)
                 if (r.Drawn && r.Visual is { } v && v.Look.Levels.Length > 0 && host.World.TryGet<ISettlerView>(new EntityId(r.Id), out var s)
@@ -104,7 +104,7 @@ public sealed class UiAutomation
     /// </summary>
     public Vector2? PointAtShip(string ship)
     {
-        if (renderer.Layer<Characters.CharacterLayer>() is not { } characters || owner.GetViewport().GetCamera3D() is not { } camera) return null;
+        if (renderer.Services.Get<Characters.ICharacterPlaces>() is not { } characters || owner.GetViewport().GetCamera3D() is not { } camera) return null;
         foreach (var r in characters.Records)
         {
             if (r.Spec.Family != Characters.CharacterFamily.Ship || r.Visual is not { } v || v.Look.Levels.Length == 0) continue;

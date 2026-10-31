@@ -166,7 +166,7 @@ public static class HoverPicks
     /// character's position without turning or scaling, its radius × 0.8 (a pack animal's × 0.66 more). Settlers and pack
     /// animals only (the original's character manager holds no animals and no ships). The entity id, or none.
     /// </summary>
-    public static EntityId Character(CharacterLayer layer, Vector3 origin, Vector3 dir)
+    public static EntityId Character(ICharacterPlaces layer, Vector3 origin, Vector3 dir)
     {
         foreach (var r in layer.Records)
         {

@@ -338,6 +338,15 @@ public sealed class ParticleLayer : IMapLayer, IParticles
         if (immediate) e.SetEmitting(false, clock.Game);
     }
 
+    // the service hands out and takes its emitters and movies as handles
+    IEffectHandle? IParticles.Start(string effect, Node3D? owner, Vector3 position, double? startedAt) => Start(effect, owner, position, startedAt);
+    IEffectHandle? IParticles.Start(string effect, Node3D? owner, Transform3D at, double? startedAt) => Start(effect, owner, at, startedAt);
+    IEffectHandle? IParticles.OneShot(string effect, Vector3 world) => OneShot(effect, world);
+    void IParticles.Follow(IEffectHandle? e, Func<double, Vector3> where) => Follow(e as EffectEmitter, where);
+    void IParticles.Stop(IEffectHandle? e, bool immediate) => Stop(e as EffectEmitter, immediate);
+    IMovieHandle? IParticles.Play(string? movie, Node3D? owner, Func<string?, Transform3D> place, double? startTime) => Play(movie, owner, place, startTime);
+    void IParticles.StopMovie(IMovieHandle? play) => StopMovie(play as MoviePlay);
+
     /// <summary>
     /// Takes an emitter away at once (<c>ParticleManager::RemoveEmitter</c> S 004dfd40: its owner went).
     /// </summary>

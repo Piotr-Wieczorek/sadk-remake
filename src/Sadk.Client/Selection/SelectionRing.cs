@@ -225,7 +225,7 @@ public sealed partial class SelectionRing : MeshInstance3D
     }
 
     // a ship's drawn place: its world matrix's translation (the character record's)
-    Vector3? ShipAt(EntityId ship) => renderer.Layer<Characters.CharacterLayer>()?.Get(ship.Value) is { } r ? r.Transform.Origin : null;
+    Vector3? ShipAt(EntityId ship) => renderer.Services.Get<Characters.ICharacterPlaces>()?.Get(ship.Value) is { } r ? r.Transform.Origin : null;
 
     void Show(MapData map, List<SelectionRingRules.Marker> want)
     {

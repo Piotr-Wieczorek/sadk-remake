@@ -63,8 +63,10 @@ namespace Core.Game.Rendering.BuildMode;
 /// its colour's alpha is above 0, S 00688c40); the match's build mode sets it from the info-map fade.
 /// </para>
 /// </summary>
-public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener
+public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener, IBuildOverlay
 {
+    public void ProvideServices(RenderServices services) => services.Provide<IBuildOverlay>(this);
+
     /// <summary>
     /// Cells per block side: the original's terrain block (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c and S 00881e80), the
     /// unit <c>AddCellsInRect</c> S 006b36d0 walks.

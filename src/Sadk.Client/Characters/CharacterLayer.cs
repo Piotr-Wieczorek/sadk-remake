@@ -10,6 +10,7 @@ namespace Core.Game.Rendering.Characters;
 /// A character's render object (docs/remake/renderer.md §4.1): identity, what it is, its visual, its last two motion samples,
 /// the clip it plays, its palette, the level and region it is batched in, its visibility, and its proxy node.
 /// </summary>
+[Sadk.Engine.ModApi]
 public sealed class CharacterRecord
 {
     public required long Id { get; init; }
@@ -112,7 +113,7 @@ public sealed class CharacterRecord
     // CharacterMovement +0x134 cleared (a carrier in his boat: drawn at the logic height, not on the terrain), its step runs
     // (IsMoving S 006c4770), its speed effect flag +0x136 and emitter +0x138, the frame's position (+0x58)
     internal bool NoSnap, Moving, SpeedFlag;
-    internal EffectEmitter? SpeedFx;
+    internal IEffectHandle? SpeedFx;
     internal Vector3 FramePosition;
     internal int DrawnIndex = -1;
     internal bool Still;

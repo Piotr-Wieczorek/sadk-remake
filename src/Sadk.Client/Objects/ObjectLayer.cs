@@ -69,7 +69,7 @@ public sealed class MapObjectRecord
 /// or not (<see cref="HouseDecalSet{TKey}"/>). Animals are characters and come with the GPU skinning (renderer.md §9);
 /// they are not drawn here.
 /// </summary>
-public sealed class ObjectLayer : IMapLayer, IMapChangeListener
+public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
 {
     readonly Dictionary<ObjectId, MapObjectRecord> records = new();
     readonly Dictionary<(ObjectVisual Visual, (int, int) Region, bool Shadow), ObjectBatch> batches = new();
@@ -359,6 +359,11 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     }
 
     public MapObjectRecord? Get(ObjectId id) => records.GetValueOrDefault(id);
+
+    /// <inheritdoc/>
+    public Aabb? WorldBounds(ObjectId id) => Get(id) is { Visual: { } v } r ? r.Transform * v.Bounds : null;
+
+    public void ProvideServices(RenderServices services) => services.Provide<IObjectPlaces>(this);
 
     /// <summary>
     /// Heights changed (renderer.md §10.1): every object standing in a changed rectangle takes the ground's height at its

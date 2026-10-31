@@ -355,7 +355,7 @@ public sealed partial class BuildController : Node
         // mode 1: the object on the cell first (Cursor::SelectAtCursor, RefreshFromGameSelection), with what the ray through the
         // clicked point hits (the mouse's, or the cell's point for a click given as a cell)
         var hits = screen is { } at && renderer.IsInsideTree() ? Pointer.HitsAt(at) : WorldHits.None;
-        var drawnBuildings = renderer.Layer<Buildings.BuildingLayer>();
+        var drawnBuildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
         bool selected = selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null);
         uint f = flags(c);
         GD.Print($"core.game.select: click at ({c.X}, {c.Y}), ray building {hits.Building.Value}: "

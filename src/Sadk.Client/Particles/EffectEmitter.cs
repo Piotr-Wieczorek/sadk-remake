@@ -11,7 +11,7 @@ namespace Core.Game.Rendering.Particles;
 /// emitter costs nothing, and the closed form shows the right particles when it is seen again), sorts the blended ones far
 /// to near, and pauses them with the game. The particle layer makes, stops and frees emitters (<see cref="ParticleLayer"/>).
 /// </summary>
-public sealed partial class EffectEmitter : GpuParticles3D
+public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
 {
     /// <summary>
     /// Godot's emission cycle, far longer than any match: the pool is emitted once at the start and the closed form
@@ -33,6 +33,9 @@ public sealed partial class EffectEmitter : GpuParticles3D
     /// Whether particles are still born (<c>ParticleEmitter +0xa1</c>, the owner's <c>SetEmitterLooping</c>).
     /// </summary>
     [Export] public bool Emits { get; set; } = true;
+
+    /// <inheritdoc/>
+    public bool Alive => IsInstanceValid(this);
 
     /// <summary>
     /// The presentation time from which nothing is shown any more and the layer frees the emitter; infinity while it
