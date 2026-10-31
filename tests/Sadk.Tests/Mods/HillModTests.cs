@@ -27,7 +27,7 @@ namespace Sadk.Tests.Mods;
 [Collection("harmony")]
 public sealed class HillModTests : IDisposable
 {
-    const string Map = "MP_2P_ladybird_isle";
+    const string Map = "MP_2P_ladybird_isle", HillCondition = "hill.hold";
 
     readonly ModTestKit kit = new();
 
@@ -75,6 +75,35 @@ public sealed class HillModTests : IDisposable
         Assert.Contains(aEvents, e => e is VictoryProgress { Player: 1, Current: 300, Goal: 300 });
         // every system's state, the computer player's and the hill's included, as the uninterrupted match's
         Assert.Equal(world.ComputeStateHashes(), loaded.ComputeStateHashes());
+    }
+
+    /// <summary>
+    /// The lobby's choice (mods.md §14.4): the mod's condition is offered under its title after the original's, and a set-up
+    /// that names it runs it without the mod's startup setting; the name goes with the set-up's form, which still reads the
+    /// form before it.
+    /// </summary>
+    [Fact]
+    public void TheSetupNamesTheModsConditionAsTheLobbyChoseIt()
+    {
+        if (!MatchKit.Available || MatchKit.Conversion is not { } conversion) return;
+        var set = Load(conversion);
+        Assert.Equal(new[] { (HillCondition, "Hold the hill") }, VictoryConditionNames.Added(set.Simulation!));
+
+        var world = Match(set, HillCondition);
+        Assert.Equal("OriginalVictoryCondition", world.Rules.Get<IVictoryConditionRule>().GetType().Name);
+        Assert.Equal(HillCondition, world.System<VictorySystem>().ConditionName);
+        Assert.Equal(VictoryConditionNames.Endless, Match(set).System<VictorySystem>().ConditionName);
+        // a map script's scenario mode still decides by the quests
+        Assert.Equal(VictoryConditionNames.Scenario,
+            OriginalVictoryCondition.Instance.Condition(new VictoryConditionQuery(WinConditions.Scenario, HillCondition)));
+
+        var w = new SimBinaryWriter();
+        world.Setup.Write(w);
+        Assert.Equal(world.Setup, MatchSetup.Read(new SimBinaryReader(w.Written.ToArray())));
+        var none = world.Setup with { Victory = null };
+        var v4 = new SimBinaryWriter();
+        none.Write(v4);
+        Assert.Equal(none, MatchSetup.Read(new SimBinaryReader(v4.Written.ToArray()[..^1]), 4));   // form 4: without the name
     }
 
     [Fact]
@@ -139,11 +168,11 @@ public sealed class HillModTests : IDisposable
         return (decided, events);
     }
 
-    World Match(ModSet set)
+    World Match(ModSet set, string? victory = null)
     {
         var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
         int bavarians = set.Registry.Get("tribe", "bavarians").Id;
-        var setup = MatchKit.Setup(map, (i, s) => i == 1 ? s with { Tribe = bavarians } : s);
+        var setup = MatchKit.Setup(map, (i, s) => i == 1 ? s with { Tribe = bavarians } : s) with { Victory = victory };
         Assert.Equal(SlotKind.Computer, setup.Slots[1].Kind);
         var world = new World(set.Simulation!, setup, new WorldInputs(set.Registry, map.Map));
         Assert.Empty(world.BuildWarnings);   // the banner has its transport rank for the Bavarians

@@ -66,7 +66,7 @@ public sealed class HillState : SimSystem
 /// The victory condition: a player holds the hill while it owns more than half of the hill's cells; who holds it for
 /// <see cref="Ticks"/> ticks without a break wins. The quest shows the held ticks of the goal.
 /// </summary>
-[VictoryCondition(Name)]
+[VictoryCondition(Name, Title = "Hold the hill")]
 public sealed class HoldTheHill : VictoryCondition
 {
     public const string Name = "hill.hold";

@@ -68,6 +68,9 @@ public sealed partial class FreeGamePanel : Control
     Vector2 previewSize;
     Rect2? previewMapping;
     readonly int? bodySize;
+    // the mods' victory conditions, entries of the win combo after the layout's own (the original's four)
+    readonly IReadOnlyList<(string Name, string Title)> victories = Array.Empty<(string, string)>();
+    int winEntries;
 
     public FreeGamePanel() { }
 
@@ -80,10 +83,14 @@ public sealed partial class FreeGamePanel : Control
     /// <param name="load">reads a map package: its world part and its preview picture</param>
     /// <param name="bodySize">the size of the texts in no Garamond role (the layouts' <c>Body_Arial</c>, the original bitmap
     /// font's <c>size</c>); null keeps the theme's</param>
+    /// <param name="victories">the victory conditions the mod set adds (<see cref="Core.Game.Victory.VictoryConditionNames.Added"/>),
+    /// offered in the win condition combo after the original's four (a remake addition); none when null</param>
     public FreeGamePanel(UiBuilder ui, XDocument? layout, XDocument? chooserLayout, FreeGameSetup setup, IReadOnlyList<FreeGameMap> maps,
-                         Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null)
+                         Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null,
+                         IReadOnlyList<(string Name, string Title)>? victories = null)
     {
         this.bodySize = bodySize;
+        if (victories is not null) this.victories = victories;
         this.ui = ui;
         this.setup = setup;
         this.palette = palette;
@@ -177,7 +184,12 @@ public sealed partial class FreeGamePanel : Control
         fog = Find("FogOfWar") as UiCombo;
         god = Find("GodMode") as UiCombo;
         if (resources is not null) resources.ItemSelected += i => Change(() => setup.StartResources = i);
-        if (win is not null) win.ItemSelected += i => Change(() => setup.WinCondition = i);
+        if (win is not null)
+        {
+            winEntries = win.Entries.Count;
+            foreach (var (_, title) in victories) win.Add(title);
+            win.ItemSelected += i => Change(() => ChooseWin(i));
+        }
         if (fog is not null) fog.ItemSelected += i => Change(() => setup.FogOfWar = i);
         if (god is not null) god.ItemSelected += i => Change(() => setup.GodMode = i);
         preview = Find("MapPreview");
@@ -314,7 +326,7 @@ public sealed partial class FreeGamePanel : Control
     {
         for (int r = 0; r < rows.Length; r++) RefreshRow(r);
         if (resources is not null) resources.Selected = setup.StartResources;
-        if (win is not null) win.Selected = setup.WinCondition;
+        if (win is not null) win.Selected = WinEntry();
         if (fog is not null) fog.Selected = setup.FogOfWar;
         if (god is not null) god.Selected = setup.GodMode;
         PlaceMarkers();
@@ -400,6 +412,22 @@ public sealed partial class FreeGamePanel : Control
         for (int i = 0; i < team; i++) rows[row].Team?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < colour; i++) rows[row].Colour?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < hq; i++) rows[row].Hq?.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    // an entry of the win combo: the original's win condition number, or a mod's condition by its name (endless by the number,
+    // which the chosen condition takes the place of)
+    void ChooseWin(int entry)
+    {
+        bool added = entry >= winEntries && entry - winEntries < victories.Count;
+        setup.WinCondition = added ? 0 : entry;
+        setup.Victory = added ? victories[entry - winEntries].Name : null;
+    }
+
+    int WinEntry()
+    {
+        for (int i = 0; i < victories.Count; i++)
+            if (victories[i].Name == setup.Victory) return winEntries + i;
+        return setup.WinCondition;
     }
 
     /// <summary>

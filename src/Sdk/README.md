@@ -827,6 +827,13 @@ public sealed class HoldTheHill : VictoryCondition
 
 `VictorySystem.Condition` and `ConditionName` say which condition a match runs.
 
+A condition the base game does not have is **offered in the free game's lobby** after the original's four, under the
+title its attribute gives (`[VictoryCondition("hill.hold", Title = "!HOLD_THE_HILL")]`, a text key or a text; the name
+when none). Choosing it names it in the set-up (`MatchSetup.Victory`, the intent `core.game.match?victory=hill.hold`,
+headless `world --victory=hill.hold`), and core.game's rule runs the named condition (`VictoryConditionQuery.Chosen`)
+unless a map script makes the match a scenario; no rule of your own is needed. A rule like `HillMatches` above is for a
+condition that should run whatever the lobby chose.
+
 ### Computer players
 
 The computer players' decisions a mod changes are game rules of `Core.Game.AI` (see "Game rules"): `ai.goodPriority`

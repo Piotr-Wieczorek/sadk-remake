@@ -100,6 +100,12 @@ public sealed class FreeGameSetup
     public int WinCondition { get; set; }
 
     /// <summary>
+    /// A mod's victory condition chosen in the <c>WinCondition</c> combo after the original's four (its name), or null: the
+    /// win condition number decides (a remake addition, <see cref="MatchSetup.Victory"/>).
+    /// </summary>
+    public string? Victory { get; set; }
+
+    /// <summary>
     /// <c>FogOfWar</c> combo, descriptor <c>+0x28</c>: 0 enabled, 1 disabled (the whole map revealed).
     /// </summary>
     public int FogOfWar { get; set; }
@@ -295,7 +301,7 @@ public sealed class FreeGameSetup
     /// </summary>
     public Intent ToIntent(string back, bool activeOnly = false) => Intent.Of("core.game.match",
         ("map", Map ?? ""), ("slots", SlotSpec(activeOnly)), ("resources", StartResources), ("win", WinCondition),
-        ("reveal", FogOfWar == 1), ("god", GodMode == 1 ? "true" : "false"), ("back", back), ("loading", true));
+        ("reveal", FogOfWar == 1), ("god", GodMode == 1 ? "true" : "false"), ("back", back), ("loading", true), ("victory", Victory ?? ""));
 
     /// <summary>
     /// A start marker's place in a preview of <paramref name="previewWidth"/> × <paramref name="previewHeight"/>

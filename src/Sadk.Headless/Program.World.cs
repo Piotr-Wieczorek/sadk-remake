@@ -42,7 +42,7 @@ static partial class Program
 
     /// <summary>
     /// The map package of <paramref name="mapName"/> and the setup of a free game on it: the map's own slots changed by
-    /// <c>--slots</c>, <c>--resources</c>, <c>--reveal</c>, <c>--win</c> and <c>--god</c>.
+    /// <c>--slots</c>, <c>--resources</c>, <c>--reveal</c>, <c>--win</c>, <c>--victory</c> (a mod's victory condition by its name) and <c>--god</c>.
     /// </summary>
     static (Sadk.Engine.Simulation.LoadedMap Map, Sadk.Engine.Simulation.MatchSetup Setup) BuildMatch(
         Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, string mapName, Dictionary<string, string> opts)
@@ -51,6 +51,7 @@ static partial class Program
         var setup = Sadk.Engine.Simulation.MatchSetups.ForMap(map, set.Registry, opts.GetValueOrDefault("slots")) with
         {
             StartResources = IntOption(opts, "resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = IntOption(opts, "win", 0),
+            Victory = opts.GetValueOrDefault("victory") is { Length: > 0 } victory ? victory : null,
         };
         return (map, setup with { GodPlayers = God(opts, setup) });
     }

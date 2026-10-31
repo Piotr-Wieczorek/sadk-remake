@@ -160,6 +160,10 @@ public sealed class FreeGameTests
         var p = IntentParams.Create<Core.Game.Rendering.MatchParams>(intent);
         Assert.Equal((0, 2, true, true, "core.mainmenu.main"), (p.Resources, p.Win, p.Reveal, p.Loading, p.Back));
         Assert.Equal(setup.Map, p.Map);
+        Assert.True(string.IsNullOrEmpty(p.Victory));
+        // a mod's condition chosen in the lobby goes with the intent by its name
+        setup.Victory = "hill.hold";
+        Assert.Equal("hill.hold", IntentParams.Create<Core.Game.Rendering.MatchParams>(setup.ToIntent("core.mainmenu.main")).Victory);
         // the match mode's setup from the intent: the rows' slots, names left to the map
         var loaded = MatchKit.Map(p.Map!);
         var built = MatchSetups.ForMap(loaded, MatchKit.Registry, p.Slots);

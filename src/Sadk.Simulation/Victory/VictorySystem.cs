@@ -82,7 +82,8 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
 
     /// <summary>
     /// The victory condition the match runs: the one the rule <c>victory.condition</c> (<see cref="IVictoryConditionRule"/>)
-    /// names for <see cref="WinCondition"/>, the uppermost piece registered under that name; core.game's endless condition when
+    /// names for <see cref="WinCondition"/> and the set-up's chosen condition (<see cref="MatchSetup.Victory"/>), the uppermost
+    /// piece registered under that name; core.game's endless condition when
     /// no mod of the set registers the name. Asked again when the win condition number changes (a map script's
     /// <c>logic.victory_setupQuests</c> sets 5).
     /// </summary>
@@ -94,7 +95,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
             int mode = WinCondition;
             if (condition is null || conditionMode != mode)
             {
-                conditionName = ConditionRule.Condition(new VictoryConditionQuery(mode));
+                conditionName = ConditionRule.Condition(new VictoryConditionQuery(mode, World.Setup.Victory));
                 condition = World.Catalog.Named.TryGet<IVictoryCondition>(VictoryConditionNames.Registry, conditionName, out var named) ? named
                     : BaseConditions.GetValueOrDefault(conditionName) ?? BaseConditions[VictoryConditionNames.Endless];
                 conditionMode = mode;

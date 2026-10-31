@@ -181,7 +181,11 @@ public sealed class MatchIdentityTests
         header.String(log.Identity.RegistryChecksum);
         header.VarUInt((ulong)log.Identity.Mods!.Count);
         foreach (var (id, version) in log.Identity.Mods) { header.String(id); header.String(version); }
-        log.Setup.Write(header);
+        // the setup in form 4: form 5 without its chosen victory condition (none here, one byte)
+        Assert.Null(log.Setup.Victory);
+        var setup = new SimBinaryWriter();
+        log.Setup.Write(setup);
+        header.Bytes(setup.Written.ToArray().AsSpan(..^1));
         header.VarUInt((ulong)log.Identity.Rules!.Count);
         foreach (var (name, layers) in log.Identity.Rules)
         {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Core.Game.Map;
 using Core.Game.MapScript;
 using Core.Game.Statistics;
@@ -45,14 +46,29 @@ public static class VictoryConditionNames
     /// Mode 5: the main quests decide (<see cref="ScenarioVictory"/>).
     /// </summary>
     public const string Scenario = "victory.scenario";
+
+    static readonly HashSet<string> Base = new(StringComparer.Ordinal) { Endless, DestroyAllEnemies, Conquer, Coin, Scenario };
+
+    /// <summary>
+    /// The conditions a mod set adds to the original's (every name of <see cref="Registry"/> but the five above), in name order,
+    /// each with its lobby entry (<see cref="VictoryConditionAttribute.Title"/>, else the name): what the
+    /// free game's lobby offers after the original's four.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Title)> Added(SimulationCatalog catalog) =>
+        catalog.Named.Registry(Registry)?.Entries
+            .Where(e => !Base.Contains(e.Name))
+            .Select(e => (e.Name, e.Value.Type.GetCustomAttribute<VictoryConditionAttribute>()?.Title ?? e.Name))
+            .ToList() ?? new List<(string, string)>();
 }
 
 /// <summary>
 /// The query of <c>victory.condition</c> (<see cref="IVictoryConditionRule"/>): the match's win condition number
-/// (<c>MapInfo+0x1c8</c>, the setup's for a new game; a map script's <c>logic.victory_setupQuests</c> sets 5).
+/// (<c>MapInfo+0x1c8</c>, the setup's for a new game; a map script's <c>logic.victory_setupQuests</c> sets 5), and the
+/// condition the set-up chose by its name (<see cref="MatchSetup.Victory"/>, the lobby's choice of a mod's condition), or
+/// null.
 /// </summary>
 [ModApi]
-public readonly record struct VictoryConditionQuery(int Mode);
+public readonly record struct VictoryConditionQuery(int Mode, string? Chosen = null);
 
 /// <summary>
 /// Which victory condition a match runs (<see cref="IVictoryCondition"/>, by its name in
@@ -87,14 +103,20 @@ public sealed class OriginalVictoryCondition : IVictoryConditionRule
     /// </summary>
     public static OriginalVictoryCondition Instance { get; } = new();
 
-    public string Condition(in VictoryConditionQuery query) => query.Mode switch
+    public string Condition(in VictoryConditionQuery query)
     {
-        WinConditions.DestroyAllEnemies => VictoryConditionNames.DestroyAllEnemies,
-        WinConditions.Conquer => VictoryConditionNames.Conquer,
-        WinConditions.Coin => VictoryConditionNames.Coin,
-        WinConditions.Scenario => VictoryConditionNames.Scenario,
-        _ => VictoryConditionNames.Endless,
-    };
+        // the set-up's chosen condition (a remake addition, null in every set-up of the original), unless a map script made the
+        // match a scenario
+        if (query.Chosen is { Length: > 0 } chosen && query.Mode != WinConditions.Scenario) return chosen;
+        return query.Mode switch
+        {
+            WinConditions.DestroyAllEnemies => VictoryConditionNames.DestroyAllEnemies,
+            WinConditions.Conquer => VictoryConditionNames.Conquer,
+            WinConditions.Coin => VictoryConditionNames.Coin,
+            WinConditions.Scenario => VictoryConditionNames.Scenario,
+            _ => VictoryConditionNames.Endless,
+        };
+    }
 }
 
 /// <summary>
@@ -185,9 +207,19 @@ public interface IVictoryCondition
 /// Registers a victory condition (<see cref="IVictoryCondition"/>) under its name; a later mod's class under the same name
 /// wraps the earlier one when its constructor takes <see cref="IVictoryCondition"/> (<see cref="StackedPiece{TSelf, TContract}"/>),
 /// else replaces it.
+/// <para>
+/// A condition the base game does not have shows in the free game's lobby after the original's four, under
+/// <see cref="Title"/>; choosing it names it in the set-up (<see cref="MatchSetup.Victory"/>).
+/// </para>
 /// </summary>
 [ModApi]
-public sealed class VictoryConditionAttribute(string name) : NamedAttribute(name);
+public sealed class VictoryConditionAttribute(string name) : NamedAttribute(name)
+{
+    /// <summary>
+    /// The lobby's entry for the condition, a text key (<c>!HOLD_THE_HILL</c>) or a text; the name when not given.
+    /// </summary>
+    public string? Title { get; init; }
+}
 
 /// <summary>
 /// The base of the victory conditions, the steps every mode of the original shares: at tick 0 the win condition as quest 0

@@ -94,6 +94,13 @@ public sealed record MatchSetup
     public int WinCondition { get; init; }
 
     /// <summary>
+    /// The victory condition chosen by its name (a mod's, docs/remake/mods.md §14.4: the lobby's choice after the original's
+    /// four), or null: the rule <c>victory.condition</c> names it from <see cref="WinCondition"/>, as the original does. A remake
+    /// addition; every match of the original's set-ups has none.
+    /// </summary>
+    public string? Victory { get; init; }
+
+    /// <summary>
     /// The lobby's game seed (NComm <c>GameSeed</c>): non-zero only in a network match, where it seeds the chest placement;
     /// an offline match has none and gets no chests (players-victory.md §3.4).
     /// </summary>
@@ -133,7 +140,7 @@ public sealed record MatchSetup
     /// <summary>
     /// The version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 4;
+    public static int FormatVersion => 5;
 
     public void Write(SimBinaryWriter w)
     {
@@ -165,13 +172,15 @@ public sealed record MatchSetup
         w.Bool(Network);
         w.VarUInt((ulong)GodPlayers.Count);
         foreach (var p in GodPlayers) w.VarInt(p);
+        w.String(Victory);
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
-    /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none).
+    /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none; 4: without <see cref="Victory"/>,
+    /// none).
     /// </summary>
-    public static MatchSetup Read(SimBinaryReader r, int version = 4)
+    public static MatchSetup Read(SimBinaryReader r, int version = 5)
     {
         uint seed = r.UInt32();
         int length = (int)r.VarInt();
@@ -193,10 +202,11 @@ public sealed record MatchSetup
         bool network = version >= 3 && r.Bool();
         var gods = version >= 4 ? new int[r.Count()] : Array.Empty<int>();
         for (int i = 0; i < gods.Length; i++) gods[i] = (int)r.VarInt();
+        string? victory = version >= 5 ? r.String() : null;
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
-            Slots = slots, Network = network, GodPlayers = gods,
+            Slots = slots, Network = network, GodPlayers = gods, Victory = victory,
         };
     }
 
@@ -204,7 +214,7 @@ public sealed record MatchSetup
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
         && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network
-        && GodPlayers.SequenceEqual(other.GodPlayers);
+        && GodPlayers.SequenceEqual(other.GodPlayers) && Victory == other.Victory;
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

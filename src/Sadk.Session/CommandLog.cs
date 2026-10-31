@@ -38,7 +38,7 @@ public sealed record CommandLogHeader(MatchSetup Setup, MatchIdentity Identity);
 /// File form (<c>.sadkreplay</c>), in the simulation's binary form (<see cref="SimBinaryWriter"/>): the magic
 /// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 3 since it carries the network
 /// flag, 4 since it carries the god players, 5 since it carries the game rules, 6 since it carries the whole
-/// <see cref="MatchIdentity"/>; 1 to 5 are still read, their setups as offline sessions without gods as far as they lack the
+/// <see cref="MatchIdentity"/>, 7 since its setup carries the chosen victory condition; 1 to 6 are still read, their setups as offline sessions without gods as far as they lack the
 /// fields, their identities with the registry checksum and the mods, from 5 on the rules); a header block (from 6 on the
 /// match identity, then the setup; up to 5 the registry checksum, the mods as id and version, the setup, from 5 on the rules
 /// with their layers); the
@@ -54,7 +54,7 @@ public sealed class CommandLog
     /// <summary>
     /// The version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 6;
+    public static ushort FormatVersion => 7;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 
@@ -142,11 +142,12 @@ public sealed class CommandLog
     static CommandLogHeader ReadHeader(SimBinaryReader r, int version)
     {
         var h = r.Block();
-        // the setup's form: the log's version up to 4; formats 5 and 6 changed the identity around a setup of form 4
+        // the setup's form: the log's version up to 4; formats 5 and 6 changed the identity around a setup of form 4; 7 carries
+        // a setup of form 5 (the chosen victory condition)
         if (version >= 6)
         {
             var identity = MatchIdentity.Read(h);
-            return new CommandLogHeader(MatchSetup.Read(h, 4), identity);
+            return new CommandLogHeader(MatchSetup.Read(h, version >= 7 ? 5 : 4), identity);
         }
         var checksum = h.String() ?? "";
         var mods = new (string, string)[h.Count(2)];

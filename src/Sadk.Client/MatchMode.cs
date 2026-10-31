@@ -19,7 +19,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?, load?, god?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The match owns its tick driver (<see cref="MatchSession"/>: the driver, the pause and speed keys, an unattended run's stop);
@@ -27,7 +27,8 @@ namespace Core.Game.Rendering;
 /// <para>
 /// <c>map</c> is a package's logical path or name (the first map package when absent); <c>slots</c> changes the map's own
 /// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
-/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera is the one
+/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3, <c>victory</c> names a
+/// mod's victory condition instead (<see cref="MatchSetup.Victory"/>). The camera is the one
 /// core.game's user setting <see cref="CoreGameSettings.CameraStyle"/> names: the original's (<see cref="Camera.MatchCamera"/>)
 /// starts on the local player's first finished storage building, the free orbit camera over the local player's start position;
 /// either at <c>x</c>, <c>z</c> when given. <c>yaw</c>, <c>pitch</c> (degrees) and <c>distance</c> pose the free camera, so a run
@@ -108,7 +109,7 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null);
+    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -417,7 +418,7 @@ public sealed partial class MatchView : Node3D
         {
             if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
             var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
-            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
+            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, Victory = p.Victory is { Length: > 0 } v ? v : null };
             setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
             // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
             if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
