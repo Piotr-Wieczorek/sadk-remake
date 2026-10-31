@@ -899,8 +899,10 @@ The steps, in order (names and attributes in any case):
 - `<Produce/>`: the building's product into its output stock, where carriers fetch it; `good="key"` and `amount="n"`
   produce another good or amount;
 - `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
-- `<Otherwise/>`: the steps after it run instead of the rest of the job when a step cannot be done (none: the job ends).
-  A list has at most one; a step after it that cannot be done ends the job.
+- `<Otherwise/>`: starts a branch: when a step cannot be done, the next branch's steps run in place of the rest of the job;
+  several are tried in the order written, and when the last branch's step fails the job ends (the branch is saved with the
+  job). A Salt Works can try the shore first, then a bucket from its input stock, then rest:
+  `<Find shore="radius"/>…<Produce/><Otherwise/><Take good="water"/><Act kind="work" ticks="3500"/><Produce/><Otherwise/><Rest ticks="rest"/>`.
 
 The sacrifices' production speed shortens every `Act` (not the walks and rests), as it shortens a producing building's
 production. The productivity a building shows (and the computer players read: below 50% counts as "no resources") is
@@ -920,13 +922,13 @@ stack"). The step list is built on the
 times and saves for you:
 
 - `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`; your own `ITargetQuery`); nothing
-  found: the job runs its `Otherwise()` steps instead (none: it ends);
+  found: the job runs its next branch (`Otherwise()`, several tried in order; none left: it ends);
 - `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
 - `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
   loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
   production speed applied;
 - `Carry(good)`, `Deliver()`, `Consume()`: a unit in the worker's hands, then into the building's input stock, or used up;
-- `Take(good)`: a unit from the building's input stock; none there: the job runs its `Otherwise()` steps;
+- `Take(good)`: a unit from the building's input stock; none there: the job runs its next branch;
 - `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
 - `Rest(ticks)`: a wait.
 

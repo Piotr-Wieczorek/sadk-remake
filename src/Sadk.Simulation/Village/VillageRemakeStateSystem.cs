@@ -70,7 +70,8 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
 
     /// <summary>
     /// The record <c>Remake Work Jobs</c> v0, only while a worker has a step job: the count, then per worker its id, the
-    /// behaviour's name, the branch flag, the step, phase, timer, done and cost counters and the targets.
+    /// behaviour's name, the branch (<see cref="JobState.Branch"/>, an i32: a save of the one-fallback lists wrote its flag in
+    /// the same four bytes as 0 or 1), the step, phase, timer, done and cost counters and the targets.
     /// </summary>
     void SaveJobs(SaveWriter w)
     {
@@ -83,7 +84,7 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
             var job = worker.StepJob!;
             w.Unique(worker.Id);
             w.String(job.Behaviour);
-            w.Bool(job.InOtherwise);
+            w.Int32(job.Branch);
             w.Int32(job.Step);
             w.Int32(job.Phase);
             w.Int32(job.Timer);
@@ -165,7 +166,7 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
             var job = worker.StepJob!;
             w.Int64(worker.Id.Value);
             w.String(job.Behaviour);
-            w.Bool(job.InOtherwise);
+            w.Int32(job.Branch);
             w.Int32(job.Step);
             w.Int32(job.Phase);
             w.Int32(job.Timer);
@@ -249,12 +250,12 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
     {
         r.Section("Remake Work Jobs", 0);
         var settlers = World.TryGetSystem<SettlerSystem>(out var s) ? s : null;
-        // the id record (12 + 8), the name (4), the flag (4), five ints (20), the target count (4)
+        // the id record (12 + 8), the name (4), the branch (4), five ints (20), the target count (4)
         for (int n = r.Count(52); n > 0; n--)
         {
             var id = r.Unique();
             string behaviour = r.String();
-            bool inOtherwise = r.Bool();
+            int branchIndex = r.Int32();
             int step = r.Int32(), phase = r.Int32(), timer = r.Int32(), done = r.Int32(), cost = r.Int32();
             var targets = r.Cells();
             if (settlers?.ById(id) is not Worker worker || village?.ById(worker.WorkplaceBuilding) is not { } b)
@@ -268,13 +269,13 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
                 continue;
             }
             var job = new JobState(behaviour, work.PlanFor(new WorkContext(village, worker, b)));
-            var branch = inOtherwise ? job.Job.OtherwiseSteps : job.Job.Steps;
-            if (step < 0 || step > branch.Count || targets.Count != job.Targets.Count)
+            var branches = job.Job.Branches;
+            if (branchIndex < 0 || branchIndex >= branches.Count || step < 0 || step > branches[branchIndex].Count || targets.Count != job.Targets.Count)
             {
-                load.Warn($"the worker {id}'s work job {behaviour} does not fit its plan (step {step} of {branch.Count}, {targets.Count} targets of {job.Targets.Count})");
+                load.Warn($"the worker {id}'s work job {behaviour} does not fit its plan (branch {branchIndex} of {branches.Count}, step {step}, {targets.Count} targets of {job.Targets.Count})");
                 continue;
             }
-            job.InOtherwise = inOtherwise;
+            job.Branch = branchIndex;
             job.Step = step;
             job.Phase = phase;
             job.Timer = timer;

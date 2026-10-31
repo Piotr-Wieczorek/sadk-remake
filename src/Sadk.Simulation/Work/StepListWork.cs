@@ -44,8 +44,9 @@ namespace Core.Game.Work;
 /// otherwise), with it 1 unit unless <c>amount</c> says otherwise.</description></item>
 /// <item><description><c>&lt;Rest ticks="n|rest"/&gt;</c>: a wait (<see cref="Job.Rest"/>); <c>rest</c> is the building's
 /// <see cref="ProductionSection.RestTime"/>.</description></item>
-/// <item><description><c>&lt;Otherwise/&gt;</c>: the steps after it run instead of the rest when a step cannot be done
-/// (<see cref="Job.Otherwise"/>); at most once, with steps before and after it.</description></item>
+/// <item><description><c>&lt;Otherwise/&gt;</c>: starts a branch (<see cref="Job.Otherwise"/>): when a step cannot be done,
+/// the steps of the next branch run from its first in place of the rest; several, tried in order, the last branch's failure
+/// ending the job; each with steps before and after it.</description></item>
 /// </list>
 /// A job that needs another query, a decision or a loop is a coded <see cref="StepBehaviour"/>, whose <see cref="Job.Find"/>
 /// takes any <see cref="ITargetQuery"/>.
@@ -117,7 +118,7 @@ public sealed class StepListWork : StepBehaviour
     {
         var job = new Job();
         JobTarget? found = null;
-        int otherwiseAt = -1;
+        int lastOtherwise = -1;
         void Problem(string message)
         {
             if (problems is null) throw new InvalidOperationException($"{use.Use}: {message}");
@@ -208,14 +209,11 @@ public sealed class StepListWork : StepBehaviour
                     break;
                 case "otherwise":
                     Only(step, Fail);
-                    if (otherwiseAt >= 0) Fail($"a second Otherwise (the first is step {otherwiseAt + 1})");
-                    else if (i == 0) Fail("no steps before it");
+                    if (i == 0) Fail("no steps before it");
+                    else if (lastOtherwise == i - 1) Fail($"no steps between it and the Otherwise of step {lastOtherwise + 1}");
                     else if (i == use.Children.Count - 1) Fail("no steps after it");
-                    else if (ok)
-                    {
-                        otherwiseAt = i;
-                        job.Otherwise();
-                    }
+                    if (ok) job.Otherwise();
+                    lastOtherwise = i;
                     break;
                 default:
                     Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce, Rest, Otherwise)");

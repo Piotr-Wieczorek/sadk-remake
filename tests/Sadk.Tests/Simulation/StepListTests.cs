@@ -112,7 +112,7 @@ public sealed class StepListTests
         Has(15, 12, "amount=\"x\" is not a whole number");
         Has(16, 13, "ticks=\"soon\" is not a whole number", "nor rest");
         Has(17, 14, "a step has no child elements");
-        Has(19, 16, "a second Otherwise (the first is step 15)");
+        Has(19, 16, "no steps between it and the Otherwise of step 15");
         Assert.Equal(15, errors.Count);
 
         // a walk to a found target needs a find before it; an otherwise needs steps before and after it

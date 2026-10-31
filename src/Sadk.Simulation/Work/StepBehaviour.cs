@@ -23,8 +23,9 @@ namespace Core.Game.Work;
 /// (<see cref="Worker.StepJob"/>) and runs it up to the first step that takes time; <see cref="UpdateJob"/> runs it on while the
 /// worker has the job; at its end the job is dropped and the worker rests or idles outside
 /// (<see cref="Settlers.VillageWorkerJobs.RestOrIdleOutside"/>), after walking home when it is outside. A step that cannot be done (a
-/// <see cref="Job.Find"/> without a result, a walk that cannot start, a walk to a target no find gave) switches to the job's
-/// <see cref="Job.OtherwiseSteps"/>, or ends the job without them.
+/// <see cref="Job.Find"/> without a result, a walk that cannot start, a walk to a target no find gave, a
+/// <see cref="Job.Take"/> from an empty stock) switches to the job's next branch (<see cref="Job.Otherwise"/>, the branches in
+/// the order they were written), or ends the job after the last.
 /// </para>
 /// <para>
 /// The steps' states: a walk out (<see cref="Job.WalkTo"/> a found target) leaves the building with the worker's
@@ -98,8 +99,8 @@ public abstract class StepBehaviour : WorkBehaviour
     }
 
     /// <summary>
-    /// The share of the job's cycle time done (see the class); 1 without a job, 0 in its <see cref="Job.OtherwiseSteps"/>. A
-    /// presentation read: it changes nothing.
+    /// The share of the job's cycle time done (see the class); 1 without a job, 0 in a branch after the first
+    /// (<see cref="Job.Otherwise"/>). A presentation read: it changes nothing.
     /// </summary>
     public sealed override float Progress(in WorkContext job)
     {
@@ -150,7 +151,7 @@ public abstract class StepBehaviour : WorkBehaviour
     int ProductivityEvents(in WorkContext job, JobState s)
     {
         long ticks = 0;
-        foreach (var step in s.InOtherwise ? s.Job.OtherwiseSteps : s.Job.Steps)
+        foreach (var step in s.Job.Branches[s.Branch])
             if (step.Kind == JobStepKind.Act) ticks += ActTicks(job, step.Ticks);
         return (int)Math.Max(1, ticks / ProductivityTable.DecayPeriod);
     }
@@ -159,13 +160,14 @@ public abstract class StepBehaviour : WorkBehaviour
 
     /// <summary>
     /// The step machine: the current step begun or continued; a step done gives way to the next in the same tick, a failed
-    /// one to the <see cref="Job.OtherwiseSteps"/>; past the last step the job ends.
+    /// one to the first step of the next branch (the last branch's failure ends the job); past the last step of its branch the
+    /// job ends.
     /// </summary>
     void Run(in WorkContext job, JobState s)
     {
         while (true)
         {
-            var steps = s.InOtherwise ? s.Job.OtherwiseSteps : s.Job.Steps;
+            var steps = s.Job.Branches[s.Branch];
             if (s.Step >= steps.Count)
             {
                 End(job);
@@ -176,12 +178,12 @@ public abstract class StepBehaviour : WorkBehaviour
             if (outcome == Outcome.Running) return;
             if (outcome == Outcome.Failed)
             {
-                if (s.InOtherwise || s.Job.OtherwiseSteps.Count == 0)
+                if (s.Branch + 1 >= s.Job.Branches.Count)
                 {
                     End(job);
                     return;
                 }
-                s.InOtherwise = true;
+                s.Branch++;
                 s.Step = s.Phase = s.Timer = s.Cost = 0;
                 continue;
             }
@@ -460,23 +462,29 @@ public static class TargetQueries
 
 /// <summary>
 /// The steps of a worker's job (<see cref="StepBehaviour"/>), built in order: <c>new Job().Find(…, out var t).WalkTo(t)…</c>.
-/// The steps after <see cref="Otherwise"/> run instead of the rest when a step cannot be done.
+/// Each <see cref="Otherwise"/> starts a branch: when a step cannot be done, the next branch runs from its first step in place
+/// of the rest; the last branch's failure ends the job.
 /// </summary>
 [ModApi]
 public sealed class Job
 {
-    readonly List<JobStep> steps = new(), otherwise = new();
-    bool inOtherwise;
+    readonly List<List<JobStep>> branches = new() { new() };
 
     /// <summary>
-    /// The job's steps.
+    /// The job's branches in order: the steps before the first <see cref="Otherwise"/>, then each branch an
+    /// <see cref="Otherwise"/> starts.
     /// </summary>
-    public IReadOnlyList<JobStep> Steps => steps;
+    public IReadOnlyList<IReadOnlyList<JobStep>> Branches => branches;
 
     /// <summary>
-    /// The steps that run when one of <see cref="Steps"/> cannot be done; none: the job ends there.
+    /// The job's steps (its first branch).
     /// </summary>
-    public IReadOnlyList<JobStep> OtherwiseSteps => otherwise;
+    public IReadOnlyList<JobStep> Steps => branches[0];
+
+    /// <summary>
+    /// The steps that run when one of <see cref="Steps"/> cannot be done (the second branch); none: the job ends there.
+    /// </summary>
+    public IReadOnlyList<JobStep> OtherwiseSteps => branches.Count > 1 ? branches[1] : Array.Empty<JobStep>();
 
     /// <summary>
     /// The number of target slots the finds fill.
@@ -485,7 +493,7 @@ public sealed class Job
 
     Job Add(JobStep step)
     {
-        (inOtherwise ? otherwise : steps).Add(step);
+        branches[^1].Add(step);
         return this;
     }
 
@@ -568,11 +576,11 @@ public sealed class Job
     public Job Rest(int ticks) => Add(new JobStep(JobStepKind.Rest, Ticks: ticks));
 
     /// <summary>
-    /// The steps added from here on are the <see cref="OtherwiseSteps"/>.
+    /// The steps added from here on are a new branch, which runs when a step of the branch before it cannot be done.
     /// </summary>
     public Job Otherwise()
     {
-        inOtherwise = true;
+        branches.Add(new());
         return this;
     }
 }
@@ -602,9 +610,14 @@ public sealed class JobState
     public Job Job { get; }
 
     /// <summary>
-    /// The job runs its <see cref="Job.OtherwiseSteps"/>.
+    /// The branch the job runs (<see cref="Job.Branches"/>): 0 for its steps, then one per <see cref="Job.Otherwise"/>.
     /// </summary>
-    public bool InOtherwise { get; internal set; }
+    public int Branch { get; internal set; }
+
+    /// <summary>
+    /// The job runs a branch after its first (<see cref="Job.Otherwise"/>).
+    /// </summary>
+    public bool InOtherwise => Branch > 0;
 
     /// <summary>
     /// The index of the current step in its branch.

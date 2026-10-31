@@ -17,7 +17,7 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class StepBehaviourTests
 {
-    static SimulationSource Mod => SimulationSource.Of("test", typeof(NothingFoundSteps), typeof(CarryingSteps));
+    static SimulationSource Mod => SimulationSource.Of("test", typeof(NothingFoundSteps), typeof(CarryingSteps), typeof(TwoFallbackSteps));
 
     /// <summary>
     /// The woodcutter placed and connected to the castle, its definition naming <paramref name="behaviour"/>; null without a
@@ -75,6 +75,51 @@ public sealed class StepBehaviourTests
         Assert.Equal(40, resting);
         Assert.Contains(worker.State, new[] { SettlerStates.Rest, SettlerStates.IdleOutside });
         Assert.Equal(site.Entrance, worker.Cell);
+    }
+
+    /// <summary>
+    /// Two fallbacks tried in order: the find fails, so the take runs; with the input stock empty it fails too and the third
+    /// branch rests (branch 2). With a unit in stock the next job's take succeeds in the second branch (branch 1), uses the
+    /// unit up, requests it again and makes the product; a save in that branch loads it there.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void SeveralFallbacksAreTriedInOrder()
+    {
+        if (Woodcutter("test.stepsTwoFallbacks") is not var (world, host, site)) return;
+        var product = site.Definition.Production.Product.Good!.Entry!;
+        Worker? worker = null;
+        for (int i = 0; i < 3000 && worker is null; i++)
+        {
+            host.Step(1);
+            if (WorkerOf(world, site) is { StepJob: { Branch: 2 } } w) worker = w;
+        }
+        Assert.NotNull(worker);
+        Assert.Equal(SettlerStates.Rest, worker.State);
+        Assert.Equal(0, site.InputStock.GetCount(product));
+
+        site.InputStock.AddEntry(product, 1);
+        int output = site.OutputStock.GetCount(product);
+        bool sawTake = false;
+        for (int i = 0; i < 400 && site.OutputStock.GetCount(product) == output; i++)
+        {
+            host.Step(1);
+            if (worker.StepJob is { Branch: 1 } job)
+            {
+                if (!sawTake)
+                {
+                    // saved in the second branch, loaded there
+                    var loaded = World.Load(world.Catalog, world.Registry!, SaveGame.Parse(host.Save(), world.Registry!));
+                    Assert.Empty(loaded.BuildWarnings);
+                    var lw = loaded.System<SettlerSystem>().ById(worker.Id) as Worker;
+                    Assert.Equal((1, job.Step, job.Timer), (lw!.StepJob!.Branch, lw.StepJob.Step, lw.StepJob.Timer));
+                }
+                sawTake = true;
+            }
+        }
+        Assert.True(sawTake, "the second branch ran");
+        Assert.Equal(output + 1, site.OutputStock.GetCount(product));
+        Assert.Equal(0, site.InputStock.GetCount(product));
     }
 
     [Heavy]
