@@ -107,7 +107,7 @@ public sealed class AlchemyModTests : IDisposable
             Assert.All(outside, c => Assert.Equal(CellResource.None, mapSystem.ResourceAt(c)));
 
             // the map's amounts are the mod's state: saved, loaded and hashed with the match
-            var save = world.Save(world.StartClock);
+            var save = world.Save(world.CurrentClock);
             var loaded = World.Load(set.Simulation!, registry, SaveGame.Parse(save, registry));
             Assert.Empty(loaded.BuildWarnings);
             Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());

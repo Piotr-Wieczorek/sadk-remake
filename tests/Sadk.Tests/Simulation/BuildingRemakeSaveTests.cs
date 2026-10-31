@@ -29,12 +29,12 @@ public sealed class BuildingRemakeSaveTests
         var village = world.System<VillageSystem>();
         var castle = village.Buildings.First(b => b.Owner == 0);
 
-        var plain = world.Save(world.StartClock);
+        var plain = world.Save(world.CurrentClock);
         var plainSection = Section(world);
         // the regeneration tick has no command (a damaged building's hit points step sets it); its setter is the simulation's
         typeof(Building).GetProperty(nameof(Building.LastRegenTick))!.SetValue(castle, world.Tick - 7);
         sacrifices.SetTarget(flame, 1);
-        var targeted = world.Save(world.StartClock);
+        var targeted = world.Save(world.CurrentClock);
         int logic = SaveGame.Parse(plain, MatchKit.Registry).RemakeOffset;
         Assert.Equal(logic, SaveGame.Parse(targeted, MatchKit.Registry).RemakeOffset);
         Assert.True(plain.AsSpan(0, logic).SequenceEqual(targeted.AsSpan(0, logic)), "the logic part holds the remake's state");

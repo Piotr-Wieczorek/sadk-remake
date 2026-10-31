@@ -35,6 +35,8 @@ public sealed partial class SimHost
     {
         get
         {
+            // the driver's own interval (the game's: cfg GameSpeed, as World.CurrentClock adds it), so the next tick time and the
+            // accumulated time it saves come from one clock
             float next = world.StartClock.NextTickTime, interval = (float)options.TickInterval;
             for (int t = world.BuiltTick; t < world.Tick; t++) next += interval;
             return new((float)simDelta, next, (float)now);

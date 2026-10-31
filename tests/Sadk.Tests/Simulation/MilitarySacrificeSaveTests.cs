@@ -101,7 +101,7 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         }
         Assert.Single(sacrifices.PlayerData(0).Sacrifices);
         Assert.True(sacrifices.PlayerData(0).Research.Running);
-        var loaded = Reload(world.Save(world.StartClock), catalog);
+        var loaded = Reload(world.Save(world.CurrentClock), catalog);
         output.WriteLine($"tick {world.Tick}: {run.Key} running, {research.Key} researched");
         Assert.Equal(Section(world, "core.game.sacrifices"), Section(loaded, "core.game.sacrifices"));
         Assert.Equal(StateOf(world, "core.game.sacrifices"), StateOf(loaded, "core.game.sacrifices"));

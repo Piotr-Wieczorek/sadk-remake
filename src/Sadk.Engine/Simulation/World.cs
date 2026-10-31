@@ -190,9 +190,27 @@ public sealed partial class World : IWorldView
     public bool Running { get; private set; }
 
     /// <summary>
-    /// The timing the world starts with (<see cref="LogicClock"/>).
+    /// The timing the world starts with (<see cref="LogicClock"/>). A save between two ticks takes <see cref="CurrentClock"/>,
+    /// not this one: its <c>nextTickTime</c> is simulation state.
     /// </summary>
     public LogicClock StartClock { get; private set; }
+
+    /// <summary>
+    /// The timing between two ticks as a save stores it (<see cref="Save(LogicClock, IMessageArchive)"/>): the start clock with
+    /// <c>nextTickTime</c> (<c>GameSystem+0x78</c>, logic-core.md §3.1) advanced by the f32 tick interval (<c>cfg GameSpeed</c>)
+    /// once for every tick run since the world was built, in float32 as the original's loop adds it after each tick; the
+    /// computer players' clock and the catapults' stamps read that sum, so a world loaded from the save continues them. The
+    /// frame delta and the accumulated time are the start clock's (the tick driver keeps its own, <c>SimHost.CurrentLogicClock</c>).
+    /// </summary>
+    public LogicClock CurrentClock
+    {
+        get
+        {
+            float next = StartClock.NextTickTime, interval = (Config<Content.GameConfigDef>(Content.BaseKinds.GameConfigKey) ?? new Content.GameConfigDef()).GameSpeed;
+            for (int t = BuiltTick; t < Tick; t++) next += interval;
+            return StartClock with { NextTickTime = next };
+        }
+    }
 
     public SimRandom Random { get; }
     public UniqueIds Ids { get; }

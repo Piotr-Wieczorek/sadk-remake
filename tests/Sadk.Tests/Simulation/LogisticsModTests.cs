@@ -185,7 +185,7 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.Equal(new[] { extra.Id }, views[^1].Packages);
 
         var catalog = With<AntiStallMod.Routes>("antistall");
-        var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.StartClock), MatchKit.Registry));
+        var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var loadedFlag = loaded.System<StreetNetSystem>().FlagById(flag.Id)!;
         Assert.Equal(new[] { extra.Id }, loadedFlag.Stacks.Overflow.Select(p => p.Id));
         Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());

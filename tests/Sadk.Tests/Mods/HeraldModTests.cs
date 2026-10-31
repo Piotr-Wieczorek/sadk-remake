@@ -106,7 +106,7 @@ public sealed class HeraldModTests : IDisposable
         while (herald.State != NamedSettler.FirstModState) Tick(world);      // saved while he walks
 
         // saved and loaded: a herald again, with his saved state, and both matches play on alike
-        var save = world.Save(world.StartClock);
+        var save = world.Save(world.CurrentClock);
         var loaded = World.Load(set.Simulation!, registry, SaveGame.Parse(save, registry));
         Assert.Empty(loaded.BuildWarnings);
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());

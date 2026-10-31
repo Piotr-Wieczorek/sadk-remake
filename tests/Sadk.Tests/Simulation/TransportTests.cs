@@ -504,13 +504,13 @@ public sealed class TransportTests(ITestOutputHelper output)
         home.Home = store.Id;
         store.HomeSettlers.Add(home.Id);
         // the world's own save (the session was driven without a SimHost; its timing floats are the start clock's)
-        var bytes = world.Save(world.StartClock);
+        var bytes = world.Save(world.CurrentClock);
         var loaded = World.Load(MatchKit.Catalog(), MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
         var loadedStore = loaded.System<VillageSystem>().ById(store.Id)!;
         Assert.Equal(new[] { p.Id }, loadedStore.ReturningPackages);
         Assert.Equal(new[] { home.Id }, loadedStore.HomeSettlers);
         Assert.Equal(store.Id, loaded.System<SettlerSystem>().ById(home.Id)!.Home);
-        Assert.True(loaded.Save(loaded.StartClock).AsSpan().SequenceEqual(bytes), "saved again, the same bytes");
+        Assert.True(loaded.Save(loaded.CurrentClock).AsSpan().SequenceEqual(bytes), "saved again, the same bytes");
     }
 
     // the manned session with two plank requests of the site, both served (each package linked to the first empty element of

@@ -107,7 +107,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
         Assert.Equal(planks / GuildLedger.OffcutEvery, delivered.GetValueOrDefault((sawmill.Id.Value, "wood")));
         Assert.Equal(planks % GuildLedger.OffcutEvery, ledger.Planks[sawmill.Id.Value]);
 
-        var loaded = World.Load(Guild(), MatchKit.Registry, SaveGame.Parse(world.Save(world.StartClock), MatchKit.Registry));
+        var loaded = World.Load(Guild(), MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var again = loaded.System<GuildLedger>();
         Assert.Equal(ledger.CornBakes, again.CornBakes);
         Assert.Equal(ledger.Planks, again.Planks);

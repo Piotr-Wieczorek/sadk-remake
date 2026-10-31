@@ -61,7 +61,7 @@ public sealed class HillModTests : IDisposable
         Assert.Equal(4, category.LatestValue(1));
 
         // saved and loaded mid-way, the match goes on as the uninterrupted one and is decided at the same tick
-        var save = world.Save(world.StartClock);
+        var save = world.Save(world.CurrentClock);
         var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(save, set.Registry));
         Assert.Empty(loaded.BuildWarnings);
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
@@ -73,11 +73,8 @@ public sealed class HillModTests : IDisposable
         Assert.Contains(0, a.Losers);
         Assert.Equal(a.Tick, b!.Tick);
         Assert.Contains(aEvents, e => e is VictoryProgress { Player: 1, Current: 300, Goal: 300 });
-        // the hill's state, its statistics and the victory as the uninterrupted match's (core.game's computer player itself
-        // drifts after a load at tick 150, with or without the mod: not this mod's state)
-        static IEnumerable<(string, uint)> Ours(World w) =>
-            w.ComputeStateHashes().Where(h => h.Id is "hill.state" or "hill.heldStat" or "hill.wantBanners" or "core.game.victory");
-        Assert.Equal(Ours(world), Ours(loaded));
+        // every system's state, the computer player's and the hill's included, as the uninterrupted match's
+        Assert.Equal(world.ComputeStateHashes(), loaded.ComputeStateHashes());
     }
 
     [Fact]
