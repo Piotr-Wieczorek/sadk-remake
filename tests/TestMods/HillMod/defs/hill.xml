@@ -1,8 +1,11 @@
 <Defs>
   <!-- The banner the hill's holders fly: a ware of the Bavarians, made by the banner weaver, a copy of the Bavarians' sawmill
        (its model, size, costs, worker and work) that makes banners from its logs. The computer players want banners
-       (Hill.cs: WantBanners, BannersMatter), so they build the weaver. -->
-  <Good key="hill.banner" Name="hill.banner" Type="Ware"/>
+       (Hill.cs: WantBanners, BannersMatter), so they build the weaver. Its transport rank comes after the Bavarians'
+       own goods (theirs run to 18): every good a tribe lists needs one. -->
+  <Good key="hill.banner" Name="hill.banner" Type="Ware">
+    <TransportPriority><Add key="bavarians">19</Add></TransportPriority>
+  </Good>
   <Building key="hill.bannerWeaver" parent="sawMillBav" Name="hill.bannerWeaver">
     <Production>
       <Product Good="hill.banner" Amount="1"/>

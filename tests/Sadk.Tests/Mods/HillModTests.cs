@@ -146,6 +146,7 @@ public sealed class HillModTests : IDisposable
         var setup = MatchKit.Setup(map, (i, s) => i == 1 ? s with { Tribe = bavarians } : s);
         Assert.Equal(SlotKind.Computer, setup.Slots[1].Kind);
         var world = new World(set.Simulation!, setup, new WorldInputs(set.Registry, map.Map));
+        Assert.Empty(world.BuildWarnings);   // the banner has its transport rank for the Bavarians
         world.TakeEvents();
         return world;
     }
