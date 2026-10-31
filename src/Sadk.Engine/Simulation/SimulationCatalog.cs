@@ -44,6 +44,22 @@ public sealed class SimulationCatalog
 
     public CommandRegistry Commands { get; }
 
+    readonly Dictionary<Type, ICommandHandler> handlers = new();
+
+    /// <summary>
+    /// What runs a command of <paramref name="type"/> (<see cref="ICommandHandler"/>): the uppermost handler a mod registered
+    /// under the command's id, else the record's own (<see cref="CommandRecordHandler"/>).
+    /// </summary>
+    public ICommandHandler HandlerOf(CommandType type)
+    {
+        lock (handlers)
+        {
+            if (!handlers.TryGetValue(type.Type, out var h))
+                handlers[type.Type] = h = Named.TryGet<ICommandHandler>(CommandHandlers.Registry, type.Id, out var registered) ? registered : CommandRecordHandler.Instance;
+            return h;
+        }
+    }
+
     /// <summary>
     /// The systems in the order they run every tick.
     /// </summary>
@@ -127,7 +143,12 @@ public sealed class SimulationCatalog
         }
         var ordered = Order(declared, diagnostics);
         var rules = RuleSet.Resolve(ruleSources, settings, diagnostics);
-        var named = NamedImplementations.Resolve(ruleSources, diagnostics, settings);
+        var named = NamedImplementations.Resolve(ruleSources, diagnostics, settings,
+            (registry, name) => registry == CommandHandlers.Registry && commands.TryGet(name, out _) ? CommandRecordHandler.Instance : null);
+        if (named.Registry(CommandHandlers.Registry) is { } handlers)
+            foreach (var (name, h) in handlers.Entries)
+                if (!commands.TryGet(name, out _))
+                    diagnostics.Error(h.Owner, $"{h.Type.FullName} handles the command {name}, which no loaded mod declares");
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>());
     }

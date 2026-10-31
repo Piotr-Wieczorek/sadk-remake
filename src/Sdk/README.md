@@ -344,6 +344,23 @@ public sealed record Raid(int TargetPlayer) : IGameCommand
 The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
 match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event.
 
+**Changing another command.** What a command does is looked up by its id: a class with `[CommandHandler("<command id>")]`
+(`ICommandHandler`) handles the base game's or another mod's command while the record stays as it is (its fields, its
+place in logs and replays). As every named piece (see "Named pieces stack"), a handler whose constructor takes
+`ICommandHandler` wraps the one before it, the record's own `Validate` and `Execute` at the bottom; `CommandHandler<T>`
+does the typing for one command:
+
+```csharp
+[CommandHandler("core.game.placebuilding")]
+public sealed class NoBuildingsInWinter(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
+{
+    public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>
+        ctx.World.System<Seasons>().Winter ? CommandResult.Refused("winter") : base.Validate(c, ctx);
+}
+```
+
+A handler of a command id no loaded mod declares stops the load; a match records which mods' handlers ran.
+
 A system runs once per logic tick in a fixed order. The base game's systems keep their order (the list below); yours is
 slotted in beside the one it names: `After = "core.game.military"` runs it right after the military, `Before =
 "core.game.navy"` right before the navy. Mods that name the same system go in load order (yours behind the systems of
@@ -1589,17 +1606,18 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRequest`, `BuildingStockChanged`,
   `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`, `ChecksumWriter`, `CommandContext`,
-  `CommandResolved`, `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`, `ComponentGood`,
-  `ComponentRow`, `ComponentSection`, `ComponentState`, `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`,
-  `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`, `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`,
-  `EntityRemoved`, `EntityStateChanged`, `FightChanged`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`,
+  `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`, `CommandRecordHandler`, `CommandResolved`,
+  `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`, `ComponentGood`, `ComponentRow`,
+  `ComponentSection`, `ComponentState`, `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`,
+  `ConstructionChanged`, `DepositDepleted`, `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`,
+  `EntityStateChanged`, `FightChanged`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`,
   `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`,
   `GridRect`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
   `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
-  `IBuildingView`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`,
-  `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
-  `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INavyQueries`,
-  `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
+  `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
+  `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`,
+  `IMapInfoView`, `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
+  `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
   `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`,
   `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
   `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,

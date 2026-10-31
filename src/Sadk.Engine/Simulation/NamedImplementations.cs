@@ -143,15 +143,16 @@ public sealed class NamedImplementations
     /// The named implementations of the given types, owner by owner in load order (within an owner by full name); a class
     /// whose switch (<see cref="NamedAttribute.Setting"/>) is off in <paramref name="settings"/> is left out, and its
     /// startup-setting properties (<see cref="StartupSettingAttribute"/>) are set right after its constructor. A class whose
-    /// constructor takes the contract is made with the object registered under its name before it (it wraps it); one with a
-    /// constructor without parameters replaces it. What is wrong is added to <paramref name="diagnostics"/> with the owner: a
+    /// constructor takes the contract is made with the object registered under its name before it (it wraps it; the first one
+    /// of a name with no class registered gets <paramref name="baseOf"/>'s piece for the registry and name when it gives one:
+    /// a command's own handler); one with a constructor without parameters replaces it. What is wrong is added to <paramref name="diagnostics"/> with the owner: a
     /// class without a name, one that is not concrete, implements no named contract or two, has neither constructor, wraps a
     /// name nothing is registered under before it, or whose constructor fails; a name an owner registers twice; two contracts
     /// of one registry; a switch that is no declared bool startup setting, a startup-setting property its setting does not
     /// fit.
     /// </summary>
     public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, Diagnostics diagnostics,
-        ModSettings? settings = null)
+        ModSettings? settings = null, Func<string, string, object?>? baseOf = null)
     {
         var registries = new Dictionary<string, NamedRegistry<NamedImplementation>>(StringComparer.Ordinal);
         var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
@@ -194,19 +195,21 @@ public sealed class NamedImplementations
                 var wrapping = t.GetConstructor(new[] { implemented[0] });
                 var replacing = t.GetConstructor(Type.EmptyTypes);
                 NamedImplementation? below = r.TryGet(attribute.Name, out var before) ? before : null;
+                // the piece under the first wrapper of a name the registry keeps no class for (a command's own handler)
+                object? basePiece = below is null ? baseOf?.Invoke(registry, attribute.Name) : null;
                 if (wrapping is null && replacing is null)
                 {
                     diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a public constructor that takes {implemented[0].Name} (it wraps the one before it) or none (it replaces it)", where);
                     continue;
                 }
-                if (wrapping is not null && below is null && replacing is null)
+                if (wrapping is not null && below is null && basePiece is null && replacing is null)
                 {
                     diagnostics.Error(owner, $"it wraps {attribute.Name} in {registry}, but nothing is registered under that name before it (name the mod that registers it among the dependencies)", where);
                     continue;
                 }
-                bool wraps = wrapping is not null && below is not null;
+                bool wraps = wrapping is not null && (below is not null || basePiece is not null);
                 object instance;
-                try { instance = wraps ? wrapping!.Invoke(new[] { below!.Instance }) : replacing!.Invoke(null); }
+                try { instance = wraps ? wrapping!.Invoke(new[] { below?.Instance ?? basePiece }) : replacing!.Invoke(null); }
                 catch (TargetInvocationException e)
                 {
                     diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);

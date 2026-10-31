@@ -428,16 +428,18 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) and emits
-    /// <see cref="CommandResolved"/>, then delivers the events it emitted to their handlers (<see cref="On{T}"/>), whether
-    /// the command runs in a tick or in the gap before one. A refused command changes nothing.
+    /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) through its handler
+    /// (<see cref="SimulationCatalog.HandlerOf"/>: a mod's, else the record's own) and emits <see cref="CommandResolved"/>, then
+    /// delivers the events it emitted to their handlers (<see cref="On{T}"/>), whether the command runs in a tick or in the gap
+    /// before one. A refused command changes nothing.
     /// </summary>
     public CommandResult Execute(IGameCommand command, int sender)
     {
         var type = Catalog.Commands.Of(command);
         var ctx = new CommandContext(this, sender);
-        var result = command.Validate(ctx);
-        if (result.Accepted) command.Execute(ctx);
+        var handler = Catalog.HandlerOf(type);
+        var result = handler.Validate(command, ctx);
+        if (result.Accepted) handler.Execute(command, ctx);
         Emit(new CommandResolved(sender, type.Id, result));
         DeliverEvents();
         return result;
