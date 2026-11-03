@@ -238,7 +238,8 @@ public sealed partial class AiPlayer
         Construction.RegisterOrderOwner(NeedsConstruction);
         RegisterCellOwners();
         Construction.RegisterOrderOwner(Military.MilitaryCreation);
-        // [TODO] S 00582e10: CatapultConstruction and Casern are registered here too (the military half, not built)
+        Construction.RegisterOrderOwner(Military.Catapults);
+        Construction.RegisterOrderOwner(Military.Casern);
     }
 
     /// <summary>

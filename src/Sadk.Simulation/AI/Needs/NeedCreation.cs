@@ -115,8 +115,8 @@ public sealed class NeedCreation
     }
 
     /// <summary>
-    /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): the military half's casern placement (§3.10);
-    /// [TODO] S 00597cf0: the Casern module (activated there) and its placement, which reads the switch, are not ported.
+    /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): switches the military half's casern placement on (§3.10,
+    /// <see cref="Military.CasernPlacement.Update"/>).
     /// </summary>
     void EnableCasernPlacement() => player.CasernPlacementEnabled = true;
 

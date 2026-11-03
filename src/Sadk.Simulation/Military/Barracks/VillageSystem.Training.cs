@@ -98,6 +98,30 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
+    /// A training slot set on or off (<see cref="SoldierTraining.SetSlotEnabled"/>, S 00566db0), as the computer player's soldier
+    /// creation does it, with the events of the command.
+    /// </summary>
+    public void SetTrainingSlot(Building b, int slot, bool enabled)
+    {
+        if (b.Training is not { } t) return;
+        t.SetSlotEnabled(slot, enabled);
+        World.Emit(new TrainingChanged(b.Id));
+        World.Emit(new BuildingStockChanged(b.Id));
+    }
+
+    /// <summary>
+    /// The promotion's switch set (<see cref="SoldierTraining.SetUpgradeEnabled"/>, S 00566dd0), as the computer player's
+    /// soldier creation does it, with the events of the command.
+    /// </summary>
+    public void SetTrainingUpgrade(Building b, bool enabled)
+    {
+        if (b.Training is not { } t) return;
+        t.SetUpgradeEnabled(enabled);
+        World.Emit(new TrainingChanged(b.Id));
+        World.Emit(new BuildingStockChanged(b.Id));
+    }
+
+    /// <summary>
     /// Command 0x20019 (<c>HandleCommand_20019</c> S 00782480): the promotion's switch toggled
     /// (<see cref="SoldierTraining.SetUpgradeEnabled"/>), on any building.
     /// </summary>

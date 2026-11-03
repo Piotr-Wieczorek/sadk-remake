@@ -1,4 +1,5 @@
 using Core.Game.AI.Construction;
+using Core.Game.Military;
 using Core.Game.AI.Needs;
 using Core.Game.Map;
 using Core.Game.Statistics;
@@ -279,6 +280,28 @@ public sealed partial class AiPlayer
         ?? NeedsB.Values.FirstOrDefault(n => n.GoodId == good && n.Building is null);
 
     /// <summary>
+    /// <c>NAI::Building::RequestMissingInputs</c> S 005969e0: a building that produces in slot 0 and requests its recipe (not
+    /// <c>IgnoreGoodCosts</c>, or the hunting mode 7) gets, for every good of its product's recipe (<c>GoodProperty+0x04</c>, in
+    /// order) its input stock holds none of, the first need of that good without a building
+    /// (<see cref="FindNeedOfTypeWithoutBuilding"/>) or a new one (<see cref="AddNeed"/>) attached.
+    /// </summary>
+    internal void RequestMissingInputs(AiBuilding building)
+    {
+        // [deviation: crash] S 005969e0: the original resolves the village building unchecked
+        if (building.Village is not { } v) return;
+        var def = v.Definition;
+        if (!AiData.HasProduct(def, 0) || (def.Production.IgnoreGoodCosts && def.Production.WorkingMode != BuildingWorkingMode.Hunting)) return;
+        if (Data.Good(AiData.Product(def, 0).Good) is not { } product) return;
+        foreach (var cost in product.Costs)
+        {
+            int good = AiData.IdOf(cost.Good);
+            if (cost.Good?.Entry is { } entry && v.InputStock.GetCount(entry) != 0) continue;
+            var need = FindNeedOfTypeWithoutBuilding(good) ?? AddNeed(good);
+            LinkBuildingNeed(building, need);
+        }
+    }
+
+    /// <summary>
     /// <c>Player::CountNeedsOfType</c> S 00582c90: the needs of a good over <c>needsA</c> and <c>needsB</c>.
     /// </summary>
     public int CountNeedsOfType(int good) => NeedsA.Values.Count(n => n.GoodId == good) + NeedsB.Values.Count(n => n.GoodId == good);
@@ -326,6 +349,47 @@ public sealed partial class AiPlayer
     /// The player's stock of a good (gamePlayer +0x34, <c>pStock</c>).
     /// </summary>
     public int Stock(int good) => GamePlayer.Stock.CountOf(good);
+
+    /// <summary>
+    /// <c>NAI::Cell::GetMinDistanceToEnemyMilitary</c> S 005956a0: with military buildings in the cell, the smallest cached
+    /// enemy distance (<c>Military +0x5c</c>, <see cref="Core.Game.Military.MilitaryComponent.EnemyDistanceA"/>) of those whose
+    /// territory updater is active, <c>0x7fffffff</c> when none is; without any,
+    /// <c>MinDistanceToEnemyMilitaryBuilding(centre, player, 1, 1)</c>.
+    /// </summary>
+    public int MinDistanceToEnemyMilitary(AiCell cell)
+    {
+        if (cell.Military.Count == 0) return System.MinDistanceToEnemyMilitary(cell.Centre, Slot);
+        int best = int.MaxValue;
+        foreach (var b in cell.Military)
+            if (b.Village is { TerritoryActive: true } v && v.Military.EnemyDistanceA < best) best = v.Military.EnemyDistanceA;
+        return best;
+    }
+
+    /// <summary>
+    /// <c>NAI::Player::IsGoodStockBelowMargin(good, margin)</c> S 005824d0: the stock of the good is below <c>margin + 40</c>,
+    /// halved (integer) when an AI cell holds an object of the good (<c>CellSystem::AnyCellHasObjectOfType</c> S 0058ac60).
+    /// </summary>
+    public bool IsGoodStockBelowMargin(int good, int margin)
+    {
+        int threshold = margin + 40;
+        if (Cells.All.Any(c => c.CountObjectsOfType(good) > 0)) threshold /= 2;
+        return Stock(good) < threshold;
+    }
+
+    /// <summary>
+    /// <c>Player_CountStockedSoldiersOfClass</c> for kind 0 and 1 (S 005327c0, S 005324d0): the player's stocked soldier goods
+    /// of every level of both kinds.
+    /// </summary>
+    public int StockedSoldiers()
+    {
+        var config = System.MilitaryConfig;
+        if (config is null || Tribe?.Entry is not { } tribe) return 0;
+        int sum = 0;
+        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += Stock(id);
+        return sum;
+    }
 
     /// <summary>
     /// The second stock (gamePlayer +0xa0, <c>pMobileStock</c>).

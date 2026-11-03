@@ -324,19 +324,7 @@ public sealed class GoodsArrangement
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } soldier) player.Village.SetGoodFlag(b, soldier, enable);
     }
 
-    /// <summary>
-    /// <c>NAI::Cell::GetMinDistanceToEnemyMilitary</c> S 005956a0: with military buildings in the cell, the smallest cached
-    /// enemy distance (<c>Military +0x5c</c>, <see cref="MilitaryComponent.EnemyDistanceA"/>) of those whose territory updater
-    /// is active, <c>0x7fffffff</c> when none is; without any, <c>MinDistanceToEnemyMilitaryBuilding(centre, player, 1, 1)</c>.
-    /// </summary>
-    int MinDistanceToEnemyMilitary(AiCell cell)
-    {
-        if (cell.Military.Count == 0) return player.System.MinDistanceToEnemyMilitary(cell.Centre, player.Slot);
-        int best = int.MaxValue;
-        foreach (var b in cell.Military)
-            if (b.Village is { TerritoryActive: true } v && v.Military.EnemyDistanceA < best) best = v.Military.EnemyDistanceA;
-        return best;
-    }
+    int MinDistanceToEnemyMilitary(AiCell cell) => player.MinDistanceToEnemyMilitary(cell);
 
     /// <summary>
     /// <c>GoodsArrangement::Store</c> S 0058c1e0: active, the step.

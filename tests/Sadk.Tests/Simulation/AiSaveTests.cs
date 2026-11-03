@@ -27,8 +27,8 @@ public sealed class AiSaveTests(ITestOutputHelper output)
     /// <summary>
     /// Saved at tick 2500 (every computer player active with its cells, needs, orders and streets), loaded, saved again: the bytes
     /// are equal, every computer player is active, and both worlds run on with every system's state hash equal at every tick
-    /// until the village's settler orders part (tick 2644: player 4's castle releases a constructor in the loaded game, a
-    /// carrier in the uninterrupted one). That parting is the original's: its load rebuilds the order index from the order
+    /// until the village's settler orders part (about 140 ticks after the load: a castle releases another settler in the loaded
+    /// game than in the uninterrupted one). That parting is the original's: its load rebuilds the order index from the order
     /// vector (<c>OrderSystem</c> post-load S 005625c0; village-buildings.md §7), so the entries' first-use order is lost; the
     /// computer players' state is never the first to differ. Then the loaded game's computer players go on building.
     /// </summary>

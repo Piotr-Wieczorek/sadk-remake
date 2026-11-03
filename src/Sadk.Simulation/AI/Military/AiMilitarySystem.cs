@@ -56,6 +56,12 @@ public sealed partial class AiMilitarySystem
         Player = player;
         MilitaryCreation = new MilitaryBuildingCreation(player);
         Upgrade = new MilitaryUpgrade(player);
+        Allocation = new MilitaryAllocation(player);
+        Weapons = new WeaponProduction(player);
+        Coins = new CoinProduction(player);
+        Soldiers = new SoldierCreation(player);
+        Catapults = new CatapultConstruction(player);
+        Casern = new CasernPlacement(player);
     }
 
     /// <summary>
@@ -94,19 +100,23 @@ public sealed partial class AiMilitarySystem
     public ExpansionTarget AttackExpansionTarget { get; } = new();
 
     /// <summary>
-    /// Row 6 of §4, <c>MilitarySystem::Update</c> S 00585380 (read 2026-10-25), in its order: MilitaryBuildingCreation (311), the
-    /// AttackSystem (141), MilitaryUpgrade (37, <see cref="MilitaryUpgrade.Update"/>), the attack watches (127, ascending fight
-    /// Unique), the MilitaryLimiter (53).
-    /// <para>[TODO] S 00585380: MilitarySettings 53 (S 00599d60) after MilitaryBuildingCreation; SoldierCreation 409 (S 00599860),
-    /// CatapultConstruction 5 (S 00599220) and its production 141 (S 005993c0), WeaponProduction 631 (S 00598950) and
-    /// CoinProduction 647 (S 00598640) between the AttackSystem and MilitaryUpgrade, Casern 3 (S 00598110) after it: not
-    /// built.</para>
+    /// Row 6 of §4, <c>MilitarySystem::Update</c> S 00585380, in its order: MilitaryBuildingCreation (311), MilitarySettings (53,
+    /// <see cref="MilitaryAllocation.Update"/>), the AttackSystem (141), SoldierCreation (409), CatapultConstruction (5) and its
+    /// production (141), WeaponProduction (631), CoinProduction (647), MilitaryUpgrade (37), Casern (3), the attack watches (127,
+    /// ascending fight Unique), the MilitaryLimiter (53).
     /// </summary>
     internal void Update(uint t)
     {
         if (t % 311 == 0) MilitaryCreation.Update();
+        if (t % 53 == 0) Allocation.Update();
         if (t % 141 == 0) UpdateAttackSystem();
+        if (t % 409 == 0) Soldiers.Update();
+        if (t % 5 == 0) Catapults.Update();
+        if (t % 141 == 0) Catapults.UpdateProductionEnabled();
+        if (t % 631 == 0) Weapons.Update();
+        if (t % 647 == 0) Coins.Update();
         if (t % 37 == 0) Upgrade.Update();
+        if (t % 3 == 0) Casern.Update();
         if (t % 127 == 0) EvaluateAttackWatches();
         if (t % 53 == 0) UpdateLimiter(t);
     }
@@ -171,6 +181,36 @@ public sealed partial class AiMilitarySystem
     public MilitaryUpgrade Upgrade { get; }
 
     /// <summary>
+    /// <c>MilitarySystem</c>'s <c>MilitarySettings</c>: the garrison allocation over the distance zones.
+    /// </summary>
+    public MilitaryAllocation Allocation { get; }
+
+    /// <summary>
+    /// <c>MilitarySystem</c>'s <c>WeaponProduction</c>: the smithies.
+    /// </summary>
+    public WeaponProduction Weapons { get; }
+
+    /// <summary>
+    /// <c>MilitarySystem</c>'s <c>CoinProduction</c>: the mints.
+    /// </summary>
+    public CoinProduction Coins { get; }
+
+    /// <summary>
+    /// <c>MilitarySystem</c>'s <c>SoldierCreation</c>: which casern trains.
+    /// </summary>
+    public SoldierCreation Soldiers { get; }
+
+    /// <summary>
+    /// <c>MilitarySystem+0x154</c>: the catapult building's site and its production.
+    /// </summary>
+    public CatapultConstruction Catapults { get; }
+
+    /// <summary>
+    /// <c>MilitarySystem+0x204</c>: where a casern is built.
+    /// </summary>
+    public CasernPlacement Casern { get; }
+
+    /// <summary>
     /// <c>MilitarySystem+0x28c</c>.
     /// </summary>
     public MilitaryLimiter Limiter { get; } = new();
@@ -206,16 +246,21 @@ public sealed partial class AiMilitarySystem
 
     /// <summary>
     /// <c>MilitarySystem::Activate</c> S 00584d00 (from <c>Player::Activate</c> S 00582870): MilitaryBuildingCreation (S 00599f80:
-    /// the ranking built), the AttackSystem and the limiter (<see cref="ActivateAttacks"/>), MilitaryUpgrade (S 005981b0), then its
-    /// byte.
-    /// <para>[TODO] S 00584d00: MilitarySettings, SoldierCreation, CatapultConstruction (S 005991a0), WeaponProduction and
-    /// CoinProduction (S 00598880) and Casern (S 00597cf0) are activated there too: those modules are not built.</para>
+    /// the ranking built), MilitarySettings, the AttackSystem and the limiter (<see cref="ActivateAttacks"/>), SoldierCreation,
+    /// CatapultConstruction (S 005991a0), WeaponProduction and CoinProduction (S 00598880), MilitaryUpgrade (S 005981b0), the
+    /// Casern (S 00597cf0), then its byte.
     /// </summary>
     internal void Activate()
     {
         MilitaryCreation.Activate();
+        Allocation.Activate();
         ActivateAttacks();
+        Soldiers.Activate();
+        Catapults.Activate();
+        Weapons.Activate();
+        Coins.Activate();
         Upgrade.Activate();
+        Casern.Activate();
         Active = true;
     }
 
@@ -226,8 +271,14 @@ public sealed partial class AiMilitarySystem
     internal void Deactivate()
     {
         MilitaryCreation.Deactivate();
+        Allocation.Deactivate();
         DeactivateAttacks();
+        Soldiers.Deactivate();
+        Catapults.Deactivate();
+        Weapons.Deactivate();
+        Coins.Deactivate();
         Upgrade.Deactivate();
+        Casern.Deactivate();
         Active = false;
     }
 

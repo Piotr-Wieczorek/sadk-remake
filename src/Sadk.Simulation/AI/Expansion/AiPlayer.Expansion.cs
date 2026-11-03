@@ -72,17 +72,17 @@ public sealed partial class AiPlayer
     /// <summary>
     /// The expansion part of <c>Player::Activate</c> S 00582870, in its order: the expansion system (S 00590bd0); the military
     /// system's activation (<c>MilitarySystem::Activate</c> S 00584d00): MilitaryBuildingCreation (S 00599f80: the ranking built),
-    /// the AttackSystem and the limiter, its byte (<see cref="AiMilitarySystem.Activate"/>); MilitaryBuildingCreation registered as an order
-    /// owner; the resource system active; the two annotation grids made and sized from the shared maps.
-    /// <para>[TODO] S 00584d00: MilitarySettings, SoldierCreation, CatapultConstruction (S 005991a0), WeaponProduction and
-    /// CoinProduction (S 00598880), MilitaryUpgrade (S 005981b0) and Casern (S 00597cf0) are activated there too, and
-    /// CatapultConstruction and Casern registered as order owners (S 00582870): those modules are not built.</para>
+    /// its modules and its byte (<see cref="AiMilitarySystem.Activate"/>); MilitaryBuildingCreation, CatapultConstruction and the
+    /// Casern registered as order owners in that order; the resource system active; the two annotation grids made and sized from
+    /// the shared maps.
     /// </summary>
     void ActivateExpansion()
     {
         Expansion.Activate();
         Military.Activate();
         Construction.RegisterOrderOwner(Military.MilitaryCreation);
+        Construction.RegisterOrderOwner(Military.Catapults);
+        Construction.RegisterOrderOwner(Military.Casern);
         ResourceAi.Active = true;
         ResourceAdds = new ResourceMapAdds();
         LowResResourceAdds = new LowResResourceMapAdds();

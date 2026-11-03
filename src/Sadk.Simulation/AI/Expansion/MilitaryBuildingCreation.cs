@@ -539,19 +539,7 @@ public sealed class MilitaryBuildingRanking
         return Math.Max(r, 0) - bias;
     }
 
-    /// <summary>
-    /// <c>Player_CountStockedSoldiersOfClass</c> for kind 0 and 1 (S 005327c0): the stocked soldier goods of every level.
-    /// </summary>
-    int StockedSoldiers()
-    {
-        var config = player.System.MilitaryConfig;
-        if (config is null || player.Tribe?.Entry is not { } tribe) return 0;
-        int sum = 0;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
-            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
-                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += player.Stock(id);
-        return sum;
-    }
+    int StockedSoldiers() => player.StockedSoldiers();
 
     /// <summary>
     /// The aggressive store test of S 005a8040 [known]: the nearest reachable own depot-list building
