@@ -243,8 +243,31 @@ public sealed partial class World : IWorldView
     public T System<T>() where T : SimSystem =>
         TryGetSystem<T>(out var s) ? s : throw new InvalidOperationException($"the world has no {typeof(T).Name} (its mod is not loaded)");
 
+    volatile int guardThread;
+
+    /// <summary>
+    /// The thread guard (docs/remake/sim-boundary.md §4.3, §10): with a managed thread id set, the world's entry points
+    /// (its systems, views, entities, queries, commands, ticks and events) throw on every other thread. The tick driver
+    /// that runs the ticks on a thread of its own sets it to the thread that holds the world at each handoff (in debug builds
+    /// and tests, with its fences); 0 lets every thread in.
+    /// </summary>
+    public void GuardThread(int managedThreadId) => guardThread = managedThreadId;
+
+    /// <summary>
+    /// The managed thread id the guard lets in, 0 for any (<see cref="GuardThread"/>).
+    /// </summary>
+    public int GuardedThread => guardThread;
+
+    void CheckThread()
+    {
+        int owner = guardThread;
+        if (owner != 0 && owner != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException($"thread guard: the world was used on thread {Environment.CurrentManagedThreadId} while thread {owner} holds it (tick {Tick}; sim-boundary.md §4.3)");
+    }
+
     public bool TryGetSystem<T>(out T system) where T : SimSystem
     {
+        CheckThread();
         foreach (var s in systems)
             if (s is T t) { system = t; return true; }
         system = null!;
@@ -259,8 +282,11 @@ public sealed partial class World : IWorldView
     /// <summary>
     /// The first system in tick order that offers the view, or null; one dictionary lookup after the first question.
     /// </summary>
-    public TView? View<TView>() where TView : class =>
-        (TView?)views.GetOrAdd(typeof(TView), static (_, all) => FirstOf<TView>(all), systems);
+    public TView? View<TView>() where TView : class
+    {
+        CheckThread();
+        return (TView?)views.GetOrAdd(typeof(TView), static (_, all) => FirstOf<TView>(all), systems);
+    }
 
     static object? FirstOf<TView>(SimSystem[] all) where TView : class
     {
@@ -273,6 +299,7 @@ public sealed partial class World : IWorldView
 
     public bool TryGet<TView>(EntityId id, out TView view) where TView : class
     {
+        CheckThread();
         foreach (var p in providers)
             if (p.TryGetEntity(id, out var e) && e is TView v)
             {
@@ -285,6 +312,7 @@ public sealed partial class World : IWorldView
 
     public void Query(EntityKind kind, GridRect cells, List<EntityId> into)
     {
+        CheckThread();
         int start = into.Count;
         foreach (var p in providers) p.Query(kind, cells, into);
         into.Sort(start, into.Count - start, Comparer<EntityId>.Default);
@@ -303,7 +331,11 @@ public sealed partial class World : IWorldView
     /// <summary>
     /// Appends an event to the running tick's (or, between ticks, the running gap's, or the build's) list.
     /// </summary>
-    public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));
+    public void Emit(SimEvent e)
+    {
+        CheckThread();
+        events.Add(e ?? throw new ArgumentNullException(nameof(e)));
+    }
 
     /// <summary>
     /// <paramref name="handler"/> receives every event of exactly the type <typeparamref name="T"/> the world emits from its
@@ -315,6 +347,11 @@ public sealed partial class World : IWorldView
     /// loaded one alike, so the order of the handlers is the order of their systems; the subscription lives as long as the
     /// world. The events the build emits (a map's or a save's buildings) reach no handler. A world without handlers
     /// updates exactly as before.
+    /// <para>
+    /// A handler runs where the ticks run: in a match, on the simulation's own thread while the frame is drawn
+    /// (sim-boundary.md §4.3). It may change the world but no Godot object; what it wants shown it emits as an event, which
+    /// the match hands to its main-thread handlers after the tick (core.game's <c>MatchContext.Events</c>).
+    /// </para>
     /// </summary>
     /// <param name="owner">the subscribing system</param>
     /// <param name="handler">the reaction</param>
@@ -414,7 +451,11 @@ public sealed partial class World : IWorldView
     /// <summary>
     /// Step 1 of a tick: the counter goes up.
     /// </summary>
-    public void BeginTick() => Tick++;
+    public void BeginTick()
+    {
+        CheckThread();
+        Tick++;
+    }
 
     /// <summary>
     /// The systems' updates, in their order, each followed by the delivery of its events to their handlers
@@ -422,6 +463,7 @@ public sealed partial class World : IWorldView
     /// </summary>
     public void UpdateSystems()
     {
+        CheckThread();
         DeliverEvents();   // anything emitted outside a system or command since the last delivery
         for (int i = 0; i < systems.Length; i++)
         {
@@ -439,6 +481,7 @@ public sealed partial class World : IWorldView
     /// </summary>
     public CommandResult Execute(IGameCommand command, int sender)
     {
+        CheckThread();
         var type = Catalog.Commands.Of(command);
         var ctx = new CommandContext(this, sender);
         var handler = Catalog.HandlerOf(type);
@@ -454,6 +497,7 @@ public sealed partial class World : IWorldView
     /// </summary>
     public SimEvent[] TakeEvents()
     {
+        CheckThread();
         if (events.Count == 0) return Array.Empty<SimEvent>();
         var a = events.ToArray();
         events.Clear();

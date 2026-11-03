@@ -78,6 +78,7 @@ public sealed partial class World
     /// </summary>
     public byte[] Save(LogicClock clock, IMessageArchive? messages = null)
     {
+        CheckThread();
         SavingMessages = messages;
         try { return SaveParts(clock); }
         finally { SavingMessages = null; }

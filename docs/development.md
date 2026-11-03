@@ -108,7 +108,10 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 
 The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
-the map objects coming from the world's events. A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages, letters, book, tutorial and cinematic page titles go to the message list, and each cinematic is skipped (`core.game.cinematicfinished`). The goods are drawn as the original draws them (sadk-resurrected
+the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
+(sim-boundary.md §4.3); `thread=false` runs them inside the frame, and `guard=true` makes a release build throw when code
+reads the world from the wrong thread (a debug build always does; `stats=true` logs the frames that waited for the ticks
+as `drawwait`). A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages, letters, book, tutorial and cinematic page titles go to the message list, and each cinematic is skipped (`core.game.cinematicfinished`). The goods are drawn as the original draws them (sadk-resurrected
 `docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
 pile of a construction site. Its HUD is the original's game screen frame from `menuingame.xml` (sadk-resurrected
 `docs/sim/ingame-ui.md` §3.4, `hud-panels.md` §3.1, §3.5, §3.7): the selection picture with its buttons (settings L,

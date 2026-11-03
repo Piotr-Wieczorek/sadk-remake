@@ -30,6 +30,12 @@ public sealed record MatchContext
     public required SimHost Host { get; init; }
 
     /// <summary>
+    /// The match's events on the main thread, after the ticks ran (<see cref="MatchEvents"/>): where a part reacts to what the
+    /// simulation did and shows it.
+    /// </summary>
+    public MatchEvents Events { get; init; } = new();
+
+    /// <summary>
     /// The world as built, through its read-only views (sim-boundary.md §6.1).
     /// </summary>
     [ModApi]

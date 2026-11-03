@@ -13,7 +13,8 @@ public interface ISimHost
     SimClock Clock { get; }
 
     /// <summary>
-    /// The world's views; valid between two calls of <see cref="Advance"/> only.
+    /// The world's views; valid between two calls of <see cref="Advance"/> only, and, when the ticks run on a thread of their
+    /// own, only on the main thread between <see cref="EndDraw"/> and <see cref="BeginDraw"/> (sim-boundary.md §4.3).
     /// </summary>
     IWorldView World { get; }
 
@@ -41,9 +42,23 @@ public interface ISimHost
 
     /// <summary>
     /// One frame: <c>simSeconds</c> is the presentation's scaled step (Godot's process delta, which the game speed scales),
-    /// <c>realSeconds</c> the unscaled one. Runs 0..n ticks.
+    /// <c>realSeconds</c> the unscaled one. Runs 0..n ticks, or, with the ticks on a thread of their own, hands over the
+    /// ticks that ran while the last frame was drawn and keeps the frame's time for <see cref="BeginDraw"/>.
     /// </summary>
     FrameTicks Advance(double simSeconds, double realSeconds);
+
+    /// <summary>
+    /// The frame's drawing begins (Godot's <c>RenderingServer.FramePreDraw</c>): a host that runs its ticks on a thread of its
+    /// own adds the frame's time and lets that thread run the due ticks while the frame is drawn; the world is that
+    /// thread's until <see cref="EndDraw"/>. A host that runs them in <see cref="Advance"/> does nothing.
+    /// </summary>
+    void BeginDraw();
+
+    /// <summary>
+    /// The frame's drawing ended (<c>RenderingServer.FramePostDraw</c>): waits until the simulation thread has run the due
+    /// ticks; the world is the main thread's again. Returns the milliseconds it waited.
+    /// </summary>
+    double EndDraw();
 }
 
 /// <summary>
@@ -127,6 +142,10 @@ public sealed record SimHostOptions
 /// frame loop running): no tick is due, commands still run at once, and after <see cref="SimHostOptions.HangSeconds"/>
 /// of real time the session hangs and drops them (logic-core.md §3.1, §3.2).
 /// </para>
+/// <para>
+/// In a match the ticks run on a thread of their own while the frame is drawn (<see cref="StartThread"/>, SimHost.Thread.cs;
+/// sim-boundary.md §4.3); headless runs, replays and tests run them in the caller's frame, with the same results.
+/// </para>
 /// </summary>
 public sealed partial class SimHost : ISimHost
 {
@@ -186,7 +205,14 @@ public sealed partial class SimHost : ISimHost
 
     NetTickState State => new(world.Tick, netTick, subTick, world.Session.TicksPerNetTick);
 
-    public SimClock Clock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta, world.Session.GameSpeed, stalled, Hang);
+    /// <summary>
+    /// The clock of the ticks the presentation shows: the driver's own while it runs the ticks in the caller's frame; with the
+    /// ticks on a thread of their own (<see cref="StartThread"/>) the one taken when the frame took its records, before the
+    /// frame's time was added, so the shown ticks and the interpolation factor stay a pair; its hang state is the current one.
+    /// </summary>
+    public SimClock Clock => threaded ? shownClock with { Hang = Hang } : LiveClock;
+
+    SimClock LiveClock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta, world.Session.GameSpeed, stalled, Hang);
 
     /// <summary>
     /// The original's hang test (<c>IsGameHanging</c> S 00408860): a reason of the transport's, no tick yet, or no tick for
@@ -205,6 +231,7 @@ public sealed partial class SimHost : ISimHost
 
     public SubmitResult Submit(IGameCommand command, bool force = false)
     {
+        TakeWorld();
         world.Catalog.Commands.Of(command);
         if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
         var result = transport.Submit(options.LocalPlayer, command);
@@ -219,33 +246,54 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public FrameTicks Advance(double simSeconds, double realSeconds)
     {
+        if (threaded) return AdvanceThreaded(simSeconds, realSeconds);
+        BeginBatch(simSeconds, realSeconds);
+        RunDue();
+        return Publish(batchTicks);
+    }
+
+    double frameDelta, frameStart;
+    int batchTicks;
+
+    /// <summary>
+    /// The first half of a frame's advance: the real time, the gap's commands published, the scaled frame time added to the
+    /// accumulator (one interval for a frame over the clamp).
+    /// </summary>
+    void BeginBatch(double simSeconds, double realSeconds)
+    {
         if (!(simSeconds > 0)) simSeconds = 0;
         realDelta = realSeconds > 0 ? realSeconds : 0;
         realNow += realDelta;
         Begin();
         RunGap(publish: true);
         // the original's frame (logic-core.md §3.1): the scaled frame time, one interval for a frame over the clamp
-        double frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
-        double previous = now;
+        frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
+        frameStart = now;
         now += frameDelta;
-        int ticks = 0;
+        batchTicks = 0;
+    }
+
+    /// <summary>
+    /// The second half: every tick that is due, the gap's commands between two, until the transport's gate refuses one.
+    /// </summary>
+    void RunDue()
+    {
         while (nextTickTime <= now)
         {
-            if (ticks > 0) RunGap(publish: true);
+            if (batchTicks > 0) RunGap(publish: true);
             if (!transport.CanAdvance(State))
             {
                 // the lockstep gate: back to one interval before the due time; the frame's delta may become 0 or negative
                 now = nextTickTime - options.TickInterval;
-                frameDelta = now - previous;
+                frameDelta = now - frameStart;
                 stalled = true;
                 break;
             }
             RunTick();
             nextTickTime += options.TickInterval;
-            ticks++;
+            batchTicks++;
         }
         simDelta = frameDelta;
-        return Publish(ticks);
     }
 
     /// <summary>
@@ -259,6 +307,7 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public FrameTicks Step(int count = 1)
     {
+        if (threaded) throw new InvalidOperationException("Step runs ticks in the caller's frame; stop the simulation thread first");
         simDelta = realDelta = 0;
         Begin();
         int ticks = 0;
@@ -278,6 +327,7 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public FrameTicks Flush()
     {
+        if (threaded) throw new InvalidOperationException("Flush runs in the caller's frame; stop the simulation thread first");
         Begin();
         RunGap(publish: true);
         return Publish(0);
@@ -288,6 +338,7 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public CommandLog FinishLog()
     {
+        TakeWorld();
         Log.EndTick = world.Tick;
         Log.EndChecksum = checksum(world);
         return Log;

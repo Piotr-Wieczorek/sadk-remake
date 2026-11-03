@@ -14,6 +14,7 @@ public sealed partial class SimHost
     /// </summary>
     public byte[] Save(IMessageArchive? messages = null)
     {
+        TakeWorld();
         if (advancing) throw new InvalidOperationException("a save is written between two ticks, not while the driver advances");
         return world.Save(CurrentLogicClock, messages);
     }

@@ -487,6 +487,11 @@ plain records, as the screen reads them; `World.Building(e.Id)` finds the buildi
   `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
 - **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
   handler captured.
+- **Which thread:** the ticks run on the simulation's own thread while Godot draws the frame, so a handler (like every
+  system's `Update` and command) runs there. It may change the world, but it must not touch a Godot object: no node,
+  control, sound or resource (`GD.Print` is fine). To show what happened, emit an event
+  of your own (a `SimEvent` record) and react to it on the main thread with the match's `c.Events.On<T>` (the next
+  section): that handler runs after the ticks, where nodes and the world's views are safe to use.
 
 What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (listed under "The
 supported surface") are meant for it, each with a friendly form on the object it acts on (below), for example
@@ -1531,6 +1536,24 @@ ctx.Own(MatchParts.Register("firstperson", c =>
 }));
 ```
 
+A part reacts to what the simulation did with the match's **events** (`c.Events`, `MatchEvents`): every event of the
+tick records, in their order, on the main thread after the ticks ran (at most a frame later), after the base game's own
+consumers. There a handler may read the world's views (`c.World`) and change nodes, the HUD and sounds; it is the main
+thread's twin of the simulation's `On<T>` above, matching the event's exact type as that does. Dispose what it returns to
+stop; a handler that throws is reported and removed.
+
+```csharp
+// the simulation (a system of your mod): in the tick, on the simulation thread
+On<BuildingCompleted>(e => { if (IsGuildHall(e.Id)) World.Emit(new GuildHallBlessed(e.Id)); });
+
+// the match (a part): on the main thread
+ctx.Own(MatchParts.Register("guild.blessing", c => c.Events.On<GuildHallBlessed>(e => ShowHalo(c, e.Building))));
+```
+
+`c.Events.OnRecord(r => …)` hands over each tick record whole (its events, motion samples, tick), and `c.Events.Tick` is
+the tick of the record being handed out. The match's own panels and widgets read their events the same way (`Note`,
+`Flush` above).
+
 ### The UI's look
 
 Every screen takes its look from one Godot theme, merged from each layer's `ui/theme.tres`: the engine's first, then
@@ -1631,8 +1654,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
   `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
   `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`,
-  `MatchParts`, `MatchView.CameraOwner`, `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`,
-  `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.TakeCamera`
+  `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`, `MatchView.HideHud`, `MatchView.HudChanged`,
+  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.TakeCamera`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `CharacterRecord`, `ICharacterPlaces`

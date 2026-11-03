@@ -19,6 +19,13 @@ namespace Sadk.Presentation.Simulation;
 /// frames that Godot would interpolate across (godot-capabilities.md §6). When it leaves the tree the time scale goes back
 /// to 1. A simulation that throws stops: the driver keeps the exception (<see cref="Failure"/>) and advances no further.
 /// </para>
+/// <para>
+/// With a host that runs its ticks on a thread of its own (sim-boundary.md §4.3, <see cref="SimHost.StartThread"/>) it hands
+/// the world over at Godot's drawing: when the frame's drawing begins (<c>RenderingServer.FramePreDraw</c>) the host starts
+/// the frame's ticks on that thread (<see cref="ISimHost.BeginDraw"/>), and when it ends (<c>FramePostDraw</c>) the driver
+/// waits for them (<see cref="ISimHost.EndDraw"/>), so input, the interface and every node's update read the world on the
+/// main thread as before. Their records come with the next frame's advance.
+/// </para>
 /// </summary>
 public sealed partial class SimDriver : Node
 {
@@ -26,6 +33,41 @@ public sealed partial class SimDriver : Node
     {
         Name = "SimDriver";
         ProcessMode = ProcessModeEnum.Always;
+    }
+
+    double drawWaitMs;
+
+    public override void _EnterTree()
+    {
+        RenderingServer.FramePreDraw += OnPreDraw;
+        RenderingServer.FramePostDraw += OnPostDraw;
+    }
+
+    // the frame's drawing begins: the simulation thread runs the frame's ticks
+    void OnPreDraw()
+    {
+        if (Host is not { } host || Failure is not null) return;
+        try
+        {
+            host.BeginDraw();
+        }
+        catch (Exception e)
+        {
+            Fail(host, e);
+        }
+    }
+
+    // the drawing ended: the world is the main thread's again
+    void OnPostDraw()
+    {
+        if (Host is { } host) drawWaitMs += host.EndDraw();
+    }
+
+    void Fail(ISimHost host, Exception e)
+    {
+        Failure = e;
+        GD.PrintErr($"the simulation stopped at tick {host.Clock.Tick}: {e}");
+        Failed?.Invoke(e);
     }
 
     /// <summary>
@@ -80,9 +122,7 @@ public sealed partial class SimDriver : Node
         catch (Exception e)
         {
             FrameProfile.End();
-            Failure = e;
-            GD.PrintErr($"the simulation stopped at tick {host.Clock.Tick}: {e}");
-            Failed?.Invoke(e);
+            Fail(host, e);
             return;
         }
         if (FrameProfile.On) PublishProfiled(frame);
@@ -91,7 +131,8 @@ public sealed partial class SimDriver : Node
             foreach (var record in frame.Records) Published?.Invoke(record);
             Advanced?.Invoke(frame);
         }
-        if (Profile) Report(frame, start);
+        if (Profile) Report(frame, start, drawWaitMs);
+        drawWaitMs = 0;
         float speed = host.Clock.TimeScale;
         if (speed > 0 && Math.Abs(Godot.Engine.TimeScale - speed) > 1e-6) PresentationClock.SetGameSpeed(speed);
     }
@@ -109,12 +150,13 @@ public sealed partial class SimDriver : Node
     }
 
     // a frame whose driver share reaches SlowFrameMs: its parts of 1 ms and more, the longest first (a part holds the parts
-    // timed inside it)
-    static void Report(FrameTicks frame, long start)
+    // timed inside it); with the ticks on their own thread, the wait for them after the last drawing ("drawwait") is a part
+    static void Report(FrameTicks frame, long start, double drawWait)
     {
         var parts = FrameProfile.End();
-        double total = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        double total = Stopwatch.GetElapsedTime(start).TotalMilliseconds + drawWait;
         if (parts is null || total < SlowFrameMs) return;
+        if (drawWait > 0) parts["drawwait"] = drawWait;
         var slow = parts.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => $"{p.Key}={p.Value:0.0}ms");
         GD.Print($"SLOW FRAME {total:0.0}ms ticks={frame.Records.Count} {string.Join(' ', slow)}");
     }
@@ -129,6 +171,10 @@ public sealed partial class SimDriver : Node
 
     public override void _ExitTree()
     {
+        RenderingServer.FramePreDraw -= OnPreDraw;
+        RenderingServer.FramePostDraw -= OnPostDraw;
+        // ticks the last drawing started finish before the world is the main thread's for good
+        Host?.EndDraw();
         if (Godot.Engine.TimeScale != 1) PresentationClock.SetGameSpeed(1);
     }
 }

@@ -19,7 +19,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?, thread?, guard?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The match owns its tick driver (<see cref="MatchSession"/>: the driver, the pause and speed keys, an unattended run's stop);
@@ -53,7 +53,10 @@ namespace Core.Game.Rendering;
 /// <c>GodModeSystem</c>: buildings placed complete, depots always full, soldiers of every level, the whole map seen):
 /// <c>god=true</c> the local player, <c>god=0,2</c> the named slots.
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
-/// writes one) feeds the logged commands in at their ticks instead of taking the player's:
+/// writes one) feeds the logged commands in at their ticks instead of taking the player's.
+/// The ticks run on a thread of their own while the frames are drawn (<see cref="SimHost.StartThread"/>, sim-boundary.md §4.3);
+/// <c>thread=false</c> runs them in the frame instead. <c>guard=true</c> turns the host's fences and the world's thread guard on
+/// in a release build too (a debug build has them), so a read of the world from the wrong thread throws:
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
@@ -109,7 +112,8 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null);
+    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
+    bool Thread = true, bool Guard = false);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -251,7 +255,11 @@ public sealed partial class MatchView : Node3D
             {
                 summary.Add($"replay {replay}: {e.Message}");
             }
-        var running = host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
+        var options = SimHostOptions.For(ctx, local);
+        var running = host = new SimHost(world, transport, p.Guard ? options with { Fences = true } : options);
+        // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
+        if (p.Thread) running.StartThread();
+        installs.Add(running.StopThread);
         scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
         tickSeconds = (float)running.Clock.TickInterval;
         // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
@@ -325,6 +333,9 @@ public sealed partial class MatchView : Node3D
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
         // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
         installs.Add(MatchParts.InstallAll(c));
+        // the match's events on the main thread (MatchEvents): each record after every consumer of the base game's
+        session.Driver.Published += c.Events.Publish;
+        installs.Add(() => session.Driver.Published -= c.Events.Publish);
         if (p.Stats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = p.Stats;
         ShowReport();
