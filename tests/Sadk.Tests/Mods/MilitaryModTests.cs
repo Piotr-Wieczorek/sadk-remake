@@ -132,6 +132,43 @@ public sealed class MilitaryModTests : IDisposable
             Assert.Contains(dying.OfType<EntityAdded>(), e => e.Kind == EntityKind.Doodad && e.Reason == AddReason.Spawned);
     }
 
+    /// <summary>
+    /// The watchtower is no territory building, so the original's menu for it has no upgrade; with the archery mod its type has
+    /// one, and the selection offers it on the first free button (<see cref="SelectionRules.OffersUpgrade"/>); its block reason is
+    /// 0 and the command turns it into the archery tower.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void TheWatchtowerOffersItsUpgradeInItsMenu()
+    {
+        if (Load("ArcheryMod", "archery") is not { } set) return;
+        PlayWatchtowerMenu(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayWatchtowerMenu(ModSet set)
+    {
+        var world = Match(set);
+        var b = Place(world, set.Registry.Get("building", "watchTowerBav"), false);
+        Assert.True(b.Finished);
+        Assert.True(world.TryGet<IBuildingView>(b.Id, out var view));
+        var kind = SelectionRules.BuildingKind(world, 0, view);
+        var original = SelectionRules.Actions(kind, true);
+        Assert.Equal(GameActions.BuildingDestroy, original[0]);
+        Assert.DoesNotContain(GameActions.BuildingUpgrade, original);
+        Assert.True(SelectionRules.OffersUpgrade(kind, original, view));
+        Assert.Equal(0, world.View<IUpgradeQueries>()!.GetUpgradeBlockReason(b.Id));
+        // an enemy's menu (attack) never gets it, nor does a type without an upgrade
+        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Attack, SelectionRules.Actions(SelectionKind.Attack, true), view));
+        var castle = world.System<VillageSystem>().Buildings.First(c => c.Owner == 0);
+        Assert.True(world.TryGet<IBuildingView>(castle.Id, out var castleView));
+        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Depot, SelectionRules.Actions(SelectionKind.Depot, true), castleView));
+        Assert.True(world.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        Assert.True(b.Upgrade.Active);
+        Assert.Equal("archery.towerBav", b.Upgrade.Target?.Key);
+    }
+
     // the mod's state type is the mod's; the test reads it through reflection, as the mod is loaded in its own context
     static int ShotsOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Shots")!.GetValue(b.Component("archery.shooter")!.State)!;
 

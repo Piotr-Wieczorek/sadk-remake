@@ -297,6 +297,12 @@ public static class SelectionRules
     /// <summary>
     /// <see cref="Actions(string?, bool, bool, bool, int)"/> for the menu selection's object now: its cell, and of a selected
     /// building its production switch, its upgrade and its military's wanted soldier kind (<c>Military+0x68</c>).
+    /// <para>
+    /// A remake addition for mods (mods.md §14): the original offers the upgrade (action 5) only on a territory building's
+    /// menu, the only types its data gives an <c>upgrade</c>. Any other finished building of the local player whose type has
+    /// one (a mod's, as the archery mod's watchtower) gets it on the first free button of its menu, with the same block
+    /// reasons (<c>Upgrade::GetBlockReason</c> S 005670c0) and command (0x2000F); the base game's menus do not change.
+    /// </para>
     /// </summary>
     public static string?[] ActionsFor(string? kind, MenuSelection selection)
     {
@@ -304,6 +310,24 @@ public static class SelectionRules
         IBuildingView? target = null;
         if (selection.Target.Kind == GameSelection.Building && w.TryGet<IBuildingView>(selection.Target.Id, out var t)) target = t;
         int soldierKind = target is not null && w.TryGet<IMilitaryBuildingView>(selection.Target.Id, out var m) ? m.SoldierKind : 0;
-        return Actions(kind, selection.CellInMap(selection.Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false, soldierKind);
+        var actions = Actions(kind, selection.CellInMap(selection.Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false, soldierKind);
+        if (target is not null && OffersUpgrade(kind, actions, target)) PutInFirstFree(actions, GameActions.BuildingUpgrade);
+        return actions;
+    }
+
+    /// <summary>
+    /// Whether a building's menu gets the upgrade beside the original's: a menu of the local player's own building (one that
+    /// offers its destruction first; an enemy's attack or fight menu does not) other than the construction box, whose type
+    /// has an upgrade.
+    /// </summary>
+    public static bool OffersUpgrade(string? kind, string?[] actions, IBuildingView building) =>
+        kind != SelectionKind.Construction && actions.Length > 0 && actions[0] == GameActions.BuildingDestroy
+        && building.Type?.Definition is BuildingDef { Military.Upgrade: { IsResolved: true } };
+
+    static void PutInFirstFree(string?[] actions, string action)
+    {
+        if (Array.IndexOf(actions, action) >= 0) return;
+        int free = Array.IndexOf(actions, null);
+        if (free >= 0) actions[free] = action;
     }
 }
