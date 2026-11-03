@@ -292,6 +292,10 @@ public sealed partial class MatchView : Node3D
             int prepared = 0;
             foreach (var _ in buildingLayer.Prepare(tribes))
                 if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.BuildingConfigs.Key, 0f);
+            // and every settler, ship and animal type they can show, so none is read and baked when it first appears
+            if (renderer.Layer<Characters.CharacterLayer>() is { } characterLayer)
+                foreach (var _ in characterLayer.Prepare(tribes, world.Registry))
+                    if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.Characters.Key, 0f);
         }
         // what the parts installed from here on share
         var c = new MatchContext

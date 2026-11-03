@@ -2,6 +2,8 @@ using System.Diagnostics;
 using Core.Game.Rendering.Objects;
 using Core.Game.Rendering.Particles;
 using Godot;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering.Characters;
@@ -399,6 +401,46 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         foreach (var r in records.Values) Place(r);
+    }
+
+    /// <summary>
+    /// The visuals of every character a match of <paramref name="tribes"/> can show, built now (renderer.md §10.5, as
+    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): each tribe's settlers (its goods and jobs that are
+    /// settlers, named as <see cref="SettlerFeed.SpecOf"/> names them, the pack ox among them) and its ship, and every animal
+    /// type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
+    /// time one appears, reading its files and baking its clips in the middle of a frame (half a second for one settler type
+    /// on a slow machine). The original reads its character definitions under "Loading characters"
+    /// (<c>CCharacterMgr::LoadCharacterDefs</c> S 00694c00); preparing the visuals there is the remake's. Yields each type's
+    /// name as it is prepared, so the load can draw its progress between them; nothing without a shown map.
+    /// </summary>
+    public IEnumerable<string> Prepare(IEnumerable<RegistryEntry> tribes, Sadk.Engine.Registry.Registry? registry)
+    {
+        if (map is null || library is null) yield break;
+        var done = new HashSet<(string, string)>();
+        foreach (var t in tribes)
+        {
+            if (t.Definition is not TribeDef tribe) continue;
+            foreach (var r in tribe.Goods.Concat(tribe.Jobs))
+            {
+                if (r.Entry?.Definition is not GoodDef { SettlerType: not SettlerType.None } good) continue;
+                var spec = SettlerFeed.SpecOf(good, t, 0);
+                if (!done.Add((spec.Family, spec.Type))) continue;
+                library.Get(spec.Family, spec.Type);
+                yield return $"{spec.Family} {spec.Type}";
+            }
+            if (done.Add((CharacterFamily.Ship, tribe.Name)))
+            {
+                library.Get(CharacterFamily.Ship, tribe.Name);
+                yield return $"{CharacterFamily.Ship} {tribe.Name}";
+            }
+        }
+        if (registry is null || !registry.TryGetKind(BaseKinds.Animal, out _)) yield break;
+        foreach (var e in registry.Entries(BaseKinds.Animal))
+            if (e.Definition is AnimalDef animal && done.Add((CharacterFamily.Animal, animal.GfxName)))
+            {
+                library.Get(CharacterFamily.Animal, animal.GfxName);
+                yield return $"{CharacterFamily.Animal} {animal.GfxName}";
+            }
     }
 
     // ── the interface the simulation feeds ──────────────────────────────────────────────────────────────────────────────

@@ -123,6 +123,7 @@ public sealed partial class SelectionPreview : SubViewport
             var (eye, at) = SelectionPreviewCamera.Fit(main.GlobalPosition, -main.GlobalBasis.Z, main.Fov, box);
             camera.LookAtFromPosition(eye, at, Vector3.Up);
             RenderTargetUpdateMode = UpdateMode.Once;
+            PreviewTiming.Measure(this, $"selection picture of {target.Kind} {target.Id}");
             GD.Print($"core.game.select: preview of {target.Kind} {target.Id}: box {box.Position} + {box.Size}, eye {eye}, at {at}");
         }
         Changed?.Invoke(Showing);
@@ -135,5 +136,41 @@ public sealed partial class SelectionPreview : SubViewport
         if (target.IsNone) return null;
         if (target.Kind == GameSelection.Building) return renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(target.Id.Value);
         return renderer.Services.Get<IObjectPlaces>()?.WorldBounds(new ObjectId(target.Id.Value));
+    }
+}
+
+/// <summary>
+/// The render time of a picture drawn once through a viewport of its own (the selection picture, the ship and catapult
+/// pictures; renderer.md §20), logged with the match's stats (<c>stats=true</c>, <see cref="BuildMode.UiFrameProfile"/>):
+/// such a picture renders the whole world a second time in the frame after the click, inside Godot's drawing, where the
+/// frame profiles do not see it. Over the next few drawings the largest measured CPU and GPU times are printed as
+/// <c>PREVIEW &lt;what&gt;: cpu=… gpu=…</c>.
+/// </summary>
+public static class PreviewTiming
+{
+    /// <summary>
+    /// The drawings after the request over which the viewport's times are read (the GPU's come a frame or two late).
+    /// </summary>
+    public const int Frames = 4;
+
+    /// <summary>
+    /// Measures the viewport's next render when the stats are on.
+    /// </summary>
+    public static void Measure(SubViewport viewport, string what)
+    {
+        if (!BuildMode.UiFrameProfile.Enabled || !viewport.IsInsideTree()) return;
+        var rid = viewport.GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(rid, true);
+        int frames = 0;
+        double cpu = 0, gpu = 0;
+        void Read()
+        {
+            cpu = Math.Max(cpu, RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid));
+            gpu = Math.Max(gpu, RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid));
+            if (++frames < Frames) return;
+            RenderingServer.FramePostDraw -= Read;
+            GD.Print($"PREVIEW {what}: cpu={cpu:0.0}ms gpu={gpu:0.0}ms");
+        }
+        RenderingServer.FramePostDraw += Read;
     }
 }
