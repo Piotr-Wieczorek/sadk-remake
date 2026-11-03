@@ -70,12 +70,16 @@ public sealed class SacrificeTests(ITestOutputHelper output)
     /// radius-2 spiral holds no building, flag or street (<c>NVillage::System::PlaceBuilding</c> tests nothing itself, as the
     /// editor and the scripts place buildings).
     /// </summary>
-    static Building PlaceFlame(Run r, int player)
+    static Building PlaceFlame(Run r, int player) => PlaceFlame(r.World, player);
+
+    /// <inheritdoc cref="PlaceFlame(Run, int)"/>
+    internal static Building PlaceFlame(World world, int player)
     {
-        var type = r.World.Registry!.Get(BaseKinds.Building, "sacrificeOlympicFlame");
+        var type = world.Registry!.Get(BaseKinds.Building, "sacrificeOlympicFlame");
         var def = (BuildingDef)type.Definition;
-        var castle = r.Village.Buildings.First(b => b.Owner == player);
-        var map = r.World.System<MapSystem>();
+        var village = world.System<VillageSystem>();
+        var castle = village.Buildings.First(b => b.Owner == player);
+        var map = world.System<MapSystem>();
         bool Free(MapPos c) => HexGrid.Distance(c, castle.Cell) >= 4 && map.InMap(c) && map.TerritoryAt(c) == player
             && HexGrid.Spiral(c, 2).All(n => map.InMap(n) && map.TerritoryAt(n) == player
                 && !map.HasBits(n, GridBits.Blocked | GridBits.Building | GridBits.Water)
@@ -85,7 +89,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         var cell = spiral.FirstOrDefault(c => map.Query.CanPlaceBuildingTypeAt(def, c, player), MapPos.None);
         if (cell.IsNone) cell = spiral.FirstOrDefault(Free, MapPos.None);
         if (cell.IsNone) throw new InvalidOperationException($"no cell for an olympic flame of player {player}");
-        var flame = r.Village.PlaceBuilding(r.World.System<PlayerTable>()[player], type, cell);
+        var flame = village.PlaceBuilding(world.System<PlayerTable>()[player], type, cell);
         Assert.False(flame.UnderConstruction);
         return flame;
     }

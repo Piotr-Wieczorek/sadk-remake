@@ -47,11 +47,14 @@ public static class AiTaskNames
     /// <summary>The conquered continents (every 1323 ticks).</summary>
     public const string Conquered = "ai.conquered";
 
+    /// <summary>The sacrifices (every 647 ticks while the player's sacrifices are switched on).</summary>
+    public const string Sacrifices = "ai.sacrifices";
+
     /// <summary>
     /// The base tasks in the order a computer player runs them (<c>Player::Update</c> S 00582af0).
     /// </summary>
     public static IReadOnlyList<string> Base { get; } =
-        new[] { Arrangement, Selection, Cells, Expansion, Military, Construction, Destruction, NeedCreation, Economy, Conquered };
+        new[] { Arrangement, Selection, Cells, Expansion, Military, Construction, Destruction, NeedCreation, Economy, Conquered, Sacrifices };
 
     /// <summary>
     /// The load's check of the profiles' tasks: each names a task some mod of the set registers, once per profile, and the task

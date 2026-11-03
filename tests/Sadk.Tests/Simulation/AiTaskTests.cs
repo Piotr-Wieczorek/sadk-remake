@@ -54,7 +54,7 @@ public sealed class AiTaskTests
         Assert.Equal(new[]
         {
             "ai.arrangement", "ai.selection", "ai.cells", "ai.expansion", "ai.military", "ai.construction", "ai.destruction",
-            "ai.needCreation", "ai.economy", "ai.conquered",
+            "ai.needCreation", "ai.economy", "ai.conquered", "ai.sacrifices",
         }, AiTaskNames.Base);
         var registered = MatchKit.Catalog().Named.Registry(AiTaskNames.Registry)!;
         foreach (var name in AiTaskNames.Base) Assert.True(registered.Contains(name), name);

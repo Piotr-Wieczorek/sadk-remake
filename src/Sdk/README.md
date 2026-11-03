@@ -848,11 +848,12 @@ scripts' `logic.ai_disable`. The test mod `tests/TestMods/HillMod` makes the com
 
 What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
 core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
-`ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`
-(`AiTaskNames`). A class with `[AiTask("name")]` under one of them wraps it (its constructor takes `IAiTask`; derive from
-`AiTask` and call `base.Run`) or replaces it. A task of your own runs for the computer players whose **profile** names it,
-right after the base task its attribute names (`After = AiTaskNames.Military`; after the last without one), with the
-element's attributes as that profile's preferences, so each AI personality decides in data what it does and how eagerly:
+`ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`,
+`ai.sacrifices` (`AiTaskNames`). A class with `[AiTask("name")]` under one of them wraps it (its constructor takes
+`IAiTask`; derive from `AiTask` and call `base.Run`) or replaces it. A task of your own runs for the computer players whose
+**profile** names it, right after the base task its attribute names (`After = AiTaskNames.Military`; after the last
+without one), with the element's attributes as that profile's preferences, so each AI personality decides in data what it
+does and how eagerly:
 
 ```xml
 <Update kind="aiProfile" key="…">
@@ -882,6 +883,13 @@ remembers goes into a system of your mod with `[Saved]` members. The load checks
 registers, its parameters by `CheckParameters`). The base game's computer players upgrade on their own too, as the
 original's do: every 37 ticks one territory building whose type ranks below what its site calls for, when the stock holds
 the upgrade twice (`MilitaryUpgrade`).
+
+They sacrifice as the original's do (`ai.sacrifices`, every 647 ticks while `logic.ai_enableSacrifices` leaves it on): at
+their first idle sacrifice building they order the best scored good exchange, then a favourite of their profile
+(`<Favorites>` with its weight) or a random sacrifice of the map's list, researching first what needs research, and start
+what is delivered, a sacrifice aimed at enemies against a random one. A sacrifice a mod offers to a tribe
+(`TribeDef.OfferedSacrifices`) is in their choice too. A task of your own reuses the steps of
+`ai.SacrificeManager` (`TryOrder(id, building)` orders as they do, `State.CanUse`, `State.Score`, `StartReady()`).
 
 ### Map-script functions and statistics categories
 
@@ -1590,6 +1598,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthRatioQuery`,
   `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
 - `Core.Game.AI.Needs`: `AiGoodPriorityQuery`, `AiProducerQuery`, `IAiGoodPriorityRule`, `IAiProducerRule`
+- `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
 - `Core.Game.Entities`: `Animal`, `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`,
   `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,

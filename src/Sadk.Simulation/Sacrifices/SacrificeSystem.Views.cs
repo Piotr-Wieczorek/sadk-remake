@@ -98,6 +98,22 @@ public sealed partial class SacrificeSystem : ISacrificesView
     [ModApi]
     public IReadOnlyList<int> OfferedTo(int player)
     {
+        var list = MapAndTribeSacrifices(player, exceptAdded: true);
+        if (PlayerTable.IsSlot(player)) list.AddRange(players[player].AddedOffers.Keys);
+        return list;
+    }
+
+    /// <summary>
+    /// What the computer players choose from (ai-player.md §3.15): the map's list for the tribe id of the player
+    /// (<c>MapInfo::HasMapSacrifices</c> S 00529760 / <c>GetMapSacrifices</c> S 00529720; empty when the map has none for it),
+    /// then the tribe's <see cref="TribeDef.OfferedSacrifices"/> (mods' sacrifices, the remake's) that the list lacks. The
+    /// player's lock map 2 is not asked; the panel's offer adds it (<see cref="OfferedTo"/>).
+    /// </summary>
+    [ModApi]
+    public IReadOnlyList<int> TribeSacrifices(int player) => MapAndTribeSacrifices(player, exceptAdded: false);
+
+    List<int> MapAndTribeSacrifices(int player, bool exceptAdded)
+    {
         var list = new List<int>();
         if (!PlayerTable.IsSlot(player)) return list;
         int tribe = Players[player].TribeId;
@@ -105,8 +121,8 @@ public sealed partial class SacrificeSystem : ISacrificesView
             list.AddRange(fromMap);
         if (World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out var t) && t.Definition is TribeDef tribeDef)
             foreach (var offered in tribeDef.OfferedSacrifices)
-                if (offered.Entry is { } e && !list.Contains(e.Id) && !players[player].AddedOffers.ContainsKey(e.Id)) list.Add(e.Id);
-        list.AddRange(players[player].AddedOffers.Keys);
+                if (offered.Entry is { } e && !list.Contains(e.Id) && !(exceptAdded && players[player].AddedOffers.ContainsKey(e.Id)))
+                    list.Add(e.Id);
         return list;
     }
 

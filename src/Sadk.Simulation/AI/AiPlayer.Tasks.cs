@@ -37,7 +37,7 @@ public sealed partial class AiPlayer
         {
             if (registry is null || !registry.TryGet(use.Use, out var registered) || registered.Instance is not IAiTask task)
                 throw new InvalidOperationException($"the computer player task '{use.Use}' is registered by no mod of the set");
-            var anchor = registered.Type.GetCustomAttribute<AiTaskAttribute>()?.After ?? AiTaskNames.Conquered;
+            var anchor = registered.Type.GetCustomAttribute<AiTaskAttribute>()?.After ?? AiTaskNames.Base[^1];
             int at = IndexOf(anchor);
             if (at < 0)
                 throw new InvalidOperationException($"the computer player task '{use.Use}' runs after '{anchor}', which is no base task ({string.Join(", ", AiTaskNames.Base)})");
@@ -58,7 +58,8 @@ public sealed partial class AiPlayer
         AiTaskNames.Destruction => new DestructionTask(),
         AiTaskNames.NeedCreation => new NeedCreationTask(),
         AiTaskNames.Economy => new EconomyTask(),
-        _ => new ConqueredTask(),
+        AiTaskNames.Conquered => new ConqueredTask(),
+        _ => new SacrificesTask(),
     };
 
     /// <summary>
@@ -83,7 +84,8 @@ public sealed partial class AiPlayer
     /// tasks in their order (<see cref="AiTaskNames.Base"/>, each a row of the original's: arrangement (13), selection (17),
     /// the cells (every tick), then, only with at least one cell: resource system (23), expansion, military, construction,
     /// destruction (every tick), need creation (47), locksmith (337), food and goods arrangement (643), production control
-    /// (67), conquered continents (1323)), each followed by the tasks the profile adds after it.
+    /// (67), conquered continents (1323), sacrifices (647, with the switch)), each followed by the tasks the profile adds after
+    /// it.
     /// </summary>
     internal void Update(int tick)
     {

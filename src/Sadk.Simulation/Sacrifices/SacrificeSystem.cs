@@ -144,18 +144,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
 
     PlayerTable Players => World.System<PlayerTable>();
 
-    /// <summary>
-    /// <c>PlayerTable::HasEnemyOf</c> S 005bdf30: an active player entry that is an enemy of the player.
-    /// </summary>
-    bool HasEnemy(int player)
-    {
-        var table = Players;
-        if (!PlayerTable.IsSlot(player)) return false;
-        var owner = table[player];
-        for (int i = 0; i < PlayerTable.SlotCount; i++)
-            if (table[i].Active && table[i].IsEnemyOf(owner)) return true;
-        return false;
-    }
+    bool HasEnemy(int player) => Players.HasEnemyOf(player);
 
     // ---- the modifier queries (properties-data.md §3.9): every reader indexes the table of the acting unit's or building's owner
 

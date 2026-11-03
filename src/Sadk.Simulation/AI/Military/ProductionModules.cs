@@ -91,18 +91,6 @@ public abstract class ProductionModule
         LastNeedTime = now - step;
         return true;
     }
-
-    /// <summary>
-    /// A new need of <paramref name="good"/> (<c>Player::AddNeed</c> S 005841e0), attached to the first depot of the player's
-    /// first AI cell when that cell has one (<c>NAI_LinkBuildingNeed</c> S 00597860).
-    /// </summary>
-    private protected void AddNeedAtFirstDepot(int good)
-    {
-        // the original takes the first cell unchecked; the AI tick runs this only with cells (AiTaskNames.Cells)
-        var depot = Player.Cells.All.Count > 0 && Player.Cells.All[0].Depots.Count > 0 ? Player.Cells.All[0].Depots[0] : null;
-        var need = Player.AddNeed(good);
-        if (depot is not null) AiPlayer.LinkBuildingNeed(depot, need);
-    }
 }
 
 /// <summary>
@@ -147,7 +135,7 @@ public sealed class WeaponProduction : ProductionModule
                 float average = sum / count;
                 if (!((double)average >= 0.9) && Player.StockedSoldiers() >= quota / divisor) continue;
                 NeedsAdded++;
-                AddNeedAtFirstDepot(good);
+                Player.AddNeedAtFirstDepot(good);
             }
         }
     }
@@ -183,6 +171,6 @@ public sealed class CoinProduction : ProductionModule
         float average = sum / count;
         if (!((double)average >= 0.9)) return;
         NeedsAdded++;
-        AddNeedAtFirstDepot(coin);
+        Player.AddNeedAtFirstDepot(coin);
     }
 }

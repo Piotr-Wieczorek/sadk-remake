@@ -203,7 +203,7 @@ public sealed partial class LogicLibrary
     {
         int q = a.Int(1);
         if (ActivePlayer(a) is not { } p || !IsSlot(q)) return LuaResult.None;
-        return LuaResult.Of(Sys<MilitarySystem>() is { } m && m.Fights.Any(f => f.AttackerPlayer == p.Index && f.DefenderPlayer == q));
+        return LuaResult.Of(Sys<MilitarySystem>() is { } m && m.IsPlayerAttacking(p.Index, q));
     }
 
     /// <summary>

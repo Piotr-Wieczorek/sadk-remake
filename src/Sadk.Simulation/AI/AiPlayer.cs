@@ -1,4 +1,5 @@
 using Core.Game.AI.Construction;
+using Core.Game.AI.Sacrifices;
 using Core.Game.Military;
 using Core.Game.AI.Needs;
 using Core.Game.Map;
@@ -28,6 +29,7 @@ public sealed partial class AiPlayer
         NeedsConstruction = new NeedsConstruction(this);
         CreateExpansionModules();
         CreateEconomyModules();
+        SacrificeManager = new AiSacrificeManager(this);
     }
 
     public ComputerPlayerSystem System { get; }
@@ -127,6 +129,12 @@ public sealed partial class AiPlayer
     public NeedsArrangement NeedsArrangement { get; }
 
     public NeedsConstruction NeedsConstruction { get; }
+
+    /// <summary>
+    /// The sacrifice manager (<c>ai::ai::AiSacrificeManager</c>, ctor S 00589c00), run by row 14 of the AI tick
+    /// (<see cref="AiTaskNames.Sacrifices"/>).
+    /// </summary>
+    public AiSacrificeManager SacrificeManager { get; }
 
     /// <summary>
     /// The game time in seconds (<c>GameSystem.nextTickTime</c>).
@@ -305,6 +313,35 @@ public sealed partial class AiPlayer
     /// <c>Player::CountNeedsOfType</c> S 00582c90: the needs of a good over <c>needsA</c> and <c>needsB</c>.
     /// </summary>
     public int CountNeedsOfType(int good) => NeedsA.Values.Count(n => n.GoodId == good) + NeedsB.Values.Count(n => n.GoodId == good);
+
+    /// <summary>
+    /// <c>Player::CountProductionsOfType</c> S 00582d90: the productions of a good (+0x18).
+    /// </summary>
+    public int CountProductionsOfType(int good) => Productions.Values.Count(p => p.GoodId == good);
+
+    /// <summary>
+    /// A new need of <paramref name="good"/> (<see cref="AddNeed"/>), attached to the first depot of the player's first AI cell
+    /// when that cell has one (the cell's +0x38 list, resolved; <c>NAI_LinkBuildingNeed</c> S 00597860), as the weapon and coin
+    /// production and the sacrifice site planner add theirs.
+    /// </summary>
+    public AiNeed AddNeedAtFirstDepot(int good)
+    {
+        // the original takes the first cell unchecked; the AI tick runs its callers only with cells (AiTaskNames.Cells)
+        var depot = Cells.All.Count > 0 && Cells.All[0].Depots.Count > 0 ? Cells.All[0].Depots[0] : null;
+        var need = AddNeed(good);
+        if (depot is not null) LinkBuildingNeed(depot, need);
+        return need;
+    }
+
+    /// <summary>
+    /// <c>AiPlayer_HasSpottedEnemy</c> S 0059e780: an active enemy (<see cref="IsEnemy"/>) the game player has spotted.
+    /// </summary>
+    public bool HasSpottedEnemy()
+    {
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (System.Players[i].Active && IsEnemy(i) && GamePlayer.HasSpotted(i)) return true;
+        return false;
+    }
 
     /// <summary>
     /// <c>NAI_LinkNeedProduction</c> S 00597ae0.

@@ -49,6 +49,20 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
 
     public bool IsActive(int index) => IsSlot(index) && players[index].Active;
 
+    /// <summary>
+    /// <c>PlayerTable::HasEnemyOf</c> S 005bdf30: an active player entry that is an enemy of the player (false for an index that
+    /// is not a slot).
+    /// </summary>
+    [ModApi]
+    public bool HasEnemyOf(int player)
+    {
+        if (!IsSlot(player)) return false;
+        var owner = players[player];
+        for (int i = 0; i < SlotCount; i++)
+            if (players[i].Active && players[i].IsEnemyOf(owner)) return true;
+        return false;
+    }
+
     public IMilitarySettingsView MilitaryOf(int index) => players[index].Military;
 
     public IPlayerView PlayerOf(int index) => players[index];

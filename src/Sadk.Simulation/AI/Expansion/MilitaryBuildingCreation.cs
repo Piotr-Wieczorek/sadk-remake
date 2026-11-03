@@ -535,7 +535,7 @@ public sealed class MilitaryBuildingRanking
         if (ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4)) r++;
         if (aggressive && HasOwnStoreWithin4(pos)) r++;
         if (player.Tribe is { } tribe && AiData.ConstructionInputs(tribe) is { Count: > 0 } inputs && player.Stock(inputs[^1]) > InputStockLimit) r++;
-        if ((uint)player.World.Tick < 18000u && !HasSpottedEnemy()) r--;
+        if ((uint)player.World.Tick < 18000u && !player.HasSpottedEnemy()) r--;
         return Math.Max(r, 0) - bias;
     }
 
@@ -556,15 +556,5 @@ public sealed class MilitaryBuildingRanking
         if (depot.Found && HexGrid.Distance(pos, depot.Anchor) <= 4) return true;
         var casern = village.FindNearest(me, pos, HomeList.Casern, -2, HomeSearch.ByDistance);
         return casern.Found && HexGrid.Distance(pos, casern.Anchor) < 5;
-    }
-
-    /// <summary>
-    /// <c>AiPlayer_HasSpottedEnemy</c> S 0059e780: an active enemy (<see cref="AiPlayer.IsEnemy"/>) the game player has spotted.
-    /// </summary>
-    bool HasSpottedEnemy()
-    {
-        for (int i = 0; i < PlayerTable.SlotCount; i++)
-            if (player.System.Players[i].Active && player.IsEnemy(i) && player.GamePlayer.HasSpotted(i)) return true;
-        return false;
     }
 }

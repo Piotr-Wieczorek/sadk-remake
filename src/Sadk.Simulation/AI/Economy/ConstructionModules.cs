@@ -2,6 +2,8 @@ using Core.Game.AI.Construction;
 using Core.Game.AI.Save;
 using Core.Game.Map;
 using Core.Game.Navy;
+using Core.Game.Sacrifices;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI.Economy;
@@ -377,7 +379,7 @@ public sealed class ConstructionHunter : IOrderOwner
 /// <summary>
 /// The sacrifice site planner (<c>AI ConstructionSacrificeSite</c>; ai-player.md §3.15): its state is only the saved active
 /// byte and the tribe's sacrifice good (S 005a1d10, not saved). Its update (S 005a1e30, every 389 ticks) adds the need for a
-/// sacrifice building and belongs to the military half: [TODO] S 005a1e30, here it does nothing.
+/// sacrifice building; the sacrifices themselves are the sacrifice manager's (<see cref="Sacrifices.AiSacrificeManager"/>).
 /// </summary>
 public sealed class SacrificeSitePlanner
 {
@@ -422,10 +424,36 @@ public sealed class SacrificeSitePlanner
     }
 
     /// <summary>
-    /// [TODO] S 005a1e30: the military half's (§3.15); not ported, empty.
+    /// <c>SacrificeSitePlanner::Update</c> S 005a1e30 (every 389 ticks; the saved active byte is not read): with the tribe's
+    /// sacrifice good <c>T</c> set or the player's <c>sacrificesEnabled</c>, need creation at stage 4, a tool stock of at least
+    /// 10 (<c>NAI_IsCountBelow10</c> S 00582f00) and the game time past the profile's <c>sacrificesStartTime</c> (default
+    /// FLT_MAX: never): when the needs of <c>T</c> equal its productions (<see cref="AiPlayer.CountProductionsOfType"/>), are
+    /// fewer than the profile's <c>sacrificesLimit</c> and no own sacrifice building is idle (<see cref="HasNoIdleBuilding"/>),
+    /// a need of <c>T</c> attached to the first depot of the first AI cell (<see cref="AiPlayer.AddNeedAtFirstDepot"/>); the
+    /// construction pipeline builds it. [deviation: crash] S 005a1e30: without a profile, or with the switch on and no sacrifice
+    /// good (<c>Player::AddNeed</c> S 005841e0 reads the property of good −1 unchecked), the original faults; nothing here.
     /// </summary>
     internal void Update()
     {
+        if (SacrificeGood == -1 && !player.SacrificesEnabled) return;
+        if (player.NeedCreation.Stage != 4 || player.Stock(player.ToolGood) < 10) return;
+        if (player.Profile is not { } profile || !(profile.Sacrifices.StartTime < player.Now)) return;
+        if (SacrificeGood == -1) return;
+        int needs = player.CountNeedsOfType(SacrificeGood);
+        if (needs != player.CountProductionsOfType(SacrificeGood) || needs >= profile.Sacrifices.Limit || !HasNoIdleBuilding()) return;
+        player.AddNeedAtFirstDepot(SacrificeGood);
+    }
+
+    /// <summary>
+    /// <c>SacrificeSitePlanner::HasNoIdleSacrificeBuilding</c> S 005a1da0: no sacrifice building of the player (the village's
+    /// list) is occupied (<see cref="VillageSystem.IsOccupied"/>) and ready (state 2).
+    /// </summary>
+    bool HasNoIdleBuilding()
+    {
+        int me = player.GamePlayer.Index;
+        foreach (var b in player.Village.SacrificeBuildings)
+            if (b.Owner == me && player.Village.IsOccupied(b) && b.Sacrifice.State == VillageSacrifice.Ready) return false;
+        return true;
     }
 
     /// <summary>

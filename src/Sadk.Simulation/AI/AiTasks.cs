@@ -189,3 +189,16 @@ public sealed class ConqueredTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.UpdateConquered(c.Tick);
 }
+
+/// <summary>
+/// Row 14 of S 00582af0: the sacrifice manager (<see cref="AiPlayer.SacrificeManager"/>) every 647 ticks while the player's
+/// <c>sacrificesEnabled</c> is set (<c>logic.ai_enableSacrifices</c>).
+/// </summary>
+[AiTask(AiTaskNames.Sacrifices)]
+public sealed class SacrificesTask : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        if (c.Player.SacrificesEnabled && c.Every(647)) c.Player.SacrificeManager.Update();
+    }
+}

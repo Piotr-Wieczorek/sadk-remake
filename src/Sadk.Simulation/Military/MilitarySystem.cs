@@ -231,6 +231,18 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <inheritdoc cref="FightController.IsPlayerInvolved"/>
     public bool IsPlayerInvolved(int player) => FightController.IsPlayerInvolved(player);
 
+    /// <summary>
+    /// <c>FightList::IsPlayerAttackingPlayer</c> S 005738c0: a fight, in creation order, whose attacker (+0x18) is
+    /// <paramref name="attacker"/> and whose attacked player (+0x1c) is <paramref name="attacked"/>.
+    /// </summary>
+    [ModApi]
+    public bool IsPlayerAttacking(int attacker, int attacked)
+    {
+        foreach (var f in Fights)
+            if (f.AttackerPlayer == attacker && f.DefenderPlayer == attacked) return true;
+        return false;
+    }
+
     /// <inheritdoc cref="AttackDispatch.Availability(int, EntityId)"/>
     public int Availability(int player, EntityId target) => AttackDispatch.Availability(player, target);
 

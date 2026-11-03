@@ -69,6 +69,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^AiPlayer\.((Cells\.(clearing\.Producer[AB]|depotCreation\.DepotType))|Construction\.(Hunter\.HunterType|SacrificeSite\.SacrificeGood|owners\[\]\.(ForesterType|ShipGood|ShipyardType))|FoodArrangement\.StoneMine|GoodsArrangement\.goods\[\]|Military\.((MilitaryCreation|Upgrade)\.Ranking\.rankToType\[\]|Casern\.CasernType|Catapults\.(BuildingType|ProductGood))|ProductionControl\.(constructionInputs\[\]|fishingProduct|plantedGood|secondCarrierId))$"),
             "looked up from the tribe and the registry at the activation and again by the load"),
         (new(@"^AiPlayer\.(LowResResourceAdds|ResourceAdds)\.width$"), "the map's"),
+        (new(@"^AiPlayer\.SacrificeManager\.State\."), "rebuilt at the start of every sacrifice update (S 0059cf60), not saved"),
     };
 
     sealed class Probe(World world)
