@@ -85,6 +85,14 @@ public class AiProfileDef : Def
     public AiSpecialSection Special { get; } = new();
 
     public AiSacrificeSection Sacrifices { get; } = new();
+
+    /// <summary>
+    /// The tasks a mod adds that this profile's computer players run beside the base ones (<see cref="AiTaskNames"/>), each
+    /// named by its element with its parameters as the profile's preferences (<c>&lt;Tasks&gt;&lt;towers.upgrade every="31"
+    /// nearEnemy="12"/&gt;&lt;/Tasks&gt;</c>). A remake addition: none in the original's profiles.
+    /// </summary>
+    [OmitWhenEmpty]
+    public UseList Tasks { get; } = new();
 }
 
 /// <summary>

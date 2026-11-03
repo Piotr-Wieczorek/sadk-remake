@@ -182,29 +182,6 @@ public sealed partial class AiPlayer
         Active = false;
     }
 
-    /// <summary>
-    /// <c>Player::Update(tick)</c> S 00582af0 (§4): nothing while not enabled; with <c>t = tick + 5 · index</c> (unsigned)
-    /// arrangement (13), selection (17), the cells (every tick), then, only with at least one cell: resource system (23),
-    /// expansion, military, construction, destruction (every tick), need creation (47), locksmith (337), food and goods
-    /// arrangement (643), production control (67), conquered continents (1323), sacrifices (647, with the switch).
-    /// </summary>
-    internal void Update(int tick)
-    {
-        if (!Enabled) return;
-        uint t = unchecked((uint)(tick + GamePlayer.Index * 5));
-        if (t % 13 == 0) NeedsArrangement.Update();
-        if (t % 17 == 0) NeedsConstruction.SelectConstruction();
-        Cells.Update(t);
-        if (Cells.All.Count == 0) return;
-        UpdateExpansion(t);
-        Military.Update(t);
-        Construction.Tick(t);
-        UpdateDestruction(t);
-        if (t % 47 == 0) NeedCreation.Update();
-        UpdateEconomy(t);
-        UpdateConquered(t);
-    }
-
     // ── Needs and productions ─────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

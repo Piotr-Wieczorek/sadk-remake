@@ -66,7 +66,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^AiHarbor\.Cell$"), "the cell of the harbour's flag"),
         (new(@"^AiNeed\.Enable(Deposits|Fields)$"), "from the good"),
         (new(@"^AiPlayer\.StartContinentId$"), "the continent of the hashed start cell"),
-        (new(@"^AiPlayer\.((Cells\.(clearing\.Producer[AB]|depotCreation\.DepotType))|Construction\.(Hunter\.HunterType|SacrificeSite\.SacrificeGood|owners\[\]\.(ForesterType|ShipGood|ShipyardType))|FoodArrangement\.StoneMine|GoodsArrangement\.goods\[\]|Military\.MilitaryCreation\.Ranking\.rankToType\[\]|ProductionControl\.(constructionInputs\[\]|fishingProduct|plantedGood|secondCarrierId))$"),
+        (new(@"^AiPlayer\.((Cells\.(clearing\.Producer[AB]|depotCreation\.DepotType))|Construction\.(Hunter\.HunterType|SacrificeSite\.SacrificeGood|owners\[\]\.(ForesterType|ShipGood|ShipyardType))|FoodArrangement\.StoneMine|GoodsArrangement\.goods\[\]|Military\.(MilitaryCreation|Upgrade)\.Ranking\.rankToType\[\]|ProductionControl\.(constructionInputs\[\]|fishingProduct|plantedGood|secondCarrierId))$"),
             "looked up from the tribe and the registry at the activation and again by the load"),
         (new(@"^AiPlayer\.(LowResResourceAdds|ResourceAdds)\.width$"), "the map's"),
     };

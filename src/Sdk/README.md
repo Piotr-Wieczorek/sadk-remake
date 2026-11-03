@@ -846,6 +846,43 @@ the player wants it: `World.ComputerPlayer(i)` (null without a computer player i
 the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
 scripts' `logic.ai_disable`. The test mod `tests/TestMods/HillMod` makes the computer players build its banner weaver.
 
+What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
+core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
+`ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`
+(`AiTaskNames`). A class with `[AiTask("name")]` under one of them wraps it (its constructor takes `IAiTask`; derive from
+`AiTask` and call `base.Run`) or replaces it. A task of your own runs for the computer players whose **profile** names it,
+right after the base task its attribute names (`After = AiTaskNames.Military`; after the last without one), with the
+element's attributes as that profile's preferences, so each AI personality decides in data what it does and how eagerly:
+
+```xml
+<Update kind="aiProfile" key="…">
+  <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
+</Update>
+```
+
+```csharp
+[AiTask("towers.upgrade", After = AiTaskNames.Military)]
+public sealed class UpgradeTowers : AiTask
+{
+    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("every", 31) < 1 ? new[] { "every must be 1 or more" } : Array.Empty<string>();
+
+    public override void Run(in AiTaskContext c)
+    {
+        if (!c.Every(c.Use.Int("every", 31))) return;               // the player's own count, as the original's steps
+        foreach (var b in c.Player.Village.TerritoryBuildings)
+            if (c.Player.TryUpgrade(b)) return;                       // the original's test: own, upgradable, cost in stock
+    }
+}
+```
+
+A task runs inside the tick like the base ones: it reads and changes the world through its systems and draws only the
+world's random generator, so every machine of a match runs it the same. One object serves every player and match; what it
+remembers goes into a system of your mod with `[Saved]` members. The load checks each profile's tasks (a name some mod
+registers, its parameters by `CheckParameters`). The base game's computer players upgrade on their own too, as the
+original's do: every 37 ticks one territory building whose type ranks below what its site calls for, when the stock holds
+the upgrade twice (`MilitaryUpgrade`).
+
 ### Map-script functions and statistics categories
 
 A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
@@ -1546,8 +1583,9 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
 - `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
-- `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.Want`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`
+- `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.TryUpgrade`, `AiPlayer.Want`, `AiTask`, `AiTaskAttribute`,
+  `AiTaskContext`, `ComputerPlayerExtensions`, `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`,
+  `ComputerPlayerSystem.ProducerRule`, `IAiTask`
 - `Core.Game.AI.Military`: `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
   `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthRatioQuery`,
   `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
@@ -1651,10 +1689,10 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
-  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`, `BaseKinds`, `BuildingAiSection`,
-  `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`, `DoodadType`,
-  `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
-  `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
+  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`, `AnimalDef`, `BaseKinds`,
+  `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`,
+  `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`,
+  `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
   `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
   `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`,
   `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,

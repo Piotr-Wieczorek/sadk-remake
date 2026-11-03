@@ -328,6 +328,9 @@ public sealed class ModSet : IModObjects
         WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
         // every sacrifice's named effects registered by some mod of the set, their parameters as the effect wants them (mods.md §14.4)
         SacrificeEffectNames.Check(Registry, catalog.Named, diagnostics);
+        // every computer player task a profile names registered by some mod of the set, its parameters as the task wants them
+        // (mods.md §14.4)
+        AiTaskNames.Check(Registry, catalog.Named, diagnostics);
         // every good's settler class registered by some mod of the set (mods.md §14.4)
         SettlerClassNames.Check(Registry, catalog.Named, diagnostics);
         Simulation = catalog;

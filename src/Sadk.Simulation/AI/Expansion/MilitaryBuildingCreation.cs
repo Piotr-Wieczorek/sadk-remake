@@ -316,13 +316,8 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
 
     bool TryUpgradeAt(MapPos c)
     {
-        var village = player.Village;
-        if (!player.Map.InMap(c) || village.BuildingAt(c) is not { } b || b.Owner != player.GamePlayer.Index) return false;
-        if (!b.Definition.Military.TerritoryBuilding || village.UpgradeBlockReason(b) != 0) return false;
-        if (b.Definition.Military.Upgrade?.Entry?.Definition is not BuildingDef target) return false;
-        if (!player.StockHasAll(AiData.CostSet(target, 1))) return false;
-        village.StartUpgrade(b);
-        return true;
+        if (!player.Map.InMap(c) || player.Village.BuildingAt(c) is not { } b || b.Owner != player.GamePlayer.Index) return false;
+        return player.TryUpgrade(b);
     }
 
     /// <summary>
@@ -492,6 +487,17 @@ public sealed class MilitaryBuildingRanking
     /// <c>MilitaryBuildingRanking::Clear</c> S 005a8220: the rank → type map emptied (its tree erased, size 0).
     /// </summary>
     internal void Clear() => rankToType.Clear();
+
+    /// <summary>
+    /// <c>MilitaryBuildingRanking::FindRankOfType</c> S 005a7fb0: the rank whose type is <paramref name="type"/>, in rank order;
+    /// 0 when no rank has it (as rank 0 itself).
+    /// </summary>
+    public int FindRankOfType(int type)
+    {
+        for (int rank = 0; rank < rankToType.Count; rank++)
+            if (rankToType[rank] == type) return rank;
+        return 0;
+    }
 
     /// <summary>
     /// <c>GetTypeForRank</c> S 005a8250: the type of the first rank ≥ <c>rank</c>, the highest when <c>rank</c> is above them all.

@@ -76,13 +76,13 @@ public sealed partial class AiPlayer
     /// <summary>
     /// Row 8 of §4: <c>DestructionSystem::Update</c>.
     /// </summary>
-    void UpdateDestruction(uint t) => Destruction.Update(t);
+    internal void UpdateDestruction(uint t) => Destruction.Update(t);
 
     /// <summary>
     /// Rows 10 to 12 of §4 (S 00582af0): LockSmith every 337 ticks, FoodArrangement then GoodsArrangement every 643,
     /// ProductionControl every 67.
     /// </summary>
-    void UpdateEconomy(uint t)
+    internal void UpdateEconomy(uint t)
     {
         if (t % 337 == 0) LockSmith.Update();
         if (t % 643 == 0)

@@ -1,0 +1,191 @@
+using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// What a computer player's task sees each AI tick: the player, the tick as the original's steps count it
+/// (<c>tick + 5 · slot</c>, unsigned: the players' periodic work falls on different ticks) and the use a profile names the
+/// task with (its parameters, the profile's preferences; empty for a base task).
+/// </summary>
+[ModApi]
+public readonly record struct AiTaskContext(AiPlayer Player, uint Tick, SlotUse Use)
+{
+    /// <summary>
+    /// Whether the task's period of <paramref name="ticks"/> falls on this tick (the original's <c>t % n == 0</c>).
+    /// </summary>
+    public bool Every(int ticks) => ticks > 0 && Tick % (uint)ticks == 0;
+}
+
+/// <summary>
+/// One task of a computer player's AI tick (docs/remake/mods.md §14.4, <see cref="AiTaskNames"/>): core.game's base tasks are
+/// the original's steps of <c>Player::Update</c> S 00582af0, which every computer player runs in their order; a mod's task
+/// runs for the players whose profile names it (<see cref="AiProfileDef.Tasks"/>), right after the base task its attribute
+/// names (<see cref="AiTaskAttribute.After"/>; after the last without one), in the profile's order. It runs inside the
+/// simulation's tick, so it reads and changes the world through its systems and draws only the world's random generator; one
+/// object serves every match and player, so what it remembers goes into a system of its mod with <c>[Saved]</c> members.
+/// <see cref="ISlotUseCheck.CheckParameters"/> checks a profile's use of it when the mods load.
+/// </summary>
+[ModApi]
+[NamedContract(AiTaskNames.Registry)]
+public interface IAiTask : ISlotUseCheck
+{
+    /// <summary>
+    /// The task's work in this AI tick.
+    /// </summary>
+    void Run(in AiTaskContext c);
+}
+
+/// <summary>
+/// Registers a computer player task (<see cref="IAiTask"/>) under its name; a later mod's class under the same name wraps the
+/// earlier one when its constructor takes <see cref="IAiTask"/> (<see cref="StackedPiece{TSelf, TContract}"/>), else replaces it.
+/// </summary>
+[ModApi]
+public sealed class AiTaskAttribute(string name) : NamedAttribute(name)
+{
+    /// <summary>
+    /// The base task (<see cref="AiTaskNames.Base"/>) after which an added task runs; null: after the last.
+    /// </summary>
+    public string? After { get; init; }
+}
+
+/// <summary>
+/// The base of the computer player tasks: a task over the one registered before it under its name (its constructor takes
+/// <see cref="IAiTask"/>) leaves what it does not override, and <c>base</c>, to that one.
+/// <code><![CDATA[
+/// [AiTask("towers.upgrade", After = AiTaskNames.Military)]
+/// public sealed class UpgradeTowers : AiTask
+/// {
+///     public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+///         use.Int("every", 31) < 1 ? new[] { "every must be 1 or more" } : Array.Empty<string>();
+///
+///     public override void Run(in AiTaskContext c)
+///     {
+///         if (!c.Every(c.Use.Int("every", 31))) return;
+///         foreach (var b in c.Player.Village.Buildings)
+///             if (b.Owner == c.Player.Slot && c.Player.TryUpgrade(b)) return;   // one upgrade at a time
+///     }
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi]
+public abstract class AiTask : StackedPiece<AiTask, IAiTask>, IAiTask
+{
+    /// <summary>
+    /// A task at the bottom of its name.
+    /// </summary>
+    protected AiTask() { }
+
+    /// <summary>
+    /// A task over the one registered before it under its name.
+    /// </summary>
+    protected AiTask(IAiTask below) : base(below) { }
+
+    /// <inheritdoc/>
+    public virtual void Run(in AiTaskContext c) => Below?.Run(c);
+
+    /// <inheritdoc/>
+    public virtual IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        Below?.CheckParameters(use, registry) ?? Array.Empty<string>();
+}
+
+/// <summary>
+/// Row 1 of <c>Player::Update</c> S 00582af0: the needs' arrangement every 13 ticks.
+/// </summary>
+[AiTask(AiTaskNames.Arrangement)]
+public sealed class ArrangementTask : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        if (c.Tick % 13 == 0) c.Player.NeedsArrangement.Update();
+    }
+}
+
+/// <summary>
+/// Row 2 of S 00582af0: the next construction chosen every 17 ticks.
+/// </summary>
+[AiTask(AiTaskNames.Selection)]
+public sealed class SelectionTask : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        if (c.Tick % 17 == 0) c.Player.NeedsConstruction.SelectConstruction();
+    }
+}
+
+/// <summary>
+/// Row 3 of S 00582af0: the cells, every tick; a player without cells runs nothing after them.
+/// </summary>
+[AiTask(AiTaskNames.Cells)]
+public sealed class CellsTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.Cells.Update(c.Tick);
+}
+
+/// <summary>
+/// Rows 4 and 5 of S 00582af0: the resource target every 23 ticks and the expansion.
+/// </summary>
+[AiTask(AiTaskNames.Expansion)]
+public sealed class ExpansionTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.UpdateExpansion(c.Tick);
+}
+
+/// <summary>
+/// Row 6 of S 00582af0: the military.
+/// </summary>
+[AiTask(AiTaskNames.Military)]
+public sealed class MilitaryTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.Military.Update(c.Tick);
+}
+
+/// <summary>
+/// Row 7 of S 00582af0: the construction pipeline.
+/// </summary>
+[AiTask(AiTaskNames.Construction)]
+public sealed class ConstructionTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.Construction.Tick(c.Tick);
+}
+
+/// <summary>
+/// Row 8 of S 00582af0: the destruction of buildings.
+/// </summary>
+[AiTask(AiTaskNames.Destruction)]
+public sealed class DestructionTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.UpdateDestruction(c.Tick);
+}
+
+/// <summary>
+/// Row 9 of S 00582af0: the creation of needs every 47 ticks.
+/// </summary>
+[AiTask(AiTaskNames.NeedCreation)]
+public sealed class NeedCreationTask : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        if (c.Tick % 47 == 0) c.Player.NeedCreation.Update();
+    }
+}
+
+/// <summary>
+/// Rows 10 to 12 of S 00582af0: the lock smith, the food and goods arrangement and the production control.
+/// </summary>
+[AiTask(AiTaskNames.Economy)]
+public sealed class EconomyTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.UpdateEconomy(c.Tick);
+}
+
+/// <summary>
+/// Row 13 of S 00582af0: the conquered continents every 1323 ticks.
+/// </summary>
+[AiTask(AiTaskNames.Conquered)]
+public sealed class ConqueredTask : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.UpdateConquered(c.Tick);
+}

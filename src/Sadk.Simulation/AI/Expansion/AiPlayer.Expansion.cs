@@ -114,7 +114,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// Rows 4 and 5 of §4 (<c>Player::Update</c> S 00582af0): the resource system every 23 ticks, then the expansion system.
     /// </summary>
-    void UpdateExpansion(uint t)
+    internal void UpdateExpansion(uint t)
     {
         if (t % 23 == 0) ResourceAi.UpdateExpansionTarget();
         Expansion.Update(t);
@@ -123,7 +123,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// Row 13 of §4: <c>ConqueredContinents::Rebuild</c> S 0058b600 every 1323 ticks.
     /// </summary>
-    void UpdateConquered(uint t)
+    internal void UpdateConquered(uint t)
     {
         if (t % 1323 == 0) Conquered.Rebuild(Cells);
     }

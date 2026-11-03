@@ -19,8 +19,8 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>MilitarySystem::Store</c> S 00585280: the tag <c>Ai MilitarySystem</c> v2; active; MilitaryBuildingCreation;
     /// MilitarySettings; the AttackSystem (<see cref="SaveAttackSystem"/>); SoldierCreation; CatapultConstruction; WeaponProduction;
-    /// CoinProduction; MilitaryUpgrade; Casern; the attack watches, the fight history and the limiter
-    /// (<see cref="SaveAttackWatches"/>). The modules the remake does not run (ai-player.md §3.10, §3.11, §3.14) are written as the
+    /// CoinProduction; MilitaryUpgrade (S 005981f0: active, the index); Casern; the attack watches, the fight history and the
+    /// limiter (<see cref="SaveAttackWatches"/>). The modules the remake does not run (ai-player.md §3.10, §3.11, §3.14) are written as the
     /// original's <c>MilitarySystem::Activate</c> S 00584d00 leaves them (their constructors S 00585b60 with the activations), except
     /// the casern placement switch (<see cref="AiPlayer.CasernPlacementEnabled"/>), which the remake keeps:
     /// <list type="bullet">
@@ -31,7 +31,6 @@ public sealed partial class AiMilitarySystem
     /// (catapultConstructionTime / 5))</c>; no order;</description></item>
     /// <item><description>WeaponProduction and CoinProduction (S 00598890, S 00598560; <c>AiProduction_Activate</c> S 00598880):
     /// active, +0x0c = 1, time 0;</description></item>
-    /// <item><description>MilitaryUpgrade (S 005981f0): active, index 0;</description></item>
     /// <item><description>Casern (S 00597d50; <c>ResetPlacement</c> S 00597cf0): active, the cell iterator reset, no order, the
     /// placement switch;</description></item>
     /// </list>
@@ -41,8 +40,8 @@ public sealed partial class AiMilitarySystem
         w.Section("Ai MilitarySystem", 2);
         w.Bool(Active);
         MilitaryCreation.Save(w);
-        // [TODO] S 00585280: MilitarySettings, SoldierCreation, CatapultConstruction, WeaponProduction, CoinProduction,
-        // MilitaryUpgrade and Casern are written in their activated state, not a running one (not built)
+        // [TODO] S 00585280: MilitarySettings, SoldierCreation, CatapultConstruction, WeaponProduction, CoinProduction and
+        // Casern are written in their activated state, not a running one (not built)
         w.Section("AI MilitarySettings", 0);
         w.Bool(true);
         w.Int32(0);
@@ -67,9 +66,10 @@ public sealed partial class AiMilitarySystem
             w.Int32(1);
             w.Single(0f);
         }
+        // MilitaryUpgrade::Store S 005981f0: active, the index
         w.Section("AI MilitaryUpgrade", 1);
-        w.Bool(true);
-        w.UInt32(0);
+        w.Bool(Upgrade.Active);
+        w.UInt32(Upgrade.NextBuildingIndex);
         w.Section("AI Casern", 0);
         w.Bool(true);
         var casernCells = new MinMaxCellIterator();
@@ -82,16 +82,18 @@ public sealed partial class AiMilitarySystem
 
     /// <summary>
     /// The AI military's checksum part, <c>MilitarySystem::Store</c> S 00585280 without the tags: active,
-    /// MilitaryBuildingCreation, the AttackSystem, the attack watches (count, then each), the fight history (count, then each),
-    /// the MilitaryLimiter.
+    /// MilitaryBuildingCreation, the AttackSystem, MilitaryUpgrade (active, the index), the attack watches (count, then each), the
+    /// fight history (count, then each), the MilitaryLimiter.
     /// <para>[TODO] S 00585280: MilitarySettings before the AttackSystem and SoldierCreation, CatapultConstruction,
-    /// WeaponProduction, CoinProduction, MilitaryUpgrade and Casern after it are not built and not written.</para>
+    /// WeaponProduction, CoinProduction after it and Casern after MilitaryUpgrade are not built and not written.</para>
     /// </summary>
     internal void Write(ChecksumWriter w)
     {
         w.Bool(Active);
         MilitaryCreation.Write(w);
         Attack.Write(w, AttackExpansionTarget);
+        w.Bool(Upgrade.Active);
+        w.UInt32(Upgrade.NextBuildingIndex);
         w.UInt32((uint)AttackWatches.Count);
         foreach (var watch in AttackWatches.Values) watch.Write(w);
         w.UInt32((uint)FightHistory.Count);
@@ -106,8 +108,8 @@ public sealed partial class AiMilitarySystem
     /// and the request from 3; <c>AI MilitaryUpgrade</c>: a 64-bit value at 0, the index from 1; the attack watches (<c>Ai Fight</c>
     /// v1: active, the Unique, the fight, <c>handled</c> from 1) and the fight history (<c>Ai FightSettings</c>, records
     /// <c>Ai FightData</c> v1: two ints, two counts each followed by a dropped int at version 0, a map position) from version 1;
-    /// the limiter from version 2). The remake keeps the active byte, MilitaryBuildingCreation, the attack modules and the casern
-    /// placement switch; the state of the modules it does not run is dropped.
+    /// the limiter from version 2). The remake keeps the active byte, MilitaryBuildingCreation, the attack modules,
+    /// MilitaryUpgrade and the casern placement switch; the state of the modules it does not run is dropped.
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -115,7 +117,7 @@ public sealed partial class AiMilitarySystem
         Active = r.Bool();
         MilitaryCreation.Load(r);
         // [TODO] S 00585d60: the state of MilitarySettings, SoldierCreation, CatapultConstruction, WeaponProduction,
-        // CoinProduction, MilitaryUpgrade and Casern is read and dropped (not built)
+        // CoinProduction and Casern is read and dropped (not built)
         r.Section("AI MilitarySettings", 0);
         r.Bool();
         r.Int32();
@@ -136,10 +138,17 @@ public sealed partial class AiMilitarySystem
             r.Int32();
             r.Single();
         }
+        // MilitaryUpgrade::Load S 00598230: active, the index from version 1 (a 64-bit value dropped at 0, the index 0), the
+        // ranking built again
         int upgrade = r.Section("AI MilitaryUpgrade", 0, 1);
-        r.Bool();
-        if (upgrade > 0) r.UInt32();
-        else r.Int64();
+        Upgrade.Active = r.Bool();
+        if (upgrade > 0) Upgrade.NextBuildingIndex = r.UInt32();
+        else
+        {
+            r.Int64();
+            Upgrade.NextBuildingIndex = 0;
+        }
+        Upgrade.Ranking.Build();
         r.Section("AI Casern", 0);
         r.Bool();
         AiSave.Iterator(r, new MinMaxCellIterator());
