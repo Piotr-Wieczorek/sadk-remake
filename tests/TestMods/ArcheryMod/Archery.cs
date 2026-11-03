@@ -10,10 +10,13 @@ using Sadk.Engine.Simulation;
 namespace ArcheryMod;
 
 /// <summary>
-/// The archery tower's bow (idea 1): <c>&lt;Component use="archery.shooter" level="1"/&gt;</c> on a finished tower shoots at
-/// the nearest enemy settler within the bow's range, a carrier before any other (the point is the enemy's logistics),
-/// with the hit damage, range, cooldown and projectile of the tribe's bow soldier of the level index (the owner's damage
-/// bonus applied as the soldier's would be). An arrow hits by the original's bow roll (<see cref="StrikeRules.HitThreshold"/>:
+/// The archery tower's bow (idea 1): <c>&lt;Component use="archery.shooter" level="1" rangeOf="bavarians"/&gt;</c> on a finished
+/// tower shoots at the nearest enemy settler within its range, a carrier before any other (the point is the enemy's
+/// logistics), with the hit damage, cooldown and projectile of the owner's tribe's bow soldier of the level index (the
+/// owner's damage bonus applied as the soldier's would be). The range is the same for every tribe: the bow range of the
+/// <c>rangeOf</c> tribe's bow soldier of that level (the Bavarian crossbowman: 7 cells at level 1) plus
+/// <see cref="RangeBonus"/>, since the archers stand high up; without <c>rangeOf</c> the owner's tribe's bow soldier's.
+/// An arrow hits by the original's bow roll (<see cref="StrikeRules.HitThreshold"/>:
 /// the bow's blocking chance, +50 against a moving target, the owner's archer sacrifice) and then by the distance: the
 /// chance falls from full next to the tower to <see cref="FarHitPercent"/> % of it at the range's edge. A settler that is
 /// no soldier has <see cref="SettlerLife"/> life points here (the mod's <see cref="Wounds"/>; the original gives it none),
@@ -28,7 +31,13 @@ public sealed class ShooterType : IComponentType
     public IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
     {
         if (use.Int("level", 1) is < 0 or > 4) yield return "level must be 0 to 4";
+        if (use.Get("rangeOf") is { } tribe && !registry.TryGet(BaseKinds.Tribe, tribe, out _)) yield return $"rangeOf names no tribe '{tribe}'";
     }
+
+    /// <summary>
+    /// The cells a tower reaches beyond the <c>rangeOf</c> bow soldier (<c>archery.rangeBonus</c>).
+    /// </summary>
+    [StartupSetting("rangeBonus")] public int RangeBonus { get; set; } = 2;
 
     /// <summary>
     /// The life points of a settler that is no soldier (<c>archery.settlerLife</c>).
@@ -67,6 +76,7 @@ public sealed class ArcherySettings : ISettingsStage
         settings.Int("settlerLife", 30, 1, 200, SettingScope.Startup, "The life points of a settler the archery tower shoots at");
         settings.Int("farHitPercent", 50, 0, 100, SettingScope.Startup, "The archery tower's hit chance at the edge of its range, in percent of the near one");
         settings.Int("restAfterKill", 300, 0, 3000, SettingScope.Startup, "The ticks an archery tower rests after a kill");
+        settings.Int("rangeBonus", 2, 0, 10, SettingScope.Startup, "The cells an archery tower reaches beyond the Bavarian crossbowman");
     }
 }
 
@@ -152,7 +162,12 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
         var military = world.System<MilitarySystem>();
         if (military.Garrisons.TribeOf(tower.Owner) is not { } tribe
             || SoldierTable.GetSoldier(military.Config, tribe, 1, Level)?.Definition?.Soldier is not { } bow) return;
-        if (Target(world, tower, bow.BowRange) is not { } target) return;
+        // the range: the rangeOf tribe's bow soldier of the level (the same for every tribe), else the owner's, plus the bonus
+        var rangeTribe = component.Use.Get("rangeOf") is { } key && world.Registry is { } registry
+            && registry.TryGet(BaseKinds.Tribe, key, out var named) ? named : tribe;
+        int range = (SoldierTable.GetSoldier(military.Config, rangeTribe, 1, Level)?.Definition?.Soldier?.BowRange ?? bow.BowRange)
+            + type.RangeBonus;
+        if (Target(world, tower, range) is not { } target) return;
         Cooldown = bow.AttackTime;
         // the original's bow roll (NMovie::Fight::Start S 007798d0: a hit when the threshold is below rand % 100), then the
         // distance's: full next to the tower, FarHitPercent % of it at the range's edge
@@ -160,7 +175,7 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
             (target as Soldier)?.SoldierGood?.BlockingChance ?? 0, target.Movement.IsBusy, true, military.Sacrifices?.ArcherHitChanceFactor(tower.Owner) ?? 1f));
         bool hit = threshold < (int)(world.Random.Next() % 100);
         int d = Math.Max(1, HexGrid.Distance(tower.Cell, target.Cell));
-        int share = 100 - (100 - type.FarHitPercent) * (d - 1) / Math.Max(1, bow.BowRange - 1);
+        int share = 100 - (100 - type.FarHitPercent) * (d - 1) / Math.Max(1, range - 1);
         hit &= (int)(world.Random.Next() % 100) < share;
         int damage = military.StrikeRules.HitDamageOf(bow, tower.Owner);
         if (target is Soldier)

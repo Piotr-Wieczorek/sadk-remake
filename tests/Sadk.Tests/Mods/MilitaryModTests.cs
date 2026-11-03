@@ -133,6 +133,48 @@ public sealed class MilitaryModTests : IDisposable
     }
 
     /// <summary>
+    /// The tower's range is the Bavarian crossbowman's of its level (7 cells at level 1, <c>rangeOf="bavarians"</c>) plus the
+    /// bonus setting (2): a carrier placed 9 cells away is shot at on the first tick; one placed 10 cells away is never shot
+    /// while it stands farther than 9 (it may walk closer).
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AnArcheryTowerReachesTwoCellsBeyondTheCrossbowman()
+    {
+        if (Load("ArcheryMod", "archery") is not { } set) return;
+        PlayArcheryRange(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayArcheryRange(ModSet set)
+    {
+        var crossbow = set.Registry.Get("good", "good_bowSoldierCrossBow1").As<GoodDef>().Soldier!.BowRange;
+        Assert.Equal(7, crossbow);
+        foreach (int distance in new[] { 9, 10 })
+        {
+            var world = Match(set);
+            var b = Place(world, set.Registry.Get("building", "archery.towerBav"), false);
+            var carrierGood = set.Registry.Entries(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Carrier });
+            var map = world.System<MapSystem>();
+            var cell = HexGrid.Spiral(b.Cell, distance + 1).First(c => HexGrid.Distance(c, b.Cell) == distance && map.InMap(c)
+                && !map.HasBits(c, GridBits.Blocked | GridBits.Building | GridBits.Water));
+            var carrier = world.System<SettlerSystem>().CreateSettler(1, cell, carrierGood, false)!;
+            var host = MatchKit.Host(world);
+            // the carrier's distance on every tick an arrow leaves at it
+            var shotAt = new List<int>();
+            for (int i = 0; i < 200 && !carrier.IsDying; i++)
+            {
+                int d = HexGrid.Distance(carrier.Cell, b.Cell);
+                if (host.Step(1).Records.SelectMany(r => r.Events.ToArray()).OfType<ProjectileAdded>().Any(s => s.Source == b.Id && s.Target == carrier.Id))
+                    shotAt.Add(d);
+            }
+            Assert.All(shotAt, d => Assert.True(d <= 9, $"shot at {d} cells"));
+            if (distance == 9) Assert.Equal(9, shotAt.FirstOrDefault());
+        }
+    }
+
+    /// <summary>
     /// The watchtower is no territory building, so the original's menu for it has no upgrade; with the archery mod its type has
     /// one, and the selection offers it on the first free button (<see cref="SelectionRules.OffersUpgrade"/>); its block reason is
     /// 0 and the command turns it into the archery tower.

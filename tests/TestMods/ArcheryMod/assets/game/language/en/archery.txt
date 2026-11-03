@@ -3,5 +3,6 @@
 !archery.settlerLife	The life points of a settler the archery tower shoots at
 !archery.farHitPercent	The archery tower's hit chance at the edge of its range (percent of the near one)
 !archery.restAfterKill	The ticks an archery tower rests after a kill
+!archery.rangeBonus	The cells an archery tower reaches beyond the Bavarian crossbowman
 archery.tower	Archery Tower
 archery.tower_desc	A watchtower with bowmen: it shoots at enemy settlers in its range, carriers first, and rests after every kill.

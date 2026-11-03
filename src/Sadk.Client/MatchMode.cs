@@ -157,6 +157,12 @@ public sealed partial class MatchView : Node3D
     MapViewStats? stats;
     MatchDebugCommands? debugCommands;
     SimHost? host;
+
+    /// <summary>
+    /// The launch option <c>--stats</c> (after Godot's <c>--</c>): every match runs as with <c>stats=true</c>, a free game started
+    /// from the menu too, so its slow frames, slow interface frames and picture renders are logged.
+    /// </summary>
+    public static bool StatsFromLaunch => OS.GetCmdlineUserArgs().Contains("--stats");
     MapData? map;
     double sinceReport;
     // the local player's messages and the quest slots the quest log lists (hud-panels.md §3.5, §3.7)
@@ -340,8 +346,9 @@ public sealed partial class MatchView : Node3D
         // the match's events on the main thread (MatchEvents): each record after every consumer of the base game's
         session.Driver.Published += c.Events.Publish;
         installs.Add(() => session.Driver.Published -= c.Events.Publish);
-        if (p.Stats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
-        BuildMode.UiFrameProfile.Enabled = p.Stats;
+        bool withStats = p.Stats || StatsFromLaunch;
+        if (withStats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
+        BuildMode.UiFrameProfile.Enabled = withStats;
         ShowReport();
         GD.Print(string.Join("\n", summary));
         // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
