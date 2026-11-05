@@ -1,0 +1,132 @@
+diff -ru a/src/Base/core.game/assets/shaders/terrain/common.gdshaderinc b/src/Base/core.game/assets/shaders/terrain/common.gdshaderinc
+--- a/src/Base/core.game/assets/shaders/terrain/common.gdshaderinc	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/common.gdshaderinc	2026-10-26 12:25:12.555225992 +0100
+@@ -95,3 +95,30 @@
+ // The normal map at a point in the original's axes: rgb the normal, a the mask of the specular light and the ice's
+ // bump; flat and unmasked without a map.
+ vec4 terrain_normal(vec3 p) { return has_normal ? texture(normal_tex, p.xz * nrm_scale) : vec4(0.5, 0.5, 1.0, 0.0); }
++
++#ifdef TERRAIN_PARALLAX
++// TRIAL, not the original's: parallax occlusion mapping from a height (0..1, 1 = the drawn surface) in the normal map's
++// blue, which Godot's NORMAL_MAP does not read. Marches the view ray down to TERRAIN_PARALLAX_DEPTH world units below the
++// surface and returns the point, in the original's axes, whose texels it meets first.
++const float TERRAIN_PARALLAX_DEPTH = 1.5;
++const int TERRAIN_PARALLAX_STEPS = 16;
++vec3 terrain_parallax(vec3 p, vec3 cam) {
++	if (!has_normal) return p;
++	vec3 v = normalize(cam - p);
++	vec2 dir = -v.xz / max(v.y, 0.25) * TERRAIN_PARALLAX_DEPTH;
++	vec2 uv = p.xz * nrm_scale;
++	vec2 gx = dFdx(uv), gy = dFdy(uv);
++	float layer = 1.0 / float(TERRAIN_PARALLAX_STEPS);
++	float d = 0.0;
++	float surf = 1.0 - textureGrad(normal_tex, uv, gx, gy).b;
++	float prev_d = 0.0, prev_surf = surf;
++	for (int i = 0; i < TERRAIN_PARALLAX_STEPS && surf > d; i++) {
++		prev_d = d; prev_surf = surf;
++		d += layer;
++		surf = 1.0 - textureGrad(normal_tex, uv + dir * d * nrm_scale, gx, gy).b;
++	}
++	float a = prev_surf - prev_d, b = surf - d;
++	float hit = d <= 0.0 ? 0.0 : mix(prev_d, d, clamp(a / max(a - b, 1e-5), 0.0, 1.0));
++	return vec3(p.x + dir.x * hit, p.y, p.z + dir.y * hit);
++}
++#endif
+diff -ru a/src/Base/core.game/assets/shaders/terrain/passes/blend.gdshaderinc b/src/Base/core.game/assets/shaders/terrain/passes/blend.gdshaderinc
+--- a/src/Base/core.game/assets/shaders/terrain/passes/blend.gdshaderinc	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/passes/blend.gdshaderinc	2026-10-26 12:23:37.164949146 +0100
+@@ -14,6 +14,10 @@
+ 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
+ 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+ 	vec3 p = sadk_to_d3d(wpos);
++	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
++#ifdef TERRAIN_PARALLAX
++	p = terrain_parallax(p, cam);
++#endif
+ 	if (sadk_terrain_normal_on && baked_weight > 0.0) {
+ 		// the baked smooth normal in place of the interpolated one where the level keeps every height sample (common:
+ 		// terrain_light_normal), its tangent made as the vertices' ((n x X) x n)
+@@ -22,7 +26,6 @@
+ 		TANGENT = normalize((VIEW_MATRIX * vec4(cross(cross(n, vec3(1.0, 0.0, 0.0)), n), 0.0)).xyz);
+ 		BINORMAL = cross(NORMAL, TANGENT);
+ 	}
+-	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
+ 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
+ 	vec4 d = texture(diffuse_tex, uv);
+ 	vec4 mask = texture(mask_tex, UV2 + 0.5 / vec2(textureSize(mask_tex, 0)));
+diff -ru a/src/Base/core.game/assets/shaders/terrain/passes/solid.gdshaderinc b/src/Base/core.game/assets/shaders/terrain/passes/solid.gdshaderinc
+--- a/src/Base/core.game/assets/shaders/terrain/passes/solid.gdshaderinc	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/passes/solid.gdshaderinc	2026-10-26 12:23:37.164949146 +0100
+@@ -5,6 +5,10 @@
+ 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
+ 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+ 	vec3 p = sadk_to_d3d(wpos);
++	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
++#ifdef TERRAIN_PARALLAX
++	p = terrain_parallax(p, cam);
++#endif
+ 	if (sadk_terrain_normal_on && baked_weight > 0.0) {
+ 		// the baked smooth normal in place of the interpolated one where the level keeps every height sample (common:
+ 		// terrain_light_normal), its tangent made as the vertices' ((n x X) x n)
+@@ -13,7 +17,6 @@
+ 		TANGENT = normalize((VIEW_MATRIX * vec4(cross(cross(n, vec3(1.0, 0.0, 0.0)), n), 0.0)).xyz);
+ 		BINORMAL = cross(NORMAL, TANGENT);
+ 	}
+-	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
+ 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
+ 	vec4 d = texture(diffuse_tex, uv);
+ 	vec4 nm = terrain_normal(p);
+diff -ru a/src/Base/core.game/assets/shaders/terrain/plain_blend.gdshader b/src/Base/core.game/assets/shaders/terrain/plain_blend.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/plain_blend.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/plain_blend.gdshader	2026-10-26 12:23:37.116947978 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ render_mode blend_mix, depth_draw_never;
+ #define TERRAIN_BLEND_PASS
+ #include "types/plain.gdshaderinc"
+diff -ru a/src/Base/core.game/assets/shaders/terrain/plain.gdshader b/src/Base/core.game/assets/shaders/terrain/plain.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/plain.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/plain.gdshader	2026-10-26 12:23:37.112947881 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ #include "types/plain.gdshaderinc"
+ #include "light/diffuse.gdshaderinc"
+ #include "passes/solid.gdshaderinc"
+diff -ru a/src/Base/core.game/assets/shaders/terrain/specular_blend.gdshader b/src/Base/core.game/assets/shaders/terrain/specular_blend.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/specular_blend.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/specular_blend.gdshader	2026-10-26 12:23:37.124948172 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ render_mode blend_mix, depth_draw_never;
+ #define TERRAIN_BLEND_PASS
+ #include "types/plain.gdshaderinc"
+diff -ru a/src/Base/core.game/assets/shaders/terrain/specular.gdshader b/src/Base/core.game/assets/shaders/terrain/specular.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/specular.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/specular.gdshader	2026-10-26 12:23:37.120948076 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ #include "types/plain.gdshaderinc"
+ #include "light/specular.gdshaderinc"
+ #include "passes/solid.gdshaderinc"
+diff -ru a/src/Base/core.game/assets/shaders/terrain/underwater_blend.gdshader b/src/Base/core.game/assets/shaders/terrain/underwater_blend.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/underwater_blend.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/underwater_blend.gdshader	2026-10-26 12:23:37.132948367 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ render_mode blend_mix, depth_draw_never;
+ #define TERRAIN_BLEND_PASS
+ #include "types/underwater.gdshaderinc"
+diff -ru a/src/Base/core.game/assets/shaders/terrain/underwater.gdshader b/src/Base/core.game/assets/shaders/terrain/underwater.gdshader
+--- a/src/Base/core.game/assets/shaders/terrain/underwater.gdshader	2026-10-26 11:34:10.000000000 +0100
++++ b/src/Base/core.game/assets/shaders/terrain/underwater.gdshader	2026-10-26 12:23:37.128948270 +0100
+@@ -1,4 +1,5 @@
+ shader_type spatial;
++#define TERRAIN_PARALLAX
+ #include "types/underwater.gdshaderinc"
+ #include "light/diffuse.gdshaderinc"
+ #include "passes/solid.gdshaderinc"
