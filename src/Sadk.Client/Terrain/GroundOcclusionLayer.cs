@@ -38,7 +38,13 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     // gathered on the main thread for the next job: heights sampled since, the texels whose terrain occlusion they reach,
     // the texels to compose, and whether the whole map is to be baked
     readonly List<(TexelRect Rect, float[] Values)> pendingHeights = new();
-    TexelRect pendingTerrain = TexelRect.Empty, pendingCompose = TexelRect.Empty;
+    TexelRect pendingTerrain = TexelRect.Empty;
+    // the texels to compose again, as separate rectangles (overlapping ones merged): changes far apart do not make one box
+    // over the ground between them
+    readonly List<TexelRect> pendingCompose = new();
+
+    // an update's worker time from which it is logged
+    const double SlowUpdateMilliseconds = 50;
     bool pendingAll;
     WorkerJob<Result>? job;
 
@@ -59,7 +65,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     /// <summary>
     /// Whether a job runs or changes wait for one.
     /// </summary>
-    public bool Pending => job is not null || pendingAll || !pendingCompose.IsEmpty || !pendingTerrain.IsEmpty;
+    public bool Pending => job is not null || pendingAll || pendingCompose.Count > 0 || !pendingTerrain.IsEmpty;
 
     /// <summary>
     /// What the bakes cost since the last <see cref="TakeCounters"/>: whole bakes and window updates with their worker
@@ -108,7 +114,8 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
         bake = null;
         texture = null;
         pendingHeights.Clear();
-        pendingTerrain = pendingCompose = TexelRect.Empty;
+        pendingTerrain = TexelRect.Empty;
+        pendingCompose.Clear();
         pendingAll = false;
         RenderGlobals.Set(StrengthGlobal, 0f);
     }
@@ -193,7 +200,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     void Dirty(Occluder o)
     {
         if (bake is null || level != GroundOcclusionLevel.Objects || pendingAll) return;
-        pendingCompose = pendingCompose.Union(bake.TexelsOf(o));
+        Compose(bake.TexelsOf(o));
     }
 
     // ── height changes ──
@@ -215,8 +222,22 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
             pendingHeights.Add((rect, bake.SampleHeights(rect)));
             var reached = bake.Reached(rect);
             pendingTerrain = pendingTerrain.Union(reached);
-            pendingCompose = pendingCompose.Union(reached);
+            Compose(reached);
         }
+    }
+
+    // a rectangle to compose again, merged with every pending one it overlaps
+    void Compose(TexelRect rect)
+    {
+        if (rect.IsEmpty) return;
+        for (int i = pendingCompose.Count - 1; i >= 0; i--)
+            if (pendingCompose[i].Overlaps(rect))
+            {
+                rect = rect.Union(pendingCompose[i]);
+                pendingCompose.RemoveAt(i);
+                i = pendingCompose.Count;
+            }
+        pendingCompose.Add(rect);
     }
 
     // ── jobs ──
@@ -250,17 +271,19 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
                 Updates = counters.Updates + 1, UpdateMilliseconds = counters.UpdateMilliseconds + r.Milliseconds,
                 UpdateTexels = counters.UpdateTexels + r.Texels, UploadMilliseconds = counters.UploadMilliseconds + upload,
             };
+        // a whole bake is logged; an update only when it is slow (the counters keep them all for the reports)
         var c = System.Globalization.CultureInfo.InvariantCulture;
-        GD.Print(r.Whole
-            ? string.Create(c, $"occlusion: {bake.Width} x {bake.Height} texels, {occluders.Count} occluders ({level}) baked in {r.Milliseconds:0.0} ms on workers, uploaded in {upload:0.0} ms")
-            : string.Create(c, $"occlusion: {r.Texels} texels updated in {r.Milliseconds:0.0} ms on workers, uploaded in {upload:0.0} ms"));
+        if (r.Whole)
+            GD.Print(string.Create(c, $"occlusion: {bake.Width} x {bake.Height} texels, {occluders.Count} occluders ({level}) baked in {r.Milliseconds:0.0} ms on workers, uploaded in {upload:0.0} ms"));
+        else if (r.Milliseconds >= SlowUpdateMilliseconds || upload >= 2)
+            GD.Print(string.Create(c, $"occlusion: {r.Texels} texels updated in {r.Milliseconds:0.0} ms on workers, uploaded in {upload:0.0} ms"));
     }
 
     // the changes gathered since go to a worker as one job, unless one runs
     void Start()
     {
         if (job is not null || bake is null) return;
-        if (!pendingAll && pendingCompose.IsEmpty && pendingTerrain.IsEmpty) return;
+        if (!pendingAll && pendingCompose.Count == 0 && pendingTerrain.IsEmpty) return;
         var b = bake;
         int gen = generation;
         // the objects as they are now; the job reads only this copy
@@ -269,7 +292,8 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
         {
             pendingAll = false;
             pendingHeights.Clear();
-            pendingTerrain = pendingCompose = TexelRect.Empty;
+            pendingTerrain = TexelRect.Empty;
+            pendingCompose.Clear();
             // the whole surface is sampled on the worker: a height change while it runs samples its texels on the main thread
             // and the next job puts them in and computes their reach again
             job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
@@ -282,17 +306,19 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
             return;
         }
         var heights = pendingHeights.ToArray();
-        var (terrainRect, composeRect) = (pendingTerrain, pendingCompose);
+        var terrainRect = pendingTerrain;
+        var composeRects = pendingCompose.ToArray();
         pendingHeights.Clear();
-        pendingTerrain = pendingCompose = TexelRect.Empty;
+        pendingTerrain = TexelRect.Empty;
+        pendingCompose.Clear();
         job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var (rect, values) in heights) b.SetHeights(rect, values);
             b.ComputeTerrain(terrainRect);
-            b.Compose(composeRect, objects);
+            foreach (var rect in composeRects) b.Compose(rect, objects);
             var image = b.ToImage();
-            return new Result(gen, image, sw.Elapsed.TotalMilliseconds, false, composeRect.Count);
+            return new Result(gen, image, sw.Elapsed.TotalMilliseconds, false, composeRects.Sum(r => r.Count));
         });
     }
 

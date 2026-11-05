@@ -1,16 +1,16 @@
 <Defs>
-  <!-- Doctrine of the Human Wave, one per tribe: a desperation attack paid in the tribe's hammers, bread and fish. For its
+  <!-- Doctrine of the Human Wave, one per tribe: a desperation attack paid in the tribe's tools, bread and fish. For its
        duration the owner's sword groups lose less to the group dampening (HumanWave.cs). Its icon is a cell of ui_buffs no
        original sacrifice uses (the fist). -->
   <Sacrifice key="humanwave.doctrineBav" Name="humanwave.doctrine" GfxName="carrierSpeedGfx" IconTexture="ui_buffs" IconRegion="400 180 40 40" Duration="3000" Category="Fight"
              Target="Owner" RegenerationDelay="3600" ResearchDuration="9000">
-    <Costs><Item Good="hammer" Amount="6"/><Item Good="bread" Amount="6"/><Item Good="fishBav" Amount="6"/></Costs>
+    <Costs><Item Good="toolBav" Amount="6"/><Item Good="pretzel" Amount="6"/><Item Good="fishBav" Amount="6"/></Costs>
   </Sacrifice>
   <Sacrifice key="humanwave.doctrineScots" parent="humanwave.doctrineBav">
-    <Costs><Item Good="hammer" Amount="6"/><Item Good="bread" Amount="6"/><Item Good="fishScots" Amount="6"/></Costs>
+    <Costs><Item Good="toolScots" Amount="6"/><Item Good="bread" Amount="6"/><Item Good="fishScots" Amount="6"/></Costs>
   </Sacrifice>
   <Sacrifice key="humanwave.doctrineEgypt" parent="humanwave.doctrineBav">
-    <Costs><Item Good="hammer" Amount="6"/><Item Good="cornBread" Amount="6"/><Item Good="fish" Amount="6"/></Costs>
+    <Costs><Item Good="tool" Amount="6"/><Item Good="cornBread" Amount="6"/><Item Good="fish" Amount="6"/></Costs>
   </Sacrifice>
   <!-- offered at the tribes' temples, beside a map's own list -->
   <Update kind="tribe" key="bavarians"><OfferedSacrifices><Add>humanwave.doctrineBav</Add></OfferedSacrifices></Update>

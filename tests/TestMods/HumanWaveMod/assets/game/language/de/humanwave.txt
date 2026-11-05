@@ -1,3 +1,3 @@
 // Texte von humanwave (Schlüssel TAB Text, wie die Tabellen des Originals)
 humanwave.doctrine	Doktrin der Menschenwelle
-humanwave.doctrine_desc	Für ihre Dauer verlieren deine Schwertkämpfer im gemeinsamen Kampf weniger an Wucht: drei von ihnen schlagen doppelt so hart wie einer. Ein Angriff der Verzweiflung, bezahlt mit Hämmern, Brot und Fisch.
+humanwave.doctrine_desc	Für ihre Dauer verlieren deine Schwertkämpfer im gemeinsamen Kampf weniger an Wucht: drei von ihnen schlagen doppelt so hart wie einer. Ein Angriff der Verzweiflung, bezahlt mit Werkzeug, Brot und Fisch.

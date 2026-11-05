@@ -447,9 +447,16 @@ public sealed class MilitaryModTests : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void PlayHumanWave(ModSet set)
     {
-        // one definition per tribe, paid in hammers, bread and fish
-        foreach (var key in new[] { "humanwave.doctrineBav", "humanwave.doctrineScots", "humanwave.doctrineEgypt" })
-            Assert.Equal(3, set.Registry.Get(BaseKinds.Sacrifice, key).As<SacrificeDef>().Costs.Count);
+        // one definition per tribe, paid in the tribe's tools, bread and fish: goods its carriers transport (a rank above 0;
+        // the original's hammer is only the picture a worker carries, rank 0 for every tribe)
+        foreach (var (key, tribe) in new[] { ("humanwave.doctrineBav", "bavarians"), ("humanwave.doctrineScots", "scots"), ("humanwave.doctrineEgypt", "egyptians") })
+        {
+            var costs = set.Registry.Get(BaseKinds.Sacrifice, key).As<SacrificeDef>().Costs;
+            Assert.Equal(3, costs.Count);
+            foreach (var cost in costs)
+                Assert.True(((GoodDef)cost.Good!.Definition).TransportPriority.Any(p => p.Key.Entry?.Key == tribe && p.Value > 0),
+                    $"{key}: {cost.Good.Entry?.Key} is not transported by the {tribe}");
+        }
         var world = Match(set);
         var strikes = world.System<MilitarySystem>().StrikeRules;
         // nothing runs: the original's 0.2 for everyone

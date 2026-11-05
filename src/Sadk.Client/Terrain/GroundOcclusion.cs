@@ -62,11 +62,25 @@ public readonly record struct Occluder(float X, float Z, float Radius, float Cen
     }
 
     /// <summary>
-    /// Whether two occluders darken the ground alike (within a thousandth of a unit: an object only set on the ground
-    /// again keeps its occluder).
+    /// Whether two occluders darken the ground alike to the eye: their places within <see cref="NearPlace"/> and their radius
+    /// and height within <see cref="NearShare"/> of the larger. An object only set on the ground again keeps its occluder, and a
+    /// growing tree or a sinking building composes its texels again in steps, not every tick (the layer keeps the occluder
+    /// composed until the change passes the step).
     /// </summary>
     public bool Near(Occluder o) =>
-        MathF.Abs(X - o.X) < 1e-3f && MathF.Abs(Z - o.Z) < 1e-3f && MathF.Abs(Radius - o.Radius) < 1e-3f && MathF.Abs(Centre - o.Centre) < 1e-3f;
+        MathF.Abs(X - o.X) < NearPlace && MathF.Abs(Z - o.Z) < NearPlace
+        && MathF.Abs(Radius - o.Radius) <= NearShare * MathF.Max(Radius, o.Radius) + 1e-3f
+        && MathF.Abs(Centre - o.Centre) <= NearShare * MathF.Max(Centre, o.Centre) + 1e-3f;
+
+    /// <summary>
+    /// How far an occluder may move and still darken the ground alike (world units).
+    /// </summary>
+    public const float NearPlace = 0.05f;
+
+    /// <summary>
+    /// How much an occluder's radius or height may change and still darken the ground alike (a share of the larger).
+    /// </summary>
+    public const float NearShare = 0.08f;
 
     /// <summary>
     /// How far from its axis the occluder darkens the ground (world units): where the sphere's share of the sky falls
