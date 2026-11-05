@@ -149,12 +149,12 @@ public sealed partial class CurrentMatch
     internal void RevealHud() => View.Target?.RevealHud();
 
     /// <summary>
-    /// The game screen's keys that work while the HUD is hidden besides the pause: the speed, the HUD toggle, the save and the
-    /// settings panel (which shows the HUD again).
+    /// The game screen's keys that work while the HUD is hidden besides the pause: the speed, the HUD toggle, the quick save
+    /// and quick load and the settings panel (which shows the HUD again).
     /// </summary>
     static readonly HashSet<string> KeysWithoutHud = new(StringComparer.Ordinal)
     {
-        SpeedAction, HudAction, SaveAction, Panels.IngameSettingsPanel.SettingsAction,
+        SpeedAction, HudAction, SaveAction, QuickLoadAction, Panels.IngameSettingsPanel.SettingsAction,
     };
 
     /// <summary>

@@ -50,6 +50,7 @@ public static class MatchInstallers
     {
         var intents = c.Intents;
         c.View.AddChild(new Autosave(c.Host, c.Match, c.Messages, c.Local, () => intents.Emit("core.game.save", ("name", Autosave.SaveName))));
+        c.Ui.AddChild(new QuickSave(c.Host, c.Match, c.Messages, intents, c.Local, c.Params.Back));
         var running = session = new MatchSession(c.Host, c.Match, intents, c.Params.Ticks, c.Params.Log, c.HotkeyClick);
         running.Driver.Published += published;
         foreach (var a in advanced) running.Driver.Advanced += a;

@@ -115,7 +115,7 @@ public sealed partial class MatchView
     /// markers (<see cref="RenderLayers.Overlays"/>: the selection ring, the placement marker, the construction-place icons; the
     /// military flags, borders and decals stay), the pause panel's picture, and the mouse pointer (<see cref="CursorMode"/>,
     /// <see cref="CursorState.Hidden"/>). The game screen's keys that open panels and the clicks on the world do nothing
-    /// (<see cref="CurrentMatch.TakesKey"/>); the camera, the pause, the speed, the save and the HUD toggle keep working. The end
+    /// (<see cref="CurrentMatch.TakesKey"/>); the camera, the pause, the speed, the quick save and load and the HUD toggle keep working. The end
     /// of the game and the settings panel show it again (<see cref="HudRevealed"/>), and the match's end ends every hiding.
     /// <para>
     /// The original has this as the developer switch <c>ui.Hide UI</c>: <c>nUi::Root::Render</c> S 00491660 skips the widget tree

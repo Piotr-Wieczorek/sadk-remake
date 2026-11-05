@@ -9,18 +9,29 @@ namespace Core.Game.Rendering;
 public sealed partial class CurrentMatch
 {
     /// <summary>
-    /// The input action of the save key (the remake's own: the original saves only through its load and save panel,
-    /// save-format.md §3.7); it emits <c>core.game.save</c>.
+    /// The input action of the quick save key (the remake's own: the original saves only through its load and save panel,
+    /// save-format.md §3.7; <see cref="QuickSave"/>), and the intent that writes a save.
     /// </summary>
     public const string SaveAction = "core.game.save";
 
     /// <summary>
-    /// The save key with its default key (F5), rebindable in <c>settings.xml &lt;Input&gt;</c>.
+    /// The input action of the quick load key (the remake's own, <see cref="QuickSave"/>).
+    /// </summary>
+    public const string QuickLoadAction = "core.game.quickload";
+
+    /// <summary>
+    /// The quick save and quick load keys with their default keys (F5, F9), rebindable in <c>settings.xml &lt;Input&gt;</c>.
     /// </summary>
     public static IReadOnlyList<(string Action, InputEvent[] Events)> SaveActions => new (string, InputEvent[])[]
     {
         (SaveAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.F5 } }),
+        (QuickLoadAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.F9 } }),
     };
+
+    /// <summary>
+    /// A save was written (<see cref="SaveMatch"/>): its name as written.
+    /// </summary>
+    public event Action<string>? Saved;
 
     /// <summary>
     /// The folder the game's saves go into: <c>saves</c> in the user's data folder (<see cref="UserData.Root"/>, where the
@@ -59,8 +70,8 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// Writes the running match into the save folder, between two ticks (the handler runs from the input, outside the tick
     /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
-    /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260), or under the default name
-    /// (the remake's save key); with the local player's message list (<see cref="MessageArchive"/>, §7).
+    /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260; the autosave's and the quick
+    /// save's), or under the default name without one; with the local player's message list (<see cref="MessageArchive"/>, §7).
     /// <para>
     /// [TODO] S 005aa260: the busy cursor while writing and <c>UserProfile::SetLastSaveName</c> (offline and as the host)
     /// are not built (the remake has neither the cursor pictures nor a user profile).
@@ -76,6 +87,7 @@ public sealed partial class CurrentMatch
             var path = Path.Combine(SaveFolder, name + SaveGame.FileExtension);
             host.SaveFile(path, MessageArchive.Target);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
+            Saved?.Invoke(name);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

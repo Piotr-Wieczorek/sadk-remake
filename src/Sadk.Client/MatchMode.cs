@@ -47,7 +47,7 @@ namespace Core.Game.Rendering;
 /// the selection picture's buttons, the minimap, the message list) is the HUD; <c>debug=true</c> shows the debug panel (the
 /// tick driver's status, speed, pause, log) and the build's report as well. <c>load</c> builds the world from a save (a
 /// <c>.aav</c> path, or a name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the
-/// running match there under the default name (<see cref="CurrentMatch.SaveAction"/>), <c>cbMenu</c>'s <c>!Save</c> under a name
+/// running match there as the quick save and F9 loads it (<see cref="QuickSave"/>), <c>cbMenu</c>'s <c>!Save</c> under a name
 /// typed in the save panel.
 /// <c>god</c> (debug, the remake's own) makes players gods (<see cref="MatchSetup.GodPlayers"/>, core.game's
 /// <c>GodModeSystem</c>: buildings placed complete, depots always full, soldiers of every level, the whole map seen):

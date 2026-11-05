@@ -1,0 +1,100 @@
+using Godot;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// The quick save and the quick load, the remake's own (the original saves and loads only through its load and save panel,
+/// save-format.md §3.7): the save key (<see cref="CurrentMatch.SaveAction"/>, F5) writes the running match as the save
+/// <see cref="SaveName"/> through <c>core.game.save</c>, overwriting the last one as the autosave does, and once it is written
+/// (<see cref="CurrentMatch.Saved"/>) posts <see cref="SavedKey"/> to the local player's message list; the load key
+/// (<see cref="CurrentMatch.QuickLoadAction"/>, F9) starts that save as the load panel starts a save (<see cref="Hud.LoadSavePanel.LoadIntent"/>, with the match's way back), or
+/// posts <see cref="NoneKey"/> when there is none. Both only in an offline session, as the autosave, and only when the game
+/// screen takes the key (<see cref="CurrentMatch.TakesKey"/>). The message is posted after the save, so the save holds only the
+/// original's messages.
+/// </summary>
+public sealed partial class QuickSave : Node
+{
+    /// <summary>
+    /// The quick save's name in the save folder.
+    /// </summary>
+    public const string SaveName = "Quicksave";
+
+    /// <summary>
+    /// The message posted after a quick save.
+    /// </summary>
+    public const string SavedKey = "!core.game.quicksave.saved";
+
+    /// <summary>
+    /// The message posted when the load key finds no quick save.
+    /// </summary>
+    public const string NoneKey = "!core.game.quickload.none";
+
+    /// <summary>
+    /// The messages' type (the autosave's, 8).
+    /// </summary>
+    public const int MessageType = Autosave.MessageType;
+
+    readonly SimHost? host;
+    readonly CurrentMatch match = null!;
+    readonly Messages.MessageStore messages = null!;
+    readonly IntentEmitter intents = null!;
+    readonly int local;
+    readonly string? back;
+
+    public QuickSave() { }
+
+    /// <param name="host">the match's session</param>
+    /// <param name="match">the match (which keys the game screen takes)</param>
+    /// <param name="messages">the local player's message list</param>
+    /// <param name="intents">where the save and the load go</param>
+    /// <param name="local">the local player</param>
+    /// <param name="back">the match's way back, kept by the loaded match</param>
+    public QuickSave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, IntentEmitter intents, int local, string? back)
+    {
+        this.host = host;
+        this.match = match;
+        this.messages = messages;
+        this.intents = intents;
+        this.local = local;
+        this.back = back;
+        Name = "QuickSave";
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    /// <summary>
+    /// The quick save's file.
+    /// </summary>
+    public static string SavePath => Path.Combine(CurrentMatch.SaveFolder, SaveName + SaveGame.FileExtension);
+
+    public override void _EnterTree() => match.Saved += Written;
+
+    public override void _ExitTree() => match.Saved -= Written;
+
+    // the save handler wrote a save: the quick save's message
+    void Written(string name)
+    {
+        if (name == SaveName) messages.Post(new MessagePosted(local, SavedKey, MessageType, MapPos.None));
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        bool save = e.IsActionPressed(CurrentMatch.SaveAction), load = !save && e.IsActionPressed(CurrentMatch.QuickLoadAction);
+        if (!save && !load) return;
+        GetViewport().SetInputAsHandled();
+        if (host is not { Local: true } || !match.TakesKey(save ? CurrentMatch.SaveAction : CurrentMatch.QuickLoadAction)) return;
+        if (save)
+        {
+            intents.Emit(CurrentMatch.SaveAction, ("name", SaveName));
+            return;
+        }
+        if (!File.Exists(SavePath))
+        {
+            messages.Post(new MessagePosted(local, NoneKey, MessageType, MapPos.None));
+            return;
+        }
+        intents.Emit(Hud.LoadSavePanel.LoadIntent(SavePath, back));
+    }
+}

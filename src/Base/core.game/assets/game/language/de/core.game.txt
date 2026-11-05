@@ -64,6 +64,9 @@
 !core.game.cyclespeed	Spielgeschwindigkeit
 !core.game.hud.toggle	Oberfläche und Mauszeiger ausblenden
 !core.game.save	Schnellspeichern
+!core.game.quickload	Schnellladen
+!core.game.quicksave.saved	Spiel gespeichert (Schnellspeichern)
+!core.game.quickload.none	Noch kein Schnellspeicherstand zum Laden
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen
 !core.game.statistics	Statistik
