@@ -1,7 +1,7 @@
 using Godot;
 using Sadk.Engine.Simulation;
 using Core.Game.Rendering.Buildings;
-using Core.Game.Rendering.Terrain;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -131,67 +131,58 @@ public static class SelectionRingRules
     /// The style (texture index in <c>decals.xml</c>) of a building's marker: 2 for an enemy's, else 1.
     /// </summary>
     public static int Style(bool enemy) => enemy ? 2 : 1;
-
-    /// <summary>
-    /// Whether a marker's square (side size × √2, which holds it at every turn) lies wholly over the sea, so that
-    /// <c>DecalProjector::BuildVertices</c> S 004efe20 lifts every vertex to the sea level with the up normal and the marker is
-    /// the flat square there: the grid vertices of the triangles under the square all lie below the sea. No drawn point of a
-    /// triangle rises above its highest corner: the flat surface interpolates the corners, and the smooth one's cubic patch
-    /// lies in the hull of its controls, each edge control between the edge's two corners (the slopes are limited to keep each
-    /// edge monotone, <c>TerrainSurface.Slope</c>) and the centre one clamped to the corners; the levels of detail lie on their
-    /// patches. False where the square leaves the map.
-    /// </summary>
-    public static bool OverSea(TerrainSurface surface, float seaY, Vector3 centre, float size)
-    {
-        float h = size * MathF.Sqrt(2f) / 2;
-        var (min, max) = surface.Extent;
-        if (centre.X - h < min.X || centre.X + h > max.X || centre.Z - h < min.Y || centre.Z + h > max.Y) return false;
-        var p = surface.ToGrid(centre.X - h, centre.Z + h);
-        var q = surface.ToGrid(centre.X + h, centre.Z - h);
-        int r0 = Math.Max(0, (int)MathF.Floor(MathF.Min(p.Y, q.Y)));
-        int r1 = Math.Min(surface.VertexHeight - 1, (int)MathF.Ceiling(MathF.Max(p.Y, q.Y)));
-        // a grid column is the vertex index plus half a step on odd rows
-        int c0 = Math.Max(0, (int)MathF.Floor(MathF.Min(p.X, q.X)) - 1);
-        int c1 = Math.Min(surface.VertexWidth - 1, (int)MathF.Ceiling(MathF.Max(p.X, q.X)) + 1);
-        for (int vy = r0; vy <= r1; vy++)
-            for (int vx = c0; vx <= c1; vx++)
-                if (surface.Sample(vx, vy) >= seaY) return false;
-        return true;
-    }
 }
 
 /// <summary>
-/// The selection marker on the ground (<c>ai::render::SelectionMarker</c>): the square of the marker's texture laid on the
-/// terrain under the selected flag, street cell, building or chosen cell (<see cref="SelectionRingRules"/>), turning
-/// slowly. A square that holds the marker's square at every turn (side × √2) is laid on the drawn terrain once per selection
-/// (<see cref="GroundDecal"/>) with the offsets from the centre over the size as its texture coordinates; the shader turns them
-/// (<see cref="SelectionRingRules.Uv"/>, the turn a uniform) and draws only where they fall in the marker's square, which is
-/// the original's clipped turned square.
-/// <para>
-/// A ship's marker, which the original lays again every frame, is the flat square at the sea level over the open sea
-/// (<see cref="SelectionRingRules.OverSea"/>), built once and moved with the ship; over the coast the shown mesh moves with the
-/// ship while a worker lays the marker for its latest place.
-/// </para>
+/// The selection markers on the ground (<c>ai::render::SelectionMarker</c>, up to four): what they mark and how large comes from
+/// <see cref="SelectionRingRules"/>; the shaders that draw the ground (the terrain passes, the streets, the ground decals) add
+/// each marker's light to their own pixels (<c>shaders/overlay/markers.gdshaderinc</c>), read from core.game's globals
+/// <see cref="MarkerGlobals"/> (centre, size, style), <see cref="AngleGlobal"/> (the turn) and <see cref="TexturesGlobal"/>
+/// (the textures of <c>settings/decals.xml</c> as the layers of one array). The original lays a decal mesh on its terrain for
+/// each marker every frame; here nothing is laid, so a marker costs no work when it moves (a ship's follows it every frame,
+/// <c>UpdateDecal</c> S 006b0d00) and lies exactly on every terrain detail. A view without the overlays (the HUD hidden, the
+/// mirror, the pictures) draws none.
 /// </summary>
-public sealed partial class SelectionRing : MeshInstance3D
+public sealed partial class SelectionRing : Node
 {
-    /// <summary>
-    /// The marker's shader.
-    /// </summary>
-    public const string ShaderPath = "shaders/overlay/selectionring.gdshader";
-
     /// <summary>
     /// The decal textures' list (<c>settings/decals.xml</c>, its <c>&lt;Texture name&gt;</c> entries).
     /// </summary>
     public const string DecalsFile = "game/settings/decals.xml";
 
+    /// <summary>
+    /// The four markers' globals: x, z of the centre, the size, the style + 1 (0: no marker).
+    /// </summary>
+    public static readonly string[] MarkerGlobals = { "sadk_marker_0", "sadk_marker_1", "sadk_marker_2", "sadk_marker_3" };
+
+    /// <summary>
+    /// The markers' turn (<see cref="SelectionRingRules.Angle"/>, modulo 2π).
+    /// </summary>
+    public const string AngleGlobal = "sadk_marker_angle";
+
+    /// <summary>
+    /// The decal textures as one array, a layer per entry of <see cref="DecalsFile"/> in its order.
+    /// </summary>
+    public const string TexturesGlobal = "sadk_marker_textures";
+
+    /// <summary>
+    /// The side of the array's layers (the textures are scaled to it).
+    /// </summary>
+    public const int LayerSize = 256;
+
+    /// <summary>
+    /// The globals core.game declares for the markers.
+    /// </summary>
+    public static IEnumerable<(string Name, RenderingServer.GlobalShaderParameterType Type, Variant Value)> Globals =>
+        MarkerGlobals.Select(n => (n, RenderingServer.GlobalShaderParameterType.Vec4, (Variant)Vector4.Zero))
+            .Append((AngleGlobal, RenderingServer.GlobalShaderParameterType.Float, (Variant)0f))
+            .Append((TexturesGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant)));
+
     readonly MapRenderer renderer = null!;
     readonly MenuSelection selection = null!;
     readonly int local;
-    readonly List<string> textures = new();
-    readonly Dictionary<int, ShaderMaterial> materials = new();
-    readonly List<MeshInstance3D> rings = new();
-    Shader? shader;
+    // the styles that have a texture layer
+    readonly HashSet<int> styles = new();
     List<SelectionRingRules.Marker> shown = new();
 
     public SelectionRing() { }
@@ -203,7 +194,7 @@ public sealed partial class SelectionRing : MeshInstance3D
     /// </summary>
     public Func<double>? SimTime { get; set; }
 
-    /// <param name="renderer">the map renderer (the terrain, the buildings' boxes, the map objects)</param>
+    /// <param name="renderer">the map renderer (the buildings' boxes, the ships' places, the decal textures)</param>
     /// <param name="selection">the selection marked</param>
     /// <param name="local">the local player (an enemy's building gets style 2)</param>
     public SelectionRing(MapRenderer renderer, MenuSelection selection, int local)
@@ -212,16 +203,41 @@ public sealed partial class SelectionRing : MeshInstance3D
         this.renderer = renderer;
         this.selection = selection;
         this.local = local;
-        Visible = false;
-        CastShadow = ShadowCastingSetting.Off;
-        Layers = Sadk.Presentation.Rendering.RenderLayers.Overlays;
-        var rc = renderer.Context;
-        foreach (var t in rc.Document(DecalsFile)?.Root?.Elements("Texture") ?? Enumerable.Empty<System.Xml.Linq.XElement>())
-            textures.Add((string?)t.Attribute("name") ?? "");
-        if (textures.Count == 0) GD.PrintErr($"core.game.select: {DecalsFile} has no <Texture>; no selection marker");
-        try { shader = rc.Assets.Load<Shader>(ShaderPath, Sadk.Engine.Assets.AssetKinds.Shader); }
-        catch (Sadk.Engine.Assets.AssetLoadException e) { GD.PrintErr($"core.game.select: {ShaderPath}: {e.Message}; no selection marker"); }
+        var names = (renderer.Context.Document(DecalsFile)?.Root?.Elements("Texture") ?? Enumerable.Empty<System.Xml.Linq.XElement>())
+            .Select(t => (string?)t.Attribute("name") ?? "").ToList();
+        if (names.Count == 0) GD.PrintErr($"core.game.select: {DecalsFile} has no <Texture>; no selection marker");
+        else if (Textures(renderer.Context, names, styles) is { } array) RenderGlobals.Set(TexturesGlobal, array);
+        Show(new());
         selection.Changed += Follow;
+    }
+
+    // the decal textures as the layers of one array (each decompressed, scaled to LayerSize, with mipmaps); a texture that is
+    // missing leaves its layer empty and its style unmarked
+    static Texture2DArray? Textures(Sadk.Presentation.Rendering.RenderContext rc, List<string> names, HashSet<int> styles)
+    {
+        var layers = new Godot.Collections.Array<Image>();
+        for (int i = 0; i < names.Count; i++)
+        {
+            Image image;
+            if (rc.Texture(names[i])?.GetImage() is { } source)
+            {
+                image = (Image)source.Duplicate();
+                if (image.IsCompressed()) image.Decompress();
+                image.ClearMipmaps();
+                image.Convert(Image.Format.Rgba8);
+                image.Resize(LayerSize, LayerSize, Image.Interpolation.Lanczos);
+                styles.Add(i);
+            }
+            else
+            {
+                GD.PrintErr($"core.game.select: decal texture {names[i]} missing; style {i} draws no marker");
+                image = Image.CreateEmpty(LayerSize, LayerSize, false, Image.Format.Rgba8);
+            }
+            image.GenerateMipmaps();
+            layers.Add(image);
+        }
+        var array = new Texture2DArray();
+        return array.CreateFromImages(layers) == Error.Ok ? array : null;
     }
 
     /// <summary>
@@ -253,219 +269,46 @@ public sealed partial class SelectionRing : MeshInstance3D
         else if (t.Kind == GameSelection.Flag && FlagCell(t.Id) is { } fc) want.Add(new(map.Geometry.CellCenter(fc), SelectionRingRules.CellSize, 1, EntityId.None));
         else if (w.Kind is SelectionKind.Street or SelectionKind.CreateFlag or SelectionKind.CreateBuilding && !w.Cell.IsNone)
             want.Add(new(map.Geometry.CellCenter(w.Cell), SelectionRingRules.CellSize, 1, EntityId.None));
-        Show(map, want);
+        Show(want);
     }
 
     // a ship's drawn place: its world matrix's translation (the character record's)
     Vector3? ShipAt(EntityId ship) => renderer.Services.Get<Characters.ICharacterPlaces>()?.Get(ship.Value) is { } r ? r.Transform.Origin : null;
 
-    void Show(MapData map, List<SelectionRingRules.Marker> want)
+    // the markers into the globals (a style without a texture draws none)
+    void Show(List<SelectionRingRules.Marker> want)
     {
         if (want.Count > SelectionRingRules.MaxMarkers) want = want.Take(SelectionRingRules.MaxMarkers).ToList();
-        if (want.SequenceEqual(shown)) return;
-        while (rings.Count < want.Count)
+        if (want.SequenceEqual(shown) && shown.Count > 0) return;
+        for (int i = 0; i < MarkerGlobals.Length; i++)
         {
-            var ring = new MeshInstance3D { Name = $"Marker{rings.Count}", CastShadow = ShadowCastingSetting.Off, Layers = Layers, Visible = false };
-            AddChild(ring);
-            rings.Add(ring);
-            tracks.Add(null);
-        }
-        for (int i = 0; i < rings.Count; i++)
-        {
-            if (i >= want.Count) { rings[i].Visible = false; tracks[i] = null; continue; }
-            if (i < shown.Count && shown[i] == want[i]) continue;
-            if (want[i].Ship.IsValid) Track(map, i, want[i]);
-            else
-            {
-                tracks[i] = null;
-                rings[i].Position = Vector3.Zero;
-                Lay(map, rings[i], want[i].Centre, want[i].Size, want[i].Style);
-            }
+            var m = i < want.Count ? want[i] : default;
+            bool drawn = i < want.Count && styles.Contains(m.Style) && m.Size > 0;
+            RenderGlobals.Set(MarkerGlobals[i], drawn ? new Vector4(m.Centre.X, m.Centre.Z, m.Size, m.Style + 1) : Vector4.Zero);
         }
         shown = want;
-        Visible = shown.Count > 0;
     }
 
     int? BuildingOwner(EntityId id) => selection.World.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
 
     MapPos? FlagCell(EntityId id) => selection.World.TryGet<IFlagView>(id, out var f) ? f.Cell : null;
 
-    /// <summary>
-    /// A marker laid on the ground: its world positions, normals and texture coordinates.
-    /// </summary>
-    sealed record Laid(Vector3[] Positions, Vector3[] Normals, Vector2[] Uvs);
-
-    // a marker that follows a ship (UpdateDecal S 006b0d00 lays it again every frame): the centre its mesh was laid for (the
-    // node moves by the ship's way since), whether that mesh is the flat square at the sea level, and the projection running
-    // on a worker for the ship's place over the coast
-    sealed class ShipTrack(EntityId ship, float size, int style)
-    {
-        public readonly EntityId Ship = ship;
-        public readonly float Size = size;
-        public readonly int Style = style;
-        public Vector3 LaidAt;
-        public bool HasMesh, Flat;
-        public Task<Laid?>? Job;
-        public Vector3 JobAt;
-    }
-
-    readonly List<ShipTrack?> tracks = new();
-    readonly Dictionary<float, ArrayMesh> flatSquares = new();
-
-    // a ship's marker at the ship's place: over the open sea every vertex is lifted to the sea level with the up normal
-    // (S 004efe20), so the marker is the flat square there, built once and moved with the ship; over the coast the shown mesh
-    // moves with the ship while a worker lays the marker for its latest place, so no frame waits for the projection (which
-    // at the finer terrain details took up to 330 ms a frame)
-    void Track(MapData map, int i, SelectionRingRules.Marker m)
-    {
-        var ring = rings[i];
-        if (Material(m.Style) is not { } material) { ring.Visible = false; tracks[i] = null; return; }
-        var t = tracks[i];
-        if (t is null || !t.Ship.Equals(m.Ship) || t.Size != m.Size || t.Style != m.Style) tracks[i] = t = new ShipTrack(m.Ship, m.Size, m.Style);
-        var g = map.Geometry;
-        ring.MaterialOverride = material;
-        var atSea = new Vector3(m.Centre.X, g.WaterY + SelectionRingRules.NormalOffset, m.Centre.Z);
-        if (SelectionRingRules.OverSea(g.Surface, g.WaterY, m.Centre, m.Size))
-        {
-            ring.Mesh = FlatSquare(m.Size);
-            ring.Position = atSea;
-            ring.Visible = true;
-            t.HasMesh = t.Flat = true;
-            t.LaidAt = m.Centre;
-            return;
-        }
-        if (t.HasMesh) ring.Position = t.Flat ? atSea : new Vector3(m.Centre.X - t.LaidAt.X, 0, m.Centre.Z - t.LaidAt.Z);
-        if (t.Job is not null) return;
-        var chain = Chain(map);
-        var centre = m.Centre;
-        float size = m.Size;
-        t.JobAt = centre;
-        t.Job = Task.Run(() => Project(map, chain, centre, size));
-    }
-
-    // the finished projections of the ship markers in place; a ship that moved on meanwhile gets the next one
-    void TakeProjections()
-    {
-        for (int i = 0; i < tracks.Count; i++)
-        {
-            if (tracks[i] is not { Job: { IsCompleted: true } job } t) continue;
-            t.Job = null;
-            if (job.IsFaulted) GD.PrintErr($"core.game.select: a ship marker's projection failed: {job.Exception?.GetBaseException().Message}");
-            if (!job.IsCompletedSuccessfully || job.Result is not { } laid || i >= shown.Count || !shown[i].Ship.Equals(t.Ship) || renderer.Map is not { } map)
-                continue;
-            Apply(rings[i], laid);
-            t.HasMesh = true;
-            t.Flat = false;
-            t.LaidAt = t.JobAt;
-            var now = shown[i].Centre;
-            rings[i].Position = new Vector3(now.X - t.LaidAt.X, 0, now.Z - t.LaidAt.Z);
-            rings[i].Visible = true;
-            if (now != t.LaidAt) Track(map, i, shown[i]);
-        }
-    }
-
-    // the flat square of a marker size around its centre, facing up in Godot's clockwise front-face order, its coordinates the
-    // offsets from the centre over the size as the laid marker's (Project)
-    ArrayMesh FlatSquare(float size)
-    {
-        if (flatSquares.TryGetValue(size, out var mesh)) return mesh;
-        float h = size * MathF.Sqrt(2f) / 2, r = h / size;
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = new[] { new Vector3(-h, 0, -h), new Vector3(h, 0, -h), new Vector3(h, 0, h), new Vector3(-h, 0, -h), new Vector3(h, 0, h), new Vector3(-h, 0, h) };
-        arrays[(int)Mesh.ArrayType.Normal] = Enumerable.Repeat(Vector3.Up, 6).ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = new[] { new Vector2(-r, -r), new Vector2(r, -r), new Vector2(r, r), new Vector2(-r, -r), new Vector2(r, r), new Vector2(-r, r) };
-        mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return flatSquares[size] = mesh;
-    }
-
-    TerrainLodChain Chain(MapData map) =>
-        TerrainLodChain.For(renderer.Settings.TerrainDetail, map.Settings.LandscapeLodDistance, map.Geometry.StepX, map.Geometry.StepZ, renderer.Settings.GroundDetail);
-
-    void Lay(MapData map, MeshInstance3D ring, Vector3 centre, float size, int style)
-    {
-        if (Material(style) is not { } material || Project(map, Chain(map), centre, size) is not { } laid) { ring.Visible = false; return; }
-        Apply(ring, laid);
-        ring.MaterialOverride = material;
-        ring.Visible = true;
-    }
-
-    // the marker's square laid on the drawn terrain (pure: it reads the map and runs on a worker for a ship's marker); null when
-    // no triangle lies under it
-    static Laid? Project(MapData map, TerrainLodChain chain, Vector3 centre, float size)
-    {
-        var g = map.Geometry;
-        var mode = chain.Mode;
-        var surface = g.Surface;
-        // the square that holds the turned square at every turn: half its side is size × √2 / 2; its coordinates are the offsets
-        // from the centre over the size, which the shader turns into the projector's u and v
-        float h = size * MathF.Sqrt(2f) / 2;
-        float r = h / size;
-        var a = new Vector3(centre.X - h, 0, centre.Z - h);
-        var b = new Vector3(centre.X + h, 0, centre.Z - h);
-        var c = new Vector3(centre.X + h, 0, centre.Z + h);
-        var d = new Vector3(centre.X - h, 0, centre.Z + h);
-        Vector2 ua = new(-r, -r), ub = new(r, -r), uc = new(r, r), ud = new(-r, r);
-        // the drawn terrain's triangles under the square, their edge planes leaning along the drawn surface's normals
-        Vector3 Normal(float x, float z) { var n = surface.NormalAt(x, z, mode); return new Vector3(n.X, n.Y, n.Z); }
-        IReadOnlyList<DecalTerrainTriangle> Ground(Aabb box) => g.TerrainTriangles(box.Position.X, box.Position.Z, box.End.X, box.End.Z)
-            .Select(t => new DecalTerrainTriangle(t.A, t.B, t.C, Normal(t.A.X, t.A.Z), Normal(t.B.X, t.B.Z), Normal(t.C.X, t.C.Z)))
-            .ToList();
-        var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d }, new[] { ua, ub, uc, ua, uc, ud },
-            new DecalGround(Ground, p => surface.HeightAt(p.X, p.Z, mode), Normal,
-                chain.Resolutions[0] == TerrainLayer.FineResolution ? null : DecalMeshes.Lattice(surface, chain.Resolutions[0])));
-        if (geometry.TriangleCount == 0) return null;
-        // DecalProjector::BuildVertices S 004efe20: a vertex below the sea level is put on it with the up normal, then every vertex
-        // goes 0.3 along its normal
-        var normals = geometry.Normals.ToArray();
-        var positions = geometry.Positions.Select((p, i) =>
-        {
-            var n = normals[i].Normalized();
-            if (p.Y - n.Y * GroundDecal.Lift < g.WaterY)
-            {
-                normals[i] = Vector3.Up;
-                return new Vector3(p.X - n.X * GroundDecal.Lift, g.WaterY + SelectionRingRules.NormalOffset, p.Z - n.Z * GroundDecal.Lift);
-            }
-            return p + n * (SelectionRingRules.NormalOffset - GroundDecal.Lift);
-        }).ToArray();
-        return new Laid(positions, normals, geometry.Uvs);
-    }
-
-    static void Apply(MeshInstance3D ring, Laid laid)
-    {
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = laid.Positions;
-        arrays[(int)Mesh.ArrayType.Normal] = laid.Normals;
-        arrays[(int)Mesh.ArrayType.TexUV] = laid.Uvs;
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        ring.Mesh = mesh;
-    }
-
-    ShaderMaterial? Material(int style)
-    {
-        if (materials.TryGetValue(style, out var m)) return m;
-        if (shader is null || style < 0 || style >= textures.Count || renderer.Context.Texture(textures[style]) is not { } texture) return null;
-        m = new ShaderMaterial { Shader = shader, RenderPriority = 1 };
-        m.SetShaderParameter("albedo_tex", texture);
-        materials[style] = m;
-        return m;
-    }
-
     public override void _Process(double delta)
     {
-        if (!Visible) return;
-        // the float product of S 006b0d00, taken modulo 2π only for the uniform
+        if (shown.Count == 0) return;
+        // the float product of S 006b0d00, taken modulo 2π only for the global
         float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;
-        foreach (var m in materials.Values) m.SetShaderParameter("angle", (float)(angle % (2 * Math.PI)));
+        RenderGlobals.Set(AngleGlobal, (float)(angle % (2 * Math.PI)));
         // a ship's marker follows the ship every frame (UpdateDecal S 006b0d00); a ship gone clears the markers
         if (shown.Any(m => m.Ship.IsValid))
-            using (BuildMode.UiFrameProfile.Time("selectionRing.Follow"))
-            {
-                TakeProjections();
-                Follow();
-            }
+            using (BuildMode.UiFrameProfile.Time("selectionRing.Follow")) Follow();
+    }
+
+    // the match closes: no marker stays in the globals
+    public override void _ExitTree()
+    {
+        selection.Changed -= Follow;
+        shown = new();
+        foreach (var name in MarkerGlobals) RenderGlobals.Set(name, Vector4.Zero);
     }
 }

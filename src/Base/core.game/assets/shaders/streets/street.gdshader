@@ -19,6 +19,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
+#include "vfs://shaders/overlay/markers.gdshaderinc"
 #include "vfs://shaders/buildings/plot_cover.gdshaderinc"
 // street_shader.fx samples u clamped and v wrapped (ADDRESS_MODE_U0/U1 Clamp, V0/V1 Wrap): the strip's two edges must not
 // blend with each other (their normals tilt opposite ways), so u is clamped by the sampler and v is wrapped by hand, with the
@@ -62,6 +63,9 @@ void fragment() {
 	// darkened as the ground under it (the baked ambient occlusion; 1 with the setting Off)
 	ALBEDO = sadk_lin(t.rgb) * sadk_ground_occlusion_factor(v_world);
 	ALPHA = t.a * uncovered;
+	// the selection markers' light (overlay/markers.gdshaderinc): with the ground's below, blended by the street's alpha, the
+	// whole marker shows over the street as over the original's
+	EMISSION = sadk_markers(v_world, CAMERA_VISIBLE_LAYERS);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);

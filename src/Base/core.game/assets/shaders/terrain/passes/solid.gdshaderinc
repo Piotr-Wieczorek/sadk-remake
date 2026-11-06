@@ -23,7 +23,8 @@ void fragment() {
 	SPECULAR = 0.0;
 	vec3 emission;
 	ALBEDO = terrain_surface(view, d.rgb, d.a, p, cam, uv, nm, COLOR, emission);
-	EMISSION = emission;
+	// the selection markers' light (overlay/markers.gdshaderinc), added as the original's decal pass adds it
+	EMISSION = emission + sadk_markers(wpos, CAMERA_VISIBLE_LAYERS);
 	// the baked ambient occlusion (occlusion.gdshaderinc; 1 with the setting Off): not on the emission (lava, ice)
 	ALBEDO *= sadk_ground_occlusion_factor(wpos);
 	ALBEDO = terrain_debug(ALBEDO, UV);

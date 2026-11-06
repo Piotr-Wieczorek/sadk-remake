@@ -19,6 +19,7 @@ render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
+#include "vfs://shaders/overlay/markers.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 v_world;
@@ -26,6 +27,8 @@ varying vec3 v_world;
 varying vec3 v_tex;
 varying float v_alpha;
 varying vec4 v_fog;
+// the selection markers' light at the pixel (overlay/markers.gdshaderinc)
+varying vec3 v_marker;
 
 void vertex() {
 	// unit normals in world space: the decal's mesh is built in the world
@@ -44,6 +47,11 @@ void fragment() {
 	v_tex = sadk_lin(t.rgb) * sadk_ground_occlusion_factor(v_world);
 	v_alpha = t.a;
 	v_fog = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);
+	v_marker = sadk_markers(v_world, CAMERA_VISIBLE_LAYERS);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// blended by the decal's alpha over the ground's own marker light: the whole marker shows
+	EMISSION = v_marker;
+#endif
 	v_blend_dst = sadk_blend_dst(SCREEN_UV);
 	ALBEDO = sadk_blend_albedo(v_tex);
 	ALPHA = t.a;
@@ -55,6 +63,12 @@ void fragment() {
 void light() {
 	float sh = receive_shadow ? sadk_shadow_factor(ATTENUATION) : sadk_no_shadow();
 	vec4 o = sadk_blend_light(sadk_lin(sadk_ambient + original_pixel_direct() * sh), v_tex, v_alpha, v_fog, v_blend_dst);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	DIFFUSE_LIGHT = o.rgb;
+#else
+	// premultiplied (sadk/gamma_blend.gdshaderinc): the marker's light over the decal's cover, so that with the ground's marker
+	// light below (weighted 1 - A) the whole marker shows
+	DIFFUSE_LIGHT = o.rgb + o.a * v_marker;
+#endif
 	ALPHA = o.a;
 }

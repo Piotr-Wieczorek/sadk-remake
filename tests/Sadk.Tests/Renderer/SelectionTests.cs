@@ -7,7 +7,6 @@ using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
-using Sadk.Tests.Lua;
 using Sadk.Tests.Simulation;
 using CoreRemoveFlag = Core.Game.Net.RemoveFlag;
 using CoreRemoveStreet = Core.Game.Net.RemoveStreet;
@@ -576,44 +575,6 @@ public sealed class SelectionTests
         var names = decals.Root!.Elements("Texture").Select(t => (string)t.Attribute("name")!).ToList();
         Assert.EndsWith("buildingselect.dds", names[1]);
         Assert.EndsWith("catapultTarget.dds", names[2]);
-    }
-
-    /// <summary>
-    /// A ship's marker is the flat square at the sea level only where the drawn ground under its whole square lies below the
-    /// sea, on both surfaces (the faithful flat one and the smooth cubic one): every cell centre of MP_6P_ship_ahoi tested, the
-    /// ground sampled densely under each square <c>OverSea</c> accepts; the open sea accepts most of the water cells.
-    /// </summary>
-    [InstallationFact]
-    public void AShipMarkerIsFlatOnlyOverTheOpenSea()
-    {
-        var data = Path.Combine(InstallationFactAttribute.Root, "data");
-        var settings = Sadk.Formats.Settings.GameSettings.Load(data);
-        var map = Sadk.Formats.Map.S2mReader.Load(Path.Combine(data, "game", "maps", "Freegamemaps", "MP_6P_ship_ahoi.s2m"), _ => false);
-        var g = new Core.Game.Rendering.MapGeometry(map, settings.MapScaling!.Value);
-        var surface = g.Surface;
-        float size = SelectionRingRules.ShipSize, h = size * MathF.Sqrt(2f) / 2;
-        int flat = 0, seaBelow = 0;
-        var modes = new[] { Core.Game.Rendering.Terrain.SurfaceMode.Flat, Core.Game.Rendering.Terrain.SurfaceMode.Smooth };
-        bool Below(Vector3 c) // the ground sampled densely under the square
-        {
-            for (float dz = -h; dz <= h; dz += h / 12)
-                for (float dx = -h; dx <= h; dx += h / 12)
-                    foreach (var mode in modes)
-                        if (surface.HeightAt(c.X + dx, c.Z + dz, mode) >= g.WaterY) return false;
-            return true;
-        }
-        for (int y = 0; y < map.Height; y += 2)
-            for (int x = 0; x < map.Width; x += 2)
-            {
-                var c = g.CellCenter(new MapPos(x, y));
-                bool overSea = SelectionRingRules.OverSea(surface, g.WaterY, c, size), below = Below(c);
-                if (below) seaBelow++;
-                if (!overSea) continue;
-                flat++;
-                Assert.True(below, $"cell ({x}, {y}): flat, but ground above the sea under the square");
-            }
-        // the bound is conservative: most squares wholly over the sea are found
-        Assert.True(flat >= seaBelow * 3 / 4, $"{flat} flat markers of {seaBelow} squares wholly over the sea");
     }
 
     // ── the selection picture's camera ───────────────────────────────────────────────────────────────────────────

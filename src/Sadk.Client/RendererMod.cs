@@ -42,6 +42,8 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
         foreach (var (name, type, value) in FogOfWar.FogOfWarLayer.Globals) Global(ctx, name, type, value);
+        // the selection markers, which the ground's shaders draw (shaders/overlay/markers.gdshaderinc)
+        foreach (var (name, type, value) in Selection.SelectionRing.Globals) Global(ctx, name, type, value);
         // the fog of war first: the layers after it read the exploration it took from the frame's changes
         ctx.Own(MapLayers.Register("core.game.fogofwar", 50, () => new FogOfWar.FogOfWarLayer()));
         ctx.Own(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
