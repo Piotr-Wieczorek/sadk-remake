@@ -119,6 +119,7 @@ public sealed partial class MapViewStats : Node
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
                  + string.Create(c, $" changes/frame={changes / n:0.0} uploads/frame={uploads / n:0.0} bookkeeping={bookkeeping / n:0.000}ms/frame")
                  + string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}")
+                 + OcclusionLine()
                  + TerrainLine(terrain, n));
         frames = missedMost = mirrorMissedMost = 0;
         window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
@@ -127,6 +128,14 @@ public sealed partial class MapViewStats : Node
         terrainJumps = 0;
         worstFrame = worstProcess = worstTerrain = worstGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
+    }
+
+    // the ground shading's work in the window (its bakes and updates on the workers, the uploads on the main thread)
+    string OcclusionLine()
+    {
+        if (renderer.Layer<Terrain.GroundOcclusionLayer>()?.TakeCounters() is not { } o || o.Bakes + o.Updates == 0) return "";
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        return string.Create(c, $" | occlusion bakes={o.Bakes} updates={o.Updates} texels={o.UpdateTexels} worker={o.BakeMilliseconds + o.UpdateMilliseconds:0}ms upload={o.UploadMilliseconds:0.0}ms");
     }
 
     // the terrain's levels (renderer.md §10.3): blocks per level, what is drawn, the vertex buffers, and per frame the

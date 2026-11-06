@@ -101,6 +101,12 @@ public interface IStreetSource
 /// the pass <c>RenderBuoys</c> (one <c>MultiMeshInstance3D</c> per street).
 /// The sea routes' ribbon (<c>RenderRoutes</c>, <c>StreetRenderer::DrawRoutes</c> S 006c29a0) is not drawn: the original's is
 /// practically invisible (the maintainer's decision 2026-10-25); the routes' buoys are map objects.
+/// <para>
+/// The remake's own timing: a street, crossing or door path that an event touches is laid once at the end of the frame
+/// however many of the frame's ticks touched it, and on the workers (the strips sample the drawn surface thousands of times a
+/// street, which at the finer terrain details took the main thread 65–120 ms for one street on a big map); the main thread
+/// swaps the finished meshes in, so a change shows a frame or a few later. The original lays them in the event.
+/// </para>
 /// </summary>
 public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
 {
@@ -151,6 +157,24 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     IDisposable? connection;
     // the terrain surface the meshes lie on (MapGeometry.HeightMode when they were built)
     Terrain.SurfaceMode heightMode;
+
+    // the streets, crossings and door paths to lay again: gathered from the events of a frame's ticks, so each is laid once a
+    // frame however many changes touched it, and laid on the workers (LayPending); the main thread only swaps the meshes in
+    readonly HashSet<long> dirtyStreets = new();
+    readonly HashSet<MapPos> dirtyCrossings = new();
+    readonly HashSet<DoorRecord> dirtyDoors = new();
+    // one lay: its geometry built on a worker, then put in place on the main thread if its record is still the shown one
+    sealed record Lay(Func<StreetMeshData> Build, Action<StreetMeshData> Apply);
+    Lay[]? laying;
+    StreetMeshData?[]? laid;
+    string?[]? layErrors;
+    // the batch running on .NET's pool (Godot's pool wants every group task waited for, also at exit)
+    Task? layWork;
+
+    /// <summary>
+    /// Whether lays wait or run: a change shows once its lay has run (a frame or a few later).
+    /// </summary>
+    public bool Pending => layWork is not null || dirtyStreets.Count > 0 || dirtyCrossings.Count > 0 || dirtyDoors.Count > 0;
 
     public string Name => "core.game.streets";
 
@@ -292,6 +316,14 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     {
         connection?.Dispose();
         connection = null;
+        // a running lay finishes unseen: its results are not read
+        layWork = null;
+        laying = null;
+        laid = null;
+        layErrors = null;
+        dirtyStreets.Clear();
+        dirtyCrossings.Clear();
+        dirtyDoors.Clear();
         streets.Clear();
         nodes.Clear();
         doors.Clear();
@@ -323,6 +355,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     /// </summary>
     public void Frame(double delta)
     {
+        LayPending();
         for (int i = leavingDoors.Count - 1; i >= 0; i--)
         {
             var d = leavingDoors[i];
@@ -488,21 +521,35 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
             BuildBuoys(r);
             return;
         }
-        var g = map.Geometry;
-        var path = r.Spawn.Path;
-        var points = path.Select(c => g.CellCenter(c)).ToArray();
-        var normals = points.Select(p => StreetMesher.GroundNormal(p.X, p.Z, g.HeightAt)).ToArray();
-        var spline = new RouteSpline(points, normals);
+        dirtyStreets.Add(r.Spawn.Id);
+    }
+
+    // a street's strip: what the lay needs is read here, on the main thread (the path, the trims at shared flag nodes, the
+    // type); the spline and the strip on the drawn surface are built on a worker
+    Lay StreetLay(StreetRecord r)
+    {
+        var g = map!.Geometry;
+        var spawn = r.Spawn;
+        var path = spawn.Path;
         bool trimStart = nodes.TryGetValue(path[0], out var s) && s.Streets.Count > 1;
         bool trimEnd = nodes.TryGetValue(path[^1], out var e) && e.Streets.Count > 1;
-        var data = StreetMesher.Strip(spline, gfx.NumSegments, gfx.Width, gfx.TexStretch, trimStart, trimEnd, g.HeightAt);
-        var material = materials[r.Spawn.Type == StreetType.Upgraded ? 1 : 0];
-        r.Node = Place(r.Node, $"Street {r.Spawn.Id}", data, material);
-        if (r.Node is not null)
+        var street = gfx!;
+        var material = materials[spawn.Type == StreetType.Upgraded ? 1 : 0];
+        return new Lay(() =>
         {
-            r.Node.SetMeta("owner", r.Spawn.Owner);
-            r.Node.SetMeta("street_type", (int)r.Spawn.Type);
-        }
+            var points = path.Select(c => g.CellCenter(c)).ToArray();
+            var normals = points.Select(p => StreetMesher.GroundNormal(p.X, p.Z, g.HeightAt)).ToArray();
+            return StreetMesher.Strip(new RouteSpline(points, normals), street.NumSegments, street.Width, street.TexStretch, trimStart, trimEnd, g.HeightAt);
+        }, data =>
+        {
+            if (!streets.TryGetValue(spawn.Id, out var shown) || shown != r) return;
+            r.Node = Place(r.Node, $"Street {spawn.Id}", data, material);
+            if (r.Node is not null)
+            {
+                r.Node.SetMeta("owner", spawn.Owner);
+                r.Node.SetMeta("street_type", (int)spawn.Type);
+            }
+        });
     }
 
     /// <summary>
@@ -546,11 +593,22 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     void RebuildCrossing(MapPos cell, FlagNode node)
     {
         if (map is null || Root is null || gfx is null) return;
-        var g = map.Geometry;
+        dirtyCrossings.Add(cell);
+    }
+
+    Lay CrossingLay(MapPos cell, FlagNode node)
+    {
+        var g = map!.Geometry;
+        var centre = g.CellCenter(cell);
+        float radius = gfx!.CrossingRadius;
+        int water = WaterDirections(cell, node);
+        var material = materials[node.Kind1 ? 3 : 2];
         // a land corner's normal: the plane normal of the terrain triangle under it (SampleHeightAndNormal S 00687e60)
-        var data = StreetMesher.Crossing(g.CellCenter(cell), gfx.CrossingRadius, g.HeightAt, WaterDirections(cell, node),
-            StreetMesher.CrossingPieces, g.PlaneNormalAt);
-        node.Node = Place(node.Node, $"Crossing {cell}", data, materials[node.Kind1 ? 3 : 2]);
+        return new Lay(() => StreetMesher.Crossing(centre, radius, g.HeightAt, water, StreetMesher.CrossingPieces, g.PlaneNormalAt), data =>
+        {
+            if (!nodes.TryGetValue(cell, out var shown) || shown != node || node.Streets.Count == 0) return;
+            node.Node = Place(node.Node, $"Crossing {cell}", data, material);
+        });
     }
 
     // the hex directions in which a water street leaves the node (StreetFlagNode +0x40 streets[direction], the direction to the
@@ -572,14 +630,63 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     void RebuildDoor(DoorRecord d)
     {
         if (map is null || Root is null || gfx is null) return;
-        var g = map.Geometry;
+        dirtyDoors.Add(d);
+    }
+
+    Lay DoorLay(DoorRecord d)
+    {
+        var g = map!.Geometry;
+        var street = gfx!;
         var from = g.CellCenter(d.Spawn.Flag);
         var to = g.CellCenter(d.Spawn.Anchor);
-        var data = StreetMesher.Straight(from, to, StreetMesher.GroundNormal(from.X, from.Z, g.HeightAt),
-            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), gfx.Width, gfx.TexStretch, g.HeightAt, gfx.NumSegments);
-        d.Node = Place(d.Node, $"DoorPath {d.Spawn.Building}", data, materials[0]);
-        if (d.Node is not null) d.Node.SetMeta("owner", d.Spawn.Owner);
-        ApplyHidden(d);
+        return new Lay(() => StreetMesher.Straight(from, to, StreetMesher.GroundNormal(from.X, from.Z, g.HeightAt),
+            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), street.Width, street.TexStretch, g.HeightAt, street.NumSegments), data =>
+        {
+            bool shown = doors.TryGetValue(d.Spawn.Building, out var current) && current == d || leavingDoors.Contains(d) && !d.Gone;
+            if (!shown) return;
+            d.Node = Place(d.Node, $"DoorPath {d.Spawn.Building}", data, materials[0]);
+            if (d.Node is not null) d.Node.SetMeta("owner", d.Spawn.Owner);
+            ApplyHidden(d);
+        });
+    }
+
+    // the finished lays put in place, then the ones gathered since started on the workers (one batch at a time; a record
+    // changed again while its lay runs is laid again by the next batch)
+    void LayPending()
+    {
+        if (layWork is not null)
+        {
+            if (!layWork.IsCompleted) return;
+            for (int i = 0; i < laying!.Length; i++)
+            {
+                if (layErrors![i] is { } why) GD.PrintErr($"core.game.streets: a lay failed: {why}");
+                else if (laid![i] is { } data) laying[i].Apply(data);
+            }
+            layWork = null;
+            laying = null;
+            laid = null;
+            layErrors = null;
+        }
+        if (map is null || Root is null || gfx is null || !Pending) return;
+        var lays = new List<Lay>();
+        foreach (var id in dirtyStreets)
+            if (streets.TryGetValue(id, out var r) && r.Spawn.Type != StreetType.Water) lays.Add(StreetLay(r));
+        foreach (var cell in dirtyCrossings)
+            if (nodes.TryGetValue(cell, out var node) && node.Streets.Count > 0) lays.Add(CrossingLay(cell, node));
+        foreach (var d in dirtyDoors)
+            if (doors.TryGetValue(d.Spawn.Building, out var current) && current == d || leavingDoors.Contains(d)) lays.Add(DoorLay(d));
+        dirtyStreets.Clear();
+        dirtyCrossings.Clear();
+        dirtyDoors.Clear();
+        if (lays.Count == 0) return;
+        var batch = laying = lays.ToArray();
+        var results = laid = new StreetMeshData?[batch.Length];
+        var errors = layErrors = new string?[batch.Length];
+        layWork = Task.Run(() => Parallel.For(0, batch.Length, i =>
+        {
+            try { results[i] = batch[i].Build(); }
+            catch (Exception x) { errors[i] = x.Message; }
+        }));
     }
 
     MeshInstance3D? Place(MeshInstance3D? node, string name, StreetMeshData data, Material? material)

@@ -99,6 +99,16 @@ public sealed class WorkerJob<T>
     /// <summary>
     /// The result is not wanted any more: the work runs out and is released then.
     /// </summary>
+    /// <summary>
+    /// Waits for the job to run out (a map closing: Godot's pool wants every task waited for, also at exit).
+    /// </summary>
+    public void Wait()
+    {
+        if (finished) return;
+        work.Finish();
+        finished = true;
+    }
+
     public void Abandon()
     {
         if (finished) return;
