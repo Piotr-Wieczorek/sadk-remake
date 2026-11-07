@@ -4,6 +4,7 @@ using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Simulation;
 using Sadk.Session;
 
 namespace Core.Game.Rendering.Characters;
@@ -73,6 +74,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? BoatKey;
         // the selection key A: CharacterSettler +0x24
         public string? KeyAOf => BoatKeySet ? BoatKey : Item ?? Attached;
+        // what the render logic read of the world in the world's tick ReadTick (ReadWorld)
+        public int ReadTick = int.MinValue;
+        public FinePos? ShipRead, FightRead, SiteRead;
+        public MapPos? LookAtRead;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -159,7 +164,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // the render logic (the logic object's virtual +0x08, CCharacter::UpdateLogic S 006909f0) runs in the logic tick
         // before the type of the tick is chosen: a work that runs on drives its workplace with the clip the figure plays (a
         // work started in this tick does so from its event below)
-        foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick);
+        using (FrameProfile.Time("settlers.renderLogic"))
+            foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick);
         foreach (var e in record.Events.Span)
             switch (e)
             {
@@ -255,12 +261,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             }
         // CCharacter::UpdateLogic S 006909f0 chooses every figure's type every tick: the boat's request and the swim test
         // change it without an event
-        foreach (var (id, f) in figures) Animate(id, f, tick);
-        Evasion.Tick(tick);
+        using (FrameProfile.Time("settlers.animate"))
+            foreach (var (id, f) in figures) Animate(id, f, tick);
+        using (FrameProfile.Time("settlers.evasion")) Evasion.Tick(tick);
         // the frames' visibility test reads the tick's logic state (IsInFrustum S 00690f80): the logic cell, the inside flag
         // (UpdateAttachedItem from CCharacter::Update S 00690bd0, with the type the figure plays) and the aboard copy
-        foreach (var (id, f) in figures)
-            layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type) ?? false, f.Aboard);
+        using (FrameProfile.Time("settlers.logicState"))
+            foreach (var (id, f) in figures)
+                layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type) ?? false, f.Aboard);
     }
 
     void Add(EntityAdded a, int tick)
@@ -547,10 +555,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         bool aboard = false;
         if (!m.Moving)
         {
-            FaceTowards(id, ShipTarget);
+            ReadWorld(id, f);
+            if (f.ShipRead is { } ship) Evasion.FaceTowards(id, Vertex(ship));
             // UpdateShipRideFacing S 006c7140: a valid ship reference, no wait flag reference, flag wait state 4
             aboard = (m.Flags & MotionFlags.Aboard) != 0 && (m.Flags & MotionFlags.Queued) == 0;
-            if (LookAt?.Invoke(id) is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
+            if (f.LookAtRead is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
         }
         UpdateDeathSink(id, f);
         if (f.Carrier) UpdateCarrier(id, f, m);
@@ -558,10 +567,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // TerrainGrid::VertexToWorldPos, not immediate)
         // [TODO] S 006c7f80: the buff emitters SoldierDamage, SoldierDefense, BlindSoldier and ArcherSpeed (shown while the
         //        sacrifices raise the soldier's values above its property's) are not built
-        if (f.Soldier && !m.Moving) FaceTowards(id, FightTarget);
+        if (f.Soldier && !m.Moving && f.FightRead is { } opponent) Evasion.FaceTowards(id, Vertex(opponent));
         bool running = tick < f.ActionEnd;
         if (f.Worker && running && f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(id, f, tick);
-        else if (f.Constructor && running && f.ActionKind == ActionKinds.Work) FaceTowards(id, SiteTarget);
+        else if (f.Constructor && running && f.ActionKind == ActionKinds.Work)
+        {
+            ReadWorld(id, f);
+            if (f.SiteRead is { } site) Evasion.FaceTowards(id, Vertex(site));
+        }
         // CharacterWorker::Update S 006c8ab0 not working: the work object is let go
         // [TODO] S 006c8ab0: the animated tool is stopped and destroyed, the attached item shown again (no animated items)
         else if (f.Worker) f.WorkObject = null;
@@ -618,6 +631,27 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     void FaceTowards(long id, Func<long, FinePos?>? target)
     {
         if (target?.Invoke(id) is { } at) Evasion.FaceTowards(id, Vertex(at));
+    }
+
+    /// <summary>
+    /// The world's tick (<see cref="IWorldView.Tick"/>): what the render logic reads of the world is read once per world tick.
+    /// </summary>
+    public Func<int>? WorldTick { get; set; }
+
+    // what the render logic reads of the world (the ship, the look-at cell, the opponent, the site), once per world tick: a
+    // frame applies the records of all its ticks after the world ran them (SimDriver), so every record of the frame reads the
+    // same world, and a figure's reads are made at its first need and kept for the frame's other records
+    void ReadWorld(long id, Figure f)
+    {
+        if (WorldTick?.Invoke() is { } now)
+        {
+            if (f.ReadTick == now) return;
+            f.ReadTick = now;
+        }
+        f.ShipRead = ShipTarget?.Invoke(id);
+        f.LookAtRead = LookAt?.Invoke(id);
+        f.FightRead = f.Soldier ? FightTarget?.Invoke(id) : null;
+        f.SiteRead = f.Constructor ? SiteTarget?.Invoke(id) : null;
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);

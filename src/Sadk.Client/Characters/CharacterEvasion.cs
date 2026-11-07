@@ -1,6 +1,7 @@
 using Core.Game.Rendering.Streets;
 using Godot;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Simulation;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -391,17 +392,19 @@ public sealed class CharacterEvasion
         foreach (var w in pathChanged) SetPath(w);
         pathChanged.Clear();
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
-        foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths);
+        using (FrameProfile.Time("evasion.logic"))
+            foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
         var planes = streets.Count > 0 ? Frustum?.Invoke() : null;
-        foreach (var (id, list) in streets)
-        {
-            // [TODO] S 006ccdf0: a street without a drawn box here (a water street, drawn as buoys) counts as in view; the
-            // original tests its route spline (CStreet +8), not followed for water streets
-            if (planes is not null && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;
-            ResolveStreet(list, force: false);
-        }
+        using (FrameProfile.Time("evasion.streets"))
+            foreach (var (id, list) in streets)
+            {
+                // [TODO] S 006ccdf0: a street without a drawn box here (a water street, drawn as buoys) counts as in view; the
+                // original tests its route spline (CStreet +8), not followed for water streets
+                if (planes is not null && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;
+                ResolveStreet(list, force: false);
+            }
         // the frame's SetVisible of each figure (S 00692a30): a new figure takes the layer's view state now
         foreach (var w in walkers.Values)
             if (w.Fresh)
@@ -409,8 +412,9 @@ public sealed class CharacterEvasion
                 w.Fresh = false;
                 Show(w, layer.Get(w.Id)?.Drawn ?? false);
             }
-        foreach (var w in walkers.Values)
-            if (w.Dirty || w.SnapPosition || Drawn(w) != w.Sent) Send(w, tick);
+        using (FrameProfile.Time("evasion.send"))
+            foreach (var w in walkers.Values)
+                if (w.Dirty || w.SnapPosition || Drawn(w) != w.Sent) Send(w, tick);
         lastTick = tick;
     }
 

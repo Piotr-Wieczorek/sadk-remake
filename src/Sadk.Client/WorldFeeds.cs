@@ -118,6 +118,7 @@ public sealed class WorldFeeds : IDisposable
             feed.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
             feed.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
             feed.FightTarget = id => WorkTargets.OpponentOf(shown, id);
+            feed.WorldTick = () => shown.Tick;
             // the SettlerSpeed effect (CharacterMovement::UpdateLogic S 006c4f40) and the water streets' boats
             // (CharacterCarrier::Update S 006c9250: the carrier's street, the logic cell's water bit)
             feed.SpeedRaised = id => work.SpeedRaised(new EntityId(id));
