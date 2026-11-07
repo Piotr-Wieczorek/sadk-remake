@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Formats.Gltf;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -161,7 +162,7 @@ public sealed class ShipFrames : IShipFrameTarget
         arrays[(int)Mesh.ArrayType.Custom0] = stage.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         var mesh = new ArrayMesh { ResourceName = $"ship {tribe}:frame" };
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null,
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays,
             (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("albedo_tex", tex);

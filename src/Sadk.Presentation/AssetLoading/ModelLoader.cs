@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Formats.Kex;
+using Sadk.Presentation.Rendering;
 
 namespace Sadk.Presentation.Assets;
 
@@ -68,7 +69,7 @@ public static class ModelLoader
                 arrays[(int)Mesh.ArrayType.Weights] = weights!;
             }
             arrays[(int)Mesh.ArrayType.Index] = p.Indices.Select(i => (int)i).ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetName(mesh.GetSurfaceCount() - 1, p.Material?.Name ?? "");
         }
         return mesh.GetSurfaceCount() > 0 ? mesh : null;

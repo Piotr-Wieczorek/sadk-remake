@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Presentation.Assets;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Buildings;
 
@@ -401,7 +402,7 @@ public sealed class BuildingVisuals
         {
             var a = (Godot.Collections.Array)arrays.Duplicate();
             a[(int)Mesh.ArrayType.Index] = p.Indices.Select(i => (int)i).ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a, null, null, format);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, a, format);
         }
         return new BuildingPart
         {
@@ -462,7 +463,7 @@ public sealed class BuildingVisuals
         arrays[(int)Mesh.ArrayType.Custom0] = stage.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         var mesh = new ArrayMesh { ResourceName = $"{name}:frame" };
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, CustomFormat(Mesh.ArrayCustomFormat.RFloat));
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, CustomFormat(Mesh.ArrayCustomFormat.RFloat));
         mesh.SurfaceSetMaterial(0, material);
         return mesh;
     }
@@ -480,7 +481,7 @@ public sealed class BuildingVisuals
         {
             var a = (Godot.Collections.Array)arrays.Duplicate();
             a[(int)Mesh.ArrayType.Index] = p.Indices.Select(i => (int)i).ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, a);
             if (material is not null) mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
         }
         return mesh.GetSurfaceCount() > 0 ? mesh : null;

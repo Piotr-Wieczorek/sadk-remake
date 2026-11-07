@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Rendering;
 
 namespace Tools.AssetBrowser;
 
@@ -53,7 +54,7 @@ public static class GodotLods
                         error = Math.Max(error, im.GetSurfaceLodSize(s, at));
                     }
                     triangles += ((int[])arrays[(int)Mesh.ArrayType.Index]).Length / 3;
-                    level.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                    MeshSurfaces.Add(level, Mesh.PrimitiveType.Triangles, arrays);
                     level.SurfaceSetName(s, im.GetSurfaceName(s));
                 }
                 levels.Add((triangles, error, level));
@@ -122,7 +123,7 @@ public static class GodotLods
             la.Resize((int)Mesh.ArrayType.Max);
             la[(int)Mesh.ArrayType.Vertex] = vertices;
             la[(int)Mesh.ArrayType.Index] = lineIndices;
-            lines.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, la);
+            MeshSurfaces.Add(lines, Mesh.PrimitiveType.Lines, la);
         }
         return lines;
     }

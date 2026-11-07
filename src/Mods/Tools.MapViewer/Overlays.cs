@@ -4,6 +4,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Text;
 using Sadk.Formats.Map;
+using Sadk.Presentation.Rendering;
 
 namespace Tools.MapViewer;
 
@@ -416,7 +417,7 @@ public sealed class Overlays
             arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
             var mat = new ShaderMaterial { Shader = drawnOnTop ? onTop : normal, RenderPriority = 100 };
             materials.Add(mat);
             mesh.SurfaceSetMaterial(0, mat);

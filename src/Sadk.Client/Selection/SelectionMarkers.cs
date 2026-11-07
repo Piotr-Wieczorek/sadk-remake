@@ -2,6 +2,7 @@ using Godot;
 using Core.Game.Rendering.Streets;
 using Core.Game.Rendering.Objects;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -131,7 +132,7 @@ public sealed partial class StreetPreviewNode : Node3D
         arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         node.Mesh = mesh;
     }

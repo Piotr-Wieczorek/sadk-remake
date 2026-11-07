@@ -50,6 +50,11 @@ Comments cite the original as `S <address>` and mark what differs from it with o
 `Repository/StatusTagTests` keeps this: omission prose ("not built", "stub", "not yet here", a parked mode switch)
 needs a `[TODO]` in the same comment block, and the old crash-guard wordings ("refined deviation", `[refined:`) fail.
 
+A mesh surface is added through `MeshSurfaces.Add` (Sadk.Presentation), not `ArrayMesh.AddSurfaceFromArrays`: Godot's C#
+binding hands the native call only the collections' native values, so the surface's array and the empty blend-shape list
+and LOD dictionary it makes for `null` can be collected during the call and destroyed while Godot copies them (rare, on
+worker threads under load: `Condition "!success" is true` at `array.cpp` `_ref`); the helper keeps them alive.
+
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,

@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Settings;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering;
 
@@ -361,7 +362,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         arrays[(int)Godot.Mesh.ArrayType.Normal] = Enumerable.Repeat(Vector3.Up, verts.Length).ToArray();
         arrays[(int)Godot.Mesh.ArrayType.Index] = idx;
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Godot.Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new MeshInstance3D
         {

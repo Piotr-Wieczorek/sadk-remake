@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering;
 
@@ -65,7 +66,7 @@ public sealed partial class BorderSkirt : MeshInstance3D
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new BorderSkirt
         {

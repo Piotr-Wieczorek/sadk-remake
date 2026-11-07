@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Settings;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -550,7 +551,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             if (s.Morph.Length > 0 || DebugLevels) arrays[(int)Mesh.ArrayType.TexUV] = LevelUv(s);
             arrays[(int)Mesh.ArrayType.Index] = s.Indices;
             mesh ??= new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, flags);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
             int si = mesh.GetSurfaceCount() - 1;
             mesh.SurfaceSetMaterial(si, material);
             var format = (RenderingServer.ArrayFormat)(long)mesh.SurfaceGetFormat(si);

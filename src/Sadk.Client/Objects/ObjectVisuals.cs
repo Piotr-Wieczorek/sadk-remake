@@ -4,6 +4,7 @@ using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Formats.Settings;
 using Sadk.Presentation.Assets;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Objects;
 
@@ -311,7 +312,7 @@ public sealed class ObjectVisuals
             if (c.Uvs2 is not null) arrays[(int)Mesh.ArrayType.TexUV2] = c.Uvs2;
             arrays[(int)Mesh.ArrayType.Index] = c.Indices;
             var cluster = new ArrayMesh { ResourceName = $"{name} (extended)" };
-            cluster.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            MeshSurfaces.Add(cluster, Mesh.PrimitiveType.Triangles, arrays);
             result = (f.Mesh, cluster, 0, f.Primitive);
         }
         else Report($"{name}: {e.Mesh}: no subsets for its extended mesh: not drawn");

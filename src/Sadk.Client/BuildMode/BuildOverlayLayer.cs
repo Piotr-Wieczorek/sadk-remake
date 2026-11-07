@@ -2,6 +2,7 @@ using System.Globalization;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.BuildMode;
 
@@ -321,7 +322,7 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener, IBuildOve
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
         arrays[(int)Mesh.ArrayType.Index] = indices;
         var rid = RenderingServer.MeshCreate();
-        RenderingServer.MeshAddSurfaceFromArrays(rid, RenderingServer.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(rid, RenderingServer.PrimitiveType.Triangles, arrays);
         return rid;
     }
 

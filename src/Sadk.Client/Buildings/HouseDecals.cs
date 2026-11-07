@@ -173,7 +173,7 @@ public static class DecalMeshes
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
         var mesh = new ArrayMesh { ResourceName = name };
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new MeshInstance3D
         {

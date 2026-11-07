@@ -6,6 +6,7 @@ using Sadk.Formats.Gltf;
 using Sadk.Formats.Images;
 using Sadk.Formats.Settings;
 using Sadk.Presentation.Assets;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -375,7 +376,7 @@ public sealed class CharacterLibrary
         {
             var arrays = StandardArrays(first);
             arrays[(int)Mesh.ArrayType.Index] = s.Indices;
-            source.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            MeshSurfaces.Add(source, Mesh.PrimitiveType.Triangles, arrays);
         }
         var im = ImporterMesh.FromMesh(source);
         // Godot's import default for the normal merge angle (60°); the split angle has no effect in 4.7 (godot-capabilities.md §11)
@@ -446,7 +447,7 @@ public sealed class CharacterLibrary
             arrays[(int)Mesh.ArrayType.Custom0] = bones;
             arrays[(int)Mesh.ArrayType.Custom1] = m.Weights;
             arrays[(int)Mesh.ArrayType.Index] = s.Indices;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, flags);
+            MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
             mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, mat);
         }
         return mesh.GetSurfaceCount() > 0 ? mesh : null;

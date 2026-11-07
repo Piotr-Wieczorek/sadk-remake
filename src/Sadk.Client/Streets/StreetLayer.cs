@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Settings;
 using Core.Game.Rendering.Objects;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Streets;
 
@@ -729,7 +730,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         if (node is null)
         {
