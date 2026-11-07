@@ -1,3 +1,5 @@
+using Sadk.Engine.Simulation;
+
 namespace Core.Game.MapScript;
 
 public sealed partial class MapScriptSystem
@@ -7,4 +9,6 @@ public sealed partial class MapScriptSystem
     /// script's <c>menu.lock*</c> / <c>menu.unlock*</c>; not saved, not hashed.
     /// </summary>
     public PlayerLocks Locks { get; } = new();
+
+    bool IMapScriptView.IsLocked(int player, int category, int id) => Locks.IsLocked(player, category, id);
 }

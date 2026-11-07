@@ -467,6 +467,30 @@ public sealed class MapScriptTests
         Assert.All(soldiers, s => Assert.Equal(SettlerStates.Ready, Assert.IsType<Soldier>(s).State));
     }
     /// <summary>
+    /// <c>menu.lockJob</c> and <c>menu.lockBuilding</c> fill lock maps 3 and 0 of the player entry: the map script view answers
+    /// them (the build menu disables a locked type, <c>RebuildBuildingButtons</c> S 00634db0), and the village hands a
+    /// building's owner's job locks to its soldier training (S 00569cb0, S 005698a0).
+    /// </summary>
+    [Fact]
+    public void TheScriptsLocksReachTheBuildMenuAndTheTraining()
+    {
+        if (!MatchKit.Available) return;
+        var world = ScriptedWorld("""
+            function onStarted() menu.lockJob(0, good_soldierHalberd0) menu.lockBuilding(0, guardHouseBav) end
+            """);
+        var halberd = MatchKit.Registry.Get(BaseKinds.Good, "good_soldierHalberd0");
+        var guardHouse = MatchKit.Registry.Get(BaseKinds.Building, "guardHouseBav");
+        var view = world.View<IMapScriptView>()!;
+        Assert.True(view.IsLocked(0, PlayerLocks.Jobs, halberd.Id));
+        Assert.True(view.IsLocked(0, PlayerLocks.Buildings, guardHouse.Id));
+        Assert.False(view.IsLocked(1, PlayerLocks.Jobs, halberd.Id));
+        Assert.False(view.IsLocked(0, PlayerLocks.Buildings, halberd.Id));
+        var village = world.System<VillageSystem>();
+        Assert.True(village.JobLocksOf(village.DepotBuildings.First(b => b.Owner == 0)).IsLocked(halberd));
+        Assert.False(village.JobLocksOf(village.DepotBuildings.First(b => b.Owner == 1)).IsLocked(halberd));
+    }
+
+    /// <summary>
     /// <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half: the corners moved by −4 on both axes and clamped
     /// (S 006732c4..00673327), so the rectangle grows only towards the minimum.
     /// </summary>

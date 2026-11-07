@@ -50,7 +50,8 @@ public sealed class SoldierCreation
                 if (ai.Village is not { Finished: true, Training: { } training } v) continue;
                 for (int slot = 0; slot < 2; slot++)
                     if (training.Slots[slot].Enabled) village.SetTrainingSlot(v, slot, false);
-                bool upgradable = SoldierUpgrade.HasUpgradableSoldier(village.MilitaryConfig, player.GamePlayer.Tribe, v.OutputStock);
+                bool upgradable = SoldierUpgrade.HasUpgradableSoldier(village.MilitaryConfig, player.GamePlayer.Tribe, v.OutputStock,
+                    village.JobLocksOf(v));
                 if (training.Upgrade.Enabled != upgradable) village.SetTrainingUpgrade(v, upgradable);
                 float score = Score(v);
                 if (best < score)

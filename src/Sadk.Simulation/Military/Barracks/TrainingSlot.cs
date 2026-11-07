@@ -1,3 +1,4 @@
+using Core.Game.MapScript;
 using Core.Game.Logic;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -36,10 +37,10 @@ public sealed class TrainingSlot
 
     /// <summary>
     /// <c>VillageSoldierTrainingSlot_CanStart</c> S 00569cb0: switched on, the input stock holds the whole cost list
-    /// (<c>Stock::HasAll</c>) and the good is not locked for the owner (<c>Player::IsLocked(3, good)</c>;
-    /// <see cref="SoldierTraining.IsJobLocked"/>, a [TODO]: nothing is locked). A slot without a good never starts.
+    /// (<c>Stock::HasAll</c>) and the good is not locked for the owner (<c>Player::IsLocked(3, good)</c>, <paramref name="locks"/>).
+    /// A slot without a good never starts.
     /// </summary>
-    public bool CanStart(Stock input) => Enabled && Good is not null && input.HasAll(Costs) && !SoldierTraining.IsJobLocked(Good);
+    public bool CanStart(Stock input, JobLocks locks) => Enabled && Good is not null && input.HasAll(Costs) && !locks.IsLocked(Good);
 
     /// <summary>
     /// <c>VillageSoldierTrainingSlot_Start</c> S 00569d50: the cost list leaves the input stock (<c>Stock::RemoveList</c>) and

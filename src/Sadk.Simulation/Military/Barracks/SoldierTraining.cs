@@ -74,13 +74,6 @@ public sealed partial class SoldierTraining
     public bool Running { get; private set; }
 
     /// <summary>
-    /// <c>Player::IsLocked(player, 3, good)</c> for the training's soldier goods: the lock maps are set only by map scripts
-    /// (<c>menu.lockJob</c>, kept by <see cref="PlayerLocks"/>; players-victory.md §3.10). [TODO] S 005be970: not wired to
-    /// <see cref="PlayerLocks.IsLocked"/> (it has no owner here), so no good is locked.
-    /// </summary>
-    public static bool IsJobLocked(RegistryEntry good) => false;
-
-    /// <summary>
     /// <c>SoldierTraining::IsAnyEnabled</c> S 005668b0: a slot or the promotion is switched on. For a <c>casern</c> type this is
     /// what <c>Production::IsEnabled</c> S 00565580 answers instead of the production's own switch.
     /// </summary>
@@ -88,11 +81,12 @@ public sealed partial class SoldierTraining
 
     /// <summary>
     /// <c>VillageSoldierTraining_CanStart</c> S 005668e0: slot 0 or slot 1 can start (<see cref="TrainingSlot.CanStart"/>), else
-    /// the promotion can (<see cref="SoldierUpgrade.CanStart"/>; <paramref name="ownerTribe"/> is the current owner's tribe).
+    /// the promotion can (<see cref="SoldierUpgrade.CanStart"/>; <paramref name="ownerTribe"/> is the current owner's tribe,
+    /// <paramref name="locks"/> the current owner's job locks, set by map scripts).
     /// </summary>
-    public bool CanStart(RegistryEntry? ownerTribe) =>
-        slots[0].CanStart(building.InputStock) || slots[1].CanStart(building.InputStock)
-        || Upgrade.CanStart(config, ownerTribe, building.InputStock, building.OutputStock);
+    public bool CanStart(RegistryEntry? ownerTribe, JobLocks locks) =>
+        slots[0].CanStart(building.InputStock, locks) || slots[1].CanStart(building.InputStock, locks)
+        || Upgrade.CanStart(config, ownerTribe, building.InputStock, building.OutputStock, locks);
 
     /// <summary>
     /// <c>VillageSoldierTraining_StartNext</c> S 00566920 (from <c>StartProductionCycle</c> S 005657c0): the slot index advances
@@ -100,20 +94,20 @@ public sealed partial class SoldierTraining
     /// (<see cref="TrainingSlot.Start"/>). Independently, a promotion that can start becomes due. Then the cycle runs. So one
     /// cycle can train one soldier and promote one.
     /// </summary>
-    public void StartNext(RegistryEntry? ownerTribe)
+    public void StartNext(RegistryEntry? ownerTribe, JobLocks locks)
     {
         for (int tries = 0; ; )
         {
             CurrentSlotIndex = (CurrentSlotIndex + 1) % 2;
             var slot = slots[CurrentSlotIndex];
-            if (slot.CanStart(building.InputStock))
+            if (slot.CanStart(building.InputStock, locks))
             {
                 slot.Start(building.InputStock, building.Requests);
                 break;
             }
             if (++tries > 1) break;
         }
-        if (Upgrade.CanStart(config, ownerTribe, building.InputStock, building.OutputStock)) Upgrade.Active = true;
+        if (Upgrade.CanStart(config, ownerTribe, building.InputStock, building.OutputStock, locks)) Upgrade.Active = true;
         Running = true;
     }
 

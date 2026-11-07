@@ -97,4 +97,11 @@ public interface IMapScriptView
     /// announced: what the quest log holds before the first tick record (a load's quests, the victory code's slot 0).
     /// </summary>
     IReadOnlyList<QuestChanged> Quests { get; }
+
+    /// <summary>
+    /// <c>Player::IsLocked(category, id)</c> S 005be970 of a player entry as the map script set it (<c>menu.lockBuilding</c>:
+    /// category 0, building types; <c>menu.lockJob</c>: category 3, soldier goods; players-victory.md §3.10). False without
+    /// a lock.
+    /// </summary>
+    bool IsLocked(int player, int category, int id) => false;
 }

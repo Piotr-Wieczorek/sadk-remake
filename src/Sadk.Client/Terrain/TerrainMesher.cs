@@ -362,6 +362,11 @@ public sealed class TerrainMesher
         public readonly List<PatternPatches> Patterns = new();
     }
 
+    // the blocks of 4 x 4 cells that hold triangles: (W - 1 + 3) / 4 across, (H - 1 + 3) / 4 down. The original makes
+    // ceil(W / 4) x ceil(H / 4) terrain cells (CTerrainCellMgr::CreateTerrainCells S 006b73b0, cell size 4 at S 00881e7c,
+    // as the water's blocks, WaterMesher.BlockCount); with W = 4k + 1 its last column starts at the last vertex, x0 = x1 =
+    // W - 1 with an overhang of 4, and TerrainCell::BuildPatches S 006b6840 walks x0 <= x < x1, so that cell has no patches
+    // (the overhang only widens its box): the same triangles
     (BlockPatches[], TerrainBlockGrid) BuildPatches()
     {
         int W = m.Width, H = m.Height;

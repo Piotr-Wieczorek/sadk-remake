@@ -236,9 +236,12 @@ public sealed class BuildPlacement
             GD.PrintErr($"core.game.build: player {local} has no tribe; no build menu");
             return null;
         }
-        // Player::IsLocked (menu.lockBuilding) is not in the player view yet: nothing is locked
+        // RebuildBuildingButtons S 00634db0: a type the map script locked for the local player (menu.lockBuilding) is disabled
+        var script = host.World.View<IMapScriptView>();
+        Func<Sadk.Engine.Registry.RegistryEntry, bool>? locked =
+            script is null ? null : type => script.IsLocked(local, Core.Game.MapScript.PlayerLocks.Buildings, type.Id);
         var skipped = new List<Sadk.Engine.Registry.RegistryEntry>();
-        var list = BuildMenuModel.For(tribe, filter, null, skipped, at is { } c ? b => RulesAllow(b, c) : null);
+        var list = BuildMenuModel.For(tribe, filter, locked, skipped, at is { } c ? b => RulesAllow(b, c) : null);
         foreach (var s in skipped) GD.PrintErr($"core.game.build: {s} has a size mask without a plot class (bits 0..4); left out of the menu");
         return list;
     }

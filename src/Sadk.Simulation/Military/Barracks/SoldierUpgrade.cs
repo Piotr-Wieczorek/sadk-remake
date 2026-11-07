@@ -1,3 +1,4 @@
+using Core.Game.MapScript;
 using Core.Game.Logic;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -39,15 +40,15 @@ public sealed class SoldierUpgrade
 
     /// <summary>
     /// <c>SoldierUpgrade::FindUpgradableSoldier(kind)</c> S 005698a0: for the levels <c>0 .. max − 1</c> of the kind (the
-    /// highest level cannot rise; nothing when <c>max</c> is below 1), the first soldier good that is not locked
-    /// (<c>Player::IsLocked(3, good)</c>) and that the <b>output</b> stock holds; null for none.
+    /// highest level cannot rise; nothing when <c>max</c> is below 1), the first soldier good that is not locked for the owner
+    /// (<c>Player::IsLocked(3, good)</c>, <paramref name="locks"/>) and that the <b>output</b> stock holds; null for none.
     /// </summary>
-    public static RegistryEntry? FindUpgradableSoldier(MilitaryConfigDef config, RegistryEntry? tribe, Stock output, int kind)
+    public static RegistryEntry? FindUpgradableSoldier(MilitaryConfigDef config, RegistryEntry? tribe, Stock output, int kind, JobLocks locks)
     {
         if (tribe is null) return null;
         int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
         for (int level = 0; level < max; level++)
-            if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } soldier && !SoldierTraining.IsJobLocked(soldier)
+            if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } soldier && !locks.IsLocked(soldier)
                 && output.HasGood(soldier))
                 return soldier;
         return null;
@@ -56,15 +57,15 @@ public sealed class SoldierUpgrade
     /// <summary>
     /// <c>SoldierUpgrade::HasUpgradableSoldier</c> S 00569940: <see cref="FindUpgradableSoldier"/> finds one for kind 0 or 1.
     /// </summary>
-    public static bool HasUpgradableSoldier(MilitaryConfigDef config, RegistryEntry? tribe, Stock output) =>
-        FindUpgradableSoldier(config, tribe, output, 0) is not null || FindUpgradableSoldier(config, tribe, output, 1) is not null;
+    public static bool HasUpgradableSoldier(MilitaryConfigDef config, RegistryEntry? tribe, Stock output, JobLocks locks) =>
+        FindUpgradableSoldier(config, tribe, output, 0, locks) is not null || FindUpgradableSoldier(config, tribe, output, 1, locks) is not null;
 
     /// <summary>
     /// <c>VillageSoldierUpgrade_CanStart</c> S 00569b60: switched on, the input stock holds the cost (a coin) and the output
     /// stock a soldier that can rise (<see cref="HasUpgradableSoldier"/>).
     /// </summary>
-    public bool CanStart(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output) =>
-        Enabled && input.HasAll(Cost) && HasUpgradableSoldier(config, tribe, output);
+    public bool CanStart(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output, JobLocks locks) =>
+        Enabled && input.HasAll(Cost) && HasUpgradableSoldier(config, tribe, output, locks);
 
     /// <summary>
     /// <c>VillageSoldierUpgrade_Finish</c> S 00569970, read 2026-10-16:

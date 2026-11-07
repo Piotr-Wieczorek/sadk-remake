@@ -127,16 +127,67 @@ public sealed partial class CellSystem
     }
 
     /// <summary>
-    /// <c>CellSystem::RemoveCell</c>: its needs and productions detached, out of the vector and the map.
+    /// <c>CellSystem::RemoveCell</c> S 0058af60: the cell out of the map and the vector, its low-res grid entries cleared
+    /// (<c>TerritoryMap::OnCellRemoved</c>), then <see cref="Shutdown"/>; the original deletes it. The validator removes only
+    /// empty cells, and the player's deactivation (<c>CellSystem::Deactivate</c> S 0058b040, <see cref="Clear"/>) runs after its
+    /// buildings and needs were shut down, so the shutdown mostly finds its lists empty.
     /// </summary>
     public void RemoveCell(AiCell c)
     {
-        foreach (var n in c.Needs.ToList()) AiPlayer.UnlinkNeedCell(n, c);
-        foreach (var p in c.Productions.ToList()) { c.RemoveProduction(p); p.Cell = null; }
-        foreach (var b in c.AllBuildings.ToList()) b.Cell = null;
-        cells.Remove(c);
         byPos.Remove(c.Pos);
+        cells.Remove(c);
         CellRemoved(c);
+        Shutdown(c);
+    }
+
+    /// <summary>
+    /// <c>NAI::Cell::Shutdown</c> S 005959a0, in its order: the depots unassigned (<c>NAI_Cell_UnassignBuilding</c>
+    /// S 00597930, <see cref="AiCell.RemoveBuilding"/>), each need's resource claim released when it has one
+    /// (<c>NAI_UnlinkNeedResourceCell</c> S 00597ac0) and the need unlinked, the productions unlinked
+    /// (<c>NAI_UnlinkProductionCell</c> S 00597a60), the default and military buildings unassigned, the no-depot trigger
+    /// stopped, <c>CellFull::Shutdown</c> S 005a65e0 (the marks emptied), the demolition trigger stopped when armed, the last
+    /// consumer building unassigned, the hunters' buildings from the last, the threat trigger stopped when armed, the barracks,
+    /// the harbours unlinked (<c>NAI_UnlinkHarborCell</c> S 00597b90), the working-mode-9 buildings; the cell no longer
+    /// initialised.
+    /// <para>
+    /// [original-bug] S 005959a0: the consumer list is unassigned once, not in a loop (no jump back after the call at
+    /// S 00595b72), so only its last building leaves the cell; the others keep the removed cell as theirs (in the original a
+    /// reference to freed memory). No caller reaches it with consumers left (see <see cref="RemoveCell"/>).
+    /// </para>
+    /// </summary>
+    void Shutdown(AiCell c)
+    {
+        float now = Player.Now;
+        while (c.Depots.Count > 0) c.RemoveBuilding(c.Depots[0], now);
+        while (c.Needs.Count > 0)
+        {
+            var n = c.Needs[0];
+            if (n.ResourcePos.X >= 0) Player.ReleaseResourceClaim(n);
+            AiPlayer.UnlinkNeedCell(n, c);
+        }
+        while (c.Productions.Count > 0)
+        {
+            var p = c.Productions[0];
+            p.Cell = null;
+            c.RemoveProduction(p);
+        }
+        while (c.Default.Count > 0) c.RemoveBuilding(c.Default[0], now);
+        while (c.Military.Count > 0) c.RemoveBuilding(c.Military[0], now);
+        c.NoDepotTrigger.Stop();
+        c.Full.Clear();
+        if (c.DemolishTrigger.Active) c.DemolishTrigger.Stop();
+        if (c.Consumers.Count > 0) c.RemoveBuilding(c.Consumers[^1], now);
+        while (c.Kind7.Count > 0) c.RemoveBuilding(c.Kind7[^1], now);
+        if (c.ThreatTrigger.Active) c.ThreatTrigger.Stop();
+        while (c.Caserns.Count > 0) c.RemoveBuilding(c.Caserns[0], now);
+        while (c.Harbors.Count > 0)
+        {
+            var h = c.Harbors[0];
+            h.AiCell = null;
+            c.RemoveHarbor(h);
+        }
+        while (c.Kind9.Count > 0) c.RemoveBuilding(c.Kind9[0], now);
+        c.Initialized = false;
     }
 
     /// <summary>

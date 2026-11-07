@@ -18,8 +18,9 @@ public sealed class PlayerLocks
     public const int Buildings = 0;
 
     /// <summary>
-    /// The category of job types, queried with soldier types (read by <c>SoldierUpgrade::FindUpgradableSoldier</c> S 005698a0,
-    /// <c>VillageSoldierTrainingSlot_CanStart</c> S 00569cb0 and the casern info box S 0063b590).
+    /// The category of job types, queried with soldier types (read by <c>SoldierUpgrade::FindUpgradableSoldier</c> S 005698a0
+    /// and <c>VillageSoldierTrainingSlot_CanStart</c> S 00569cb0, through <see cref="JobLocks"/>; the casern info box S 0063b590
+    /// asks it too and discards the answer).
     /// </summary>
     public const int Jobs = 3;
 
@@ -58,4 +59,17 @@ public sealed class PlayerLocks
         PlayerTable.IsSlot(player) && (uint)category < 4 && maps[player, category] is { } m
             ? m.Where(kv => kv.Value != 0).Select(kv => kv.Key).ToArray()
             : Array.Empty<int>();
+}
+
+/// <summary>
+/// A building owner's job locks as the soldier training asks them (<c>Player::IsLocked(owner, 3, soldier good)</c> S 005be970,
+/// the owner being the building's player, <c>building +8</c>): <see cref="PlayerLocks.Jobs"/> of <paramref name="Locks"/> for
+/// <paramref name="Player"/>. Without lock maps (a world without map scripts) nothing is locked.
+/// </summary>
+public readonly record struct JobLocks(PlayerLocks? Locks, int Player)
+{
+    /// <summary>
+    /// Whether the soldier good is locked for the player.
+    /// </summary>
+    public bool IsLocked(Sadk.Engine.Registry.RegistryEntry good) => Locks?.IsLocked(Player, PlayerLocks.Jobs, good.Id) == true;
 }

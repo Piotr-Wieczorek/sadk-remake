@@ -1,4 +1,5 @@
 using Sadk.Engine;
+using Core.Game.MapScript;
 using Core.Game.Military.Barracks;
 using Core.Game.Statistics;
 using Sadk.Engine.Simulation;
@@ -44,7 +45,7 @@ public sealed partial class VillageSystem
     /// </summary>
     [ModApi]
     public bool CanStartTraining(Building b) =>
-        b.Training is { } t && t.IsAnyEnabled && b.WorkerCount > 0 && t.CanStart(OwnerTribe(b));
+        b.Training is { } t && t.IsAnyEnabled && b.WorkerCount > 0 && t.CanStart(OwnerTribe(b), JobLocksOf(b));
 
     /// <summary>
     /// The casern branch of <c>Production::StartProductionCycle</c> S 005657c0: the cycle runs and the training starts its next
@@ -54,8 +55,14 @@ public sealed partial class VillageSystem
     public void StartTraining(Building b)
     {
         b.Production.CycleRunning = true;
-        b.Training?.StartNext(OwnerTribe(b));
+        b.Training?.StartNext(OwnerTribe(b), JobLocksOf(b));
     }
+
+    /// <summary>
+    /// The building owner's job locks (<c>building +8</c>'s lock map 3), which the map script's <c>menu.lockJob</c> writes
+    /// (<see cref="MapScriptSystem.Locks"/>); none without a map script system.
+    /// </summary>
+    public JobLocks JobLocksOf(Building b) => new(World.TryGetSystem<MapScriptSystem>(out var s) ? s.Locks : null, b.Owner);
 
     /// <summary>
     /// The casern branch of <c>Production::OnProductionFinished</c> S 00565f80: the production event of the productivity
