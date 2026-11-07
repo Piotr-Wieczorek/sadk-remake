@@ -271,6 +271,11 @@
 !engine.graphics.Decals.clip.tip	Wie die Bauplätze unter Gebäuden, Ruinen und Hafenplätzen am Boden zugeschnitten werden. Original schneidet sie wie das Original entlang von Ebenen, die sich mit dem Boden neigen: an Hängen zeigen sie Kerben und Löcher. Senkrecht schneidet sie aufrecht, so liegen sie dicht und lückenlos auf dem Boden.
 !engine.graphics.DecalClipMode.Original	Original
 !engine.graphics.DecalClipMode.Vertical	Senkrecht
+!engine.graphics.Streets	Straßen
+!engine.graphics.Streets.crossings	Gepflasterte Kreuzungen
+!engine.graphics.Streets.crossings.tip	Wann eine Kreuzung gepflasterter Straßen gepflastert gezeichnet wird. Original macht es wie das Original: nur wenn eine ihrer Straßen ausgebaut wird, so bleiben die Kreuzungen nach dem Laden eines Spiels und wo eine Fahne eine gepflasterte Straße teilt ungepflastert. Gepflastert zeichnet eine Kreuzung gepflastert, sobald eine ihrer Straßen es ist.
+!engine.graphics.StreetCrossingMode.Original	Original
+!engine.graphics.StreetCrossingMode.Paved	Gepflastert
 !engine.options.group.display	Anzeige
 !engine.options.group.shadows	Schatten
 !engine.options.group.quality	Bildqualität

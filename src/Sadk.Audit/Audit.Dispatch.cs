@@ -28,7 +28,7 @@ public sealed partial class Audit
         "InfoOverlayPanel.OverlayKind", "UiTipAlign", "LabelTint", "CountColour", "GaramondRole", "InterfaceFont",
         // render and graphics settings
         "PfxRenderer", "GroundOcclusionLevel", "ReflectionMode", "BuildingLodMode", "CharacterLodMode", "TerrainLodMode", "WindowMode",
-        "FogMode", "FogCurve", "SkyStyle", "SurfaceMode", "DecalClipMode", "ParticleDetail", "TerrainDetail", "DdsFormat", "ShadowSplits",
+        "FogMode", "FogCurve", "SkyStyle", "SurfaceMode", "DecalClipMode", "StreetCrossingMode", "ParticleDetail", "TerrainDetail", "DdsFormat", "ShadowSplits",
         "ShadowFilter", "MsaaLevel", "ScreenSpaceAA", "Upscaler", "VSync",
     };
 

@@ -84,8 +84,11 @@ public interface IStreetSource
 /// S 006695a0, <c>NotifyAddedIfConnected</c> S 00668c70 and <c>PostLoad</c> S 00668d60, all three only for a street type other
 /// than 3 (the sea street) with valid end flags]; it goes with its last
 /// street (<c>DetachFlagNodes</c> S 0069e880). A lone flag, and a harbour flag reached only by its sea routes, has none;
-/// the flag models have no ground piece of their own (<c>Scene::OnFlagCreated</c> S 00682ca0). A crossing is kind 1 once
-/// any of its streets is (it stays so); its corners in a water street's direction keep the centre's height
+/// the flag models have no ground piece of their own (<c>Scene::OnFlagCreated</c> S 00682ca0). A crossing becomes kind 1
+/// (drawn paved) when one of its streets is upgraded (<c>StreetSet::PromoteStreetToKind1</c> S 0067f1a0) and stays so; one
+/// made by an upgraded street stays plain in the original (<c>AttachFlagNodes</c> registers the node before attaching the
+/// street, <c>RegisterCrossing</c> S 006c3160), or turns kind 1 at once with the look setting
+/// <see cref="RenderSettings.StreetCrossings"/> <see cref="StreetCrossingMode.Paved"/>; its corners in a water street's direction keep the centre's height
 /// (<c>StreetFlagNode::GetCornerPoint</c> S 006d1310).</description></item>
 /// <item><description>Every building has a door path, a straight strip from its entrance flag's cell to its anchor cell
 /// (<c>Building::CreateEntranceStreet</c> S 006aa7b0, <c>StreetDecal::BuildStraight</c> S 006e0e30), drawn with the
@@ -121,7 +124,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     sealed class FlagNode
     {
         public readonly List<long> Streets = new();
-        public bool Kind1;
+        // drawn as a kind-1 (paved) crossing; promoted: one of its streets was upgraded while it existed (the original's kind 1)
+        public bool Kind1, Promoted;
         public MeshInstance3D? Node;
     }
 
@@ -222,6 +226,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     /// </summary>
     public IEnumerable<MapPos> Crossings => nodes.Where(n => n.Value.Streets.Count > 0).Select(n => n.Key);
 
+    // the crossing look the nodes are drawn with (RenderSettings.StreetCrossings)
+    StreetCrossingMode crossings;
+
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
@@ -230,6 +237,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         var rc = renderer.Context;
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
+        crossings = renderer.Settings.StreetCrossings;
         Root = new Node3D { Name = "Streets" };
         renderer.AddChild(Root);
         if (gfx is null || gfx.NumSegments < 1 || gfx.Width <= 0)
@@ -373,10 +381,23 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     /// <summary>
     /// The door paths follow their buildings' hidden state; another terrain surface (the terrain detail's
     /// <see cref="MapGeometry.HeightMode"/>, which the terrain layer sets before this layer's turn) lays every street, crossing
-    /// and door path on it again.
+    /// and door path on it again; another crossing look (<see cref="RenderSettings.StreetCrossings"/>) draws each crossing whose
+    /// kind it changes again: kind 1 when promoted, or with paved crossings when one of its streets is upgraded.
     /// </summary>
     public void ApplySettings()
     {
+        if (renderer?.Settings.StreetCrossings is { } look && look != crossings)
+        {
+            crossings = look;
+            foreach (var (cell, node) in nodes)
+            {
+                bool kind1 = node.Promoted || look == StreetCrossingMode.Paved
+                    && node.Streets.Any(id => streets.TryGetValue(id, out var s) && s.Spawn.Type == StreetType.Upgraded);
+                if (kind1 == node.Kind1) continue;
+                node.Kind1 = kind1;
+                if (node.Streets.Count > 0) RebuildCrossing(cell, node);
+            }
+        }
         if (BuoyCast is var cast && cast != buoyCast)
         {
             buoyCast = cast;
@@ -424,11 +445,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         var r = new StreetRecord(street);
         streets[street.Id] = r;
         // StreetSet::AttachFlagNodes S 0069eeb0: the node on the first and the last cell, made by the first street ending there
+        // (RegisterCrossing S 006c3160 before the street is attached: a new node is plain, an existing one keeps its kind);
+        // with paved crossings an upgraded street makes it kind 1 at once
         foreach (var cell in new[] { street.Path[0], street.Path[^1] })
         {
             if (!nodes.TryGetValue(cell, out var node)) nodes[cell] = node = new FlagNode();
             node.Streets.Add(street.Id);
-            if (street.Type == StreetType.Upgraded) node.Kind1 = true;
+            if (street.Type == StreetType.Upgraded && crossings == StreetCrossingMode.Paved) node.Kind1 = true;
         }
         Rebuild(r);
         RefreshNodes(street.Path[0], street.Path[^1], street.Id);
@@ -452,8 +475,10 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         Rebuild(r);
         // StreetSet::PromoteStreetToKind1 S 0067f1a0: both flag nodes become kind-1 crossings
         foreach (var cell in new[] { r.Spawn.Path[0], r.Spawn.Path[^1] })
-            if (nodes.TryGetValue(cell, out var node) && !node.Kind1)
+            if (nodes.TryGetValue(cell, out var node))
             {
+                node.Promoted = true;
+                if (node.Kind1) continue;
                 node.Kind1 = true;
                 RebuildCrossing(cell, node);
             }

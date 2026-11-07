@@ -271,6 +271,11 @@
 !engine.graphics.Decals.clip.tip	How the plots under buildings, ruins and harbour places are cut along the ground. Original cuts them as the original does, along planes that lean with the ground: on slopes they show notches and holes. Vertical cuts them upright, so they lie closely on the ground without gaps.
 !engine.graphics.DecalClipMode.Original	Original
 !engine.graphics.DecalClipMode.Vertical	Vertical
+!engine.graphics.Streets	Streets
+!engine.graphics.Streets.crossings	Paved crossings
+!engine.graphics.Streets.crossings.tip	When a crossing of paved streets is drawn paved. Original does it as the original does: only when one of its streets is upgraded, so after loading a game, or where a flag splits a paved street, the crossings stay plain. Paved draws a crossing paved as soon as one of its streets is.
+!engine.graphics.StreetCrossingMode.Original	Original
+!engine.graphics.StreetCrossingMode.Paved	Paved
 !engine.options.group.display	Display
 !engine.options.group.shadows	Shadows
 !engine.options.group.quality	Picture quality

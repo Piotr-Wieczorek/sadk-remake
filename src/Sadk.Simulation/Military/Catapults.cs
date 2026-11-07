@@ -25,8 +25,9 @@ public sealed class Catapults : MilitaryPart
     ProjectileList ProjectileList => Military.ProjectileList;
 
     /// <summary>
-    /// <c>Military::IsActiveMilitaryBuilding</c> S 0055fea0: a headquarters type, a catapult, or a type with a soldier limit whose
-    /// territory updater is active (an occupied military building).
+    /// <c>Military::IsActiveMilitaryBuilding</c> S 0055fea0: a headquarters type (type <c>+0x54</c>, <c>+0xf1</c>, <c>+0xf5</c>), a
+    /// catapult (<c>+0xb0</c>), or a type with a soldier limit (<c>+0x98</c>) whose territory updater is active (building
+    /// <c>+0xc4</c> is the <c>TerritoryUpdater</c>, byte <c>+0x08</c> its <c>bActive</c>: an occupied military building).
     /// </summary>
     public static bool IsActiveMilitaryBuilding(Building b)
     {

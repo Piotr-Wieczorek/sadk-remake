@@ -173,6 +173,28 @@ public enum TerrainCacheStage
 }
 
 /// <summary>
+/// When a crossing of streets (a flag node) is drawn paved (renderer.md §15.1): <c>&lt;Streets crossings&gt;</c> in
+/// settings.xml. Presentation only.
+/// </summary>
+public enum StreetCrossingMode
+{
+    /// <summary>
+    /// The original's: a crossing turns paved only when one of its streets is upgraded while it exists
+    /// (<c>StreetSet::PromoteStreetToKind1</c> S 0067f1a0, S 006c39f0); one made by an upgraded street stays plain, because
+    /// <c>StreetSet::AttachFlagNodes</c> S 0069eeb0 registers a new node before any street is attached
+    /// (<c>RegisterCrossing</c> S 006c3160 asks <c>HasUpgradedStreet</c> of an empty node). So after a load (whose
+    /// <c>PostLoad</c> adds every street again) and where a flag splits a paved street, the crossings of paved streets are
+    /// plain. The default.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// A crossing is paved as soon as one of its streets is, also one made by an upgraded street (the remake's own).
+    /// </summary>
+    Paved,
+}
+
+/// <summary>
 /// How a ground decal (a building's or a harbour place's plot) is cut along the terrain's triangles (renderer.md §13;
 /// <c>GroundDecalMesh::Build</c> S 006da2a0): <c>&lt;Decals clip&gt;</c> in settings.xml. Presentation only.
 /// </summary>
@@ -565,6 +587,13 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Decals", "clip")]
     public DecalClipMode DecalClip { get; set; } = DecalClipMode.Original;
+
+    /// <summary>
+    /// When a crossing of paved streets is drawn paved: the original's way (only by an upgrade while it exists, so a loaded
+    /// match shows plain crossings) or as soon as one of its streets is paved.
+    /// </summary>
+    [Setting("Streets", "crossings")]
+    public StreetCrossingMode StreetCrossings { get; set; } = StreetCrossingMode.Original;
 
     /// <summary>
     /// The original's detail 0..1 (<c>S2CG::Settings +0x40</c>, its option <c>cDetail</c>): <c>ftol(detail)</c> is the map objects'
