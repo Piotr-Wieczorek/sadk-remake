@@ -51,6 +51,13 @@ public sealed partial class Worker
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
+        WriteClassRecord(w, lastWorkTick: true);
+        SaveBase(w);
+    }
+
+    // the class part of Worker::Store; the checksum's (StoreUntagged) leaves out lastWorkTick
+    void WriteClassRecord(SaveWriter w, bool lastWorkTick)
+    {
         var m = MoviesForSave(out var g, out var bringOut);
         w.Section("SettlersWorker", 3);
         w.Unique(WorkplaceBuilding);
@@ -68,12 +75,11 @@ public sealed partial class Worker
             w.Int32(0);
         }
         g.GoHunting.Save(w);
-        w.UInt32(LastWorkTick);
+        if (lastWorkTick) w.UInt32(LastWorkTick);
         m.IdleOutside.Save(w, IdleWalkTags.IdleOutside);
         m.ReturnFromIdle.Save(w, IdleWalkTags.ReturnFromIdle);
         m.Rest.Save(w);
         g.GoDigging.Save(w);
-        SaveBase(w);
     }
 
     /// <summary>
@@ -115,29 +121,21 @@ public sealed partial class Worker
     internal override void PostLoad(SaveLoad load) => Movies?.Gatherers?.GoDigging.RestoreDigReservation();
 
     /// <summary>
-    /// <c>Worker::StoreUntagged</c> S 0065cb00: the workplace, <c>GoToWorkingPlace</c> (<c>EnterBuilding</c>'s state, the
-    /// step), the job movies, then the base; <c>lastWorkTick</c> is left out.
+    /// <c>Worker::StoreUntagged</c> S 0065cb00: the class part of <see cref="SaveRecord"/> through the checksum's stream
+    /// (<see cref="ChecksumWriter.Record{T}"/>: no tags), <c>lastWorkTick</c> left out, then the base.
     /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int64(WorkplaceBuilding.Value);
-        w.Int32(GoToWorkingPlace.CurrentStep);
-        System.WorkerJobs?.WriteMovies(this, w);
+        w.Record(this, static (s, worker) => worker.WriteClassRecord(s, lastWorkTick: false));
         WriteBaseUntagged(w);
     }
 
+    /// <summary>
+    /// The base's state, then what the save keeps of the worker beyond the checksum's record: <c>lastWorkTick</c>.
+    /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
         base.WriteState(w);
         w.UInt32(LastWorkTick);
-        w.Int32(GoToWorkingPlace.EnterState);
-        // what BringGoodOut's record keeps of its parts beyond its step (the checksum's WriteMovies writes the step); without
-        // the movie yet, the fresh one's values the save writes (MoviesForSave)
-        var bring = Movies?.BringGoodOut;
-        w.Int32(bring?.EnterBuilding.State ?? 0);
-        w.Int32(bring?.PutDownPackage.CurrentStep ?? 0);
-        w.Int32(bring?.PutDownPackage.Drop.Phase ?? 0);
-        w.Int32(bring?.PickupProduct.Pickup.Phase ?? 0);
-        w.Int32(bring?.PickupProduct.Pickup.GoodId ?? -1);
     }
 }

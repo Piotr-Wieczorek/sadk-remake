@@ -310,22 +310,6 @@ public sealed partial class GoDigging : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoDigging::Store</c> S 0077af60: the dig cell, the search's result, <c>MoveToPosition</c> and <c>DigForResources</c>
-    /// (nothing), <c>LeaveBuilding</c>, the digs left, the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(DigCell.X);
-        w.Int32(DigCell.Y);
-        w.Int32(Search.Result.X);
-        w.Int32(Search.Result.Y);
-        w.Int32(leaveFromIdle?.Step ?? 0);
-        w.Int32(LeaveBuilding.CurrentStep);
-        w.Int32(DigsRemaining);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>GoDigging::Store</c> S 0077af60: the tag <c>MovieGoDigging</c> v0, the dig cell, <c>SearchScholarDiggingPosition</c>,
     /// <c>MoveToPosition</c> and <c>DigForResources</c> (nothing), <c>LeaveBuilding</c>, int digs remaining, the step. The
     /// dig cell's reservation in the map's object layer 4 is not stored: <see cref="RestoreDigReservation"/> sets it again in

@@ -68,22 +68,4 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
                 return;
         }
     }
-
-    /// <summary>
-    /// The movies of <c>Constructor::Store</c> in its order: <c>GoToConstructionPlace</c> (its step), <c>ConstructBuilding</c>
-    /// (its step, the construct work's phase, strokes and work per stroke, the nervous state), <c>ConstructShip</c>
-    /// (<see cref="NavySystem.WriteShipMovie"/>).
-    /// </summary>
-    public void WriteMovies(Constructor builder, ChecksumWriter w)
-    {
-        var m = builder.Movies;
-        w.Int32(m?.GoToConstructionPlace.CurrentStep ?? 0);
-        w.Int32(m?.ConstructBuilding.CurrentStep ?? 0);
-        var work = m?.ConstructBuilding.Construct.Work;
-        w.Int32(work?.Phase ?? 0);
-        w.Int32(work?.StrokesLeft ?? 0);
-        w.Single(work?.WorkPerStroke ?? 0f);
-        w.Int32(m?.ConstructBuilding.BeNervous.State ?? 0);
-        if (World.TryGetSystem<NavySystem>(out var navy)) navy.WriteShipMovie(builder, w);
-    }
 }

@@ -47,16 +47,6 @@ public sealed partial class BringGoodHome : MoviePackage
     }
 
     /// <summary>
-    /// <c>BringGoodHome::Store</c> S 0077c790: <c>EnterBuilding</c> (its state), <c>BringGoodToWorkingPlace</c>, the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(EnterBuilding.State);
-        BringGoodToWorkingPlace.Write(w);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>BringGoodHome::Store</c> S 0077c790: the tag <c>Movie BringGoodHome</c> v1, <c>EnterBuilding</c>,
     /// <c>BringGoodToWorkingPlace</c>, the step.
     /// </summary>
@@ -132,20 +122,6 @@ public sealed partial class BringGoodToWorkingPlace : MoviePackage
                 return false;
         }
         return false;
-    }
-
-    /// <summary>
-    /// <c>BringGoodToWorkingPlace::Store</c> S 0077f150: <c>ReturnToWorkingPlace</c>, <c>PutDownPackage</c> (its <c>Drop</c>'s
-    /// state and its step), <c>PickupProduct</c> (its <c>Pickup</c>'s state and good), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        ReturnToWorkingPlace.Write(w);
-        w.Int32(PutDownPackage.Drop.Phase);
-        w.Int32(PutDownPackage.CurrentStep);
-        w.Int32(PickupProduct.Pickup.Phase);
-        w.Int32(PickupProduct.Pickup.GoodId);
-        w.Int32(CurrentStep);
     }
 
     /// <summary>

@@ -119,4 +119,30 @@ public sealed class ChecksumWriter
         Int32(bytes.Length);
         Bytes(bytes);
     }
+
+    SaveWriter? record;
+    bool inRecord;
+
+    /// <summary>
+    /// A record hashed as the original hashes it: written by its own save writer into the checksum's form of the stream
+    /// (<see cref="Sadk.Formats.Binary.TaggedWriter.Untagged"/>: no section tags, a bool one byte), then hashed. The original's
+    /// <c>StoreUntagged</c> functions are their class's <c>Store</c> without the tag, calling the members' own <c>Store</c> on
+    /// the checksum stream (logic-core.md §3.6), so a part hashed this way follows its save record field for field.
+    /// </summary>
+    public void Record<T>(T state, Action<SaveWriter, T> write)
+    {
+        if (inRecord) throw new InvalidOperationException("a checksum record inside a record");
+        var r = record ??= new SaveWriter(0x400) { Untagged = true };
+        inRecord = true;
+        try
+        {
+            write(r, state);
+            Bytes(r.Written);
+        }
+        finally
+        {
+            r.Clear();
+            inRecord = false;
+        }
+    }
 }

@@ -19,15 +19,25 @@ public sealed partial class Constructor
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
-        var m = Movies ?? new BuilderMovies(this, System.World.System<VillageSystem>());
+        WriteClassRecord(w, System.World.System<VillageSystem>());
+        SaveBase(w);
+    }
+
+    // the class part of Constructor::Store (the checksum's StoreUntagged is the same without the tag); the job movies are the
+    // village's, so a world without one (only the checksum asks then) writes none
+    void WriteClassRecord(SaveWriter w, VillageSystem? village)
+    {
         w.Section("SettlersConstructor", 0);
         w.Unique(ConstructionShip);
-        m.GoToConstructionPlace.Save(w);
-        m.ConstructBuilding.Save(w);
+        if (village is not null)
+        {
+            var m = Movies ?? new BuilderMovies(this, village);
+            m.GoToConstructionPlace.Save(w);
+            m.ConstructBuilding.Save(w);
+        }
         w.Unique(Site);
         if (System.World.TryGetSystem<NavySystem>(out var navy) && navy.ExistingShipMovieOf(this) is { } ship) ship.Save(w);
         else ConstructShip.WriteFresh(w);
-        SaveBase(w);
     }
 
     internal override void LoadRecord(SaveReader r, SaveLoad load)
@@ -45,11 +55,14 @@ public sealed partial class Constructor
         else load.Warn($"{this}: a ship construction in progress, but the mod set has no navy");
     }
 
+    /// <summary>
+    /// <c>Constructor::StoreUntagged</c> S 0065e3e0: the class part of <see cref="SaveRecord"/> through the checksum's stream
+    /// (<see cref="ChecksumWriter.Record{T}"/>: no tags), then the base.
+    /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int64(ConstructionShip.Value);
-        w.Int64(Site.Value);
-        System.ConstructorJobs?.WriteMovies(this, w);
+        w.Record(this, static (s, builder) =>
+            builder.WriteClassRecord(s, builder.System.World.TryGetSystem<VillageSystem>(out var v) ? v : null));
         WriteBaseUntagged(w);
     }
 }

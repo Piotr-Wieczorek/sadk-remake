@@ -62,22 +62,6 @@ public sealed partial class CarrierMovies
     public Pickup Pickup { get; }
 
     /// <summary>
-    /// The movies' steps in the order of <c>Carrier::Store</c>, the remake's canonical form (the original's movie records are
-    /// not mapped field by field).
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(EnterBuilding.State);
-        w.Int32(Drop.Phase);
-        w.Int32(WaitForPackage.CurrentStep);
-        w.Int32(PutDownPackage.CurrentStep);
-        w.Int32(PutDownPackage.Drop.Phase);
-        w.Int32(GoToPackageTarget.CurrentStep);
-        w.Int32(Pickup.Phase);
-        w.Int32(Pickup.GoodId);
-    }
-
-    /// <summary>
     /// The carrier's movies in the order of <c>Carrier::Store</c> S 0065a840 after its own <c>LeaveBuilding</c>:
     /// <c>EnterBuilding</c>, <c>Drop</c>, <c>WaitForPackage</c>, <c>MoveToStreetPosition</c> (nothing),
     /// <c>PutDownPackage</c>, <c>GoToPackageTarget</c>, <c>Pickup</c>.

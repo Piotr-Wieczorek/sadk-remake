@@ -206,29 +206,6 @@ public sealed class VillageWorkerJobs(VillageSystem village, TransportSystem? tr
     /// </summary>
     public void ReleaseLinks(Worker worker) => worker.Movies?.Gatherers?.GoDigging.ReleaseDigPosition();
 
-    /// <summary>
-    /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>GoMining</c>, <c>GoFishing</c>,
-    /// <c>BringGoodHome</c> (<see cref="VillageGathererJobs"/>), <c>BringGoodOut</c> (its step), <c>ReturnHome</c>,
-    /// <c>GoAfforest</c>, <c>ProduceGood</c> and <c>SearchCatapultTarget</c> (nothing), <c>CatapultAttack</c> (its step),
-    /// <c>GoHunting</c>, <c>IdleOutside</c> and <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left),
-    /// <c>GoDigging</c> (<see cref="VillageScholarJobs"/>).
-    /// </summary>
-    public void WriteMovies(Worker worker, ChecksumWriter w)
-    {
-        var m = worker.Movies;
-        VillageGathererJobs.WriteBeforeBringGoodOut(m?.Gatherers, w);
-        w.Int32(m?.BringGoodOut?.CurrentStep ?? 0);
-        VillageGathererJobs.WriteAfterBringGoodOut(m?.Gatherers, w);
-        // ProduceGood and SearchCatapultTarget write nothing; CatapultAttack its step (rotate and shoot write nothing)
-        w.Int32(m?.CatapultAttack?.CurrentStep ?? 0);
-        VillageGathererJobs.WriteAfterCatapult(m?.Gatherers, w);
-        w.Int32(m?.IdleOutside.Step ?? 0);
-        w.Int32(m?.ReturnFromIdle.Step ?? 0);
-        w.Int32(m?.Rest.TicksLeft ?? 0);
-        if (m?.Gatherers is { } g) g.GoDigging.Write(w);
-        else VillageScholarJobs.WriteFreshDigging(w);
-    }
-
     // IWorkplaceWorld: the production calls of the worker's movies on its workplace
 
     /// <summary>

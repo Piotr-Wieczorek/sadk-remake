@@ -75,22 +75,4 @@ public sealed class VillageScholarJobs(VillageSystem village) : ISpecialistJobs
     /// reaches).
     /// </summary>
     public void ReleaseLinks(Specialist scholar) => scholar.Movies?.GoDigging.ReleaseDigPosition();
-
-    /// <summary>
-    /// <c>Specialist::StoreUntagged</c> S 0065ec00 after the target flag: <c>GoDigging</c> (its walks keep nothing).
-    /// </summary>
-    public void WriteMovies(Specialist scholar, ChecksumWriter w)
-    {
-        if (scholar.Movies is { } m) m.GoDigging.Write(w);
-        else WriteFreshDigging(w);
-    }
-
-    /// <summary>
-    /// A <c>GoDigging</c> that never started: no dig cell, no result, steps 0, no digs.
-    /// </summary>
-    internal static void WriteFreshDigging(ChecksumWriter w)
-    {
-        w.Int32(-1); w.Int32(-1); w.Int32(-1); w.Int32(-1);
-        w.Int32(0); w.Int32(0); w.Int32(0); w.Int32(0);
-    }
 }

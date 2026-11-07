@@ -288,9 +288,6 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     public void UpdateShipConstruction(Constructor builder, Building site, GoToConstructionPlace walk) =>
         Shipyards.UpdateShipConstruction(builder, site, walk);
 
-    /// <inheritdoc cref="Shipyards.WriteShipMovie"/>
-    public void WriteShipMovie(Constructor builder, ChecksumWriter w) => Shipyards.WriteShipMovie(builder, w);
-
     /// <inheritdoc cref="Shipyards.ExistingShipMovieOf"/>
     internal ConstructShip? ExistingShipMovieOf(Constructor builder) => Shipyards.ExistingShipMovieOf(builder);
 

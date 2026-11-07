@@ -105,17 +105,14 @@ public sealed partial class VillageSystem : IWorkerJobs, IConstructorJobs, ISpec
     void IWorkerJobs.ChooseNextWork(Worker worker) => WorkerJobs.ChooseNextWork(worker);
     void IWorkerJobs.Update(Worker worker) => WorkerJobs.Update(worker);
     void IWorkerJobs.ReleaseLinks(Worker worker) => WorkerJobs.ReleaseLinks(worker);
-    void IWorkerJobs.WriteMovies(Worker worker, ChecksumWriter w) => WorkerJobs.WriteMovies(worker, w);
 
     MapPos IConstructorJobs.SiteFlagCell(Constructor builder) => ConstructorJobs.SiteFlagCell(builder);
     void IConstructorJobs.Update(Constructor builder) => ConstructorJobs.Update(builder);
-    void IConstructorJobs.WriteMovies(Constructor builder, ChecksumWriter w) => ConstructorJobs.WriteMovies(builder, w);
 
     MapPos ISpecialistJobs.TargetFlagCell(Specialist scholar) => ScholarJobs.TargetFlagCell(scholar);
     bool ISpecialistJobs.StartDigging(Specialist scholar) => ScholarJobs.StartDigging(scholar);
     void ISpecialistJobs.Update(Specialist scholar) => ScholarJobs.Update(scholar);
     void ISpecialistJobs.ReleaseLinks(Specialist scholar) => ScholarJobs.ReleaseLinks(scholar);
-    void ISpecialistJobs.WriteMovies(Specialist scholar, ChecksumWriter w) => ScholarJobs.WriteMovies(scholar, w);
 
     HomeBuilding ISettlerHomes.Resolve(EntityId building) => Homes.Resolve(building);
     bool ISettlerHomes.CanAcceptSettler(MapPos cell, Settler settler) => Homes.CanAcceptSettler(cell, settler);

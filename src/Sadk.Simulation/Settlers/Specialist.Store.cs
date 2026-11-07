@@ -16,10 +16,16 @@ public sealed partial class Specialist
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
+        WriteClassRecord(w);
+        SaveBase(w);
+    }
+
+    // the class part of Specialist::Store (the checksum's StoreUntagged is the same without the tag)
+    void WriteClassRecord(SaveWriter w)
+    {
         w.Section("SettlersSpecialist", 0);
         w.Unique(TargetFlag);
         (Movies ?? new SpecialistMovies(this)).GoDigging.Save(w);
-        SaveBase(w);
     }
 
     internal override void LoadRecord(SaveReader r, SaveLoad load)
@@ -36,10 +42,13 @@ public sealed partial class Specialist
     /// </summary>
     internal override void PostLoad(SaveLoad load) => Movies?.GoDigging.RestoreDigReservation();
 
+    /// <summary>
+    /// <c>Specialist::StoreUntagged</c> S 0065ec00: the class part of <see cref="SaveRecord"/> through the checksum's stream
+    /// (<see cref="ChecksumWriter.Record{T}"/>: no tags), then the base.
+    /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int64(TargetFlag.Value);
-        System.SpecialistJobs?.WriteMovies(this, w);
+        w.Record(this, static (s, scholar) => scholar.WriteClassRecord(s));
         WriteBaseUntagged(w);
     }
 }

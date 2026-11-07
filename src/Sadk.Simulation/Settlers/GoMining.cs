@@ -83,17 +83,6 @@ public sealed partial class GoMining : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoMining::Store</c> S 0077d130: <c>LeaveBuilding</c>, <c>MoveToDeposit</c> (its state), <c>LookForDeposit</c> and
-    /// <c>Working</c> (nothing), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        GathererMovies.Write(w, LeaveBuilding, LeaveFromIdle);
-        w.Int32(MoveToDeposit.State);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>GoMining::Store</c> S 0077d130: the tag <c>Movie GoMining</c> v0, <c>LeaveBuilding</c>, <c>MoveToDeposit</c>,
     /// <c>LookForDeposit</c> and <c>Working</c> (nothing), the step.
     /// </summary>

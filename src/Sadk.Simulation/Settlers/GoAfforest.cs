@@ -112,19 +112,6 @@ public sealed partial class GoAfforest : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoAfforest::Store</c> S 0077bb70: <c>LookForEmptyPlace</c> (the place), <c>LeaveBuilding</c>, <c>MoveToDeposit</c>
-    /// (its state), <c>Working</c> (nothing), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(LookForEmptyPlace.Result.X);
-        w.Int32(LookForEmptyPlace.Result.Y);
-        GathererMovies.Write(w, LeaveBuilding, LeaveFromIdle);
-        w.Int32(MoveToDeposit.State);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>GoAfforest::Store</c> S 0077bb70: the tag <c>Movie GoAfforest</c> v0, <c>LookForEmptyPlace</c>,
     /// <c>LeaveBuilding</c>, <c>MoveToDeposit</c>, <c>Working</c> (nothing), the step (the remake's
     /// <c>ReturnToLogicGridAt</c> is a leaf walk and keeps nothing).

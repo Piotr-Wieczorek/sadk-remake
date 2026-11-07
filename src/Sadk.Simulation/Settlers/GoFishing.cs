@@ -90,18 +90,6 @@ public sealed partial class GoFishing : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoFishing::Store</c> S 0077cdc0: <c>LookForFishing</c> (the target), <c>LeaveBuilding</c>, <c>MoveToPosition</c> and
-    /// <c>Working</c> (nothing), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(LookForFishing.Target.X);
-        w.Int32(LookForFishing.Target.Y);
-        GathererMovies.Write(w, LeaveBuilding, LeaveFromIdle);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>GoFishing::Store</c> S 0077cdc0: the tag <c>Movie GoFishing</c> v0, <c>LookForFishing</c>, <c>LeaveBuilding</c>,
     /// <c>MoveToPosition</c> and <c>Working</c> (nothing), the step.
     /// </summary>

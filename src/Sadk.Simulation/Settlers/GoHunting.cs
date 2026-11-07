@@ -84,17 +84,6 @@ public sealed partial class GoHunting : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoHunting::Store</c> S 0077cac0: <c>LeaveBuilding</c>, <c>MoveToAnimal</c> (its state), <c>LookForAnimal</c> and
-    /// <c>Working</c> (nothing), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        GathererMovies.Write(w, LeaveBuilding, LeaveFromIdle);
-        w.Int32(MoveToAnimal.State);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>GoHunting::Store</c> S 0077cac0: the tag <c>Movie GoHunting</c> v0, <c>LeaveBuilding</c>, <c>MoveToAnimal</c>,
     /// <c>LookForAnimal</c> and <c>Working</c> (nothing), the step.
     /// </summary>

@@ -55,7 +55,11 @@ A simulation type's serialisation lives in one place, next to the type: its Stor
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,
 or the remake's extension record), `WriteChecksum` (the original's lockstep checksum order; some types name it `Write`
 or split it, as `Flag.WriteChecksumHead` / `WriteChecksumRecord`) and `WriteState` (the remake's state hash: what the
-checksum leaves out). The three formats stay distinct; a system's methods loop over its entities and call theirs. A
+checksum leaves out). The three formats stay distinct; a system's methods loop over its entities and call theirs. Where
+the original's checksum writer is its `Store` without the tag (its `StoreUntagged` calls the members' own `Store` on the
+checksum stream), the remake's does the same: the record goes through the save writer in the checksum's form
+(`ChecksumWriter.Record`: no section tags, a bool one byte), so the two cannot drift apart; the settlers' class parts are
+written so (`Worker.Store.cs`, `Soldier.Store.cs`, ...), each leaving out what its original leaves out. A
 new field: `Save` + `Load` + (if the original checksums it) `WriteChecksum` + `WriteState`, all in the type's Store
 file. `Simulation/StateHashCoverageTests` changes every mutable field of the main entities in a running match and
 catches a field the state hash misses.

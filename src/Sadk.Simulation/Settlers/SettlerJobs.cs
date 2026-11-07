@@ -12,8 +12,8 @@ namespace Core.Game.Settlers;
 /// runs the generic part of its state machine itself (the active test, the invalid-reference rule that sends it home, the
 /// walk to its working place where that is a plain street walk) and hands the rest to the system that implements its job
 /// interface, found like the other services (the first system in tick order). Each method names the original's function whose
-/// part it is; the job's movies keep the original's step numbers and write their steps into the checksum through WriteMovies,
-/// in the order of the class's Store.
+/// part it is; the job's movies keep the original's step numbers and records, which the class's save record writes, and its
+/// checksum record through the checksum's stream (<see cref="ChecksumWriter.Record{T}"/>).
 /// </para>
 /// </remarks>
 public interface IWorkerJobs
@@ -57,14 +57,6 @@ public interface IWorkerJobs
     /// Virtual slot 14 of the worker: release the dig reservation.
     /// </summary>
     void ReleaseLinks(Worker worker);
-
-    /// <summary>
-    /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 after <c>GoToWorkingPlace</c>: <c>GoMining</c>,
-    /// <c>GoFishing</c>, <c>BringGoodHome</c>, <c>BringGoodOut</c>, <c>ReturnHome</c>, <c>GoAfforest</c>, <c>ProduceGood</c>,
-    /// <c>SearchCatapultTarget</c>, <c>CatapultAttack</c>, <c>GoHunting</c>, <c>IdleOutside</c>, <c>ReturnFromIdle</c>,
-    /// <c>Rest</c>, <c>GoDigging</c> (settlers-jobs.md §7).
-    /// </summary>
-    void WriteMovies(Worker worker, ChecksumWriter w);
 }
 
 /// <summary>
@@ -99,12 +91,6 @@ public interface ICarrierJobs
     void ReleaseLinks(Carrier carrier);
 
     /// <summary>
-    /// The movies of <c>Carrier::Store</c> after its <c>LeaveBuilding</c>: <c>EnterBuilding</c>, <c>Drop</c>,
-    /// <c>WaitForPackage</c>, <c>MoveToStreetPosition</c>, <c>PutDownPackage</c>, <c>GoToPackageTarget</c>, <c>Pickup</c>.
-    /// </summary>
-    void WriteMovies(Carrier carrier, ChecksumWriter w);
-
-    /// <summary>
     /// <c>Carrier::dtor</c> S 0065afb0, before the settler is announced removed: its packages released, its street slot and
     /// the depot that sent it out unlinked.
     /// </summary>
@@ -126,11 +112,6 @@ public interface IConstructorJobs
     /// S 0065e770.
     /// </summary>
     void Update(Constructor builder);
-
-    /// <summary>
-    /// The movies of <c>Constructor::Store</c>: <c>GoToConstructionPlace</c>, <c>ConstructBuilding</c>, <c>ConstructShip</c>.
-    /// </summary>
-    void WriteMovies(Constructor builder, ChecksumWriter w);
 }
 
 /// <summary>
@@ -157,11 +138,6 @@ public interface ISpecialistJobs
     /// Virtual slot 14 (S 0065eaa0): unlink from the target flag, release the reserved dig cell.
     /// </summary>
     void ReleaseLinks(Specialist scholar);
-
-    /// <summary>
-    /// The movies of <c>Specialist::Store</c>.
-    /// </summary>
-    void WriteMovies(Specialist scholar, ChecksumWriter w);
 }
 
 /// <summary>

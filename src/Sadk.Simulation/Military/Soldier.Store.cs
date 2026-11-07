@@ -31,6 +31,16 @@ public sealed partial class Soldier
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
+        WriteMovieRecords(w);
+        FightState.Save(w);
+        WriteOrderRecords(w);
+        SaveBase(w);
+        w.Cell(lastCell);
+    }
+
+    // the class part of Soldier::Store before the fight state, which the checksum hashes as it is (StoreUntagged)
+    void WriteMovieRecords(SaveWriter w)
+    {
         w.Section("SettlersSoldier", 1);
         (goToWorkingPlace ?? new GoToWorkingPlace(this, new MoveToStreetPosition(this, WorkingPlaceGridCell), new EnterBuilding(this, System.Buildings))).Save(w);
         w.Unique(Building);
@@ -45,12 +55,14 @@ public sealed partial class Soldier
         w.Section("Logic ReferncesProjectile", 0);
         w.Count(IncomingProjectiles.Count);
         foreach (var p in IncomingProjectiles) w.Unique(p.Id);
-        FightState.Save(w);
+    }
+
+    // the class part after the fight state: the order building, the paired soldier, the order
+    void WriteOrderRecords(SaveWriter w)
+    {
         w.Unique(OrderBuilding);
         w.Unique(PairedSoldier);
         w.Unique(Order?.Id ?? EntityId.None);
-        SaveBase(w);
-        w.Cell(lastCell);
     }
 
     /// <summary>
@@ -130,38 +142,25 @@ public sealed partial class Soldier
     }
 
     /// <summary>
-    /// <c>Soldier::StoreUntagged</c> S 00658c30: the movies <c>GoToWorkingPlace</c>, the home reference, <c>LeaveBuilding</c>,
-    /// <c>MoveToAttackBuilding</c>, <c>Fight</c>, <c>ReturnToMilitaryBuilding</c>, <c>MoveToPosition</c> (their steps; the
-    /// leaf movies store nothing); the life points; the bow (its last projectile); the projectile references; the fight state
-    /// (<see cref="SoldierFightState.WriteChecksum"/>); the order building, the paired soldier, the order; then the base.
+    /// <c>Soldier::StoreUntagged</c> S 00658c30: the class part of <see cref="SaveRecord"/> through the checksum's stream
+    /// (<see cref="ChecksumWriter.Record{T}"/>: no tags), except the fight state, which the checksum writes in its own form
+    /// (<see cref="SoldierFightState.WriteChecksum"/>, S 0065ba40); then the base. The remake's appended cell is not hashed.
     /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int32(goToWorkingPlace?.CurrentStep ?? 0);
-        w.Int64(Building.Value);
-        w.Int32(OwnLeaveBuilding.CurrentStep);
-        w.Int32(moveToAttackBuilding?.CurrentStep ?? 0);
-        w.Int32(returnToMilitaryBuilding?.CurrentStep ?? 0);
-        w.Int32(HitPoints);
-        w.Int64(LastProjectile?.Id.Value ?? -1);
-        w.Int32(IncomingProjectiles.Count);
-        foreach (var p in IncomingProjectiles) w.Int64(p.Id.Value);
+        w.Record(this, static (s, soldier) => soldier.WriteMovieRecords(s));
         FightState.WriteChecksum(w);
-        w.Int64(OrderBuilding.Value);
-        w.Int64(PairedSoldier.Value);
-        w.Int64(Order?.Id.Value ?? -1);
+        w.Record(this, static (s, soldier) => soldier.WriteOrderRecords(s));
         WriteBaseUntagged(w);
     }
 
     /// <summary>
-    /// The base's state, then what the save keeps of the soldier beyond the checksum's record: the regeneration ticks, the state
-    /// of <c>GoToWorkingPlace</c>'s <c>EnterBuilding</c>, the cell before the last movement (the exploration's).
+    /// The base's state, then what the save keeps of the soldier beyond the checksum's record: the cell before the last
+    /// movement (the exploration's).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
         base.WriteState(w);
-        w.Int32(RegenCounter);
-        w.Int32(goToWorkingPlace?.EnterState ?? 0);
         w.Int32(lastCell.X);
         w.Int32(lastCell.Y);
     }

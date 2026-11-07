@@ -154,19 +154,6 @@ public sealed class Shipyards(NavySystem navy) : NavyPart(navy)
         ShipOfSite(site) is { } s ? (s.RemainingMain, s.RemainingFrame) : null;
 
     /// <summary>
-    /// The <c>ConstructShip</c> movie of <c>Constructor::Store</c>: its step, the hammering's strokes and work per stroke, the
-    /// nervous walk's state.
-    /// </summary>
-    public void WriteShipMovie(Constructor builder, ChecksumWriter w)
-    {
-        var m = shipMovies.GetValueOrDefault(builder.Id);
-        w.Int32(m?.CurrentStep ?? 0);
-        w.Int32(m?.ShipConstruct.StrokesLeft ?? 0);
-        w.Single(m?.ShipConstruct.WorkPerStroke ?? 0f);
-        w.Int32(m?.BeNervous.State ?? 0);
-    }
-
-    /// <summary>
     /// The builder's ship movie when it has one (made at first use, <see cref="MovieOf"/>), for the builder's save record.
     /// </summary>
     internal ConstructShip? ExistingShipMovieOf(Constructor builder) => shipMovies.GetValueOrDefault(builder.Id);

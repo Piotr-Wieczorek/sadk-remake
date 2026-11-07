@@ -19,14 +19,21 @@ public sealed partial class Carrier
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
-        var transport = System.World.System<TransportSystem>();
+        WriteClassRecord(w, System.World.System<TransportSystem>());
+        SaveBase(w);
+    }
+
+    // the class part of Carrier::Store (the checksum's StoreUntagged is the same without the tag); the job movies are the
+    // transport's, so a world without one (only the checksum asks then) writes none
+    void WriteClassRecord(SaveWriter w, TransportSystem? transport)
+    {
         w.Section("SettlersCarrier", 1);
         OwnLeaveBuilding.Save(w);
-        (transport.ExistingMoviesOf(this) ?? new CarrierMovies(this, transport, System.Buildings, HandlingTimes.From(System.Config))).Save(w);
+        if (transport is not null)
+            (transport.ExistingMoviesOf(this) ?? new CarrierMovies(this, transport, System.Buildings, HandlingTimes.From(System.Config))).Save(w);
         w.Bool(NotYetOnStreet);
         w.Unique(ReservedPackage);
         w.Unique(SendingBuilding);
-        SaveBase(w);
     }
 
     /// <summary>
@@ -48,16 +55,13 @@ public sealed partial class Carrier
     }
 
     /// <summary>
-    /// <c>Carrier::StoreUntagged</c> S 0065aa20: its <c>LeaveBuilding</c> step, the job movies, <c>notYetOnStreet</c>, the
-    /// reserved package, the sending building, then the base.
+    /// <c>Carrier::StoreUntagged</c> S 0065aa20: the class part of <see cref="SaveRecord"/> through the checksum's stream
+    /// (<see cref="ChecksumWriter.Record{T}"/>: no tags, <c>notYetOnStreet</c> one byte), then the base.
     /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int32(OwnLeaveBuilding.CurrentStep);
-        System.CarrierJobs?.WriteMovies(this, w);
-        w.Bool(NotYetOnStreet);
-        w.Int64(ReservedPackage.Value);
-        w.Int64(SendingBuilding.Value);
+        w.Record(this, static (s, carrier) =>
+            carrier.WriteClassRecord(s, carrier.System.World.TryGetSystem<TransportSystem>(out var t) ? t : null));
         WriteBaseUntagged(w);
     }
 }

@@ -22,12 +22,23 @@ public class TaggedWriter : LittleEndianWriter
     public TaggedWriter(int capacity = 0x10000) : base(capacity) { }
 
     /// <summary>
+    /// The checksum's form of the stream instead of a file's: the records as the original's desync checksum takes them
+    /// (<c>NCore::CRCStream</c>, vtable S 007e9ccc; logic-core.md §3.6). The original hashes a record by calling the record's
+    /// own <c>Store</c> on that stream, whose section slot (+0x40) writes nothing and whose bool slot (+0x58) writes one byte;
+    /// every other slot writes what a file gets. So here a <see cref="Section"/> writes nothing and a <see cref="Bool"/> one
+    /// byte, and the bytes written are what the checksum hashes. A string is written as in a file (the original's stream
+    /// hashes the first 4 bytes of its buffer; no record the checksum reaches writes one, logic-core.md §8).
+    /// </summary>
+    public bool Untagged { get; init; }
+
+    /// <summary>
     /// <c>BeginWriteSection</c> S 0057cfc0: the 12-byte tag of a section (save-format.md §2.4, map-format.md §2.2): i32 version,
     /// the zlib CRC-32 of the name, the name's length in bytes. The name is exact, spelling mistakes included (save-format.md
-    /// Appendix A).
+    /// Appendix A). Nothing in the <see cref="Untagged"/> form.
     /// </summary>
     public void Section(string name, int version)
     {
+        if (Untagged) return;
         var bytes = Encoding.ASCII.GetBytes(name);
         Int32(version);
         UInt32(Crc32.Compute(bytes));
@@ -35,9 +46,14 @@ public class TaggedWriter : LittleEndianWriter
     }
 
     /// <summary>
-    /// A bool as 4 bytes, 0 or 1 (<c>WriteBool</c> S 00780520). The checksum feeds one byte; a file four.
+    /// A bool as 4 bytes, 0 or 1 (<c>WriteBool</c> S 00780520); one byte in the <see cref="Untagged"/> form, as the checksum
+    /// feeds it (S 0057d300).
     /// </summary>
-    public void Bool(bool v) => Int32(v ? 1 : 0);
+    public void Bool(bool v)
+    {
+        if (Untagged) Byte(v ? (byte)1 : (byte)0);
+        else Int32(v ? 1 : 0);
+    }
 
     /// <summary>
     /// A count as the original writes it before a list (u32).

@@ -38,16 +38,6 @@ public sealed partial class ReturnHome : MoviePackage
     }
 
     /// <summary>
-    /// <c>ReturnHome::Store</c> S 0077bf20: <c>ReturnToWorkingPlace</c>, <c>EnterBuilding</c> (its state), the step.
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        ReturnToWorkingPlace.Write(w);
-        w.Int32(EnterBuilding.State);
-        w.Int32(CurrentStep);
-    }
-
-    /// <summary>
     /// <c>ReturnHome::Store</c> S 0077bf20: the tag <c>Movie ReturnHome</c> v1, <c>ReturnToWorkingPlace</c>,
     /// <c>EnterBuilding</c>, the step.
     /// </summary>

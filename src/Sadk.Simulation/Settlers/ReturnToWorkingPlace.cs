@@ -85,11 +85,6 @@ public sealed partial class ReturnToWorkingPlace : MoviePackage
     }
 
     /// <summary>
-    /// <c>ReturnToWorkingPlace::Store</c> S 0077eee0: its three walks keep nothing; the step.
-    /// </summary>
-    public void Write(ChecksumWriter w) => w.Int32(CurrentStep);
-
-    /// <summary>
     /// <c>ReturnToWorkingPlace::Store</c> S 0077eee0: the tag <c>Movie ReturnToWorkingPlace</c> v0, its three walks
     /// (nothing), the step.
     /// </summary>

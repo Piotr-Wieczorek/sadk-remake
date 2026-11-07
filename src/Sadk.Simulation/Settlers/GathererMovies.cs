@@ -75,14 +75,4 @@ public sealed class GathererMovies
         var fromIdle = (IdleWalk)village.WorkerJobs.CreateLeaveFromIdle(worker);
         return (new LeaveBuilding(worker, worker.System.Flags, fromIdle, () => village.WorkerJobs.IsAtIdlePosition(worker)), fromIdle);
     }
-
-    /// <summary>
-    /// <c>LeaveBuilding::Store</c> S 00776e30 as the checksum writes it: its <c>LeaveBuildingFromIdle</c> (S 0077e490: the
-    /// fine walk keeps nothing, then its step, <see cref="IdleWalk.Step"/>), then its own step.
-    /// </summary>
-    internal static void Write(ChecksumWriter w, LeaveBuilding leave, IdleWalk fromIdle)
-    {
-        w.Int32(fromIdle.Step);
-        w.Int32(leave.CurrentStep);
-    }
 }

@@ -154,8 +154,6 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
 
     void ICarrierJobs.ReleaseLinks(Carrier carrier) { }
 
-    void ICarrierJobs.WriteMovies(Carrier carrier, ChecksumWriter w) => MoviesOf(carrier).Write(w);
-
     /// <summary>
     /// <c>Carrier::dtor</c> S 0065afb0: <c>ReleasePackages</c> S 0065aec0 (a package in his hands discarded, a claimed one
     /// released, the reservation dropped), the street slot unlinked, the depot that sent him out unlinked.
