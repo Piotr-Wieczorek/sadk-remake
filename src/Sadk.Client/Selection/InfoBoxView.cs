@@ -165,14 +165,16 @@ public sealed partial class InfoBoxView : Control
             IgnoreMouse(body);
             Closing = ghost;
             // faded out, then ended when the mover stops (the longer of the two times)
+            // the closing copy may be gone when its fade or timer ends: the next Hide frees it, as the match's end does
             void End()
             {
                 if (Closing == ghost) Closing = null;
-                ghost.QueueFree();
+                if (IsInstanceValid(ghost)) ghost.QueueFree();
             }
             UiFader.Of(ghost).Out(FadeOutTime, done: () =>
             {
-                if (MoveOutTime > FadeOutTime) ghost.GetTree().CreateTimer(MoveOutTime - FadeOutTime, true, false, true).Timeout += End;
+                if (!IsInstanceValid(ghost) || !ghost.IsInsideTree()) End();
+                else if (MoveOutTime > FadeOutTime) ghost.GetTree().CreateTimer(MoveOutTime - FadeOutTime, true, false, true).Timeout += End;
                 else End();
             });
             body = null;

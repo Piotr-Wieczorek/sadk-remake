@@ -149,27 +149,53 @@ public sealed partial class SelectionPreview : SubViewport
 public static class PreviewTiming
 {
     /// <summary>
-    /// The drawings after the request over which the viewport's times are read (the GPU's come a frame or two late).
+    /// The most drawings after the request over which the picture's times are awaited (the rendering device hands a
+    /// frame's timestamps back when it comes round to that frame's slot again, two or three drawings later).
     /// </summary>
-    public const int Frames = 4;
+    public const int Frames = 16;
+
+    // the viewports a measurement is under way for
+    static readonly HashSet<ulong> measuring = new();
 
     /// <summary>
-    /// Measures the viewport's next render when the stats are on.
+    /// Measures the viewport's render when the stats are on, printed as soon as its times arrive or as
+    /// <c>not measured</c> after <see cref="Frames"/> drawings.
+    /// <para>
+    /// While it measures, the viewport is drawn with every drawing instead of once, and left disabled afterwards (as a
+    /// viewport drawn once is): Godot's <c>RendererViewport::draw_viewports</c> clears its map of timestamp names to
+    /// viewports with every drawing and <c>handle_timestamp</c> looks the name up in it when the results arrive, so only
+    /// a viewport that is drawn again in that later drawing gets its times; one drawn once never does (0 on every click
+    /// of the game PC). The server's frame profile, which lists the stamps by name, is not open to scripts.
+    /// </para>
     /// </summary>
     public static void Measure(SubViewport viewport, string what)
     {
         if (!BuildMode.UiFrameProfile.Enabled || !viewport.IsInsideTree()) return;
+        ulong key = viewport.GetInstanceId();
+        if (!measuring.Add(key)) return;
         var rid = viewport.GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(rid, true);
+        // an earlier picture's times stay on the viewport until the new ones arrive
+        double cpu0 = RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid), gpu0 = RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
         int frames = 0;
-        double cpu = 0, gpu = 0;
+        viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         void Read()
         {
-            cpu = Math.Max(cpu, RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid));
-            gpu = Math.Max(gpu, RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid));
-            if (++frames < Frames) return;
+            bool valid = GodotObject.IsInstanceValid(viewport);
+            double cpu = valid ? RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid) : 0, gpu = valid ? RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid) : 0;
+            bool has = valid && (cpu != cpu0 || gpu != gpu0);
+            if (valid && !has && ++frames < Frames)
+            {
+                // a picture asked for meanwhile set the mode to once
+                viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+                return;
+            }
             RenderingServer.FramePostDraw -= Read;
-            GD.Print($"PREVIEW {what}: cpu={cpu:0.0}ms gpu={gpu:0.0}ms");
+            measuring.Remove(key);
+            if (!valid) return;
+            viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            RenderingServer.ViewportSetMeasureRenderTime(rid, false);
+            GD.Print(has ? $"PREVIEW {what}: cpu={cpu:0.00}ms gpu={gpu:0.00}ms" : $"PREVIEW {what}: not measured in {frames} drawings");
         }
         RenderingServer.FramePostDraw += Read;
     }

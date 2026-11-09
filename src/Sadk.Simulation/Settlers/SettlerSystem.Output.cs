@@ -33,7 +33,9 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
     /// <summary>
     /// A settler's motion sample: while a step runs, the fine positions it goes from and to (the cell centres of the rough
     /// step, or the fine mover's step) and the progress; standing, its position twice and −1. The street is the one the
-    /// settler serves while it walks a street route (a carrier's), none otherwise.
+    /// settler serves while it walks a street route (a carrier's), none otherwise. The heading is the running step's hex
+    /// direction, or the last step's while standing (<see cref="Settler.Heading"/>, kept by <see cref="CollectMotion"/> in the
+    /// tick: a read from another thread between ticks writes nothing).
     /// </summary>
     internal MotionSample SampleOf(Settler s)
     {
@@ -51,14 +53,15 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
             from = grid.CenterOf(m.Rough.StepCell);
             to = grid.CenterOf(m.Rough.RequestedCell);
         }
-        if (from != to) s.Heading = (byte)grid.DirectionTo(from, to);
+        // the view only reads: the heading kept on the settler is written by the tick's collection (CollectMotion)
+        byte heading = from != to ? (byte)grid.DirectionTo(from, to) : s.Heading;
         var flags = MotionFlags.None;
         if (m.Fine.Moving) flags |= MotionFlags.FineMode;
         if (m.IsQueued) flags |= MotionFlags.Queued;
         if (m.IsAboard) flags |= MotionFlags.Aboard;
         if (s.State == SettlerStates.Dying) flags |= MotionFlags.Dying;
         var street = m.Rough.Path.Mode == PathMode.Street ? new EntityId(m.Rough.Path.Street.CurrentStreet) : EntityId.None;
-        return new MotionSample(s.Id, MapGrid.Of(from), MapGrid.Of(to), m.Interpolator.Progress, street, s.Heading, flags)
+        return new MotionSample(s.Id, MapGrid.Of(from), MapGrid.Of(to), m.Interpolator.Progress, street, heading, flags)
         {
             Cell = s.Cell,
         };
@@ -72,6 +75,7 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         foreach (var s in All)
         {
             var sample = SampleOf(s);
+            s.Heading = sample.Heading;
             if (!sample.Moving && s.LastSample == sample) continue;
             s.LastSample = sample;
             into.Add(sample);
