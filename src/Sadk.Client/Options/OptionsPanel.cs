@@ -482,6 +482,9 @@ public sealed partial class OptionsPanel : Control
                     };
                     refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
                         / (decl.Max - decl.Min)), notify: false));
+                    BindTyped(slider, decl.Min, decl.Max, OptionsLayout.ModSlider(decl).Format,
+                        () => Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture),
+                        x => SetMod(decl, decl.FromNumber(decl.Default is int ? Math.Round(x) : x)));
                     break;
                 case UiEdit edit:
                     edit.TextChanged += text =>
@@ -528,9 +531,51 @@ public sealed partial class OptionsPanel : Control
                 case UiSlider slider:
                     slider.ValueChanged += v => Set(section, s, OptionsLayout.SettingValue(s, v));
                     refreshers.Add(() => slider.SetValue(OptionsLayout.SliderValue(s, Convert.ToDouble(s.Get(section), System.Globalization.CultureInfo.InvariantCulture)), notify: false));
+                    BindTyped(slider, s.Min, s.Max, OptionsLayout.SliderOf(s).Format,
+                        () => Convert.ToDouble(s.Get(section), System.Globalization.CultureInfo.InvariantCulture),
+                        x => Set(section, s, s.FromNumber(s.IsInteger ? Math.Round(x) : x)));
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// A range slider's typed value (<see cref="OptionsLayout.TypedValue"/>): the field shows the setting's value, a number
+    /// typed into it within the range sets the setting as typed (not snapped to the slider's positions) and moves the slider;
+    /// what is not a number of the range changes nothing, and the field shows the value again when it loses the focus.
+    /// </summary>
+    void BindTyped(UiSlider slider, double min, double max, string format, Func<double> value, Action<double> set)
+    {
+        if (slider.FindChild(OptionsLayout.TypedValue, false, false) is not UiEdit edit || !(max > min)) return;
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        bool typing = false;
+        // the shown text is rounded by the format: showing it must not set it
+        void Show()
+        {
+            if (typing) return;
+            typing = true;
+            try { edit.SetText(UiSlider.Printf(format, value())); }
+            finally { typing = false; }
+        }
+        edit.TextChanged += text =>
+        {
+            if (loading || typing) return;
+            if (!double.TryParse(text.Replace(',', '.'), System.Globalization.NumberStyles.Float, invariant, out double x) || x < min || x > max) return;
+            typing = true;
+            try
+            {
+                set(x);
+                slider.SetValue((float)((value() - min) / (max - min)), notify: false);
+            }
+            finally { typing = false; }
+        };
+        // the slider's own handler set the value before this one
+        slider.ValueChanged += _ => Show();
+        edit.FocusExited += Show;
+        refreshers.Add(() =>
+        {
+            if (!edit.HasFocus()) Show();
+        });
     }
 
     void BindVolume(string name, string property)

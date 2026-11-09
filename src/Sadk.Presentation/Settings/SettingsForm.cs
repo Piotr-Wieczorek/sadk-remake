@@ -9,7 +9,7 @@ namespace Sadk.Presentation.Settings;
 /// <summary>
 /// The controls of a <see cref="SettingsSection"/>, made from its <see cref="SettingsSchema"/> (the options screen's tabs,
 /// the map view's quick switches, any mod's panel): a check box for a switch, a list for an enum or listed numbers, a
-/// slider for a number with a range, a field otherwise. A change is written into the section and announced
+/// slider with a number field for a number with a range, a field otherwise. A change is written into the section and announced
 /// (<see cref="SettingsSection.NotifyChanged"/>), so it applies at once and the game saves it; a change made elsewhere
 /// shows here as well. The settings of one child element with more than one shown setting get a heading.
 /// <para>
@@ -162,21 +162,30 @@ public partial class SettingsForm : VBoxContainer
         {
             var box = new HBoxContainer();
             var slider = new HSlider { MinValue = s.Min, MaxValue = s.Max, Step = s.Step, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            var shown = new Label { CustomMinimumSize = new Vector2(52, 0), HorizontalAlignment = HorizontalAlignment.Right, AutoTranslateMode = AutoTranslateModeEnum.Disabled };
-            string Text(double v) => v.ToString(s.Step >= 1 ? "0" : s.Step >= 0.1 ? "0.0#" : "0.0##", CultureInfo.InvariantCulture);
+            // the number beside the slider is a field: a value is typed as well as dragged (wide ranges, exact values)
+            var typed = new SpinBox
+            {
+                MinValue = s.Min, MaxValue = s.Max, Step = s.Step, Name = s.Name, CustomMinimumSize = new Vector2(84, 0),
+                Alignment = HorizontalAlignment.Right, SelectAllOnFocus = true,
+            };
             slider.ValueChanged += v =>
             {
-                shown.Text = Text(v);
+                typed.SetValueNoSignal(v);
+                Changed(s, s.FromNumber(v));
+            };
+            typed.ValueChanged += v =>
+            {
+                slider.SetValueNoSignal(v);
                 Changed(s, s.FromNumber(v));
             };
             rows.Add((s, () =>
             {
                 double v = Convert.ToDouble(s.Get(section), CultureInfo.InvariantCulture);
                 slider.SetValueNoSignal(v);
-                shown.Text = Text(v);
+                typed.SetValueNoSignal(v);
             }));
             box.AddChild(slider);
-            box.AddChild(shown);
+            box.AddChild(typed);
             control = box;
         }
         else if (s.IsNumber)

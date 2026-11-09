@@ -546,25 +546,31 @@ public static class OptionsLayout
                 new XElement("text", new XAttribute("content", labelKey), new XAttribute("uppercase", "true"))));
 
     /// <summary>
+    /// The name of a range slider's edit field, the typed value (child of the slider's element).
+    /// </summary>
+    public const string TypedValue = "typed";
+
+    /// <summary>
     /// A slider for a setting with a range, made as the original's sliders (<c>slider_snap</c>; the ends under it in
     /// <c>t_slidersubline</c> as <c>sScrollSpeed</c>'s <c>!LOW</c> and <c>!HIGH</c>, the value in its middle as <c>t_sliderVolume</c>'s,
-    /// the headline above): <paramref name="snapCount"/> positions, the value text <paramref name="format"/> of
-    /// <c>min + (max − min) · v</c>.
+    /// the headline above): <paramref name="snapCount"/> positions. The value in its middle is an edit field
+    /// (<see cref="TypedValue"/>, the remake's: the original's sliders show a label there), so a number is typed as well as
+    /// dragged; it shows <paramref name="format"/> of <c>min + (max − min) · v</c>.
     /// </summary>
     public static XElement RangeSlider(string name, string labelKey, double min, double max, int snapCount, string format) =>
         new(name, new XAttribute("controltype", "slider2"), new XAttribute("template", "slider_snap"),
             new XAttribute("value", "0"), new XAttribute("snapCount", snapCount.ToString(CultureInfo.InvariantCulture)),
-            new XAttribute("useText", "true"), new XAttribute("textValMin", Number(min)), new XAttribute("textValMax", Number(max)),
-            new XAttribute("textFormat", format),
+            new XAttribute("textValMin", Number(min)), new XAttribute("textValMax", Number(max)), new XAttribute("textFormat", format),
             new XElement("deployment", new XAttribute("pos", "0 0")),
             new XElement("min", new XAttribute("controltype", "label"), new XAttribute("template", "t_slidersubline"),
                 new XElement("text", new XAttribute("content", Printf(format, min)))),
             new XElement("max", new XAttribute("controltype", "label"), new XAttribute("template", "t_slidersubline"),
                 new XElement("text", new XAttribute("align", "right"), new XAttribute("content", Printf(format, max))),
                 new XElement("deployment", new XAttribute("alignx", "right"))),
-            new XElement("text", new XElement("deployment", new XAttribute("pos", "65 25"), new XAttribute("size", "130 10")),
-                new XElement("text", new XAttribute("align", "center"), new XAttribute("content", ""), new XAttribute("font", "Subline_Garamond"),
-                    new XAttribute("uppercase", "true"))),
+            new XElement(TypedValue, new XAttribute("controltype", "editex"), new XAttribute("font", "Subline_Garamond"),
+                new XAttribute("allowedChars", "0123456789.,-"), new XAttribute("maxLength", "9"), new XAttribute("textFormat", format),
+                new XAttribute("padding", "5 1 2 0"),
+                new XElement("deployment", new XAttribute("pos", "40 19"), new XAttribute("size", "50 17"))),
             new XElement("headline", new XAttribute("controltype", "label"), new XAttribute("template", "t_sliderVolumeHeadline"),
                 new XElement("text", new XAttribute("content", labelKey), new XAttribute("uppercase", "true"))));
 

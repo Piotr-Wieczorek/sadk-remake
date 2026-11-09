@@ -8,25 +8,64 @@ namespace Core.Game.Rendering.Terrain;
 /// wait for, and leaves the main thread its core; only the first picture, which the main thread waits for, runs at high
 /// priority on every thread.
 /// </summary>
-public sealed class GodotTerrainWorkers : ITerrainWorkers
+public sealed partial class GodotTerrainWorkers : ITerrainWorkers
 {
     /// <summary>
     /// The one the renderer's layers share (it holds no state of its own).
     /// </summary>
     public static GodotTerrainWorkers Shared { get; } = new();
 
-    public ITerrainWork Start(string name, int count, Action<int> item, bool urgent) =>
-        count <= 0 ? new Work(-1, finished: true) : new Work(WorkerThreadPool.AddGroupTask(Callable.From(item), count, -1, urgent, name));
+    // the works started and not yet waited for, and the node whose leaving the tree (the program's end) waits for them
+    readonly HashSet<Work> open = new();
+    Node? atExit;
 
-    sealed class Work(long id, bool finished = false) : ITerrainWork
+    public ITerrainWork Start(string name, int count, Action<int> item, bool urgent)
+    {
+        if (count <= 0) return new Work(this, -1, finished: true);
+        var work = new Work(this, WorkerThreadPool.AddGroupTask(Callable.From(item), count, -1, urgent, name));
+        lock (open)
+        {
+            open.Add(work);
+            if (atExit is null && Engine.GetMainLoop() is SceneTree tree)
+            {
+                atExit = new AtExit(this) { Name = "TerrainWorkersAtExit" };
+                tree.Root.CallDeferred(Node.MethodName.AddChild, atExit);
+            }
+        }
+        return work;
+    }
+
+    /// <summary>
+    /// Waits for every work started and not yet waited for: Godot's pool reports a group task nobody waited for when the
+    /// program ends (<c>Pages in use exist at exit in PagedAllocator: WorkerThreadPool::Group</c>), and a layer that goes with
+    /// the program (a rebuild under way, a job let go) no longer polls its work. Called when the scene tree goes.
+    /// </summary>
+    public void FinishAll()
+    {
+        Work[] left;
+        lock (open) left = open.ToArray();
+        foreach (var work in left) work.Finish();
+    }
+
+    sealed partial class AtExit(GodotTerrainWorkers workers) : Node
+    {
+        public override void _ExitTree() => workers.FinishAll();
+    }
+
+    sealed class Work(GodotTerrainWorkers workers, long id, bool finished = false) : ITerrainWork
     {
         public bool IsCompleted => finished || WorkerThreadPool.IsGroupTaskCompleted(id);
 
         public void Finish()
         {
-            if (finished) return;
-            WorkerThreadPool.WaitForGroupTaskCompletion(id);
-            finished = true;
+            // once per task: the owner and the program's end may both come here
+            lock (this)
+            {
+                if (finished) return;
+                WorkerThreadPool.WaitForGroupTaskCompletion(id);
+                finished = true;
+            }
+            lock (workers.open) workers.open.Remove(this);
         }
     }
 }
@@ -97,9 +136,6 @@ public sealed class WorkerJob<T>
     public T Result => IsCompleted ? result : throw new InvalidOperationException("the work has not run yet");
 
     /// <summary>
-    /// The result is not wanted any more: the work runs out and is released then.
-    /// </summary>
-    /// <summary>
     /// Waits for the job to run out (a map closing: Godot's pool wants every task waited for, also at exit).
     /// </summary>
     public void Wait()
@@ -109,6 +145,9 @@ public sealed class WorkerJob<T>
         finished = true;
     }
 
+    /// <summary>
+    /// The result is not wanted any more: the work runs out and is released then.
+    /// </summary>
     public void Abandon()
     {
         if (finished) return;

@@ -299,7 +299,9 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
 `core.game.lobby.*` options); refined's switches are its startup settings. The old `<Interface smartCursor pauseBar>`
-values of a `settings.xml` are not carried over. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
+values of a `settings.xml` are not carried over. A slider of a setting with a range (an engine setting's or a mod's)
+has an edit field in its middle (`OptionsLayout.TypedValue`): a number of the range typed there sets the setting as
+typed, not snapped to the slider's positions. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
 ids, their aliases or a group's or section's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
 `core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
 by the control's name (a shown original control such as `musicVol` or `sScrollSpeed`, or a remake element's), `.close` is the close
