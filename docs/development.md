@@ -431,6 +431,8 @@ on sp04_hayfield, six computer players on MP_6P_middle_of_nowhere and on MP_6P_s
 sacrifices on MP_2P_steinfjord, the campaign map C01 with its script) writes per session the lockstep checksum after
 every tick, the state hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000
 (continued from the loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing.
+The resave is `same`, or `same-without-N-open-streets` where the saved world held a street a player was still laying:
+a load removes those (`NNet::System::PostLoad` S 006654f0), and the loaded world's save then loads and saves to itself.
 Capture `origin/master` in a worktree of its own, then the branch, and compare:
 
 ```bash

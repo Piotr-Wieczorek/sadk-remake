@@ -100,9 +100,29 @@ public static class FaithfulCapture
         var host = Host(loaded, s.Fences);
         host.Host.Flush();
         var again = host.Host.Save();
-        s.Lines.Add($"{s.World.Tick} reload {Hash(bytes)} {(again.AsSpan().SequenceEqual(bytes) ? "same" : $"resaved-differs-at-{again.AsSpan().CommonPrefixLength(bytes):x}")}");
+        s.Lines.Add($"{s.World.Tick} reload {Hash(bytes)} {Resaved(s, bytes, again)}");
         foreach (var w in loaded.BuildWarnings) s.Lines.Add($"{s.World.Tick} warning {w}");
         s.Reloaded(host);
+    }
+
+    /// <summary>
+    /// How the save of the loaded world compares with the save it was loaded from: <c>same</c>; or, when the saved world held
+    /// streets still being laid (a street placement a player has not finished: no end flag yet), which a load removes
+    /// (<c>NNet::System::PostLoad</c> S 006654f0, <see cref="StreetNetSystem.PostLoad"/>), <c>same-without-N-open-streets</c>
+    /// when the loaded world's save loads and saves to itself; else the offset of the first difference.
+    /// </summary>
+    static string Resaved(Session s, byte[] bytes, byte[] again)
+    {
+        if (again.AsSpan().SequenceEqual(bytes)) return "same";
+        var net = s.World.System<StreetNetSystem>();
+        int open = Enumerable.Range(0, PlayerTable.SlotCount).Sum(p => net.Streets(p).Count(street => !street.Attached));
+        if (open > 0)
+        {
+            var second = Host(World.Load(s.World.Catalog, MatchKit.Registry, SaveGame.Parse(again, MatchKit.Registry)), s.Fences);
+            second.Host.Flush();
+            if (second.Host.Save().AsSpan().SequenceEqual(again)) return $"same-without-{open}-open-streets";
+        }
+        return $"resaved-differs-at-{again.AsSpan().CommonPrefixLength(bytes):x}";
     }
 
     /// <summary>
