@@ -653,7 +653,8 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>VillageSacrifice::StoreSavegame</c> S 00560c30 (<c>VillageSacrifice</c> v0, working mode 9 only): the state, the
-    /// running sacrifice, the definition id, then the building's research reference (+0x12c) as a unique id.
+    /// running sacrifice, the definition id, then the building's research reference (+0x12c,
+    /// <c>NLogic::ReferenceSacrificeDataReseach::Store</c> S 007753b0: a plain i32 index, no tag).
     /// </summary>
     void SaveSacrifice(SaveWriter w)
     {
@@ -662,11 +663,13 @@ public sealed partial class Building
         w.Int32(s.State);
         w.Unique(s.Active);
         w.Int32(s.SacrificeDefId);
-        w.Unique(new EntityId(s.ResearchRef));
+        w.Int32(s.ResearchRef);
     }
 
     /// <summary>
-    /// <c>VillageSacrifice::Load</c> S 00560df0: the research reference from <c>VillageBuilding</c> v2.
+    /// <c>VillageSacrifice::Load</c> S 00560df0, then from <c>VillageBuilding</c> v2 the research reference
+    /// (<c>ReferenceSacrificeDataReseach::Load</c> S 007753d0: an i32). A remake save written before that was known carries it as
+    /// a tagged unique id and is still read.
     /// </summary>
     void LoadSacrifice(SaveReader r, int buildingVersion)
     {
@@ -675,7 +678,7 @@ public sealed partial class Building
         s.State = r.Int32();
         s.Active = r.Unique();
         s.SacrificeDefId = r.Int32();
-        s.ResearchRef = buildingVersion >= 2 ? (int)r.Unique().Value : -1;
+        s.ResearchRef = buildingVersion < 2 ? -1 : r.AtSection("logic UniqueId") ? (int)r.Unique().Value : r.Int32();
     }
 
     /// <summary>

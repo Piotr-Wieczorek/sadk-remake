@@ -93,7 +93,7 @@ public sealed partial class Player
         }
         if (Active) MobileStock.Load(r, load);
         State = v >= 1 ? r.Int32() : 2;
-        NameIsKey = r.Bool();
+        if (!r.OriginalSave) NameIsKey = r.Bool();   // the remake's own field; the original's record ends with state
     }
 
     /// <summary>
@@ -109,6 +109,8 @@ public sealed partial class Player
     /// <c>NPlayer::Messages::Store</c> S 005c1900: <c>Messages</c> v0, the count, then each message's <c>NPlayer::Message::Store</c>
     /// S 005c0300: <c>Message</c> v2 { float time left, cell, text, second text, u32 type, u32 read, unique id, argument }.
     /// </summary>
+    const string CoreUniqueTag = "uniqueId";   // g_LogCategory_Uniqueid, set up by S 007cd7d0
+
     static void SaveMessages(SaveWriter w, IReadOnlyList<SavedMessage> messages)
     {
         w.Section("Messages", 0);
@@ -122,7 +124,8 @@ public sealed partial class Player
             w.String(m.Key2);
             w.Int32(m.Type);
             w.Int32(m.Read ? 1 : 0);
-            w.Unique(m.Id);
+            w.Section(CoreUniqueTag, 0);                                // NCore::Unique::Serialize S 00780cb0
+            w.Int64(m.Id);
             w.String(m.Arg);
         }
     }
@@ -130,8 +133,11 @@ public sealed partial class Player
     /// <summary>
     /// <c>NPlayer::Messages::Load</c> S 005c2520: the list cleared, <c>Messages</c> v0, the count, each <c>NPlayer::Message::Load</c>
     /// S 005c03b0 (<c>Message</c> v2 as <see cref="SaveMessages"/> writes it; players-victory.md §7 item 7); a message of type 8
-    /// (a letter) is read and not listed. The original's older versions of <c>Message</c> (v0 without the argument, v1 with
-    /// the logic unique id) are not accepted: the remake reads only saves of the shipped version.
+    /// (a letter) is read and not listed. The message's id is an <c>NCore::Unique</c> (tag <c>uniqueId</c> v0, then the 64-bit
+    /// id; <c>NCore::Unique::Deserialize</c> S 00780ce0), not the logic part's <c>logic UniqueId</c>; a remake save written
+    /// before that was known carries the latter and is still read. The original's older versions of <c>Message</c> (v0
+    /// without the argument, v1 with the logic unique id) are not accepted: the remake reads only saves of the shipped
+    /// version.
     /// </summary>
     void LoadMessages(SaveReader r)
     {
@@ -146,7 +152,9 @@ public sealed partial class Player
             string key = r.String(), key2 = r.String();
             int type = r.Int32();
             bool read = r.Int32() != 0;
-            long id = r.Unique().Value;
+            long id;
+            if (r.AtSection(CoreUniqueTag)) { r.Section(CoreUniqueTag, 0); id = r.Int64(); }
+            else id = r.Unique().Value;
             string arg = r.String();
             if (type != SavedMessage.LetterType) loadedMessages.Add(new SavedMessage(time, cell, key, key2, type, read, id, arg));
         }

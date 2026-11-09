@@ -91,6 +91,7 @@ public sealed class S2mMap
     /// </summary>
     public List<Doodad>[] Doodads = { new(), new(), new() };
     public List<Ambient> Ambients { get; } = new();
+    public List<MapShip> Ships { get; } = new();
     public List<ShipRoute> Routes { get; } = new();
     public List<Harbor> Harbors { get; } = new();
     public List<Spawn> Spawns { get; } = new();
@@ -201,6 +202,52 @@ public sealed class ShipRoute
 {
     public long? Id, HarborA, HarborB, Street;
     public List<Cell> Path { get; } = new();
+
+    /// <summary>
+    /// The route's ship references (<c>Logic ReferncesShip</c>): empty in a map file, the ships serving the route in a save.
+    /// </summary>
+    public List<long?> Ships { get; } = new();
+}
+
+/// <summary>
+/// A ship of a save's map part (<c>NNavy::System::Load</c> S 005b4650: i32 owner, then <c>Ship::Load</c> S 005bb0f0; navy.md
+/// §7). A map file has none.
+/// </summary>
+public sealed class MapShip
+{
+    public int Owner;
+    public long? Id;
+    // NNavy::Construction::Load S 005ba520
+    public float RemainingWork1, RemainingWork2;
+    public long? Constructor, Shipyard;
+    public Cell BuildCell = new(-1, -1);
+    // NNavy::Movement::Load S 005b9460 (its NNavy::Path S 005bd8b0 and NMovement::PathBase::Load S 00772e40, then
+    // NMovement::Base::Load S 00772a30)
+    public bool PathActive, PathValid, PathNew, Interrupted;
+    public List<Cell> Path { get; } = new();
+    public uint PathIndex;
+    public Cell MarkedTile, Cell, Target, Next;
+    public long? TargetHarbor, Route;
+    public int AnchorSearchCooldown, MovementState;
+    public float InterpolatorProgress, InterpolatorCarryOver, InterpolatorStepRate;
+    public int State, StateCountdown;
+    // NNavy::Expedition::Load S 005b7d90
+    public bool ExpeditionActive;
+    public List<long?> ExpeditionOrders { get; } = new();
+    public List<(int Good, long? Package)> ExpeditionNeeds { get; } = new();
+    public List<long?> ExpeditionUnits { get; } = new();
+    public int ExpeditionState;
+    public uint ShipNumber;
+    // ai::navy::NavyCargo::Deserialize S 005bcb40
+    public bool PackagesActive;
+    public List<long?> Packages { get; } = new();
+    public List<long?> Settlers { get; } = new();
+    // NavyCondition::Deserialize S 005bdc00 (ship version > 0), NNavy::Military::Load S 005b9d90 (ship version > 1)
+    public int Condition = 100;
+    public bool MilitaryActive;
+    public List<long?> MilitarySoldiers { get; } = new();
+    public long? MilitaryFight;
+    public int MilitaryState;
 }
 
 public sealed class Harbor
@@ -213,6 +260,11 @@ public sealed class Harbor
     public int Player;
     public Cell Cell;
     public List<HarborExit> Exits { get; } = new();
+
+    /// <summary>
+    /// The harbour's ship references of a record before version 2 (<c>Logic ReferncesShip</c>).
+    /// </summary>
+    public List<long?> Ships { get; } = new();
 }
 
 public sealed class HarborExit

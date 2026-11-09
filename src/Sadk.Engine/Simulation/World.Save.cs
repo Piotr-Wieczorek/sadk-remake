@@ -176,7 +176,10 @@ public sealed partial class World
         if (loading is not { } save) return;
         startSetup = save.Setup;
         var load = loadContext = new SaveLoad(this, build, save);
-        var r = new SaveReader(save.Data, save.LogicOffset, (save.RemakeOffset >= 0 ? save.RemakeOffset : save.Data.Length) - save.LogicOffset, Registry);
+        var r = new SaveReader(save.Data, save.LogicOffset, (save.RemakeOffset >= 0 ? save.RemakeOffset : save.Data.Length) - save.LogicOffset, Registry)
+        {
+            OriginalSave = save.RemakeOffset < 0,
+        };
         int version = r.Section("Game File Logic", 6);
         save.SetLogicVersion(version);
         if (version > 0)
@@ -190,6 +193,13 @@ public sealed partial class World
         foreach (var (s, where) in SaveOrder)
             if (where.Part == SavePart.Logic) ((ISaveSection)s).Load(r, load);
         if (save.RemakeOffset >= 0) r.ExpectEnd("the logic part");
+        else
+        {
+            // one of the original's saves ends with its logic part, filled with zeros to the container's block of 128 bytes
+            if (r.Remaining >= 128) throw r.Fail($"{r.Remaining} bytes of the logic part were not read");
+            foreach (byte b in r.Peek(r.Remaining))
+                if (b != 0) throw r.Fail($"{r.Remaining} bytes of the logic part were not read (not the container's zero fill)");
+        }
         foreach (var (s, where) in SaveOrder)
         {
             if (where.Part != SavePart.Extension) continue;

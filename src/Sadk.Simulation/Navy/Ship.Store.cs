@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Core.Game.Logic;
 using Core.Game.Transport;
 using Sadk.Engine.Simulation;
@@ -157,6 +158,56 @@ public sealed partial class Ship
         s.SinkTimerInitial = r.Int32();
         m.Heading = r.Int32();
         s.CargoEmptyCache = r.Bool();
+        s.SyncCell();
+        return s;
+    }
+
+    /// <summary>
+    /// A ship of an original save's map part (<c>ctor_ForLoad</c> for the stored owner, then <c>Ship::Load</c> S 005bb0f0): the
+    /// record of <see cref="Load"/> without the remake's tail. The sinking timer is the constructor's (−1, 0, 0) as in the
+    /// original (navy.md §7); the heading is not saved and starts at 0 (presentation only); the expedition's goods requests are
+    /// the transport's needs, which the logic part restores. The expedition's order ids come back in
+    /// <paramref name="orders"/> for the navy's relink.
+    /// </summary>
+    internal static Ship FromMap(Sadk.Formats.Map.MapShip src, out List<EntityId> orders)
+    {
+        var s = new Ship
+        {
+            Id = StoredIds.Of(src.Id), Owner = src.Owner,
+            RemainingMain = src.RemainingWork1, RemainingFrame = src.RemainingWork2,
+            Constructor = StoredIds.Of(src.Constructor), BuildCell = StoredIds.Of(src.BuildCell), Shipyard = StoredIds.Of(src.Shipyard),
+        };
+        var m = s.Movement;
+        m.PathActive = src.PathActive;
+        m.Path.Clear();
+        m.Path.AddRange(src.Path.Select(StoredIds.Of));
+        m.PathValid = src.PathValid;
+        m.PathIndex = src.PathIndex;
+        m.PathNew = src.PathNew;
+        m.Interrupted = src.Interrupted;
+        m.MarkedTile = StoredIds.Of(src.MarkedTile);
+        m.TargetHarbour = StoredIds.Of(src.TargetHarbor);
+        m.Route = StoredIds.Of(src.Route);
+        m.AnchorSearchCooldown = src.AnchorSearchCooldown;
+        m.State = src.MovementState;
+        m.Cell = StoredIds.Of(src.Cell);
+        m.Target = StoredIds.Of(src.Target);
+        m.Next = StoredIds.Of(src.Next);
+        m.Interpolator.Restore(src.InterpolatorProgress, src.InterpolatorCarryOver, src.InterpolatorStepRate);
+        s.State = src.State;
+        s.StateCountdown = src.StateCountdown;
+        s.ExpeditionActive = src.ExpeditionActive;
+        orders = src.ExpeditionOrders.Select(StoredIds.Of).ToList();
+        s.ExpeditionUnits.AddRange(src.ExpeditionUnits.Select(StoredIds.Of));
+        s.ExpeditionState = src.ExpeditionState;
+        s.ShipNumber = src.ShipNumber;
+        s.Packages.AddRange(src.Packages.Select(StoredIds.Of));
+        s.Settlers.AddRange(src.Settlers.Select(StoredIds.Of));
+        s.Condition = src.Condition;
+        s.MilitaryActive = src.MilitaryActive;
+        s.MilitarySoldiers.AddRange(src.MilitarySoldiers.Select(StoredIds.Of));
+        s.MilitaryFight = StoredIds.Of(src.MilitaryFight);
+        s.MilitaryState = src.MilitaryState;
         s.SyncCell();
         return s;
     }

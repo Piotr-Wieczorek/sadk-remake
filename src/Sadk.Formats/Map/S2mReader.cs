@@ -175,14 +175,13 @@ public static partial class S2mReader
     static void ReadNavy(TaggedReader r, S2mMap m)                             // NNavy::System::Load S 005b4650
     {
         r.Section("Navy System", 3); r.Bool();
-        if (r.UInt32() != 0) throw r.Fail("ships in a map: the ship record is not part of the map grammar");
+        for (int n = r.Count(8); n > 0; n--) m.Ships.Add(ReadShip(r, r.Int32()));
         r.Section("Navy ShipRoutes", 0); r.Bool();
         for (int n = r.Count(88); n > 0; n--)
         {
             int rv = r.Section("navy ShipRoute", 0, 1);                 // NavyShipRoute::Load S 005b7530
             var rt = new ShipRoute { Id = r.Uniq(), HarborA = r.Uniq(), HarborB = r.Uniq() };
-            r.Section("Logic ReferncesShip", 0);
-            if (r.UInt32() != 0) throw r.Fail("route ship references");
+            rt.Ships.AddRange(r.Refs("Logic ReferncesShip"));
             if (rv > 0) { rt.Street = r.Uniq(); rt.Path.AddRange(r.PatternCursors()); }
             m.Routes.Add(rt);
         }
@@ -200,10 +199,73 @@ public static partial class S2mReader
                 ex.Route = r.Uniq(); ex.Cell = r.PatternCursor();
                 h.Exits.Add(ex);
             }
-            if (hv < 2) { r.Section("Logic ReferncesShip", 0); if (r.UInt32() != 0) throw r.Fail("harbor ship references"); }
+            if (hv < 2) h.Ships.AddRange(r.Refs("Logic ReferncesShip"));
             if (hv > 0) h.Flag = r.Uniq();
             m.Harbors.Add(h);
         }
+    }
+
+    /// <summary>
+    /// <c>NNavy::Ship::Load</c> S 005bb0f0 with the loaders it calls (navy.md §7): unique; construction; movement; state and its
+    /// countdown; expedition; ship number; cargo; condition (version &gt; 0); military (version &gt; 1).
+    /// </summary>
+    static MapShip ReadShip(TaggedReader r, int owner)
+    {
+        var s = new MapShip { Owner = owner };
+        int v = r.Section("Navy Ship", 0, 1, 2);
+        s.Id = r.Uniq();
+        int cv = r.Section("NavyConstruction", 0, 1, 2);                 // S 005ba520
+        s.RemainingWork1 = r.Single(); s.RemainingWork2 = r.Single(); s.Constructor = r.Uniq();
+        if (cv > 0) s.BuildCell = r.PatternCursor();
+        if (cv > 1) s.Shipyard = r.Uniq();
+        int mv = r.Section("Navy Movement", 0, 1);                      // S 005b9460
+        r.Section("Navy Path", 0);                                      // NNavy::Path::Deserialize S 005bd8b0
+        int pv = r.Section("Movement Path Base", 0, 1);                 // S 00772e40
+        s.PathActive = r.Bool();
+        if (pv == 0 || s.PathActive) { s.Path.AddRange(r.PatternCursors()); s.PathValid = r.Bool(); s.PathIndex = r.UInt32(); s.PathNew = r.Bool(); }
+        s.Interrupted = r.Bool(); s.MarkedTile = r.PatternCursor(); s.TargetHarbor = r.Uniq(); s.Route = r.Uniq();
+        s.AnchorSearchCooldown = r.Int32();
+        if (mv > 0) s.MovementState = r.Int32();
+        r.Section("Movement Base", 0);                                  // S 00772a30
+        s.Cell = r.PatternCursor(); s.Target = r.PatternCursor(); s.Next = r.PatternCursor();
+        r.Section("Movement Interpolator", 0);                          // S 00774a90
+        s.InterpolatorProgress = r.Single(); s.InterpolatorCarryOver = r.Single(); s.InterpolatorStepRate = r.Single();
+        s.State = r.Int32(); s.StateCountdown = r.Int32();
+        r.Section("Navy Expedition", 0);                                // S 005b7d90
+        s.ExpeditionActive = r.Bool();
+        s.ExpeditionOrders.AddRange(r.Refs("Order Container"));         // NVillage::OrderContainer::Load S 0055be40
+        r.Section("Transport Need Goods", 0);                           // NTransport::NeedGoods::Load S 0064ec20
+        for (int n = r.Count(24); n > 0; n--) s.ExpeditionNeeds.Add((r.Int32(), r.Uniq()));   // NeedGoodElement::Load S 0064e100
+        s.ExpeditionUnits.AddRange(r.Refs("Settlers Container"));       // NLogic::ReferencesSettler::Load S 0053dab0
+        s.ExpeditionState = r.Int32();
+        s.ShipNumber = r.UInt32();
+        int gv = r.Section("Navy Cargo", 0, 1);                          // S 005bcb40
+        if (gv == 0) throw r.Fail("a ship's cargo of version 0 (an NLogic::Stock first) is not read");
+        r.Section("Package Container", 0);                              // NTransport::PackageContainer::Load S 0064e000
+        s.PackagesActive = r.Bool();
+        for (int n = r.Int32(); n > 0; n--) s.Packages.Add(r.Uniq());
+        s.Settlers.AddRange(r.Refs("Settlers Container"));
+        if (v > 0) { r.Section("Navy Condition", 0); s.Condition = r.Int32(); }   // S 005bdc00
+        if (v > 1)
+        {
+            r.Section("Navy Military", 0);                              // S 005b9d90
+            s.MilitaryActive = r.Bool();
+            s.MilitarySoldiers.AddRange(r.Refs("Settlers Container"));
+            s.MilitaryFight = r.Uniq();
+            s.MilitaryState = r.Int32();
+        }
+        return s;
+    }
+
+    /// <summary>
+    /// A reference list (<c>NLogic::References*::Load</c>): the tag, a u32 count, then each <c>Unique</c>.
+    /// </summary>
+    static List<long?> Refs(this TaggedReader r, string tag)
+    {
+        r.Section(tag, 0);
+        var ids = new List<long?>();
+        for (int n = r.Count(20); n > 0; n--) ids.Add(r.Uniq());
+        return ids;
     }
 
     /// <summary>

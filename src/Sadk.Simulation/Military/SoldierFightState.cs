@@ -129,9 +129,12 @@ public sealed class SoldierFightState
     {
         r.Section("Settlers Fight", 3);
         fight = r.Unique();
+        targetedBy = new List<EntityId>();
+        group = EntityId.None;
+        Attackers.Clear();
+        if (r.OriginalSave && !fight.IsValid) return;   // S 0065b8b0: the original writes the rest only with a fight
         Unused04 = r.Int32();
         r.Section("Soldiers Container", 0);
-        Attackers.Clear();
         int n = r.Count(20);
         for (int i = 0; i < n; i++) Attackers.Add(r.Unique());
         DefendedBuilding = r.Unique();
@@ -144,7 +147,6 @@ public sealed class SoldierFightState
         LeftFight = r.Bool();
         r.Section("Logic ReferncesFightGroup", 0);
         n = r.Count(20);
-        targetedBy = new List<EntityId>(n);
         for (int i = 0; i < n; i++) targetedBy.Add(r.Unique());
         group = r.Unique();
         StrikeHits = r.Bool();

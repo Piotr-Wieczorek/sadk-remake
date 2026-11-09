@@ -10,7 +10,7 @@ namespace GarrisonSlotsMod;
 /// <summary>
 /// The slots of a military building (idea 7): one per unit of its soldier limit, each at the default level (−1: one soldier,
 /// promoted as the original promotes) or set by hand to a level, which it keeps: four soldiers of level index 0, two of 1,
-/// one of a higher level. A slot is set by the <c>ComponentAction</c> command, action <c>slot × 8 + level + 1</c> (level −1:
+/// one of a higher level. Where the tribe's kind has one level only (the Egyptians' swordsmen), a default slot holds four too. A slot is set by the <c>ComponentAction</c> command, action <c>slot × 8 + level + 1</c> (level −1:
 /// back to the default), the owner's only, a level the tribe has for the building's kind.
 /// </summary>
 [ComponentType(Name)]
@@ -110,7 +110,27 @@ public sealed class SlotPolicy : GarrisonPolicy
     /// </summary>
     public static int PerSlot(int level) => level switch { < 0 => 1, 0 => 4, 1 => 2, _ => 1 };
 
-    static int[] LevelsOf(in GarrisonContext g) => g.Building.Component<SlotsState>(SlotsType.Name)?.Levels ?? Enumerable.Repeat(-1, SlotsType.MaxSlots).ToArray();
+    // the levels as set: −1 a default slot
+    static int[] SetLevels(in GarrisonContext g) => g.Building.Component<SlotsState>(SlotsType.Name)?.Levels ?? Enumerable.Repeat(-1, SlotsType.MaxSlots).ToArray();
+
+    /// <summary>
+    /// Whether the building's kind has one level only for its owner's tribe (the Egyptians' swordsmen): then the default
+    /// slot's "strongest available" is level index 0, and the slot holds four of them as a slot set to that level does (the
+    /// maintainer's decision, 2026-11-09).
+    /// </summary>
+    static bool SingleLevel(in GarrisonContext g) =>
+        g.Garrisons.TribeOf(g.Building.Owner) is { } tribe && SoldierTable.GetMaxSoldierLevel(g.Military.Config, tribe, g.Building.SoldierKind) == 0;
+
+    // the levels the policy works with: a default slot of a kind with a single level counts as set to that level
+    static int[] LevelsOf(in GarrisonContext g)
+    {
+        var levels = SetLevels(g);
+        if (!SingleLevel(g) || Array.IndexOf(levels, -1) < 0) return levels;
+        var effective = (int[])levels.Clone();
+        for (int i = 0; i < effective.Length; i++)
+            if (effective[i] < 0) effective[i] = 0;
+        return effective;
+    }
 
     // the slots the building has now: the original's HP-scaled capacity, counted in slots
     static int SlotCount(in GarrisonContext g) => Math.Min(SlotsType.MaxSlots, Garrisons.Capacity(g.Building));
@@ -129,12 +149,14 @@ public sealed class SlotPolicy : GarrisonPolicy
     public override int WantedSize(in GarrisonContext g)
     {
         var b = g.Building;
-        var levels = LevelsOf(g);
+        var levels = SetLevels(g);
         int slots = SlotCount(g), defaults = 0, n = 0;
         for (int i = 0; i < slots; i++)
             if (levels[i] >= 0) n += PerSlot(levels[i]);
             else defaults++;
-        n += (int)(defaults * (double)g.Garrisons.Fraction(b.Owner, Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
+        // a default slot of a kind with a single level holds four: the fraction is of those places
+        int perDefault = SingleLevel(g) ? PerSlot(0) : 1;
+        n += (int)(defaults * perDefault * (double)g.Garrisons.Fraction(b.Owner, Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
         return !b.TerritoryActive && n < 1 ? 1 : n;
     }
 
@@ -187,12 +209,13 @@ public sealed class SlotPolicy : GarrisonPolicy
     public SlotsView Slots(in GarrisonContext g)
     {
         var levels = LevelsOf(g);
+        var set = SetLevels(g);
         var orders = new List<RegistryEntry>[SlotCount(g)];
         for (int i = 0; i < orders.Length; i++) orders[i] = new();
         var (_, _, placed) = Assign(g, true, orders);
         var slots = new SlotView[placed.Length];
         for (int i = 0; i < slots.Length; i++)
-            slots[i] = new SlotView(levels[i], PerSlot(levels[i]), placed[i].Select(s => s.Id).ToArray(), orders[i].ToArray());
+            slots[i] = new SlotView(set[i], PerSlot(levels[i]), placed[i].Select(s => s.Id).ToArray(), orders[i].ToArray());
         var choices = new List<(int, RegistryEntry)>();
         if (g.Garrisons.TribeOf(g.Building.Owner) is { } tribe)
             foreach (int level in SoldierTable.LevelRange(g.Military.Config, tribe, g.Building.SoldierKind, true))

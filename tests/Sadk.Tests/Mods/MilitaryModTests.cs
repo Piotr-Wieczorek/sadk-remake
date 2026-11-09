@@ -269,11 +269,13 @@ public sealed class MilitaryModTests : IDisposable
 
     /// <summary>
     /// The Egyptians' swordsmen have one level (military.lua names level 0 alone), so their first level is also their
-    /// strongest: a slot set by hand to it holds four all the same (the maintainer's report of 2026-11-05).
+    /// strongest: every slot of a guard house of theirs holds four, a default slot as one set by hand to that level (the
+    /// maintainer's report of 2026-11-05 and decision of 2026-11-09); switched to bowmen, who have three levels, a default
+    /// slot holds one again.
     /// </summary>
     [Heavy]
     [Fact]
-    public void AnEgyptianSlotOfTheOnlySwordLevelHoldsFour()
+    public void AnEgyptianSwordSlotHoldsFourAlsoByDefault()
     {
         if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
         PlayEgyptianSlots(set);
@@ -292,14 +294,19 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(0, b.SoldierKind);
         Assert.Equal(0, SoldierTable.GetMaxSoldierLevel(military.Config, tribe, 0));
         int limit = b.Definition.Military.SoldierLimit;
+        Assert.Equal(4 * limit, military.Garrisons.CapacityOf(b));
+        Assert.Equal(4 * limit, military.Garrisons.WantedGarrison(b));
+        // set by hand to the only level: the same four
         Assert.True(world.Execute(new ComponentAction(b.Id.Value, "garrisonslots.slots", 0 * 8 + 0 + 1), 0).Accepted);
-        Assert.Equal(limit - 1 + 4, military.Garrisons.CapacityOf(b));
-        int wanted = military.Garrisons.WantedGarrison(b);
+        Assert.Equal(4 * limit, military.Garrisons.CapacityOf(b));
         var host = MatchKit.Host(world);
-        bool Full() => b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true)) == wanted;
-        for (int i = 0; i < 6000 && !Full(); i++) host.Step(1);
-        Assert.True(Full(), $"wanted {wanted}: garrison {b.Military.Garrison.Count}, present {b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true))}, orders {b.Orders.Count}");
-        Assert.Equal(limit - 1 + 4, wanted);
+        int Present() => b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true));
+        for (int i = 0; i < 8000 && Present() < 4 * limit; i++) host.Step(1);
+        Assert.Equal(4 * limit, Present());
+        Assert.Equal(4 * limit, b.Military.Garrison.Count);
+        // bowmen have three levels: the default slots hold one each, the hand-set slot its four
+        Assert.True(world.Execute(new ToggleSoldierKind(b.Id.Value), 0).Accepted);
+        Assert.Equal(limit - 1 + 4, military.Garrisons.CapacityOf(b));
     }
 
     [Heavy]

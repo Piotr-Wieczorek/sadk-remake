@@ -111,9 +111,9 @@ public sealed class SlotsBox : InfoBoxExtension
             while (places.Count < slot.Places) places.Add(new GoodSlot(null));
             groups.Add(new SlotGroup(i, slot.Level, places));
             // the button's own entry: a one-soldier slot's soldier (its click is the ring, so no unit to focus); a slot of several
-            // the soldier good of its level, whose icons the extension draws small
+            // the soldier good of its level (a default slot of several: the kind's only level), whose icons the extension draws small
             summaries.Add(slot.Places == 1 ? places[0] with { Unit = null }
-                : new GoodSlot(Levels.FirstOrDefault(l => l.Level == slot.Level).Good));
+                : new GoodSlot((slot.Level < 0 ? Levels.FirstOrDefault() : Levels.FirstOrDefault(l => l.Level == slot.Level)).Good));
         }
         part.Content = content with { Capacity = groups.Count, Soldiers = summaries.ToArray() };
     }

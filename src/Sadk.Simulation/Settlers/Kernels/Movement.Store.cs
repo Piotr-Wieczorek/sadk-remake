@@ -359,8 +359,28 @@ public sealed partial class SettlerMovement
         FlagWaitState = r.Int32();
         FlagWaitTicks = r.Int32();
         StreetStopDistance = unchecked((int)r.UInt32());
-        WaitFlagCell = r.GridCell();
-        if (!route) LoadRoute(r);
+        // the remake's appended fields; one of the original's saves ends here, and its post-load sets them
+        // (PostLoadOfOriginal)
+        if (!r.OriginalSave)
+        {
+            WaitFlagCell = r.GridCell();
+            if (!route) LoadRoute(r);
+        }
         RenderDirty = Interpolator.Progress > 0f;
+    }
+
+    /// <summary>
+    /// <c>SettlerMovement::PostLoad</c> S 00657960 for a save of the original, which carries neither the wait flag's cell nor,
+    /// off a street walk, the route fields: standing still (interpolator progress not above 0) the route-end request is
+    /// cleared; in a step of a street walk a route target left unset (x −1) becomes the rough mover's final target; the wait
+    /// flag's reference is resolved (here: its cell, <paramref name="flagCell"/>). The route fields a save of the original
+    /// leaves out stay the constructor's, as in the original after its load. The original also marks the walker for its
+    /// render update (set by <see cref="Load"/>) and resolves the ship reference (an id here).
+    /// </summary>
+    internal void PostLoadOfOriginal(Func<long, GridCell?> flagCell)
+    {
+        if (!(Interpolator.Progress > 0f)) RouteEndRequested = false;
+        else if (Rough.Path.Mode == PathMode.Street && RouteTarget.X == -1) RouteTarget = Rough.FinalTarget;
+        WaitFlagCell = WaitFlag >= 0 && flagCell(WaitFlag) is { } cell ? cell : GridCell.None;
     }
 }

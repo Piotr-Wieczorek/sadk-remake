@@ -25,6 +25,12 @@ public sealed class SaveReader : TaggedReader
     public SaveReader(byte[] data, Registry.Registry? registry) : this(data, 0, data.Length, registry) { }
 
     /// <summary>
+    /// Whether this is the logic part of one of the original's saves (no remake part): a record the remake extends with fields
+    /// of its own reads them only when this is false.
+    /// </summary>
+    public bool OriginalSave { get; init; }
+
+    /// <summary>
     /// The registry property ids resolve against.
     /// </summary>
     public Registry.Registry? Registry { get; }

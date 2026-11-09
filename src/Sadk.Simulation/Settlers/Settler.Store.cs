@@ -84,6 +84,7 @@ public abstract partial class Settler
         Home = r.Unique();
         Ship = r.Unique();
         LookAt = r.Cell();
+        if (r.OriginalSave) return;   // the remake's appended fields
         CarriedGood = r.Entry(BaseKinds.Good);
         Heading = (byte)r.Int32();
     }

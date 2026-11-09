@@ -91,7 +91,7 @@ public sealed partial class Soldier
         PairedSoldier = r.Unique();
         var order = r.Unique();
         LoadBase(r);
-        lastCell = r.Cell();
+        if (!r.OriginalSave) lastCell = r.Cell();
         pending = (lastProjectile, projectiles, fight, targetedBy, group, order);
     }
 

@@ -285,6 +285,14 @@ public sealed partial class MatchCamera : Node
         else if (e.IsActionPressed(CameraActions.ResetOrientation)) Rules.ResetOrientation();
     }
 
+    /// <summary>
+    /// The launch option <c>--no-border-scroll</c> (after Godot's <c>--</c>): the cursor at the window's edge does not scroll
+    /// the view, whatever the setting says. For unattended runs: a scripted click makes the mouse known to the camera
+    /// (<c>MouseKnown</c>), which then reads the machine's real cursor, and one resting at a screen edge scrolls the view off
+    /// the map before the run's screenshot.
+    /// </summary>
+    public static bool NoBorderScrolling { get; } = OS.GetCmdlineUserArgs().Contains("--no-border-scroll");
+
     public override void _Process(double delta)
     {
         // a release the interface took ends the hold as well
@@ -310,7 +318,7 @@ public sealed partial class MatchCamera : Node
             Foreground = DisplayServer.GetName() != "headless" && DisplayServer.WindowIsFocused(), MouseKnown = mouseKnown,
             Up = held.Contains(Up), Down = held.Contains(Down), Left = held.Contains(Left), Right = held.Contains(Right),
             Middle = held.Contains(Drag), RightButton = held.Contains(Look),
-            ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling,
+            ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling && !NoBorderScrolling,
             InvertScrolling = CoreGameSettings.InvertScrolling, InvertLook = CoreGameSettings.InvertLook,
         };
         Rules.SetZoomMode(CoreGameSettings.Zoom == MatchCameraZoom.Unlocked);

@@ -120,7 +120,8 @@ driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `
 the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
 (sim-boundary.md §4.3); `thread=false` runs them inside the frame, and `guard=true` makes a release build throw when code
 reads the world from the wrong thread (a debug build always does; `stats=true` logs the frames that waited for the ticks
-as `drawwait`). The launch option `--stats` (after Godot's `--`) gives every match the statistics of `stats=true`, a free
+as `drawwait`). The launch option `--no-border-scroll` keeps the cursor at the window's edge from scrolling the view (for unattended
+runs: the machine's real cursor may rest at a screen edge and scroll the view off the map before a screenshot). The launch option `--stats` (after Godot's `--`) gives every match the statistics of `stats=true`, a free
 game started from the menu too: slow frames, slow interface frames and the pictures drawn through viewports of their own
 (`PREVIEW` lines), into the log (`%APPDATA%\sadk-remake\logs\godot.log` on Windows). A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages, letters, book, tutorial and cinematic page titles go to the message list, and each cinematic is skipped (`core.game.cinematicfinished`). The goods are drawn as the original draws them (sadk-resurrected
 `docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
@@ -424,6 +425,13 @@ to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait
   on 6 cores.
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
+
+**Saves of the original.** A save of the original (`.aav` without the remake's part) loads as any save: `core.game.match?load=<file>`,
+the load panel, headless `world --load=<file>`. Its ships come from the map part (`S2mReader.ReadShip`), the fields the
+remake's own saves append to the original's records are set by the post-load (`SaveReader.OriginalSave`,
+`SettlerMovement.PostLoadOfOriginal`), and the remake's own sections start from their defaults (one warning each).
+`OriginalSaveTests` runs over every `*.aav` of the folder `SADK_ORIGINAL_SAVES` names, or of `~/sadk_saves_original`
+(the player's own saves; none are in the repository).
 
 **Proving faithful mode.** A round that touches the simulation's code shows that faithful mode (core.game alone) did not
 change by a capture before and after: `Simulation/FaithfulCapture` (six `[Heavy]` sessions: a god building every type

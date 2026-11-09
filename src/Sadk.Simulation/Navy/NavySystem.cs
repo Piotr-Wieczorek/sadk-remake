@@ -335,12 +335,22 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     void Load(WorldBuild build)
     {
         Initialized = true;
+        // an original save's ships (navy.md §7): in the map part, before the routes; a remake save keeps them in its extension
+        foreach (var src in build.Map.Ships)
+        {
+            var s = Ship.FromMap(src, out var orders);
+            if (orders.Count > 0) pendingOrders[s] = orders;
+            s.Navy = this;
+            ships.Add(s);
+            if (!shipById.TryAdd(s.Id, s)) build.Warn($"the ship id {s.Id} is stored twice");
+        }
         foreach (var s in build.Map.Routes)
         {
             var r = new ShipRoute
             {
                 Id = StoredIds.Of(s.Id), HarbourA = StoredIds.Of(s.HarborA), HarbourB = StoredIds.Of(s.HarborB), Street = StoredIds.Of(s.Street),
             };
+            r.Ships.AddRange(s.Ships.Select(StoredIds.Of));
             r.Path.AddRange(s.Path.Select(StoredIds.Of));
             r.Cell = r.Path.Count > 0 ? r.Path[0] : MapPos.None;
             r.FinePos = r.Path.Count > 0 ? r.Cell.SampleVertex : new FinePos(-1, -1);
@@ -365,7 +375,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
             if (StoredIds.Put(build, harbourById, h, "a harbour") is { } earlier) harbours[harbours.IndexOf(earlier)] = h;
             else harbours.Add(h);
         }
-        StoredIds.CheckCounter(build, routeById.Keys.Concat(harbourById.Keys), "navy");
+        StoredIds.CheckCounter(build, shipById.Keys.Concat(routeById.Keys).Concat(harbourById.Keys), "navy");
     }
 
     // ── The tick ───────────────────────────────────────────────────────────────────────────────────────────────────
