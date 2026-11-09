@@ -69,6 +69,37 @@ public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
         base.UpdateState(c, ShipStates.SearchShipRoute);
     }
 
+    /// <summary>
+    /// The route an idle ship takes up: of the player's own routes with room, one with the fewest of its ships, among those
+    /// the nearest exit (the base game's rule looks at the distance alone, which is the same thing while a route takes one
+    /// ship). So a route gets its second ferry only when every own route has its first: a ship back from an expedition or
+    /// a sea attack, or a new one, does not join the nearest served route while another lies without a ferry.
+    /// </summary>
+    public override (Harbour Harbour, ShipRoute Route)? FindHomeRoute(in FerryContext c)
+    {
+        var navy = c.Navy;
+        var s = c.Ship;
+        (Harbour, ShipRoute)? best = null;
+        int bestShips = int.MaxValue, bestDistance = int.MaxValue;
+        foreach (var h in navy.Harbours)
+        {
+            if (h.Owner != s.Owner) continue;
+            foreach (var exit in h.Exits)
+            {
+                if (navy.RouteById(exit.Route) is not { } r) continue;
+                if (navy.HarbourById(r.HarbourA)?.Owner != s.Owner || navy.HarbourById(r.HarbourB)?.Owner != s.Owner) continue;
+                if (!navy.SeaRoutes.CanPlayerAssignShip(r, s.Owner, ferry: true)) continue;
+                int ships = navy.SeaRoutes.CountPlayerShips(r, s.Owner);
+                int distance = HexGrid.Distance(exit.Cell, s.Movement.Cell);
+                if (ships > bestShips || (ships == bestShips && distance >= bestDistance)) continue;
+                best = (h, r);
+                bestShips = ships;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     // the original gives a second ship of the player no dock; the fleet's takes the nearest free one
     public override DockingPosition? FindDock(in FerryContext c, HarbourExit exit)
     {

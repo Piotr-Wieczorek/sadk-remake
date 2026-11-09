@@ -74,6 +74,53 @@ public sealed class FleetModTests : IDisposable
     }
 
     /// <summary>
+    /// With two own routes a route gets its second ferry only when the other has its first (the maintainer's report of
+    /// 2026-11-05: a route's second ferry was a ship another route then lacked): of two ships lying off the first route's
+    /// exit each takes one route, and the third joins the nearer route.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void ARouteGetsItsSecondFerryOnlyWhenEveryOwnRouteHasOne()
+    {
+        if (!MatchKit.Available || MatchKit.Conversion is not { } conversion) return;
+        var package = Path.Combine(AppContext.BaseDirectory, "testmods", "FleetMod");
+        foreach (var f in Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(kit.ModsFolder, "fleet", Path.GetRelativePath(package, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(f, target);
+        }
+        var set = Load(conversion);
+        PlayTwoRoutes(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayTwoRoutes(ModSet set)
+    {
+        var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
+        var (world, navy, ships) = Open(new World(set.Simulation!, MatchKit.Setup(map), new WorldInputs(set.Registry, map.Map)));
+        // a second route of player 0: another route of the map, both its ends taken
+        var first = navy.RouteById(Route)!;
+        var second = navy.Routes.First(r => r.Id != Route);
+        foreach (var end in new[] { second.HarbourA, second.HarbourB })
+            if (navy.HarbourById(end) is { Owner: not 0 } other) world.System<MapSystem>().AddTerritorySource(other.Cell, 8, 0, true);
+        Step(world, 1);
+        Assert.Equal(0, navy.HarbourById(second.HarbourA)!.Owner);
+        Assert.Equal(0, navy.HarbourById(second.HarbourB)!.Owner);
+
+        Step(world, 400);
+        Assert.Equal(1, navy.SeaRoutes.CountPlayerShips(first, 0));
+        Assert.Equal(1, navy.SeaRoutes.CountPlayerShips(second, 0));
+
+        // a third ship: both routes have a ferry, so it joins one of them
+        var third = navy.CreateShip(0, HexGrid.Ring(navy.HarbourById(HomeHarbour)!.Exits[0].Cell, 2).First(c => navy.Coast.IsFreeWaterCell(c) && ships.All(s => s.Movement.Cell != c)));
+        Step(world, 400);
+        Assert.True(third.Movement.Route.IsValid);
+        Assert.Equal(3, navy.SeaRoutes.CountPlayerShips(first, 0) + navy.SeaRoutes.CountPlayerShips(second, 0));
+    }
+
+    /// <summary>
     /// The fleet's client part (<c>tests/TestMods/FleetMod/Client</c>) on core.game's opened surface: the sea route's box of
     /// both ships (the clicked one first, the other chosen in the box), the dock button on the route box's fourth button that
     /// docks the ship the box shows, and on the docked ship's own box the undock button. Taken away with its registration.

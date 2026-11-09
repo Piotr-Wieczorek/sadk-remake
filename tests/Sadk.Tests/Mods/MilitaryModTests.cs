@@ -53,10 +53,10 @@ public sealed class MilitaryModTests : IDisposable
         return ModSet.Load(new ModHost { Vfs = vfs, AssetLoaders = new AssetLoaders(), Log = kit.Log.Add }, order);
     }
 
-    static World Match(ModSet set)
+    static World Match(ModSet set, string tribe = "bavarians")
     {
         var map = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
-        int bavarians = set.Registry.Get("tribe", "bavarians").Id;
+        int bavarians = set.Registry.Get("tribe", tribe).Id;
         var setup = MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = bavarians }
             : s.Kind == SlotKind.Computer ? s with { Kind = SlotKind.RemoteHuman } : s) with { GodPlayers = new[] { 0 } };
         var world = new World(set.Simulation!, setup, new WorldInputs(set.Registry, map.Map));
@@ -265,6 +265,41 @@ public sealed class MilitaryModTests : IDisposable
         // the slots are the building's state: a save loads with them
         var loaded = World.Load(set.Simulation, set.Registry, SaveGame.Parse(host.Save(), set.Registry));
         Assert.Equal(limit - 1 + 4, loaded.System<MilitarySystem>().Garrisons.CapacityOf(loaded.System<VillageSystem>().ById(b.Id)!));
+    }
+
+    /// <summary>
+    /// The Egyptians' swordsmen have one level (military.lua names level 0 alone), so their first level is also their
+    /// strongest: a slot set by hand to it holds four all the same (the maintainer's report of 2026-11-05).
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AnEgyptianSlotOfTheOnlySwordLevelHoldsFour()
+    {
+        if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
+        PlayEgyptianSlots(set);
+        Assert.True(set.Unload().Clean);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PlayEgyptianSlots(ModSet set)
+    {
+        var world = Match(set, "egyptians");
+        var military = world.System<MilitarySystem>();
+        Assert.True(world.Execute(new SetFarAllocationFactor(1f), 0).Accepted);
+        Assert.True(world.Execute(new SetMediumAllocationFactor(1f), 0).Accepted);
+        var b = Place(world, set.Registry.Get("building", "guardHouseClay"), true);
+        var tribe = military.Garrisons.TribeOf(0)!;
+        Assert.Equal(0, b.SoldierKind);
+        Assert.Equal(0, SoldierTable.GetMaxSoldierLevel(military.Config, tribe, 0));
+        int limit = b.Definition.Military.SoldierLimit;
+        Assert.True(world.Execute(new ComponentAction(b.Id.Value, "garrisonslots.slots", 0 * 8 + 0 + 1), 0).Accepted);
+        Assert.Equal(limit - 1 + 4, military.Garrisons.CapacityOf(b));
+        int wanted = military.Garrisons.WantedGarrison(b);
+        var host = MatchKit.Host(world);
+        bool Full() => b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true)) == wanted;
+        for (int i = 0; i < 6000 && !Full(); i++) host.Step(1);
+        Assert.True(Full(), $"wanted {wanted}: garrison {b.Military.Garrison.Count}, present {b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true))}, orders {b.Orders.Count}");
+        Assert.Equal(limit - 1 + 4, wanted);
     }
 
     [Heavy]
