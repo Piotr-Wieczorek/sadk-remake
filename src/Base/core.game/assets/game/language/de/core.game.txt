@@ -67,6 +67,7 @@
 !core.game.quickload	Schnellladen
 !core.game.quicksave.saved	Spiel gespeichert (Schnellspeichern)
 !core.game.quickload.none	Noch kein Schnellspeicherstand zum Laden
+!core.game.load.modsmissing	Mit Mods gespeichert, die jetzt aus sind; das Spiel läuft ohne sie weiter:
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen
 !core.game.statistics	Statistik

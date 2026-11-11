@@ -72,6 +72,8 @@ public sealed partial class CurrentMatch
     /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
     /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260; the autosave's and the quick
     /// save's), or under the default name without one; with the local player's message list (<see cref="MessageArchive"/>, §7).
+    /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor"/>);
+    /// the name's file under the other extension is removed.
     /// <para>
     /// [TODO] S 005aa260: the busy cursor while writing and <c>UserProfile::SetLastSaveName</c> (offline and as the host)
     /// are not built (the remake has neither the cursor pictures nor a user profile).
@@ -84,8 +86,13 @@ public sealed partial class CurrentMatch
         try
         {
             var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
-            var path = Path.Combine(SaveFolder, name + SaveGame.FileExtension);
+            // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy), .aav otherwise; the name's
+            // file under the other extension goes, so a name stands for one save
+            var extension = SaveGame.FileExtensionFor(host.World.Catalog);
+            var path = Path.Combine(SaveFolder, name + extension);
             host.SaveFile(path, MessageArchive.Target);
+            foreach (var other in SaveGame.FileExtensions)
+                if (other != extension && Path.Combine(SaveFolder, name + other) is var stale && File.Exists(stale)) File.Delete(stale);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
             Saved?.Invoke(name);
         }

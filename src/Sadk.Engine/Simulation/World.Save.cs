@@ -168,6 +168,18 @@ public sealed partial class World
         new(catalog, save.LoadSetup, new WorldInputs(registry, save.Map) { Save = save });
 
     /// <summary>
+    /// The mods of a loaded save's match set (<see cref="MatchIdentity.Mods"/>) that this mod set does not have, in the save's
+    /// order: the match runs on without what they did. Empty for a new match, a save that records no mods, and when every mod
+    /// is there.
+    /// </summary>
+    public IReadOnlyList<string> MissingMods { get; private set; } = Array.Empty<string>();
+
+    // the mods the save ran with that this mod set lacks
+    List<string> ModsMissingFrom(SaveGame save) =>
+        save.Identity?.Mods is { } saved && Identity.Mods is { } now
+            ? saved.Select(m => m.Id).Except(now.Select(m => m.Id)).ToList() : new List<string>();
+
+    /// <summary>
     /// <c>GameFile_LoadLogic</c> S 005a9db0, between the map part (and its map script) and the post-load: the random generator,
     /// the logic sections, the extensions, the session values, then every section's relink.
     /// </summary>
@@ -190,16 +202,31 @@ public sealed partial class World
             Random.Read(new SimBinaryReader(bytes));
         }
         loadedRandom = (Random.State, Random.Seed);
-        foreach (var (s, where) in SaveOrder)
-            if (where.Part == SavePart.Logic) ((ISaveSection)s).Load(r, load);
-        if (save.RemakeOffset >= 0) r.ExpectEnd("the logic part");
-        else
+        try
         {
-            // one of the original's saves ends with its logic part, filled with zeros to the container's block of 128 bytes
-            if (r.Remaining >= 128) throw r.Fail($"{r.Remaining} bytes of the logic part were not read");
-            foreach (byte b in r.Peek(r.Remaining))
-                if (b != 0) throw r.Fail($"{r.Remaining} bytes of the logic part were not read (not the container's zero fill)");
+            foreach (var (s, where) in SaveOrder)
+                if (where.Part == SavePart.Logic) ((ISaveSection)s).Load(r, load);
+            if (save.RemakeOffset >= 0) r.ExpectEnd("the logic part");
+            else
+            {
+                // one of the original's saves ends with its logic part and the rest of its memory stream's capacity, less than one
+                // growth step of 0x80 bytes, not cleared (zeros, or the Windows heap's 0xBAADF00D fill; save-format.md §2.5)
+                if (r.Remaining >= 0x80) throw r.Fail($"{r.Remaining} bytes of the logic part were not read");
+            }
         }
+        catch (Exception e) when (e is SaveFormatException or InvalidDataException && save.RemakeOffset >= 0
+                                  && (ModsMissingFrom(save).Count > 0 || save.Identity?.Mods is null))
+        {
+            // a mod's state inside the original's records (a building's components) is read by the mod: without it the
+            // records do not line up, and the reader fails somewhere behind the first such record
+            var missing = ModsMissingFrom(save);
+            throw new SaveFormatException(missing.Count > 0
+                ? $"the save was made with the mod{(missing.Count > 1 ? "s" : "")} {string.Join(", ", missing)}, not loaded now: " +
+                  $"switch {(missing.Count > 1 ? "them" : "it")} on to load it ({e.Message})"
+                : $"the save does not read with this mod set; it is from before saves recorded their mods: it may need mods " +
+                  $"that are off now, or be from a build of the remake whose saves this one does not read ({e.Message})");
+        }
+        MissingMods = ModsMissingFrom(save);
         foreach (var (s, where) in SaveOrder)
         {
             if (where.Part != SavePart.Extension) continue;

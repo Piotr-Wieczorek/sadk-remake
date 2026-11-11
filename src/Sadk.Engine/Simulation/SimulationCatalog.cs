@@ -25,8 +25,10 @@ public sealed class SimulationCatalog
 
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, Diagnostics diagnostics,
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
-        IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings)
+        IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
+        IReadOnlyList<string> extendedBy)
     {
+        ExtendedBy = extendedBy;
         Commands = commands;
         Systems = systems;
         Diagnostics = diagnostics;
@@ -84,6 +86,14 @@ public sealed class SimulationCatalog
     public IReadOnlyList<(string Id, string Version)> MatchSet { get; }
 
     /// <summary>
+    /// The mods of the match set that are not built in (<see cref="SimulationSource.BuiltIn"/>), in load order: a match of
+    /// such a mod set runs a simulation the original's does not, and its saves are the remake's extended ones
+    /// (<see cref="SaveGame.ExtendedFileExtension"/>). Empty for the base game alone and for mods that change only the
+    /// presentation.
+    /// </summary>
+    public IReadOnlyList<string> ExtendedBy { get; }
+
+    /// <summary>
     /// The mod set's startup settings and their values as the catalog was built (<see cref="Mods.ModSettings.Startup"/>).
     /// </summary>
     public IReadOnlyList<(string Name, string Value)> StartupSettings { get; }
@@ -118,7 +128,8 @@ public sealed class SimulationCatalog
         var commands = new CommandRegistry();
         var declared = new List<SystemType>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
-        foreach (var source in new[] { Engine }.Concat(mods))
+        var sourceList = mods.ToList();
+        foreach (var source in new[] { Engine }.Concat(sourceList))
         {
             var types = (source.Types ?? source.Code.SelectMany(a => AssemblyTypes.LoadableTypes(a, p => diagnostics.Error(source.Owner, p))))
                 .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
@@ -152,8 +163,10 @@ public sealed class SimulationCatalog
             foreach (var (name, h) in handlers.Entries)
                 if (!commands.TryGet(name, out _))
                     diagnostics.Error(h.Owner, $"{h.Type.FullName} handles the command {name}, which no loaded mod declares");
+        var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
+        var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
-            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>());
+            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy);
     }
 
     /// <summary>

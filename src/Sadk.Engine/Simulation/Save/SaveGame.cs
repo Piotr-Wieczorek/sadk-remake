@@ -34,9 +34,72 @@ public sealed class SaveGame
     public const int RemakeVersion = 3;
 
     /// <summary>
-    /// The extension of the files the game writes (the original's map type 110, <c>.aav</c>; save-format.md §2.6).
+    /// The extension of the original's saves (its map type 110, <c>.aav</c>; save-format.md §2.6), and of the remake's when
+    /// no mod changes the simulation (<see cref="FileExtensionFor"/>).
     /// </summary>
     public const string FileExtension = ".aav";
+
+    /// <summary>
+    /// The extension of the remake's extended saves: those of a match whose mods change the simulation
+    /// (<see cref="SimulationCatalog.ExtendedBy"/>), which the original's game cannot play. The remake's own: the container
+    /// is keyed as a <c>.aav</c>'s (<see cref="ContainerName"/>), so such a save can be renamed as well.
+    /// </summary>
+    public const string ExtendedFileExtension = ".aavx";
+
+    /// <summary>
+    /// Both extensions a save is found under, the original's first.
+    /// </summary>
+    public static IReadOnlyList<string> FileExtensions { get; } = new[] { FileExtension, ExtendedFileExtension };
+
+    /// <summary>
+    /// The extension a save of a match of <paramref name="catalog"/> is written with: <see cref="ExtendedFileExtension"/> when a
+    /// mod of the match set changes the simulation, <see cref="FileExtension"/> otherwise (the base game alone, or mods of the
+    /// presentation only).
+    /// </summary>
+    public static string FileExtensionFor(SimulationCatalog catalog) =>
+        catalog.ExtendedBy.Count > 0 ? ExtendedFileExtension : FileExtension;
+
+    /// <summary>
+    /// Whether the path names a save by its extension (either).
+    /// </summary>
+    public static bool IsSaveFile(string path) =>
+        FileExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The save of a name in a folder: the file under either extension, the newer one when both are there; null when neither
+    /// is.
+    /// </summary>
+    public static string? Find(string folder, string name) =>
+        FileExtensions.Select(e => Path.Combine(folder, name + e)).Where(File.Exists)
+            .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+
+    /// <summary>
+    /// The save names of a folder: its files under either extension without the extension, each name once.
+    /// </summary>
+    public static IEnumerable<string> Names(string folder) =>
+        Directory.Exists(folder)
+            ? FileExtensions.SelectMany(e => Directory.GetFiles(folder, "*" + e))
+                .Where(IsSaveFile).Select(Path.GetFileNameWithoutExtension).OfType<string>().Distinct(StringComparer.Ordinal)
+            : Enumerable.Empty<string>();
+
+    /// <summary>
+    /// Deletes the save of a name in a folder under both extensions.
+    /// </summary>
+    public static void Delete(string folder, string name)
+    {
+        foreach (var e in FileExtensions)
+            if (Path.Combine(folder, name + e) is var path && File.Exists(path)) File.Delete(path);
+    }
+
+    /// <summary>
+    /// The name a save file's container is keyed by: the file's own name, a <c>.aavx</c> as the <c>.aav</c> of the same name
+    /// (the base key, so the file can be renamed; <c>FileCrypt_DeriveFileKey</c> S 006eeac0 keeps it for <c>.aav</c> only).
+    /// </summary>
+    public static string ContainerName(string path)
+    {
+        var name = Path.GetFileName(path);
+        return name.EndsWith(ExtendedFileExtension, StringComparison.OrdinalIgnoreCase) ? Path.ChangeExtension(name, FileExtension) : name;
+    }
 
     SaveGame(byte[] data, S2mMap map, int logicOffset)
     {
@@ -127,18 +190,23 @@ public sealed class SaveGame
     }
 
     /// <summary>
-    /// Reads a save file: a container is decrypted under its own name (a <c>.aav</c> under any name), a plain file is taken as
+    /// Reads a save file: a container is decrypted under its own name (<see cref="ContainerName"/>: a <c>.aav</c> or <c>.aavx</c>
+    /// under any name), a plain file is taken as
     /// the plaintext (the install's one <c>C02.sav</c> is one, save-format.md §2.6).
     /// </summary>
-    public static SaveGame ReadFile(string path, Registry.Registry registry) => Parse(SadkContainer.ReadFile(path), registry);
+    public static SaveGame ReadFile(string path, Registry.Registry registry)
+    {
+        var blob = File.ReadAllBytes(path);
+        return Parse(SadkContainer.IsEncrypted(blob) ? SadkContainer.Decrypt(blob, ContainerName(path)) : blob, registry);
+    }
 
     /// <summary>
-    /// Writes a save's plaintext into a container keyed by the file's name, through a temporary file that then replaces the
-    /// target (the original truncates and writes in place, save-format.md §9).
+    /// Writes a save's plaintext into a container keyed by the file's name (<see cref="ContainerName"/>), through a temporary
+    /// file that then replaces the target (the original truncates and writes in place, save-format.md §9).
     /// </summary>
     public static void WriteFile(string path, ReadOnlySpan<byte> plain)
     {
-        var blob = SadkContainer.Encrypt(plain, Path.GetFileName(path));
+        var blob = SadkContainer.Encrypt(plain, ContainerName(path));
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var temp = path + ".tmp";

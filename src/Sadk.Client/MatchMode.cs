@@ -145,6 +145,7 @@ public sealed partial class MatchView : Node3D
     Camera.MatchCamera? original;
     bool posed;
     MapPos startCell = MapPos.None;
+    string? loadPath;
     // the slot the match is shown as, once per match (MatchSeat.Of)
     MatchSeat seat;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
@@ -167,6 +168,25 @@ public sealed partial class MatchView : Node3D
     double sinceReport;
     // the local player's messages and the quest slots the quest log lists (hud-panels.md §3.5, §3.7)
     readonly Messages.MessageStore messages = new();
+
+    /// <summary>
+    /// The message a loaded save posts when mods of its match set are not loaded now (<see cref="World.MissingMods"/>), followed
+    /// by their ids.
+    /// </summary>
+    public const string MissingModsKey = "!core.game.load.modsmissing";
+
+    // the loaded save's mods that are off now, until their message is posted (PostMissingMods)
+    IReadOnlyList<string> missingMods = Array.Empty<string>();
+
+    void PostMissingMods()
+    {
+        if (missingMods.Count == 0) return;
+        messages.Post(new MessagePosted(seat.Slot, MissingModsKey, Autosave.MessageType, MapPos.None)
+        {
+            TextFormat = "{0} {1}", Args = new[] { string.Join(", ", missingMods) },
+        });
+        missingMods = Array.Empty<string>();
+    }
     readonly Hud.QuestBook quests = new();
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
     ScriptUiPresenter? scriptUi;
@@ -227,6 +247,7 @@ public sealed partial class MatchView : Node3D
             map = null;
         });
         feeds = new WorldFeeds(PlayerPalette(rc));
+        loadPath = p.Load is { Length: > 0 } saveFile ? saveFile : null;
         var (ui, back) = BuildScreen(intents, p);
         if (mapPath is null) { report.Text = "!core.game.match.nomap"; yield break; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
@@ -338,6 +359,9 @@ public sealed partial class MatchView : Node3D
         var frame = hud = installs.Add(new MatchHud(c, build));
         yield return LoadStages.Finalizing;
         frame.AttachPanels(build, quests);
+        // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
+        // the save's own list has come back (MessagesLoaded, which replaces the list)
+        missingMods = world.MissingMods;
         // cbMenu takes the back button's place
         if (frame.Frame.Menu is not null) back.Visible = false;
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
@@ -495,8 +519,11 @@ public sealed partial class MatchView : Node3D
 
     void Fail(string mapPath, Exception e)
     {
-        report.Text = $"{mapPath}: {e.Message}";
+        report.Text = $"{loadPath ?? mapPath}: {e.Message}";
         GD.PrintErr(report.Text);
+        // on the screen as well: the player sees why nothing came (the report's box is the debug box otherwise)
+        showDebug = true;
+        report.Visible = true;
     }
 
     /// <summary>
@@ -520,10 +547,16 @@ public sealed partial class MatchView : Node3D
         foreach (var e in record.Events.Span)
         {
             if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
-            if (e is MessagesLoaded ml && ml.Player == seat.Slot) messages.Restore(ml.Messages);
+            if (e is MessagesLoaded ml && ml.Player == seat.Slot)
+            {
+                messages.Restore(ml.Messages);
+                PostMissingMods();
+            }
             if (e is QuestChanged q) quests.Note(q, record.Tick);
             hud?.Note(e, record.Tick);
         }
+        // a save without the local player's list: once the ticks run
+        if (record.Tick >= 0) PostMissingMods();
         scriptUi?.Apply(record.Events.Span);
         if (host is null) return;
         feeds.Apply(record, host.World);

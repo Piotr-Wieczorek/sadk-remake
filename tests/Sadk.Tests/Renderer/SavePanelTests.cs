@@ -77,8 +77,9 @@ public sealed class SavePanelTests
         Directory.CreateDirectory(folder);
         try
         {
-            foreach (var n in new[] { "b.aav", "A.aav", "a.aav", "notes.txt" }) File.WriteAllText(Path.Combine(folder, n), "");
-            Assert.Equal(new[] { "A", "a", "b" }, LoadSavePanel.List(folder));
+            foreach (var n in new[] { "b.aav", "A.aav", "a.aav", "c.aavx", "notes.txt" }) File.WriteAllText(Path.Combine(folder, n), "");
+            // the remake's extended saves (.aavx) beside the original's
+            Assert.Equal(new[] { "A", "a", "b", "c" }, LoadSavePanel.List(folder));
             Assert.Empty(LoadSavePanel.List(Path.Combine(folder, "missing")));
         }
         finally { Directory.Delete(folder, true); }

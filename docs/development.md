@@ -426,6 +426,14 @@ to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
 
+**Save files.** The game saves as `.aav` when no mod of the match changes the simulation (the base game alone, or mods of
+the presentation only) and as the remake's extended `.aavx` when one does (`SimulationCatalog.ExtendedBy`,
+`SaveGame.FileExtensionFor`); both are keyed as a `.aav`, so a renamed save still opens, and the load panel lists both.
+A save whose mods are off now either fails to load with a message naming them or loads and names them in the message list
+(`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
+records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
+`~/sadk_saves_remake`.
+
 **Saves of the original.** A save of the original (`.aav` without the remake's part) loads as any save: `core.game.match?load=<file>`,
 the load panel, headless `world --load=<file>`. Its ships come from the map part (`S2mReader.ReadShip`), the fields the
 remake's own saves append to the original's records are set by the post-load (`SaveReader.OriginalSave`,

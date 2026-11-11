@@ -84,6 +84,8 @@ public sealed partial class VillageSystem : ISaveSection
 
         r.Section("VillageSystem", 0);
         Initialized = r.Bool();
+        // a remake save without the remake-state section is from before it (2026-10-26): the buildings carry that state
+        bool remakeTail = load.Save.RemakeOffset >= 0 && !load.Save.Extensions.ContainsKey(VillageRemakeStateSystem.SystemId);
         var players = World.System<PlayerTable>();
         int count = r.Int32();
         if (count < 0) throw r.Fail($"{count} buildings");
@@ -96,7 +98,7 @@ public sealed partial class VillageSystem : ISaveSection
             var b = new Building { Village = this, Type = type, TypeId = type.Id, Owner = owner };
             b.Requests.Transport = TransportSys;
             CreateTraining(b, player);
-            var links = b.Load(r, load.Registry, WorkOf(b));
+            var links = b.Load(r, load.Registry, WorkOf(b), remakeTail);
             var tribe = b.Tribe;
             b.Tribe = player.Tribe;
             b.Entrance = EntrancePosition(b);

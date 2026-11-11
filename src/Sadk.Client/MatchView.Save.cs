@@ -11,7 +11,9 @@ public sealed partial class MatchView
     /// </summary>
     static (World World, LoadedMap Map) LoadSave(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, string path)
     {
-        if (!File.Exists(path)) path = Path.Combine(CurrentMatch.SaveFolder, path.EndsWith(SaveGame.FileExtension, StringComparison.OrdinalIgnoreCase) ? path : path + SaveGame.FileExtension);
+        if (!File.Exists(path))
+            path = SaveGame.IsSaveFile(path) ? Path.Combine(CurrentMatch.SaveFolder, path)
+                : SaveGame.Find(CurrentMatch.SaveFolder, path) ?? Path.Combine(CurrentMatch.SaveFolder, path + SaveGame.FileExtension);
         var save = SaveGame.ReadFile(path, registry);
         var world = World.Load(catalog, registry, save);
         var setup = save.LoadSetup;

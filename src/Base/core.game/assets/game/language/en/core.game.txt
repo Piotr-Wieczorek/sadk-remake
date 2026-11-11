@@ -67,6 +67,7 @@
 !core.game.quickload	Quick load
 !core.game.quicksave.saved	Game saved (quick save)
 !core.game.quickload.none	No quick save to load yet
+!core.game.load.modsmissing	Saved with mods that are off now, the game goes on without them:
 !core.game.settings	Game settings
 !core.game.options	Options
 !core.game.statistics	Statistics

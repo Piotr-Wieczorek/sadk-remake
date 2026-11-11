@@ -65,9 +65,9 @@ public sealed partial class QuickSave : Node
     }
 
     /// <summary>
-    /// The quick save's file.
+    /// The quick save's file (<c>.aav</c> or <c>.aavx</c>, <see cref="SaveGame.Find"/>), or null when there is none.
     /// </summary>
-    public static string SavePath => Path.Combine(CurrentMatch.SaveFolder, SaveName + SaveGame.FileExtension);
+    public static string? SavePath => SaveGame.Find(CurrentMatch.SaveFolder, SaveName);
 
     public override void _EnterTree() => match.Saved += Written;
 
@@ -90,11 +90,11 @@ public sealed partial class QuickSave : Node
             intents.Emit(CurrentMatch.SaveAction, ("name", SaveName));
             return;
         }
-        if (!File.Exists(SavePath))
+        if (SavePath is not { } path)
         {
             messages.Post(new MessagePosted(local, NoneKey, MessageType, MapPos.None));
             return;
         }
-        intents.Emit(Hud.LoadSavePanel.LoadIntent(SavePath, back));
+        intents.Emit(Hud.LoadSavePanel.LoadIntent(path, back));
     }
 }

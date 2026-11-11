@@ -274,6 +274,9 @@ public sealed class FleetModTests : IDisposable
         var (world, navy, ships) = Open(new World(set.Simulation!, MatchKit.Setup(map), new WorldInputs(set.Registry, map.Map)));
         Assert.Equal("FerriesPerRoute", world.Rules.Get<IRouteCapacityRule>().GetType().Name);
         Assert.Equal("FleetFerry", navy.Ferry.GetType().Name);
+        // the fleet changes the simulation: the match's saves are the remake's extended ones
+        Assert.Equal(new[] { "fleet" }, set.Simulation!.ExtendedBy);
+        Assert.Equal(SaveGame.ExtendedFileExtension, SaveGame.FileExtensionFor(set.Simulation));
         Assert.True(world.Catalog.Named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, "sacrifice.functionDestroyShips", out var sink));
         Assert.Equal("SpareDockedShips", sink.GetType().Name);
 

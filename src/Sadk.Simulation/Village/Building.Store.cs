@@ -113,9 +113,10 @@ public sealed partial class Building
     /// and owner (<c>Building::ctor_Load</c>), with the original's version gates: <c>VillageBuilding</c> v ≥ 2 the research
     /// reference, v ≥ 1 <c>markedOutsideTerritory</c>; the components' own gates as their loaders have them. The entrance cell is
     /// the village's (<see cref="VillageSystem"/>'s load). The ware requests are filed without their transport needs (paired in
-    /// the post-load).
+    /// the post-load). <paramref name="remakeTail"/>: a remake save from before <see cref="VillageRemakeStateSystem"/>, whose
+    /// records end with that system's state (<see cref="VillageSystem"/>'s load decides by the save's sections).
     /// </summary>
-    internal LoadLinks Load(SaveReader r, Sadk.Engine.Registry.Registry registry, IWorkBehaviour work)
+    internal LoadLinks Load(SaveReader r, Sadk.Engine.Registry.Registry registry, IWorkBehaviour work, bool remakeTail = false)
     {
         var d = Definition;
         var links = new LoadLinks();
@@ -181,6 +182,17 @@ public sealed partial class Building
         if (d.Military.Casern) Training!.Load(r);
         if (work.IsSacrifice) LoadSacrifice(r, version);
         MarkedOutsideTerritory = version >= 1 && r.Bool();
+        // a remake save written before core.game.village.remakestate (2026-10-26) kept that state here, after the
+        // original's last field: lastRegenTick and, for a sacrifice building, freeTicket and targetPlayer
+        if (remakeTail)
+        {
+            LastRegenTick = r.Int32();
+            if (work.IsSacrifice)
+            {
+                Sacrifice.FreeTicket = r.Bool();
+                Sacrifice.TargetPlayer = r.Int32();
+            }
+        }
         return links;
     }
 

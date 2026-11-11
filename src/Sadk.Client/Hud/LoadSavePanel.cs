@@ -196,13 +196,12 @@ public sealed partial class LoadSavePanel : Control
     }
 
     /// <summary>
-    /// The save names of a folder as the panel lists them: the files <c>*.aav</c> without their extension, by name without
-    /// regard to case (NTFS's enumeration order, which the original takes unsorted, S 0060da50).
+    /// The save names of a folder as the panel lists them: the files <c>*.aav</c> and the remake's extended <c>*.aavx</c>
+    /// (<see cref="SaveGame.Names"/>) without their extension, by name without regard to case (NTFS's enumeration order, which
+    /// the original takes unsorted, S 0060da50).
     /// </summary>
-    public static IReadOnlyList<string> List(string folder) => Directory.Exists(folder)
-        ? Directory.GetFiles(folder, "*" + SaveGame.FileExtension).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal).ToList()
-        : Array.Empty<string>();
+    public static IReadOnlyList<string> List(string folder) =>
+        SaveGame.Names(folder).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal).ToList();
 
     /// <summary>
     /// <c>cbMenu</c>'s <c>!Load</c> or <c>!Save</c>: made and faded in at the first opening (the save mode's default name in
@@ -271,7 +270,7 @@ public sealed partial class LoadSavePanel : Control
             return;
         }
         if (list is null || list.Selected < 0 || list.Selected >= files.Count) return;
-        var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
+        var path = SaveGame.Find(folder(), files[list.Selected]) ?? Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
         Close();
         LoadRequested?.Invoke(path);
     }
@@ -331,9 +330,9 @@ public sealed partial class LoadSavePanel : Control
             return;
         }
         if (questions.Asked != LoadSaveQuestion.Delete || list is null || list.Selected < 0 || list.Selected >= files.Count) return;
-        var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game: {path}: {e.Message}"); }
+        var name = files[list.Selected];
+        try { SaveGame.Delete(folder(), name); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game: {name}: {e.Message}"); }
         Refill();
     }
 
