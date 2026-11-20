@@ -365,10 +365,14 @@ world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the matc
 its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
 rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
-remake-only), its fixes are switched in its group of the options panel (match settings: a new match starts with the
-panel's values, and the panel in a match switches a fix from the command's tick on; the save and the log keep it). Unattended, the game's `--enable=refined` and the headless `--enable=refined` switch it on for a
-run, and `--setting=refined.fieldBlessing=false` (headless) sets a setting as the profile would; the headless `world` and
-`validate-mods` print the resolved rules:
+remake-only), its fixes are switched in its group of the options panel (match settings: they apply to new matches, a
+running match keeps the values it started with, and so do its saves and logs). Unattended, the game's `--enable=refined`
+and the headless `--enable=refined` switch it on for a run, and `--setting=refined.fieldBlessing=false` (headless) sets a
+setting as the profile would; the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
+mod (`src/Mods/BuilderProfession`, "Builder uses building profession") wraps core.game's `construction.builderFinished`:
+a finished building with a free worker slot takes its builder as its first worker in place (`VillageSystem.TakeAsWorker`
+over `SettlerSystem.ChangeProfession`, the same id, the event `SettlerProfessionChanged`), switched by its match setting
+`builderprofession.builderUsesBuildingProfession` on the GAME tab (`--enable=builderprofession`):
 
 ```
 dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \

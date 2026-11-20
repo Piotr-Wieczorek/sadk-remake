@@ -1,0 +1,11 @@
+<Mod id="builderprofession" version="0.1.0">
+  <Title>Builder uses building profession</Title>
+  <Description>When a building is finished, its builder stays and becomes the building's first worker instead of walking back to a depot; buildings without workers (the castle, depots, guard houses, towers, fortresses, the shipyards) send their builder back as before. The builder's tool pays for the new profession; a worker that needs no tool leaves the tool at the building's flag. Switched by its setting on the Options screen's GAME tab. It changes the simulation: every player of a match needs it, and a match with it switched on no longer runs in step with the original game.</Description>
+  <Dependencies>
+    <!-- it wraps a rule of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/BuilderProfession.dll</Simulation>
+  </Assemblies>
+</Mod>

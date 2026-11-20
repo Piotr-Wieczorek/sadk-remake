@@ -399,6 +399,16 @@ you removed is skipped with a warning. A component's state does the same by deri
 your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
 may be combined, the marked members follow your own section.
 
+**Only simulation state in the checksum.** The lockstep checksum every machine sends is pluggable: the base game's part
+is the original's checksum (so a match without simulation mods can play against the original), and each simulation mod
+adds its own after it, through its systems' `WriteChecksum` and their `[Saved]` members. So put only what the simulation
+reads and changes there. A mod with a client side keeps that side's state in its client code: nodes, its HUD, `User`
+settings, presentation documents. Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI
+choice or anything a player sets for themselves differs between machines and would make every match with your mod look
+desynchronised. The client changes the simulation only by commands, which every machine runs at the same tick. The engine
+helps: a mod's simulation assembly may not reference Godot, and simulation code sees startup and match settings, never
+`User` ones.
+
 **Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
 named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
 section and its checksum, so every other system (and yours) calls it as before; only its tick is yours. One mod replaces a
@@ -1709,12 +1719,12 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`,
   `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
   `WorkerPauseEffect`
-- `Core.Game.Settlers`: `HomeBuilding`, `HomeList`, `HomeSearch`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
-  `NamedSettler`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerExtensions`, `SettlerInit`, `SettlerStates`,
-  `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`,
-  `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`,
-  `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`,
-  `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
+- `Core.Game.Settlers`: `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`, `IBuilderFinishedRule`,
+  `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`, `NamedSettler`, `Npc`, `Settler`, `SettlerClassAttribute`,
+  `SettlerExtensions`, `SettlerInit`, `SettlerStates`, `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`,
+  `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`,
+  `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`,
+  `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
   `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
 - `Core.Game.Statistics`: `StatisticCategory`, `StatisticCategorySampled`, `StatisticsSystem.Categories`
@@ -1792,12 +1802,12 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
   `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
   `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
-  `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`,
-  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
-  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
-  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
-  `WorldBuildEnd`, `WorldBuildPhase`
+  `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
+  `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
+  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,

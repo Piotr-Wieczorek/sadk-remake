@@ -100,6 +100,59 @@ public sealed partial class SettlerSystem : SimSystem
     }
 
     /// <summary>
+    /// A remake addition: <paramref name="settler"/> changes its profession to <paramref name="profession"/> in place. The
+    /// original has no such step (its order system always makes a new settler, <c>SettlerSpawn::SpawnSettlerOfGood</c>
+    /// S 00564e00, and a builder whose site is done goes home, S 0065e1d0); the base game never calls this, so a match
+    /// without a mod that does keeps the original's state. The change is built from the original's pieces:
+    /// <list type="number">
+    /// <item>the old settler's links released as its destructor releases them (S 006568b0: the class's own,
+    /// <c>Constructor::dtor</c> S 0065e600 and the like; the home, <c>Settler_UnlinkHomeBuilding</c> S 0053bf80; the
+    /// workplace or site, <c>VillageLink_UnlinkWorker</c> S 0053c440 or the builder reference; the flag queue,
+    /// <c>SettlerMovement::Destruct</c> S 00657050), without its removal: it is not counted as dead or entered;</item>
+    /// <item>a settler of the new profession's class (<see cref="ClassOf"/>, made as the creator makes one,
+    /// S 00656500) with the <b>same id</b>, in state 1 (its class's job starts at its next update), facing the old one's way,
+    /// standing on the centre of <paramref name="at"/> (the old one's cell without it) as a new settler stands on its cell. A
+    /// job that starts with a street walk needs a settler on the street net: a caller whose settler stands off it (a builder
+    /// hammering beside its site) names the cell the new job starts from;</item>
+    /// <item>it takes the old one's place in the lists: the same slot when the settler type stays, else appended to the
+    /// new type's list (updated in this tick when that list's loop has not run yet, as a new settler).</item>
+    /// </list>
+    /// The presentation sees the settler go and come back with its new type (<see cref="EntityRemoved"/>,
+    /// <see cref="EntityAdded"/> with <see cref="RemoveReason.TypeChanged"/> / <see cref="AddReason.TypeChanged"/>), then
+    /// <see cref="SettlerProfessionChanged"/>. The caller links the new settler (a workplace, a site, a street); the
+    /// village's <c>TakeAsWorker</c> does it for a building's worker. Returns the new settler, or null and nothing changed when
+    /// the settler is not held here, is dying, carries a package or sits aboard a ship, or the good is of no settler type.
+    /// The per-type statistics (the population count, <c>S 00534110</c>) read the lists, so they follow the move.
+    /// </summary>
+    [ModApi]
+    public Settler? ChangeProfession(Settler settler, RegistryEntry profession, MapPos? at = null)
+    {
+        if (profession.Definition is not GoodDef def) return null;
+        var type = def.SettlerType;
+        if (type is < SettlerType.Worker or > SettlerType.Npc) return null;
+        if (!ReferenceEquals(byId.GetValueOrDefault(settler.Id), settler) || settler.IsDying || settler.Package.IsValid
+            || settler.Ship.IsValid || settler.Movement.IsAboard)
+            return null;
+        var c = ClassNamed(SettlerClassNames.Of(def)!);
+        var from = settler.Profession;
+        var cell = settler.Cell;
+        var fine = settler.FinePos;
+        settler.DestroyClass();
+        Homes?.UnlinkHome(settler);
+        Workplaces?.SettlerDestroyed(settler);
+        FlagQueue?.SettlerDestroyed(settler.Movement);
+        var made = Make(c, new SettlerInit(this, settler.Id, settler.Player, profession, at ?? cell), type);
+        made.Heading = settler.Heading;
+        if (!lists.Exchange((int)settler.SettlerType, settler, (int)type, made))
+            throw new InvalidOperationException($"{settler} is held by id but in no list");
+        byId[settler.Id] = made;
+        Emit(new EntityRemoved(settler.Id, EntityKind.Settler, from, settler.Player, cell, fine, RemoveReason.TypeChanged));
+        Emit(new EntityAdded(made.Id, EntityKind.Settler, profession, made.Player, made.Cell, made.FinePos, AddReason.TypeChanged));
+        Emit(new SettlerProfessionChanged(made.Id, made.Player, from, profession));
+        return made;
+    }
+
+    /// <summary>
     /// The settler class the settlers of a profession are made of (<see cref="SettlerClassNames.Of(GoodDef)"/>) in the world's
     /// mod set; null for a good of no settler type.
     /// </summary>

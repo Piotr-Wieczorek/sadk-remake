@@ -92,32 +92,77 @@ public sealed class SettlerLists<T> where T : class, IListedSettler
     /// </summary>
     public bool Remove(int settlerType, T settler) => lists[settlerType].Remove(settler);
 
+    // the loop's place while Update runs (Exchange keeps it right): the list, the index of the settler being updated, the
+    // count read before the loop, and whether the settler being updated was taken out of its list
+    int loopType = -1, loopIndex, loopCount;
+    bool loopCurrentGone;
+
+    /// <summary>
+    /// A remake addition (a settler's profession changed in place, <c>SettlerSystem.ChangeProfession</c>; the original has no
+    /// such step): <paramref name="old"/> gives its place to <paramref name="replacement"/>. In the same list the replacement
+    /// takes the old slot; into another list it is appended, as a new settler is (<see cref="Add"/>). Safe while
+    /// <see cref="Update"/> runs, from the old settler's own update too: the loop neither skips nor repeats a settler, and a
+    /// replacement appended to the list being looped is first updated in the next tick, as any settler appended there.
+    /// Returns false, changing nothing, when <paramref name="old"/> is not in its list.
+    /// </summary>
+    public bool Exchange(int oldType, T old, int newType, T replacement)
+    {
+        var from = lists[oldType];
+        int at = from.IndexOf(old);
+        if (at < 0) return false;
+        if (oldType == newType)
+        {
+            from[at] = replacement;
+            return true;
+        }
+        from.RemoveAt(at);
+        if (loopType == oldType)
+        {
+            if (at < loopIndex) loopIndex--;
+            else if (at == loopIndex) loopCurrentGone = true;
+            if (at < loopCount) loopCount--;
+        }
+        lists[newType].Add(replacement);
+        return true;
+    }
+
     /// <summary>
     /// One tick of <c>NSettlers::System::Update</c>. <paramref name="onEntered"/> runs for a settler in state 2 before it is
     /// erased; <paramref name="onRemoved"/> for every erased settler (the destructor's unlinking).
     /// </summary>
     public void Update(Action<T>? onEntered = null, Action<T>? onRemoved = null)
     {
-        foreach (int type in SettlerTypes.UpdateOrder)
+        try
         {
-            var list = lists[type];
-            int count = list.Count;
-            int i = 0;
-            while (i < count)
+            foreach (int type in SettlerTypes.UpdateOrder)
             {
-                var s = list[i];
-                int state = s.State;
-                if (state == 2) onEntered?.Invoke(s);
-                if (state is 2 or 6)
+                var list = lists[type];
+                loopType = type;
+                loopCount = list.Count;
+                loopIndex = 0;
+                while (loopIndex < loopCount)
                 {
-                    list.RemoveAt(i);
-                    count--;
-                    onRemoved?.Invoke(s);
-                    continue;
+                    var s = list[loopIndex];
+                    int state = s.State;
+                    if (state == 2) onEntered?.Invoke(s);
+                    if (state is 2 or 6)
+                    {
+                        list.RemoveAt(loopIndex);
+                        loopCount--;
+                        onRemoved?.Invoke(s);
+                        continue;
+                    }
+                    loopCurrentGone = false;
+                    s.Update();
+                    if (loopCurrentGone) continue;
+                    loopIndex++;
                 }
-                s.Update();
-                i++;
             }
+        }
+        finally
+        {
+            loopType = -1;
+            loopCurrentGone = false;
         }
     }
 }

@@ -23,13 +23,22 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
     /// </summary>
     public MapPos SiteFlagCell(Constructor builder) => village.ById(builder.Site) is { } b ? village.EntranceFlagCell(b) : MapPos.None;
 
+    IBuilderFinishedRule? builderFinished;
+
+    /// <summary>
+    /// The match's <c>construction.builderFinished</c> (<see cref="IBuilderFinishedRule"/>), asked when a builder's
+    /// <c>ConstructBuilding</c> ends; the original's (<see cref="OriginalBuilderFinished"/>) without one.
+    /// </summary>
+    public IBuilderFinishedRule BuilderFinished =>
+        builderFinished ??= World.Rules.TryGet<IBuilderFinishedRule>(out var r) ? r : OriginalBuilderFinished.Instance;
+
     BuilderMovies MoviesOf(Constructor builder) => builder.Movies ??= new BuilderMovies(builder, village);
 
     /// <summary>
     /// <c>Constructor::UpdateBuildingConstruction</c> S 0065e1d0: state 1 starts <c>GoToConstructionPlace</c> (state 4; a
     /// failed start sends the builder home); state 4 finished on the site's flag cell starts <c>ConstructBuilding</c> (0x1b),
-    /// elsewhere home; state 0x1b finished unlinks the builder from the site (<c>VillageLink_UnlinkBuilder</c>) and sends it
-    /// home. Ship sites (size 0x10) take the ship routine (<see cref="NavySystem.UpdateShipConstruction"/>); without the navy the
+    /// elsewhere home; state 0x1b finished asks <c>construction.builderFinished</c> (<see cref="IBuilderFinishedRule"/>; the
+    /// original's: the builder unlinked from the site, <c>VillageLink_UnlinkBuilder</c>, and sent home). Ship sites (size 0x10) take the ship routine (<see cref="NavySystem.UpdateShipConstruction"/>); without the navy the
     /// builder goes home.
     /// </summary>
     public void Update(Constructor builder)
@@ -62,9 +71,7 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
                 return;
             case SettlerStates.ConstructBuilding:
                 if (!movies.ConstructBuilding.Update()) return;
-                village.UnlinkBuilder(site, builder.Id);
-                builder.Site = EntityId.None;
-                builder.StopAndSetState3();
+                BuilderFinished.Finish(new BuilderFinishedQuery(site, builder, village));
                 return;
         }
     }

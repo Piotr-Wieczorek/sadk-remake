@@ -111,6 +111,21 @@ static class MatchKit
     }
 
     /// <summary>
+    /// The simulation of <c>{core.game, builderprofession}</c> (src/Mods/BuilderProfession, mods.md §14.4) with its switch
+    /// <c>builderUsesBuildingProfession</c> as the profile would give it.
+    /// </summary>
+    public static SimulationCatalog BuilderProfessionCatalog(bool on)
+    {
+        var values = new Sadk.Engine.Mods.ModSettings();
+        values.Declare("builderprofession", new global::BuilderProfession.BuilderProfessionSettings());
+        const string key = "builderprofession." + global::BuilderProfession.BuilderProfessionSettings.Switch;
+        values.SetValues(new[] { (key, on ? "true" : "false") });
+        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.BuilderProfession }, values);
+        Assert.Empty(c.Diagnostics.Errors);
+        return c;
+    }
+
+    /// <summary>
     /// The setup of a free game on a map with the map's own slots (the shipped maps: a local human in slot 0, computers in
     /// the other start positions).
     /// </summary>

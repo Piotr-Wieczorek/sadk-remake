@@ -47,6 +47,21 @@ public sealed record CarriedPackageChanged(EntityId Settler, RegistryEntry? Good
 public sealed record WorkplaceChanged(EntityId Settler, EntityId Workplace) : SimEvent;
 
 /// <summary>
+/// A settler changed its profession in place (a remake addition the original has no step for: its order system always makes a
+/// new settler): the same id, from the good <paramref name="From"/> to the good <paramref name="To"/>, possibly of another
+/// settler class. The settler went away and came back with its new type in the same tick, just before this event
+/// (<see cref="EntityRemoved"/> and <see cref="EntityAdded"/> with <see cref="RemoveReason.TypeChanged"/> and
+/// <see cref="AddReason.TypeChanged"/>), so a consumer that only knows those two redraws it; this event names the change
+/// for those that track professions. Its new links follow it (<see cref="WorkplaceChanged"/>).
+/// </summary>
+/// <param name="Settler">the settler, the same id before and after</param>
+/// <param name="Owner">its owner</param>
+/// <param name="From">its old profession (a good of a settler type)</param>
+/// <param name="To">its new profession</param>
+[ModApi]
+public sealed record SettlerProfessionChanged(EntityId Settler, int Owner, RegistryEntry From, RegistryEntry To) : SimEvent;
+
+/// <summary>
 /// An entity's action timer (sim-boundary.md §6.1, <c>IActionTimerView</c>; settlers-jobs.md §2.5): the running kind (0 none),
 /// the ticks left and the duration it was started with (float32, as the simulation keeps them).
 /// </summary>

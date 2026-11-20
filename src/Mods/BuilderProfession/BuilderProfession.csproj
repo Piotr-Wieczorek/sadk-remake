@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- builderprofession (docs/remake/mods.md §14.4, a settler's profession changed in place): a finished building's builder
+       becomes its first worker instead of walking back. It wraps core.game's rule construction.builderFinished and needs no
+       Godot. A match with it switched on is remake-only. -->
+  <PropertyGroup>
+    <ModId>builderprofession</ModId>
+    <RootNamespace>BuilderProfession</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- the contract of core.game's own rule (construction.builderFinished) and the village's operations, built against
+         core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

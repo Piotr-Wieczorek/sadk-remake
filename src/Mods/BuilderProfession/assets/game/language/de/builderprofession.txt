@@ -1,0 +1,2 @@
+// Texte von builderprofession (Schlüssel TAB Text): die Beschriftung seiner Einstellung in den Optionen
+!builderprofession.builderUsesBuildingProfession	Bauarbeiter übernimmt den Beruf des Gebäudes: der Bauarbeiter eines fertigen Gebäudes wird sein erster Arbeiter

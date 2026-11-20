@@ -1,0 +1,2 @@
+// builderprofession's texts (key TAB text): the label of its setting on the Options screen
+!builderprofession.builderUsesBuildingProfession	Builder uses building profession: a finished building's builder becomes its first worker

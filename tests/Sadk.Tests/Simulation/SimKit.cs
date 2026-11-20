@@ -23,6 +23,11 @@ static class SimKit
     /// </summary>
     public static SimulationSource Refined => new("refined", new[] { typeof(global::Refined.RefinedMod).Assembly });
 
+    /// <summary>
+    /// The builderprofession mod's simulation assembly (src/Mods/BuilderProfession).
+    /// </summary>
+    public static SimulationSource BuilderProfession => new("builderprofession", new[] { typeof(global::BuilderProfession.BuilderProfessionMod).Assembly });
+
     public static SimulationSource Test => SimulationSource.Of("test", typeof(Note), typeof(Recorder), typeof(Wide), typeof(Later));
 
     public static SimulationCatalog Catalog(params SimulationSource[] sources)
