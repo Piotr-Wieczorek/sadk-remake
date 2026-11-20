@@ -38,9 +38,8 @@ public class OriginalSaveTests
         var navy = world.System<NavySystem>();
         Assert.Equal(save.Map.Ships.Count, navy.Ships.Count);
         Assert.All(navy.Routes.SelectMany(r => r.Ships), id => Assert.NotNull(navy.ShipById(id)));
-        // nothing but the remake's own sections is missing, and the chests a network match places ([TODO] S 0052d200)
-        Assert.All(world.BuildWarnings, w => Assert.True(w.StartsWith("the save has no section of core.game.") || w.Contains("spawn point ids")
-            || w.Contains("chests are not kept"), w));
+        // nothing but the remake's own sections is missing
+        Assert.All(world.BuildWarnings, w => Assert.True(w.StartsWith("the save has no section of core.game.") || w.Contains("spawn point ids"), w));
 
         var host = MatchKit.Host(world);
         host.Step(300);

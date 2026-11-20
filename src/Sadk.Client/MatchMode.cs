@@ -19,7 +19,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?, thread?, guard?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?, thread?, guard?, seed?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The match owns its tick driver (<see cref="MatchSession"/>: the driver, the pause and speed keys, an unattended run's stop);
@@ -56,7 +56,9 @@ namespace Core.Game.Rendering;
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's.
 /// The ticks run on a thread of their own while the frames are drawn (<see cref="SimHost.StartThread"/>, sim-boundary.md §4.3);
 /// <c>thread=false</c> runs them in the frame instead. <c>guard=true</c> turns the host's fences and the world's thread guard on
-/// in a release build too (a debug build has them), so a read of the world from the wrong thread throws:
+/// in a release build too (a debug build has them), so a read of the world from the wrong thread throws. <c>seed=N</c> gives the
+/// setup a lobby game seed (<see cref="MatchSetup.GameSeed"/>), as a network match has, so the map's chests are distributed
+/// (<c>Game_DistributeChestsForNetworkMatch</c> S 00775dd0); for tests and pictures:
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
@@ -113,7 +115,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
-    bool Thread = true, bool Guard = false);
+    bool Thread = true, bool Guard = false, int Seed = 0);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -468,7 +470,7 @@ public sealed partial class MatchView : Node3D
         {
             if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
             var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
-            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, Victory = p.Victory is { Length: > 0 } v ? v : null };
+            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
             setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
             // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
             if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)

@@ -1,4 +1,5 @@
 using Core.Game.AI;
+using Core.Game.Chests;
 using Core.Game.Sacrifices;
 using Sadk.Engine.Simulation;
 

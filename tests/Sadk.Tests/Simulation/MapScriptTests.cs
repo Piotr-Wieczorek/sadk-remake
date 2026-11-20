@@ -399,7 +399,7 @@ public sealed class MapScriptTests
         var ai = run.World.System<Core.Game.AI.ComputerPlayerSystem>();
         uint aiTick = ai.AiTick;
         Assert.False(ai.Enabled);
-        Assert.False(run.World.System<ChestSystem>().Enabled);
+        Assert.False(run.World.System<Core.Game.Chests.ChestSystem>().Enabled);
         Assert.False(quests[0].Finished);
         Assert.False(quests[1].InUse);
         run.Step(5);
@@ -413,7 +413,7 @@ public sealed class MapScriptTests
         Assert.Equal("Start", quests[1].Id);
         // EndCinematic S 00782bb0: the players' byte kept at the start is back (true: they ran before), the chests enabled
         Assert.True(ai.Enabled || run.World.System<SacrificeSystem>().CinematicActive);
-        Assert.True(run.World.System<ChestSystem>().Enabled || run.World.System<SacrificeSystem>().CinematicActive);
+        Assert.True(run.World.System<Core.Game.Chests.ChestSystem>().Enabled || run.World.System<SacrificeSystem>().CinematicActive);
         Assert.Contains(run.Of<ScriptUi>(), u => u.Function == "menu.addCinematicPage" && u.Text(2) == "1intro");
         run.Step(5);
         Assert.True(quests[1].Finished);

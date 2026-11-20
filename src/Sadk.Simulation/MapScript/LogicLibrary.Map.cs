@@ -1,3 +1,4 @@
+using Core.Game.Chests;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Net;
@@ -197,15 +198,19 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.map_createChest(x, y, good, amount)</c> S 005ad740: for <c>good != −1</c>, <c>LogicChestSystem::AddChest(kind 1,
-    /// cell)</c> and <c>SetContentGood(good, amount)</c>. [TODO] S 005ad740: not ported, the chests are not (<see cref="ChestSystem"/>);
-    /// the call is reported once.
+    /// <c>logic.map_createChest(x, y, good, amount)</c> S 005ad740: for a cell in the map and <c>good != −1</c>,
+    /// <c>LogicChestSystem::AddChest(kind 1, cell)</c> (<see cref="ChestSystem.AddChest"/>) and <c>SetContentGood(good, amount)</c>
+    /// (<see cref="Chest.SetContentGood"/>), neither checked further; returns nothing.
     /// </summary>
     [LuaFunction("map_createChest", Class = BindingClass.Sim)]
     public LuaResult CreateChest(LuaArgs a)
     {
-        if (!ValidCell(a.Int(0), a.Int(1)) || a.Int(2) == -1) return LuaResult.None;
-        return Unbuilt("logic.map_createChest", "the chest system is not built");
+        if (!ValidCell(a.Int(0), a.Int(1))) return LuaResult.None;
+        int good = a.Int(2);
+        if (good == -1 || Sys<ChestSystem>() is not { } chests) return LuaResult.None;
+        int amount = a.Int(3);
+        chests.AddChest(Chest.GoodsContent, new MapPos(a.Int(0), a.Int(1))).SetContentGood(good, amount);
+        return LuaResult.None;
     }
 
     /// <summary>

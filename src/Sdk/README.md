@@ -1653,6 +1653,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
 - `Core.Game.AI.Needs`: `AiGoodPriorityQuery`, `AiProducerQuery`, `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
+- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
 - `Core.Game.Entities`: `Animal`, `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`,
   `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,

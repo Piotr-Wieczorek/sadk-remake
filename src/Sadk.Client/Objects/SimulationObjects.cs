@@ -60,7 +60,9 @@ public sealed class SimulationObjects : IMapObjectSource
     public Color ColourOf(int owner) => Colours?.Of(owner) ?? Colors.White;
 
     /// <summary>
-    /// The entity kinds drawn as map objects, with the map list that decides how their element is found.
+    /// The entity kinds drawn as map objects, with the map list that decides how their element is found. A chest's type is
+    /// the doodad it shows (the closed or the open chest of the game config, as the original's <c>OnChestCreated</c> S 006819e0
+    /// and <c>OnChestOpened</c> S 00680c80 pick it); its opening re-adds it with the open one.
     /// </summary>
     public static IReadOnlyDictionary<EntityKind, MapObjectList> Kinds { get; } = new Dictionary<EntityKind, MapObjectList>
     {
@@ -70,6 +72,7 @@ public sealed class SimulationObjects : IMapObjectSource
         [EntityKind.Doodad] = MapObjectList.Doodad,
         [EntityKind.SpawnPoint] = MapObjectList.Spawn,
         [EntityKind.Flag] = MapObjectList.Flag,
+        [EntityKind.Chest] = MapObjectList.Doodad,
     };
 
     public IEnumerable<PlacementRequest> Current => order;

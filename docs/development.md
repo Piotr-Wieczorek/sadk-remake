@@ -139,7 +139,8 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
-driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
+driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`; `seed=N` a network
+match's game seed, which distributes the map's chests) and shows it,
 the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
 (sim-boundary.md §4.3); `thread=false` runs them inside the frame, and `guard=true` makes a release build throw when code
 reads the world from the wrong thread (a debug build always does; `stats=true` logs the frames that waited for the ticks

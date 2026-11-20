@@ -33,33 +33,7 @@ public sealed class MapBatchEndSystem : SimSystem
     public override void Update() => World.MapBatch.End();
 }
 
-// Step 15, the statistics, is Statistics/StatisticsSystem.cs; step 16, the computer players, AI/ComputerPlayerSystem.cs.
-
-
-/// <summary>
-/// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"
-/// events) runs before the spawn points', as in <c>NLogic::System::PostLoad</c>. A new game with a game seed (a network
-/// match) distributes the chests after the players (<c>Game_DistributeChestsForNetworkMatch</c> S 00775dd0,
-/// players-victory.md §3.4); an offline match has no seed and no chests. [TODO] S 00775dd0: the distribution is not
-/// ported; a seeded setup is reported. [TODO] S 0052d660: the chests themselves (the update, the chest records) are not
-/// ported; the system has none.
-/// </summary>
-[SimSystem("core.game.chests", After = "core.game.spawns")]
-[BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]
-public sealed partial class ChestSystem : SimSystem
-{
-    /// <summary>
-    /// <c>LogicChestSystem +0x24</c>: true from the constructor (S 0052d400); a cinematic clears it and <c>Enable</c> S 0052d090
-    /// sets it again (<see cref="MapScript.GameCinematic"/>); the update S 0052d660 opens no chest while it is false. Not saved
-    /// [inferred: the chest records S 0052d200 are not read yet].
-    /// </summary>
-    public bool Enabled { get; set; } = true;
-
-    public override void Build(WorldBuildPhase phase, WorldBuild build)
-    {
-        if (phase == WorldBuildPhase.NewGame && build.Setup.GameSeed != 0)
-            build.Warn($"the setup has the game seed {build.Setup.GameSeed:x8}: the chests of a network match are not distributed yet");
-    }
-}
+// Step 15, the statistics, is Statistics/StatisticsSystem.cs; step 16, the computer players, AI/ComputerPlayerSystem.cs; step 19,
+// the map chests, Chests/ChestSystem.cs.
 
 // Step 23, the map script's onLogicTick, is MapScript/MapScriptSystem.cs.
