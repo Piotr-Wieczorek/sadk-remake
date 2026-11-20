@@ -7,16 +7,19 @@ namespace Core.Game.Navy;
 
 /// <remarks>
 /// <para>
-/// The ship's serialisation (navy.md §7), in one place: the save record of the remake's ship extension in the original's
-/// <c>Ship::Store</c> order S 005bb060 (<see cref="Save"/>), its load, the checksum record (<c>Ship::StoreUntagged</c>
-/// S 005bb1a0, <see cref="WriteChecksumRecord"/>) and the state hash's part.
+/// The ship's serialisation (navy.md §7), in one place: the map part's record (<see cref="ToMap"/>, <see cref="FromMap"/>) with
+/// the remake's own fields for the navy's extension (<see cref="SaveTail"/>), the record of remake saves before the map part
+/// held the ships and of the state hash (<see cref="Save"/>, <see cref="Load"/>), the checksum record
+/// (<c>Ship::StoreUntagged</c> S 005bb1a0, <see cref="WriteChecksumRecord"/>) and the state hash's part.
 /// </para>
 /// </remarks>
 public sealed partial class Ship
 {
     /// <summary>
-    /// The ship's record: <c>Ship::Store</c> S 005bb060 (unique, construction, movement, state, countdown, expedition, ship
-    /// number, cargo, condition, military), then what the original does not save (the sinking timer, the heading, the cached
+    /// The ship's record of the state hash and of remake saves before the map part held the ships (the navy's extension v0):
+    /// <c>Ship::Store</c> S 005bb060's fields in its order (unique, construction, movement, state, countdown, expedition, ship
+    /// number, cargo, condition, military) but not its exact form (the path always, the cargo's package container and the
+    /// reference lists without their tags), then what the original does not save (the sinking timer, the heading, the cached
     /// "cargo empty"). The expedition's goods requests are the transport's needs filed under the ship.
     /// </summary>
     internal void Save(SaveWriter w, TransportSystem? transport) => WriteRecord(w, transport, checksum: false);
@@ -224,6 +227,80 @@ public sealed partial class Ship
         s.MilitaryState = src.MilitaryState;
         s.SyncCell();
         return s;
+    }
+
+    /// <summary>
+    /// The ship as the map part's record (<c>Ship::Store</c> S 005bb060, written by the map writer): <see cref="FromMap"/>'s
+    /// inverse. The expedition's goods requests are the transport's needs filed under the ship (good id, the package serving
+    /// it); the cargo's package container is active, as <c>NavyCargo::ctor</c> S 005bca90 sets it and nothing clears it.
+    /// </summary>
+    internal Sadk.Formats.Map.MapShip ToMap(TransportSystem? transport)
+    {
+        var m = Movement;
+        var s = new Sadk.Formats.Map.MapShip
+        {
+            Owner = Owner, Id = MapPartValues.Id(Id),
+            RemainingWork1 = RemainingMain, RemainingWork2 = RemainingFrame,
+            Constructor = MapPartValues.Id(Constructor), BuildCell = MapPartValues.Cell(BuildCell), Shipyard = MapPartValues.Id(Shipyard),
+            PathActive = m.PathActive, PathValid = m.PathValid, PathIndex = m.PathIndex, PathNew = m.PathNew,
+            Interrupted = m.Interrupted, MarkedTile = MapPartValues.Cell(m.MarkedTile),
+            TargetHarbor = MapPartValues.Id(m.TargetHarbour), Route = MapPartValues.Id(m.Route),
+            AnchorSearchCooldown = m.AnchorSearchCooldown, MovementState = m.State,
+            Cell = MapPartValues.Cell(m.Cell), Target = MapPartValues.Cell(m.Target), Next = MapPartValues.Cell(m.Next),
+            InterpolatorProgress = m.Interpolator.Progress, InterpolatorCarryOver = m.Interpolator.CarryOver,
+            InterpolatorStepRate = m.Interpolator.StepRate,
+            State = State, StateCountdown = StateCountdown,
+            ExpeditionActive = ExpeditionActive, ExpeditionState = ExpeditionState, ShipNumber = ShipNumber,
+            PackagesActive = true,
+            Condition = Condition,
+            MilitaryActive = MilitaryActive, MilitaryFight = MapPartValues.Id(MilitaryFight), MilitaryState = MilitaryState,
+        };
+        s.Path.AddRange(m.Path.Select(MapPartValues.Cell));
+        s.ExpeditionOrders.AddRange(ExpeditionOrders.Select(o => MapPartValues.Id(o.Id)));
+        foreach (var n in transport?.NeedsOf(Id) ?? Array.Empty<NeedGood>())
+            s.ExpeditionNeeds.Add((n.Good?.Id ?? -1, MapPartValues.Id(n.Serving?.Id ?? EntityId.None)));
+        s.ExpeditionUnits.AddRange(ExpeditionUnits.Select(MapPartValues.Id));
+        s.Packages.AddRange(Packages.Select(MapPartValues.Id));
+        s.Settlers.AddRange(Settlers.Select(MapPartValues.Id));
+        s.MilitarySoldiers.AddRange(MilitarySoldiers.Select(MapPartValues.Id));
+        return s;
+    }
+
+    /// <summary>
+    /// What the map part's record leaves out, for the navy's extension section: the sinking timer, the heading, the cached
+    /// "cargo empty", and of a path that is not active its cells, valid flag, index and new flag (<c>PathBase::Store</c>
+    /// S 00772cc0 writes them only while it is active).
+    /// </summary>
+    internal void SaveTail(SaveWriter w)
+    {
+        w.Int32(SinkTimerId);
+        w.Int32(SinkTimerLeft);
+        w.Int32(SinkTimerInitial);
+        w.Int32(Movement.Heading);
+        w.Bool(CargoEmptyCache);
+        if (Movement.PathActive) return;
+        w.Cells(Movement.Path);
+        w.Bool(Movement.PathValid);
+        w.UInt32(Movement.PathIndex);
+        w.Bool(Movement.PathNew);
+    }
+
+    /// <summary>
+    /// The load of <see cref="SaveTail"/> into a ship the map loader made (<see cref="FromMap"/>).
+    /// </summary>
+    internal void LoadTail(SaveReader r)
+    {
+        SinkTimerId = r.Int32();
+        SinkTimerLeft = r.Int32();
+        SinkTimerInitial = r.Int32();
+        Movement.Heading = r.Int32();
+        CargoEmptyCache = r.Bool();
+        if (Movement.PathActive) return;
+        Movement.Path.Clear();
+        Movement.Path.AddRange(r.Cells());
+        Movement.PathValid = r.Bool();
+        Movement.PathIndex = r.UInt32();
+        Movement.PathNew = r.Bool();
     }
 
     /// <summary>

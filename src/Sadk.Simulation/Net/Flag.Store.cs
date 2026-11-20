@@ -21,8 +21,9 @@ public sealed partial class Flag
     /// reference; the waiting settlers (a settler container); the parking (<c>FlagParking::Store</c> S 0066d0a0: tag
     /// <c>Net Parking</c> v0, u32 count, the fine positions, S 0066d030).
     /// <para>
-    /// The remake's own field after them: <see cref="SearchMark"/> (the original saves none and its load constructor leaves 0;
-    /// every flood fill and search sets the marks it reads first, but the state hash covers them).
+    /// The remake's own field, in the flag's tail (<see cref="TailKind"/>, keyed by its id): <see cref="SearchMark"/> (the
+    /// original saves none and its load constructor leaves 0; every flood fill and search sets the marks it reads first, but
+    /// the state hash covers them).
     /// </para>
     /// </summary>
     internal void Save(SaveWriter w)
@@ -50,8 +51,13 @@ public sealed partial class Flag
         w.Section("Net Parking", 0);
         w.Count(Parking.Count);
         foreach (var p in Parking) w.Fine(p);
-        w.Int32(SearchMark);
+        w.Tail(TailKind, Id.Value).Int32(SearchMark);
     }
+
+    /// <summary>
+    /// The kind of a flag's record tail (<see cref="RecordTails"/>), keyed by its unique id.
+    /// </summary>
+    public const string TailKind = "flag";
 
     /// <summary>
     /// The flag's part of the state hash beyond the checksum (the street net writes it per flag in id order):
@@ -69,11 +75,12 @@ public sealed partial class Flag
     /// <summary>
     /// <c>NNet::Flag::Load</c> S 0066b470 into a flag made with the owner and the stacks' capacity (the load constructor): the
     /// fields of <see cref="Save"/>; with the <c>Flag</c> version <c>fv</c>, the harbour and the waiting settlers only when
-    /// <c>fv ≥ 2</c>, the parking only when <c>fv ≥ 3</c>; the remake's field only from a remake save. The links and the
+    /// <c>fv ≥ 2</c>, the parking only when <c>fv ≥ 3</c>; the remake's field from the flag's tail, which one of the
+    /// original's saves has not. The links and the
     /// stacks' packages come back as ids (<see cref="LoadedLinks"/>, <see cref="LoadedStackPackages"/>) for the street net's
     /// load and relink.
     /// </summary>
-    internal void LoadFrom(SaveReader r, bool remakeFields)
+    internal void LoadFrom(SaveReader r)
     {
         int fv = r.Section("Flag", 0, 1, 2, 3);
         Building = r.Unique();
@@ -108,7 +115,7 @@ public sealed partial class Flag
             int k = r.Count(20);
             for (int i = 0; i < k; i++) Parking.Add(r.Fine());
         }
-        if (remakeFields) SearchMark = r.Int32();
+        if (r.Tail(TailKind, Id.Value) is { } tail) SearchMark = tail.Int32();
     }
 
     /// <summary>

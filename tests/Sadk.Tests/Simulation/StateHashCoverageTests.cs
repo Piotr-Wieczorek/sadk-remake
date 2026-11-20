@@ -52,6 +52,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample)$"), "the motion output's (presentation)"),
         (new(@"^Ship\.LastSample$"), "the motion output's (presentation)"),
         (new(@"\.Movement\.RenderDirty$"), "presentation; the load derives it from the interpolator"),
+        (new(@"\.Movement\.LoadedWithoutTail$"), "a load-time marker: set by the load of one of the original's saves, cleared by its post-load before any tick"),
         (new(@"\.Rough\.Path\.Street\.leg\[\]$"), "the street path's leg buffer, scratch"),
         (new(@"^(Worker|Carrier|Constructor|Soldier)\.UniqueId$"), "the movie core's copy of the settler's id"),
         (new(@"\.(clearLookAt|finishOnSecondStart|firstStep|secondStep)$"), "an idle walk's constructor constants"),

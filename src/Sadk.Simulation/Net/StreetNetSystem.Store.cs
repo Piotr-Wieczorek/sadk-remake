@@ -51,7 +51,6 @@ public sealed partial class StreetNetSystem : ISaveSection
     public void Load(SaveReader r, SaveLoad load)
     {
         int v = r.Section("Net System", 0, 1, 2, 3);
-        bool remakeFields = load.Save.RemakeOffset >= 0;
         foreach (var l in flagsByPlayer) l.Clear();
         foreach (var d in flagById) d.Clear();
         flags.Clear();
@@ -66,7 +65,7 @@ public sealed partial class StreetNetSystem : ISaveSection
             if (!PlayerTable.IsSlot(owner)) throw r.Fail($"a flag of player {owner}");
             var flag = new Flag { Owner = owner };
             flag.Created(this);
-            flag.LoadFrom(r, remakeFields);
+            flag.LoadFrom(r);
             if (flags.ContainsKey(flag.Id)) throw r.Fail($"the flag {flag.Id} twice");
             flagsByPlayer[owner].Add(flag);
             flagById[owner][flag.Id] = flag;

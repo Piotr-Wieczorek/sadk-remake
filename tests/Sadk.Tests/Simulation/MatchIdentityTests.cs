@@ -122,7 +122,9 @@ public sealed class MatchIdentityTests
         Assert.DoesNotContain(other.BuildWarnings, w => w.StartsWith("the save ran by the rules") || w.Contains("match settings"));
 
         // a save of the remake part's version 2 (checksum, systems, rules) is still read; it records no mods
-        var v2 = AsVersion2(bytes, save);
+        // (written with the records' remake fields inline, as such saves were)
+        var inline = host.World.SaveInlineForm(host.CurrentLogicClock);
+        var v2 = AsVersion2(inline, SaveGame.Parse(inline, MatchKit.Registry));
         var old = SaveGame.Parse(v2, MatchKit.Registry);
         Assert.Null(old.Identity!.Mods);
         Assert.Equal(RuleSet.FingerprintOf(save.Identity.Rules!), RuleSet.FingerprintOf(old.Identity.Rules!));

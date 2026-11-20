@@ -299,12 +299,13 @@ public sealed partial class SettlerMovement
     /// <c>ReturnToLogicGrid</c> (nothing), the parking cell and spot, ints flag wait state and ticks, uint street stop
     /// distance.
     /// <para>
-    /// Appended (the remake's own): the wait flag's cell (the original resolves the flag reference), and when the original
-    /// leaves the four route fields out, the four route fields (a value left from an earlier street walk; the original's
-    /// <c>PostLoad</c> S 00657960 patches these instead, which the remake does not need).
+    /// The remake's own, in the settler's tail (<paramref name="tail"/>, <see cref="SaveWriter.Tail"/>): the wait flag's cell
+    /// (the original resolves the flag reference), and when the original leaves the four route fields out, the four route
+    /// fields (a value left from an earlier street walk; the original's <c>PostLoad</c> S 00657960 patches these instead,
+    /// <see cref="PostLoadOfOriginal"/>).
     /// </para>
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, SaveWriter tail)
     {
         w.Section("Settlers Movement", 2);
         SaveMovement(w);
@@ -320,8 +321,8 @@ public sealed partial class SettlerMovement
         w.Int32(FlagWaitState);
         w.Int32(FlagWaitTicks);
         w.UInt32(unchecked((uint)StreetStopDistance));
-        w.Cell(WaitFlagCell);
-        if (!route) SaveRoute(w);
+        tail.Cell(WaitFlagCell);
+        if (!route) SaveRoute(tail);
     }
 
     void SaveRoute(SaveWriter w)
@@ -341,9 +342,11 @@ public sealed partial class SettlerMovement
     }
 
     /// <summary>
-    /// <c>SettlerMovement::Load</c> S 006577e0 for the current version (2).
+    /// <c>SettlerMovement::Load</c> S 006577e0 for the current version (2); the remake's own fields from the settler's tail
+    /// (<paramref name="tail"/>), null for one of the original's saves (its post-load then sets them,
+    /// <see cref="PostLoadOfOriginal"/>).
     /// </summary>
-    internal void Load(SaveReader r)
+    internal void Load(SaveReader r, SaveReader? tail)
     {
         r.Section("Settlers Movement", 2);
         LoadMovement(r);
@@ -359,12 +362,11 @@ public sealed partial class SettlerMovement
         FlagWaitState = r.Int32();
         FlagWaitTicks = r.Int32();
         StreetStopDistance = unchecked((int)r.UInt32());
-        // the remake's appended fields; one of the original's saves ends here, and its post-load sets them
-        // (PostLoadOfOriginal)
-        if (!r.OriginalSave)
+        LoadedWithoutTail = tail is null;
+        if (tail is not null)
         {
-            WaitFlagCell = r.GridCell();
-            if (!route) LoadRoute(r);
+            WaitFlagCell = tail.GridCell();
+            if (!route) LoadRoute(tail);
         }
         RenderDirty = Interpolator.Progress > 0f;
     }
@@ -378,6 +380,18 @@ public sealed partial class SettlerMovement
     /// render update (set by <see cref="Load"/>) and resolves the ship reference (an id here).
     /// </summary>
     internal void PostLoadOfOriginal(Func<long, GridCell?> flagCell)
+    {
+        LoadedWithoutTail = false;
+        PostLoadOfOriginalFields(flagCell);
+    }
+
+    /// <summary>
+    /// Whether the last <see cref="Load"/> had no tail (one of the original's saves): its post-load sets the remake's own fields
+    /// (<see cref="PostLoadOfOriginal"/>).
+    /// </summary>
+    internal bool LoadedWithoutTail { get; private set; }
+
+    void PostLoadOfOriginalFields(Func<long, GridCell?> flagCell)
     {
         if (!(Interpolator.Progress > 0f)) RouteEndRequested = false;
         else if (Rough.Path.Mode == PathMode.Street && RouteTarget.X == -1) RouteTarget = Rough.FinalTarget;

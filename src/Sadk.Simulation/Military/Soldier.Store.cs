@@ -25,17 +25,19 @@ public sealed partial class Soldier
     /// S 0053de50: the tag <c>Logic ReferncesProjectile</c> v0, count, references), the fight state
     /// (<see cref="SoldierFightState.Save"/>), the order building, paired soldier and order references, then the base.
     /// <para>
-    /// Appended after the base (the remake's own): the cell of the last tick, which the exploration step compares
-    /// (<c>TakePreviousCell</c>).
+    /// The remake's own, in the settler's tail (<see cref="Settler.TailKind"/>) after the base's: the cell of the last tick,
+    /// which the exploration step compares (<c>TakePreviousCell</c>).
     /// </para>
     /// </summary>
     internal override void SaveRecord(SaveWriter w)
     {
+        var tail = w.Tail(TailKind, Id.Value);
         WriteMovieRecords(w);
-        FightState.Save(w);
+        FightState.Save(w, tail);
         WriteOrderRecords(w);
         SaveBase(w);
-        w.Cell(lastCell);
+        FightState.SaveDeferred(w, tail);
+        tail.Cell(lastCell);
     }
 
     // the class part of Soldier::Store before the fight state, which the checksum hashes as it is (StoreUntagged)
@@ -86,12 +88,15 @@ public sealed partial class Soldier
         int n = r.Count(20);
         var projectiles = new List<EntityId>(n);
         for (int i = 0; i < n; i++) projectiles.Add(r.Unique());
-        FightState.Load(r, out var fight, out var targetedBy, out var group);
+        bool deferred = FightState.Load(r, out var fight, out var targetedBy, out var group);
         OrderBuilding = r.Unique();
         PairedSoldier = r.Unique();
         var order = r.Unique();
         LoadBase(r);
-        if (!r.OriginalSave) lastCell = r.Cell();
+        // the record names the soldier only in its base: its tail continues after the base's part
+        var tail = r.Tail(TailKind, Id.Value);
+        if (deferred) FightState.LoadDeferred(tail, targetedBy, ref group);
+        if (tail is not null) lastCell = tail.Cell();
         pending = (lastProjectile, projectiles, fight, targetedBy, group, order);
     }
 

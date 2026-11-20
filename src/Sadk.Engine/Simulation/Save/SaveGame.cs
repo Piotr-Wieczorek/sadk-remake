@@ -17,8 +17,10 @@ namespace Sadk.Engine.Simulation;
 /// with their layers, the startup settings, the named implementations, the engine's version and the match settings with their
 /// values as they were when the save was made; v3 has the identity without the engine's version and the match settings, so
 /// its match starts with each match setting's default; v2 has the checksum, the systems and the rules, v1 no rules), the match setup,
-/// the session values and the extension sections
-/// (<see cref="SavePart.Extension"/>), each under its system's id and with its length; then a 16-byte footer, <c>SADKSAVE</c>,
+/// the session values, the extension sections (<see cref="SavePart.Extension"/>), each under its system's id and with its
+/// length, and from v5 on the record tails (<see cref="RecordTails"/>: the remake's own fields of records in the original's
+/// layout, so that the map and logic parts are the original's byte for byte; before v5 those fields followed their records
+/// inline); then a 16-byte footer, <c>SADKSAVE</c>,
 /// the offset of the remake part and the footer's version, so the remake part is found without reading the logic part.
 /// A save without the footer is one of the original's.
 /// </para>
@@ -33,7 +35,7 @@ public sealed class SaveGame
     /// <summary>
     /// The version of the remake part (<c>Remake Save</c>).
     /// </summary>
-    public const int RemakeVersion = 4;
+    public const int RemakeVersion = 5;
 
     /// <summary>
     /// The extension of the original's saves (its map type 110, <c>.aav</c>; save-format.md §2.6), and of the remake's when
@@ -156,6 +158,12 @@ public sealed class SaveGame
         new Dictionary<string, (int, int)>();
 
     /// <summary>
+    /// The record tails of a remake part from v5 on (<see cref="RecordTails"/>); null for one of the original's saves and a remake
+    /// save before v5 (its records carry their own fields inline).
+    /// </summary>
+    public RecordTails? Tails { get; private set; }
+
+    /// <summary>
     /// The tick the save was written after (the logic system's tick counter, map-format.md §4.3).
     /// </summary>
     public int Tick => unchecked((int)Map.TickCounter);
@@ -218,6 +226,12 @@ public sealed class SaveGame
 
     internal void SetLogicVersion(int version) => LogicVersion = version;
 
+    /// <summary>
+    /// The bytes of the logic part the last load of the save left unread: 0 for a remake save, for one of the original's the
+    /// rest of its memory stream's capacity (less than 0x80 bytes, save-format.md §2.5); -1 before a load.
+    /// </summary>
+    public int LogicUnread { get; internal set; } = -1;
+
     void ReadRemakePart(Registry.Registry registry)
     {
         var d = Data;
@@ -228,7 +242,7 @@ public sealed class SaveGame
         if (offset < LogicOffset || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
         RemakeOffset = offset;
         var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
-        int version = r.Section("Remake Save", 1, 2, 3, RemakeVersion);
+        int version = r.Section("Remake Save", 1, 2, 3, 4, RemakeVersion);
         Identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
         var setup = r.Block();
         int setupVersion = setup.Int32();
@@ -246,6 +260,7 @@ public sealed class SaveGame
             if (!extensions.TryAdd(id, (at, length))) throw r.Fail($"the extension section {id} twice");
         }
         Extensions = extensions;
+        if (version >= 5) Tails = RecordTails.Read(r, d);
         r.ExpectEnd("the remake part");
     }
 
@@ -287,10 +302,10 @@ public sealed class SaveGame
     /// <summary>
     /// The remake part and the footer for a world's save (<see cref="World.Save(Stream, LogicClock, IMessageArchive)"/>).
     /// </summary>
-    internal static void WriteRemakePart(SaveWriter w, World world, IReadOnlyList<(string Id, byte[] Bytes)> extensions)
+    internal static void WriteRemakePart(SaveWriter w, World world, IReadOnlyList<(string Id, byte[] Bytes)> extensions, RecordTails? tails)
     {
         int offset = w.Length;
-        w.Section("Remake Save", RemakeVersion);
+        w.Section("Remake Save", tails is null ? 4 : RemakeVersion);
         w.Block(b =>
         {
             var identity = new SimBinaryWriter();
@@ -313,6 +328,7 @@ public sealed class SaveGame
             w.Count(bytes.Length);
             w.Bytes(bytes);
         }
+        tails?.Write(w);
         w.Bytes(FooterMagic);
         w.Int32(offset);
         w.Int32(1);

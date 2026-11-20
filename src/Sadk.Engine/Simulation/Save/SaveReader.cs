@@ -25,10 +25,22 @@ public sealed class SaveReader : TaggedReader
     public SaveReader(byte[] data, Registry.Registry? registry) : this(data, 0, data.Length, registry) { }
 
     /// <summary>
-    /// Whether this is the logic part of one of the original's saves (no remake part): a record the remake extends with fields
-    /// of its own reads them only when this is false.
+    /// Whether this is the logic part of one of the original's saves (no remake part): it has no record tails
+    /// (<see cref="Tail"/>).
     /// </summary>
     public bool OriginalSave { get; init; }
+
+    /// <summary>
+    /// The tails of the save's records (<see cref="RecordTails"/>, remake part v5); null where they are inline (a remake save
+    /// before v5, a reader of an extension section).
+    /// </summary>
+    public RecordTails? Tails { get; init; }
+
+    /// <summary>
+    /// The reader of a record's tail (<see cref="SaveWriter.Tail"/>): null for one of the original's saves and when the save keeps
+    /// none for the record; this reader itself where the tails are inline (<see cref="Tails"/> null).
+    /// </summary>
+    public SaveReader? Tail(string kind, long key) => OriginalSave ? null : Tails is null ? this : Tails.Reader(kind, key, Registry);
 
     /// <summary>
     /// The registry property ids resolve against.

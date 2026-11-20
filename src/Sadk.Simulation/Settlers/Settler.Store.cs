@@ -42,15 +42,16 @@ public abstract partial class Settler
     /// S 00776900: <c>MoveToStreetPosition</c>, which stores nothing, and the step), the home and ship references, the
     /// look-at cell.
     /// <para>
-    /// Appended (the remake's own): the carried good (the original reads it from the package object) and the heading of the
-    /// last step (the motion sample's, presentation only).
+    /// The remake's own, in the settler's tail (<see cref="TailKind"/>, <see cref="SaveWriter.Tail"/>): the carried good (the
+    /// original reads it from the package object) and the heading of the last step (the motion sample's, presentation only).
     /// </para>
     /// </summary>
     protected void SaveBase(SaveWriter w)
     {
+        var tail = w.Tail(TailKind, Id.Value);
         w.Section("Settlers Settler", 1);
         w.Unique(Id);
-        Movement.Save(w);
+        Movement.Save(w, tail);
         w.SaveTimer(Timer);
         w.Unique(Package);
         w.Int32(State);
@@ -61,19 +62,27 @@ public abstract partial class Settler
         w.Unique(Home);
         w.Unique(Ship);
         w.Cell(LookAt);
-        w.Entry(CarriedGood);
-        w.Int32(Heading);
+        tail.Entry(CarriedGood);
+        tail.Int32(Heading);
     }
 
     /// <summary>
-    /// <c>Settler::Load</c> S 00656ad0 for version 1 (version 0 had no look-at cell).
+    /// The kind of a settler's record tail (<see cref="RecordTails"/>), keyed by its unique id: the class's own fields (a
+    /// soldier's fight state without a fight, its last cell), the movement's (<see cref="SettlerMovement.Save"/>) and the base's.
+    /// </summary>
+    public const string TailKind = "settler";
+
+    /// <summary>
+    /// <c>Settler::Load</c> S 00656ad0 for version 1 (version 0 had no look-at cell); the remake's own fields from the settler's
+    /// tail (<see cref="SaveReader.Tail"/>), which one of the original's saves has not.
     /// </summary>
     protected void LoadBase(SaveReader r)
     {
         r.Section("Settlers Settler", 1);
         Id = r.Unique();
         RestoreUniqueId(Id.Value);
-        Movement.Load(r);
+        var tail = r.Tail(TailKind, Id.Value);
+        Movement.Load(r, tail);
         r.LoadTimer(Timer);
         Package = r.Unique();
         state = r.Int32();
@@ -84,9 +93,9 @@ public abstract partial class Settler
         Home = r.Unique();
         Ship = r.Unique();
         LookAt = r.Cell();
-        if (r.OriginalSave) return;   // the remake's appended fields
-        CarriedGood = r.Entry(BaseKinds.Good);
-        Heading = (byte)r.Int32();
+        if (tail is null) return;
+        CarriedGood = tail.Entry(BaseKinds.Good);
+        Heading = (byte)tail.Int32();
     }
 
     /// <summary>

@@ -8,16 +8,13 @@ using Sadk.Formats.Map;
 namespace Core.Game.Navy;
 
 /// <summary>
-/// The navy's part of a save (navy.md §7; save-format.md §3.2 item 6). The sea routes and the harbours go into the map part's
-/// <c>Navy System</c> section in the map file's layout (<see cref="ExportMap"/>, read back by the map loader with the docks'
-/// ships); the ships and the routes' ship lists go into an extension section of the remake's own (<see cref="Save"/>),
-/// because the map record (<c>S2mMap</c>) has no ship records yet: the map part's ship count is 0 and its routes carry no ship
-/// references, so the original's reader would load such a save without ships ([TODO] S 005bb060: the ship record of
-/// navy.md §7 in the map part). The extension writes each ship in the original's <c>Ship::Store</c> order S 005bb060 (unique,
-/// construction, movement, state, countdown, expedition, ship number, cargo, condition, military) and then what the original
-/// does not save: the sinking timer (the original loads it as (−1, 0, 0), navy.md §7, so a ship saved while sinking reaches
-/// state 7 on its first update; the remake keeps it so that a loaded game continues identically), the heading and the cached
-/// "cargo empty".
+/// The navy's part of a save (navy.md §7; save-format.md §3.2 item 6): the ships, the sea routes with their ship lists and the
+/// harbours go into the map part's <c>Navy System</c> section in the original's layout (<see cref="ExportMap"/>,
+/// <c>NNavy::System::Store</c> S 005b35d0, written by the map writer and read back by the map loader as an original save's).
+/// The extension section of the remake's own (<see cref="Save"/>) keeps per ship what the original's record leaves out: the
+/// sinking timer (the original loads it as (−1, 0, 0), navy.md §7, so a ship saved while sinking reaches state 7 on its first
+/// update; the remake keeps it so that a loaded game continues identically), the heading, the cached "cargo empty" and the
+/// path of an inactive path (the original writes a path's cells only while it is active, S 00772cc0).
 /// </summary>
 [SaveSection(SavePart.Extension)]
 public sealed partial class NavySystem : IMapPartSource, ISaveSection
@@ -28,12 +25,15 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
     public IReadOnlyList<string> MapSections => new[] { MapPartSections.Navy };
 
     /// <summary>
-    /// The routes in vector order (id, the two harbours, the street, the path) and the harbours (type id, id, owner, cell, the
-    /// exits with their docking positions and the ship at each, the flag): <c>ShipRouteList</c> and <c>HarborList</c> of
-    /// <c>NNavy::System::Store</c> S 005b35d0.
+    /// <c>NNavy::System::Store</c> S 005b35d0: the ships in vector order, each with its owner's index (<see cref="Ship.ToMap"/>),
+    /// the routes in vector order (id, the two harbours, the ships, the street, the path) and the harbours (type id, id, owner,
+    /// cell, the exits with their docking positions and the ship at each, the flag): <c>ShipRouteList</c> and
+    /// <c>HarborList</c>.
     /// </summary>
     public void ExportMap(S2mMap m)
     {
+        m.Ships.Clear();
+        foreach (var ship in ships) m.Ships.Add(ship.ToMap(Transport));
         m.Routes.Clear();
         foreach (var r in routes)
         {
@@ -42,6 +42,7 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
                 Id = MapPartValues.Id(r.Id), HarborA = MapPartValues.Id(r.HarbourA), HarborB = MapPartValues.Id(r.HarbourB),
                 Street = MapPartValues.Id(r.Street),
             };
+            s.Ships.AddRange(r.Ships.Select(MapPartValues.Id));
             s.Path.AddRange(r.Path.Select(MapPartValues.Cell));
             m.Routes.Add(s);
         }
@@ -63,22 +64,18 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
         }
     }
 
+    /// <summary>
+    /// The remake's own fields of the ships (<see cref="Ship.SaveTail"/>) in vector order, each after its id; the ships themselves
+    /// are in the map part (<see cref="ExportMap"/>).
+    /// </summary>
     public void Save(SaveWriter w)
     {
-        w.Section("Remake Navy Ships", 0);
+        w.Section("Remake Navy Ships", 1);
         w.Count(ships.Count);
         foreach (var s in ships)
         {
-            w.Int32(s.Owner);
-            s.Save(w, Transport);
-        }
-        // the routes' ship lists (the original's "Logic ReferncesShip" record of each route), in route order
-        w.Count(routes.Count);
-        foreach (var r in routes)
-        {
-            w.Unique(r.Id);
-            w.Count(r.Ships.Count);
-            foreach (var id in r.Ships) w.Unique(id);
+            w.Unique(s.Id);
+            s.SaveTail(w);
         }
     }
 
@@ -95,15 +92,30 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
     }
 
     /// <summary>
-    /// The ships as <c>NNavy::System::Load</c> S 005b4650 makes them (<c>ctor_ForLoad</c> for the stored owner, then the record),
-    /// over the routes and harbours the map loader read; they are announced by the navy's post-load (<c>Build</c>), in vector
-    /// order before the routes and the harbours, as S 005b3a90 does.
+    /// The remake's own fields of the ships the map loader made (<see cref="Load(WorldBuild)"/>), by id. Version 0 (remake saves
+    /// before the map part held the ships) has the whole ships instead, as <c>NNavy::System::Load</c> S 005b4650 makes them
+    /// (<c>ctor_ForLoad</c> for the stored owner, then the record), and the routes' ship lists.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
-        r.Section("Remake Navy Ships", 0);
+        if (r.Section("Remake Navy Ships", 0, 1) == 0)
+        {
+            LoadVersion0(r, load);
+            return;
+        }
+        for (int n = r.Count(8); n > 0; n--)
+        {
+            var id = r.Unique();
+            if (ShipById(id) is not { } s) throw r.Fail($"the ship {id} of the navy's section is not in the map part");
+            s.LoadTail(r);
+        }
+    }
+
+    void LoadVersion0(SaveReader r, SaveLoad load)
+    {
         ships.Clear();
         shipById.Clear();
+        pendingOrders.Clear();
         for (int n = r.Count(8); n > 0; n--)
         {
             int owner = r.Int32();

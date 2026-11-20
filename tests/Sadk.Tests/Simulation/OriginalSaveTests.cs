@@ -13,7 +13,7 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public class OriginalSaveTests
 {
-    static string? Folder =>
+    internal static string? Folder =>
         Environment.GetEnvironmentVariable("SADK_ORIGINAL_SAVES") is { Length: > 0 } named ? named
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_saves_original") is var home && Directory.Exists(home) ? home : null;
 

@@ -150,7 +150,9 @@ public sealed class MatchSettingsTests
         var save = SaveGame.Parse(bytes, MatchKit.Registry);
 
         // the remake part of version 3: an identity of form 2 (without the engine's version and the match settings)
-        var v3 = SaveGame.Parse(AsVersion3(bytes, save), MatchKit.Registry);
+        // (written with the records' remake fields inline, as such saves were)
+        var inline = host.World.SaveInlineForm(host.CurrentLogicClock);
+        var v3 = SaveGame.Parse(AsVersion3(inline, SaveGame.Parse(inline, MatchKit.Registry)), MatchKit.Registry);
         Assert.Null(v3.Identity!.MatchSettings);
         Assert.Equal("", v3.Identity.EngineVersion);
         var loaded = World.Load(profileOff, MatchKit.Registry, v3);

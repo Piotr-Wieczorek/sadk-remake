@@ -20,12 +20,20 @@ public class TaggedReader : LittleEndianReader
     public TaggedReader(byte[] data, int offset, int count) : base(data, offset, count) { }
 
     /// <summary>
+    /// A diagnostic hook of the current thread: every <see cref="Section"/> call of any reader on it is reported with the reader,
+    /// the tag's offset in the reader's data and the expected name (the save comparison names the sections that differ by it).
+    /// Null, the default, costs nothing.
+    /// </summary>
+    [ThreadStatic] public static Action<TaggedReader, int, string>? Trace;
+
+    /// <summary>
     /// A section tag (<c>ReadSection</c> S 0057cf80; map-format.md §2.2): returns the stored version. The name must be
     /// <paramref name="name"/> and the version one of <paramref name="versions"/> (any version when none are given).
     /// </summary>
     public int Section(string name, params int[] versions)
     {
         int at = Position;
+        Trace?.Invoke(this, at, name);
         int v = Int32();
         uint crc = UInt32(), len = UInt32();
         var bytes = Encoding.ASCII.GetBytes(name);

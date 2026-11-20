@@ -491,7 +491,15 @@ the presentation only) and as the remake's extended `.aavx` when one does (`Simu
 A save whose mods are off now either fails to load with a message naming them or loads and names them in the message list
 (`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
 records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
-`~/sadk_saves_remake`. The remake's part of a save (`Remake Save` v4, `SaveGame`) and a command log's header (format 8,
+`~/sadk_saves_remake`. A `.aav` is the original's save up to the end of its logic part, so the original's game can load
+it: the ships in the map part's `Navy System`, every record of the logic part as the original's `Store` writes it, and
+what the remake keeps beyond those records in its own part, which the original does not read (the record tails,
+`RecordTails`: a record asks `SaveWriter.Tail(kind, key)` for its own fields and its load `SaveReader.Tail`, null for a
+save of the original; and the extension sections). `OriginalLayoutTests` proves it here: the original part read in the
+original's mode, the original saves resaved section by section (the differences that remain are listed in the test and in
+`docs/known-bugs.md`), a 3000-tick round trip. Remake saves before `Remake Save` v5 carry those fields inline behind
+the records and load as well (`Tail` then returns the reader itself). The remake's part of a save (`Remake Save` v5,
+`SaveGame`) and a command log's header (format 8,
 `CommandLog`) record the match identity (`MatchIdentity` form 3): the registry checksum, the mods with their versions, the
 systems, the game rules' layers, the startup settings, the named implementations, the engine's version (`EngineInfo.Version`)
 and the match settings with their values (`World.MatchSettings`: a save's as they were when it was made, a log's as the
@@ -502,7 +510,7 @@ settings: its match starts with each one's default.
 
 **Saves of the original.** A save of the original (`.aav` without the remake's part) loads as any save: `core.game.match?load=<file>`,
 the load panel, headless `world --load=<file>`. Its ships come from the map part (`S2mReader.ReadShip`), the fields the
-remake's own saves append to the original's records are set by the post-load (`SaveReader.OriginalSave`,
+remake's own saves keep in their record tails are set by the post-load (`SaveReader.Tail` is null,
 `SettlerMovement.PostLoadOfOriginal`), and the remake's own sections start from their defaults (one warning each).
 `OriginalSaveTests` runs over every `*.aav` of the folder `SADK_ORIGINAL_SAVES` names, or of `~/sadk_saves_original`
 (the player's own saves; none are in the repository).

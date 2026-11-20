@@ -17,6 +17,17 @@ public sealed class SaveWriter : TaggedWriter
     public SaveWriter(int capacity = 0x10000) : base(capacity) { }
 
     /// <summary>
+    /// Where the records' tails go (<see cref="RecordTails"/>): set on the logic part's writer of a save; null keeps them inline.
+    /// </summary>
+    public RecordTails? Tails { get; init; }
+
+    /// <summary>
+    /// The writer of a record's tail: the remake's own fields of a record in the original's layout, under a kind and a key
+    /// (<see cref="RecordTails"/>); this writer itself when it keeps no tails apart (the state hash, the extension sections).
+    /// </summary>
+    public SaveWriter Tail(string kind, long key) => Tails?.Writer(kind, key) ?? this;
+
+    /// <summary>
     /// <c>NLogic::Unique::Store</c> S 005386e0 (<see cref="TaggedWriter.UniqueId"/>); none is <see cref="EntityId.None"/>.
     /// </summary>
     public void Unique(EntityId id) => UniqueId(id.Value);

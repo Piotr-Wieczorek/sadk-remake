@@ -69,8 +69,9 @@ public sealed partial class World
     /// <summary>
     /// Writes the world as a save (<c>GameFile_Save</c> S 005aa260 for map type 110; save-format.md §2.5, §3.1): the map part
     /// in the map file's layout (<see cref="IMapPartSource"/>, <c>S2mWriter</c>), the logic part (<c>Game File Logic</c> v6, the
-    /// random generator, every <see cref="SavePart.Logic"/> section), the remake part with the extensions and the footer
-    /// (<see cref="SaveGame"/>). The plaintext, without the container (<see cref="SaveGame.WriteFile"/>). Only between two
+    /// random generator, every <see cref="SavePart.Logic"/> section, each record as the original's <c>Store</c> writes it), the
+    /// remake part with the extensions, the records' tails (<see cref="RecordTails"/>: the remake's own fields of those records)
+    /// and the footer (<see cref="SaveGame"/>). The plaintext, without the container (<see cref="SaveGame.WriteFile"/>). Only between two
     /// ticks; it changes nothing. <paramref name="clock"/> is the tick driver's timing, stored in the logic record as the
     /// original stores its own (only when the next tick fires in real time depends on it). <paramref name="messages"/> is the
     /// save adapter of the presentation's message lists (sim-boundary.md §7), read only while the save is written
@@ -90,9 +91,23 @@ public sealed partial class World
     /// </summary>
     public IMessageArchive? SavingMessages { get; private set; }
 
-    byte[] SaveParts(LogicClock clock)
+    /// <summary>
+    /// The save in the layout of the remake part's version 4: the remake's own fields inline behind the original's records
+    /// (no <see cref="RecordTails"/>), the remake part without tails, as builds before v5 wrote them (the extension sections
+    /// as now: their own versions tell their forms apart), for the tests of those saves' loads; the game writes <see cref="Save(LogicClock, IMessageArchive)"/>.
+    /// </summary>
+    public byte[] SaveInlineForm(LogicClock clock, IMessageArchive? messages = null)
     {
-        var w = new SaveWriter(0x40000);
+        CheckThread();
+        SavingMessages = messages;
+        try { return SaveParts(clock, inline: true); }
+        finally { SavingMessages = null; }
+    }
+
+    byte[] SaveParts(LogicClock clock, bool inline = false)
+    {
+        var tails = inline ? null : new RecordTails();
+        var w = new SaveWriter(0x40000) { Tails = tails };
         w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
         SaveLogicPart(w);
         var extensions = new List<(string, byte[])>();
@@ -104,7 +119,7 @@ public sealed partial class World
             if (SavedFields.Has(s.GetType())) SavedFields.Save(s, ext);
             extensions.Add((s.Id, ext.ToArray()));
         }
-        SaveGame.WriteRemakePart(w, this, extensions);
+        SaveGame.WriteRemakePart(w, this, extensions, tails);
         return w.ToArray();
     }
 
@@ -188,9 +203,11 @@ public sealed partial class World
         if (loading is not { } save) return;
         startSetup = save.Setup;
         var load = loadContext = new SaveLoad(this, build, save);
+        var tails = save.Tails?.ForLoad();
         var r = new SaveReader(save.Data, save.LogicOffset, (save.RemakeOffset >= 0 ? save.RemakeOffset : save.Data.Length) - save.LogicOffset, Registry)
         {
             OriginalSave = save.RemakeOffset < 0,
+            Tails = tails,
         };
         int version = r.Section("Game File Logic", 6);
         save.SetLogicVersion(version);
@@ -206,7 +223,12 @@ public sealed partial class World
         {
             foreach (var (s, where) in SaveOrder)
                 if (where.Part == SavePart.Logic) ((ISaveSection)s).Load(r, load);
-            if (save.RemakeOffset >= 0) r.ExpectEnd("the logic part");
+            save.LogicUnread = r.Remaining;
+            if (save.RemakeOffset >= 0)
+            {
+                r.ExpectEnd("the logic part");
+                tails?.ExpectAllRead();
+            }
             else
             {
                 // one of the original's saves ends with its logic part and the rest of its memory stream's capacity, less than one

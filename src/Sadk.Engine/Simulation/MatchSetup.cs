@@ -14,6 +14,18 @@ public enum SlotKind : byte
 }
 
 /// <summary>
+/// Helpers of <see cref="SlotKind"/>.
+/// </summary>
+public static class SlotKinds
+{
+    /// <summary>
+    /// The kind as every machine of a match sees it: the local and the remote human are one human, so a state hash that
+    /// writes a slot's kind is the same on every peer (the desync report's per-system hashes compare across machines).
+    /// </summary>
+    public static SlotKind Shared(this SlotKind kind) => kind == SlotKind.RemoteHuman ? SlotKind.LocalHuman : kind;
+}
+
+/// <summary>
 /// One player slot of the setup, as the original's descriptor carries it (<c>MapInfo +0x48..+0xe8</c>, players-victory.md
 /// §2.4): kind, tribe (the tribe entry's original id, −1 none), colour index 0..7, team (−1 none), computer level 0..2 and
 /// name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).

@@ -78,10 +78,11 @@ public sealed partial class SettlerSystem : ISaveSection
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
-        // a save of the original: the movement's post-load sets what the remake's own saves carry as fields
-        if (load.Save.RemakeOffset < 0 && World.TryGetSystem<Core.Game.Net.StreetNetSystem>(out var net))
+        // a save of the original: the movement's post-load sets what the remake's own saves carry in the settler's tail
+        if (World.TryGetSystem<Core.Game.Net.StreetNetSystem>(out var net))
             foreach (var s in All)
-                s.Movement.PostLoadOfOriginal(id => net.FlagById(new EntityId(id)) is { } flag ? Core.Game.Map.MapGrid.Of(flag.Cell) : null);
+                if (s.Movement.LoadedWithoutTail)
+                    s.Movement.PostLoadOfOriginal(id => net.FlagById(new EntityId(id)) is { } flag ? Core.Game.Map.MapGrid.Of(flag.Cell) : null);
         foreach (var s in All) s.PostLoad(load);
         foreach (var s in All) s.AnnounceLoaded();
     }

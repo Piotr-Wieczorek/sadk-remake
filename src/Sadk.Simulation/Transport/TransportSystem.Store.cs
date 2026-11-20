@@ -33,16 +33,25 @@ public sealed partial class TransportSystem : ISaveSection
     /// good id, the u32 stamp).</item>
     /// </list>
     /// The remake has one <c>initialised</c> for the system and its three parts (each set by the same <c>Init</c>). After the
-    /// needs, the remake's own record: the open-need index as it stands (<see cref="Transport.Kernels.NeedIndex{TNeed}.Save"/>),
-    /// which the original rebuilds instead (see <see cref="PostLoad"/>).
+    /// needs, the remake's own record, in the transport's tail (<see cref="TailKind"/>, <see cref="SaveWriter.Tail"/>): the
+    /// open-need index as it stands (<see cref="Transport.Kernels.NeedIndex{TNeed}.Save"/>), which the original rebuilds instead
+    /// (see <see cref="PostLoad"/>).
     /// </summary>
     public void Save(SaveWriter w)
     {
         WriteRecord(w);
         var index = new Dictionary<NeedGood, int>(needs.Count, ReferenceEqualityComparer.Instance);
         foreach (var n in needs) index[n] = index.Count;
-        openNeeds.Save(w, n => index[n]);
+        openNeeds.Save(w.Tail(TailKind, 0), n => index[n]);
     }
+
+    /// <summary>
+    /// The kind of the transport's record tail (<see cref="RecordTails"/>, key 0): the open-need index.
+    /// </summary>
+    public const string TailKind = "transport";
+
+    // whether the load read the open-need index from the transport's tail (else the post-load rebuilds it, as the original)
+    bool openNeedsLoaded;
 
     /// <summary>
     /// <c>NTransport::System::Store</c> S 0064cdd0 (see <see cref="Save"/>), without the remake's open-need index: the save
@@ -93,7 +102,6 @@ public sealed partial class TransportSystem : ISaveSection
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
-        bool remakeFields = load.Save.RemakeOffset >= 0;
         packages.Clear();
         foreach (var l in packagesByPlayer) l.Clear();
         packageById.Clear();
@@ -176,7 +184,9 @@ public sealed partial class TransportSystem : ISaveSection
                 list.Add(n);
             }
         }
-        if (remakeFields) openNeeds.LoadFrom(r, i => i >= 0 && i < needs.Count ? needs[i] : throw r.Fail($"need {i} of {needs.Count}"), (n, c) => n.IndexedCategory = c);
+        var tail = r.Tail(TailKind, 0);
+        openNeedsLoaded = tail is not null;
+        if (tail is not null) openNeeds.LoadFrom(tail, i => i >= 0 && i < needs.Count ? needs[i] : throw r.Fail($"need {i} of {needs.Count}"), (n, c) => n.IndexedCategory = c);
     }
 
     /// <summary>
@@ -218,13 +228,13 @@ public sealed partial class TransportSystem : ISaveSection
     /// <summary>
     /// <c>NTransport::System::PostLoad</c> (save-format.md §3.6 step 6): a save of the original rebuilds the open-need index
     /// from the needs without a serving package in need order (<c>NeedSystem::ResolveReferences</c> S 00651dd0; a remake save
-    /// restored it in <see cref="Load"/>). Then every package's "added" event in creation order and, per flag (players 0..7 in
+    /// restored it from the transport's tail in <see cref="Load"/>). Then every package's "added" event in creation order and, per flag (players 0..7 in
     /// list order, stacks 0..5 in push order), the "attached" event of each package on it; a package registered on a flag
     /// without a stack last.
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
-        if (load.Save.RemakeOffset < 0)
+        if (!openNeedsLoaded)
         {
             openNeeds.Clear();
             foreach (var n in needs)

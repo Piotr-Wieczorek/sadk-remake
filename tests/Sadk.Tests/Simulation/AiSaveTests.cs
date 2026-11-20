@@ -169,6 +169,9 @@ public sealed class AiSaveTests(ITestOutputHelper output)
             w.Count(bytes.Length);
             w.Bytes(bytes);
         }
+        // the record tails after the extensions, as they are
+        var last = parsed.Extensions.Values.OrderBy(e => e.Offset).Last();
+        w.Bytes(save.AsSpan(last.Offset + last.Length, save.Length - 16 - last.Offset - last.Length));
         w.Bytes(save.AsSpan(save.Length - 16, 8));
         w.Int32(newOffset);
         w.Int32(1);

@@ -176,14 +176,15 @@ public static class S2mWriter
     static void WriteNavy(TaggedWriter w, S2mMap m)                            // NNavy::System::Store S 005b35d0
     {
         w.Section("Navy System", 3); w.Bool(true);
-        w.UInt32(0);                                                   // ships: the remake's map record has none
+        w.Count(m.Ships.Count);
+        foreach (var ship in m.Ships) { w.Int32(ship.Owner); WriteShip(w, ship); }
         w.Section("Navy ShipRoutes", 0); w.Bool(true);
         w.Count(m.Routes.Count);
         foreach (var rt in m.Routes)
         {
             w.Section("navy ShipRoute", 1);
             w.Uniq(rt.Id); w.Uniq(rt.HarborA); w.Uniq(rt.HarborB);
-            w.Section("Logic ReferncesShip", 0); w.UInt32(0);
+            w.Refs("Logic ReferncesShip", rt.Ships);
             w.Uniq(rt.Street); w.PatternCursors(rt.Path);
         }
         w.Section("Navy Harbors", 0); w.Bool(true);
@@ -203,6 +204,70 @@ public static class S2mWriter
             }
             w.Uniq(h.Flag);
         }
+    }
+
+    /// <summary>
+    /// <c>NNavy::Ship::Store</c> S 005bb060 with the writers it calls (navy.md §7), the newest versions of what <c>ReadShip</c>
+    /// reads: <c>Navy Ship</c> v2, unique; <c>NavyConstruction</c> v2 (S 005ba4c0: two floats, constructor, build cell,
+    /// shipyard); <c>Navy Movement</c> v1 (S 005b93d0: <c>Navy Path</c> v0 with <c>Movement Path Base</c> v1, S 00772cc0, whose
+    /// cells, valid, index and new follow only an active path; interrupted, marked tile, target harbour, route, anchor search
+    /// cooldown, state; <c>Movement Base</c> v0 S 007729e0; <c>Movement Interpolator</c> v0 S 00774a40); state and countdown;
+    /// <c>Navy Expedition</c> v0 (S 005b7d30: active, <c>Order Container</c>, <c>Transport Need Goods</c> with good id and
+    /// package per need, <c>Settlers Container</c>, state); the ship number; <c>Navy Cargo</c> v1 (S 005bcb00:
+    /// <c>Package Container</c> v0 S 0064dd40 with its active flag, an i32 count and the packages; <c>Settlers Container</c>);
+    /// <c>Navy Condition</c> v0; <c>Navy Military</c> v0 (S 005b9d40: active, <c>Settlers Container</c>, fight, state).
+    /// </summary>
+    static void WriteShip(TaggedWriter w, MapShip s)
+    {
+        w.Section("Navy Ship", 2);
+        w.Uniq(s.Id);
+        w.Section("NavyConstruction", 2);
+        w.Single(s.RemainingWork1); w.Single(s.RemainingWork2); w.Uniq(s.Constructor); w.PatternCursor(s.BuildCell); w.Uniq(s.Shipyard);
+        w.Section("Navy Movement", 1);
+        w.Section("Navy Path", 0);
+        w.Section("Movement Path Base", 1);
+        w.Bool(s.PathActive);
+        if (s.PathActive) { w.PatternCursors(s.Path); w.Bool(s.PathValid); w.UInt32(s.PathIndex); w.Bool(s.PathNew); }
+        w.Bool(s.Interrupted); w.PatternCursor(s.MarkedTile); w.Uniq(s.TargetHarbor); w.Uniq(s.Route);
+        w.Int32(s.AnchorSearchCooldown);
+        w.Int32(s.MovementState);
+        w.Section("Movement Base", 0);
+        w.PatternCursor(s.Cell); w.PatternCursor(s.Target); w.PatternCursor(s.Next);
+        w.Section("Movement Interpolator", 0);
+        w.Single(s.InterpolatorProgress); w.Single(s.InterpolatorCarryOver); w.Single(s.InterpolatorStepRate);
+        w.Int32(s.State); w.Int32(s.StateCountdown);
+        w.Section("Navy Expedition", 0);
+        w.Bool(s.ExpeditionActive);
+        w.Refs("Order Container", s.ExpeditionOrders);
+        w.Section("Transport Need Goods", 0);
+        w.Count(s.ExpeditionNeeds.Count);
+        foreach (var (good, package) in s.ExpeditionNeeds) { w.Int32(good); w.Uniq(package); }
+        w.Refs("Settlers Container", s.ExpeditionUnits);
+        w.Int32(s.ExpeditionState);
+        w.UInt32(s.ShipNumber);
+        w.Section("Navy Cargo", 1);
+        w.Section("Package Container", 0);
+        w.Bool(s.PackagesActive);
+        w.Int32(s.Packages.Count);
+        foreach (var p in s.Packages) w.Uniq(p);
+        w.Refs("Settlers Container", s.Settlers);
+        w.Section("Navy Condition", 0);
+        w.Int32(s.Condition);
+        w.Section("Navy Military", 0);
+        w.Bool(s.MilitaryActive);
+        w.Refs("Settlers Container", s.MilitarySoldiers);
+        w.Uniq(s.MilitaryFight);
+        w.Int32(s.MilitaryState);
+    }
+
+    /// <summary>
+    /// A reference list (<c>NLogic::References*::Store</c>): the tag v0, a u32 count, then each unique id.
+    /// </summary>
+    static void Refs(this TaggedWriter w, string tag, List<long?> ids)
+    {
+        w.Section(tag, 0);
+        w.Count(ids.Count);
+        foreach (var id in ids) w.Uniq(id);
     }
 
     /// <summary>

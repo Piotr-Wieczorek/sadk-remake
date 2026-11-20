@@ -90,17 +90,36 @@ public sealed class SoldierFightState
     public bool IsInFight => Fight is not null || InFight;
 
     /// <summary>
-    /// <c>SoldierFightState::Store</c> S 0065b8b0: the tag <c>Settlers Fight</c> v3, the fight reference and, in the original
-    /// only when it is valid, int <c>+4</c>, the attackers (<c>ReferencesSoldier::Store</c> S 0053d500: the tag
-    /// <c>Soldiers Container</c> v0, count, references), the defended building, byte retarget, the opponent, the attacked
-    /// building, cells A and B, vertex C, byte left fight, the groups that target the soldier (<c>Logic ReferncesFightGroup</c>
-    /// v0), the group reference, bytes strike hits and in fight. The remake writes the fields also without a fight (a
-    /// soldier on its way to attack a building holds the building before any fight exists): appended in the same place.
+    /// <c>SoldierFightState::Store</c> S 0065b8b0: the tag <c>Settlers Fight</c> v3, the fight reference and, only when it is
+    /// valid, the rest (<see cref="SaveRest"/>). The remake keeps the rest also without a fight (a soldier on its way to attack
+    /// a building holds the building before any fight exists): then it goes into the soldier's tail (<paramref name="tail"/>),
+    /// after the base's part (<see cref="SaveDeferred"/>; the load learns the soldier's id only from the base). A writer that
+    /// keeps its tails inline (<paramref name="tail"/> is <paramref name="w"/>) writes it in place, as remake saves before the
+    /// tails did.
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, SaveWriter tail)
     {
         w.Section("Settlers Fight", 3);
         w.Unique(Fight?.Id ?? EntityId.None);
+        if (Fight is not null || ReferenceEquals(tail, w)) SaveRest(w);
+    }
+
+    /// <summary>
+    /// The rest of a record without a fight into the soldier's tail, after the base (see <see cref="Save"/>).
+    /// </summary>
+    internal void SaveDeferred(SaveWriter w, SaveWriter tail)
+    {
+        if (Fight is null && !ReferenceEquals(tail, w)) SaveRest(tail);
+    }
+
+    /// <summary>
+    /// The fields after the fight reference: int <c>+4</c>, the attackers (<c>ReferencesSoldier::Store</c> S 0053d500: the tag
+    /// <c>Soldiers Container</c> v0, count, references), the defended building, bool retarget, the opponent, the attacked
+    /// building, cells A and B, vertex C, bool left fight, the groups that target the soldier (<c>Logic ReferncesFightGroup</c>
+    /// v0), the group reference, bools strike hits and in fight.
+    /// </summary>
+    void SaveRest(SaveWriter w)
+    {
         w.Int32(Unused04);
         w.Section("Soldiers Container", 0);
         w.Count(Attackers.Count);
@@ -123,16 +142,37 @@ public sealed class SoldierFightState
 
     /// <summary>
     /// The load of <see cref="Save"/>: the fields; the fight, the groups that target the soldier and the group come back as ids
-    /// for the soldier's relink.
+    /// for the soldier's relink. Returns whether the rest is still to read from the soldier's tail (<see cref="LoadDeferred"/>):
+    /// a record without a fight of a save with tails apart. One of the original's saves has no rest without a fight (the
+    /// fields keep the constructor's values).
     /// </summary>
-    internal void Load(SaveReader r, out EntityId fight, out List<EntityId> targetedBy, out EntityId group)
+    internal bool Load(SaveReader r, out EntityId fight, out List<EntityId> targetedBy, out EntityId group)
     {
         r.Section("Settlers Fight", 3);
         fight = r.Unique();
         targetedBy = new List<EntityId>();
         group = EntityId.None;
         Attackers.Clear();
-        if (r.OriginalSave && !fight.IsValid) return;   // S 0065b8b0: the original writes the rest only with a fight
+        if (!fight.IsValid)
+        {
+            if (r.OriginalSave) return false;   // S 0065b8b0: the original writes the rest only with a fight
+            if (r.Tails is not null) return true;
+        }
+        LoadRest(r, targetedBy, out group);
+        return false;
+    }
+
+    /// <summary>
+    /// The rest of a record without a fight from the soldier's tail (<see cref="SaveDeferred"/>); none when the save has no
+    /// tail for the soldier.
+    /// </summary>
+    internal void LoadDeferred(SaveReader? tail, List<EntityId> targetedBy, ref EntityId group)
+    {
+        if (tail is not null) LoadRest(tail, targetedBy, out group);
+    }
+
+    void LoadRest(SaveReader r, List<EntityId> targetedBy, out EntityId group)
+    {
         Unused04 = r.Int32();
         r.Section("Soldiers Container", 0);
         int n = r.Count(20);

@@ -20,11 +20,16 @@ public sealed partial class Player
     /// <para>
     /// The messages are the presentation's (sim-boundary.md §7): <paramref name="messages"/>, the list the save adapter hands
     /// over (<see cref="IMessageArchive"/>), else the list the player was loaded with (<see cref="LoadedMessages"/>, empty for a
-    /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). After
-    /// <c>state</c> the remake appends its own <see cref="NameIsKey"/> (bool).
+    /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). The remake's own
+    /// <see cref="NameIsKey"/> (bool) goes into the player's tail (<see cref="TailKind"/>, keyed by the index).
     /// </para>
     /// </summary>
     public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null) => WriteRecord(w, messages, checksum: false);
+
+    /// <summary>
+    /// The kind of a player's record tail (<see cref="RecordTails"/>), keyed by the player's index.
+    /// </summary>
+    public const string TailKind = "player";
 
     /// <summary>
     /// The record of <see cref="Save"/>, or with <paramref name="checksum"/> the fields <c>Player::StoreChecksum</c> S 005be6e0
@@ -64,7 +69,7 @@ public sealed partial class Player
         }
         if (!checksum) MobileStock.Save(w);
         w.Int32(State);
-        if (!checksum) w.Bool(NameIsKey);
+        if (!checksum) w.Tail(TailKind, Index).Bool(NameIsKey);   // the remake's own field, in the player's tail
     }
 
     /// <summary>
@@ -107,7 +112,8 @@ public sealed partial class Player
         }
         if (Active) MobileStock.Load(r, load);
         State = v >= 1 ? r.Int32() : 2;
-        if (!r.OriginalSave) NameIsKey = r.Bool();   // the remake's own field; the original's record ends with state
+        // the remake's own field, in the player's tail; the original's record ends with state
+        if (r.Tail(TailKind, Index) is { } tail) NameIsKey = tail.Bool();
     }
 
     /// <summary>
@@ -219,7 +225,8 @@ public sealed partial class Player
         WriteChecksum(w);
         w.String(Name);
         w.Bool(NameIsKey);
-        w.Int32((int)Kind);
+        // the kind as every machine sees it (the local and the remote human alike), so peers' state hashes compare
+        w.Int32((int)Kind.Shared());
         w.Int32(UpdatePhase);
         w.UInt32(ShipNameIndex);
         foreach (var p in reachedPos) { w.Int32(p.X); w.Int32(p.Y); }
