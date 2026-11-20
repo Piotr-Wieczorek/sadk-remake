@@ -59,6 +59,8 @@ public sealed partial class Flag
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
+        // the overflow place's capacity is the remake's (the rule transport.flagOverflow, 0 in the original): state, not checksum
+        w.Int32(Stacks.OverflowCapacity);
         w.Int32(SearchMark);
         w.Int32(LastServedTicket);
         w.Int64(Harbour.Value);

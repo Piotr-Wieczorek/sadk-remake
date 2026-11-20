@@ -215,12 +215,14 @@ public sealed partial class Building
 
     /// <summary>
     /// The building's part of the state hash beyond its records (the village writes it after its whole
-    /// checksum): the entrance cell, <c>lastRegenTick</c> (<see cref="SaveRemakeState"/>), the two stocks' totals, the spawn's
+    /// checksum): the type id it keeps beside its type, the entrance cell, <c>lastRegenTick</c> (<see cref="SaveRemakeState"/>),
+    /// the two stocks' totals, the spawn's
     /// busy flag, the destroyed mark, the blocking size, the stored soldiers' memory (<see cref="SaveSettlerSpawn"/>), and for
     /// working mode 9 the sacrifice component's save-only and remake fields (<see cref="WriteSacrificeState"/>).
     /// </summary>
     internal void WriteState(ChecksumWriter w, IWorkBehaviour work)
     {
+        w.Int32(TypeId);
         w.Int32(Entrance.X);
         w.Int32(Entrance.Y);
         w.Int32(LastRegenTick);

@@ -224,5 +224,8 @@ public sealed partial class Player
         w.UInt32(ShipNameIndex);
         foreach (var p in reachedPos) { w.Int32(p.X); w.Int32(p.Y); }
         w.Record(MobileStock, static (s, stock) => stock.Save(s));
+        // the stocks' running totals, which no record writes (a load rebuilds them, Stock::Load S 00539fa0)
+        w.Int32(Stock.TotalUnits);
+        w.Int32(MobileStock.TotalUnits);
     }
 }
