@@ -121,16 +121,6 @@ public sealed class NeedCreation
     void EnableCasernPlacement() => player.CasernPlacementEnabled = true;
 
     /// <summary>
-    /// <c>NeedCreation::Store</c> S 0058d2d0: active, stage, period multiplier.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int32(Stage);
-        w.Int32(PeriodMultiplier);
-    }
-
-    /// <summary>
     /// <c>NeedCreation::Store</c> S 0058d2d0: the tag <c>AI NeedCreation</c> v0, active, the stage, the period multiplier.
     /// </summary>
     internal void Save(SaveWriter w)

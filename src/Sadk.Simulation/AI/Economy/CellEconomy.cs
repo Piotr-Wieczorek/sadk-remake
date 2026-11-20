@@ -79,15 +79,6 @@ public sealed class CellDepotCreation : IOrderOwner
     public void OnOrderFinished(bool couldNotAfford) => Order.Invalidate();
 
     /// <summary>
-    /// <c>CellDepotCreation::Store</c> S 0059e340: active, the order.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-    }
-
-    /// <summary>
     /// <c>CellDepotCreation::Store</c> S 0059e340: the tag <c>Ai CellDepotCreation</c> v0, active, the order.
     /// </summary>
     internal void Save(SaveWriter w)
@@ -216,17 +207,6 @@ public sealed class CellClearing : IOrderOwner
     public void OnPlaced(MapPos pos) => Order.Invalidate();
 
     public void OnOrderFinished(bool couldNotAfford) => Order.Invalidate();
-
-    /// <summary>
-    /// <c>CellClearing::Store</c> S 0059d630: active, the cursor, the order, enabled.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Cursor.Write(w);
-        Order.Write(w);
-        w.Bool(Enabled);
-    }
 
     /// <summary>
     /// <c>CellClearing::Store</c> S 0059d630: the tag <c>AI CellClearing</c> v0, active, the cursor, the order, enabled.

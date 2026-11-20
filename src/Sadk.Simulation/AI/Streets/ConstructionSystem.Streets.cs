@@ -58,11 +58,6 @@ public sealed partial class ConstructionSystem
         if (t % 37 == 0) RouteOptimizer.Update();
     }
 
-    /// <summary>
-    /// StreetConstruction.
-    /// </summary>
-    void WriteStreetConstruction(ChecksumWriter w) => Streets.Write(w);
-
     void SaveStreetConstruction(SaveWriter w) => Streets.Save(w);
 
     void LoadStreetConstruction(SaveReader r) => Streets.Load(r);
@@ -77,14 +72,5 @@ public sealed partial class ConstructionSystem
     {
         StreetOptimizer.Load(r);
         RouteOptimizer.Load(r);
-    }
-
-    /// <summary>
-    /// StreetOptimizer, StreetRouteOptimizer.
-    /// </summary>
-    void WriteStreetOptimizers(ChecksumWriter w)
-    {
-        StreetOptimizer.Write(w);
-        RouteOptimizer.Write(w);
     }
 }

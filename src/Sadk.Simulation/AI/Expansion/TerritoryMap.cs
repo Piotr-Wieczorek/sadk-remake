@@ -87,21 +87,6 @@ public sealed class TerritoryMap
     }
 
     /// <summary>
-    /// <c>NAI::TerritoryMap::Store</c> S 005915d0: initialized, width, height, per element the cell Unique and the 7 counters.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(Width);
-        w.Int32(Height);
-        foreach (var e in elements)
-        {
-            w.Int64(e.CellId.Value);
-            foreach (uint c in e.Counters) w.UInt32(c);
-        }
-    }
-
-    /// <summary>
     /// <c>NAI::TerritoryMap::Store</c> S 005915d0: the tag <c>Ai TerritoryMap</c> v0; initialized; width; height; per element (no
     /// count) the tag <c>AI TerritoryMap Element</c> v2, the cell's Unique and the 7 counters (u32).
     /// </summary>
@@ -265,23 +250,6 @@ public sealed class ResourceMapAdds
     }
 
     /// <summary>
-    /// <c>NAI::ResourceMapAdds::Store</c> S 0058f130: initialized, the count, per element the claim's Unique and its flag
-    /// (<c>ResourceMapAddsElement::Store</c> S 0058ec60; [known] +0x18 is a byte that is always 0: the fill templates of
-    /// <c>Initialize</c> (S 005901ab) and <c>Load</c> (S 00590243) write 0, <c>ClaimCell</c> S 0058f030 and <c>UnclaimCell</c>
-    /// S 0058efc0 never touch it, and the element's <c>Load</c> S 0058eca0 only restores the stored byte).
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.UInt32((uint)claims.Length);
-        foreach (var c in claims)
-        {
-            w.Int64(c.Value);
-            w.Bool(false);
-        }
-    }
-
-    /// <summary>
     /// <c>NAI::ResourceMapAdds::Store</c> S 0058f130: the tag <c>Ai ResourceMapAdds</c> v0; initialized; the count; per element
     /// (S 0058ec60) the tag <c>Ai ResourceMapAddsElement</c> v0, the claim's Unique, the byte +0x18 (always 0).
     /// </summary>
@@ -364,22 +332,6 @@ public sealed class LowResResourceMapAdds
     internal void SetValue1(GridPos p, uint v)
     {
         if (Index(p) is var i and >= 0) value1[i] = v;
-    }
-
-    /// <summary>
-    /// <c>NAI::LowResResourceMapAdds::Store</c> S 0058e3a0: initialized, the count, per element (S 0058e200) the constant 2 and
-    /// the two values.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.UInt32((uint)value0.Length);
-        for (int i = 0; i < value0.Length; i++)
-        {
-            w.UInt32(2);
-            w.UInt32(value0[i]);
-            w.UInt32(value1[i]);
-        }
     }
 
     /// <summary>

@@ -20,7 +20,13 @@ public sealed partial class MilitarySystem : ISaveSection
     /// (S 00573e50), the fights (S 00573790), the fight groups (S 00574360). Each list: its tag, a bool (the list's byte, true in
     /// a running game as <see cref="WriteChecksum"/> writes it), the count, the records in list order.
     /// </summary>
-    public void Save(SaveWriter w)
+    public void Save(SaveWriter w) => WriteRecord(w, null);
+
+    /// <summary>
+    /// The record of <see cref="Save"/>; with <paramref name="next"/> the checksum's form, <c>NMilitary::System::StoreUntagged</c>
+    /// S 00570120 (each projectile, fight and group with the global next-id counter in place of its own id).
+    /// </summary>
+    void WriteRecord(SaveWriter w, ulong? next)
     {
         w.Section("MilitarySystem", 0);
         w.Bool(Initialised);
@@ -32,15 +38,15 @@ public sealed partial class MilitarySystem : ISaveSection
         w.Section("Military Projectiles", 0);
         w.Bool(true);
         w.Count(ProjectileList.List.Count);
-        foreach (var p in ProjectileList.List) p.Save(w);
+        foreach (var p in ProjectileList.List) p.Save(w, next);
         w.Section("Military Fights", 0);
         w.Bool(true);
         w.Count(FightController.List.Count);
-        foreach (var f in FightController.List) f.Save(w);
+        foreach (var f in FightController.List) f.Save(w, next);
         w.Section("Military FightGroups", 0);
         w.Bool(true);
         w.Count(FightController.GroupList.Count);
-        foreach (var g in FightController.GroupList) g.Save(w);
+        foreach (var g in FightController.GroupList) g.Save(w, next);
     }
 
     // ── load ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -173,29 +179,18 @@ public sealed partial class MilitarySystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 6;
+
     /// <summary>
-    /// <c>NMilitary::System::StoreUntagged</c> S 00570120 (military.md §7): the initialised byte and the two countdowns; the
-    /// persistent path cache (stamp, count, per entry in ascending key order its key and length); the projectiles, the fights
-    /// and the groups, each list with a bool and its count, each object with the global next-id counter in place of its own id
-    /// (<c>LogicId_StoreGlobal</c> S 00538760). A fight leaves out its contact bytes, a side its <c>everAddedByKind</c>.
+    /// <c>NMilitary::System::StoreUntagged</c> S 00570120 (military.md §7), item 6 of <c>nGame::System::ComputeChecksum</c>
+    /// S 00784080: the system's Store (S 0056ffe0) without its tags, each projectile, fight and group with the global next-id
+    /// counter in place of its own id (<c>LogicId_StoreGlobal</c> S 00538760), a fight without its contact bytes
+    /// (<c>Fight::StoreUntagged</c> S 00570fb0) and a side without its counts by kind (<c>FightSoldierList::StoreUntagged</c>
+    /// S 00576870). The record of <see cref="WriteRecord"/> hashed untagged (<see cref="ChecksumWriter.Record{T}"/>).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialised);
-        w.Int32(EnemyDistances.Countdown);
-        w.Int32(GarrisonAllocation.Countdown);
-        AttackDispatch.PersistentCache.WriteChecksum(w);
-        ulong next = World.Ids.Next;
-        w.Bool(true);
-        w.UInt32((uint)Projectiles.Count);
-        foreach (var p in Projectiles) p.WriteChecksum(w, next);
-        w.Bool(true);
-        w.UInt32((uint)Fights.Count);
-        foreach (var f in Fights) f.WriteChecksum(w, next);
-        w.Bool(true);
-        w.UInt32((uint)Groups.Count);
-        foreach (var g in Groups) g.WriteChecksum(w, next);
-    }
+    public override void WriteChecksum(ChecksumWriter w) =>
+        w.Record((System: this, Next: World.Ids.Next), static (s, x) => x.System.WriteRecord(s, x.Next));
 
     /// <summary>
     /// The whole state: the checksum, then the own ids and what the checksum leaves out (the contact bytes, the counts by kind,

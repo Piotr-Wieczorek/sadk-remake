@@ -22,13 +22,6 @@ public sealed class AiTrigger
     }
 
     public void Stop() => Active = false;
-
-    public void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Single(StartTime);
-        w.Single(Value);
-    }
 }
 
 /// <summary>
@@ -304,49 +297,6 @@ public sealed partial class AiCell
                 m.Trigger.Stop();
                 m.ExpireCount++;
             }
-    }
-
-    /// <summary>
-    /// <c>Cell::Store</c> S 00594d80: the cell's fields in stream order (references as Uniques).
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int64(Id.Value);
-        AiState.Pos(w, Pos);
-        AiState.Pos(w, Centre);
-        WriteRefs(w, Depots);
-        WriteRefs(w, Default);
-        WriteRefs(w, Military);
-        w.UInt32((uint)Productions.Count);
-        foreach (var p in Productions) w.Int64(p.Id.Value);
-        w.UInt32((uint)Needs.Count);
-        foreach (var n in Needs) w.Int64(n.Id.Value);
-        ThreatTrigger.Write(w);
-        NoDepotTrigger.Write(w);
-        w.Bool(true);
-        w.UInt32((uint)Full.Count);
-        foreach (var (good, m) in Full)
-        {
-            w.Int32(good);
-            m.Trigger.Write(w);
-            w.UInt32(m.ExpireCount);
-        }
-        DemolishTrigger.Write(w);
-        w.Int32(DemolishType);
-        WriteRefs(w, Consumers);
-        w.UInt32((uint)Harbors.Count);
-        foreach (var h in Harbors) w.Int64(h.Id.Value);
-        w.Int32(ContinentId);
-        WriteRefs(w, Kind7);
-        WriteRefs(w, Caserns);
-        WriteRefs(w, Kind9);
-    }
-
-    static void WriteRefs(ChecksumWriter w, List<AiBuilding> list)
-    {
-        w.UInt32((uint)list.Count);
-        foreach (var b in list) w.Int64(b.Id.Value);
     }
 
     /// <summary>

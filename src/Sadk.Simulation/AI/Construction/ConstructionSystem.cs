@@ -66,17 +66,6 @@ public sealed class ConstructionOrder
         Priority = o.Priority;
         Timestamp = o.Timestamp;
     }
-
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(Mode);
-        AiState.Pos(w, CellPos);
-        AiState.Pos(w, Pos);
-        w.Int32(Radius);
-        w.Int32(BuildingType);
-        w.Int32(Priority);
-        w.Single(Timestamp);
-    }
 }
 
 /// <summary>
@@ -225,26 +214,6 @@ public sealed partial class ConstructionSystem
         Order.CopyFrom(r);
         ActiveOwnerId = owner.OwnerId;
         best = score;
-    }
-
-    /// <summary>
-    /// <c>ConstructionSystem::Store</c> S 00591f70: active; the order; the active owner; BuildingConstruction; StreetConstruction;
-    /// ForesterConstruction; StreetOptimizer; StreetRouteOptimizer; ShipConstruction; ConstructionHunter; sacrifice site.
-    /// [known] S 00591f70 / <c>Load</c> S 00592860: the back-off pair (+0x270 counter, +0x26c limit; <c>Tick</c> S 00592210) is
-    /// neither stored nor loaded; it is written here only for the state fence.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-        w.Int32(ActiveOwnerId);
-        Building.Write(w);
-        WriteStreetConstruction(w);
-        WriteForester(w);
-        WriteStreetOptimizers(w);
-        WriteShipHunterSacrifice(w);
-        w.Int32(BackoffCounter);
-        w.Int32(BackoffLimit);
     }
 
     /// <summary>
@@ -432,17 +401,5 @@ public sealed class BuildingConstruction
         AiSave.Order(r, Order);
         Search.Load(r);
         Result = r.Cell();
-    }
-
-    /// <summary>
-    /// <c>BuildingConstruction::Store</c> S 005a1900: active, state, the order, the search, the result.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int32(State);
-        Order.Write(w);
-        Search.Write(w);
-        AiState.Pos(w, Result);
     }
 }

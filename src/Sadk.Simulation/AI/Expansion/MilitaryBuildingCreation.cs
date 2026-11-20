@@ -404,18 +404,6 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     }
 
     /// <summary>
-    /// <c>MilitaryBuildingCreation::Store</c> S 00599fd0: active, the order, the target, the cooldown, the retry index.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-        Target.Write(w);
-        w.Int32(CooldownTicks);
-        w.Int32(AttemptIndex);
-    }
-
-    /// <summary>
     /// <c>MilitaryBuildingCreation::Store</c> S 00599fd0: the tag <c>Ai MilitaryBuildingCreation</c> v0; active; the order; the
     /// target; the cooldown; the retry index.
     /// </summary>

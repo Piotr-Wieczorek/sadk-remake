@@ -160,15 +160,6 @@ public sealed class ProductionControl
     }
 
     /// <summary>
-    /// <c>ProductionControl::Store</c> S 0058ba90: active, the cursor.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int32(Cursor);
-    }
-
-    /// <summary>
     /// <c>ProductionControl::Store</c> S 0058ba90: the tag <c>AI ProductionControl</c> v0, active, the cursor (a good id).
     /// </summary>
     internal void Save(SaveWriter w)

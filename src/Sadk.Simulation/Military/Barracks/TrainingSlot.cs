@@ -91,15 +91,4 @@ public sealed class TrainingSlot
         Good = r.Entry(BaseKinds.Good);
         Running = r.Bool();
     }
-
-    /// <summary>
-    /// The slot's part of <c>"VillageCasern"</c> (S 00566a90) in the checksum: enabled, the good id, running.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Enabled);
-        if (Good is { } good) GoodOrder.WriteId(w, good);
-        else w.Int32(-1);
-        w.Bool(Running);
-    }
 }

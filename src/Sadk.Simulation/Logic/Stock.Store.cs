@@ -14,6 +14,14 @@ public sealed partial class Stock
     {
         w.Section("Stock", 1);
         w.Bool(LoadFlag);
+        SaveContents(w);
+    }
+
+    /// <summary>
+    /// <c>Stock::StoreContents</c> S 00539910: <see cref="Save"/> without its tag and load flag (the depot's checksum part).
+    /// </summary>
+    public void SaveContents(SaveWriter w)
+    {
         w.Count(counts.Count);
         foreach (var (good, n) in counts)
         {
@@ -40,19 +48,5 @@ public sealed partial class Stock
             entries.Add(new(good, r.Int32()));
         }
         Load(flag, entries);
-    }
-
-    /// <summary>
-    /// <c>Stock::StoreContents</c> S 00539910, the form the checksum writers use: the entry count, then per entry in
-    /// ascending order the good id and the count. Neither the load flag nor the total is hashed.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.UInt32((uint)counts.Count);
-        foreach (var (good, n) in counts)
-        {
-            GoodOrder.WriteId(w, good);
-            w.Int32(n);
-        }
     }
 }

@@ -68,6 +68,9 @@ public sealed partial class PlayerTable : ISaveSection
             if (p.Active) World.Emit(new MessagesLoaded(p.Slot, p.LoadedMessages));
     }
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 2;
+
     /// <summary>
     /// The original's frame (<c>PlayerTable::StoreChecksum</c> S 005bde70): per slot −1 when inactive, else the index and
     /// the player's checksum fields.

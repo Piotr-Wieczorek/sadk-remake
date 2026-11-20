@@ -68,22 +68,4 @@ public sealed partial class CellSystem
         cells.Remove(c);
         byPos.Remove(c.Pos);
     }
-
-    /// <summary>
-    /// The cell system's checksum part, <c>CellSystem::Store</c> S 0058acd0 without the tags (ai-player.md §7): active;
-    /// CellDepotCreation; CellExpansion (<c>CellExpansion::Store</c> S 0059e050: active, the request); the cell count and every
-    /// cell; CellValidator; CellClearing.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        DepotCreation.Write(w);
-        w.Bool(CellExpansionActive);
-        CellExpansionTarget.Write(w);
-        w.UInt32((uint)cells.Count);
-        foreach (var c in cells) c.Write(w);
-        w.Bool(Active);
-        Validator.Write(w);
-        Clearing.Write(w);
-    }
 }

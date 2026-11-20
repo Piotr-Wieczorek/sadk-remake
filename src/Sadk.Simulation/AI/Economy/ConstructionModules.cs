@@ -107,16 +107,6 @@ public sealed class ForesterConstruction : IOrderOwner
     public void OnOrderFinished(bool couldNotAfford) => Order.Invalidate();
 
     /// <summary>
-    /// <c>ForesterConstruction::Store</c> S 005a4030: active, the order, the cell cursor.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-        w.UInt32(CellCursor);
-    }
-
-    /// <summary>
     /// <c>ForesterConstruction::Store</c> S 005a4030: the tag <c>AI ForesterConstruction</c> v0, active, the order, the cell cursor
     /// (u32).
     /// </summary>
@@ -289,15 +279,6 @@ public sealed class ShipConstruction : IOrderOwner
         if (!couldNotAfford && player.Cells.At(GridPos.CellOf(Order.Pos)) is { } cell) cell.MarkFull(ShipGood, player.Now);
         Order.Invalidate();
     }
-
-    /// <summary>
-    /// <c>ShipConstruction::Store</c> S 005a5860: active, the order.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-    }
 }
 
 /// <summary>
@@ -364,16 +345,6 @@ public sealed class ConstructionHunter : IOrderOwner
     public void OnPlaced(MapPos pos) => Order.Invalidate();
 
     public void OnOrderFinished(bool couldNotAfford) => Order.Invalidate();
-
-    /// <summary>
-    /// <c>ConstructionHunter::Store</c> S 005a5f10: active, the order, the u32 at +0x3c.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-        w.UInt32(RequestPriority);
-    }
 }
 
 /// <summary>
@@ -455,9 +426,4 @@ public sealed class SacrificeSitePlanner
             if (b.Owner == me && player.Village.IsOccupied(b) && b.Sacrifice.State == VillageSacrifice.Ready) return false;
         return true;
     }
-
-    /// <summary>
-    /// <c>SacrificeSitePlanner::Store</c> S 005a1d30: active.
-    /// </summary>
-    internal void Write(ChecksumWriter w) => w.Bool(Active);
 }

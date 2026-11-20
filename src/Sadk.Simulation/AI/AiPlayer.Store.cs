@@ -106,21 +106,6 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>NAI::Building::Store</c> S 00596780 in the checksum: the fields of <see cref="SaveBuilding"/>.
-    /// </summary>
-    static void WriteBuilding(ChecksumWriter w, AiBuilding b)
-    {
-        w.Bool(b.Active);
-        w.Int64(b.Id.Value);
-        AiState.Ref(w, b.Village?.Id);
-        AiState.Ref(w, b.Cell?.Id);
-        w.UInt32((uint)b.Needs.Count);
-        foreach (var n in b.Needs) w.Int64(n.Id.Value);
-        w.UInt32((uint)b.Productions.Count);
-        foreach (var p in b.Productions) w.Int64(p.Id.Value);
-    }
-
-    /// <summary>
     /// <c>NAI::Need::Store</c> S 005972a0 per need: the tag <c>Ai Need</c> v0; active; the Unique; the good; the cell, production
     /// and building references; the resource position; <c>placementPending</c>; the child and the parent need.
     /// </summary>
@@ -140,27 +125,6 @@ public sealed partial class AiPlayer
             w.Bool(n.PlacementPending);
             AiSave.Ref(w, n.Child?.Id);
             AiSave.Ref(w, n.Parent?.Id);
-        }
-    }
-
-    /// <summary>
-    /// The needs in the checksum: the count and per need the fields of <see cref="SaveNeeds"/>.
-    /// </summary>
-    static void WriteNeeds(ChecksumWriter w, SortedDictionary<EntityId, AiNeed> needs)
-    {
-        w.UInt32((uint)needs.Count);
-        foreach (var n in needs.Values)
-        {
-            w.Bool(n.Active);
-            w.Int64(n.Id.Value);
-            w.Int32(n.GoodId);
-            AiState.Ref(w, n.Cell?.Id);
-            AiState.Ref(w, n.Production?.Id);
-            AiState.Ref(w, n.Building?.Id);
-            AiState.Pos(w, n.ResourcePos);
-            w.Bool(n.PlacementPending);
-            AiState.Ref(w, n.Child?.Id);
-            AiState.Ref(w, n.Parent?.Id);
         }
     }
 
@@ -240,71 +204,6 @@ public sealed partial class AiPlayer
         Construction.RegisterOrderOwner(Military.MilitaryCreation);
         Construction.RegisterOrderOwner(Military.Catapults);
         Construction.RegisterOrderOwner(Military.Casern);
-    }
-
-    /// <summary>
-    /// The player's checksum part, <c>NAI::Player::Store</c> S 00583180 without the tags: bActive; the profile id; and only when active: the start position, ConstructionSystem,
-    /// NeedsArrangement, NeedsConstruction, ResourceMapAdds, LowResResourceMapAdds, the building map, needsA, needsB, the
-    /// productions, TerritoryMap, CellSystem, ExpansionSystem, MilitarySystem, ResourceSystem, DestructionSystem, NeedCreation,
-    /// LockSmith, FoodArrangement, GoodsArrangement, ProductionControl, ConqueredContinents, the nine switches, the harbour map,
-    /// the forbidden harbour positions, the enemy exclusions, bEnabled; then <see cref="CasernPlacementEnabled"/>.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int32(ProfileId);
-        if (!Active) return;
-        AiState.Pos(w, Start);
-        Construction.Write(w);
-        NeedsArrangement.Write(w);
-        NeedsConstruction.Write(w);
-        ResourceAdds.Write(w);
-        LowResResourceAdds.Write(w);
-        w.UInt32((uint)Buildings.Count);
-        foreach (var b in Buildings.Values) WriteBuilding(w, b);
-        WriteNeeds(w, NeedsA);
-        WriteNeeds(w, NeedsB);
-        w.UInt32((uint)Productions.Count);
-        foreach (var p in Productions.Values)
-        {
-            w.Bool(p.Active);
-            w.Int64(p.Id.Value);
-            w.Int32(p.GoodId);
-            AiState.Ref(w, p.Cell?.Id);
-            AiState.Ref(w, p.Building?.Id);
-            AiState.Ref(w, p.ServedNeed?.Id);
-        }
-        TerritoryMap.Write(w);
-        Cells.Write(w);
-        Expansion.Write(w);
-        Military.Write(w);
-        ResourceAi.Write(w);
-        Destruction.Write(w);
-        NeedCreation.Write(w);
-        LockSmith.Write(w);
-        FoodArrangement.Write(w);
-        GoodsArrangement.Write(w);
-        ProductionControl.Write(w);
-        Conquered.Write(w);
-        foreach (bool s in new[] { ExpansionEnabled, CoinProductionEnabled, NeedsEnabled, SacrificesEnabled, CatapultsLocalEnabled, WaterStreets,
-                     ShipConstructionEnabled, ForestingEnabled, AttackAllowed })
-            w.Bool(s);
-        w.UInt32((uint)Harbors.Count);
-        foreach (var h in Harbors.Values)
-        {
-            w.Bool(true);
-            w.Int64(h.Id.Value);
-            w.Int64(h.Flag.Value);
-            AiState.Ref(w, h.AiCell?.Id);
-            w.Int32(h.ExitCount);
-            w.Int32(h.ContinentId);
-        }
-        w.UInt32((uint)ForbiddenHarborPositions.Count);
-        foreach (var p in ForbiddenHarborPositions) AiState.Pos(w, p);
-        w.UInt32((uint)EnemyExclusions.Count);
-        foreach (int e in EnemyExclusions) w.Int32(e);
-        w.Bool(Enabled);
-        w.Bool(CasernPlacementEnabled);
     }
 
     void LoadBuildings(SaveReader r, AiLoad ctx)

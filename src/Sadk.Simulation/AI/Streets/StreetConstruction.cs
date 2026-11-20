@@ -518,7 +518,9 @@ public sealed class StreetConstruction
 
     /// <summary>
     /// <c>StreetConstruction::Store</c> S 005a2280: the tag <c>AI StreetConstruction</c> v2; active; the cursor (u32); the source id
-    /// (one 64-bit write); retries; the tried cells; the map at +0x34 (always empty here, see <see cref="Write"/>); via; the two
+    /// (one 64-bit write); retries; the tried cells; the map at +0x34 (count, then {int, Unique} per entry; [known] only
+    /// <c>StreetConstruction::Load</c> S 005a3bd0, through <c>StdMap_IntUnique_Subscript</c> S 005a2ce0, inserts into it; the ctor
+    /// S 005a33b0 creates it empty and <c>Update</c> S 005a3ed0 clears it, so every save the original writes has count 0); via; the two
     /// costs; best variant; strategy step; last target. The source flag's cell is the remake's own and goes to its extension
     /// (<see cref="AiRemakeStateSystem"/>).
     /// </summary>
@@ -578,27 +580,4 @@ public sealed class StreetConstruction
     /// The remake's extension: the source flag's cell (+0x18), which the original does not save.
     /// </summary>
     public void SetSourceCell(MapPos cell) => SourceCell = cell;
-
-    /// <summary>
-    /// <c>StreetConstruction::Store</c> S 005a2280: active; the cursor; the source id (one 64-bit write); retries; the tried
-    /// cells; the map at +0x34 (count, then {int, Unique} per entry; [known] only <c>StreetConstruction::Load</c> S 005a3bd0,
-    /// through <c>StdMap_IntUnique_Subscript</c> S 005a2ce0, inserts into it; the ctor S 005a33b0 creates it empty and
-    /// <c>Update</c> S 005a3ed0 clears it, so every save the original writes has count 0); via; the two costs; best variant; strategy step; last target.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32(Step);
-        w.Int64(SourceId);
-        w.Int32(RetryCount);
-        w.UInt32((uint)tried.Count);
-        foreach (var c in tried) AiState.Pos(w, c);
-        w.UInt32(0);
-        AiState.Pos(w, Via);
-        w.Int32(BestCost);
-        w.Int32(BestCost2);
-        w.Int32(BestStrategy);
-        w.Int32(StrategyStep);
-        AiState.Pos(w, LastTarget);
-    }
 }

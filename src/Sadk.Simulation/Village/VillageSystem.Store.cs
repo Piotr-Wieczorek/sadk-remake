@@ -37,6 +37,17 @@ public sealed partial class VillageSystem : ISaveSection
             w.Int32(b.Owner);
             b.Save(w, WorkOf(b));
         }
+        WriteRemains(w);
+        SaveOrders(w);
+    }
+
+    /// <summary>
+    /// The remains (<c>StoreRemains</c> S 00557b60; <c>StoreRemainsBody</c> S 00557c10 in the checksum writes the same): the
+    /// count, per remains in ascending id the remains type's and the building type's property ids and the record
+    /// (<see cref="Remains.Save"/>).
+    /// </summary>
+    void WriteRemains(SaveWriter w)
+    {
         w.Int32(remains.Count);
         foreach (var r in remains.Values)
         {
@@ -44,7 +55,6 @@ public sealed partial class VillageSystem : ISaveSection
             w.Entry(r.BuildingType);
             r.Save(w);
         }
-        SaveOrders(w);
     }
 
     /// <summary>
@@ -241,40 +251,47 @@ public sealed partial class VillageSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 3;
+
     /// <summary>
-    /// <c>NVillage::System</c>'s part of the lockstep checksum (village-buildings.md §7): the buildings in vector order, each its
-    /// type id, owner and record (<see cref="Building.WriteChecksum"/>, <c>Building::StoreForChecksum</c> S 0055c690); then the
-    /// remains in ascending id, each its type's and its building type's ids and record (<see cref="Remains.WriteChecksum"/>);
-    /// then the settler orders in vector order (<see cref="SettlerOrder.WriteChecksum"/>). The order of the save
-    /// (<see cref="Save"/>).
+    /// <c>NVillage::System::StoreChecksum</c> S 00557d10, item 3 of <c>nGame::System::ComputeChecksum</c> S 00784080, as a
+    /// record hashed untagged (<see cref="ChecksumWriter.Record{T}"/>, <see cref="WriteChecksumRecord"/>).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
+    public override void WriteChecksum(ChecksumWriter w) =>
+        w.Record((Village: this, Next: World.Ids.Next), static (s, x) => x.Village.WriteChecksumRecord(s, x.Next));
+
+    /// <summary>
+    /// <c>NVillage::System::StoreChecksum</c> S 00557d10: <see cref="Save"/> without <c>flagBC</c>: <c>StoreBuildingsBody</c>
+    /// S 00557ac0 (the count, per building its type's id, its owner and <c>Building::StoreForChecksum</c> S 0055c690,
+    /// <see cref="Building.WriteChecksumRecord"/>, given the global next-id counter <paramref name="next"/>);
+    /// <c>StoreRemainsBody</c> S 00557c10 (the remains as the save writes them, <c>Remains::StoreBody</c> S 005641c0 being
+    /// <c>Remains::Store</c> S 005640e0 without its tag); <c>OrderSystem::WriteOrders</c> S 00562030 (the orders without the
+    /// enabled flag).
+    /// </summary>
+    void WriteChecksumRecord(SaveWriter w, ulong next)
     {
         w.Int32(buildings.Count);
         foreach (var b in buildings)
         {
-            w.Int32(b.TypeId);
+            w.Entry(b.Type);
             w.Int32(b.Owner);
-            b.WriteChecksum(w, WorkOf(b));
+            b.WriteChecksumRecord(w, WorkOf(b), next);
         }
-        w.Int32(remains.Count);
-        foreach (var r in remains.Values)
-        {
-            w.Int32(r.TypeId);
-            w.Int32(r.BuildingType?.Id ?? -1);
-            r.WriteChecksum(w);
-        }
-        WriteOrders(w);
+        WriteRemains(w);
+        w.Count(orders.Count);
+        foreach (var o in orders) o.Save(w);
     }
 
     /// <summary>
-    /// The whole state: <c>flagBC</c>, the checksum, then per building in vector order its remainder
-    /// (<see cref="Building.WriteState"/>) and per order its remainder (<see cref="SettlerOrder.WriteState"/>).
+    /// The whole state: the checksum, the save's record (with the buildings' own ids and what the checksum leaves out), then
+    /// per building in vector order its remainder (<see cref="Building.WriteState"/>) and per order its remainder
+    /// (<see cref="SettlerOrder.WriteState"/>).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
-        w.Bool(Initialized);
         WriteChecksum(w);
+        w.Record(this, static (s, v) => v.Save(s));
         foreach (var b in buildings) b.WriteState(w, WorkOf(b));
         foreach (var o in orders) o.WriteState(w);
     }

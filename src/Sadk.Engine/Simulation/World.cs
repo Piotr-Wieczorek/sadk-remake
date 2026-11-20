@@ -533,10 +533,12 @@ public sealed partial class World : IWorldView
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
     /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match
     /// settings no rule reads (<see cref="MatchSettings"/>), the named
-    /// implementations when a mod added or replaced one (<see cref="NamedImplementations.WriteChecksum"/>), every system in tick
-    /// order, the unique id counter, as a CRC-32
-    /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
-    /// <see cref="SimSystem.WriteChecksum"/>: the map, the resources, the doodads.
+    /// implementations when a mod added or replaced one (<see cref="NamedImplementations.WriteChecksum"/>), every system in the
+    /// original's order (<see cref="SimSystem.ChecksumOrder"/>, the others after them in tick order), the unique id counter, as a
+    /// CRC-32 (<see cref="ChecksumWriter"/>). Like the original's (<c>nGame::System::ComputeChecksum</c> S 00784080,
+    /// logic-core.md §3.6) it leaves out what the systems leave out of <see cref="SimSystem.WriteChecksum"/>: the map, the
+    /// resources, the doodads. Not the original's: the head before the random generator (the original writes nothing before
+    /// it) and the remake's own systems' parts.
     /// </summary>
     public uint ComputeChecksum()
     {
@@ -547,7 +549,7 @@ public sealed partial class World : IWorldView
         Rules.WriteChecksum(w);
         MatchSettings.WriteChecksum(w, Rules.MatchBound);
         Catalog.Named.WriteChecksum(w);
-        foreach (var s in systems)
+        foreach (var s in systems.OrderBy(s => s.ChecksumOrder))
         {
             s.WriteChecksum(w);
             if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);

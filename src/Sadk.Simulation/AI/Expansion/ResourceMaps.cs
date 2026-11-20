@@ -83,22 +83,6 @@ public sealed class ResourceMapElements
     }
 
     /// <summary>
-    /// <c>ResourceMapElements::Store</c> S 0059c1a0: the count, then per element resource, kind, amount, area
-    /// (<c>ResourceMapElement::Store</c> S 0059c040).
-    /// </summary>
-    public void Write(ChecksumWriter w)
-    {
-        w.UInt32((uint)items.Count);
-        foreach (var e in items)
-        {
-            w.Int32(e.ResourceId);
-            w.Int32(e.SourceKind);
-            w.Int32(e.Amount);
-            w.Int32(e.AreaId);
-        }
-    }
-
-    /// <summary>
     /// <c>ResourceMapElements::Store</c> S 0059c1a0: the tag <c>AI ResourceMapElements</c> v0, the count, each element.
     /// </summary>
     internal void Save(SaveWriter w)
@@ -323,21 +307,6 @@ public sealed class ResourceMap
     }
 
     /// <summary>
-    /// <c>NAI::ResourceMap::Store</c> S 00587750: initialized, width, height, every cell's list (no count), the scan position, the
-    /// block position, <c>cellsPerStep</c>.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(Width);
-        w.Int32(Height);
-        foreach (var c in cells) c.Write(w);
-        AiState.Pos(w, Scan);
-        AiState.Pos(w, ScanBlock);
-        w.Int32(CellsPerStep);
-    }
-
-    /// <summary>
     /// <c>NAI::ResourceMap::Store</c> S 00587750: the tag <c>Ai ResourceMap</c> v1; initialized; width; height; every cell's list
     /// (no count); the scan position; the block position; <c>cellsPerStep</c>.
     /// </summary>
@@ -450,18 +419,6 @@ public sealed class LowResResourceMap
                 if (!parent.IsValid(r)) continue;
                 foreach (var e in parent.At(r).Items) list.Add(e);
             }
-    }
-
-    /// <summary>
-    /// <c>NAI::LowResResourceMap::Store</c> S 00588d90: initialized, width, height, every cell's list, the cursor.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(Width);
-        w.Int32(Height);
-        foreach (var c in cells) c.Write(w);
-        AiState.Pos(w, Cursor);
     }
 
     /// <summary>

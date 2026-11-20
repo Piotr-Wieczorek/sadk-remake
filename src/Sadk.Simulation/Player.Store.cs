@@ -24,33 +24,47 @@ public sealed partial class Player
     /// <c>state</c> the remake appends its own <see cref="NameIsKey"/> (bool).
     /// </para>
     /// </summary>
-    public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null)
+    public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null) => WriteRecord(w, messages, checksum: false);
+
+    /// <summary>
+    /// The record of <see cref="Save"/>, or with <paramref name="checksum"/> the fields <c>Player::StoreChecksum</c> S 005be6e0
+    /// writes of it in the same order: active, name, kind, the messages, the update phase, the ship names, the contact cells,
+    /// the mobile stock and the remake's <see cref="NameIsKey"/> left out; the settings objects and the stock through their
+    /// own Store, as the original calls them.
+    /// </summary>
+    void WriteRecord(SaveWriter w, IReadOnlyList<SavedMessage>? messages, bool checksum)
     {
-        w.Section("PlayerObject", 1);
-        w.Bool(Active);
-        w.String(Name);
+        if (!checksum)
+        {
+            w.Section("PlayerObject", 1);
+            w.Bool(Active);
+            w.String(Name);
+        }
         w.Int32(Index);
         w.Int32(ColorIndex);
-        w.Int32((int)Kind);
+        if (!checksum) w.Int32((int)Kind);
         w.Int32(TribeId);
         Priorities.Save(w);
         Arrangement.Save(w);
         Military.Save(w);
-        SaveMessages(w, messages ?? loadedMessages);
+        if (!checksum) SaveMessages(w, messages ?? loadedMessages);
         if (Active) Stock.Save(w);
-        w.Int32(UpdatePhase);
-        w.Section("Player ShipNames", 0);
-        w.UInt32(ShipNameIndex);
+        if (!checksum)
+        {
+            w.Int32(UpdatePhase);
+            w.Section("Player ShipNames", 0);
+            w.UInt32(ShipNameIndex);
+        }
         w.Int32(Team);
         for (int i = 0; i < PlayerTable.SlotCount; i++)
         {
             w.Bool(spotted[i]);
             w.Bool(reached[i]);
-            w.Cell(reachedPos[i]);
+            if (!checksum) w.Cell(reachedPos[i]);
         }
-        MobileStock.Save(w);
+        if (!checksum) MobileStock.Save(w);
         w.Int32(State);
-        w.Bool(NameIsKey);
+        if (!checksum) w.Bool(NameIsKey);
     }
 
     /// <summary>
@@ -192,22 +206,10 @@ public sealed partial class Player
 
     /// <summary>
     /// <c>Player::StoreChecksum</c> S 005be6e0 (logic-core.md §3.6): index, colour, tribe, priorities, distribution, military,
-    /// the stock (active only), team, 8 × (spotted, reached), state. Name, kind, messages, update phase, ship names, contact
-    /// positions and the mobile stock are left out.
+    /// the stock (active only), team, 8 × (spotted, reached), state; the record of <see cref="WriteRecord"/> in the checksum's
+    /// form, hashed untagged (<see cref="ChecksumWriter.Record{T}"/>).
     /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int32(Index);
-        w.Int32(ColorIndex);
-        w.Int32(TribeId);
-        Priorities.WriteChecksum(w);
-        Arrangement.WriteChecksum(w);
-        Military.WriteChecksum(w);
-        if (Active) Stock.WriteChecksum(w);
-        w.Int32(Team);
-        for (int i = 0; i < PlayerTable.SlotCount; i++) { w.Bool(spotted[i]); w.Bool(reached[i]); }
-        w.Int32(State);
-    }
+    public void WriteChecksum(ChecksumWriter w) => w.Record(this, static (s, p) => p.WriteRecord(s, null, checksum: true));
 
     /// <summary>
     /// The checksum's fields and those it leaves out.
@@ -221,6 +223,6 @@ public sealed partial class Player
         w.Int32(UpdatePhase);
         w.UInt32(ShipNameIndex);
         foreach (var p in reachedPos) { w.Int32(p.X); w.Int32(p.Y); }
-        MobileStock.WriteChecksum(w);
+        w.Record(MobileStock, static (s, stock) => stock.Save(s));
     }
 }

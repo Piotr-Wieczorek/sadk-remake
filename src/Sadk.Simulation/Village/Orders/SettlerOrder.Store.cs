@@ -76,20 +76,6 @@ public sealed partial class SettlerOrder
     }
 
     /// <summary>
-    /// The order's checksum part: id, good, tick, the building, the flag, the street, the ship.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int64(Id.Value);
-        GoodOrder.WriteId(w, Good);
-        w.Int32(Tick);
-        w.Int64(Building?.Id.Value ?? -1);
-        w.Int64(Flag.Value);
-        w.Int64(Street.Value);
-        w.Int64(Ship.Value);
-    }
-
-    /// <summary>
     /// What the save keeps (<c>Village Order</c> v2) and the checksum leaves out: the soldier slot, its building and soldier.
     /// </summary>
     internal void WriteState(ChecksumWriter w)

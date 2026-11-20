@@ -38,6 +38,18 @@ public sealed partial class TransportSystem : ISaveSection
     /// </summary>
     public void Save(SaveWriter w)
     {
+        WriteRecord(w);
+        var index = new Dictionary<NeedGood, int>(needs.Count, ReferenceEqualityComparer.Instance);
+        foreach (var n in needs) index[n] = index.Count;
+        openNeeds.Save(w, n => index[n]);
+    }
+
+    /// <summary>
+    /// <c>NTransport::System::Store</c> S 0064cdd0 (see <see cref="Save"/>), without the remake's open-need index: the save
+    /// writes it, and the checksum hashes it in the untagged form (<see cref="WriteChecksum"/>).
+    /// </summary>
+    void WriteRecord(SaveWriter w)
+    {
         w.Section("Transport System", 0);
         w.Bool(Initialised);
         w.Section("Package System", 0);
@@ -60,10 +72,8 @@ public sealed partial class TransportSystem : ISaveSection
         w.Section("Transport BuildingNeedSystem", 0);
         w.Bool(Initialised);
         w.Count(needs.Count);
-        var index = new Dictionary<NeedGood, int>(needs.Count, ReferenceEqualityComparer.Instance);
         foreach (var n in needs)
         {
-            index[n] = index.Count;
             w.Section("Transport NeedGood", 0);
             w.Unique(n.Serving?.Id ?? EntityId.None);
             w.Section("Logic Need", 0);
@@ -72,7 +82,6 @@ public sealed partial class TransportSystem : ISaveSection
             w.Entry(n.Good);
             w.UInt32(unchecked((uint)n.Stamp));
         }
-        openNeeds.Save(w, n => index[n]);
     }
 
     /// <summary>
@@ -257,41 +266,15 @@ public sealed partial class TransportSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 5;
+
     /// <summary>
-    /// The byte <c>initialised</c>, then the three parts in member order: <c>PackageSystem::Store</c> S 0064f640 (its byte, the
-    /// count, per package in creation order the owner and <c>Package::Store</c> S 00651530, <see cref="Package.WriteChecksum"/>);
-    /// <c>PackageNeedSystem::Store</c> S 00650080 (its byte, the count, per free package the package and the return building);
-    /// <c>NeedSystem::Store</c> S 00651840 (its byte, the count, per need in creation order the serving package and
-    /// <c>NLogic::Need::Store</c> S 00775740: building, ship, good, stamp).
+    /// The checksum as the original's: <c>nGame::System::ComputeChecksum</c> S 00784080 calls the transport's own
+    /// <c>NTransport::System::Store</c> S 0064cdd0 on the checksum stream, so the record (<see cref="WriteRecord"/>) is hashed in
+    /// the untagged form (<see cref="ChecksumWriter.Record{T}"/>: no section tags, a bool one byte).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialised);
-        w.Bool(Initialised);
-        w.UInt32((uint)packages.Count);
-        foreach (var p in packages)
-        {
-            w.Int32(p.Owner);
-            p.WriteChecksum(w);
-        }
-        w.Bool(Initialised);
-        w.UInt32((uint)free.Count);
-        foreach (var e in free)
-        {
-            w.Int64(e.Package.Id.Value);
-            w.Int64(e.ReturnBuilding?.Id.Value ?? EntityId.None.Value);
-        }
-        w.Bool(Initialised);
-        w.UInt32((uint)needs.Count);
-        foreach (var n in needs)
-        {
-            w.Int64(n.Serving?.Id.Value ?? EntityId.None.Value);
-            w.Int64(n.Building?.Id.Value ?? EntityId.None.Value);
-            w.Int64(n.Ship.Value);
-            GoodOrder.WriteId(w, n.Good);
-            w.UInt32(unchecked((uint)n.Stamp));
-        }
-    }
+    public override void WriteChecksum(ChecksumWriter w) => w.Record(this, static (s, t) => t.WriteRecord(s));
 
     /// <summary>
     /// The checksum data, then what it leaves out: the open-need index (per player and category the entries in creation

@@ -51,15 +51,4 @@ public sealed partial class GoodStock
             else Add(good, count);
         }
     }
-
-    /// <summary>
-    /// The contents in canonical form (the remake's: the count, the pairs in good order, the total; the original's
-    /// <c>Stock::StoreContents</c> S 00539910 is not settled byte for byte).
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int32(goods.Count);
-        foreach (var (good, n) in goods) { w.Int32(good); w.Int32(n); }
-        w.Int32(TotalUnits);
-    }
 }

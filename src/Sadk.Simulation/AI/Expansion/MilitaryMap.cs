@@ -208,28 +208,6 @@ public sealed class MilitaryMap
     };
 
     /// <summary>
-    /// <c>NAI::MilitaryMap::Store</c> S 005862c0: initialized, width, height, every element (<c>MilitaryMapElement::Store</c>
-    /// S 00586370: the five values in offset order, then the harbour cells as a vector of map positions), the cursor.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(Width);
-        w.Int32(Height);
-        foreach (var e in elements)
-        {
-            w.Int32(e.Threat);
-            w.Int32(e.ThreatUnfinished);
-            w.Int32(e.ThreatCatapult);
-            w.Int32(e.ScoreCatapult);
-            w.Int32(e.Score);
-            w.UInt32((uint)e.Harbors.Count);
-            foreach (var h in e.Harbors) AiState.Pos(w, h);
-        }
-        AiState.Pos(w, Cursor);
-    }
-
-    /// <summary>
     /// <c>NAI::MilitaryMap::Store</c> S 005862c0: the tag <c>Ai Military Map</c> v0; initialized; width; height; every element
     /// (no count; S 00586370: the tag <c>AI Military Map Element</c> v2, the five values in offset order, the harbour cells); the
     /// cursor.

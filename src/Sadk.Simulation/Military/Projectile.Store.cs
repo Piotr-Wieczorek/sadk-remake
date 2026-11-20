@@ -15,10 +15,11 @@ public sealed partial class Projectile
     /// elapsed ticks, the target (<c>StoreAsTarget</c> S 005730a0: the tag <c>Military Projectile Target</c> v0 before the owner
     /// record), the source, i32 damage.
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, ulong? next = null)
     {
         w.Section("Military Projectile", 1);
-        w.Unique(Id);
+        if (next is { } global) w.Int64(unchecked((long)global));     // MilitaryProjectile::StoreUntagged S 00572f40
+        else w.Unique(Id);
         w.Int32(Type);
         w.UInt32(unchecked((uint)FlightTicks));
         w.UInt32(unchecked((uint)ElapsedTicks));
@@ -47,19 +48,6 @@ public sealed partial class Projectile
         return p;
     }
 
-    /// <summary>
-    /// <c>MilitaryProjectile::StoreUntagged</c> S 00572f40: the global id counter, type, flight, elapsed, target, source, damage.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w, ulong next)
-    {
-        w.UInt64(next);
-        w.Int32(Type);
-        w.UInt32((uint)FlightTicks);
-        w.UInt32((uint)ElapsedTicks);
-        Target.WriteChecksum(w);
-        Source.WriteChecksum(w);
-        w.Int32(Damage);
-    }
 }
 
 /// <remarks>
@@ -96,15 +84,4 @@ public sealed partial class ProjectileOwner
         Player = r.Int32();
     }
 
-    /// <summary>
-    /// <c>ProjectileOwner</c> in the checksum: the fields of <see cref="Save"/>.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int32(Kind);
-        w.Int64(Building.Value);
-        w.Int64(Settler.Value);
-        w.Int32(Cell.X); w.Int32(Cell.Y);
-        w.Int32(Player);
-    }
 }

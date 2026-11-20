@@ -139,14 +139,4 @@ public sealed class SoldierUpgrade
         SoldierType = r.Int32();
         Active = r.Bool();
     }
-
-    /// <summary>
-    /// The upgrade's part of <c>"VillageCasern"</c> (S 00566a90) in the checksum: enabled, the soldier kind, active.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Enabled);
-        w.Int32(SoldierType);
-        w.Bool(Active);
-    }
 }

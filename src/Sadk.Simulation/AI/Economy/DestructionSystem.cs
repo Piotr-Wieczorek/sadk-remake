@@ -165,16 +165,6 @@ public sealed class DestructionSystem
     }
 
     /// <summary>
-    /// <c>DestructionSystem::Store</c> S 0058d9f0: active, the flag cursor, the building cursor (one 64-bit write).
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32(FlagCursor);
-        w.Int64(BuildingCursor);
-    }
-
-    /// <summary>
     /// <c>DestructionSystem::Store</c> S 0058d9f0: the tag <c>Ai DestructionSystem</c> v2, active, the flag cursor (u32), the
     /// building cursor (one 64-bit write).
     /// </summary>

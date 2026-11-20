@@ -45,14 +45,4 @@ public sealed partial class GoodPriorities
             entries.Add((good, r.Int32()));
         }
     }
-
-    /// <summary>
-    /// <c>"Good Priorities"</c> v1 as the checksum stream sees it: the initialised byte, the count, each good and rank.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(entries.Count);
-        foreach (var (good, rank) in entries) { w.Int32(good); w.Int32(rank); }
-    }
 }

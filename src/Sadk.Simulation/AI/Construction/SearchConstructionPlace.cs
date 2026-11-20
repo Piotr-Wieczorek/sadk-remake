@@ -331,24 +331,4 @@ public sealed class SearchConstructionPlace
         MaxDistance = r.Int32();
         search = null;
     }
-
-    internal void Write(ChecksumWriter w)
-    {
-        w.Int32(BuildingType);
-        w.Bool(CellMode);
-        AiState.Pos(w, IterCell);
-        AiState.Pos(w, IterPos);
-        w.Int32(Column);
-        w.Int32(Row);
-        w.UInt32((uint)RingMax);
-        w.UInt32((uint)Ring);
-        w.Int32(Side);
-        w.UInt32((uint)Step);
-        AiState.Pos(w, RingCursor);
-        AiState.Pos(w, BestCell);
-        AiState.Pos(w, PathOrigin);
-        w.UInt32(LastFullEvalRing);
-        w.Single(BestScore);
-        w.Int32(MaxDistance);
-    }
 }

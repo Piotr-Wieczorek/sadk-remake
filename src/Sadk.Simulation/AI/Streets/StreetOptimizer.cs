@@ -65,15 +65,6 @@ public sealed class StreetOptimizer
     }
 
     /// <summary>
-    /// S 005a43f0: active, the cursor.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32(StreetCursor);
-    }
-
-    /// <summary>
     /// <c>StreetOptimizer::Store</c> S 005a43f0: the tag <c>AI StreetOptimizer</c> v1, active, the cursor (u32).
     /// </summary>
     internal void Save(SaveWriter w)
@@ -498,22 +489,6 @@ public sealed class StreetRouteOptimizer
     {
         var query = new AiFlagSearch(player.Map, Net, pos, player.GamePlayer.Index, excluded, EntityId.None, false);
         return System.FindStreetFlag(query);
-    }
-
-    /// <summary>
-    /// S 005a4680: active, the key (one 64-bit write), the path cells, stage (u32), path index (int), failures (u32), map step
-    /// (u32).
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int64(CurrentKey);
-        w.UInt32((uint)path.Count);
-        foreach (var c in path) AiState.Pos(w, c);
-        w.UInt32(Stage);
-        w.Int32(PathIndex);
-        w.UInt32(FailCount);
-        w.UInt32(AStarStep);
     }
 
     /// <summary>

@@ -148,50 +148,21 @@ public sealed partial class StreetNetSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 8;
+
     /// <summary>
-    /// The flags in the remake's canonical form (per player in creation order, <see cref="Flag.WriteChecksumHead"/>: id, cell,
-    /// the two net continents, the building), then the street net's other parts (<see cref="WriteOtherChecksum"/>). The original's net checksum order is not settled.
+    /// <c>NNet::System::StoreForChecksum</c> S 00664550, item 8 of <c>nGame::System::ComputeChecksum</c> S 00784080: the body of
+    /// <c>NNet::System::Store</c> S 006640d0 without its tag (the byte <c>initialised</c>, the flags and streets each after
+    /// their owner, the 16 path-cost caches, <c>NetContinentIds::Store</c> S 0066d8e0), so the record of <see cref="Save"/>
+    /// hashed in the untagged form (<see cref="ChecksumWriter.Record{T}"/>).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        // [TODO] S 00664550: NNet::System::StoreForChecksum writes the initialised byte, the flag count, per flag the owner and
-        //        Flag::Store, the street count, per street the owner and Street::Store, the 16 path-cost caches and
-        //        NetContinentIds::Store; this layout is the remake's own (crossplay checksums cannot match yet)
-        foreach (var list in flagsByPlayer)
-        {
-            w.Int32(list.Count);
-            foreach (var f in list) f.WriteChecksumHead(w);
-        }
-        WriteOtherChecksum(w);
-    }
+    public override void WriteChecksum(ChecksumWriter w) => w.Record(this, static (s, net) => net.Save(s));
 
     public override void WriteState(ChecksumWriter w)
     {
         WriteChecksum(w);
         foreach (var f in flags.Values) f.WriteState(w);
-        NetContinents.WriteState(w);
-    }
-
-    /// <summary>
-    /// The street net's part after the flags' core: the byte <c>initialised</c>; per player and flag in list order the rest
-    /// of <c>Flag::Store</c> S 0066a370 (<see cref="Flag.WriteChecksumRecord"/>); the street count and per player and street in
-    /// list order the owner and <c>Street::Store</c> S 00669090 (<see cref="Street.WriteChecksum"/>); the
-    /// 16 path-cost caches; the net-continent index (<c>NetContinentIds::Store</c> S 0066d8e0). The fields are the original's,
-    /// in its order within each record; [TODO] S 00664550: the records are not interleaved as <c>StoreForChecksum</c> does.
-    /// </summary>
-    void WriteOtherChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialised);
-        foreach (var list in flagsByPlayer)
-            foreach (var f in list) f.WriteChecksumRecord(w);
-        w.UInt32((uint)streetsByPlayer.Sum(l => l.Count));
-        for (int p = 0; p < streetsByPlayer.Length; p++)
-            foreach (var s in streetsByPlayer[p])
-            {
-                w.Int32(p);
-                s.WriteChecksum(w);
-            }
-        cache.WriteChecksum(w);
         NetContinents.WriteState(w);
     }
 }

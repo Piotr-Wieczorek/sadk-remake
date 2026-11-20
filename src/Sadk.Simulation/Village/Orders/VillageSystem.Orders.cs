@@ -472,13 +472,4 @@ public sealed partial class VillageSystem
         b.Builder = settler;
         Workplaces.SetSite(settler, b.Id);
     }
-
-    /// <summary>
-    /// The order categories' state: per order in vector order its id, good, tick, target and category.
-    /// </summary>
-    void WriteOrders(ChecksumWriter w)
-    {
-        w.Int32(orders.Count);
-        foreach (var o in orders) o.WriteChecksum(w);
-    }
 }

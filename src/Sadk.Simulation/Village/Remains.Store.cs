@@ -51,17 +51,4 @@ public sealed partial class Remains
         rem.Tribe = rem.VariantKey == -1 ? null : registry.TryGetById(BaseKinds.Tribe, rem.VariantKey, out var tribe) ? tribe : null;
         return rem;
     }
-
-    /// <summary>
-    /// The checksum part after the two type ids: id, anchor, burning ticks, size, <c>variantKey</c>.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int64(Id.Value);
-        w.Int32(Cell.X);
-        w.Int32(Cell.Y);
-        w.Int32(BurnTicks);
-        w.Int32(Size);
-        w.Int32(VariantKey);
-    }
 }

@@ -16,7 +16,7 @@ namespace Core.Game.Village;
 /// A building's serialisation, all four forms in one place (village-buildings.md §7): the savegame record
 /// (Building::StoreSavegame S 0055c470, <see cref="Save"/>) and its mirror Building::Load S 0055d290 (<see cref="Load"/>) with
 /// every component's Store and Load, read in Ghidra 2026-10-16; the lockstep checksum (Building::StoreForChecksum S 0055c690,
-/// <see cref="WriteChecksum"/>); the remake's state hash (<see cref="WriteState"/>); the remake's extension entry
+/// <see cref="WriteChecksumRecord"/>); the remake's state hash (<see cref="WriteState"/>); the remake's extension entry
 /// (<see cref="SaveRemakeState"/>). Each component's Save, Load and checksum part follow one another.
 /// </para>
 /// </remarks>
@@ -39,14 +39,31 @@ public sealed partial class Building
     /// navy's.
     /// </para>
     /// </summary>
-    internal void Save(SaveWriter w, IWorkBehaviour work)
+    internal void Save(SaveWriter w, IWorkBehaviour work) => WriteRecord(w, work, null);
+
+    /// <summary>
+    /// <c>Building::StoreForChecksum</c> S 0055c690 (logic-core.md §3.6): the record of <see cref="Save"/> in its order, with the
+    /// global next-id counter <paramref name="next"/> (<c>LogicId_StoreGlobal</c> S 00538760) in place of the building's own id;
+    /// the depot as <c>Depot::StoreUntagged</c> S 0055ae70 writes it (no <c>flag08</c>, the stocks' contents without their load
+    /// flags, <c>Stock::StoreContents</c> S 00539910); the blocking without <c>bActive</c> (S 00566f90); the military, the
+    /// catapult and the ordering component's home settlers (S 00563c00) for every type; the sacrifice component without its
+    /// definition id (<c>VillageSacrifice::StoreForChecksum</c> S 00560c80).
+    /// </summary>
+    internal void WriteChecksumRecord(SaveWriter w, IWorkBehaviour work, ulong next) => WriteRecord(w, work, next);
+
+    /// <summary>
+    /// The record of <see cref="Save"/>, or with <paramref name="next"/> the checksum's (<see cref="WriteChecksumRecord"/>).
+    /// </summary>
+    void WriteRecord(SaveWriter w, IWorkBehaviour work, ulong? next)
     {
         var d = Definition;
+        bool checksum = next.HasValue;
         w.Section("VillageBuilding", 2);
-        w.Unique(Id);
+        if (next is { } global) w.Int64(unchecked((long)global));
+        else w.Unique(Id);
         w.Cell(Cell);
         Ticker.Save(w);
-        SaveDepot(w);
+        SaveDepot(w, checksum);
         w.Section("VillageWorkers", 0);                         // Workers::Store S 0055b510
         w.Int32(WorkerCount);
         foreach (var s in workerSlots)
@@ -58,7 +75,7 @@ public sealed partial class Building
         w.Bool(Production.Enabled);
         w.Bool(Production.CycleRunning);
         w.Section("Blocking", 1);                               // Blocking::Store (Load S 00566ee0)
-        w.Bool(true);
+        if (!checksum) w.Bool(true);
         w.Cell(Cell);
         w.Int32(BlockingSize);
         w.Int32(0);                                             // +0x38 reserved38
@@ -72,7 +89,7 @@ public sealed partial class Building
         w.Entry(Type);
         SaveOrderRefs(w, Orders);
         w.Bool(Production.InitialInputsRequested);
-        if (d.Military.TerritoryBuilding) SaveMilitary(w);
+        if (checksum || d.Military.TerritoryBuilding) SaveMilitary(w);
         w.Section("VillageGoodFlags", 0);                       // GoodFlags::Store S 00562d20
         w.Count(GoodFlags.Count);
         foreach (var (good, enabled) in GoodFlags)
@@ -82,9 +99,9 @@ public sealed partial class Building
         }
         w.Int32(TickCounter);
         w.Int32(ResourceSearchCounter);
-        if (d.Military.Catapult) SaveCatapult(w);
+        if (checksum || d.Military.Catapult) SaveCatapult(w);
         SaveUpgrade(w);
-        if (d.Depot || d.Military.Casern)
+        if (checksum || d.Depot || d.Military.Casern)
         {
             w.Section("Village Ordering", 0);                   // BuildingOrderingComp::Store S 00563b90
             SaveIds(w, "Settlers Container", HomeSettlers);
@@ -93,7 +110,7 @@ public sealed partial class Building
         w.Int32(Hitpoints);
         SaveIds(w, "Logic ReferncesProjectile", Array.Empty<EntityId>());
         if (d.Military.Casern) (Training ?? new SoldierTraining(this, new MilitaryConfigDef(), null)).Save(w);
-        if (work.IsSacrifice) SaveSacrifice(w);
+        if (work.IsSacrifice) SaveSacrifice(w, checksum);
         w.Bool(MarkedOutsideTerritory);
     }
 
@@ -197,87 +214,7 @@ public sealed partial class Building
     }
 
     /// <summary>
-    /// The building's part of <c>NVillage::System</c>'s checksum (village-buildings.md §7) after its type id and owner:
-    /// <c>Building::StoreForChecksum</c> S 0055c690 in its order (the components that exist; the original's section tags are
-    /// left out, the remake's checksum is its own form).
-    /// <list type="number">
-    /// <item><description>unique, position; ticker; depot (byte +8, input stock, output stock, requests, the returning packages
-    /// <see cref="ReturningPackages"/>, the settler references <see cref="DepotSettlers"/>, as <c>Depot::StoreUntagged</c>
-    /// S 0055ae70 writes them); workers (count, the valid slots); deposit and animal references; construction (remainingA,
-    /// remainingB, builder, site stock, type, aborted); production (enabled, running);</description></item>
-    /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
-    /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
-    /// <item><description>military (<see cref="WriteMilitaryChecksum"/>, with the catapult); good flags; the two search
-    /// counters; upgrade (<see cref="WriteUpgradeChecksum"/>); the ordering component's home settlers
-    /// (<see cref="HomeSettlers"/>, <c>BuildingOrderingComp</c> +4 through S 00563c00); hit points; the soldier training of a
-    /// <c>casern</c> type (<see cref="SoldierTraining.WriteChecksum"/>); for working mode 9 the sacrifice component and the
-    /// research reference (<see cref="WriteSacrificeChecksum"/>); the outside mark.</description></item>
-    /// </list>
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w, IWorkBehaviour work)
-    {
-        w.Int64(Id.Value);
-        w.Int32(Cell.X);
-        w.Int32(Cell.Y);
-        Ticker.WriteChecksum(w);
-        w.Bool(DepotFlag08);
-        InputStock.WriteChecksum(w);
-        OutputStock.WriteChecksum(w);
-        w.Int32(Requests.Count);
-        foreach (var r in Requests.All)
-        {
-            GoodOrder.WriteId(w, r.Good);
-            w.Int64(r.Package.Value);
-        }
-        w.Int32(ReturningPackages.Count);
-        foreach (var id in ReturningPackages) w.Int64(id.Value);
-        // Depot::StoreUntagged S 0055ae70: the settler references (+0x74) last
-        w.Int32(DepotSettlers.Count);
-        foreach (var id in DepotSettlers) w.Int64(id.Value);
-        w.Int32(WorkerCount);
-        foreach (var s in WorkerSlots)
-            if (s.IsValid) w.Int64(s.Value);
-        w.Int64(Deposit.Value);
-        w.Int64(Animal.Value);
-        w.Single(Construction.RemainingA);
-        w.Single(Construction.RemainingB);
-        w.Int64(OwnBuilder.Value);
-        Construction.Stock.WriteChecksum(w);
-        w.Int32(ConstructionType?.Id ?? -1);
-        w.Bool(Construction.Paused);
-        w.Bool(Production.Enabled);
-        w.Bool(Production.CycleRunning);
-        w.Int32(0);
-        w.Int32(VariantKey);
-        w.Int64(EntranceFlag.Value);
-        w.Int32(SpawnCooldown);
-        w.Int32(RegenTimer);
-        w.Int32(FieldConnection.X);
-        w.Int32(FieldConnection.Y);
-        w.Bool(TerritoryActive);
-        w.Int32(Orders.Count);
-        foreach (var o in Orders) w.Int64(o.Id.Value);
-        w.Bool(Production.InitialInputsRequested);
-        WriteMilitaryChecksum(w);
-        w.Int32(GoodFlags.Count);
-        foreach (var (good, enabled) in GoodFlags)
-        {
-            GoodOrder.WriteId(w, good);
-            w.Bool(enabled);
-        }
-        w.Int32(TickCounter);
-        w.Int32(ResourceSearchCounter);
-        WriteUpgradeChecksum(w);
-        w.Int32(HomeSettlers.Count);
-        foreach (var id in HomeSettlers) w.Int64(id.Value);
-        w.Int32(Hitpoints);
-        if (Definition.Military.Casern) Training?.WriteChecksum(w);
-        if (work.IsSacrifice) WriteSacrificeChecksum(w);
-        w.Bool(MarkedOutsideTerritory);
-    }
-
-    /// <summary>
-    /// The building's part of the state hash beyond <see cref="WriteChecksum"/> (the village writes it after its whole
+    /// The building's part of the state hash beyond its records (the village writes it after its whole
     /// checksum): the entrance cell, <c>lastRegenTick</c> (<see cref="SaveRemakeState"/>), the two stocks' totals, the spawn's
     /// busy flag, the destroyed mark, the blocking size, the stored soldiers' memory (<see cref="SaveSettlerSpawn"/>), and for
     /// working mode 9 the sacrifice component's save-only and remake fields (<see cref="WriteSacrificeState"/>).
@@ -344,12 +281,20 @@ public sealed partial class Building
     /// (<c>NeedGoods::Store</c> S 0064e310: per element the good id and the serving package, S 0064e0d0), the returning packages
     /// (<c>ReturningGoodSystem::Store</c> S 0055f080) and the carriers sent out.
     /// </summary>
-    void SaveDepot(SaveWriter w)
+    void SaveDepot(SaveWriter w, bool checksum)
     {
         w.Section("VillageDepot", 3);
-        w.Bool(DepotFlag08);
-        InputStock.Save(w);
-        OutputStock.Save(w);
+        if (checksum)
+        {
+            InputStock.SaveContents(w);                         // Depot::StoreUntagged S 0055ae70
+            OutputStock.SaveContents(w);
+        }
+        else
+        {
+            w.Bool(DepotFlag08);
+            InputStock.Save(w);
+            OutputStock.Save(w);
+        }
         w.Section("Transport Need Goods", 0);
         w.Count(Requests.Count);
         foreach (var r in Requests.All)
@@ -530,50 +475,6 @@ public sealed partial class Building
     }
 
     /// <summary>
-    /// <c>NVillage::Military::Store</c> S 005603f0 (<c>Village Military</c> v9, military.md §7) in the checksum, in place 4 for
-    /// every type (the save writes it for a <c>territoryBuilding</c> type only): the garrison, the attackers, distance A, the
-    /// cooldown, the defenders, the kind, the fight, the destroy countdown, distance B, the defence fraction, 3 and the three
-    /// slots (waiting soldiers, orders, load weight), the unconnected counter; then the catapult (<c>Village Catapult</c>
-    /// S 00567770: target, aim, the two stamps, direction, pending direction, projectile, seed).
-    /// </summary>
-    void WriteMilitaryChecksum(ChecksumWriter w)
-    {
-        var m = Military;
-        w.Int32(m.Garrison.Count);
-        foreach (var id in m.Garrison) w.Int64(id.Value);
-        w.Int32(m.Attackers.Count);
-        foreach (var id in m.Attackers) w.Int64(id.Value);
-        w.Int32(m.EnemyDistanceA);
-        w.Int32(m.CooldownTicks);
-        w.Int32(m.Defenders.Count);
-        foreach (var id in m.Defenders) w.Int64(id.Value);
-        w.Int32(SoldierKind);
-        w.Int64(Fight.Value);
-        w.Int32(DestroyCountdown);
-        w.Int32(m.EnemyDistanceB);
-        w.Single(m.DefenceFraction);
-        w.UInt32(3);
-        foreach (var slot in m.Slots)
-        {
-            w.Int32(slot.Waiting.Count);
-            foreach (var id in slot.Waiting) w.Int64(id.Value);
-            w.Int32(slot.Orders.Count);
-            foreach (var o in slot.Orders) w.Int64(o.Id.Value);
-            w.Single(slot.LoadWeight);
-        }
-        w.Int32(m.UnconnectedTicks);
-        var c = m.Catapult;
-        w.Int32(c.Target.X); w.Int32(c.Target.Y);
-        w.Int32(c.Aim.X); w.Int32(c.Aim.Y);
-        w.Single(c.RotationStartStamp);
-        w.Single(c.LastFireStamp);
-        w.Int32(c.Direction);
-        w.Int32(c.PendingDirection);
-        w.Int64(c.Projectile.Value);
-        w.Int32(c.TargetSeed);
-    }
-
-    /// <summary>
     /// <c>Catapult::Serialize</c> S 00567770 (<c>Village Catapult</c> v1): the target and aim cells, the rotation start and last
     /// fire stamps, the direction, the pending direction, the projectile, the target seed.
     /// </summary>
@@ -644,37 +545,17 @@ public sealed partial class Building
     }
 
     /// <summary>
-    /// The upgrade's part of the checksum (<c>Upgrade::Serialize</c> S 00567410 in <c>StoreForChecksum</c> order):
-    /// <c>bActive</c>; when active the target type id, the upgrade construction (remainingA, remainingB, builder, site stock,
-    /// type, paused) and the bulldozing helper's type.
-    /// </summary>
-    void WriteUpgradeChecksum(ChecksumWriter w)
-    {
-        var up = Upgrade;
-        w.Bool(up.Active);
-        if (!up.Active) return;
-        w.Int32(up.Target?.Id ?? -1);
-        w.Single(up.Site.RemainingA);
-        w.Single(up.Site.RemainingB);
-        w.Int64(up.Builder.Value);
-        up.Site.Stock.WriteChecksum(w);
-        w.Int32(up.SiteTypeEntry?.Id ?? -1);
-        w.Bool(up.Site.Paused);
-        w.Int32(up.BulldozingType?.Id ?? -1);
-    }
-
-    /// <summary>
     /// <c>VillageSacrifice::StoreSavegame</c> S 00560c30 (<c>VillageSacrifice</c> v0, working mode 9 only): the state, the
     /// running sacrifice, the definition id, then the building's research reference (+0x12c,
     /// <c>NLogic::ReferenceSacrificeDataReseach::Store</c> S 007753b0: a plain i32 index, no tag).
     /// </summary>
-    void SaveSacrifice(SaveWriter w)
+    void SaveSacrifice(SaveWriter w, bool checksum)
     {
         var s = Sacrifice;
         w.Section("VillageSacrifice", 0);
         w.Int32(s.State);
         w.Unique(s.Active);
-        w.Int32(s.SacrificeDefId);
+        if (!checksum) w.Int32(s.SacrificeDefId);             // VillageSacrifice::StoreForChecksum S 00560c80: left out
         w.Int32(s.ResearchRef);
     }
 
@@ -691,19 +572,6 @@ public sealed partial class Building
         s.Active = r.Unique();
         s.SacrificeDefId = r.Int32();
         s.ResearchRef = buildingVersion < 2 ? -1 : r.AtSection("logic UniqueId") ? (int)r.Unique().Value : r.Int32();
-    }
-
-    /// <summary>
-    /// The sacrifice part of <c>Building::StoreForChecksum</c> S 0055c690, for working mode 9 only, after the soldier training and
-    /// before the outside mark: <c>VillageSacrifice::StoreForChecksum</c> S 00560c80 (state and the running sacrifice's
-    /// reference, not the definition id), then the research reference.
-    /// </summary>
-    void WriteSacrificeChecksum(ChecksumWriter w)
-    {
-        var s = Sacrifice;
-        w.Int32(s.State);
-        w.Int64(s.Active.Value);
-        w.Int32(s.ResearchRef);
     }
 
     /// <summary>

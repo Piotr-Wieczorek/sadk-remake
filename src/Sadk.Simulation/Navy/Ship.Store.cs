@@ -9,7 +9,7 @@ namespace Core.Game.Navy;
 /// <para>
 /// The ship's serialisation (navy.md §7), in one place: the save record of the remake's ship extension in the original's
 /// <c>Ship::Store</c> order S 005bb060 (<see cref="Save"/>), its load, the checksum record (<c>Ship::StoreUntagged</c>
-/// S 005bb1a0, <see cref="WriteChecksum"/>) and the state hash's part.
+/// S 005bb1a0, <see cref="WriteChecksumRecord"/>) and the state hash's part.
 /// </para>
 /// </remarks>
 public sealed partial class Ship
@@ -19,25 +19,38 @@ public sealed partial class Ship
     /// number, cargo, condition, military), then what the original does not save (the sinking timer, the heading, the cached
     /// "cargo empty"). The expedition's goods requests are the transport's needs filed under the ship.
     /// </summary>
-    internal void Save(SaveWriter w, TransportSystem? transport)
+    internal void Save(SaveWriter w, TransportSystem? transport) => WriteRecord(w, transport, checksum: false);
+
+    /// <summary>
+    /// The record of <see cref="Save"/>, or with <paramref name="checksum"/> the checksum's <c>Ship::StoreUntagged</c> S 005bb1a0:
+    /// no construction record; <c>Movement::StoreUntagged</c> S 005b9500 calls the path through the vtable slot whose target writes
+    /// nothing (<c>Generic_NoOp</c> S 0064b9c0), so no path; the remake's own fields after the military left out.
+    /// </summary>
+    void WriteRecord(SaveWriter w, TransportSystem? transport, bool checksum)
     {
         w.Section("Navy Ship", 2);
         w.Unique(Id);
-        w.Section("NavyConstruction", 2);
-        w.Single(RemainingMain);
-        w.Single(RemainingFrame);
-        w.Unique(Constructor);
-        w.Cell(BuildCell);
-        w.Unique(Shipyard);
+        if (!checksum)
+        {
+            w.Section("NavyConstruction", 2);
+            w.Single(RemainingMain);
+            w.Single(RemainingFrame);
+            w.Unique(Constructor);
+            w.Cell(BuildCell);
+            w.Unique(Shipyard);
+        }
         var m = Movement;
         w.Section("Navy Movement", 1);
-        w.Section("Navy Path", 0);
-        w.Section("Movement Path Base", 1);
-        w.Bool(m.PathActive);
-        w.Cells(m.Path);
-        w.Bool(m.PathValid);
-        w.UInt32(m.PathIndex);
-        w.Bool(m.PathNew);
+        if (!checksum)
+        {
+            w.Section("Navy Path", 0);
+            w.Section("Movement Path Base", 1);
+            w.Bool(m.PathActive);
+            w.Cells(m.Path);
+            w.Bool(m.PathValid);
+            w.UInt32(m.PathIndex);
+            w.Bool(m.PathNew);
+        }
         w.Bool(m.Interrupted);
         w.Cell(m.MarkedTile);
         w.Unique(m.TargetHarbour);
@@ -82,6 +95,7 @@ public sealed partial class Ship
         NavySystem.Ids(w, MilitarySoldiers);
         w.Unique(MilitaryFight);
         w.Int32(MilitaryState);
+        if (checksum) return;
         // the remake's own: the sinking timer, the heading, the cached "cargo empty"
         w.Int32(SinkTimerId);
         w.Int32(SinkTimerLeft);
@@ -212,66 +226,10 @@ public sealed partial class Ship
         return s;
     }
 
-    // Ship::StoreUntagged S 005bb1a0 with Movement::StoreUntagged (the Navy Movement record of §7: path, interrupted, anchorage,
-    // harbour, route, cooldown, state, then NMovement::Base: cells and interpolator)
-    internal void WriteChecksum(ChecksumWriter w, bool full, TransportSystem? transport)
-    {
-        w.Int64(Id.Value);
-        if (full)
-        {
-            // Construction::Store (tag "NavyConstruction" version 2): remainingWork1, remainingWork2, constructor, buildCell, site
-            w.Single(RemainingMain);
-            w.Single(RemainingFrame);
-            w.Int64(Constructor.Value);
-            w.Int32(BuildCell.X); w.Int32(BuildCell.Y);
-            w.Int64(Shipyard.Value);
-        }
-        var m = Movement;
-        w.Int32(m.Path.Count);
-        foreach (var c in m.Path) { w.Int32(c.X); w.Int32(c.Y); }
-        w.UInt32(m.PathIndex);
-        w.Bool(m.PathValid);
-        w.Bool(m.PathNew);
-        w.Bool(m.Interrupted);
-        w.Int32(m.MarkedTile.X); w.Int32(m.MarkedTile.Y);
-        w.Int64(m.TargetHarbour.Value);
-        w.Int64(m.Route.Value);
-        w.Int32(m.AnchorSearchCooldown);
-        w.Int32(m.State);
-        w.Int32(m.Cell.X); w.Int32(m.Cell.Y);
-        w.Int32(m.Target.X); w.Int32(m.Target.Y);
-        w.Int32(m.Next.X); w.Int32(m.Next.Y);
-        w.Single(m.Interpolator.Progress);
-        w.Single(m.Interpolator.CarryOver);
-        w.Single(m.Interpolator.StepRate);
-        w.Int32(State);
-        w.Int32(StateCountdown);
-        // Expedition::Store S 005b7d30: bActive, the orders, the goods requests (good and package), the units, the state
-        w.Bool(ExpeditionActive);
-        w.Int32(ExpeditionOrders.Count);
-        foreach (var o in ExpeditionOrders) w.Int64(o.Id.Value);
-        var requests = transport?.NeedsOf(Id) ?? Array.Empty<NeedGood>();
-        w.Int32(requests.Count);
-        foreach (var n in requests)
-        {
-            GoodOrder.WriteId(w, n.Good);
-            w.Int64(n.Serving?.Id.Value ?? -1);
-        }
-        w.Int32(ExpeditionUnits.Count);
-        foreach (var u in ExpeditionUnits) w.Int64(u.Value);
-        w.Int32(ExpeditionState);
-        w.UInt32(ShipNumber);
-        w.Int32(Packages.Count);
-        foreach (var p in Packages) w.Int64(p.Value);
-        w.Int32(Settlers.Count);
-        foreach (var p in Settlers) w.Int64(p.Value);
-        w.Int32(Condition);
-        w.Bool(MilitaryActive);
-        w.Int32(MilitarySoldiers.Count);
-        foreach (var u in MilitarySoldiers) w.Int64(u.Value);
-        w.Int64(MilitaryFight.Value);
-        w.Int32(MilitaryState);
-    }
+    /// <summary>
+    /// <c>Ship::StoreUntagged</c> S 005bb1a0 in the navy's checksum record (<see cref="NavySystem.WriteChecksum"/>).
+    /// </summary>
+    internal void WriteChecksumRecord(SaveWriter w, TransportSystem? transport) => WriteRecord(w, transport, checksum: true);
 
     /// <summary>
     /// The ship's part of the state hash beyond its record (the navy writes it per ship after the routes and harbours): the

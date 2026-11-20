@@ -282,7 +282,7 @@ public sealed partial class SacrificeSystem : ISaveSection
     /// (<c>running</c>, then start tick, building and definition when running; the researched ids; the player index), the
     /// dependencies, the free tickets. Then what the save leaves out: the pause, its start tick, the cinematic flag, the
     /// rebuilt modifier tables and the lock maps. The original's net checksum takes none of it (logic-core.md §3.6): the
-    /// building's part is in the village's checksum (<see cref="Village.Building.WriteChecksum"/>).
+    /// building's part is in the village's checksum (<see cref="Village.Building.WriteChecksumRecord"/>).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {

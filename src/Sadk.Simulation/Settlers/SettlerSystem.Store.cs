@@ -88,6 +88,9 @@ public sealed partial class SettlerSystem : ISaveSection
 
     // ── checksum and state (settlers-jobs.md §7) ────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 4;
+
     /// <summary>
     /// <c>NSettlers::System::StoreUntagged</c> S 00654490: the six lists in type order 0..5, each
     /// (<c>StoreUntaggedSettlerVector</c> S 00654300) its count, then per settler the owner's index and the settler's

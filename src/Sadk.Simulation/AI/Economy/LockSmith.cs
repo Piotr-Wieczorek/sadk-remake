@@ -73,15 +73,6 @@ public sealed class LockSmith
     }
 
     /// <summary>
-    /// <c>LockSmith::Store</c> S 0058d000: active, the need's Unique.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int64(NeedId.Value);
-    }
-
-    /// <summary>
     /// <c>LockSmith::Store</c> S 0058d000: the tag <c>AI LockSmith</c> v0, active, the need's Unique.
     /// </summary>
     internal void Save(SaveWriter w)

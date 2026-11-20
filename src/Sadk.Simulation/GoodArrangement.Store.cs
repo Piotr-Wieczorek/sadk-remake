@@ -69,21 +69,4 @@ public sealed partial class GoodArrangement
             groups.Add(g);
         }
     }
-
-    /// <summary>
-    /// <c>"Good Arrangement"</c> v4 as the checksum stream sees it: the initialised byte, the count, per group its byte, its
-    /// entry count and entries (weight, accumulator, building type), its id. The entries' <c>used</c> byte is not stored.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int32(groups.Count);
-        foreach (var g in groups)
-        {
-            w.Bool(g.Initialized);
-            w.Int32(g.Entries.Count);
-            foreach (var e in g.Entries) { w.Single(e.Weight); w.Single(e.Accumulator); w.Int32(e.BuildingType); }
-            w.Int32(g.GroupId);
-        }
-    }
 }

@@ -134,11 +134,6 @@ public sealed class FoodArrangement
                 return;
             }
     }
-
-    /// <summary>
-    /// <c>FoodArrangement::Store</c> S 0058cbf0: active.
-    /// </summary>
-    internal void Write(ChecksumWriter w) => w.Bool(Active);
 }
 
 /// <summary>
@@ -325,13 +320,4 @@ public sealed class GoodsArrangement
     }
 
     int MinDistanceToEnemyMilitary(AiCell cell) => player.MinDistanceToEnemyMilitary(cell);
-
-    /// <summary>
-    /// <c>GoodsArrangement::Store</c> S 0058c1e0: active, the step.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.Int32(Step);
-    }
 }

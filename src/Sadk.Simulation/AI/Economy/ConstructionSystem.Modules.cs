@@ -67,11 +67,6 @@ public sealed partial class ConstructionSystem
         if (t % 389 == 0) SacrificeSite.Update();
     }
 
-    /// <summary>
-    /// ForesterConstruction.
-    /// </summary>
-    void WriteForester(ChecksumWriter w) => Forester.Write(w);
-
     void SaveForester(SaveWriter w) => Forester.Save(w);
 
     void LoadForester(SaveReader r) => Forester.Load(r);
@@ -105,15 +100,5 @@ public sealed partial class ConstructionSystem
         RegisterOrderOwner(Forester);
         RegisterOrderOwner(Ships);
         RegisterOrderOwner(Hunter);
-    }
-
-    /// <summary>
-    /// ShipConstruction, ConstructionHunter, sacrifice site.
-    /// </summary>
-    void WriteShipHunterSacrifice(ChecksumWriter w)
-    {
-        Ships.Write(w);
-        Hunter.Write(w);
-        SacrificeSite.Write(w);
     }
 }

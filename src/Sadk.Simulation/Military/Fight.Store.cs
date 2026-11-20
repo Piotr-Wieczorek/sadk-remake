@@ -18,10 +18,11 @@ public sealed partial class Fight
     /// (<c>Military GatheringPositionState</c> S 00577240), the three gathering cells (<c>Military GatheringPositions</c>
     /// S 00576bc0), i32 end countdown, bool ending, i32 defender, the ship references (<c>Logic ReferncesShip</c> S 007757f0).
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, ulong? next = null)
     {
         w.Section("Military Fight", 8);
-        w.Unique(Id);
+        if (next is { } global) w.Int64(unchecked((long)global));     // Fight::StoreUntagged S 00570fb0
+        else w.Unique(Id);
         w.Int32(AttackerPlayer);
         w.Bool(AssignDirty);
         w.UInt32(unchecked((uint)StartCountdown));
@@ -30,8 +31,8 @@ public sealed partial class Fight
         for (int side = 0; side < 2; side++)
         {
             SaveRefs(w, "Logic ReferncesFightGroup", GroupsOf(side).Select(g => g.Id).ToList());
-            Sides[side].Save(w);
-            w.Bool(Contact[side]);
+            Sides[side].Save(w, checksum: next.HasValue);
+            if (next is null) w.Bool(Contact[side]);
         }
         w.Section("Military GatheringPositionState", 0);
         w.Int32(GatheringMode);
@@ -90,36 +91,6 @@ public sealed partial class Fight
     }
 
     /// <summary>
-    /// <c>Fight::StoreUntagged</c> S 00570fb0: the global id counter, attacker, assignDirty, start countdown, target, target cell,
-    /// per side its group references, soldier references and gathering slot, the gathering mode and cells, the end countdown,
-    /// ending, the defender, the ships.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w, ulong next)
-    {
-        w.UInt64(next);
-        w.Int32(AttackerPlayer);
-        w.Bool(AssignDirty);
-        w.UInt32((uint)StartCountdown);
-        w.Int64(Target.Value);
-        w.Int32(TargetCell.X); w.Int32(TargetCell.Y);
-        for (int side = 0; side < 2; side++)
-        {
-            w.Int32(groups[side].Count);
-            foreach (var g in groups[side]) w.Int64(g.Id.Value);
-            w.Int32(sides[side].SoldierList.Count);
-            foreach (var s in sides[side].SoldierList) w.Int64(s.Value);
-            w.Int32(sides[side].GatheringSlot);
-        }
-        w.Int32(GatheringMode);
-        foreach (var c in gathering) { w.Int32(c.X); w.Int32(c.Y); }
-        w.Int32(EndCountdown);
-        w.Bool(Ending);
-        w.Int32(DefenderPlayer);
-        w.Int32(ships.Count);
-        foreach (var s in ships) w.Int64(s.Value);
-    }
-
-    /// <summary>
     /// The fight's part of the state hash beyond the checksum (the military writes it per fight after the projectiles' ids): its
     /// own id, the two contact bytes, per side the counts by kind and <c>everAddedByKind</c>.
     /// </summary>
@@ -171,11 +142,12 @@ public sealed partial class FightSoldierList
     /// (<c>Soldiers Container</c> S 0053d500), i32 gathering slot, <c>everAddedByKind</c> as two i32 (S 00574f10). The current
     /// counts are not stored: the post-load pass recounts them.
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, bool checksum = false)
     {
         w.Section("Military FightSoldierList", 2);
         Fight.SaveRefs(w, "Soldiers Container", SoldierList);
         w.Int32(GatheringSlot);
+        if (checksum) return;                                   // FightSoldierList::StoreUntagged S 00576870
         w.Int32(EverAddedByKind[0]);
         w.Int32(EverAddedByKind[1]);
     }
@@ -212,10 +184,11 @@ public sealed partial class FightGroup
     /// <c>FightGroup::Store</c> S 00573230: tag <c>Military FightGroup</c> v1, unique, the fight reference, the cell, the target
     /// soldier reference, the member references (<c>Soldiers Container</c>), i32 side, i32 kind.
     /// </summary>
-    internal void Save(SaveWriter w)
+    internal void Save(SaveWriter w, ulong? next = null)
     {
         w.Section("Military FightGroup", 1);
-        w.Unique(Id);
+        if (next is { } global) w.Int64(unchecked((long)global));     // FightGroup::StoreUntagged S 00573320
+        else w.Unique(Id);
         w.Unique(Fight.Id);
         w.Cell(Cell);
         w.Unique(Target);
@@ -247,18 +220,4 @@ public sealed partial class FightGroup
         return g;
     }
 
-    /// <summary>
-    /// <c>FightGroup::StoreUntagged</c> S 00573320.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w, ulong next)
-    {
-        w.UInt64(next);
-        w.Int64(Fight.Id.Value);
-        w.Int32(Cell.X); w.Int32(Cell.Y);
-        w.Int64(Target.Value);
-        w.Int32(Members.Count);
-        foreach (var m in Members) w.Int64(m.Value);
-        w.Int32(Side);
-        w.Int32(Kind);
-    }
 }

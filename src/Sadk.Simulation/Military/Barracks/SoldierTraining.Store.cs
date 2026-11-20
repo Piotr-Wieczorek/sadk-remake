@@ -40,18 +40,4 @@ public sealed partial class SoldierTraining
         Running = r.Bool();
         CurrentSlotIndex = v >= 1 ? r.Int32() : 1;
     }
-
-    /// <summary>
-    /// <c>"VillageCasern"</c> (S 00566a90): the two slots, the upgrade, the two good lists, running, the slot index. The
-    /// building's checksum writes it for <c>casern</c> types only (village-buildings.md §7, place 10).
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        foreach (var slot in slots) slot.WriteChecksum(w);
-        Upgrade.WriteChecksum(w);
-        RequiredGoods.WriteChecksum(w);
-        UnrequiredGoods.WriteChecksum(w);
-        w.Bool(Running);
-        w.Int32(CurrentSlotIndex);
-    }
 }

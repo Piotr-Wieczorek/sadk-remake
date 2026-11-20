@@ -54,47 +54,6 @@ public sealed partial class Flag
     }
 
     /// <summary>
-    /// The flag's head in the street net's checksum, the remake's canonical form (<see cref="StreetNetSystem.WriteChecksum"/>):
-    /// id, cell, the two net continents, the building.
-    /// </summary>
-    internal void WriteChecksumHead(ChecksumWriter w)
-    {
-        w.Int64(Id.Value);
-        w.Int32(Cell.X);
-        w.Int32(Cell.Y);
-        w.Int64(NetContinent(0).Value);
-        w.Int64(NetContinent(1).Value);
-        w.Int64(Building.Value);
-    }
-
-    /// <summary>
-    /// The rest of <c>Flag::Store</c> S 0066a370 in the checksum, in the order of <see cref="Save"/> (the tags left out): the
-    /// links (the other flag's and the street's ids), the stacks, the specialists, the orders, <c>lastServedTicket</c>, the
-    /// harbour, the waiting settlers, the parking.
-    /// </summary>
-    internal void WriteChecksumRecord(ChecksumWriter w)
-    {
-        w.Int32(links.Count);
-        foreach (var l in links)
-        {
-            w.Int64(l.Other.Id.Value);
-            w.Int64(l.Street.Id.Value);
-        }
-        Stacks.WriteChecksum(w, pkg => unchecked((ulong)pkg.Id.Value));
-        Refs(w, Specialists);
-        Refs(w, Orders);
-        w.Int32(LastServedTicket);
-        w.Int64(Harbour.Value);
-        Refs(w, WaitingSettlers);
-        w.Int32(Parking.Count);
-        foreach (var p in Parking)
-        {
-            w.Int32(p.X);
-            w.Int32(p.Y);
-        }
-    }
-
-    /// <summary>
     /// The flag's part of the state hash beyond the checksum (the street net writes it per flag in id order):
     /// <see cref="SearchMark"/>, <c>lastServedTicket</c>, the harbour.
     /// </summary>

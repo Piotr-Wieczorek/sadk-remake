@@ -52,16 +52,6 @@ public sealed class MinMaxCellIterator
     /// column 0 excluded, as the original tests).
     /// </summary>
     public bool IsInterior(GridPos p) => p.X > 0 && p.Y > 0 && p.X < LimitX && p.Y < LimitY;
-
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(0);
-        w.Int32(0);
-        w.Int32(X);
-        w.Int32(Y);
-        w.Int32(LimitX);
-        w.Int32(LimitY);
-    }
 }
 
 /// <summary>

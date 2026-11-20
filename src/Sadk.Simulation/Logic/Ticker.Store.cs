@@ -24,13 +24,4 @@ public sealed partial class Ticker
         int elapsed = r.Int32();
         Restore(elapsed, r.Int32());
     }
-
-    /// <summary>
-    /// The untagged store S 00775520 the checksum uses: <c>elapsed</c>, then <c>period</c>.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int32(Elapsed);
-        w.Int32(Period);
-    }
 }

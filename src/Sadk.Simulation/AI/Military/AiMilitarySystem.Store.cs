@@ -67,47 +67,6 @@ public sealed partial class AiMilitarySystem
     }
 
     /// <summary>
-    /// The AI military's checksum part, <c>MilitarySystem::Store</c> S 00585280 without the tags: active,
-    /// MilitaryBuildingCreation, MilitarySettings, the AttackSystem, SoldierCreation, CatapultConstruction, Weapon- and
-    /// CoinProduction, MilitaryUpgrade, the Casern, the attack watches (count, then each), the fight history (count, then each),
-    /// the MilitaryLimiter.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        MilitaryCreation.Write(w);
-        w.Bool(Allocation.Active);
-        w.Int32(Allocation.Countdown);
-        Attack.Write(w, AttackExpansionTarget);
-        w.Bool(Soldiers.Active);
-        w.Bool(Catapults.Active);
-        w.Int32(Catapults.ScanPos.X);
-        w.Int32(Catapults.ScanPos.Y);
-        w.Single(Catapults.BestScore);
-        w.Int32(Catapults.BestPos.X);
-        w.Int32(Catapults.BestPos.Y);
-        w.UInt32(Catapults.CellsPerStep);
-        Catapults.Order.Write(w);
-        foreach (var production in new ProductionModule[] { Weapons, Coins })
-        {
-            w.Bool(production.Active);
-            w.Int32(production.NeedsAdded);
-            w.Single(production.LastNeedTime);
-        }
-        w.Bool(Upgrade.Active);
-        w.UInt32(Upgrade.NextBuildingIndex);
-        w.Bool(Casern.Active);
-        Casern.Cursor.Write(w);
-        Casern.Order.Write(w);
-        w.Bool(Player.CasernPlacementEnabled);
-        w.UInt32((uint)AttackWatches.Count);
-        foreach (var watch in AttackWatches.Values) watch.Write(w);
-        w.UInt32((uint)FightHistory.Count);
-        foreach (var r in FightHistory) r.Write(w);
-        Limiter.Write(w);
-    }
-
-    /// <summary>
     /// <c>MilitarySystem::Load</c> S 00585d60: active; MilitaryBuildingCreation; the military half's records, read by their
     /// versions (<c>Ai AttackSystem</c>: the delay from 1; <c>Ai AttackTargetSelection</c>: one target at 0, three from 1;
     /// <c>Ai AttackExecution</c>: nothing more at 0, one position and the request at 1, three positions and the request at 2, six

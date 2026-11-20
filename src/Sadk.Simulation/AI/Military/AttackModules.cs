@@ -53,14 +53,6 @@ public sealed class AttackTarget
     /// <c>Generic_ResetPair_08</c>: only the position goes back to (−1, −1); radius, time and player stay.
     /// </summary>
     internal void ResetPos() => Pos = GridPos.None;
-
-    internal void Write(ChecksumWriter w)
-    {
-        AiState.Pos(w, Pos);
-        w.Int32(Radius);
-        w.Single(Time);
-        w.Int32(Player);
-    }
 }
 
 /// <summary>
@@ -91,12 +83,6 @@ public sealed class AttackTargetSelection
         foreach (var t in Targets)
             if (t.Pos.X >= 0) t.ResetPos();
         Active = false;
-    }
-
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        foreach (var t in Targets) t.Write(w);
     }
 }
 
@@ -166,20 +152,6 @@ public sealed class AttackSystem
         Budget = -1;
         Active = true;
     }
-
-    internal void Write(ChecksumWriter w, ExpansionTarget request)
-    {
-        w.Bool(Active);
-        Selection.Write(w);
-        w.Bool(Execution.Active);
-        for (int i = 0; i < 3; i++)
-        {
-            AiState.Pos(w, Execution.Primary[i]);
-            AiState.Pos(w, Execution.Secondary[i]);
-        }
-        request.Write(w);
-        w.Int32(Budget);
-    }
 }
 
 /// <summary>
@@ -196,12 +168,6 @@ public sealed class MilitaryLimiter
     /// +0x0c: the AI tick (<c>tick + 5 · index</c>) after which the next budget is granted; 0 from <c>Activate</c>.
     /// </summary>
     public uint NextTick { get; internal set; }
-
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32(NextTick);
-    }
 }
 
 /// <summary>
@@ -224,14 +190,6 @@ public sealed class AttackWatch
     /// +0x38 <c>bHandled</c>: the retreat or self-destruction roll was made.
     /// </summary>
     public bool Handled { get; internal set; }
-
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        w.Int64(Fight.Value);
-        w.Int64(Fight.Value);
-        w.Bool(Handled);
-    }
 }
 
 /// <summary>
@@ -280,15 +238,6 @@ public sealed class AiFightRecord
         AttackerCount = o.AttackerCount;
         DefenderCount = o.DefenderCount;
         Pos = o.Pos;
-    }
-
-    internal void Write(ChecksumWriter w)
-    {
-        w.Int32(Opponent);
-        w.Int32(WeDefend);
-        w.UInt32(AttackerCount);
-        w.UInt32(DefenderCount);
-        AiState.Pos(w, Pos);
     }
 }
 

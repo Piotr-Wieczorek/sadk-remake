@@ -34,6 +34,14 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
     public void Save(SaveWriter w)
     {
         w.Section("AI System", 2);
+        WriteBody(w);
+    }
+
+    /// <summary>
+    /// <c>NAI::System::StoreBody</c> S 00581b90: <see cref="Save"/> after its tag, the record the checksum hashes.
+    /// </summary>
+    void WriteBody(SaveWriter w)
+    {
         w.Bool(Initialized);
         var table = World.TryGetSystem<PlayerTable>(out var t) ? t : null;
         for (int i = 0; i < PlayerTable.SlotCount; i++)
@@ -47,24 +55,14 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
         w.Bool(Enabled);
     }
 
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 9;
+
     /// <summary>
-    /// <c>NAI::System::StoreBody</c> S 00581b90, item 9 of the lockstep checksum (§7): initialized; per slot the player
-    /// (<see cref="AiPlayer.Write"/>) and the military map of an active slot; the AI tick; the two resource maps; enabled. The
-    /// order of <see cref="Save"/>.
+    /// Item 9 of <c>nGame::System::ComputeChecksum</c> S 00784080: <c>NAI::System::StoreBody</c> S 00581b90 on the checksum
+    /// stream, so the record of <see cref="WriteBody"/> hashed in the untagged form (<see cref="ChecksumWriter.Record{T}"/>).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Bool(Initialized);
-        for (int i = 0; i < players.Length; i++)
-        {
-            players[i].Write(w);
-            if (Players[i].Active && i < militaryMaps.Length) militaryMaps[i].Write(w);
-        }
-        w.UInt32(AiTick);
-        ResourceMap.Write(w);
-        LowResResourceMap.Write(w);
-        w.Bool(Enabled);
-    }
+    public override void WriteChecksum(ChecksumWriter w) => w.Record(this, static (s, ai) => ai.WriteBody(s));
 
     /// <summary>
     /// <c>NAI::System::Load</c> S 005821f0: the players (made anew by <see cref="SimSystem.Start"/>) loaded; the military maps by

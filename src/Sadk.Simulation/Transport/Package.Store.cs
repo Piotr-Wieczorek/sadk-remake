@@ -76,36 +76,6 @@ public sealed partial class Package
     }
 
     /// <summary>
-    /// <c>NTransport::Package::Store</c> S 00651530 in the checksum, after the owner (the section tags left out): id, good, the
-    /// movement (S 0064f060: <c>hasTarget</c>, <c>hasNextWaypoint</c>, carrier, flag, next waypoint, <c>placedOnFlag</c>,
-    /// <c>revalidateCount</c>, the cache's hop, cell and net continent, ship), the target (S 0064ee00: building, ship), ticket
-    /// and blocked count. The fields and order of <see cref="Save"/>; the package holds no state beyond them.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int64(Id.Value);
-        GoodOrder.WriteId(w, Good);
-        w.Bool(HasTarget);
-        w.Bool(HasNextWaypoint);
-        w.Int64(Carrier.Value);
-        w.Int64(Flag.Value);
-        w.Int32(NextWaypoint.X);
-        w.Int32(NextWaypoint.Y);
-        w.Bool(PlacedOnFlag);
-        w.Int32(RevalidateCount);
-        w.Int32(CachedHop.X);
-        w.Int32(CachedHop.Y);
-        w.Int32(CachedFrom.X);
-        w.Int32(CachedFrom.Y);
-        w.Int64(CachedFromNet.Value);
-        w.Int64(CargoShip.Value);
-        w.Int64(TargetBuilding?.Id.Value ?? EntityId.None.Value);
-        w.Int64(TargetShip.Value);
-        w.Int32(Ticket);
-        w.Int32(BlockedCount);
-    }
-
-    /// <summary>
     /// The flag reference read by <see cref="Load"/>, until the relink.
     /// </summary>
     internal EntityId LoadedFlag { get; set; } = EntityId.None;

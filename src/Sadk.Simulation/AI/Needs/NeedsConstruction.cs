@@ -213,16 +213,6 @@ public sealed partial class NeedsConstruction : IOrderOwner
     AiNeed? FindNeed(EntityId id) => player.NeedsA.GetValueOrDefault(id) ?? player.NeedsB.GetValueOrDefault(id);
 
     /// <summary>
-    /// <c>NeedsConstruction::Store</c> S 00592bf0: active, the order, the target.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Order.Write(w);
-        w.Int64(Target.Value);
-    }
-
-    /// <summary>
     /// <c>NeedsConstruction::Store</c> S 00592bf0: the tag <c>AI NeedsConstruction</c> v0, active, the order, the target need's
     /// Unique.
     /// </summary>

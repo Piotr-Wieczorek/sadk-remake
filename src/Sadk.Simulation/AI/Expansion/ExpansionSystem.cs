@@ -140,18 +140,6 @@ public sealed class ExpansionSystem
     }
 
     /// <summary>
-    /// <c>ExpansionSystem::Store</c> S 00590e70: active, the current target, the candidate, the source, the expedition.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Current.Write(w);
-        Candidate.Write(w);
-        w.Int32(Source);
-        w.Bool(Expedition.Active);
-    }
-
-    /// <summary>
     /// <c>ExpansionSystem::Store</c> S 00590e70: the tag <c>Ai ExpansionSystem</c> v1; active; the current target; the candidate;
     /// the source; the expedition (S 005a0240: the tag <c>AI Expedition</c> v0, active).
     /// </summary>
@@ -418,18 +406,6 @@ public sealed class AiResourceSystem
     }
 
     /// <summary>
-    /// <c>ResourceSystem::Store</c> S 005905a0: active, the need references (count, Uniques), the request, the state.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32((uint)queue.Count);
-        foreach (var n in queue) w.Int64(n.Id.Value);
-        Target.Write(w);
-        w.Int32(State);
-    }
-
-    /// <summary>
     /// <c>ResourceSystem::Store</c> S 005905a0: the tag <c>Ai ResourceSystem</c> v0; active; the queue (<c>Ai ReferncesNeed</c>);
     /// the request; the state.
     /// </summary>
@@ -491,16 +467,6 @@ public sealed class ConqueredContinents
     {
         ids.Clear();
         Active = false;
-    }
-
-    /// <summary>
-    /// S 0058b510: active, the count, the ids in ascending order (a <c>std::set&lt;int&gt;</c>).
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        w.UInt32((uint)ids.Count);
-        foreach (int id in ids) w.Int32(id);
     }
 
     /// <summary>

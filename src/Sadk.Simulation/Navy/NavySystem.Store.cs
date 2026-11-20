@@ -148,64 +148,81 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// <c>NNavy::System::StoreUntagged</c> S 005b36a0 (navy.md §7), without the <c>initialized</c> byte: the ship count, per ship the
-    /// owner's index and <c>Ship::StoreUntagged</c> S 005bb1a0 (unique, movement, state, counter, expedition, name number, cargo,
-    /// condition, military; no construction record), then the routes and the harbours (the remake's form of
-    /// <c>ShipRouteList::StoreUntagged</c> and <c>HarborList::StoreUntagged</c>: ids, ends, ships, street, path; type, owner, cell,
-    /// exits with their docking positions, flag).
-    /// </summary>
-    public override void WriteChecksum(ChecksumWriter w) => Write(w, false);
+    /// <inheritdoc/>
+    public override int ChecksumOrder => 7;
 
-    void Write(ChecksumWriter w, bool full)
+    /// <summary>
+    /// <c>NNavy::System::StoreUntagged</c> S 005b36a0 (navy.md §7), item 7 of <c>nGame::System::ComputeChecksum</c> S 00784080,
+    /// as a record hashed untagged (<see cref="ChecksumWriter.Record{T}"/>, <see cref="WriteChecksumRecord"/>).
+    /// </summary>
+    public override void WriteChecksum(ChecksumWriter w) =>
+        w.Record((Navy: this, Next: World.Ids.Next), static (s, x) => x.Navy.WriteChecksumRecord(s, x.Next));
+
+    /// <summary>
+    /// <c>NNavy::System::StoreUntagged</c> S 005b36a0 (no <c>initialized</c> byte): the u32 ship count, per ship the owner's
+    /// index and <c>Ship::StoreUntagged</c> S 005bb1a0 (<see cref="Ship.WriteChecksumRecord"/>); <c>ShipRouteList::StoreUntagged</c>
+    /// S 005b7710 (no <c>bLoaded</c> byte): the count, per route <c>NavyShipRoute::StoreUntagged</c> S 005b6a00 (its id, the two
+    /// harbours, the ships, the street; no path); <c>HarborList::StoreUntagged</c> S 005b6540 (no <c>bLoaded</c> byte): the count,
+    /// per harbour its type id and <c>Harbor::StoreUntagged</c> S 005b52b0: the global next-id counter in place of its own id
+    /// (<c>LogicId_StoreGlobal</c> S 00538760), the owner, the cell, the exits (<c>HarborExit::SerializeNoTag</c> S 005bc3b0: the
+    /// docks, each its ship and cell; the route; the exit cell), the flag.
+    /// </summary>
+    void WriteChecksumRecord(SaveWriter w, ulong next)
     {
-        w.UInt32((uint)ships.Count);
+        w.Count(ships.Count);
         foreach (var s in ships)
         {
             w.Int32(s.Owner);
-            s.WriteChecksum(w, full, Transport);
+            s.WriteChecksumRecord(w, Transport);
         }
-        w.Int32(routes.Count);
+        w.Count(routes.Count);
         foreach (var r in routes)
         {
-            w.Int64(r.Id.Value);
-            w.Int64(r.HarbourA.Value);
-            w.Int64(r.HarbourB.Value);
-            w.Int32(r.Ships.Count);
-            foreach (var id in r.Ships) w.Int64(id.Value);
-            w.Int64(r.Street.Value);
-            w.Int32(r.Path.Count);
-            foreach (var c in r.Path) { w.Int32(c.X); w.Int32(c.Y); }
+            w.Unique(r.Id);
+            w.Unique(r.HarbourA);
+            w.Unique(r.HarbourB);
+            Ids(w, r.Ships);
+            w.Unique(r.Street);
         }
-        w.Int32(harbours.Count);
+        w.Count(harbours.Count);
         foreach (var h in harbours)
         {
-            w.Int64(h.Id.Value);
             w.Int32(h.TypeId);
+            w.Int64(unchecked((long)next));
             w.Int32(h.Owner);
-            w.Int32(h.Cell.X); w.Int32(h.Cell.Y);
-            w.Int32(h.Exits.Count);
+            w.Cell(h.Cell);
+            w.Count(h.Exits.Count);
             foreach (var e in h.Exits)
             {
-                w.Int32(e.Cell.X); w.Int32(e.Cell.Y);
-                w.Int64(e.Route.Value);
-                w.Int32(e.Docks.Count);
-                foreach (var d in e.Docks) { w.Int32(d.Cell.X); w.Int32(d.Cell.Y); w.Int64(d.Ship.Value); }
+                w.Count(e.Docks.Count);
+                foreach (var d in e.Docks)
+                {
+                    w.Unique(d.Ship);
+                    w.Cell(d.Cell);
+                }
+                w.Unique(e.Route);
+                w.Cell(e.Cell);
             }
-            w.Int64(h.Flag.Value);
+            w.Unique(h.Flag);
         }
     }
 
     /// <summary>
-    /// The whole state in the order of <c>NNavy::System::Store</c> S 005b35d0 (navy.md §7): the <c>initialized</c> byte, then per ship
-    /// the owner's index and <c>Ship::Store</c> S 005bb060 (the checksum's record with the construction record after the unique id),
-    /// the routes, the harbours; then what the original does not save: the ships' sinking timers (navy.md §7, "Not saved"); then
-    /// what the save keeps and the checksum's record leaves out: the movement's path flag and heading, the empty-cargo flag.
+    /// The whole state: the <c>initialized</c> byte, the checksum, the ships' records (<see cref="Ship.Save"/>: with the
+    /// construction, the path and the remake's own fields), the routes' paths, the harbours' own ids, then per ship what the
+    /// original does not save (<see cref="Ship.WriteState"/>).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
         w.Bool(Initialized);
-        Write(w, true);
+        WriteChecksum(w);
+        foreach (var s in ships) w.Record((Ship: s, Transport), static (sw, x) => x.Ship.Save(sw, x.Transport));
+        foreach (var r in routes)
+        {
+            w.Int32(r.Path.Count);
+            foreach (var c in r.Path) { w.Int32(c.X); w.Int32(c.Y); }
+        }
+        foreach (var h in harbours) w.Int64(h.Id.Value);
         foreach (var s in ships) s.WriteState(w);
     }
 }

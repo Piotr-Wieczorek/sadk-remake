@@ -129,13 +129,13 @@ public class LogicKernelTests
     }
 
     [Fact]
-    public void StockChecksumWritesCountAndEntriesInOrder()
+    public void StockContentsWriteCountAndEntriesInOrder()
     {
         var a = new Stock();
         a.AddOne(c.Stone);
         a.AddOne(c.Plank);
         var w = new ChecksumWriter();
-        a.WriteChecksum(w);
+        w.Record(a, static (s, stock) => stock.SaveContents(s));
         var x = new ChecksumWriter();
         x.UInt32(2);
         x.Int32(unchecked((int)0xc5c945a3));

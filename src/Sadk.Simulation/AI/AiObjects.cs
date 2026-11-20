@@ -171,24 +171,3 @@ public sealed class AiHarbor
 
     public int ContinentId { get; internal set; } = -1;
 }
-
-/// <summary>
-/// The shared state writers (ai-player.md §7, "Encodings of the shared value types"): a reference is the Unique of its target
-/// or −1, a position its two ints.
-/// </summary>
-public static class AiState
-{
-    public static void Ref(ChecksumWriter w, EntityId? id) => w.Int64(id?.Value ?? -1);
-
-    public static void Pos(ChecksumWriter w, MapPos p)
-    {
-        w.Int32(p.X);
-        w.Int32(p.Y);
-    }
-
-    public static void Pos(ChecksumWriter w, GridPos p)
-    {
-        w.Int32(p.X);
-        w.Int32(p.Y);
-    }
-}

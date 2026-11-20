@@ -39,13 +39,6 @@ public sealed class ExpansionTarget
         Pos = o.Pos;
         Time = o.Time;
     }
-
-    public void Write(ChecksumWriter w)
-    {
-        w.Int32(Kind);
-        AiState.Pos(w, Pos);
-        w.Single(Time);
-    }
 }
 
 /// <summary>
@@ -253,15 +246,6 @@ public sealed partial class NeedsArrangement
             }
         }
         return best;
-    }
-
-    /// <summary>
-    /// <c>NeedsArrangement::Store</c> S 005938d0: active, the expansion request.
-    /// </summary>
-    internal void Write(ChecksumWriter w)
-    {
-        w.Bool(Active);
-        Target.Write(w);
     }
 
     /// <summary>

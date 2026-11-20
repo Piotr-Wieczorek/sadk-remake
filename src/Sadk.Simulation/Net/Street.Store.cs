@@ -40,35 +40,6 @@ public sealed partial class Street
     }
 
     /// <summary>
-    /// <c>NNet::Street::Store</c> S 00669090 in the checksum, after the owner, in the order of <see cref="Save"/> (the tags and
-    /// the map updater left out): id, the path, the length, the two flags, the two carriers, the orders, the traffic count,
-    /// tick counter and average, the two <c>usable</c> bools, the type, for a sea street the ship route.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int64(Id.Value);
-        w.UInt32((uint)Path.Count);
-        foreach (var c in Path)
-        {
-            w.Int32(c.X);
-            w.Int32(c.Y);
-        }
-        w.Int32(Length);
-        w.Int64(StartFlag.Value);
-        w.Int64(EndFlag.Value);
-        w.Int64(Carrier.Value);
-        w.Int64(SecondCarrier.Value);
-        Refs(w, Orders);
-        w.Int32(Traffic.TrafficCount);
-        w.Int32(Traffic.TickCounter);
-        w.Single(Traffic.AvgTraffic);
-        w.Bool(Usable[0]);
-        w.Bool(Usable[1]);
-        w.Int32((int)StreetType);
-        if (StreetType == StreetType.Sea) w.Int64(ShipRoute.Value);
-    }
-
-    /// <summary>
     /// <c>NNet::Street::Load</c> S 00669b30 for the street net's load: a street of the owner with the stored id and fields,
     /// its middle cell recomputed; the flag references resolved through <paramref name="flagById"/> (the flags are read
     /// before the streets).

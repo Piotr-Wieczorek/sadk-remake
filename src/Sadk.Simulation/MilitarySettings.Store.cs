@@ -40,16 +40,4 @@ public sealed partial class MilitarySettings
             for (int i = 0; i < ignoreDistance.Length; i++) ignoreDistance[i] = r.Bool();
         if (v >= 2) DefenseFactor = r.Single();
     }
-
-    /// <summary>
-    /// The original's order (<c>NPlayer::Military::Store</c> S 005c09d0): three floats, eight flag bytes, one float.
-    /// </summary>
-    public void WriteChecksum(ChecksumWriter w)
-    {
-        w.Single(FarFactor);
-        w.Single(MediumFactor);
-        w.Single(NearFactor);
-        foreach (var f in ignoreDistance) w.Bool(f);
-        w.Single(DefenseFactor);
-    }
 }
