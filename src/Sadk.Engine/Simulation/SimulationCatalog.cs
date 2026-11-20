@@ -26,8 +26,9 @@ public sealed class SimulationCatalog
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, Diagnostics diagnostics,
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
-        IReadOnlyList<string> extendedBy)
+        IReadOnlyList<string> extendedBy, Mods.ModSettings? settings)
     {
+        this.settings = settings;
         ExtendedBy = extendedBy;
         Commands = commands;
         Systems = systems;
@@ -98,6 +99,15 @@ public sealed class SimulationCatalog
     /// </summary>
     public IReadOnlyList<(string Name, string Value)> StartupSettings { get; }
 
+    readonly Mods.ModSettings? settings;
+
+    /// <summary>
+    /// The mod set's match settings (<see cref="Simulation.MatchSettings"/>) with the values a new match starts with: the
+    /// settings' current ones (the profile's, which the options set outside a match), or each one's declared default
+    /// (<paramref name="defaults"/>: a save or a log that records none). A fresh object per call: a world owns its own.
+    /// </summary>
+    public MatchSettings MatchSettings(bool defaults = false) => Simulation.MatchSettings.From(settings, defaults);
+
     /// <summary>
     /// What kept the catalog from being complete (errors; a mod set with errors does not load) and what is worth a look
     /// (warnings), each with its owner.
@@ -166,7 +176,7 @@ public sealed class SimulationCatalog
         var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
-            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy);
+            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings);
     }
 
     /// <summary>

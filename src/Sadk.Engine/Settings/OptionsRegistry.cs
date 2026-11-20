@@ -95,8 +95,8 @@ public sealed class OptionsRegistry
     /// <summary>
     /// Adds the mods' places (<see cref="ModSettings.Tab"/>, <see cref="ModSettings.Section"/>) after what is there: first every
     /// mod's tabs in load order, so that a mod may name the tab of a mod loaded after it, then every mod's sections in load
-    /// order. A section lists the mod's user and startup settings (match settings are the host's, set in the pre-game room);
-    /// one without them is left out. A section that names no tab, or a tab no one added, goes onto a tab of its mod's own (its
+    /// order. A section lists the mod's settings of every scope (a match setting's control sets the value a new match starts
+    /// with, and in a running match sends its change to the match); one without settings is left out. A section that names no tab, or a tab no one added, goes onto a tab of its mod's own (its
     /// id the mod's, titled by <paramref name="titleOf"/>, made at the mod's first such section). A section id already taken
     /// becomes <c>&lt;mod id&gt;.&lt;id&gt;</c>.
     /// </summary>
@@ -118,7 +118,7 @@ public sealed class OptionsRegistry
         }
         foreach (var s in mods.Sections.OrderBy(s => Rank(s.ModId)))
         {
-            var items = s.Settings.Where(n => mods.Find(n)?.Scope is SettingScope.User or SettingScope.Startup).ToList();
+            var items = s.Settings.Where(n => mods.Find(n) is not null).ToList();
             if (items.Count == 0) continue;
             string tab = s.Tab is { } named && Tab(named) is not null ? named : OwnTab(s.ModId, titleOf);
             string id = sections.Any(x => x.Id == s.Id) ? $"{s.ModId}.{s.Id}" : s.Id;

@@ -223,15 +223,16 @@ public sealed class ModSettings
         declarations.Values.Where(d => d.Scope == scope).OrderBy(d => d.Name, StringComparer.Ordinal);
 
     /// <summary>
-    /// Changes a <see cref="SettingScope.User"/> setting while the mods run (the options screen); the game keeps it in the
-    /// profile. A startup or match setting cannot change here: the first needs the data stage again, the second belongs to
-    /// the match.
+    /// Changes a <see cref="SettingScope.User"/> setting while the mods run (the options screen), or the value of a
+    /// <see cref="SettingScope.Match"/> setting that the next match starts with (a running match keeps its own,
+    /// <c>World.MatchSettings</c>, which only its command changes); the game keeps it in the profile. A startup setting cannot
+    /// change here: it needs the data stage again (<see cref="SetPending"/>).
     /// </summary>
     [ModApi]
     public void Set(string name, object value)
     {
         if (!declarations.TryGetValue(name, out var d)) throw new KeyNotFoundException($"no setting {name}");
-        if (d.Scope != SettingScope.User) throw new InvalidOperationException($"{name} is a {d.Scope.ToString().ToLowerInvariant()} setting; only user settings change while the mods run");
+        if (d.Scope == SettingScope.Startup) throw new InvalidOperationException($"{name} is a startup setting; it changes for the next load of the mods (SetPending)");
         if (value.GetType() != d.Default.GetType()) throw new ArgumentException($"{name} takes a {d.Default.GetType().Name}, not a {value.GetType().Name}");
         if (!d.Accepts(value)) throw new ArgumentException($"{name}: {SettingValue.Format(value)} is outside its choices or range");
         values[name] = value;

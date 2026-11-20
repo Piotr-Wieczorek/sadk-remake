@@ -101,10 +101,14 @@ public static class Replay
     /// <summary>
     /// Builds the log's world from <c>catalog</c> (and, for a world from a map, the registry and the map the log's setup
     /// names) and runs <c>ticks</c> ticks (by default as many as the logged session ran), then the commands that ran after
-    /// its last tick.
+    /// its last tick. The world starts with the match settings the log records (<see cref="MatchIdentity.MatchSettings"/>; a log
+    /// of before them with each one's default) unless <c>inputs</c> name others.
     /// </summary>
     public static ReplayResult Run(SimulationCatalog catalog, CommandLog log, SimHostOptions options, int? ticks = null, WorldInputs? inputs = null)
     {
+        inputs ??= new WorldInputs();
+        if (inputs.MatchSettings is null && inputs.Save is null)
+            inputs = inputs with { MatchSettings = log.Identity.MatchSettings ?? Array.Empty<(string, string)>() };
         var world = new World(catalog, log.Setup, inputs);
         var transport = new ReplayTransport(log);
         var host = new SimHost(world, transport, options);

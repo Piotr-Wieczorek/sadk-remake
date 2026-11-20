@@ -145,6 +145,13 @@ public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map
     /// A save to load: <see cref="Map"/> is then its map part, and the build reads its logic part (<see cref="World.Load"/>).
     /// </summary>
     public SaveGame? Save { get; init; }
+
+    /// <summary>
+    /// The match settings a replay starts with (<see cref="Simulation.MatchSettings"/>, the log's record; empty for a log of
+    /// before match settings: the declared defaults); null for a new match, which takes the settings' current values. A
+    /// <see cref="Save"/> brings its own.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)>? MatchSettings { get; init; }
 }
 
 /// <summary>

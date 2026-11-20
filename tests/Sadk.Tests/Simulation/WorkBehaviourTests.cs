@@ -37,13 +37,17 @@ public sealed class WorkBehaviourTests
             Assert.Equal("core.game", implementation.Owner);
             Assert.IsAssignableFrom<IWorkBehaviour>(implementation.Instance);
         }
-        // the base game alone: no record, the identity's form 1, nothing in the checksum
+        // the base game alone: no record (the identity's part not recorded), nothing in the checksum
         Assert.Null(c.Named.Record);
         var identity = MatchIdentity.Of(c, null);
         Assert.Null(identity.Named);
         var w = new SimBinaryWriter();
         identity.Write(w);
-        Assert.Equal(1, w.ToArray()[0]);
+        Assert.Null(MatchIdentity.Read(new SimBinaryReader(w.ToArray())).Named);
+        Assert.Null((identity with { EngineVersion = "", MatchSettings = null }).Named);
+        var older = new SimBinaryWriter();
+        (identity with { EngineVersion = "", MatchSettings = null }).Write(older);
+        Assert.Equal(1, older.ToArray()[0]);                                    // without the parts of form 2 and 3: form 1
     }
 
     [Fact]

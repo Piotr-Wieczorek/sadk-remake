@@ -38,7 +38,7 @@ public sealed class SimulationCatalogTests
                          "core.game.startupgrade", "core.game.togglecaserntraining", "core.game.togglecasernupgrade",
                          "core.game.togglegoodflag", "core.game.toggleignoredistance", "core.game.toggleproduction",
                          "core.game.togglesoldierkind", "core.game.transportpriorities", "core.game.transportprioritiesreset",
-                         "engine.netticklength",
+                         "engine.matchsetting", "engine.netticklength",
                      },
                      c.Commands.Types.Select(t => t.Id));
     }

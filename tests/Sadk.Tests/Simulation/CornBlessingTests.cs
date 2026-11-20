@@ -26,16 +26,16 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     /// the units of the farm's product the farmer holds in his hands until the next reaping (the carried package and the
     /// extra packages made at the flag).
     /// </summary>
-    Harvests? Farm(string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog = null)
+    Harvests? Farm(string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog = null, Action<World>? afterFirstHarvest = null)
     {
         if (!MatchKit.Available) return null;
         foreach (var name in MatchKit.FreeGameMaps)
-            if (Farm(name, tribeKey, blessing, harvests, catalog) is { } h) return h;
+            if (Farm(name, tribeKey, blessing, harvests, catalog, afterFirstHarvest) is { } h) return h;
         Assert.Fail($"no map has room for a {tribeKey} farm next to the castle of slot 0");
         return null;
     }
 
-    Harvests? Farm(string mapName, string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog)
+    Harvests? Farm(string mapName, string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog, Action<World>? afterFirstHarvest)
     {
         var map = MatchKit.Map(mapName);
         int tribeId = MatchKit.Registry.Get(BaseKinds.Tribe, tribeKey).OriginalId!.Value;
@@ -84,6 +84,7 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
                     case ActionTimerStarted { Kind: 4 } k when k.Entity == worker:
                         if (reaping < 0) reaping = world.Tick;
                         perHarvest.Add(0);
+                        if (perHarvest.Count == 2) afterFirstHarvest?.Invoke(world);
                         break;
                     case CarriedPackageChanged p when p.Settler == worker && ReferenceEquals(p.Good, product) && perHarvest.Count > 0:
                         perHarvest[^1]++;
@@ -164,5 +165,21 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
         var off = MatchKit.RefinedCatalog(("fieldBlessing", "false"));
         Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, off)!.PerHarvest);
         Assert.Equal(new[] { 4, 4, 4 }, Farm("bavarians", "sacrifice_nilflood", 3, off)!.PerHarvest);
+    }
+
+    [Fact]
+    public void TheFieldBlessingOfTheEgyptiansDoublesFromTheTickOfItsSwitch()
+    {
+        // refined's fix switched off for the match, on by the match setting's command as the second harvest begins: the blessed
+        // Egyptian farm reaps the original's single unit until then, twice that from the next harvest on
+        var off = MatchKit.Available ? MatchKit.RefinedCatalog(("fieldBlessing", "false")) : null;
+        int? switchedAt = null;
+        if (Farm("egyptians", "sacrifice_nilfloodEgypt", 3, off, world =>
+            {
+                Assert.True(world.Execute(new SetMatchSetting("refined.fieldBlessing", "true"), 0).Accepted);
+                switchedAt = world.Tick;
+            }) is not { } h) return;
+        Assert.NotNull(switchedAt);
+        Assert.Equal(new[] { 1, 2, 2 }, h.PerHarvest);
     }
 }

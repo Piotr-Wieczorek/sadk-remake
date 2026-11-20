@@ -5,7 +5,9 @@ namespace Sadk.Engine.Simulation;
 /// (mods.md §6.5), the match set (the simulation mods in load order, id and version), the systems of the tick (id and owner),
 /// the game rules with their layers (<see cref="RuleSet.Record"/>), the startup settings with their values
 /// (<see cref="Mods.ModSettings.Startup"/>) and, when a mod added or replaced one, the named implementations
-/// (<see cref="NamedImplementations.Record"/>: the work behaviours). A load or replay compares it with the running mod set's (<see cref="Compare"/>) and
+/// (<see cref="NamedImplementations.Record"/>: the work behaviours), the engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>)
+/// and the match settings with their values (<see cref="Simulation.MatchSettings.Record"/>: a save's as they were when it was
+/// made, a log's as the match started; a load or a replay takes them, the commands of the log change them). A load or replay compares it with the running mod set's (<see cref="Compare"/>) and
 /// warns of every part that differs: the match goes on by the running set's code and data, which differs from the recorded
 /// match from there on.
 /// <para>
@@ -16,10 +18,10 @@ namespace Sadk.Engine.Simulation;
 public sealed record MatchIdentity
 {
     /// <summary>
-    /// The newest form <see cref="Write"/> writes: 2 with <see cref="Named"/>; without it, form 1, which ends after the startup
-    /// settings, so a match without named implementations of mods writes what it wrote before the part existed.
+    /// The newest form <see cref="Write"/> writes: 3 with <see cref="EngineVersion"/> or <see cref="MatchSettings"/>, 2 with
+    /// <see cref="Named"/> alone; without any of them, form 1, which ends after the startup settings.
     /// </summary>
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
 
     /// <summary>
     /// The registry checksum of the mod set; empty when not recorded.
@@ -53,8 +55,20 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Name, string Implementation)>? Named { get; init; }
 
     /// <summary>
+    /// The engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>); empty when not recorded (before form 3).
+    /// </summary>
+    public string EngineVersion { get; init; } = "";
+
+    /// <summary>
+    /// The match settings and their values, in name order (<see cref="Simulation.MatchSettings.Record"/>); null when not recorded
+    /// (before form 3).
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)>? MatchSettings { get; init; }
+
+    /// <summary>
     /// The identity of a mod set's simulation: its catalog's match set, systems, rules, startup settings and named
-    /// implementations, and the registry's checksum.
+    /// implementations, the match settings with the values a new match takes, the registry's checksum and the engine's
+    /// version. A world's (<see cref="World.Identity"/>) has its own rules' layers and match settings.
     /// </summary>
     public static MatchIdentity Of(SimulationCatalog catalog, Registry.Registry? registry) => new()
     {
@@ -64,15 +78,19 @@ public sealed record MatchIdentity
         Rules = catalog.Rules.Record,
         StartupSettings = catalog.StartupSettings,
         Named = catalog.Named.Record,
+        EngineVersion = Sadk.Engine.Mods.EngineInfo.Version.ToString(),
+        MatchSettings = catalog.MatchSettings().Record,
     };
 
     /// <summary>
     /// The identity in the simulation's binary form: the form version, the registry checksum, then each part as its count plus
-    /// one (0: not recorded) and its entries as strings; <see cref="Named"/> only in form 2.
+    /// one (0: not recorded) and its entries as strings; <see cref="Named"/> from form 2 on, <see cref="EngineVersion"/> and
+    /// <see cref="MatchSettings"/> in form 3.
     /// </summary>
     public void Write(SimBinaryWriter w)
     {
-        w.VarUInt(Named is null ? 1u : FormatVersion);
+        uint form = EngineVersion.Length > 0 || MatchSettings is not null ? 3u : Named is not null ? 2u : 1u;
+        w.VarUInt(form);
         w.String(RegistryChecksum);
         WritePairs(w, Mods);
         WritePairs(w, Systems);
@@ -88,7 +106,12 @@ public sealed record MatchIdentity
             }
         }
         WritePairs(w, StartupSettings);
-        if (Named is not null) WritePairs(w, Named);
+        if (form >= 2) WritePairs(w, Named);
+        if (form >= 3)
+        {
+            w.String(EngineVersion);
+            WritePairs(w, MatchSettings);
+        }
     }
 
     /// <summary>
@@ -115,9 +138,12 @@ public sealed record MatchIdentity
         }
         var startup = ReadPairs(r);
         var named = version >= 2 ? ReadPairs(r) : null;
+        var engine = version >= 3 ? r.String() ?? "" : "";
+        var match = version >= 3 ? ReadPairs(r) : null;
         return new MatchIdentity
         {
             RegistryChecksum = checksum, Mods = mods, Systems = systems, Rules = rules, StartupSettings = startup, Named = named,
+            EngineVersion = engine, MatchSettings = match,
         };
     }
 
@@ -150,7 +176,8 @@ public sealed record MatchIdentity
     /// <summary>
     /// The warnings of a match recorded as this identity and continued with <paramref name="current"/>, one per part both
     /// record and that differs: the registry checksum, the mods, the systems, the rules, the startup settings, the named
-    /// implementations.
+    /// implementations, the engine's version, and the names of the match settings (not their values: a load and a replay
+    /// take the recorded values, <see cref="World.MatchSettings"/>).
     /// <paramref name="what"/> names the record ("the save", "the log").
     /// </summary>
     public IReadOnlyList<string> Compare(MatchIdentity current, string what)
@@ -174,6 +201,15 @@ public sealed record MatchIdentity
             warnings.Add($"{what} ran with the startup settings {List(startup, "=")}; this mod set's are {List(values, "=")}");
         if (Named is { } named && current.Named is { } registered && !named.SequenceEqual(registered))
             warnings.Add($"{what} ran with the named implementations {List(named, "=")}; this mod set's are {List(registered, "=")}");
+        if (EngineVersion.Length > 0 && current.EngineVersion.Length > 0 && EngineVersion != current.EngineVersion)
+            warnings.Add($"{what} was made by the engine {EngineVersion}; this one is {current.EngineVersion}");
+        if (MatchSettings is { } match && current.MatchSettings is { } declared)
+        {
+            var unknown = match.Select(m => m.Name).Except(declared.Select(d => d.Name)).ToList();
+            var unrecorded = declared.Select(d => d.Name).Except(match.Select(m => m.Name)).ToList();
+            if (unknown.Count + unrecorded.Count > 0)
+                warnings.Add($"{what}'s match settings differ from this mod set's: {Ids(unknown)} not declared here, {Ids(unrecorded)} not recorded (at their defaults)");
+        }
         return warnings;
     }
 

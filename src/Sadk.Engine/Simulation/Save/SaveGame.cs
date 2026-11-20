@@ -12,9 +12,11 @@ namespace Sadk.Engine.Simulation;
 /// <para>
 /// The layout of the plaintext is the original's up to the end of the logic part: <c>Game File Map</c> v1 with the map file's
 /// sections (§3.2), then <c>Game File Logic</c> v6 with the random generator and the subsystems' sections (§3.3). The original
-/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v3 with the match's
+/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v4 with the match's
 /// identity (<see cref="MatchIdentity"/>: the registry's checksum, the mods with their versions, the systems, the game rules
-/// with their layers, the startup settings; v2 has the checksum, the systems and the rules, v1 no rules), the match setup,
+/// with their layers, the startup settings, the named implementations, the engine's version and the match settings with their
+/// values as they were when the save was made; v3 has the identity without the engine's version and the match settings, so
+/// its match starts with each match setting's default; v2 has the checksum, the systems and the rules, v1 no rules), the match setup,
 /// the session values and the extension sections
 /// (<see cref="SavePart.Extension"/>), each under its system's id and with its length; then a 16-byte footer, <c>SADKSAVE</c>,
 /// the offset of the remake part and the footer's version, so the remake part is found without reading the logic part.
@@ -31,7 +33,7 @@ public sealed class SaveGame
     /// <summary>
     /// The version of the remake part (<c>Remake Save</c>).
     /// </summary>
-    public const int RemakeVersion = 3;
+    public const int RemakeVersion = 4;
 
     /// <summary>
     /// The extension of the original's saves (its map type 110, <c>.aav</c>; save-format.md §2.6), and of the remake's when
@@ -226,7 +228,7 @@ public sealed class SaveGame
         if (offset < LogicOffset || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
         RemakeOffset = offset;
         var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
-        int version = r.Section("Remake Save", 1, 2, RemakeVersion);
+        int version = r.Section("Remake Save", 1, 2, 3, RemakeVersion);
         Identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
         var setup = r.Block();
         int setupVersion = setup.Int32();

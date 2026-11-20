@@ -26,6 +26,13 @@ public interface IWorldView
     RuleSet Rules { get; }
 
     /// <summary>
+    /// The match settings the match runs with (<see cref="Simulation.MatchSettings"/>; the options panel shows them in a match and
+    /// changes them by their command). The simulation changes them at a tick boundary only, so read them between ticks or
+    /// follow <see cref="MatchSettingChanged"/>.
+    /// </summary>
+    MatchSettings MatchSettings { get; }
+
+    /// <summary>
     /// The map's grids; null for a world without a map system.
     /// </summary>
     IMapView? Map { get; }
@@ -128,6 +135,13 @@ public sealed partial class World : IWorldView
         Random = new SimRandom(setup.RandomSeed);
         Ids = new UniqueIds();
         Session = new SessionState(this, setup);
+        // the match settings: a save's or a log's recorded values over the declared defaults (one of before match settings
+        // records none and starts with the defaults), else the settings' values as the match is set up
+        var recorded = inputs?.Save is { } save ? save.Identity?.MatchSettings ?? Array.Empty<(string, string)>() : inputs?.MatchSettings;
+        MatchSettings = catalog.MatchSettings(defaults: recorded is not null);
+        if (recorded is not null)
+            foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
+        Rules = catalog.Rules.ForMatch(MatchSettings);
         MapBatch = new MapUpdateBatch(this);
         systems = catalog.Systems.Select(s => s.Create()).ToArray();
         ticks = catalog.Systems.Select(s => s.ReplacedBy is null).ToArray();
@@ -148,16 +162,42 @@ public sealed partial class World : IWorldView
     public MatchSetup Setup { get; }
 
     /// <summary>
-    /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match: a system takes
-    /// the rule it calls once (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it.
+    /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match and bound to
+    /// the world's <see cref="MatchSettings"/> (<see cref="RuleSet.ForMatch"/>): a system takes the rule it calls once
+    /// (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it; a match setting that switches a layer or sets a
+    /// parameter changes the object it holds.
     /// </summary>
-    public RuleSet Rules => Catalog.Rules;
+    public RuleSet Rules { get; }
+
+    /// <summary>
+    /// The values of the mod set's match settings in this match (docs/remake/mods.md §6.2): simulation state, saved, logged and
+    /// checksummed; changed only by <see cref="SetMatchSetting"/>.
+    /// </summary>
+    public MatchSettings MatchSettings { get; }
+
+    /// <summary>
+    /// Changes a match setting (its full name; a value of its declared type that it accepts), emits
+    /// <see cref="MatchSettingChanged"/> and updates the rules that read it. The command <see cref="Simulation.SetMatchSetting"/> calls
+    /// it at its tick; simulation code of a mod may too (a map script's rule), as every machine runs it at the same tick.
+    /// </summary>
+    public void SetMatchSetting(string name, object value)
+    {
+        if (MatchSettings.Find(name) is not { } d) throw new KeyNotFoundException($"no match setting {name}");
+        if (value.GetType() != d.Type) throw new ArgumentException($"{name} takes a {d.Type.Name}, not a {value.GetType().Name}");
+        if (!d.Accepts(value)) throw new ArgumentException($"{name}: {Settings.SettingValue.Format(value)} is outside its choices or range");
+        MatchSettings.Set(name, value);
+        Emit(new MatchSettingChanged(name, Settings.SettingValue.Format(value)));
+    }
 
     /// <summary>
     /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of"/>: its catalog and its
-    /// registry).
+    /// registry, its rules' layers and its match settings as they are now).
     /// </summary>
-    public MatchIdentity Identity => MatchIdentity.Of(Catalog, Registry);
+    public MatchIdentity Identity => MatchIdentity.Of(Catalog, Registry) with
+    {
+        Rules = Rules.Record,
+        MatchSettings = MatchSettings.Record,
+    };
 
     /// <summary>
     /// The registry the world's types come from; null for a world built without one (a world without a map may).
@@ -507,7 +547,8 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
-    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the named
+    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match
+    /// settings no rule reads (<see cref="MatchSettings"/>), the named
     /// implementations when a mod added or replaced one (<see cref="NamedImplementations.WriteChecksum"/>), every system in tick
     /// order, the unique id counter, as a CRC-32
     /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
@@ -520,6 +561,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
+        MatchSettings.WriteChecksum(w, Rules.MatchBound);
         Catalog.Named.WriteChecksum(w);
         foreach (var s in systems)
         {
@@ -542,6 +584,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Rules.WriteChecksum(w);
+        MatchSettings.WriteChecksum(w, Rules.MatchBound);
         Catalog.Named.WriteChecksum(w);
         foreach (var s in systems)
         {

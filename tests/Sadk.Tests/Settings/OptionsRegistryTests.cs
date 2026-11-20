@@ -98,7 +98,7 @@ public sealed class OptionsRegistryTests
     }
 
     [Fact]
-    public void UnlistedMatchAndAdvancedSettingsAreLeftOutWhereTheyShouldBe()
+    public void UnlistedAndAdvancedSettingsAreLeftOutWhereTheyShouldBeAndMatchSettingsListed()
     {
         var mods = Declared(("m", s =>
         {
@@ -113,8 +113,8 @@ public sealed class OptionsRegistryTests
         Assert.Equal(new[] { "display", "preset" }, r.SectionsOf("graphics", advanced: false).Select(s => s.Id));
         Assert.Equal(new[] { "display", "preset", "video", "look" }, r.SectionsOf("graphics").Select(s => s.Id));
         Assert.DoesNotContain(r.Sections, s => s.Items.Contains("m.stored"));
-        // a section of match settings only is not shown (the host sets them in the pre-game room)
-        Assert.DoesNotContain(r.Sections, s => s.Id == "rules");
+        // a section of match settings is shown: outside a match it sets a new match's value, in one it sends the match's command
+        Assert.Contains(r.Sections, s => s.Id == "rules" && s.Items.Contains("m.speed"));
         Assert.True(mods.Has("m.stored"));
     }
 

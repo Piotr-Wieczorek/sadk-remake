@@ -104,3 +104,37 @@ public sealed class HeavyBlows(Core.Game.Military.IStrikeRule below) : Core.Game
 
     public int Damage(in Core.Game.Military.DamageQuery q) => 2 * below.Damage(q);
 }
+
+/// <summary>
+/// The match settings of <see cref="AnswerMatchTimes"/> and <see cref="AnswerMatchReplaced"/>: switched and set during a match.
+/// </summary>
+public sealed class AnswerMatchSettings : ISettingsStage
+{
+    public void Declare(ModSettings settings)
+    {
+        settings.Bool("times", true, SettingScope.Match);
+        settings.Int("factor", 2, 1, 9, SettingScope.Match);
+        settings.Bool("replace", false, SettingScope.Match);
+        settings.Int("unread", 4, 0, 9, SettingScope.Match);
+    }
+}
+
+/// <summary>
+/// Wraps: the answer below times the match setting <c>factor</c>, while the match setting <c>times</c> is on.
+/// </summary>
+[Rule(Setting = "times")]
+public sealed class AnswerMatchTimes(IAnswerRule below) : IAnswerRule
+{
+    [MatchSetting("factor")] public int Factor { get; set; } = 1;
+
+    public int Answer(int x) => below.Answer(x) * Factor;
+}
+
+/// <summary>
+/// Replaces: 42, while the match setting <c>replace</c> is on.
+/// </summary>
+[Rule(Setting = "replace")]
+public sealed class AnswerMatchReplaced : IAnswerRule
+{
+    public int Answer(int x) => 42;
+}

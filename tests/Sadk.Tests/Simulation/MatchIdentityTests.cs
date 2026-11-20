@@ -111,11 +111,15 @@ public sealed class MatchIdentityTests
         var same = World.Load(catalog, MatchKit.Registry, save);
         Assert.DoesNotContain(same.BuildWarnings, w => w.Contains("ran with") || w.Contains("ran by") || w.Contains("systems"));
 
+        Assert.Equal(Sadk.Engine.Mods.EngineInfo.Version.ToString(), save.Identity.EngineVersion);
+        Assert.Equal(world.MatchSettings.Record, save.Identity.MatchSettings);
+
+        // another mod version warns; the match settings are the match's: the save's value, not the profile's of the set
         var newer = Catalog(new[] { ("core.game", "1.0.0"), ("refined", "1.1.0") }, ("fieldBlessing", "false"));
         var other = World.Load(newer, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
         Assert.Contains("the save ran with the mods core.game 1.0.0, refined 1.0.0; this mod set's are core.game 1.0.0, refined 1.1.0", other.BuildWarnings);
-        Assert.Contains(other.BuildWarnings, w => w.StartsWith("the save ran with the startup settings") && w.Contains("refined.fieldBlessing=false"));
-        Assert.Contains(other.BuildWarnings, w => w.StartsWith("the save ran by the rules"));
+        Assert.True(other.MatchSettings.Get<bool>("refined.fieldBlessing"));
+        Assert.DoesNotContain(other.BuildWarnings, w => w.StartsWith("the save ran by the rules") || w.Contains("match settings"));
 
         // a save of the remake part's version 2 (checksum, systems, rules) is still read; it records no mods
         var v2 = AsVersion2(bytes, save);
@@ -126,7 +130,7 @@ public sealed class MatchIdentityTests
         var loaded = World.Load(newer, MatchKit.Registry, old);
         Assert.Equal(world.Tick, loaded.Tick);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("ran with the mods"));
-        Assert.Contains(loaded.BuildWarnings, w => w.StartsWith("the save ran by the rules"));
+        Assert.True(loaded.MatchSettings.Get<bool>("refined.fieldBlessing"));                // recorded none: the default
 
         // the command log of the session, in its format and in the format 5 before it
         host.FinishLog();

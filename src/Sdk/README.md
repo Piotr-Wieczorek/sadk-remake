@@ -588,6 +588,13 @@ public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
 }
 ```
 
+A switch or a parameter may be a match setting instead (`SettingScope.Match`; a parameter then carries
+`[MatchSetting("name")]`): the layer stays in the rule's chain and the host may change it during the match, by the command
+`engine.matchsetting` (`SetMatchSetting`, sent by the options panel in a match), at the same tick on every machine. While
+the switch is off every call passes your layer by to the implementation below, which must exist; the rule's interface must
+then be public and without generic or static members. The match saves, logs and checksums the values (`World.MatchSettings`;
+`MatchSettingChanged` when one changes). refined switches its fixes this way.
+
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
 and replay record which implementations ran, and a match whose rules differ from the base game's no longer runs in step
@@ -1351,11 +1358,13 @@ added in `OnLoad` with `ctx.AddSettingsStage(...)`. A name without a dot becomes
 and `String` declare a value; `Int` and `Float` with a minimum and a maximum are shown as a slider, `Choice` (a text that
 is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
 once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
-applies the next time the mods load) and `Match`. A setting is labelled by the text key `!<full name>` from your text
+applies the next time the mods load) and `Match` (part of the match: a new match starts with the options' value, the
+match saves, logs and checksums it, and in a running match only its command changes it: `World.MatchSettings.Get<T>`,
+`World.SetMatchSetting`, the command `SetMatchSetting`, the event `MatchSettingChanged`). A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
 
 A startup setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
-(`[Rule(Setting = …)]`), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
+(`[Rule(Setting = …)]`, which takes a bool match setting too, switched during the match), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
 decision: `[PlacementRule("vikings.onContinent", Setting = "continents")]`) and on a system
 (`[SimSystem("vikings.raids", …, Setting = "raids")]`). While it is false the piece is left out as if your mod had none:
 a name it replaces keeps the earlier mod's implementation, a switched-off system does not run, holds no state and is not in
@@ -1366,12 +1375,12 @@ none of these, so a match without your mod runs as the original.
 Where the options show them is yours to choose. The tabs are an open registry: the engine's `graphics`, `shadows`,
 `quality`, `audio`, `keys` (key bindings, and core.game's camera and cursor), `interface`, core.game's `game`, and every tab
 a mod adds with `Tab(id, title)` are equal. `Section(id, title, tab)` opens a section of your own; the settings you declare
-after it stand in it, in their order, your user settings first and your startup settings under a note. Sections stand in
+after it stand in it, in their order, your user and match settings first and your startup settings under a note. Sections stand in
 the order they are inserted (the engine's first, then the mods' in load order). A section that names no tab, or one no
 loaded mod adds, goes onto a tab of your own under your mod's title, and so do settings declared before any `Section`.
 `Section(..., advanced: true)` shows only while the player has the advanced graphics on (for graphics settings beside the
-engine's); `Unlisted()` keeps the settings after it stored but out of the options. Match settings are not listed (the host
-sets them in the pre-game room).
+engine's); `Unlisted()` keeps the settings after it stored but out of the options. A match setting's control sets the value
+the next match starts with; opened in a match, it shows the match's value and sends a change as the match's command.
 
 ```csharp
 public sealed class VikingsSettings : ISettingsStage               // ctx.AddSettingsStage(new VikingsSettings()) in OnLoad
@@ -1763,18 +1772,19 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
   `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
   `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
-  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`, `NamedAttribute`,
-  `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
-  `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
-  `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,
-  `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`,
-  `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`,
-  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SettlerRoute`, `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
-  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
-  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
-  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`, `MatchSettingChanged`,
+  `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
+  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
+  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
+  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
+  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
+  `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
+  `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`,
+  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
+  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
+  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
+  `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,
   `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`

@@ -282,7 +282,9 @@ from the options registry (`EngineOptions.Build`, `Sadk.Engine.Settings.OptionsR
 (display, the graphics preset and, with the advanced graphics, the original's VIDEO group), Shadows and Quality (advanced
 only), Sound, Controls (`keys`: the key bindings, then core.game's INPUT group with the camera and cursor), Interface
 (language, font, the "Advanced graphics" switch), then the mods' places in load order: core.game's own tab Game (`game`:
-its GAME group, refined's switches in a group after it, startup settings under a note: they apply when the mods load again);
+its GAME group, refined's switches in a group after it; a mod's user and match settings first, its startup settings under a
+note: they apply when the mods load again. A match setting's control sets the value a new match starts with; in a match it
+shows the match's value and sends a change as the command `engine.matchsetting`, which the match takes at a tick);
 a mod that names no place gets a tab of its own. There is no Mods tab. By default the graphics show only the five quality
 presets (`GraphicsPresets`: the original's presets 0..4, `Settings::ApplyQualityPreset` S 00695860, extended to the remake's
 settings that cost; the first start picks one by the adapter kind, `GraphicsPresets.Detected`: discrete 4, integrated
@@ -299,7 +301,7 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 `settings.xml`); what belongs to core.game's screens and rules is core.game's user settings (`CoreGameSettings`, kept in the
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
-`core.game.lobby.*` options); refined's switches are its startup settings. The old `<Interface smartCursor pauseBar>`
+`core.game.lobby.*` options); refined's switches are its match settings. The old `<Interface smartCursor pauseBar>`
 values of a `settings.xml` are not carried over. A slider of a setting with a range (an engine setting's or a mod's)
 has an edit field in its middle (`OptionsLayout.TypedValue`): a number of the range typed there sets the setting as
 typed, not snapped to the slider's positions. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
@@ -334,12 +336,15 @@ may change are game rules: an interface with `[GameRule("name")]` in the engine 
 `production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
 simulation assembly. core.game implements each as the original (`src/Sadk.Simulation/Rules/`); a later mod's
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
-load order, optionally switched by a bool startup setting (`[Rule(Setting = "…")]`). The set is resolved once per mod set
-(`SimulationCatalog.Rules`, `World.Rules`); saves and command logs record every rule's layers, and when a mod layered a rule
-the set enters the world's checksum. The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
+load order, optionally switched by a bool startup or match setting (`[Rule(Setting = "…")]`). The set is resolved once per
+mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
+world's match settings (`World.Rules`, `World.MatchSettings`): a match setting's switch or parameter changes at the tick of
+its command (`SetMatchSetting`, `engine.matchsetting`), and a switched-off layer passes every call to the implementation
+below. Saves and command logs record every rule's layers, and when the running layers are more than one in a rule their
+fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
-remake-only), its fixes are switched in its group of the options panel (startup settings: they apply when the mods are
-loaded again). Unattended, the game's `--enable=refined` and the headless `--enable=refined` switch it on for a
+remake-only), its fixes are switched in its group of the options panel (match settings: a new match starts with the
+panel's values, and the panel in a match switches a fix from the command's tick on; the save and the log keep it). Unattended, the game's `--enable=refined` and the headless `--enable=refined` switch it on for a
 run, and `--setting=refined.fieldBlessing=false` (headless) sets a setting as the profile would; the headless `world` and
 `validate-mods` print the resolved rules:
 
@@ -432,7 +437,14 @@ the presentation only) and as the remake's extended `.aavx` when one does (`Simu
 A save whose mods are off now either fails to load with a message naming them or loads and names them in the message list
 (`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
 records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
-`~/sadk_saves_remake`.
+`~/sadk_saves_remake`. The remake's part of a save (`Remake Save` v4, `SaveGame`) and a command log's header (format 8,
+`CommandLog`) record the match identity (`MatchIdentity` form 3): the registry checksum, the mods with their versions, the
+systems, the game rules' layers, the startup settings, the named implementations, the engine's version (`EngineInfo.Version`)
+and the match settings with their values (`World.MatchSettings`: a save's as they were when it was made, a log's as the
+match started; their changes during the match are commands of the log). A load or a replay takes the recorded match
+settings rather than the profile's, and warns of each other part that differs from the running mod set's (of the match
+settings only names declared on one side). An older save (v3 and before) or log (format 7 and before) records no match
+settings: its match starts with each one's default.
 
 **Saves of the original.** A save of the original (`.aav` without the remake's part) loads as any save: `core.game.match?load=<file>`,
 the load panel, headless `world --load=<file>`. Its ships come from the map part (`S2mReader.ReadShip`), the fields the

@@ -6,10 +6,11 @@ namespace Refined;
 /// refined, the remake's fixes of the original's simulation bugs (docs/remake/mods.md §9.4, §14): a mod like any other, on the
 /// mods screen, off by default. Each fix is an implementation of one of the engine's game rules
 /// (<see cref="FieldBlessingOfEveryFarm"/>, <see cref="GroupsAdmitEveryNeed"/>, <see cref="WaterStreetsByLength"/>)
-/// that wraps core.game's (the original's) and is switched by a startup setting of its own (<see cref="RefinedSettings"/>, in
-/// its section on core.game's GAME tab of the options), on by default. A fix switched off leaves the rule as the original has
-/// it. The mod changes the simulation: it belongs to the match set, and a match with any fix on runs by other rules than the original
-/// (its checksum says so from the first net tick, <c>RuleSet.WriteChecksum</c>).
+/// that wraps core.game's (the original's) and is switched by a match setting of its own (<see cref="RefinedSettings"/>, in
+/// its section on core.game's GAME tab of the options), on by default. A fix switched off passes every call to the rule below
+/// it, so the match runs the original's rule code. The mod changes the simulation: it belongs to the match set, and a match
+/// with any fix on runs by other rules than the original (its checksum says so from the first net tick,
+/// <c>RuleSet.WriteChecksum</c>); with every fix off its checksums are the original's.
 /// </summary>
 public sealed class RefinedMod : IMod
 {
@@ -17,8 +18,9 @@ public sealed class RefinedMod : IMod
 }
 
 /// <summary>
-/// The switches of the fixes (mods.md §6.2): startup settings, so they belong to the mod set (the host's values win in
-/// multiplayer) and the rules are resolved once from them; a change takes effect when the mods are loaded again. Labelled on
+/// The switches of the fixes (mods.md §6.2): match settings, so they are part of the match (saved, logged and checksummed;
+/// <c>World.MatchSettings</c>): a new match starts with the options' values, and during a match the options send each change as
+/// the command <c>engine.matchsetting</c> (the host's; offline the player's), which switches the fix at its tick. Labelled on
 /// the Options screen by <c>!refined.&lt;name&gt;</c>.
 /// </summary>
 public sealed class RefinedSettings : ISettingsStage
@@ -52,10 +54,10 @@ public sealed class RefinedSettings : ISettingsStage
     {
         // beside the game's options on core.game's tab (a tab of refined's own when core.game adds none, mods.md §6.2)
         settings.Section("refined", tab: "game");
-        settings.Bool(FieldBlessing, true, SettingScope.Startup, "The blessing of the fields doubles every farm's harvest (the Egyptians' too)");
-        settings.Bool(GroupedGoods, true, SettingScope.Startup, "Grouped goods reach every building that ordered them (the olympic flame)");
-        settings.Bool(LongWaterStreets, true, SettingScope.Startup, "Water streets cross deep water too, limited by their length");
-        settings.Int(WaterStreetLength, 12, 2, 40, SettingScope.Startup, "The most water cells a water street crosses");
-        settings.Bool(PavedSplits, true, SettingScope.Startup, "A flag placed on a paved street keeps both halves paved");
+        settings.Bool(FieldBlessing, true, SettingScope.Match, "The blessing of the fields doubles every farm's harvest (the Egyptians' too)");
+        settings.Bool(GroupedGoods, true, SettingScope.Match, "Grouped goods reach every building that ordered them (the olympic flame)");
+        settings.Bool(LongWaterStreets, true, SettingScope.Match, "Water streets cross deep water too, limited by their length");
+        settings.Int(WaterStreetLength, 12, 2, 40, SettingScope.Match, "The most water cells a water street crosses");
+        settings.Bool(PavedSplits, true, SettingScope.Match, "A flag placed on a paved street keeps both halves paved");
     }
 }

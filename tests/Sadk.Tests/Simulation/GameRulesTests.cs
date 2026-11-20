@@ -91,8 +91,8 @@ public sealed class GameRulesTests
         var off = Resolve(Settings("false"), sources);
         Assert.Equal(5, off.Get<IAnswerRule>().Answer(5));
         Assert.False(off.Layered);
-        // the switch must be a declared bool startup setting of the mod (or named in full)
-        Assert.Contains(Errors(null, sources), e => e.Contains("m.twice is no declared bool startup setting"));
+        // the switch must be a declared bool startup or match setting of the mod (or named in full)
+        Assert.Contains(Errors(null, sources), e => e.Contains("m.twice is no declared bool startup or match setting"));
         Assert.Contains(Errors(Settings(null), ("base", new[] { typeof(AnswerIdentity) }), ("other", new[] { typeof(AnswerSwitchedTwice) })),
             e => e.Contains("other.twice"));
     }

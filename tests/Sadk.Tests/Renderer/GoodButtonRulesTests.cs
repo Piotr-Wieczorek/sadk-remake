@@ -83,6 +83,7 @@ public sealed class GoodButtonRulesTests
         public int Tick => 0;
         public ISessionView Session => null!;
         public RuleSet Rules => null!;
+        public MatchSettings MatchSettings => null!;
         public IMapView? Map => null;
         public TView? View<TView>() where TView : class => null;
         public bool TryGet<TView>(EntityId id, out TView view) where TView : class

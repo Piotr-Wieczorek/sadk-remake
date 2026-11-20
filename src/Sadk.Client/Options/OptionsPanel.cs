@@ -468,11 +468,11 @@ public sealed partial class OptionsPanel : Control
             {
                 case UiCombo combo when decl.Default is bool:
                     combo.ItemSelected += i => SetMod(decl, i == 1);
-                    refreshers.Add(() => combo.Selected = (bool)mods.NextValue(decl.Name) ? 1 : 0);
+                    refreshers.Add(() => combo.Selected = (bool)ValueOf(decl) ? 1 : 0);
                     break;
                 case UiCombo combo when decl.Choices is { Count: > 0 } choices:
                     combo.ItemSelected += i => SetMod(decl, decl.ChoiceValue(i));
-                    refreshers.Add(() => combo.Selected = decl.ChoiceIndex(mods.NextValue(decl.Name)));
+                    refreshers.Add(() => combo.Selected = decl.ChoiceIndex(ValueOf(decl)));
                     break;
                 case UiSlider slider:
                     slider.ValueChanged += v =>
@@ -480,10 +480,10 @@ public sealed partial class OptionsPanel : Control
                         double x = decl.Min + (decl.Max - decl.Min) * v;
                         SetMod(decl, decl.FromNumber(x));
                     };
-                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
+                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(ValueOf(decl), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
                         / (decl.Max - decl.Min)), notify: false));
                     BindTyped(slider, decl.Min, decl.Max, OptionsLayout.ModSlider(decl).Format,
-                        () => Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture),
+                        () => Convert.ToDouble(ValueOf(decl), System.Globalization.CultureInfo.InvariantCulture),
                         x => SetMod(decl, decl.FromNumber(decl.Default is int ? Math.Round(x) : x)));
                     break;
                 case UiEdit edit:
@@ -491,19 +491,35 @@ public sealed partial class OptionsPanel : Control
                     {
                         if (decl.Parse(text) is { } v) SetMod(decl, v);
                     };
-                    refreshers.Add(() => edit.SetText(SettingValue.Format(mods.NextValue(decl.Name))));
+                    refreshers.Add(() => edit.SetText(SettingValue.Format(ValueOf(decl))));
                     break;
             }
         }
     }
 
-    // a user setting changes at once; a startup setting is kept for the next load of the mods (the game keeps both in the profile)
+    // a user setting changes at once; a startup setting is kept for the next load of the mods (the game keeps both in the
+    // profile); a match setting, in a match, goes to the match as its command (the profile keeps the value the next match
+    // starts with, which only the panel outside a match sets)
     void SetMod(SettingDeclaration d, object value)
     {
-        if (loading || mods is null || !d.Accepts(value) || Equals(mods.NextValue(d.Name), value)) return;
-        if (d.Scope == SettingScope.Startup) mods.SetPending(d.Name, value);
+        if (loading || mods is null || !d.Accepts(value) || Equals(ValueOf(d), value)) return;
+        if (d.Scope == SettingScope.Match && targets.Match is { } match)
+        {
+            if (match.Send(d.Name, value)) sentToMatch[d.Name] = value;
+            else Load();
+        }
+        else if (d.Scope == SettingScope.Startup) mods.SetPending(d.Name, value);
         else mods.Set(d.Name, value);
     }
+
+    // the value a mod setting's control shows: in a match, a match setting's value there (or the one sent and not yet taken,
+    // as a paused match takes it at its next tick); else the value from the next load of the mods on
+    object ValueOf(SettingDeclaration d) =>
+        d.Scope == SettingScope.Match && targets.Match is { } match
+            ? sentToMatch.TryGetValue(d.Name, out var sent) ? sent : match.Value(d.Name) ?? mods!.NextValue(d.Name)
+            : mods!.NextValue(d.Name);
+
+    readonly Dictionary<string, object> sentToMatch = new(StringComparer.Ordinal);
 
     Control? Find(string name) => FindChild(name, true, false) as Control;
 
