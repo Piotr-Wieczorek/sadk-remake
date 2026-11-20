@@ -321,6 +321,18 @@ A main-menu entry, written as data in `intents.xml`:
 </Intents>
 ```
 
+The entry becomes a button of the main menu made like the original's. One mod's entry stands on the main panel above
+"Exit"; with more, one button there ("Mods & tools") opens a panel that lists them all. `tip` (a text or text key) is
+what the menu's hover help shows for it. An entry with `button` (a button of `menumain.xml`: `BtFreegame`, `BtLoad`,
+`BtSettings`, `BtExitGame`, `BtCampaign`, …) takes over that button's click instead: core.game binds free game and load
+game so, and a mod replaces either by adding an entry that names the same button.
+
+The campaign panel shows the campaign `menumain.xml` names (`campaignName="Main"`) from `game/ui/layout/campaigns.xml`
+(`Sadk.Presentation.Campaign.CampaignTable`; a mod changes it or adds a campaign of its own through the data stage), and
+reads the player's profile, `Sadk.Presentation.Campaign.UserProfile.Current`: the last save, the campaign difficulty and the state of
+every map ever played (`MapStates`: started, completed, the highest difficulty won with). A mod's campaign keeps its maps'
+states there too, so its prerequisites may name maps of any campaign.
+
 Emitting another mod's intents needs that mod in your `<Dependencies>`.
 
 ### Game commands and systems
@@ -1785,6 +1797,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
   `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
   `WorldBuildEnd`, `WorldBuildPhase`
+- `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
+  `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,
   `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`

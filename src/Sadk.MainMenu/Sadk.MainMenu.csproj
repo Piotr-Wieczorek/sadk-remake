@@ -14,5 +14,8 @@
     <PackageReference Include="GodotSharp" Version="4.7.2" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
+    <!-- core.game's widgets the menu shows: the requester (menurequester.xml), the message box, the save folder and the load
+         intent of a save -->
+    <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />
   </ItemGroup>
 </Project>

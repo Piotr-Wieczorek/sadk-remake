@@ -1,6 +1,8 @@
-<!-- core.mainmenu's own entries, added at every start like any other mod's (docs/remake/mods.md §11a). Their texts are
-     text keys: the original's !SETTINGS and !EXIT (its main menu's entries, menumain.xml), and the mod's own
-     !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). "Settings" opens the engine's options screen. -->
+<!-- core.mainmenu's own entries, added at every start like any other mod's (docs/remake/mods.md §11a). An entry with a button
+     takes over that button of menumain.xml: "Settings" (BtSettings) opens the engine's options screen, "Exit" (BtExitGame) the
+     requester "exit to desktop" (core.mainmenu.exit), as the original's. "Mods" (the engine's mods screen) has no button in the
+     original's layout and gets one of its own on PanelMain, as every mod's entry does; its text is the mod's own
+     !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). -->
 <Intents>
   <Listeners>
     <On id="core.mainmenu.menu.settings" event="engine.start" emit="core.mainmenu.addmenuitem">
@@ -8,18 +10,21 @@
       <Set name="text" value="!SETTINGS"/>
       <Set name="emit" value="engine.options"/>
       <Set name="order" value="800"/>
+      <Set name="button" value="BtSettings"/>
     </On>
     <On id="core.mainmenu.menu.mods" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.mainmenu.mods"/>
       <Set name="text" value="!core.mainmenu.mods"/>
       <Set name="emit" value="engine.mods"/>
       <Set name="order" value="900"/>
+      <Set name="tip" value="!core.mainmenu.mods.tip"/>
     </On>
     <On id="core.mainmenu.menu.quit" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.mainmenu.quit"/>
       <Set name="text" value="!EXIT"/>
-      <Set name="emit" value="engine.quit"/>
+      <Set name="emit" value="core.mainmenu.exit"/>
       <Set name="order" value="1000"/>
+      <Set name="button" value="BtExitGame"/>
     </On>
   </Listeners>
 </Intents>

@@ -1,0 +1,207 @@
+using System.Globalization;
+using Godot;
+
+namespace Core.MainMenu;
+
+/// <summary>
+/// The main menu's rules without its widgets (<c>nMenu::Main</c>, frontend-screens.md §3.2–§3.8), so tests reach them without
+/// Godot running.
+/// </summary>
+public static class MainMenuRules
+{
+    /// <summary>
+    /// <c>activePanel</c> (<c>Main +0x1f0</c>): 0 <c>PanelMain</c>, 1 <c>PanelSinglePlayer</c>, 2 <c>PanelCampaign</c>, 3 none (the
+    /// constructor's value).
+    /// </summary>
+    public const int PanelMain = 0, PanelSinglePlayer = 1, PanelCampaign = 2, NoPanel = 3;
+
+    /// <summary>
+    /// The remake's own fourth panel, <c>PanelMods</c>: the mods' entries, when more than one has no button of the layout.
+    /// </summary>
+    public const int PanelMods = 4;
+
+    /// <summary>
+    /// The panels' element names below <c>Banner</c>, by panel number (none for 3).
+    /// </summary>
+    public static readonly string[] PanelNames = { "PanelMain", "PanelSinglePlayer", "PanelCampaign", "", "PanelMods" };
+
+    /// <summary>
+    /// The most mods' entries <c>PanelMain</c> takes as buttons of their own above <c>BtExitGame</c>; with more, one button there
+    /// opens <see cref="PanelMods"/> with all of them (the banner's logo stands below <c>BtExitGame</c>'s row, so the main panel
+    /// has room for one more row).
+    /// </summary>
+    public const int InlineEntries = 1;
+
+    /// <summary>
+    /// The buttons <c>OnInitLoadXml</c> S 005e0bb0 registers, by key (<c>HandleButtonClicks</c> S 005e27c0 polls the active
+    /// panel's in this order); keys 0x0b..0x15 are the tiles <c>Campaign0..10</c>, 0x16 <c>CampaignBack1</c> (not in the layout).
+    /// <c>BtMultiplayer</c> is not registered.
+    /// </summary>
+    public static readonly (int Panel, int Key, string Name)[] Buttons =
+    {
+        (0, 0, "BtSinglePlayer"), (0, 1, "BtLobby"), (0, 2, "BtSettings"), (0, 3, "BtCredits"), (0, 4, "BtExitGame"),
+        (1, 5, "BtCampaign"), (1, 6, "BtFreegame"), (1, 7, "BtLoad"), (1, 8, "BtContinue"), (1, 9, "BtBack"),
+        (2, 10, "CampaignBack0"), (2, 0x16, "CampaignBack1"),
+    };
+
+    /// <summary>
+    /// The grey of a locked tile's texts and a disabled <c>BtContinue</c> (S 005df440, S 005e1dfd).
+    /// </summary>
+    public static readonly Color LockedColour = new(0.5f, 0.5f, 0.5f, 1f);
+
+    /// <summary>
+    /// <c>GoBackPanel</c> S 005dfc00: from the campaign panel to the single-player panel, from any other to the main panel.
+    /// </summary>
+    public static int BackFrom(int panel) => panel == PanelCampaign ? PanelSinglePlayer : PanelMain;
+
+    /// <summary>
+    /// The rows of <see cref="PanelMods"/>: <paramref name="count"/> entries and the back button below them, from
+    /// <paramref name="first"/> at <paramref name="spacing"/> (the original's panels' 80), closer when they would pass
+    /// <paramref name="last"/> (the row of <c>BtExitGame</c> with one more row, the lowest a main panel button stands).
+    /// </summary>
+    public static float[] ModsPanelRows(int count, float first, float spacing, float last)
+    {
+        int rows = count + 1;
+        if (rows > 1 && first + (rows - 1) * spacing > last) spacing = (last - first) / (rows - 1);
+        var r = new float[rows];
+        for (int i = 0; i < rows; i++) r[i] = first + i * spacing;
+        return r;
+    }
+
+    /// <summary>
+    /// A layout <c>hotkey</c> as <c>nUi::Object::LoadFromXml</c> S 004a76c0 reads it: one character is its character code
+    /// (case-sensitive: <c>"s"</c> is 115), two digits a decimal code (<c>"27"</c> Esc, <c>"13"</c> Enter), anything else none
+    /// (−1).
+    /// </summary>
+    public static int ParseHotkey(string? text) => text switch
+    {
+        { Length: 1 } => text[0],
+        { Length: 2 } when char.IsAsciiDigit(text[0]) && char.IsAsciiDigit(text[1]) => (text[0] - '0') * 10 + (text[1] - '0'),
+        _ => -1,
+    };
+
+    /// <summary>
+    /// The character code a key press gives (the original dispatches hotkeys from <c>WM_CHAR</c>, <c>nUi::Root::HandleInputEvent</c>
+    /// S 004913f0): the typed character, Esc 27, Enter 13, else −1.
+    /// </summary>
+    public static int CharCode(long unicode, Key key) => key switch
+    {
+        Key.Escape => 27,
+        Key.Enter or Key.KpEnter => 13,
+        _ => unicode > 0 ? (int)unicode : -1,
+    };
+
+    /// <summary>
+    /// A float attribute as the original's <c>atof</c> reads it: a trailing <c>f</c> (<c>smoothing="0.05f"</c>) is ignored;
+    /// <paramref name="fallback"/> without a number.
+    /// </summary>
+    public static float ParseFloat(string? text, float fallback)
+    {
+        if (text is null) return fallback;
+        var t = text.Trim().TrimEnd('f', 'F');
+        return float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
+    }
+
+    /// <summary>
+    /// <c>MainMenuButton::Update</c> S 00630e80: the normal look's opacity moved towards 0 by <c>dt / fadeIn</c> while hovered and
+    /// towards 1 by <c>dt / fadeOut</c> otherwise (a time of 0 or less moves nothing), clamped to 0..1.
+    /// </summary>
+    public static float Blend(float normalBlend, bool hovered, float dt, float fadeIn, float fadeOut)
+    {
+        if (hovered && fadeIn > 0) normalBlend -= dt / fadeIn;
+        else if (!hovered && fadeOut > 0) normalBlend += dt / fadeOut;
+        return Math.Clamp(normalBlend, 0f, 1f);
+    }
+
+    /// <summary>
+    /// <c>nUi::Scroller::UpdateTargetFromCursor</c> S 004c9f00: the scroll target is the cursor's place over the frame as a
+    /// fraction per axis, clamped to 0..1 (also with the cursor outside the frame).
+    /// </summary>
+    public static Vector2 ScrollTarget(Vector2 cursor, Rect2 frame) => new(
+        frame.Size.X > 0 ? Math.Clamp((cursor.X - frame.Position.X) / frame.Size.X, 0f, 1f) : 0f,
+        frame.Size.Y > 0 ? Math.Clamp((cursor.Y - frame.Position.Y) / frame.Size.Y, 0f, 1f) : 0f);
+
+    /// <summary>
+    /// The step of <c>nUi::Scroller::UpdateScrollPosition</c> S 004ca0a0.
+    /// </summary>
+    public const double ScrollStep = 0.01;
+
+    /// <summary>
+    /// <c>nUi::Scroller::UpdateScrollPosition</c> S 004ca0a0: after more than 0.5 s without an update the scroll only resyncs;
+    /// otherwise, in fixed 0.01 s steps, <c>scroll += (target − scroll) · smoothing</c>. <paramref name="carry"/> keeps the time not
+    /// yet stepped.
+    /// </summary>
+    public static Vector2 Scroll(Vector2 scroll, Vector2 target, float smoothing, double dt, ref double carry)
+    {
+        if (dt > 0.5)
+        {
+            carry = 0;
+            return scroll;
+        }
+        carry += dt;
+        while (carry >= ScrollStep)
+        {
+            scroll += (target - scroll) * smoothing;
+            carry -= ScrollStep;
+        }
+        return scroll;
+    }
+
+    /// <summary>
+    /// The scroller's <c>bigchild</c> offset in its frame (S 004ca0a0): <c>scroll · (frame − child)</c> per axis.
+    /// </summary>
+    public static Vector2 BigChildOffset(Vector2 scroll, Vector2 frame, Vector2 child) => scroll * (frame - child);
+
+    /// <summary>
+    /// A credits line's style (<c>nUi::TextScroller::AddLine</c> S 004cacb0): its first character picks the font role and the
+    /// spacing (<c>%</c> the "percent" style, upper-cased; <c>#</c> the "gatter" style; any other the default) and is removed
+    /// for the first two.
+    /// </summary>
+    public static (CreditsStyle Style, string Text) CreditsLine(string line) => line switch
+    {
+        ['%', .. var rest] => (CreditsStyle.Percent, rest.ToUpperInvariant()),
+        ['#', .. var rest] => (CreditsStyle.Gatter, rest),
+        _ => (CreditsStyle.Default, line),
+    };
+
+    /// <summary>
+    /// The credits' text keys (<c>FillCreditsText</c> S 005e2550): <c>cr</c> and three digits from <c>cr000</c>, until one is
+    /// missing.
+    /// </summary>
+    public static string CreditsKey(int i) => $"cr{i:000}";
+
+    /// <summary>
+    /// <c>nUi::TextScroller</c> S 004ca8f0: a line's opacity near the frame's edges, <paramref name="y"/> its place from the top
+    /// and <paramref name="height"/> the frame's, faded over <paramref name="border"/> pixels at the top and the bottom.
+    /// [TODO] S 004b3ce0: the original does not test <c>y &gt; height − border</c>, so its factor rises above 1 between the
+    /// borders; whether the text draw clamps it is open (frontend-screens.md open question 3): clamped here.
+    /// </summary>
+    public static float CreditsAlpha(float y, float height, float border, float alpha)
+    {
+        if (border <= 0) return alpha;
+        float a = y < border ? alpha * y / border : y > border ? alpha * (height - y) / border : alpha;
+        return Math.Clamp(a, 0f, 1f);
+    }
+
+    /// <summary>
+    /// The rows of mods' entries on <c>PanelMain</c>: from the place of the button they go above (<c>BtExitGame</c>), each one
+    /// <paramref name="spacing"/> lower; that button moves below the last.
+    /// </summary>
+    public static (float[] Rows, float Moved) ExtraRows(float before, float spacing, int count)
+    {
+        var rows = new float[count];
+        for (int i = 0; i < count; i++) rows[i] = before + i * spacing;
+        return (rows, before + count * spacing);
+    }
+}
+
+/// <summary>
+/// The three line styles of the credits (<c>creditsText</c>'s <c>fontPercent</c>, <c>fontGatter</c>, <c>fontDefault</c> and their
+/// spacings).
+/// </summary>
+public enum CreditsStyle
+{
+    Default,
+    Percent,
+    Gatter,
+}

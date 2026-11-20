@@ -104,6 +104,27 @@ glyph whose padded rectangle reaches past its page's edge reads the opposite edg
 `ui_shader.fx` wrap), so the converted page carries a border holding what that wrap reads (`BmFont.WrapBorder`), and the
 glyph positions and `scaleW`/`scaleH` move by the border's width.
 
+**The user profile** (`profile.xml` in the user folder; `Sadk.Presentation/Campaign/UserProfile.cs`) holds what the
+original keeps in `users\settings.cfg` and `users\data.cfg` for the front end: the last save's name (the main menu's
+*Continue*), the campaign difficulty (the campaign panel's marked difficulty button) and one state per map ever loaded
+(the campaign's unlock rule and badges). It is presentation state, never simulation state, and is written after every
+change; elements the remake does not know (a mod's) are kept:
+
+```xml
+<Profile version="1">
+  <LastSave name="2026-11-20 12-00-00 Moing! (Guten Morgen)" />   <!-- UserProfile +0x08; "" for none -->
+  <Campaign difficulty="2" />                                     <!-- +0x3c: 0..3, default 2 -->
+  <MapStates>                                                     <!-- +0xb0, by map name (MapInfo +0x24) -->
+    <MapState name="C01" state="1" completed="true" difficulty="2" />
+  </MapStates>
+</Profile>
+```
+
+`state` is 2 for started (every load sets it), 0 for won with the end dialog pending, 1 for won and shown; `completed`
+says the map was ever won (the unlock rule reads only this); `difficulty` is the highest one it was won with (−1 for
+never), whose badge the mission tile shows. Deleting the file resets the campaign. The main menu opens on a panel with
+`--emit=core.mainmenu.main?panel=<0..2|4>` (2 the campaign panel).
+
 The development menu has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
 all assets**, which loads every asset with the game's own loaders and every map package as a mounted layer, and
 writes `asset-check.txt` into the user folder.

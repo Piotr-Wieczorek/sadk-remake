@@ -60,6 +60,8 @@
     <ProjectReference Include="../TestMods/FirstPersonMod/Client/FirstPersonMod.Client.csproj" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
+    <!-- core.mainmenu: the tests use its rules (MainMenuRules), which are plain C# -->
+    <ProjectReference Include="../../src/Sadk.MainMenu/Sadk.MainMenu.csproj" />
     <!-- the accessibility audit over the repository's sources (Repository/AuditTests) -->
     <ProjectReference Include="../../src/Sadk.Audit/Sadk.Audit.csproj" />
   </ItemGroup>

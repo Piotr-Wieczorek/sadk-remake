@@ -20,8 +20,8 @@ namespace Core.Game.Rendering.Hud;
 /// command <see cref="CheatExplore"/>.</description></item>
 /// <item><term><c>DontWantToLose</c></term><description>the current map recorded as completed in the user profile
 /// (<c>UserMapStates::RecordCurrentMapCompleted</c> S 0057b680, <c>UserProfile_SaveMapStates</c> S 00579430), which
-/// <c>Game::Update</c> S 005efea0 answers with the end dialog: local, no simulation state (<see cref="MapCompleted"/>).
-/// [TODO] S 0057b680, S 00579430: the remake has no user profile with map states; only the end dialog is shown.</description></item>
+/// <c>Game::Update</c> S 005efea0 answers with the end dialog: local, no simulation state (<see cref="MapCompleted"/>; the
+/// profile's map states, <c>Sadk.Presentation.Campaign.UserMapStates</c>).</description></item>
 /// <item><term><c>ThatsANiceView</c></term><description>the camera's free flight on and off (<c>ResetView(2)</c> / <c>ResetView(0)</c>
 /// S 007867c0): local (<see cref="ToggleView"/>).</description></item>
 /// <item><term><c>ItsLikeAJackpot</c></term><description>10 of each good of the tribe into the first finished depot

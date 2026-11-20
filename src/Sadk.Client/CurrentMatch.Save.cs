@@ -76,8 +76,8 @@ public sealed partial class CurrentMatch
     /// the name's file under the other extension is removed.
     /// <para>
     /// The busy cursor shows while the file is written (<see cref="Sadk.Presentation.Ui.UiCursors.BusyWhile"/>, S 005aa260).
-    /// [TODO] S 005aa260: <c>UserProfile::SetLastSaveName</c> (offline and as the host) is not built (the remake has no user
-    /// profile).
+    /// A written save becomes the profile's last save (<c>UserProfile::SetLastSaveName</c> S 00579d60, called from S 005aa478
+    /// offline and as the host; the remake is offline only), which the main menu's <c>BtContinue</c> loads.
     /// </para>
     /// </summary>
     [Handler("core.game.save")]
@@ -97,6 +97,7 @@ public sealed partial class CurrentMatch
             foreach (var other in SaveGame.FileExtensions)
                 if (other != extension && Path.Combine(SaveFolder, name + other) is var stale && File.Exists(stale)) File.Delete(stale);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
+            Sadk.Presentation.Campaign.UserProfile.Current.LastSaveName = name;
             Saved?.Invoke(name);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

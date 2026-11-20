@@ -55,39 +55,37 @@ test with its path.
 | `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
 | `menucinematic.xml` | 0 | 0 | 12 | 0 | 0 |
 | `menunetinfo.xml` | 0 | 0 | 48 | 0 | 0 |
-| `menumain.xml` | 0 | 0 | 69 | 0 | 2 |
+| `menumain.xml` | 65 | 4 | 0 | 0 | 2 |
 | `menufreegame.xml` | 42 | 16 | 0 | 0 | 0 |
 | `menuselectmapdialog.xml` | 4 | 4 | 0 | 0 | 0 |
 | `menuoptions.xml` | 43 | 3 | 42 | 0 | 0 |
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 99 | 8 | 66 | 0 | 115 |
+| `templates.xml` | 100 | 8 | 65 | 0 | 115 |
 | `iconconfig.xml` | 2 | 6 | 0 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 4 | 0 | 0 | 0 | 0 |
-| `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
+| `campaigns.xml` | 1 | 0 | 0 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **475** | **178** | **384** | **1** | **147** |
+| **all** | **542** | **182** | **313** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
 Most visible first: what every player sees in every session, then every match, then some matches, then special modes.
 `(in progress: <agent>)` marks what an agent was building on 2026-10-16.
 
-1. **The main menu** (`menumain.xml`, all 69 elements): the remake's `Core.MainMenu` is a menu of its own that reads
-   nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
-2. **The in-match avatars and the curves' stencil**: the 3D avatars of the statistics player rows (`menuStatistics.xml`
+1. **The in-match avatars and the curves' stencil**: the 3D avatars of the statistics player rows (`menuStatistics.xml`
     `playerInfo*`) and of the settings panel's diplomacy rows (`Avatar::SetupForPlayer` S 0060eac0, no in-game avatar renderer
     yet), and the statistics curves' stencil that draws overlapping segments once (`Graph::Draw` S 004c7f90).
-3. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-4. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
-    `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-5. **The logo sequence** (`menusplash_dev.xml`, 16).
-6. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
+2. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+3. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`
+    (scope: campaign).
+4. **The logo sequence** (`menusplash_dev.xml`, 16).
+5. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-7. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+6. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
 8. **The lobby** (32 files, scope: lobby): the remake has no lobby.
@@ -339,8 +337,9 @@ and their addresses. Gaps that run through many elements:
 
 **Remake-own elements** (the original has no such element):
 
-- `src/Sadk.MainMenu/MainMenu.cs`: the whole main menu (a column of entries that mods add through
-  `core.mainmenu.addmenuitem`), in place of `menumain.xml`.
+- `src/Sadk.MainMenu/MainMenuView.cs`: the main menu's buttons for the entries mods add through
+  `core.mainmenu.addmenuitem` (`BtMod<n>`, made from `mainmenubutton`), the fourth panel `PanelMods` with its opening button
+  `BtMods` and `BtModsBack` when more than one entry has no layout button, and the build line.
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
 - `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the options' tabs (`menuIngameSettings.xml`'s tab control in
@@ -388,8 +387,8 @@ said):
 - the statistics tab control's pages (S 00621d20) and one inventory `Graph` per switched-on good (S 00642970; the remake
   makes both, `Hud/StatisticsPanel*.cs`);
 - the splash's logo, start button, labels, text block and "video" pictures (`Splash::OnShow` S 0060bbd0, `nUi::Video`
-  S 00768ab0), the main menu's title logo `uiTitle_addon`, banner picture and credits scroller (`Main::Activate`
-  S 005deee0), the network info's `exit` button (configured by the layout);
+  S 00768ab0), the main menu's title logo `uiTitle_addon` (`Main::Activate` S 005deee0; whether the menu shows it is not
+  read: [TODO] S 005deee0; its banner picture and credits scroller are built from `Banner` and `creditsText`), the network info's `exit` button (configured by the layout);
 - the edit field's scroll bar (`EditExVScroll`, `EditEx::Create` S 0049e4a0), applied by name; the active chat channel button
   (`ChatButtonActive`, S 004acdd0) is built;
 - a hidden row of five debug icons from `uiElements3` (`Game::SetupHud` S 005ed700);
@@ -969,81 +968,81 @@ The network info dialog `nMenu::NetInfo` S 005fd080 (scope: multiplayer; fronten
 
 ### menumain.xml
 
-The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (frontend-screens.md §2.1, §3.2, §3.3, §3.8). 69 missing, 2 unused.
+The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (frontend-screens.md §2.1, §3.2, §3.3, §3.8), built from this layout by `src/Sadk.MainMenu/MainMenuView.cs` at every activation; the profile it reads and writes (last save, difficulty, map states) is `Sadk.Presentation/Campaign/UserProfile.cs`. The 3D world behind the menu (`BG_3D`, S 0060cb80, S 005d98f0) is not built: a plain colour stands there. 65 built, 4 partial, 2 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Background` | missing |  | S 005e0bb0 | read by OnInitLoadXml (string xref S 005e0c23); visible=false in the layout |
-| `blackarea` | missing |  | S 005df8b0 | faded in on the campaign panel (SwitchPanel); scope: campaign |
-| `legalLines` | missing |  | S 005e0bb0, S 005e3810 | faded out 8 s after the layout load and on panel switches |
-| `difficultybutton` | missing |  | S 005e0bb0 | local template of DiffButton0..3; scope: campaign |
-| `mainmenubutton` | missing |  | S 005e0bb0 | local template of every Bt* button and CampaignButton; the remake has no layout-built main menu: Core.MainMenu is a stub column of its own |
-| `CampaignButton` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignButton/Subline` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignButton/PicPlayed0` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignButton/PicPlayed1` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignButton/PicPlayed2` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignButton/PicPlayed3` | missing |  | S 005df440 | local template of the mission tiles Campaign0..10 (Subline, PicPlayed0..3 badges); scope: campaign |
-| `CampaignDesc` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignHeadline` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignSubline` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic0` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic1` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic2` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic3` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic4` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic5` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic6` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic7` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic8` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic9` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `CampaignDesc/CampaignNumberPic10` | missing |  | S 005e2d30 | mission hover box (CampaignNumberPic is the local template of CampaignNumberPic0..10); scope: campaign |
-| `ButtonDesc` | missing |  | S 005dfc40 | hover help: caption and tip text of the hovered button |
-| `ButtonDesc/ButtonHeadline` | missing |  | S 005dfc40 | hover help: caption and tip text of the hovered button |
+| `Background` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 | built from the layout (visible="false" there; no code shows it) |
+| `blackarea` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df8b0 | faded in (0.2 s) on entering the campaign panel and out on leaving it (SwitchPanel) |
+| `legalLines` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005e3810 | the layout's text; faded out over 5.0 s 8 s after the load (Update S 005e3810), over 1.0 s on a switch to another panel and on the hover help |
+| `difficultybutton` | partial | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0 | local template of DiffButton0..3 (OverlayButton: marked picture, background icon, uiClick0); [TODO] S 004b22f0, S 004b2450: the `highlight` child's 0.1 s fade on hover is not built |
+| `mainmenubutton` | built | src/Sadk.MainMenu/MainMenuButton.cs | S 005e0bb0 | MainMenuButton (S 00630d20, S 006310b0, S 00630e80, S 00630fc0): the cursor-over picture and font cross-faded with fadeInTime / fadeOutTime; uiClick0 on a click |
+| `CampaignButton` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs, src/Sadk.MainMenu/MainMenuButton.cs | S 005df440 | local template of the mission tiles; RefreshCampaignTiles: enabled with white texts when unlocked, else disabled and grey |
+| `CampaignButton/Subline` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df440 | the map's name as a text key (its title) |
+| `CampaignButton/PicPlayed0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df440 | the badge of a map won at most with difficulty 0 |
+| `CampaignButton/PicPlayed1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df440 | the badge of a map won at most with difficulty 1 |
+| `CampaignButton/PicPlayed2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df440 | the badge of a map won at most with difficulty 2 |
+| `CampaignButton/PicPlayed3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df440 | the badge of a map won at most with difficulty 3 |
+| `CampaignDesc` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | the hovered tile's map desc (UpdateCampaignMapHover); shown while a tile is hovered |
+| `CampaignDesc/CampaignHeadline` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | `!MISSION <n>` |
+| `CampaignDesc/CampaignSubline` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | the map's name as a text key |
+| `CampaignDesc/CampaignNumberPic` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | local template of CampaignNumberPic0..10 |
+| `CampaignDesc/CampaignNumberPic0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic4` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic5` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic6` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic7` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic8` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic9` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `CampaignDesc/CampaignNumberPic10` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e2d30 | shown for the hovered tile only |
+| `ButtonDesc` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005dfc40 | the hover help (UpdateButtonDescription): the hovered button's tip description; panel 2: the difficulty buttons' |
+| `ButtonDesc/ButtonHeadline` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005dfc40 | the hovered button's caption |
 | `CampaignStartButton` | unused |  |  | no controltype, no template user, and no string CampaignStartButton in the image (string search) |
-| `Banner` | missing |  | S 005deee0, S 005e0bb0 | created in code at (0, 0), then configured by this element (template banner); the remake has no layout-built main menu: Core.MainMenu is a stub column of its own |
-| `Banner/LogoSettlers` | missing |  | S 005e0bb0 | logo picture created by the factory |
-| `Banner/LogoUbisoft` | missing |  | S 005e0bb0 | logo picture created by the factory |
-| `Banner/LogoBluebyte` | missing |  | S 005e0bb0 | logo picture created by the factory |
-| `Banner/LogoFunatics` | missing |  | S 005e0bb0 | logo picture created by the factory |
-| `Banner/PanelMain` | missing |  | S 005e0bb0, S 005df8b0 | panel 0; the remake has no layout-built main menu: Core.MainMenu is a stub column of its own |
-| `Banner/PanelMain/BtSinglePlayer` | missing |  | S 005e27c0 | panel 0 button |
+| `Banner` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005deee0, S 005e0bb0 | template banner; the scale-in over zoomInTime (S 004c39b0) when it is not 0 (0 in the install) |
+| `Banner/LogoSettlers` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
+| `Banner/LogoUbisoft` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
+| `Banner/LogoBluebyte` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
+| `Banner/LogoFunatics` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
+| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 0, faded 0.4 s by SwitchPanel; the mods' entries: one above BtExitGame, or with more one button `BtMods` opening the remake's fourth panel `PanelMods` (remake-own) |
+| `Banner/PanelMain/BtSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | panel 1; hotkey s |
 | `Banner/PanelMain/BtMultiplayer` | unused |  | S 005e0bb0 | created hidden (visible=false) and never registered by OnInitLoadXml (frontend-screens.md §3.2); the player never sees it |
-| `Banner/PanelMain/BtLobby` | missing |  | S 005e27c0 | enters the 3D lobby; scope: lobby |
-| `Banner/PanelMain/BtSettings` | missing |  | S 005e27c0 | opens the options panel; the remake stub has an entry with the same text key that opens its own options screen |
-| `Banner/PanelMain/BtCredits` | missing |  | S 005e27c0 | panel 0 button |
-| `Banner/PanelMain/BtExitGame` | missing |  | S 005e27c0 | opens the exit requester; the remake stub has an entry with the same text key that quits at once |
-| `Banner/PanelSinglePlayer` | missing |  | S 005e0bb0, S 005df8b0 | panel 1 |
-| `Banner/PanelSinglePlayer/BtCampaign` | missing |  | S 005e27c0 | scope: campaign |
-| `Banner/PanelSinglePlayer/BtFreegame` | missing |  | S 005e27c0, S 005de8e0 | the remake stub has an entry with the same text key (core.game intents.xml) that opens the free-game panel |
-| `Banner/PanelSinglePlayer/BtLoad` | missing |  | S 005e27c0 | opens the load panel (menuLoadSave.xml, mode 0); the remake stub has an entry with the same text key (core.game intents.xml) that opens it (Hud/LoadGameOverlay.cs, `core.game.loadgame`) |
-| `Banner/PanelSinglePlayer/BtContinue` | missing |  | S 005e27c0, S 005e1dfd | continues the last save; disabled without one |
-| `Banner/PanelSinglePlayer/BtBack` | missing |  | S 005e27c0, S 005dfc00 |  |
-| `Banner/PanelCampaign` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer/DiffHeadLine` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer/DiffButton0` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer/DiffButton1` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer/DiffButton2` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/DiffContainer/DiffButton3` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign0` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign1` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign2` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign3` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign4` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign5` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign6` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign7` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign8` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign9` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign10` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/Line` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/Line2` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `Banner/PanelCampaign/CampaignBack0` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |
-| `creditsText` | missing |  | S 005e2550, S 004cacb0, S 004ca8f0 | credits TextScroller (BtCredits) |
+| `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | shown disabled: [TODO] milestone 4, the multiplayer lobby (the original sets the lobby request System +0xb4, S 005e27c0) |
+| `Banner/PanelMain/BtSettings` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.settings (engine.options, the remake's tabbed options) |
+| `Banner/PanelMain/BtCredits` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MenuScrollers.cs | S 005e27c0 | the credits filled and faded in (0.2 s), menu track credits |
+| `Banner/PanelMain/BtExitGame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.quit: the requester "exit to desktop" (menurequester.xml), yes quits |
+| `Banner/PanelSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 1 |
+| `Banner/PanelSinglePlayer/BtCampaign` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | panel 2 |
+| `Banner/PanelSinglePlayer/BtFreegame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005de8e0 | core.game's entry (core.game.freegame, the free-game panel); disabled without an entry |
+| `Banner/PanelSinglePlayer/BtLoad` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | core.game's entry (core.game.loadgame); disabled without an entry |
+| `Banner/PanelSinglePlayer/BtContinue` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005e1dfd | ContinueLastSavegame S 005dfef0: the profile's last save (.aav, else .aavx) or the message box !FILENOTFOUND; disabled and grey without a last save; [TODO] S 005dfef0: the test MapInfo +0x1f0 < 2 (!INVALID_SAVEGAME) is left to the load |
+| `Banner/PanelSinglePlayer/BtBack` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005dfc00 | GoBackPanel S 005dfc00; Esc |
+| `Banner/PanelCampaign` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | panel 2 |
+| `Banner/PanelCampaign/DiffContainer` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
+| `Banner/PanelCampaign/DiffContainer/DiffHeadLine` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
+| `Banner/PanelCampaign/DiffContainer/DiffButton0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | marked when its data is the profile's difficulty; a click marks it alone and writes the profile (S 005ded70) |
+| `Banner/PanelCampaign/DiffContainer/DiffButton1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | marked when its data is the profile's difficulty; a click marks it alone and writes the profile (S 005ded70) |
+| `Banner/PanelCampaign/DiffContainer/DiffButton2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | marked when its data is the profile's difficulty; a click marks it alone and writes the profile (S 005ded70) |
+| `Banner/PanelCampaign/DiffContainer/DiffButton3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | shown once the campaign's last map is completed (S 005df440); [TODO] S 005df440: FitToChildrenBounds of the container is not built (nothing clips it) |
+| `Banner/PanelCampaign/CampaignScroller` | built | src/Sadk.MainMenu/MenuScrollers.cs | S 005e0bb0, S 005df440, S 005e2d30 | nUi::Scroller (S 004c9d20, S 004ca2e0, S 004c9f00, S 004ca0a0): pans with the cursor in 0.01 s steps by smoothing; snapped on leaving the panel (S 004ca060) |
+| `Banner/PanelCampaign/CampaignScroller/bigchild` | built | src/Sadk.MainMenu/MenuScrollers.cs | S 005e0bb0, S 005df440, S 005e2d30 | the scroller's content |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 1 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 2 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 3 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 4 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign4` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 5 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign5` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 6 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign6` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 7 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign7` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 8 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign8` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 9 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign9` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign10` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty |
+| `Banner/PanelCampaign/Line` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
+| `Banner/PanelCampaign/Line2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
+| `Banner/PanelCampaign/CampaignBack0` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df440, S 005e2d30 | back to panel 1; Esc |
+| `creditsText` | partial | src/Sadk.MainMenu/MenuScrollers.cs | S 005e2550, S 004cacb0, S 004ca8f0 | TextScroller: lines cr000.. from the text tables, styled by % and #, rising at scrollSpeed and faded over 100 px at the edges; [TODO] S 004b3ce0: whether the original clamps the fade factor (above 1 between the edges) is open; clamped |
 
 ### menufreegame.xml
 
@@ -1270,7 +1269,7 @@ Not loaded by the image (frontend-screens.md §1). 1 unused.
 
 ### templates.xml
 
-The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Sadk.Presentation/Ui/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 99 built, 8 partial, 66 missing, 115 unused.
+The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Sadk.Presentation/Ui/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 100 built, 8 partial, 65 missing, 115 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1343,7 +1342,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `smallgoodicon22/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `combobox/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `cbMessages`; menuingame.xml `cbMenu`; lobbyWorldScreen.xml `MainMenu` |
 | `comboboxSettings/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuStatistics.xml `contGraphPlayers/filter`; menufreegame.xml `MatchmakingCombobox`; menuoptions.xml `t_combo`; lobbySetupGameDialog.xml `MatchmakingCombobox` |
-| `banner/*` | missing |  |  | users: menumain.xml `Banner` |
+| `banner/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menumain.xml `Banner` |
 | `menubutton_tabactive/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `menubutton_tabinactive/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `tabBackground/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
@@ -1612,11 +1611,11 @@ The mouse cursors (ingame-ui.md §3.2.4). 4 built.
 
 ### campaigns.xml
 
-The campaign list of the main menu (scope: campaign; app-shell.md §2.5). 1 missing.
+The campaign list of the main menu (scope: campaign; app-shell.md §2.5), read by the campaign panel (`Sadk.Presentation/Campaign/CampaignTable.cs`). 1 built.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Campaign/*` | missing |  | S 005e52a0, S 005e45e0, S 005e3370 | campaign table and unlock rule (app-shell.md §2.5); scope: campaign |
+| `Campaign/*` | built | `Sadk.Presentation/Campaign/CampaignTable.cs`, src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e52a0, S 005e45e0, S 005e3370, S 005decf0 | the campaign table (CampaignTable) and the unlock rule (CampaignRules: prerequisites completed in the profile, UserMapStates) |
 
 ## Lobby (scope: lobby; the remake has no lobby yet)
 

@@ -1,6 +1,6 @@
 <!-- core.game's entries in the main menu: pure wiring, so written as data (docs/remake/mods.md §11a). "Free game" opens the
      free-game panel (the overlay core.game.freegame, declared by its attribute); its text is the original's key of the main
-     menu's BtFreegame (menumain.xml). The listener names core.mainmenu, an optional dependency: without the main menu it is
+     menu's BtFreegame (menumain.xml), whose click the entry takes over (button BtFreegame; "Load game" takes BtLoad). The listener names core.mainmenu, an optional dependency: without the main menu it is
      left out with a warning and the panel stays reachable by its intent. -->
 <Intents>
   <Listeners>
@@ -9,12 +9,14 @@
       <Set name="text" value="!FREE GAME"/>
       <Set name="emit" value="core.game.freegame"/>
       <Set name="order" value="50"/>
+      <Set name="button" value="BtFreegame"/>
     </On>
     <On id="core.game.menu.loadgame" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.game.loadgame"/>
       <Set name="text" value="!LOAD GAME"/>
       <Set name="emit" value="core.game.loadgame"/>
       <Set name="order" value="60"/>
+      <Set name="button" value="BtLoad"/>
     </On>
   </Listeners>
 </Intents>
