@@ -1,0 +1,521 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Sadk.Engine.Simulation;
+
+namespace Sadk.Session.Net;
+
+/// <summary>
+/// The session's role (the original's <c>StartUpNetwork(mode)</c> S 0040a9a0, manager +0x3c8, network-session.md §3.3).
+/// The original's LAN and lobby variants (1/3 client, 2/4 host) differ only in where the host announces the game; the
+/// remake has no lobby yet, so it knows the two roles.
+/// </summary>
+public enum NetRole : byte
+{
+    Client = 1,
+    Host = 2,
+}
+
+/// <summary>
+/// The manager's state (+0x1c, network-session.md §3.4); the names are the binary's log texts, <c>GameRunning</c> inferred.
+/// </summary>
+public enum NetSessionState : byte
+{
+    None = 0,
+    NetworkStarted = 1,
+    SessionStarted = 2,
+    GameStarting = 3,
+    GameRunning = 4,
+}
+
+/// <summary>
+/// What a session reports to its owner (the original's message sink, <c>S 0040e3d0</c> join/leave notices, <c>S 0040e370</c>
+/// the kick notice, and the desync letters of <c>AdvanceNetTick</c> S 00411990).
+/// </summary>
+public enum SessionNoticeKind : byte
+{
+    Joined,
+    Left,
+    /// <summary>This peer was kicked or refused (the text is the reason, e.g. <c>!PASSWORD_MISMATCH</c>).</summary>
+    Kicked,
+    /// <summary>The host refused a joiner (the text is the reason).</summary>
+    Refused,
+    StartLoading,
+    Started,
+    /// <summary><c>!DESYNC DETECTED</c>: the checksums stopped agreeing (the text is the checksum log's report).</summary>
+    Desync,
+    /// <summary><c>!RESYNC DETECTED</c>.</summary>
+    Resync,
+    /// <summary><c>!NO SYNC START</c>: not in sync five net ticks after the start.</summary>
+    NoSyncStart,
+    /// <summary>The remake's: the systems whose state differs from another peer's (<see cref="NetSession.DesyncReports"/>).</summary>
+    DesyncSystems,
+    /// <summary>A stall ran past the timeout.</summary>
+    StallTimeout,
+    ConnectionLost,
+    Error,
+}
+
+/// <summary>
+/// One notice of the session.
+/// </summary>
+public readonly record struct SessionNotice(SessionNoticeKind Kind, string Text, int Slot = -1);
+
+/// <summary>
+/// One system whose state hash differs between this peer and another.
+/// </summary>
+/// <param name="System">the system's id (<c>world</c> for the tick, the random generator, the session values and the ids)</param>
+/// <param name="Local">this peer's hash, null when it has no such system</param>
+/// <param name="Remote">the other peer's</param>
+/// <param name="SinceBuild">the system differed already in the worlds as built (per-machine values)</param>
+public readonly record struct SystemDifference(string System, uint? Local, uint? Remote, bool SinceBuild = false);
+
+/// <summary>
+/// What the remake adds to the original's desync detection (§9): the systems whose state hashes
+/// (<see cref="World.ComputeStateHashes"/>) differ from another peer's at the net tick where the checksums stopped agreeing.
+/// </summary>
+public sealed record DesyncReport(int NetTick, uint Peer, string PeerName, string Checksums, IReadOnlyList<SystemDifference> Systems)
+{
+    public override string ToString() =>
+        $"net tick {NetTick}, {PeerName}: " + (Systems.Count == 0 ? "no system differs" : string.Join(", ", Systems.Select(s => $"{s.System} (local {Hex(s.Local)}, remote {Hex(s.Remote)}{(s.SinceBuild ? ", differs since the build" : "")})")));
+
+    /// <summary>
+    /// The systems that differ and did not differ in the worlds as built.
+    /// </summary>
+    public IEnumerable<SystemDifference> Diverged => Systems.Where(s => !s.SinceBuild);
+
+    static string Hex(uint? v) => v is { } x ? x.ToString("x8") : "none";
+}
+
+/// <summary>
+/// Why the gate refuses the next tick: the original's hang reasons (<c>GetHangReason</c> S 0040d260) and the players the
+/// session waits for.
+/// </summary>
+/// <param name="Reason">the original's text key</param>
+/// <param name="Slots">the session slots whose block is missing (host)</param>
+/// <param name="Names">their players' names</param>
+/// <param name="NetTick">the net tick the gate holds closed</param>
+/// <param name="Seconds">real seconds the gate has been refusing</param>
+public sealed record StallInfo(string Reason, IReadOnlyList<int> Slots, IReadOnlyList<string> Names, int NetTick, double Seconds)
+{
+    public override string ToString() => Names.Count == 0 ? $"{Reason} (net tick {NetTick})" : $"{Reason}: waiting for {string.Join(", ", Names)} (net tick {NetTick})";
+}
+
+/// <summary>
+/// How a session runs. The defaults are the original's (<c>network.ini</c>, network-session.md §6) where it has them.
+/// </summary>
+public sealed record NetSessionOptions
+{
+    /// <summary>
+    /// The player's name (<c>NComm_GetLocalPlayerName</c> S 0041f4e0: <c>default</c> when empty).
+    /// </summary>
+    public string Name { get; init; } = "default";
+
+    /// <summary>
+    /// The player's lasting identity (made once per process in the original).
+    /// </summary>
+    public NetGuid Guid { get; init; } = NetGuid.New();
+
+    /// <summary>
+    /// The first join gate: the protocol version (the original's build version, 34688 = 0x8780, global S 008793c0). The
+    /// remake's sessions speak <see cref="NetSession.RemakeProtocolVersion"/>.
+    /// </summary>
+    public int ProtocolVersion { get; init; } = NetSession.RemakeProtocolVersion;
+
+    /// <summary>
+    /// The second join gate: the hash of what can change simulation results (the original's build checksum over its scripts
+    /// and settings, S 0041f240); <see cref="NetSession.ContentHash"/>.
+    /// </summary>
+    public int ContentHash { get; init; }
+
+    /// <summary>
+    /// The third join gate: the host's password, or the one a joiner types (MD5, no salt; none: 16 zero bytes).
+    /// </summary>
+    public string? Password { get; init; }
+
+    /// <summary>
+    /// The connection type of the user profile (+0x94): 0 none, 1 modem, 2 ISDN, 3 DSL/cable, 4 LAN.
+    /// </summary>
+    public int ConnectionType { get; init; } = 4;
+
+    /// <summary>
+    /// The net tick length a network match starts with (<c>StartUpNetwork</c> S 0040a9a0: 4).
+    /// </summary>
+    public int NetTickLength { get; init; } = 4;
+
+    /// <summary>
+    /// Real seconds between the host's pings and net tick length checks (<c>pingFrequencyGame</c>, shipped 2.5); null: no
+    /// pings and no adaptation.
+    /// </summary>
+    public double? PingSeconds { get; init; } = 2.5;
+
+    /// <summary>
+    /// The adaptation's factor (manager float +0x388, 1.0).
+    /// </summary>
+    public double LatencyFactor { get; init; } = 1.0;
+
+    /// <summary>
+    /// Real seconds the gate may refuse before the session gives up on the missing peers: the host drops the clients whose
+    /// blocks are missing, a client its connection to the host. Null: wait for ever, as the original does (it relies on
+    /// the connection being reported lost).
+    /// </summary>
+    public double? StallTimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// Real seconds a leaver waits for the host's confirmation (manager +0x3b0, 3.0).
+    /// </summary>
+    public double LeaveTimeoutSeconds { get; init; } = 3.0;
+
+    /// <summary>
+    /// The real clock in seconds (tests); null: a stopwatch. Wall time never reaches the simulation.
+    /// </summary>
+    public Func<double>? Clock { get; init; }
+}
+
+/// <summary>
+/// The session layer: the original's <c>NComm_Manager</c> (network-session.md §2–§4) over a transport-independent
+/// <see cref="INetLink"/>. It holds the session description the host owns and replicates whole, runs the join with its
+/// three gates (protocol version, content hash, password), the match start, and in the match the lockstep of §3.7 as the
+/// tick driver's <see cref="ICommandTransport"/>: commands travel in tick packages, run two net ticks after they were
+/// queued at the closing logic tick of a net tick before the systems, in the order the host merged them; the checksum of
+/// every net tick goes with the package and is compared as the original compares it, and where it differs the peers
+/// exchange their per-system state hashes so the report names the systems.
+/// <para>
+/// Threads: the main thread calls <see cref="Pump()"/>, <see cref="Submit"/> and the room calls; the simulation thread
+/// <see cref="CanAdvance"/>, <see cref="TakeBoundaryCommands"/> and <see cref="EndNetTick"/>. One lock guards the state;
+/// the link's own threads only queue what arrives, and <see cref="Pump()"/> takes it, as the original's
+/// <c>Process_MainLoop</c> S 00410f70 does once per frame.
+/// </para>
+/// </summary>
+public sealed partial class NetSession : ICommandTransport, IDisposable
+{
+    /// <summary>
+    /// The remake's protocol version (the first join gate). The original's is 34688; a TinCat link for crossplay sends that.
+    /// </summary>
+    public const int RemakeProtocolVersion = 0x5adc0001;
+
+    readonly object sync = new();
+    readonly INetLink link;
+    readonly NetCodec codec;
+    readonly NetSessionOptions options;
+    readonly Func<double> clock;
+    readonly ConcurrentQueue<SessionNotice> notices = new();
+    readonly List<SessionNotice> history = new();
+    readonly HashSet<NetGuid> leftPlayers = new();
+    readonly byte[] passwordMd5;
+    SessionDescription description = new();
+    NetSessionState state;
+    bool errorLatch, joined, loadingRequested, leaveRequested, leaveCompleted;
+    double leaveDeadline;
+    string? hangReason;
+
+    NetSession(INetLink link, NetCodec codec, NetSessionOptions options, NetRole role)
+    {
+        this.link = link;
+        this.codec = codec;
+        this.options = options;
+        Role = role;
+        if (options.Clock is { } c) clock = c;
+        else
+        {
+            var watch = Stopwatch.StartNew();
+            clock = () => watch.Elapsed.TotalSeconds;
+        }
+        passwordMd5 = PasswordHash(options.Password);
+        StartUpNetwork();
+    }
+
+    /// <summary>
+    /// Opens a session as its host (<c>StartUpNetwork</c> S 0040a9a0 with a host role, then <c>ConnectAndJoin</c>
+    /// S 0040ad60): the slots come from the host's match setup (its local human is the host's slot, its other humans open
+    /// slots for joiners, its computers AI slots), the match settings are the host's.
+    /// </summary>
+    public static NetSession Host(INetLink link, CommandRegistry commands, NetSessionOptions options, MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings)
+    {
+        if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
+        var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
+        session.HostSession(setup, matchSettings);
+        return session;
+    }
+
+    /// <summary>
+    /// Joins a session as a client: the join request goes out as soon as the link reports its connection (in
+    /// <see cref="Pump()"/>); the host answers with the session description or a kick with the reason.
+    /// </summary>
+    public static NetSession Join(INetLink link, CommandRegistry commands, NetSessionOptions options)
+    {
+        if (link.IsHost) throw new ArgumentException("a client needs a client's end of the link", nameof(link));
+        return new NetSession(link, new NetCodec(commands), options, NetRole.Client);
+    }
+
+    public NetRole Role { get; }
+    public bool IsHost => Role == NetRole.Host;
+    public INetLink Link => link;
+    public NetSessionOptions Options => options;
+
+    public NetSessionState State { get { lock (sync) return state; } }
+
+    /// <summary>
+    /// The session description as this peer has it now (a copy).
+    /// </summary>
+    public SessionDescription Description { get { lock (sync) return description.Copy(); } }
+
+    /// <summary>
+    /// <c>IsInGame</c> S 00408440: joined and the match is running.
+    /// </summary>
+    public bool IsInGame { get { lock (sync) return InGame; } }
+
+    bool InGame => joined && state >= NetSessionState.GameRunning;
+
+    /// <summary>
+    /// The host started the loading (<c>StartLoading</c> 0x30012 arrived, +0x3cc): build the world from
+    /// <see cref="LocalSetup"/> and <see cref="MatchSettings"/>, then hand this session to its <see cref="SimHost"/>.
+    /// </summary>
+    public bool LoadingRequested { get { lock (sync) return loadingRequested; } }
+
+    /// <summary>
+    /// The local player left and the host confirmed it (or the wait ran out).
+    /// </summary>
+    public bool LeaveCompleted { get { lock (sync) return leaveCompleted; } }
+
+    /// <summary>
+    /// Why the session cannot go on (a kick, a lost connection), else null.
+    /// </summary>
+    public string? Failure { get { lock (sync) return hangReason; } }
+
+    /// <summary>
+    /// The local player's session slot, -1 before one is assigned.
+    /// </summary>
+    public int LocalSlot { get { lock (sync) return LocalSlotIndex; } }
+
+    int LocalSlotIndex => description.FindSlotByGuid(options.Guid, connectedOnly: false);
+
+    uint LocalId => link.LocalId;
+
+    /// <summary>
+    /// The local player's index in the match.
+    /// </summary>
+    public int LocalPlayer { get { lock (sync) return description.SlotPlayerIndex(LocalSlotIndex); } }
+
+    /// <summary>
+    /// The notices so far, oldest first.
+    /// </summary>
+    public IReadOnlyList<SessionNotice> Notices { get { lock (sync) return history.ToArray(); } }
+
+    /// <summary>
+    /// Takes the next notice not taken yet.
+    /// </summary>
+    public bool TryTakeNotice(out SessionNotice notice) => notices.TryDequeue(out notice);
+
+    void Notice(SessionNoticeKind kind, string text, int slot = -1)
+    {
+        var n = new SessionNotice(kind, text, slot);
+        notices.Enqueue(n);
+        lock (sync) history.Add(n);
+    }
+
+    /// <summary>
+    /// The second join gate's value: a hash of everything that can change simulation results — the registry's checksum, the
+    /// simulation mods and their versions, the systems, the rules' layers, the named implementations, the startup settings,
+    /// the engine version and the names of the match settings (their values come from the host).
+    /// </summary>
+    public static int ContentHash(MatchIdentity identity)
+    {
+        var blank = identity with { MatchSettings = identity.MatchSettings?.Select(s => (s.Name, "")).ToList() };
+        var w = new SimBinaryWriter();
+        blank.Write(w);
+        var hash = SHA256.HashData(w.Written);
+        return BitConverter.ToInt32(hash, 0);
+    }
+
+    /// <summary>
+    /// <c>SetPasswordHash</c> S 00413c60: the MD5 of the password's bytes (no salt, no terminator); no password: 16 zero
+    /// bytes.
+    /// </summary>
+    public static byte[] PasswordHash(string? password) =>
+        string.IsNullOrEmpty(password) ? new byte[16] : MD5.HashData(NetWire.Text.GetBytes(password));
+
+    /// <summary>
+    /// <c>StartUpNetwork</c> S 0040a9a0 for a network role: state <c>NetworkStarted</c>, the net tick length, empty package
+    /// lists, the outgoing package of net tick 0.
+    /// </summary>
+    void StartUpNetwork()
+    {
+        state = NetSessionState.NetworkStarted;
+        netTickLength = options.NetTickLength;
+        collected.Clear();
+        toExecute.Clear();
+        netTick = baseTick = -1;
+        StartOutgoing(0, null);
+    }
+
+    /// <summary>
+    /// Once per frame (<c>Process_MainLoop</c> S 00410f70): what the link brought, the leave timeout, the host's start of
+    /// the match, the pings and net tick length checks, the stall timeout.
+    /// </summary>
+    public void Pump()
+    {
+        lock (sync)
+        {
+            while (link.TryReceive(out var report))
+            {
+                switch (report.Kind)
+                {
+                    case NetLinkEventKind.Connected:
+                        if (!IsHost && state == NetSessionState.NetworkStarted) ConnectAndJoin();
+                        break;
+                    case NetLinkEventKind.Disconnected:
+                        ConnectionEnded(report.From, report.Reason ?? "connection lost");
+                        break;
+                    case NetLinkEventKind.Received:
+                        Received(report.From, report.Channel, report.Data!);
+                        break;
+                }
+            }
+            double now = clock();
+            if (leaveRequested && !leaveCompleted && now >= leaveDeadline) leaveCompleted = true;
+            if (IsHost && state == NetSessionState.GameStarting && description.AreAllSlotsLoaded()) BroadcastStartGame();
+            if (state == NetSessionState.GameRunning) PumpRunning(now);
+        }
+        FlushChat();
+    }
+
+    /// <summary>
+    /// Hands the chat lines that arrived to <see cref="ChatReceived"/>, outside the lock.
+    /// </summary>
+    void FlushChat()
+    {
+        ChatMessage[] lines;
+        lock (sync)
+        {
+            if (pendingChat.Count == 0) return;
+            lines = pendingChat.ToArray();
+            pendingChat.Clear();
+        }
+        foreach (var line in lines) ChatReceived?.Invoke(line);
+    }
+
+    void Received(uint from, NetChannel channel, byte[] data)
+    {
+        switch (channel)
+        {
+            case NetChannel.Immediate:
+                NetEvent e;
+                try { e = codec.Decode(data); }
+                catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+                {
+                    Notice(SessionNoticeKind.Error, $"an event from {from:x8} does not read: {ex.Message}");
+                    return;
+                }
+                // the original trusts the sender id in the body; the remake binds it to the link's peer (§9)
+                e.SenderId = from;
+                HandleEvent(e, null);
+                break;
+            case NetChannel.ClientPackage:
+                if (IsHost) AddClientPackage(from, data);
+                break;
+            case NetChannel.MergedPackage:
+                // AddReceivedHostTickPackage S 004082a0: into the package to execute of the header's tick
+                if (!IsHost && from == NetIds.Host) toExecute.AddReceived(data, from);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <c>SendEvent</c> S 00408b60: to the local id it is handled here at once, else sent on the immediate channel.
+    /// </summary>
+    void SendEvent(NetEvent e, uint to)
+    {
+        StampSender(e);
+        if (to == LocalId || IsHost && to == NetIds.Host)
+        {
+            HandleEvent(e, null);
+            return;
+        }
+        link.Send(to, NetChannel.Immediate, codec.Encode(e));
+    }
+
+    /// <summary>
+    /// <c>BroadcastEvent</c> S 0040fd80: to every user, then handled here.
+    /// </summary>
+    void BroadcastEvent(NetEvent e)
+    {
+        if (state == NetSessionState.None) return;
+        StampSender(e);
+        link.Send(NetIds.All, NetChannel.Immediate, codec.Encode(e));
+        HandleEvent(e, null);
+    }
+
+    readonly List<ChatMessage> pendingChat = new();
+
+    void StampSender(NetEvent e)
+    {
+        if (e.SenderId == NetIds.None) e.SenderId = IsHost ? NetIds.Host : LocalId;
+        if (e.SenderSlot == -1) e.SenderSlot = LocalSlotIndex;
+    }
+
+    /// <summary>
+    /// <c>NComm_Manager::HandleEvent</c> S 0040e560 for the session events; <c>into</c> takes the commands of a package that
+    /// runs at a net tick boundary (null for the immediate queue).
+    /// </summary>
+    void HandleEvent(NetEvent e, ICollection<ScheduledCommand>? into)
+    {
+        switch (e)
+        {
+            case UserInformationEvent join when e.Type == NetEventIds.UserInformation:
+                if (IsHost) HandleJoin(join);
+                break;
+            case GameInformationEvent info:
+                HandleGameInformation(info);
+                break;
+            case IntEvent { Type: NetEventIds.GameLoaded } loaded:
+                if (IsHost) HandleGameLoaded(loaded);
+                break;
+            case TextEvent { Type: NetEventIds.ChatToAll or NetEventIds.ChatToAllied } text:
+                HandleChat(text);
+                break;
+            case UserChecksumEvent sum:
+                if (!leftPlayers.Contains(sum.Guid)) checksums.Add(new ChecksumEntry(sum.Tick, sum.Guid, sum.SenderId, sum.Checksum));
+                break;
+            case UserLeaveEvent leave:
+                if (IsHost) HandleLeave(leave);
+                break;
+            case UserLeftEvent left:
+                HandleLeft(left);
+                break;
+            case IntEvent { Type: NetEventIds.ChangeNetTickLength } length:
+                if (into is not null)
+                {
+                    netTickLength = length.Value;
+                    into.Add(new ScheduledCommand(-1, new SetNetTickLength(length.Value)));
+                }
+                break;
+            case KickUserEvent kick:
+                HandleKick(kick);
+                break;
+            case StateHashesEvent hashes:
+                HandleStateHashes(hashes);
+                break;
+            default:
+                // 0x30002 (the room), 0x30008, 0x3000c, 0x3000e, 0x30011: [TODO] S 0040e560 room and reconnect cases
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <c>Shutdown(keepErrorLatch)</c> S 0040b410: the link closes, state <c>None</c>.
+    /// </summary>
+    public void Shutdown(bool keepErrorLatch = false, string? reason = null)
+    {
+        lock (sync)
+        {
+            if (state == NetSessionState.None) return;
+            state = NetSessionState.None;
+            errorLatch = keepErrorLatch;
+            hangReason ??= reason ?? "the session ended";
+        }
+        link.Dispose();
+    }
+
+    public void Dispose() => Shutdown();
+}

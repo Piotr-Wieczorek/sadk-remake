@@ -1,0 +1,404 @@
+using Sadk.Engine.Simulation;
+
+namespace Sadk.Session.Net;
+
+/// <summary>
+/// The session event ids (the original's <c>NE_*</c>, names registered in S 00421bd0, network-session.md §3.6), and the
+/// remake's own beside them.
+/// </summary>
+public static class NetEventIds
+{
+    public const uint UserInformation = 0x30001;
+    public const uint PlayerInformation = 0x30002;
+    public const uint GameInformation = 0x30003;
+    public const uint GameLoaded = 0x30004;
+    public const uint StartGame = 0x30005;
+    public const uint ChatToAll = 0x30006;
+    public const uint ChatToAllied = 0x30007;
+    public const uint UserInSessionList = 0x30008;
+    public const uint SendChecksum = 0x30009;
+    public const uint PlayerLeavesGame = 0x3000a;
+    public const uint PlayerLeftGame = 0x3000b;
+    public const uint RemoveLogicData = 0x3000c;
+    public const uint ChangeNetTickLength = 0x3000d;
+    public const uint ClientReconnect = 0x3000e;
+    public const uint HostReconnectRestart = 0x3000f;
+    public const uint KickUser = 0x30010;
+    public const uint PlayerReady = 0x30011;
+    public const uint StartLoading = 0x30012;
+
+    /// <summary>
+    /// The remake's: a peer's per-system state hashes at a net tick (the desync report, the end of a headless run). The
+    /// original has no such event; ids from 0x3f000 on are the remake's.
+    /// </summary>
+    public const uint StateHashes = 0x3f001;
+
+    /// <summary>
+    /// Whether the id is a session event (handled by the session, <c>HandleEvent</c> S 0040e560), not a game command.
+    /// </summary>
+    public static bool IsSession(uint type) => type is >= 0x30001 and <= 0x3ffff;
+}
+
+/// <summary>
+/// The class tags of the session's events (§3.2; the factory <c>NComm_Event_CreateFromStream</c> S 00420540). The remake's
+/// own classes have tags the original does not know, so an original client refuses them as it refuses any unknown class.
+/// </summary>
+public static class NetClassTags
+{
+    public const uint Event1Integer = 0x11111010;
+    public const uint EventText = 0x44440101;
+    public const uint EventUserLeave = 0x55550404;
+    public const uint EventUserInformation = 0x55551010;
+    public const uint EventKickUser = 0x55553030;
+    public const uint EventUserChecksum = 0x55555050;
+    public const uint EventUserLeft = 0x55557070;
+    public const uint EventGameInformation = 0x66660101;
+
+    /// <summary>
+    /// The remake's: <see cref="EventGameInformation"/> followed by the remake's block (the setup, the match settings).
+    /// </summary>
+    public const uint RemakeGameInformation = 0x5adc6601;
+
+    /// <summary>
+    /// The remake's: a game command without an original id, in the remake's command form.
+    /// </summary>
+    public const uint RemakeCommand = 0x5adc0101;
+
+    /// <summary>
+    /// The remake's: <see cref="StateHashesEvent"/>.
+    /// </summary>
+    public const uint RemakeStateHashes = 0x5adc0202;
+}
+
+/// <summary>
+/// An event on the wire (the original's event header, §3.2: class tag, type id, sender net id, sender slot, then the
+/// payload; <c>NComm_Event_WriteToStream</c> S 004201f0).
+/// </summary>
+public abstract class NetEvent
+{
+    public uint Type;
+    public uint SenderId = NetIds.None;
+    /// <summary>The sender's session slot, -1 unknown.</summary>
+    public int SenderSlot = -1;
+
+    protected NetEvent(uint type) => Type = type;
+
+    public abstract uint ClassTag { get; }
+
+    internal abstract void WritePayload(SimBinaryWriter w);
+
+    public override string ToString() => $"{GetType().Name} 0x{Type:x5} from {SenderId:x8}/{SenderSlot}";
+}
+
+/// <summary>
+/// <c>Event1Integer</c> (tag 0x11111010): one 32-bit value (0x30004, 0x3000d, 0x30011).
+/// </summary>
+public sealed class IntEvent(uint type, int value) : NetEvent(type)
+{
+    public int Value = value;
+    public override uint ClassTag => NetClassTags.Event1Integer;
+    internal override void WritePayload(SimBinaryWriter w) => w.Int32(Value);
+}
+
+/// <summary>
+/// <c>EventText</c> (tag 0x44440101): a string (chat 0x30006, 0x30007; the user list 0x30008).
+/// </summary>
+public sealed class TextEvent(uint type, string text) : NetEvent(type)
+{
+    public string Text = text;
+    public override uint ClassTag => NetClassTags.EventText;
+    internal override void WritePayload(SimBinaryWriter w) => NetWire.String(w, Text);
+}
+
+/// <summary>
+/// <c>EventUserInformation</c> (tag 0x55551010, 0x30001; <c>Serialize</c> S 00409950, reader S 00420230): what a joiner
+/// tells the host.
+/// </summary>
+public sealed class UserInformationEvent() : NetEvent(NetEventIds.UserInformation)
+{
+    public string Name = "";
+    public NetGuid Guid;
+    /// <summary>The protocol version (the original's build version, S 0041f230).</summary>
+    public int BuildVersion;
+    /// <summary>The content hash (the original's build checksum, S 0041f240).</summary>
+    public int BuildChecksum;
+    public int ConnectionType;
+    public int Tribe;
+    public int AvatarTribeGenderLevel;
+    public uint AvatarColors;
+    public int AvatarId;
+    public byte[] PasswordMd5 = new byte[16];
+
+    public override uint ClassTag => NetClassTags.EventUserInformation;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        NetWire.String(w, Name);
+        NetWire.Guid(w, Guid);
+        w.Int32(BuildVersion);
+        w.Int32(BuildChecksum);
+        w.Int32(ConnectionType);
+        w.Int32(Tribe);
+        w.Int32(AvatarTribeGenderLevel);
+        w.UInt32(AvatarColors);
+        w.Int32(AvatarId);
+        w.Bytes(PasswordMd5);
+    }
+}
+
+/// <summary>
+/// <c>EventKickUser</c> (tag 0x55553030, 0x30010): the reason text.
+/// </summary>
+public sealed class KickUserEvent(string reason) : NetEvent(NetEventIds.KickUser)
+{
+    public string Reason = reason;
+    public override uint ClassTag => NetClassTags.EventKickUser;
+    internal override void WritePayload(SimBinaryWriter w) => NetWire.String(w, Reason);
+}
+
+/// <summary>
+/// <c>EventUserChecksum</c> (tag 0x55555050, 0x30009): the net tick, the checksum, the sender's GUID.
+/// </summary>
+public sealed class UserChecksumEvent(int tick, uint checksum, NetGuid guid) : NetEvent(NetEventIds.SendChecksum)
+{
+    public int Tick = tick;
+    public uint Checksum = checksum;
+    public NetGuid Guid = guid;
+    public override uint ClassTag => NetClassTags.EventUserChecksum;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.Int32(Tick);
+        w.UInt32(Checksum);
+        NetWire.Guid(w, Guid);
+    }
+}
+
+/// <summary>
+/// <c>EventUserLeave</c> (tag 0x55550404, 0x3000a): the leaver's GUID.
+/// </summary>
+public sealed class UserLeaveEvent(NetGuid guid) : NetEvent(NetEventIds.PlayerLeavesGame)
+{
+    public NetGuid Guid = guid;
+    public override uint ClassTag => NetClassTags.EventUserLeave;
+    internal override void WritePayload(SimBinaryWriter w) => NetWire.Guid(w, Guid);
+}
+
+/// <summary>
+/// <c>EventUserLeft</c> (tag 0x55557070, 0x3000b): the leaver's player index, net id and GUID.
+/// </summary>
+public sealed class UserLeftEvent(int playerIndex, uint netId, NetGuid guid) : NetEvent(NetEventIds.PlayerLeftGame)
+{
+    public int PlayerIndex = playerIndex;
+    public uint NetId = netId;
+    public NetGuid Guid = guid;
+    public override uint ClassTag => NetClassTags.EventUserLeft;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.Int32(PlayerIndex);
+        w.UInt32(NetId);
+        NetWire.Guid(w, Guid);
+    }
+}
+
+/// <summary>
+/// <c>EventGameInformation</c> (tag 0x66660101; 0x30003, 0x30005, 0x3000f, 0x30012): the whole session description. With
+/// the remake's part it travels under <see cref="NetClassTags.RemakeGameInformation"/>, the original's payload first.
+/// </summary>
+public sealed class GameInformationEvent(uint type, SessionDescription description) : NetEvent(type)
+{
+    public SessionDescription Description = description;
+
+    public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null
+        ? NetClassTags.EventGameInformation : NetClassTags.RemakeGameInformation;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        Description.WriteOriginal(w);
+        if (ClassTag == NetClassTags.RemakeGameInformation) Description.WriteRemake(w);
+    }
+}
+
+/// <summary>
+/// The remake's per-system state hashes of a peer (<see cref="World.ComputeStateHashes"/>) at a tick: sent by every peer
+/// when the checksums stop agreeing, so each can name the systems that differ; also at the end of a headless run.
+/// </summary>
+public sealed class StateHashesEvent(StateHashKind kind, int tick, IReadOnlyList<(string Id, uint Hash)> hashes) : NetEvent(NetEventIds.StateHashes)
+{
+    public StateHashKind Kind = kind;
+    public int Tick = tick;
+    public IReadOnlyList<(string Id, uint Hash)> Hashes = hashes;
+    public override uint ClassTag => NetClassTags.RemakeStateHashes;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.Byte((byte)Kind);
+        w.Int32(Tick);
+        w.VarUInt((ulong)Hashes.Count);
+        foreach (var (id, hash) in Hashes)
+        {
+            w.String(id);
+            w.UInt32(hash);
+        }
+    }
+}
+
+/// <summary>
+/// Why a peer shares its state hashes.
+/// </summary>
+public enum StateHashKind : byte
+{
+    /// <summary>At the net tick boundary where the checksums stopped agreeing (<see cref="StateHashesEvent.Tick"/> is the net tick).</summary>
+    Desync = 0,
+    /// <summary>At a tick a tool names (<see cref="StateHashesEvent.Tick"/> is the logic tick): the end of a headless run.</summary>
+    Checkpoint = 1,
+    /// <summary>
+    /// The world as built, at the match start: what differs then is per machine (the local and the remote human slot kinds,
+    /// <see cref="MatchSetup"/>'s <c>SlotKind</c>), and a later report marks those systems.
+    /// </summary>
+    Build = 2,
+}
+
+/// <summary>
+/// A game command on the wire: in the original's form of its event class (<see cref="CommandRegistry.WriteOriginal"/>)
+/// when it has an original id, else in the remake's (<see cref="NetClassTags.RemakeCommand"/>: the header, then the
+/// remake's encoding as a block).
+/// </summary>
+public sealed class CommandEvent(IGameCommand command) : NetEvent(0)
+{
+    public IGameCommand Command = command;
+    public override uint ClassTag => NetClassTags.RemakeCommand;
+    internal override void WritePayload(SimBinaryWriter w) => throw new NotSupportedException("written by NetCodec");
+}
+
+/// <summary>
+/// The event codec: <c>NComm_Event_WriteToStream</c> S 004201f0 and the factory <c>NComm_Event_CreateFromStream</c>
+/// S 00420540.
+/// </summary>
+public sealed class NetCodec(CommandRegistry commands)
+{
+    public CommandRegistry Commands => commands;
+
+    /// <summary>
+    /// Writes an event: class tag, type id, sender net id, sender slot, payload.
+    /// </summary>
+    public void Write(SimBinaryWriter w, NetEvent e)
+    {
+        if (e is CommandEvent c)
+        {
+            var type = commands.Of(c.Command);
+            if (type.Original is not null && type.OriginalLayout is not null)
+            {
+                commands.WriteOriginal(w, c.Command, c.SenderId, c.SenderSlot);
+                return;
+            }
+            w.UInt32(NetClassTags.RemakeCommand);
+            w.UInt32(type.WireId);
+            w.UInt32(c.SenderId);
+            w.Int32(c.SenderSlot);
+            w.Block(commands.Encode(c.Command));
+            return;
+        }
+        w.UInt32(e.ClassTag);
+        w.UInt32(e.Type);
+        w.UInt32(e.SenderId);
+        w.Int32(e.SenderSlot);
+        e.WritePayload(w);
+    }
+
+    public byte[] Encode(NetEvent e)
+    {
+        var w = new SimBinaryWriter();
+        Write(w, e);
+        return w.ToArray();
+    }
+
+    /// <summary>
+    /// Reads one event. A class the codec does not know, or a payload that does not parse, throws
+    /// <see cref="InvalidDataException"/> (the original's factory returns false and its package execution stops there).
+    /// </summary>
+    public NetEvent Read(SimBinaryReader r)
+    {
+        if (r.Remaining < 16) r.Fail("an event header needs 16 bytes");
+        var head = r.Peek(8);
+        uint tag = BitConverter.ToUInt32(head[..4]);
+        uint type = BitConverter.ToUInt32(head[4..8]);
+        if (tag == NetClassTags.RemakeCommand)
+        {
+            r.Skip(4);
+            uint wire = r.UInt32();
+            uint sender = r.UInt32();
+            int slot = r.Int32();
+            var data = r.Block();
+            var command = commands.Decode(data.Bytes(data.Remaining));
+            if (commands.Of(command).WireId != wire) r.Fail($"command 0x{wire:x8} decodes as another command");
+            return new CommandEvent(command) { Type = wire, SenderId = sender, SenderSlot = slot };
+        }
+        if (!NetEventIds.IsSession(type))
+        {
+            var original = commands.ReadOriginal(r);
+            return new CommandEvent(original.Command) { Type = type, SenderId = original.SenderNetId, SenderSlot = original.SenderSlot };
+        }
+        r.Skip(8);
+        uint senderId = r.UInt32();
+        int senderSlot = r.Int32();
+        NetEvent e = tag switch
+        {
+            NetClassTags.Event1Integer => new IntEvent(type, r.Int32()),
+            NetClassTags.EventText => new TextEvent(type, NetWire.String(r)),
+            NetClassTags.EventKickUser => new KickUserEvent(NetWire.String(r)),
+            NetClassTags.EventUserLeave => new UserLeaveEvent(NetWire.Guid(r)),
+            NetClassTags.EventUserChecksum => new UserChecksumEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
+            NetClassTags.EventUserLeft => new UserLeftEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
+            NetClassTags.EventUserInformation => ReadUserInformation(r),
+            NetClassTags.EventGameInformation => new GameInformationEvent(type, SessionDescription.ReadOriginal(r)),
+            NetClassTags.RemakeGameInformation => ReadRemakeGameInformation(type, r),
+            NetClassTags.RemakeStateHashes => ReadStateHashes(r),
+            _ => throw new InvalidDataException($"unknown event class 0x{tag:x8} (type 0x{type:x5})"),
+        };
+        e.Type = type;
+        e.SenderId = senderId;
+        e.SenderSlot = senderSlot;
+        return e;
+    }
+
+    public NetEvent Decode(byte[] data)
+    {
+        var r = new SimBinaryReader(data);
+        var e = Read(r);
+        if (!r.AtEnd) r.Fail($"{r.Remaining} bytes after the event");
+        return e;
+    }
+
+    static UserInformationEvent ReadUserInformation(SimBinaryReader r) => new()
+    {
+        Name = NetWire.String(r),
+        Guid = NetWire.Guid(r),
+        BuildVersion = r.Int32(),
+        BuildChecksum = r.Int32(),
+        ConnectionType = r.Int32(),
+        Tribe = r.Int32(),
+        AvatarTribeGenderLevel = r.Int32(),
+        AvatarColors = r.UInt32(),
+        AvatarId = r.Int32(),
+        PasswordMd5 = r.Bytes(16),
+    };
+
+    static GameInformationEvent ReadRemakeGameInformation(uint type, SimBinaryReader r)
+    {
+        var d = SessionDescription.ReadOriginal(r);
+        d.ReadRemake(r);
+        return new GameInformationEvent(type, d);
+    }
+
+    static StateHashesEvent ReadStateHashes(SimBinaryReader r)
+    {
+        var kind = (StateHashKind)r.Byte();
+        int tick = r.Int32();
+        int count = r.Count(5);
+        var hashes = new List<(string, uint)>(count);
+        for (int i = 0; i < count; i++) hashes.Add((r.String() ?? "", r.UInt32()));
+        return new StateHashesEvent(kind, tick, hashes);
+    }
+}

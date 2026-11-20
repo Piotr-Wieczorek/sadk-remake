@@ -26,10 +26,10 @@ public readonly record struct ChatMessage(int Sender, string SenderName, ChatSco
 /// index), so a sender sees its own line. Chat lines are session events, not game commands: they do not pass the command
 /// queue, the command log or the checksums.
 /// <para>
-/// <see cref="OfflineChat"/> is the offline game (role 0, <c>DummyNetwork</c>). A network transport implements the same two
-/// members with the original's events: [TODO] S 00410410, S 00409f60, S 0040e560: <c>EventText</c> (sender net id, sender
-/// slot, text) broadcast to every peer for <see cref="ChatScope.All"/>, sent to each human, filled slot of the sender's team
-/// for <see cref="ChatScope.Team"/>; on receipt a team line is shown only when <c>ArePlayersAllied(sender, local)</c>.
+/// <see cref="OfflineChat"/> is the offline game (role 0, <c>DummyNetwork</c>). <see cref="Net.NetChat"/> is a network session's:
+/// <c>EventText</c> (sender net id, sender slot, text) broadcast to every peer for <see cref="ChatScope.All"/>, sent to each
+/// human, filled slot of the sender's team for <see cref="ChatScope.Team"/>; on receipt a team line is shown only when
+/// <c>ArePlayersAllied(sender, local)</c> (S 00410410, S 00409f60, S 0040e560).
 /// </para>
 /// </summary>
 public interface IChatTransport

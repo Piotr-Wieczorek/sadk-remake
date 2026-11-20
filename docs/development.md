@@ -440,6 +440,33 @@ dotnet test tests/Sadk.Tests --no-build --filter "Category!=Heavy"   # the light
 dotnet test tests/Sadk.Tests --no-build                              # the full suite (~12 min)
 ```
 
+### A network match without Godot (`host`, `join`)
+
+Two (or more) headless processes play one match in lockstep over TCP on 127.0.0.1 (the session layer of
+`src/Sadk.Session/Net/`, the original's protocol of sadk-resurrected `docs/sim/network-session.md` §3):
+
+```bash
+dotnet run --project src/Sadk.Headless -- host --map=MP_2P_steinfjord --slots=human,remote --game-folder=src/Sadk.Game \
+    --commands=<host script> --ticks=2000 [--port=5479] [--password=<text>]
+dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --commands=<join script> --ticks=2000 \
+    [--port=5479] [--password=<text>]
+```
+
+- `host` opens the session on the map: the `--slots` entries `remote` are the joiners' slots, `computer` slots play as
+  computers on every side (`MP_4P_icicles --slots=human,remote,computer,computer`). It starts the loading when every
+  human slot is filled (`--wait`, 60 s).
+- `join` connects to the port. The host refuses it with the original's kick reasons: `!VERSION MISMATCH` (the protocol),
+  `!CHECKSUM MISMATCH` (the content hash of the mod set, the registry and the rules: `--enable` and the mods must match),
+  `!PASSWORD_MISMATCH`, `!GAME FULL`. The match settings (`--setting`) are the host's.
+- Each side runs `--ticks` ticks with its own `--commands` script (the `world` format; the commands are its player's and
+  run two net ticks after they are submitted), prints the session's notices, then the sides exchange their per-system
+  state hashes and print a summary. Exit code 0: in sync and equal; 3: a desync; 1: an error or a refusal.
+- `--desync-at=<tick>` is the test switch: one side adds a unit to its own stock at that tick, the session reports
+  `!DESYNC DETECTED` two net ticks later and names the differing systems. `--ping=<s>` is the host's ping and net tick
+  length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
+  peer is dropped (30; `0`: wait for ever, as the original).
+- Run both through `.claude/tools/heavy.sh` on this machine (one Godot-free job each).
+
 ### Tests
 
 `tests/Sadk.Tests` holds two kinds of test. Most check one rule, one reader or one model in milliseconds. About 75 play

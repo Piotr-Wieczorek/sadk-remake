@@ -47,7 +47,7 @@ public readonly record struct SubmitResult(bool Queued, string? Reason)
 /// </list>
 /// <para>
 /// <see cref="OfflineTransport"/> is the original's offline game (role 0, <c>DummyNetwork</c>): commands run between two
-/// ticks, the gate never closes. A lockstep transport implements the same members with the original's protocol
+/// ticks, the gate never closes. The lockstep transport (<see cref="Net.NetSession"/>) implements the same members with the original's protocol
 /// (network-session.md §3.7) without any change to the driver or its callers: <see cref="Submit"/> appends to the
 /// outgoing package of the running net tick; <see cref="Pump"/> takes the received packages (the host merges the players'
 /// blocks in arrival order); <see cref="CanAdvance"/> is <c>CanAdvanceTick</c> (the host needs every occupied slot's block of
