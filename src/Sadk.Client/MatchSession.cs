@@ -124,7 +124,7 @@ public sealed partial class MatchSession : Node
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             var written = Host.FinishLog();
-            written.Write(path, Host.World.Catalog.Commands);
+            written.Write(path, Host.Commands);
             LogWritten?.Invoke(path);
             GD.Print($"core.game.simdebug: log written to {path}");
             return true;

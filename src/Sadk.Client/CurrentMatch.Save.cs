@@ -96,7 +96,7 @@ public sealed partial class CurrentMatch
             host.SaveFile(path, MessageArchive.Target);
             foreach (var other in SaveGame.FileExtensions)
                 if (other != extension && Path.Combine(SaveFolder, name + other) is var stale && File.Exists(stale)) File.Delete(stale);
-            GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
+            GD.Print($"core.game.save: tick {host.Clock.Tick} saved to {path}");
             Sadk.Presentation.Campaign.UserProfile.Current.LastSaveName = name;
             Saved?.Invoke(name);
         }

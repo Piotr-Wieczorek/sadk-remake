@@ -157,7 +157,7 @@ public sealed partial class MatchView : Node3D
     readonly List<string> summary = new();
     MapViewStats? stats;
     MatchDebugCommands? debugCommands;
-    SimHost? host;
+    ISimHost? host;
 
     /// <summary>
     /// The launch option <c>--stats</c> (after Godot's <c>--</c>): every match runs as with <c>stats=true</c>, a free game started
@@ -283,7 +283,8 @@ public sealed partial class MatchView : Node3D
                 summary.Add($"replay {replay}: {e.Message}");
             }
         var options = SimHostOptions.For(ctx, local);
-        var running = host = new SimHost(world, transport, p.Guard ? options with { Fences = true } : options);
+        var running = new SimHost(world, transport, p.Guard ? options with { Fences = true } : options);
+        host = running;
         // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
         if (p.Thread) running.StartThread();
         installs.Add(running.StopThread);

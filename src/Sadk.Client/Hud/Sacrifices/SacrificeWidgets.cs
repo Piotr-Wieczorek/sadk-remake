@@ -1,3 +1,4 @@
+using Sadk.Session;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Hud.Sacrifices;
@@ -18,7 +19,7 @@ public sealed class SacrificeBarWidget : IHudWidget
     public void Build(HudWidgetContext hud)
     {
         var c = hud.Match;
-        var host = c.Host;
+        ISimHost host = c.Host;
         var build = hud.Build;
         var bar = Bar = new SacrificeBar(hud.Ui, hud.Top("picture"), hud.Element, c.Icons.Goods, host, c.Local);
         bar.BuildingClicked += (id, cursor) => SacrificeBar.SelectBuilding(build, host.World, id, cursor);
