@@ -36,9 +36,16 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     public uint AiTick { get; private set; }
 
     /// <summary>
-    /// +0x8c: true from the constructor; the cinematic pair clears and restores it (§4).
+    /// +0x8c: true from the constructor; the cinematic pair clears and restores it (§4, <see cref="MapScript.GameCinematic"/>).
     /// </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// <c>nGame::System +0x634</c>: <see cref="Enabled"/> as it was when a cinematic began, restored when it ends
+    /// (<see cref="MapScript.GameCinematic"/>, S 00782b60, S 00782bb0). Not saved, as the game system's field is not; true
+    /// before any cinematic [inferred: a save made while a cinematic runs cannot be made through the original's interface].
+    /// </summary>
+    public bool EnabledBeforeCinematic { get; set; } = true;
 
     /// <summary>
     /// The initialized flag the original writes first (<c>NAI::System::Store</c> S 00581ad0).

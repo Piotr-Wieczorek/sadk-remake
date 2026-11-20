@@ -99,8 +99,8 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
 
     /// <summary>
     /// The cinematic's start (<c>nGame::System::BeginCinematic</c> S 00782b60): <see cref="CinematicActive"/> set and
-    /// <c>PauseForCinematic</c> S 0065f550 (<see cref="Paused"/>, the pause's start tick). The computer players and the chests the
-    /// original switches off here come with those systems.
+    /// <c>PauseForCinematic</c> S 0065f550 (<see cref="Paused"/>, the pause's start tick); the whole pair is
+    /// <see cref="MapScript.GameCinematic"/>.
     /// </summary>
     public void BeginCinematic()
     {

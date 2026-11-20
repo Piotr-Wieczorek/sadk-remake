@@ -48,6 +48,13 @@ public sealed class MapBatchEndSystem : SimSystem
 [BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]
 public sealed partial class ChestSystem : SimSystem
 {
+    /// <summary>
+    /// <c>LogicChestSystem +0x24</c>: true from the constructor (S 0052d400); a cinematic clears it and <c>Enable</c> S 0052d090
+    /// sets it again (<see cref="MapScript.GameCinematic"/>); the update S 0052d660 opens no chest while it is false. Not saved
+    /// [inferred: the chest records S 0052d200 are not read yet].
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {
         if (phase == WorldBuildPhase.NewGame && build.Setup.GameSeed != 0)

@@ -63,16 +63,15 @@ public sealed partial class MenuLibrary : MapScriptLibrary
 
     /// <summary>
     /// <c>menu.startCinematic()</c> S 005dd3c0: closes all dialogs and opens the cinematic screen, whose <c>OnShow</c> runs
-    /// <c>nGame::System::BeginCinematic</c> S 00782b60: <c>cinematicActive</c> and the sacrifice pause
-    /// (<see cref="SacrificeSystem.BeginCinematic"/>; the computer players and chests the original also stops come with those
-    /// systems). The screen's pages follow (<c>addCinematicPage</c>); the presentation shows or skips them and sends
+    /// <c>nGame::System::BeginCinematic</c> S 00782b60 (<see cref="GameCinematic.Begin"/>: the computer players and the chests
+    /// stopped, <c>cinematicActive</c>, the sacrifice pause). The screen's pages follow (<c>addCinematicPage</c>); the presentation shows or skips them and sends
     /// <see cref="CinematicFinished"/>, which ends the cinematic and calls <c>quest_cinematicDone</c>, as the screen's
     /// <c>OnHide</c> S 005faee0 does. A headless run sends it at once.
     /// </summary>
     [LuaFunction("startCinematic", Class = BindingClass.Sim)]
     public LuaResult StartCinematic(LuaArgs a)
     {
-        if (Sys<SacrificeSystem>() is { CinematicActive: false } sacrifices) sacrifices.BeginCinematic();
+        if (Sys<SacrificeSystem>() is { CinematicActive: false }) GameCinematic.Begin(World);
         return Ui("menu.startCinematic", a);
     }
 

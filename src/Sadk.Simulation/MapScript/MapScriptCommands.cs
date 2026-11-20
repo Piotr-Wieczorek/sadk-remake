@@ -6,8 +6,9 @@ namespace Core.Game.MapScript;
 /// <summary>
 /// The end of a cinematic (sim-boundary.md §7; lua.md §4.3): the presentation sends it when the cinematic screen closes,
 /// whether it showed the pages or skipped them, and a headless runner at once. It runs what the original's
-/// <c>nMenu::Cinematic::OnHide</c> S 005faee0 runs between two ticks: <c>nGame::System::EndCinematic</c> S 00782bb0 (the sacrifice
-/// pause ends and the running sacrifices are shifted by its length, <see cref="SacrificeSystem.EndCinematic"/>), then the map
+/// <c>nMenu::Cinematic::OnHide</c> S 005faee0 runs between two ticks: <c>nGame::System::EndCinematic</c> S 00782bb0
+/// (<see cref="GameCinematic.End"/>: the computer players and the chests on again, the sacrifice pause ended and the running
+/// sacrifices shifted by its length), then the map
 /// script's <c>quest_cinematicDone()</c> (<c>GameScript_CallQuestCinematicDone</c> S 005b2360), which lets the quest machine go
 /// on. Refused while no cinematic runs. The original has no such command: offline the screen calls both directly; in a
 /// network match no cinematic runs in the original (the scripts have no <c>logic</c> there).
@@ -20,7 +21,7 @@ public sealed record CinematicFinished : IGameCommand
 
     public void Execute(CommandContext ctx)
     {
-        ctx.World.System<SacrificeSystem>().EndCinematic();
+        GameCinematic.End(ctx.World);
         if (ctx.World.TryGetSystem<MapScriptSystem>(out var script)) script.CallIfDefined("quest_cinematicDone");
     }
 }

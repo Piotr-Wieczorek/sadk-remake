@@ -395,8 +395,15 @@ public sealed class MapScriptTests
         run.Step(20);
         Assert.Single(run.Of<ScriptUi>(), u => u.Function == "menu.startCinematic");
         Assert.True(run.World.System<SacrificeSystem>().CinematicActive);
+        // BeginCinematic S 00782b60: the computer players and the chests are stopped while it runs
+        var ai = run.World.System<Core.Game.AI.ComputerPlayerSystem>();
+        uint aiTick = ai.AiTick;
+        Assert.False(ai.Enabled);
+        Assert.False(run.World.System<ChestSystem>().Enabled);
         Assert.False(quests[0].Finished);
         Assert.False(quests[1].InUse);
+        run.Step(5);
+        Assert.Equal(aiTick, ai.AiTick);
 
         // the presentation ends it: Intro is finished, Start follows with the cinematic "1intro"
         Assert.True(run.Host.Submit(new CinematicFinished(), force: true).Queued);
@@ -404,6 +411,9 @@ public sealed class MapScriptTests
         run.Step(5);
         Assert.True(quests[0].Finished);
         Assert.Equal("Start", quests[1].Id);
+        // EndCinematic S 00782bb0: the players' byte kept at the start is back (true: they ran before), the chests enabled
+        Assert.True(ai.Enabled || run.World.System<SacrificeSystem>().CinematicActive);
+        Assert.True(run.World.System<ChestSystem>().Enabled || run.World.System<SacrificeSystem>().CinematicActive);
         Assert.Contains(run.Of<ScriptUi>(), u => u.Function == "menu.addCinematicPage" && u.Text(2) == "1intro");
         run.Step(5);
         Assert.True(quests[1].Finished);
