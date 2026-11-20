@@ -32,12 +32,11 @@ public sealed class StartupSettingAttribute(string name) : Attribute
 
 /// <summary>
 /// Gives a property of a game rule (<see cref="RuleAttribute"/>) the value of a match setting (<see cref="SettingScope.Match"/>;
-/// a name without a dot is the mod's own): the parameter of a rule that the host may change during the match
-/// (<see cref="SetMatchSetting"/>). The world's rule set sets it when the world is made and again at the tick a command changes
-/// the setting (<see cref="RuleSet.ForMatch"/>); the property is public, settable and of the setting's type. Its value is part
+/// a name without a dot is the mod's own): a parameter of a rule that each match takes from its settings. The world's rule set
+/// sets it when the world is made (<see cref="RuleSet.ForMatch"/>), and it stays for the match; the property is public, settable and of the setting's type. Its value is part
 /// of the layer as the match's checksum and record name it (<c>owner:class[name=value]</c>), as a startup setting's is.
 /// <code><![CDATA[
-/// [Rule(Setting = "longWaterStreets")]          // a bool match setting: switched during the match
+/// [Rule(Setting = "longWaterStreets")]          // a bool match setting: in or out of each match's rules
 /// public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetRule
 /// {
 ///     [MatchSetting("waterStreetLength")] public int MaxWaterCells { get; set; } = 12;
@@ -86,8 +85,8 @@ static class SimulationSettings
 
     /// <summary>
     /// The switch of a game rule (<see cref="RuleAttribute.Setting"/>): a declared bool startup setting gives its value
-    /// (<paramref name="on"/>), a declared bool match setting its full name (<paramref name="match"/>; the layer then stays and
-    /// is switched during the match). Anything else is an error; false then.
+    /// (<paramref name="on"/>), a declared bool match setting its full name (<paramref name="match"/>; each match then decides
+    /// with its value, <see cref="RuleSet.ForMatch"/>). Anything else is an error; false then.
     /// </summary>
     public static bool RuleSwitch(string setting, string owner, string where, ModSettings? settings, Diagnostics diagnostics,
         out bool on, out string? match)

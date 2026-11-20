@@ -46,10 +46,9 @@ public sealed class RuleAttribute : Attribute
     /// <para>
     /// A <see cref="SettingScope.Startup"/> setting decides once, when the mod set's rules are resolved: it is part of the mod
     /// set (the host's values win in multiplayer), so every machine resolves the same rules. A <see cref="SettingScope.Match"/>
-    /// setting switches during the match (<see cref="MatchSettings"/>, the command <see cref="SetMatchSetting"/>): the layer stays
-    /// in the rule's chain, and while the setting is false every call passes it by to the implementation below, which must
-    /// exist (a wrapper, or a replacement of an implementation before it). Its interface must then be public and without
-    /// generic or static members. A rule's parameters are settings too (<see cref="StartupSettingAttribute"/>,
+    /// setting decides for each match, when its world is made (<see cref="MatchSettings"/>, fixed for the match; a change in
+    /// the options applies from the next match): a match with it off has the layer out of its chain, so an implementation
+    /// must exist below it (a wrapper, or a replacement of an implementation before it). A rule's parameters are settings too (<see cref="StartupSettingAttribute"/>,
     /// <see cref="MatchSettingAttribute"/>).
     /// </para>
     /// </summary>
@@ -84,16 +83,10 @@ public sealed class ResolvedRule
 
     /// <summary>
     /// The implementations from the bottom (the first registered, the base game's) to the active one at the top. A
-    /// replacing implementation ends the chain below it: only the layers it can still reach are listed. A layer a match
-    /// setting switches (<see cref="RuleAttribute.Setting"/>) is listed whether it is on or off (<see cref="Running"/>).
+    /// replacing implementation ends the chain below it: only the layers it can still reach are listed. A layer whose switch
+    /// (<see cref="RuleAttribute.Setting"/>) is off is not in the chain.
     /// </summary>
     public IReadOnlyList<RuleLayer> Layers { get; internal set; } = Array.Empty<RuleLayer>();
-
-    /// <summary>
-    /// The layers that run now: <see cref="Layers"/> without those whose match setting switches them off (and with the layers a
-    /// switched-off replacement passes its calls to).
-    /// </summary>
-    public IReadOnlyList<RuleLayer> Running { get; internal set; } = Array.Empty<RuleLayer>();
 
     public object Implementation { get; }
 
@@ -110,13 +103,13 @@ public sealed class ResolvedRule
 /// it got: a call is one interface call, nothing is looked up per call.
 /// <para>
 /// A rule set whose layers read match settings (a switch or a parameter of <see cref="SettingScope.Match"/>) is made again
-/// for each world (<see cref="ForMatch"/>), bound to the world's <see cref="MatchSettings"/>: a change of such a setting
-/// takes effect at once, in the objects the systems already hold (a switched layer stands behind an object that passes each
-/// call on, <see cref="MatchSwitch"/>). A set without such layers serves every match of its mod set.
+/// for each world (<see cref="ForMatch"/>) with the world's <see cref="MatchSettings"/>, which are fixed for the match: a
+/// switch that is off leaves its layer out of that match's chain, a parameter is set when the layer is made. A set without
+/// such layers serves every match of its mod set.
 /// </para>
 /// <para>
 /// The rule set is part of what a match records: a save and a command log name every rule's layers, a replay or load warns
-/// when its own differ, and when any rule runs more than one layer the fingerprint of the running layers enters the world's
+/// when its own differ, and when any rule has more than one layer the fingerprint of its layers enters the world's
 /// checksum (<see cref="World.ComputeChecksum"/>), so peers of different rules part at the first net tick. A set whose
 /// every rule runs a single implementation (the base game, compatibility mode, or refined with every fix switched off)
 /// adds nothing, and its checksum stays the original's.
@@ -133,7 +126,7 @@ public sealed class RuleSet
 
     sealed record Recipe(string Name, Type Contract, List<LayerSpec> Layers);
 
-    sealed record BuiltLayer(LayerSpec Spec, object Instance, MatchSwitch? State);
+    sealed record BuiltLayer(LayerSpec Spec, object Instance);
 
     readonly IReadOnlyList<Recipe> recipes;
     readonly Dictionary<string, List<BuiltLayer>> built;
@@ -150,8 +143,7 @@ public sealed class RuleSet
         MatchBound = recipes.SelectMany(r => r.Layers)
             .SelectMany(l => l.Parameters.Where(p => p.Scope == SettingScope.Match).Select(p => p.Setting).Append(l.Switch))
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        Refresh();
-        if (MatchBound.Count > 0) values.ValueChanged += OnChanged;
+        Describe();
     }
 
     /// <summary>
@@ -170,7 +162,7 @@ public sealed class RuleSet
     public bool Layered { get; private set; }
 
     /// <summary>
-    /// Every rule's running layers (<see cref="ResolvedRule.Running"/>) in name order, as one line
+    /// Every rule's layers (<see cref="ResolvedRule.Layers"/>) in name order, as one line
     /// (<c>name=owner:class&gt;owner:class</c> joined by <c>;</c>).
     /// </summary>
     public string Fingerprint { get; private set; } = "";
@@ -194,7 +186,7 @@ public sealed class RuleSet
         {
             object? top = null;
             var layers = stacked[recipe.Name] = new List<BuiltLayer>();
-            foreach (var spec in recipe.Layers) top = Stack(recipe.Contract, spec, top, settings, layers);
+            foreach (var spec in recipe.Layers) top = Stack(spec, top, settings, layers);
             rules.Add(new ResolvedRule(recipe.Name, recipe.Contract, top!));
         }
         return new RuleSet(recipes, rules, stacked, settings);
@@ -238,7 +230,7 @@ public sealed class RuleSet
         string.Join(";", record.OrderBy(r => r.Name, StringComparer.Ordinal).Select(r => $"{r.Name}={string.Join(">", r.Layers)}"));
 
     /// <summary>
-    /// The rule set's part of the world's checksum: the fingerprint of the running layers when <see cref="Layered"/>, nothing
+    /// The rule set's part of the world's checksum: the fingerprint of the layers when <see cref="Layered"/>, nothing
     /// otherwise.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w)
@@ -251,45 +243,25 @@ public sealed class RuleSet
     /// </summary>
     public static string? NameOf(Type contract) => contract.IsInterface ? contract.GetCustomAttribute<GameRuleAttribute>(false)?.Name : null;
 
-    void OnChanged(string name)
-    {
-        if (!MatchBound.Contains(name)) return;
-        foreach (var layers in built.Values)
-            foreach (var layer in layers)
-            {
-                if (layer.Spec.Switch == name) layer.State!.On = values.Get<bool>(name);
-                foreach (var p in layer.Spec.Parameters)
-                    if (p.Scope == SettingScope.Match && p.Setting == name) p.Property.SetValue(layer.Instance, values.Value(name));
-            }
-        Refresh();
-    }
-
     /// <summary>
-    /// Every rule's <see cref="ResolvedRule.Layers"/> and <see cref="ResolvedRule.Running"/>, <see cref="Layered"/> and
-    /// <see cref="Fingerprint"/> from the switches and parameter values as they are now.
+    /// Every rule's <see cref="ResolvedRule.Layers"/>, <see cref="Layered"/> and <see cref="Fingerprint"/> from the layers made.
     /// </summary>
-    void Refresh()
+    void Describe()
     {
         bool layered = false;
         foreach (var rule in Rules)
         {
-            var all = new List<RuleLayer>();
-            var running = new List<RuleLayer>();
+            var layers = new List<RuleLayer>();
             foreach (var layer in built[rule.Name])
             {
-                var record = new RuleLayer(layer.Spec.Owner, (layer.Spec.Type.FullName ?? layer.Spec.Type.Name) + Suffix(layer));
-                if (layer.Spec.Replaces is not null && layer.Spec.Switch is null) all.Clear();
-                all.Add(record);
-                if (layer.State is { On: false }) continue;
-                if (layer.Spec.Replaces is not null) running.Clear();
-                running.Add(record);
+                if (layer.Spec.Replaces is not null) layers.Clear();
+                layers.Add(new RuleLayer(layer.Spec.Owner, (layer.Spec.Type.FullName ?? layer.Spec.Type.Name) + Suffix(layer)));
             }
-            rule.Layers = all;
-            rule.Running = running;
-            layered |= running.Count > 1;
+            rule.Layers = layers;
+            layered |= layers.Count > 1;
         }
         Layered = layered;
-        Fingerprint = string.Join(";", Rules.Select(r => $"{r.Name}={string.Join(">", r.Running)}"));
+        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
     }
 
     string Suffix(BuiltLayer layer) =>
@@ -297,23 +269,18 @@ public sealed class RuleSet
         : $"[{string.Join(",", layer.Spec.Parameters.Select(p => $"{p.Label}={Settings.SettingValue.Format(p.Scope == SettingScope.Match ? values.Value(p.Setting) : p.StartupValue!)}"))}]";
 
     /// <summary>
-    /// Makes the layer of <paramref name="spec"/> over <paramref name="below"/> (the constructor, the parameters, the switch)
-    /// and returns what the rule's next layer or the systems call.
+    /// Makes the layer of <paramref name="spec"/> over <paramref name="below"/> (the constructor and the parameters) and returns
+    /// what the rule's next layer or the systems call: <paramref name="below"/> itself when the layer's match setting switches
+    /// it off for this match, as a startup switch leaves a layer out of the set.
     /// </summary>
-    static object Stack(Type contract, LayerSpec spec, object? below, MatchSettings settings, List<BuiltLayer> layers)
+    static object Stack(LayerSpec spec, object? below, MatchSettings settings, List<BuiltLayer> layers)
     {
+        if (spec.Switch is { } s && !settings.Get<bool>(s)) return below!;
         var instance = spec.Wraps is not null ? spec.Wraps.Invoke(new[] { below }) : spec.Replaces!.Invoke(null);
         foreach (var p in spec.Parameters)
             p.Property.SetValue(instance, p.Scope == SettingScope.Match ? settings.Value(p.Setting) : p.StartupValue);
-        MatchSwitch? state = null;
-        object top = instance;
-        if (spec.Switch is { } s)
-        {
-            state = new MatchSwitch(settings.Get<bool>(s));
-            top = RuleSwitches.Create(contract, instance, below!, state);
-        }
-        layers.Add(new BuiltLayer(spec, instance, state));
-        return top;
+        layers.Add(new BuiltLayer(spec, instance));
+        return instance;
     }
 
     /// <summary>
@@ -377,19 +344,14 @@ public sealed class RuleSet
                 }
                 if (matchSwitch is not null && below is null)
                 {
-                    diagnostics.Error(owner, $"{where} is switched by the match setting {matchSwitch}, but no mod before it implements the rule {name} to fall back to", where);
-                    continue;
-                }
-                if (matchSwitch is not null && RuleSwitches.Unsupported(contract) is { } why)
-                {
-                    diagnostics.Error(owner, $"a [Rule] switched by the match setting {matchSwitch} needs an interface it can be passed by: {why}", where);
+                    diagnostics.Error(owner, $"{where} is switched by the match setting {matchSwitch}, but no mod before it implements the rule {name}: a match with it off would have none", where);
                     continue;
                 }
                 if (!SimulationSettings.RuleParameters(t, owner, where, settings, diagnostics, out var parameters)) continue;
                 var spec = new LayerSpec(owner, t, wraps, replaces, matchSwitch, parameters);
                 var layers = built.GetValueOrDefault(name) ?? new List<BuiltLayer>();
                 object next;
-                try { next = Stack(contract, spec, below, values, layers); }
+                try { next = Stack(spec, below, values, layers); }
                 catch (TargetInvocationException e)
                 {
                     diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);

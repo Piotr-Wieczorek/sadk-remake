@@ -601,11 +601,10 @@ public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
 ```
 
 A switch or a parameter may be a match setting instead (`SettingScope.Match`; a parameter then carries
-`[MatchSetting("name")]`): the layer stays in the rule's chain and the host may change it during the match, by the command
-`engine.matchsetting` (`SetMatchSetting`, sent by the options panel in a match), at the same tick on every machine. While
-the switch is off every call passes your layer by to the implementation below, which must exist; the rule's interface must
-then be public and without generic or static members. The match saves, logs and checksums the values (`World.MatchSettings`;
-`MatchSettingChanged` when one changes). refined switches its fixes this way.
+`[MatchSetting("name")]`): each match decides with the value it starts with, and keeps it to its end. A match with the switch
+off does not have your layer (the implementation below runs, so one must exist); a change in the options applies to the next
+match. The match saves, logs and checksums the values (`World.MatchSettings`), so a load and a replay run as the match did.
+refined switches its fixes this way.
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
@@ -1371,8 +1370,8 @@ and `String` declare a value; `Int` and `Float` with a minimum and a maximum are
 is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
 once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
 applies the next time the mods load) and `Match` (part of the match: a new match starts with the options' value, the
-match saves, logs and checksums it, and in a running match only its command changes it: `World.MatchSettings.Get<T>`,
-`World.SetMatchSetting`, the command `SetMatchSetting`, the event `MatchSettingChanged`). A setting is labelled by the text key `!<full name>` from your text
+match keeps it to its end and saves, logs and checksums it: `World.MatchSettings.Get<T>`; a change in the options applies to
+the next match). A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
 
 A startup setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
@@ -1786,11 +1785,11 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
   `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
   `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
-  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`, `MatchSettingChanged`,
-  `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
-  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
-  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
+  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`,
+  `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`,
+  `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`,
+  `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`,
+  `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
   `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
   `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
   `SettlerPathChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,

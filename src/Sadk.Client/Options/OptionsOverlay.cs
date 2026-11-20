@@ -2,9 +2,6 @@ using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
-using Sadk.Engine.Settings;
-using Sadk.Engine.Simulation;
-using Sadk.Session;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
 
@@ -59,7 +56,7 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
         var window = WindowSettings.Current;
         var display = window.Mode == WindowMode.Windowed ? (window.Width, window.Height)
             : (WindowSettings.ScreenSize(window.Screen).X, WindowSettings.ScreenSize(window.Screen).Y);
-        var targets = new OptionTargets { DisplaySize = display, LobbyExists = false, Match = MatchSettingsOf(match.Host) };
+        var targets = new OptionTargets { DisplaySize = display, LobbyExists = false };
         panel = new OptionsPanel(ui, rc.Document(OptionsPanel.LayoutFile), rc.Document(OptionsPanel.TabsLayoutFile), targets, ctx.Settings, Intents);
         holder.AddChild(panel);
         panel.FadedOut += Close;
@@ -70,17 +67,6 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
         if (p.Tab is { Length: > 0 } tab && !panel.ShowTab(tab, fade: false)) GD.PrintErr($"core.game.options: no tab {tab}");
         return holder;
     }
-
-    // the running match's match settings, which the panel changes by the match's command; null outside a match. The panel is
-    // opened between ticks (an offline match stands still under it), so the world's values are read here, on the main thread.
-    // Who may send the command is the command's rule (SetMatchSetting). It is the host's decision about the session, not one of
-    // the original's player commands, so it is not dropped while the session hangs (the panel stops an offline match, which
-    // hangs after two seconds): it is submitted as the session's own (force), and offline it runs at once, between two ticks.
-    static MatchSettingsLink? MatchSettingsOf(ISimHost? host) =>
-        host?.World is { MatchSettings.Count: > 0 } world
-            ? new MatchSettingsLink(name => world.MatchSettings.Has(name) ? world.MatchSettings.Value(name) : null,
-                (name, value) => host.Submit(new SetMatchSetting(name, SettingValue.Format(value)), force: true).Queued)
-            : null;
 
     protected override void Reopen(OptionsParams p)
     {

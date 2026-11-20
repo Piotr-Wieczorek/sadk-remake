@@ -26,9 +26,7 @@ public interface IWorldView
     RuleSet Rules { get; }
 
     /// <summary>
-    /// The match settings the match runs with (<see cref="Simulation.MatchSettings"/>; the options panel shows them in a match and
-    /// changes them by their command). The simulation changes them at a tick boundary only, so read them between ticks or
-    /// follow <see cref="MatchSettingChanged"/>.
+    /// The match settings the match runs with (<see cref="Simulation.MatchSettings"/>), fixed for the match.
     /// </summary>
     MatchSettings MatchSettings { get; }
 
@@ -162,32 +160,18 @@ public sealed partial class World : IWorldView
     public MatchSetup Setup { get; }
 
     /// <summary>
-    /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match and bound to
-    /// the world's <see cref="MatchSettings"/> (<see cref="RuleSet.ForMatch"/>): a system takes the rule it calls once
-    /// (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it; a match setting that switches a layer or sets a
-    /// parameter changes the object it holds.
+    /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match with the world's
+    /// <see cref="MatchSettings"/> (<see cref="RuleSet.ForMatch"/>: a match setting's switch puts a layer in the chain or leaves
+    /// it out, a match setting's parameter is set): a system takes the rule it calls once
+    /// (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it.
     /// </summary>
     public RuleSet Rules { get; }
 
     /// <summary>
     /// The values of the mod set's match settings in this match (docs/remake/mods.md §6.2): simulation state, saved, logged and
-    /// checksummed; changed only by <see cref="SetMatchSetting"/>.
+    /// checksummed; fixed for the match.
     /// </summary>
     public MatchSettings MatchSettings { get; }
-
-    /// <summary>
-    /// Changes a match setting (its full name; a value of its declared type that it accepts), emits
-    /// <see cref="MatchSettingChanged"/> and updates the rules that read it. The command <see cref="Simulation.SetMatchSetting"/> calls
-    /// it at its tick; simulation code of a mod may too (a map script's rule), as every machine runs it at the same tick.
-    /// </summary>
-    public void SetMatchSetting(string name, object value)
-    {
-        if (MatchSettings.Find(name) is not { } d) throw new KeyNotFoundException($"no match setting {name}");
-        if (value.GetType() != d.Type) throw new ArgumentException($"{name} takes a {d.Type.Name}, not a {value.GetType().Name}");
-        if (!d.Accepts(value)) throw new ArgumentException($"{name}: {Settings.SettingValue.Format(value)} is outside its choices or range");
-        MatchSettings.Set(name, value);
-        Emit(new MatchSettingChanged(name, Settings.SettingValue.Format(value)));
-    }
 
     /// <summary>
     /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of"/>: its catalog and its

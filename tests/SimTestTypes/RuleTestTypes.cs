@@ -106,7 +106,7 @@ public sealed class HeavyBlows(Core.Game.Military.IStrikeRule below) : Core.Game
 }
 
 /// <summary>
-/// The match settings of <see cref="AnswerMatchTimes"/> and <see cref="AnswerMatchReplaced"/>: switched and set during a match.
+/// The match settings of <see cref="AnswerMatchTimes"/> and <see cref="AnswerMatchReplaced"/>: switched and set for each match.
 /// </summary>
 public sealed class AnswerMatchSettings : ISettingsStage
 {

@@ -303,9 +303,9 @@ from the options registry (`EngineOptions.Build`, `Sadk.Engine.Settings.OptionsR
 (display, the graphics preset and, with the advanced graphics, the original's VIDEO group), Shadows and Quality (advanced
 only), Sound, Controls (`keys`: the key bindings, then core.game's INPUT group with the camera and cursor), Interface
 (language, font, the "Advanced graphics" switch), then the mods' places in load order: core.game's own tab Game (`game`:
-its GAME group, refined's switches in a group after it; a mod's user and match settings first, its startup settings under a
-note: they apply when the mods load again. A match setting's control sets the value a new match starts with; in a match it
-shows the match's value and sends a change as the command `engine.matchsetting`, which the match takes at a tick);
+its GAME group, refined's switches in a group after it; a mod's user settings first, then its match settings under a note:
+they apply to new matches, a running match keeps the values it started with; then its startup settings under a note: they
+apply when the mods load again);
 a mod that names no place gets a tab of its own. There is no Mods tab. By default the graphics show only the five quality
 presets (`GraphicsPresets`: the original's presets 0..4, `Settings::ApplyQualityPreset` S 00695860, extended to the remake's
 settings that cost; the first start picks one by the adapter kind, `GraphicsPresets.Detected`: discrete 4, integrated
@@ -359,10 +359,9 @@ simulation assembly. core.game implements each as the original (`src/Sadk.Simula
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
 load order, optionally switched by a bool startup or match setting (`[Rule(Setting = "…")]`). The set is resolved once per
 mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
-world's match settings (`World.Rules`, `World.MatchSettings`): a match setting's switch or parameter changes at the tick of
-its command (`SetMatchSetting`, `engine.matchsetting`), and a switched-off layer passes every call to the implementation
-below. Saves and command logs record every rule's layers, and when the running layers are more than one in a rule their
-fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
+world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the match): a match with a switch off does not have
+its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
+rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
 remake-only), its fixes are switched in its group of the options panel (match settings: a new match starts with the
 panel's values, and the panel in a match switches a fix from the command's tick on; the save and the log keep it). Unattended, the game's `--enable=refined` and the headless `--enable=refined` switch it on for a

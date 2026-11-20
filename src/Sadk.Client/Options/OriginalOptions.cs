@@ -32,22 +32,7 @@ public sealed class OptionTargets
     /// The display's current size (<c>GraphicDevice +0xa8</c>): the window's size, or the screen's in a full screen.
     /// </summary>
     public (int Width, int Height) DisplaySize { get; init; }
-
-    /// <summary>
-    /// The running match's match settings (<see cref="Sadk.Engine.Simulation.MatchSettings"/>), when the panel is opened in a
-    /// match whose settings this machine may change; null outside a match (a match setting's control then sets the value
-    /// the next match starts with, in the profile).
-    /// </summary>
-    public MatchSettingsLink? Match { get; init; }
 }
-
-/// <summary>
-/// How the options panel shows and changes the match settings of a running match: <paramref name="Value"/> gives a setting's
-/// value in the match, <paramref name="Send"/> sends a change as the command <c>engine.matchsetting</c>
-/// (<see cref="Sadk.Engine.Simulation.SetMatchSetting"/>) and says whether it was queued: the match takes it at a tick on
-/// every machine, so a replay and a save see it as the match did.
-/// </summary>
-public sealed record MatchSettingsLink(Func<string, object?> Value, Func<string, object, bool> Send);
 
 /// <summary>
 /// What a control shows after <see cref="OriginalOptions.Load"/>: an entry of a combo box, a slider value, or nothing (the

@@ -7,13 +7,13 @@ namespace Sadk.Engine.Simulation;
 /// The values of the mod set's <see cref="SettingScope.Match"/> settings that one match runs with (docs/remake/mods.md §6.2,
 /// §10): simulation state. A match takes them from the settings when it is set up (the profile's values, which the options
 /// set outside a match), a loaded save and a replayed command log from what they recorded (<see cref="MatchIdentity.MatchSettings"/>;
-/// a file of before match settings starts with each setting's default). During the match only the command
-/// <see cref="SetMatchSetting"/> changes one, at its tick on every machine (<see cref="World.SetMatchSetting"/>, which emits
-/// <see cref="MatchSettingChanged"/>).
+/// a file of before match settings starts with each setting's default). They are fixed for the match: nothing changes them
+/// while it runs (the maintainer, 2026-11-20: the rules need no switch in a running match); a change in the options applies
+/// from the next match.
 /// <para>
-/// Simulation code reads a value through <see cref="Get{T}"/> when it needs it, or declares it on a game rule: a bool match
-/// setting as the rule's switch (<see cref="RuleAttribute.Setting"/>) or a parameter (<see cref="MatchSettingAttribute"/>), which
-/// the rule set keeps current. The values enter the world's checksum: those of the rules' switches and parameters through the
+/// Simulation code reads a value through <see cref="Get{T}"/>, or declares it on a game rule: a bool match setting as the
+/// rule's switch (<see cref="RuleAttribute.Setting"/>: the layer is in the match's rule chain or left out) or a parameter
+/// (<see cref="MatchSettingAttribute"/>), both decided when the world is made (<see cref="RuleSet.ForMatch"/>). The values enter the world's checksum: those of the rules' switches and parameters through the
 /// rule set's fingerprint of the layers that run (<see cref="RuleSet.WriteChecksum"/>), every other one by its value
 /// (<see cref="WriteChecksum"/>); a mod set without match settings adds nothing.
 /// </para>
@@ -103,17 +103,7 @@ public sealed class MatchSettings
         return problems;
     }
 
-    /// <summary>
-    /// Raised with a setting's name after its value changed (the rule set of a world updates its switches and parameters).
-    /// </summary>
-    internal event Action<string>? ValueChanged;
-
-    internal void Set(string name, object value)
-    {
-        if (values.TryGetValue(name, out var old) && old.Equals(value)) return;
-        values[name] = value;
-        ValueChanged?.Invoke(name);
-    }
+    void Set(string name, object value) => values[name] = value;
 
     /// <summary>
     /// The values that no game rule reads as its switch or parameter (<paramref name="readByRules"/>: those enter through the
@@ -128,39 +118,5 @@ public sealed class MatchSettings
             w.String(name);
             w.String(SettingValue.Format(Value(name)));
         }
-    }
-}
-
-/// <summary>
-/// A match setting changed during the match (<see cref="World.SetMatchSetting"/>), at the tick of its command on every machine:
-/// <paramref name="Name"/> is the setting's full name, <paramref name="Value"/> the new value as text
-/// (<see cref="SettingValue.Format"/>). The presentation and the mods react to it (<c>MatchContext.Events</c>).
-/// </summary>
-[ModApi]
-public sealed record MatchSettingChanged(string Name, string Value) : SimEvent;
-
-/// <summary>
-/// Changes a match setting of the running match (<see cref="MatchSettings"/>; docs/remake/mods.md §6.2: "set by the host"):
-/// the setting's full name and its new value as text. Like every command it runs at a tick boundary on every machine, is
-/// logged and replayed, so a switch of the refined mode or any mod's match setting takes effect at the same tick everywhere.
-/// <para>
-/// Who may send it: the session itself (sender −1: what a network host's transport queues, as the net tick length) and, in a
-/// match without network (<see cref="MatchSetup.Network"/> false), the local player. [TODO] a network match's host seat:
-/// the setup names none yet, so a player's change is refused there.
-/// </para>
-/// </summary>
-[GameCommand("engine.matchsetting")]
-public sealed record SetMatchSetting(string Name, string Value) : IGameCommand
-{
-    public CommandResult Validate(CommandContext ctx)
-    {
-        if (ctx.Sender >= 0 && ctx.World.Setup.Network) return CommandResult.Refused("not-the-host");
-        return ctx.World.MatchSettings.Check(Name, Value, out _) is { } why ? CommandResult.Refused(why) : CommandResult.Ok;
-    }
-
-    public void Execute(CommandContext ctx)
-    {
-        ctx.World.MatchSettings.Check(Name, Value, out var value);
-        ctx.World.SetMatchSetting(Name, value!);
     }
 }

@@ -16,6 +16,7 @@
 !engine.options.language	Sprache der Texte
 !engine.options.language.note	Eine Sprache ohne eigene Tabelle zeigt jeden fehlenden Text in der Sprache der Installation.
 !engine.options.mods.startup	Die folgenden Einstellungen gelten, sobald die Mods neu geladen werden (Übernehmen im Mods-Bildschirm oder der nächste Start); sie bestimmen, wie eine Partie simuliert wird, darum brauchen alle Spieler einer Partie dieselben.
+!engine.options.mods.match	Die folgenden Einstellungen gelten für neue Partien. Eine laufende Partie behält die Werte, mit denen sie begonnen wurde, ebenso ihre Spielstände und Aufzeichnungen.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Spiegelungen
 !engine.graphics.Reflections.mode	Spiegelungen

@@ -16,6 +16,7 @@
 !engine.options.language	Language of the texts
 !engine.options.language.note	A language without a table of its own falls back to the installation's for every text it lacks.
 !engine.options.mods.startup	The settings below take effect when the mods are loaded again (Apply on the mods screen, or the next start). They decide how a match is simulated, so every player of a match needs the same.
+!engine.options.mods.match	The settings below apply to new matches. A running match keeps the values it was started with, and so do its saves and replays.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Reflections
 !engine.graphics.Reflections.mode	Reflections

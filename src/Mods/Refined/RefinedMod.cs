@@ -19,8 +19,8 @@ public sealed class RefinedMod : IMod
 
 /// <summary>
 /// The switches of the fixes (mods.md §6.2): match settings, so they are part of the match (saved, logged and checksummed;
-/// <c>World.MatchSettings</c>): a new match starts with the options' values, and during a match the options send each change as
-/// the command <c>engine.matchsetting</c> (the host's; offline the player's), which switches the fix at its tick. Labelled on
+/// <c>World.MatchSettings</c>): a match starts with the options' values and keeps them; a change applies from the next match
+/// (the maintainer, 2026-11-20: no switch in a running match). Labelled on
 /// the Options screen by <c>!refined.&lt;name&gt;</c>.
 /// </summary>
 public sealed class RefinedSettings : ISettingsStage

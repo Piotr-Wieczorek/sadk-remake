@@ -345,10 +345,17 @@ public static class OptionsLayout
             {
                 var items = new List<(XElement?, string[])>();
                 // a mod's user settings first, the original's controls among them first in the order the original places them,
-                // then its startup settings under the note
-                var user = section.Items.Where(i => src.Mods?.Find(i)?.Scope != SettingScope.Startup).Select(ControlOf).ToList();
+                // then its match settings and its startup settings, each under its note
+                var user = section.Items.Where(i => src.Mods?.Find(i)?.Scope is not (SettingScope.Startup or SettingScope.Match))
+                    .Select(ControlOf).ToList();
                 items.AddRange(user.Where(c => IsOriginal(c.Item1)).OrderBy(c => OriginalX(c.Item1)));
                 items.AddRange(user.Where(c => !IsOriginal(c.Item1)));
+                var match = section.Items.Where(i => src.Mods?.Find(i)?.Scope == SettingScope.Match).ToList();
+                if (match.Count > 0)
+                {
+                    items.Add((Note("noteMatch" + notes++, "!engine.options.mods.match"), Array.Empty<string>()));
+                    items.AddRange(match.Select(ControlOf));
+                }
                 var startup = section.Items.Where(i => src.Mods?.Find(i)?.Scope == SettingScope.Startup).ToList();
                 if (startup.Count > 0)
                 {

@@ -270,9 +270,9 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.False(refined.AllowsLength(new WaterStreetLengthQuery(0, 13)));
         var shorter = MatchKit.RefinedCatalog(("waterStreetLength", "5")).Rules.Get<IWaterStreetRule>();
         Assert.False(shorter.AllowsLength(new WaterStreetLengthQuery(0, 6)));
-        // switched off, the layer stays and passes every call to the original's rule
+        // switched off, the layer is not in the match's rules: the original's rule runs
         var off = MatchKit.RefinedCatalog(("longWaterStreets", "false")).Rules;
-        Assert.Equal(new[] { "core.game:Core.Game.Net.OriginalWaterStreet" }, off.Find("net.waterStreet")!.Running.Select(l => l.ToString()));
+        Assert.Equal(new[] { "core.game:Core.Game.Net.OriginalWaterStreet" }, off.Find("net.waterStreet")!.Layers.Select(l => l.ToString()));
         Assert.Equal(new OriginalWaterStreet().AllowsCell(cell), off.Get<IWaterStreetRule>().AllowsCell(cell));
         Assert.Equal(new OriginalWaterStreet().AllowsLength(new WaterStreetLengthQuery(0, 13)), off.Get<IWaterStreetRule>().AllowsLength(new WaterStreetLengthQuery(0, 13)));
     }

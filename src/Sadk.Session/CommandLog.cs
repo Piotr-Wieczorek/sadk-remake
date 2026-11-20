@@ -39,8 +39,8 @@ public sealed record CommandLogHeader(MatchSetup Setup, MatchIdentity Identity);
 /// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 3 since it carries the network
 /// flag, 4 since it carries the god players, 5 since it carries the game rules, 6 since it carries the whole
 /// <see cref="MatchIdentity"/>, 7 since its setup carries the chosen victory condition, 8 since its identity carries the engine's
-/// version and the match settings the session started with (<see cref="MatchIdentity.MatchSettings"/>; their changes are
-/// commands of the log, <see cref="SetMatchSetting"/>); 1 to 7 are still read, a replay of a log without match settings
+/// version and the match settings the session runs with (<see cref="MatchIdentity.MatchSettings"/>, fixed for the match); 1 to 7
+/// are still read, a replay of a log without match settings
 /// starting with each one's default, their setups as offline sessions without gods as far as they lack the
 /// fields, their identities with the registry checksum and the mods, from 5 on the rules); a header block (from 6 on the
 /// match identity, then the setup; up to 5 the registry checksum, the mods as id and version, the setup, from 5 on the rules

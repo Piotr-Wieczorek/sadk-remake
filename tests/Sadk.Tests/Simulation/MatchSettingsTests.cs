@@ -7,8 +7,9 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The match settings (<see cref="MatchSettings"/>, docs/remake/mods.md §6.2, §10): match state taken at the setup, changed by
-/// the command <see cref="SetMatchSetting"/>, switching and setting game rules at its tick, kept by saves and command logs.
+/// The match settings (<see cref="MatchSettings"/>, docs/remake/mods.md §6.2, §10): match state taken at the setup and fixed for
+/// the match, deciding the match's game rules (a switch puts a layer in or leaves it out, a parameter is set), kept by saves
+/// and command logs.
 /// </summary>
 public sealed class MatchSettingsTests
 {
@@ -26,52 +27,39 @@ public sealed class MatchSettingsTests
         return c;
     }
 
+    static World With(SimulationCatalog catalog, params (string Name, string Value)[] values) =>
+        new(catalog, new MatchSetup { Players = new[] { 0 } }, new WorldInputs { MatchSettings = values });
+
     [Fact]
-    public void AMatchSettingSwitchesAndSetsARuleInTheObjectTheSystemsHold()
+    public void EachMatchMakesItsRulesFromItsOwnSettings()
     {
-        var world = new World(AnswerCatalog(), new MatchSetup { Players = new[] { 0 } });
-        var rule = world.Rules.Get<IAnswerRule>();
-        Assert.Equal(10, rule.Answer(5));                                     // times on, factor 2 (the defaults)
+        var catalog = AnswerCatalog();
+        var world = new World(catalog, new MatchSetup { Players = new[] { 0 } });
+        Assert.Equal(10, world.Rules.Get<IAnswerRule>().Answer(5));           // times on, factor 2 (the defaults)
         Assert.Equal("test.answer=base:SimTestTypes.AnswerIdentity>m:SimTestTypes.AnswerMatchTimes[factor=2]", world.Rules.Fingerprint);
-        Assert.True(world.Execute(new SetMatchSetting("m.factor", "3"), 0).Accepted);
-        Assert.Equal(15, rule.Answer(5));
-        var on = world.ComputeChecksum();
-        Assert.True(world.Execute(new SetMatchSetting("m.times", "false"), 0).Accepted);
-        Assert.Equal(5, rule.Answer(5));                                      // passed by: the base's answer
-        Assert.False(world.Rules.Layered);
-        Assert.Equal("test.answer=base:SimTestTypes.AnswerIdentity", world.Rules.Fingerprint);
-        // the record keeps the switched layers; the switched-off ones are no part of the checksum
-        Assert.Equal(3, world.Rules.Find("test.answer")!.Layers.Count);
-        Assert.NotEqual(on, world.ComputeChecksum());
-        Assert.True(world.Execute(new SetMatchSetting("m.replace", "true"), 0).Accepted);
-        Assert.Equal(42, rule.Answer(5));
-        Assert.Contains(world.TakeEvents(), e => e is MatchSettingChanged { Name: "m.replace", Value: "true" });
-        // a value outside the declaration, an unknown setting: refused
-        Assert.Equal("out-of-range", world.Execute(new SetMatchSetting("m.factor", "12"), 0).Reason);
-        Assert.Equal("bad-value", world.Execute(new SetMatchSetting("m.times", "maybe"), 0).Reason);
-        Assert.Equal("unknown-setting", world.Execute(new SetMatchSetting("m.nothing", "1"), 0).Reason);
-        // another world of the same catalog has its own values and objects
-        var second = new World(world.Catalog, new MatchSetup { Players = new[] { 0 } });
-        Assert.Equal(10, second.Rules.Get<IAnswerRule>().Answer(5));
+        Assert.Equal(15, With(catalog, ("m.factor", "3")).Rules.Get<IAnswerRule>().Answer(5));
+        // switched off: the layer is not in that match's chain, the base answers
+        var off = With(catalog, ("m.times", "false"));
+        Assert.Equal(5, off.Rules.Get<IAnswerRule>().Answer(5));
+        Assert.False(off.Rules.Layered);
+        Assert.Equal("test.answer=base:SimTestTypes.AnswerIdentity", off.Rules.Fingerprint);
+        Assert.Single(off.Rules.Find("test.answer")!.Layers);
+        Assert.NotEqual(world.ComputeChecksum(), off.ComputeChecksum());
+        // the replacement comes first in the mod's load order (by full name), the wrapper over it when on
+        Assert.Equal(42, With(catalog, ("m.replace", "true"), ("m.times", "false")).Rules.Get<IAnswerRule>().Answer(5));
+        Assert.Equal(84, With(catalog, ("m.replace", "true")).Rules.Get<IAnswerRule>().Answer(5));
+        // the first world keeps its own rules
+        Assert.Equal(10, world.Rules.Get<IAnswerRule>().Answer(5));
     }
 
     [Fact]
     public void ASettingNoRuleReadsEntersTheChecksumByItsValue()
     {
-        var world = new World(AnswerCatalog(), new MatchSetup { Players = new[] { 0 } });
+        var catalog = AnswerCatalog();
+        var world = new World(catalog, new MatchSetup { Players = new[] { 0 } });
         Assert.Equal(new[] { "m.factor", "m.replace", "m.times" }, world.Rules.MatchBound.Order(StringComparer.Ordinal));
-        var before = world.ComputeChecksum();
         Assert.Equal(4, world.MatchSettings.Get<int>("m.unread"));
-        Assert.True(world.Execute(new SetMatchSetting("m.unread", "5"), 0).Accepted);
-        Assert.NotEqual(before, world.ComputeChecksum());
-    }
-
-    [Fact]
-    public void ANetworkMatchTakesAChangeOnlyFromTheSession()
-    {
-        var world = new World(AnswerCatalog(), new MatchSetup { Players = new[] { 0 }, Network = true });
-        Assert.Equal("not-the-host", world.Execute(new SetMatchSetting("m.factor", "3"), 0).Reason);
-        Assert.True(world.Execute(new SetMatchSetting("m.factor", "3"), -1).Accepted);
+        Assert.NotEqual(world.ComputeChecksum(), With(catalog, ("m.unread", "5")).ComputeChecksum());
     }
 
     [Fact]
@@ -106,48 +94,46 @@ public sealed class MatchSettingsTests
             Assert.Equal(original.World.ComputeStateHash(), off.World.ComputeStateHash());
             Assert.NotEqual(original.World.ComputeChecksum(), on.World.ComputeChecksum());
         }
-        // switched off, the systems' rule object passes each call to the original's rule
+        // switched off, the match's rule is the original's
         Assert.IsType<OriginalProductAmount>(original.World.Rules.Get<IProductAmountRule>());
+        Assert.IsType<OriginalProductAmount>(off.World.Rules.Get<IProductAmountRule>());
         Assert.Equal(new[] { "core.game:Core.Game.Rules.OriginalProductAmount" },
-            off.World.Rules.Find("production.productAmount")!.Running.Select(l => l.ToString()));
+            off.World.Rules.Find("production.productAmount")!.Layers.Select(l => l.ToString()));
     }
 
     [Fact]
-    public void ASwitchDuringTheMatchIsLoggedReplayedAndSaved()
+    public void AMatchKeepsItsSettingsThroughSavesAndReplays()
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        var catalog = MatchKit.RefinedCatalog();
-        var world = MatchKit.Build(map, MatchKit.Setup(map), catalog);
+        // the match starts with the fix off and shorter water streets; the profile of the machine that loads and replays has
+        // the defaults (all on, 12)
+        var started = MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("waterStreetLength", "7"));
+        var world = MatchKit.Build(map, MatchKit.Setup(map), started);
         var host = MatchKit.Host(world);
-        host.Step(30);
-        Assert.True(host.Submit(new SetMatchSetting("refined.fieldBlessing", "false")).Queued);
-        Assert.True(host.Submit(new SetMatchSetting("refined.waterStreetLength", "7")).Queued);
-        host.Step(30);
+        host.Step(60);
         Assert.False(world.MatchSettings.Get<bool>("refined.fieldBlessing"));
         Assert.Equal("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[waterStreetLength=7]",
             world.Rules.Find("net.waterStreet")!.ToString());
 
-        // the save keeps the switched values; a load takes them, not the profile's (all on here)
-        var bytes = host.Save();
-        var save = SaveGame.Parse(bytes, MatchKit.Registry);
+        // the save keeps the match's values; a load takes them, not the profile's
+        var defaults = MatchKit.RefinedCatalog();
+        var save = SaveGame.Parse(host.Save(), MatchKit.Registry);
         Assert.Contains(("refined.fieldBlessing", "false"), save.Identity!.MatchSettings!);
-        var loaded = World.Load(catalog, MatchKit.Registry, save);
+        var loaded = World.Load(defaults, MatchKit.Registry, save);
         Assert.False(loaded.MatchSettings.Get<bool>("refined.fieldBlessing"));
         Assert.Equal(7, loaded.MatchSettings.Get<int>("refined.waterStreetLength"));
         Assert.Equal(world.Rules.Fingerprint, loaded.Rules.Fingerprint);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("rules") || w.Contains("match settings") || w.Contains("engine"));
 
-        // the log's header has the values the match started with, its commands the switch: a replay of it by a set whose
-        // profile switches the fix off from the start runs to the same checksums
+        // the log's header has the match's values: a replay under the default profile runs to the same checksums
         host.Step(60);
         host.FinishLog();
         using var stream = new MemoryStream();
-        host.Log.Write(stream, catalog.Commands);
-        var log = CommandLog.Read(stream.ToArray(), catalog.Commands);
-        Assert.Contains(("refined.fieldBlessing", "true"), log.Identity.MatchSettings!);
-        Assert.Contains(log.Commands, c => c.Command is SetMatchSetting { Name: "refined.fieldBlessing", Value: "false" });
-        var result = Replay.Run(MatchKit.RefinedCatalog(("fieldBlessing", "false")), log, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, map.Map));
+        host.Log.Write(stream, started.Commands);
+        var log = CommandLog.Read(stream.ToArray(), started.Commands);
+        Assert.Contains(("refined.fieldBlessing", "false"), log.Identity.MatchSettings!);
+        var result = Replay.Run(defaults, log, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, map.Map));
         Assert.True(result.Matches, string.Join("; ", result.Mismatches));
         Assert.Equal(log.Checksums.Count, result.Compared);
     }

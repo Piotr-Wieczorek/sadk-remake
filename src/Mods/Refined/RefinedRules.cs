@@ -6,8 +6,8 @@ namespace Refined;
 
 // The fixes of refined, as game rules (docs/remake/mods.md §14): each wraps the implementation below it (core.game's, the
 // original's, or a mod's loaded before refined) and changes only the case the original gets wrong, starting from the answer
-// below, so a mod below keeps what it changes. Each is switched by a match setting ([Rule(Setting)]): switched off, the
-// engine passes every call to the implementation below (the faithful branch: the original's code, unchanged).
+// below, so a mod below keeps what it changes. Each is switched by a match setting ([Rule(Setting)]): a match with it off
+// does not have the layer, and the implementation below runs (the faithful branch: the original's code, unchanged).
 
 /// <summary>
 /// <c>production.productAmount</c>, fixed: while the owner's blessing of the fields runs (flag 12 above 0), every product slot of
