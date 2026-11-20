@@ -25,7 +25,7 @@ public sealed class HudWidgetTests : IDisposable
         ("btInfoMap2", 230), ("btInfoMap3", 240), ("btSpeed", 250), ("btOptions", 260), ("messages", 300),
         ("btStatistics", 310), ("goodInfoPanel", 320), ("cbMessages", 330), ("cbMenu", 340), ("sacrificetargetpanel", 350),
         ("sacrificePanel", 360), ("sacrificestartedeffect", 370), ("questlog", 400), ("btQuests", 410), ("questInfo", 420),
-        ("chat", 430),
+        ("chat", 430), ("tutorial", 440),
     };
 
     [Fact]

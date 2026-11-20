@@ -9,7 +9,7 @@ menuingame.xml	t_sacrificebutton/questionmark	built
 menuingame.xml	chat	partial
 menuingame.xml	selectionPicBG	built
 menuingame.xml	selectionPicture	partial	selection3
-menuingame.xml	selectionPicture/btTutorial	missing
+menuingame.xml	selectionPicture/btTutorial	built
 menuingame.xml	selectionBorder	built
 menuingame.xml	btBack	partial
 menuingame.xml	btForward	partial
@@ -307,7 +307,7 @@ menuingame.xml	questlog/Difficulty0	built
 menuingame.xml	questlog/Difficulty1	built
 menuingame.xml	questlog/Difficulty2	built
 menuingame.xml	questlog/Difficulty3	built
-menuingame.xml	tutorial/*	missing
+menuingame.xml	tutorial/*	built
 menuingame.xml	cutsceneDebug/*	dev-only
 menuIngameSettings.xml	t_slidersublabel	built
 menuIngameSettings.xml	closeButton	built
@@ -444,15 +444,15 @@ menurequester.xml	text	built
 menurequester.xml	close	missing
 menurequester.xml	close/symbol	missing
 menurequester.xml	autosave	partial
-menucinematic.xml	blackDesktop	missing
-menucinematic.xml	panel	missing
+menucinematic.xml	blackDesktop	built
+menucinematic.xml	panel	built
 menucinematic.xml	panel/avatar0	missing
 menucinematic.xml	panel/avatar1	missing
-menucinematic.xml	panel/barTop	missing
-menucinematic.xml	panel/barBottom	missing
-menucinematic.xml	panel/textMissionBlock	missing
-menucinematic.xml	panel/textHeadline	missing
-menucinematic.xml	panel/textDescription	missing
+menucinematic.xml	panel/barTop	built
+menucinematic.xml	panel/barBottom	built
+menucinematic.xml	panel/textMissionBlock	built
+menucinematic.xml	panel/textHeadline	built
+menucinematic.xml	panel/textDescription	built
 menucinematic.xml	panel/miniMap	missing
 menucinematic.xml	panel/miniMap/overlays	missing
 menucinematic.xml	panel/miniMapFrame	missing
@@ -790,7 +790,7 @@ templates.xml	bt_action4/*	built
 templates.xml	bt_back/*	built
 templates.xml	bt_forward/*	built
 templates.xml	bt_bag/*	built
-templates.xml	bt_tutorial/*	missing
+templates.xml	bt_tutorial/*	built
 templates.xml	bt_infomap1/*	built
 templates.xml	bt_infomap2/*	built
 templates.xml	bt_infomap3/*	built

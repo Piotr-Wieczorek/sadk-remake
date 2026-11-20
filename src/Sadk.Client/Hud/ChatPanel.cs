@@ -39,7 +39,8 @@ namespace Core.Game.Rendering.Hud;
 /// (15 s), linear, from the current opacity to 0, then hides the panel; while the field is focused a running fade is cut
 /// (<c>ShowOpaque</c> S 004abf70). At the start the panel is shown with the line <c>!START</c> and no fade.
 /// <para>
-/// [TODO] S 005ec340: the opening waits for the tutorial panel to be hidden; the remake has no tutorial panel.
+/// While the tutorial panel is shown (<see cref="TutorialShown"/>) Enter does not open the field (S 005ec340: the tutorial's
+/// <c>IsVisible</c> is asked first).
 /// [TODO] S 004ae670: a click on a line with a sender tag notifies the line-click listeners (the lobby's, none in a match).
 /// [inferred]: the template tab button (<c>ChatSystem +0x2dd8</c>, made with an empty text) lies under the first tab at the
 /// same place and is not built here.
@@ -93,6 +94,11 @@ public sealed partial class ChatPanel : Control, IUiWidget
 
     /// <inheritdoc cref="Minimize"/>
     public UiButton? Maximize { get; private set; }
+
+    /// <summary>
+    /// The tutorial panel is shown (<see cref="TutorialPanel.Shown"/>): Enter then does not open the field.
+    /// </summary>
+    public Func<bool> TutorialShown { get; set; } = () => false;
 
     /// <summary>
     /// The typed cheats tested before a line is sent, offline only (null: none).
@@ -265,6 +271,7 @@ public sealed partial class ChatPanel : Control, IUiWidget
     public bool Enter(bool shift)
     {
         if (Input is null) return false;
+        if (!InputFocused && TutorialShown()) return false;
         if (InputFocused)
         {
             Send(shift ? ChatScope.Team : ChatScope.All);

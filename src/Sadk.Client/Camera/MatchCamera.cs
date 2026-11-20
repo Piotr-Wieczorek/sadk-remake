@@ -196,6 +196,48 @@ public sealed partial class MatchCamera : Node
         if (Rules.Mode != CameraRules.CameraMode.Standard) Rules.ResetToStandardMode();
     }
 
+    Cinematics.CutscenePath? cutscene;
+
+    /// <summary>
+    /// The camera path that drives the view in the scripted cutscene mode (5), or null.
+    /// </summary>
+    public Cinematics.CutscenePath? Cutscene => cutscene;
+
+    /// <summary>
+    /// <c>CutsceneCamera::Start</c> S 0078a840: the path plays from its start (<see cref="Cinematics.CutscenePath.Start"/>), the
+    /// camera in the cutscene mode (<see cref="CameraRules.EnterCutscene"/>) with the path's first pose, a jump of the view. The
+    /// holds of the other modes end.
+    /// </summary>
+    public void PlayCutscene(Cinematics.CutscenePath path)
+    {
+        Park();
+        cutscene = path;
+        path.Start();
+        Rules.EnterCutscene();
+        PoseFromCutscene();
+        renderer.JumpView();
+        Apply();
+    }
+
+    /// <summary>
+    /// <c>Unk_StopActiveSubAndNotify</c> S 0078a730: a playing path stops and the camera goes back to the standard mode
+    /// (<c>ResetToStandardMode</c> S 00784eb0), its view on the focus it had before the path.
+    /// </summary>
+    public void StopCutscene()
+    {
+        if (cutscene is not { Playing: true } path) return;
+        path.Stop();
+        cutscene = null;
+        Rules.ResetToStandardMode();
+        renderer.JumpView();
+    }
+
+    // CutsceneCamera::Tick S 0078a8a0: the path's pose to the camera
+    void PoseFromCutscene()
+    {
+        if (cutscene is { Position: { } eye, LookDirection: { } look }) Rules.SetCutscenePose(eye, look);
+    }
+
     void GoHome()
     {
         if (home() is not { } at) return;
@@ -243,6 +285,14 @@ public sealed partial class MatchCamera : Node
         if (look.LengthSquared() < 1e-12f) return;
         var up = Mathf.Abs(look.Normalized().Dot(Vector3.Up)) > 0.999f ? Vector3.Forward : Vector3.Up;
         renderer.Camera.LookAtFromPosition(eye, eye + look, up);
+        if (Rules.Mode == CameraRules.CameraMode.Cutscene)
+        {
+            // the focus stays the standard mode's; the terrain and the fog follow the ground point the path looks at
+            var at = ToGodot(Rules.CutsceneViewPoint());
+            float d = eye.DistanceTo(at);
+            renderer.SetView(at, d > 1e-3f ? d : renderer.ReferenceEyeDistance);
+            return;
+        }
         // in free flight the eye is the focus: the fog and the shadows' range take the reference distance (the remake's own)
         float distance = eye.DistanceTo(Focus);
         renderer.SetView(Focus, distance > 1e-3f ? distance : renderer.ReferenceEyeDistance);
@@ -323,6 +373,15 @@ public sealed partial class MatchCamera : Node
         };
         Rules.SetZoomMode(CoreGameSettings.Zoom == MatchCameraZoom.Unlocked);
         var cursor = Rules.Update(input);
+        // CutsceneCamera::Tick S 0078a8a0 after Camera::Update (nGame::System::Update S 00780d20), with the real frame time; at
+        // the path's end (IsFinished S 0078d190) CameraSpline::Stop and ResetToStandardMode S 00784eb0
+        if (cutscene is { } path && Rules.Mode == CameraRules.CameraMode.Cutscene)
+        {
+            path.Update(lastDt);
+            PoseFromCutscene();
+            if (path.Finished) StopCutscene();
+        }
+        else if (cutscene is not null && Rules.Mode != CameraRules.CameraMode.Cutscene) cutscene = null;
         if (cursor.Restore && anchored)
         {
             // RestorePreviousPositionClamped S 00492880: back to where it was, within 1 % .. 99 % of the window

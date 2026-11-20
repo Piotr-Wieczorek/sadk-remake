@@ -61,7 +61,7 @@ public static class BaseHudWidgets
             HudWidgets.Register("btBack", 130, () => new HudButtonWidget(border, null)),
             HudWidgets.Register("btForward", 140, () => new HudButtonWidget(border, null)),
             HudWidgets.Register("btSettings", 150, () => new HudButtonWidget(border, Panels.IngameSettingsPanel.SettingsAction)),
-            HudWidgets.Register("btTutorial", 160, () => new HudButtonWidget(null, null)),
+            HudWidgets.Register(TutorialWidget.ButtonName, 160, () => new TutorialButtonWidget()),
             HudWidgets.Register(MinimapWidget.ElementName, 200, () => new MinimapWidget()),
             HudWidgets.Register(minimapBorder, 210, () => new MinimapBorderWidget()),
             HudWidgets.Register("btInfoMap1", 220, () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.InfoMapAction)),
@@ -81,6 +81,7 @@ public static class BaseHudWidgets
             HudWidgets.Register(QuestsButtonWidget.ElementName, 410, () => new QuestsButtonWidget()),
             HudWidgets.Register(QuestLinesWidget.ElementName, 420, () => new QuestLinesWidget()),
             HudWidgets.Register(ChatWidget.ElementName, 430, () => new ChatWidget()),
+            HudWidgets.Register(TutorialWidget.ElementName, 440, () => new TutorialWidget()),
         };
     }
 }

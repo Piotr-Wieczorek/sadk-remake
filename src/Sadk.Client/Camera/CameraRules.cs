@@ -64,8 +64,11 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// <summary>
 /// The original's match camera <c>nGame::Camera</c> (camera-input-cutscenes.md §2.1, §3.1 to §3.5), its state and per-frame
 /// rules without Godot, in the original's world (left-handed, Y up). The modes the shipped game enters: standard (0) and
-/// look-around (1), and free flight (2), which only the typed cheat <c>ThatsANiceView</c> enters (<see cref="ToggleFreeFlight"/>);
-/// the screensaver (3), frozen (4) and the scripted cutscene (5) are not built [TODO] S 00786140: no remake code enters them.
+/// look-around (1), free flight (2), which only the typed cheat <c>ThatsANiceView</c> enters (<see cref="ToggleFreeFlight"/>), and
+/// the scripted cutscene (5, <see cref="EnterCutscene"/>), which a cinematic's camera path drives from outside
+/// (<c>ai::camera::CutsceneCamera::Tick</c> S 0078a8a0; <see cref="Cinematics.CutscenePath"/>). The screensaver (3,
+/// <c>UpdateCinematicMode</c> S 00786140) and frozen (4) are not built [TODO] S 00786140: no code of the shipped game is known
+/// to enter them.
 /// <para>
 /// The zoom is unlocked by default (<see cref="Unlocked"/>, the maintainer's choice of 2026-10-19; core.game's user setting
 /// <c>core.game.camera.zoom</c>): the wheel moves the zoom in small steps over a range from the original's nearest view to the
@@ -79,7 +82,7 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// </summary>
 public sealed class CameraRules
 {
-    public enum CameraMode { Standard = 0, LookAround = 1, FreeFlight = 2 }
+    public enum CameraMode { Standard = 0, LookAround = 1, FreeFlight = 2, Cutscene = 5 }
 
     readonly ICameraTerrain terrain;
 
@@ -310,6 +313,38 @@ public sealed class CameraRules
     }
 
     /// <summary>
+    /// <c>Unk_SetMode5_HideCursor</c> S 00784e90 (<c>CutsceneCamera::Start</c> S 0078a840): the scripted cutscene's mode, which
+    /// has no step of its own in <see cref="Update"/> (<c>Camera::Update</c> S 00787530 returns for it); the path sets the eye and
+    /// the view direction (<see cref="SetCutscenePose"/>) and the focus stays where it was, so
+    /// <see cref="ResetToStandardMode"/> at the path's end brings the view back to it. The cursor is hidden by the cinematic
+    /// screen that plays the path.
+    /// </summary>
+    public void EnterCutscene() => Mode = CameraMode.Cutscene;
+
+    /// <summary>
+    /// <c>CutsceneCamera::Tick</c> S 0078a8a0: the path's eye position (camera +0x64) and its normalised view direction (+0x70),
+    /// without the ground, water or border rules of the other modes.
+    /// </summary>
+    public void SetCutscenePose(Vector3 eye, Vector3 look)
+    {
+        Eye = eye;
+        LookDir = Normalized(look);
+    }
+
+    /// <summary>
+    /// The ground point a cutscene's view looks at [the remake's own, for the renderer's terrain window and fog]: where the view
+    /// ray meets the level of the ground (at least the water's) under the eye, at most <paramref name="far"/> along the ray; the
+    /// point <paramref name="far"/> ahead when the view does not look down.
+    /// </summary>
+    public Vector3 CutsceneViewPoint(float far = 300f)
+    {
+        float level = MathF.Max(SampleTerrainHeight(Eye), terrain.SeaLevelHeight);
+        float t = LookDir.Y < -1e-4f ? MathF.Min((level - Eye.Y) / LookDir.Y, far) : far;
+        if (t < 0f) t = 0f;
+        return new Vector3(Eye.X + LookDir.X * t, Eye.Y + LookDir.Y * t, Eye.Z + LookDir.Z * t);
+    }
+
+    /// <summary>
     /// <c>ResetToStandardMode</c> S 00784eb0.
     /// </summary>
     public void ResetToStandardMode()
@@ -443,6 +478,7 @@ public sealed class CameraRules
         {
             CameraMode.Standard => UpdateStandardMode(input),
             CameraMode.LookAround => UpdateLookAroundMode(input),
+            CameraMode.Cutscene => default,
             _ => UpdateFreeFlightMode(input),
         };
     }

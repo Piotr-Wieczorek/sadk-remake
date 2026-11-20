@@ -1676,16 +1676,18 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
   `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
   `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`,
-  `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`, `MatchView.HideHud`, `MatchView.HudChanged`,
-  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.TakeCamera`
+  `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`,
+  `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
+  `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `CharacterRecord`, `ICharacterPlaces`
-- `Core.Game.Rendering.FogOfWar`: `IFogOfWar`
-- `Core.Game.Rendering.Hud`: `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`,
-  `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`, `HudWidgetContext.Name`,
-  `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`,
-  `HudWidgets.Register`, `IHudWidget`
+- `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CutsceneFiles`, `CutscenePath`
+- `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
+- `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
+  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`,
+  `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
+  `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.NearFade`, `ObjectLayer.Records`,
   `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`

@@ -46,14 +46,14 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 190 | 101 | 3 | 1 | 12 |
+| `menuingame.xml` | 192 | 101 | 1 | 1 | 12 |
 | `menuIngameSettings.xml` | 44 | 10 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 26 | 17 | 0 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
 | `menuLoading.xml` | 9 | 2 | 0 | 0 | 0 |
 | `menuLoadSave.xml` | 4 | 4 | 0 | 0 | 0 |
 | `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
-| `menucinematic.xml` | 0 | 0 | 12 | 0 | 0 |
+| `menucinematic.xml` | 7 | 0 | 5 | 0 | 0 |
 | `menunetinfo.xml` | 0 | 0 | 48 | 0 | 0 |
 | `menumain.xml` | 65 | 4 | 0 | 0 | 2 |
 | `menufreegame.xml` | 42 | 16 | 0 | 0 | 0 |
@@ -69,7 +69,7 @@ test with its path.
 | `cursors.xml` | 4 | 0 | 0 | 0 | 0 |
 | `campaigns.xml` | 1 | 0 | 0 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **542** | **182** | **313** | **1** | **147** |
+| **all** | **551** | **182** | **304** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -79,8 +79,8 @@ Most visible first: what every player sees in every session, then every match, t
 1. **The in-match avatars and the curves' stencil**: the 3D avatars of the statistics player rows (`menuStatistics.xml`
     `playerInfo*`) and of the settings panel's diplomacy rows (`Avatar::SetupForPlayer` S 0060eac0, no in-game avatar renderer
     yet), and the statistics curves' stencil that draws overlapping segments once (`Graph::Draw` S 004c7f90).
-2. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-3. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`
+2. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial).
+3. **Campaign screens**: the cinematic's avatars and minimap (`menucinematic.xml`, 5), the book's story / quest toggle
     (scope: campaign).
 4. **The logo sequence** (`menusplash_dev.xml`, 16).
 5. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
@@ -88,8 +88,8 @@ Most visible first: what every player sees in every session, then every match, t
 6. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-8. **The lobby** (32 files, scope: lobby): the remake has no lobby.
-9. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
+7. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+8. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
     graphics combo boxes whose values the remake's finer controls show (`cDisplayMode`, `cGroundDetail`, `cShadowQuality`,
     `cShadowDetail`, `cMirrorStrength`, `cMirrorQuality`, `cObjectDetails`), the options that do nothing yet (`cDetail`,
     `cTextureQuality`, `barNetwork`, `barVideoLobby`) and the four local combo templates only they use.
@@ -371,13 +371,15 @@ and their addresses. Gaps that run through many elements:
 - `CurrentMatch.Save.cs`: the save key F5 (`core.game.save`); `cbMenu` Save writing the default save at once.
 - Godot stand-ins inside built panels: the quest log's `ScrollContainer` rows; the map chooser's scroll bar.
 - Dead code: `IngameSettingsPanel.HudButton` has no caller (HudFrame builds `btSettings`).
-- `ScriptUiPresenter.cs`: cinematic, letter, book and tutorial pages posted as messages (their screens are missing).
+- `ScriptUiPresenter.cs`: letters posted as messages (type 8, the original's).
 
 **Built by the original in code, without a layout element** (the inventory cannot see them; none is in the remake unless
 said):
 
-- the briefing book `Book` (S 005fc400, S 005fcd50, texture `uiBriefing`) and the help popup `Info` (S 005f6110,
-  S 005f6310; it never opens in the shipped game);
+- the briefing book `Book` (S 005fc400, S 005fcd50, texture `uiBriefing`): built, `Hud/BookDialog.cs` (frame, title, picture as
+  the original; the page text, page buttons and counter, which the original declares and never creates, at places of the
+  remake's own; the story / quest toggle not built);
+- the help popup `Info` (S 005f6110, S 005f6310; it never opens in the shipped game);
 - the message box `MsgBox` (dialog slot 6; its style-8 buttons made in code, S 005ff150);
 - the world hover tooltip (`UpdateWorldHoverTooltip` S 005ef740, S 005efd60) and the network hang notice (S 005ebf90,
   `Subline_Garamond` on `uiTip`);
@@ -412,7 +414,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `chat` | partial | `Hud/ChatPanel.cs`, `Hud/ChatLog.cs`, `Hud/Widgets/PanelWidgets.cs`, `Hud/TypedCheats.cs` | S 004ade70, S 004aca00, S 004ad150, S 004ae670, S 004acdd0, S 004ae200, S 004adb20, S 004ac430, S 004b69c0, S 005ec340, S 005eaed0, S 005ef320, S 005ef530 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the network transport (S 00410410, S 00409f60), the profile name (S 0041f4e0: the literal default) |
 | `selectionPicBG` | built | `Hud/Widgets/SelectionWidgets.cs` | S 005ed700 | masked picture |
 | `selectionPicture` | partial (in progress: selection3) | `Hud/Widgets/SelectionWidgets.cs`, `Hud/SelectionPreview.cs` | S 00615990, S 0068cae0, S 00681300 | render of the selected building or flag, else noSelectionTexture; when the original redraws it is [inferred] (no writer of MenuSelection +0x2c / +0x49 found); SetupHud S 005ed700 sets its canReceiveFocus, so the picture takes the hover and clicks over it do not reach the world, while UiBuilder makes it mouse-transparent |
-| `selectionPicture/btTutorial` | missing | `Hud/Widgets/HudButtonWidget.cs` | S 005daa30 | instantiated hidden (layout) and disabled; the original shows it once a tutorial page exists and it opens the tutorial panel, which the remake lacks |
+| `selectionPicture/btTutorial` | built | `Hud/TutorialPanel.cs` (TutorialButtonWidget) | S 005ec650, S 005eb850 | hidden (layout) until the first tutorial page (SetTutorialButtonVisible); a click or its hotkey t (`core.game.tutorial`) fades the tutorial panel out when shown, else shows its newest page |
 | `selectionBorder` | built | `Hud/Widgets/SelectionWidgets.cs` | S 005ed700 | parent of btBack, btForward, btSettings, btStatistics as SetupHud gives it |
 | `btBack` | partial | `Hud/Widgets/HudButtonWidget.cs` | S 005eb850 | drawn disabled; cycling the selection to the previous / next object of the type and re-centring (enabled only while a building is selected) is missing |
 | `btForward` | partial | `Hud/Widgets/HudButtonWidget.cs` | S 005eb850 | drawn disabled; cycling the selection to the previous / next object of the type and re-centring (enabled only while a building is selected) is missing |
@@ -710,7 +712,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `questlog/Difficulty1` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 1 |
 | `questlog/Difficulty2` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 2 |
 | `questlog/Difficulty3` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 3 |
-| `tutorial/*` | missing |  | S 005daa30, S 005f9720 | the tutorial panel (nMenu::Tutorial); the remake posts each tutorial page's title as a message instead (ScriptUiPresenter) |
+| `tutorial/*` | built | `Hud/TutorialPanel.cs` | S 005daa30, S 005fac20, S 005fa100, S 005f97d0, S 005f9c80, S 005f9aa0, S 005f9720 | the tutorial panel (nMenu::Tutorial): `menu.addTutorialPage` pages (key, key_desc), the newest shown when hidden (0.2 s fade, the chat's input closed), lbHeadline / lbText in the clipping outputRect scrolled by slider (0..9 over the overflow), btPrev / btNext, btNext's pulse (2 → 1 over 0.2 s), a right click fades it out; Enter does not open the chat while it is shown. [inferred] IsVisible is true while it fades out |
 | `cutsceneDebug/*` | dev-only |  | S 005da8a0 | hidden in the layout; the only code naming it is LuaMenu_AddCutsceneDebugName S 005da8a0, which adds rows and never shows it; its only script caller dbg_addCinematics (mapTools/quests.lua) is called by no shipped script |
 
 ### menuIngameSettings.xml
@@ -892,22 +894,24 @@ The requester that asks before `cbMenu` Main Menu and Quit (root element `menuLo
 
 ### menucinematic.xml
 
-The cinematic screen of the map scripts (camera-input-cutscenes.md §3.8). 12 missing.
+The cinematic screen of the map scripts (camera-input-cutscenes.md §3.8; `Cinematics/CinematicScreen.cs`, its rules
+`Cinematics/Cinematic.cs`, the pages' camera paths `Cinematics/CutscenePath.cs`). 7 built, 5 missing. `PanelCinematic::Create`
+S 0062dbc0 hangs `textMissionBlock` and `miniMap` under `barTop`, `textHeadline` and `textDescription` under `barBottom`.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `blackDesktop` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/avatar0` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/avatar1` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/barTop` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/barBottom` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/textMissionBlock` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/textHeadline` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/textDescription` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/miniMap` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/miniMap/overlays` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
-| `panel/miniMapFrame` | missing |  | S 005fbd30, S 005fb3e0 | cinematic screen; the remake skips cinematics (ScriptUiPresenter posts the page titles as messages and ends it at once); scope: campaign (only the campaign map scripts start cinematics) |
+| `blackDesktop` | built | Cinematics/CinematicScreen.cs | S 005fbd30, S 005fb3e0, S 005fb040 | the 1 × 1 texel over the screen; fades in over 1 s at the start (after 2 s of simulation time) and at the end, out when the pages start and when the HUD comes back |
+| `panel` | built | Cinematics/CinematicScreen.cs | S 005fb3e0, S 005fb040 | faded in over 1 s when the pages start (at once in the match's first 2 s), out at the end |
+| `panel/avatar0` | missing |  | S 0062d7b0, S 0068c490 | the left speaker's 3D avatar (CinematicSpeakerSlot, InGameAvatar); the speaker tags are parsed and passed on, no avatar is drawn |
+| `panel/avatar1` | missing |  | S 0062d7b0, S 0068c490 | the right speaker's avatar; see avatar0 |
+| `panel/barTop` | built | Cinematics/CinematicScreen.cs | S 0062dd10 | 107 high over the screen's width, its slice stretched |
+| `panel/barBottom` | built | Cinematics/CinematicScreen.cs | S 0062dd10 | 135 high at the screen's bottom |
+| `panel/textMissionBlock` | built | Cinematics/CinematicScreen.cs | S 0062df00 | the map's name and `<map>_sub` (textMissionSubFont) on one line centred in the block's height, as two labels (the remake has no TextBlock tags `<vcenter>`, `<_sub>`) |
+| `panel/textHeadline` | built | Cinematics/CinematicScreen.cs | S 005faec0 | the page's caption (`<key>_title`, the speaker's name), looked up as a key [inferred] |
+| `panel/textDescription` | built | Cinematics/CinematicScreen.cs | S 005fb3e0, S 005faf50 | the page's text, localised, its speaker tags `[Name:N]` stripped; wraps at 600 |
+| `panel/miniMap` | missing |  | S 0062dd10 | the cinematic's minimap with the view's frustum (renderfrustrum) |
+| `panel/miniMap/overlays` | missing |  | S 0062dd10 | see miniMap |
+| `panel/miniMapFrame` | missing |  | S 0062dd10 | the minimap's frame |
 
 ### menunetinfo.xml
 
@@ -1309,7 +1313,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `bt_back/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `btBack` |
 | `bt_forward/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `btForward` |
 | `bt_bag/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `miniMapBorder/btQuests` |
-| `bt_tutorial/*` | missing |  |  | users: menuingame.xml `selectionPicture/btTutorial` |
+| `bt_tutorial/*` | built | src/Sadk.Presentation/Ui/UiWidgets.cs |  | users: menuingame.xml `selectionPicture/btTutorial` |
 | `bt_infomap1/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `btInfoMap1` |
 | `bt_infomap2/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `btInfoMap2` |
 | `bt_infomap3/*` | built | Sadk.Presentation/Ui/UiElement.cs (through its users) |  | users: menuingame.xml `btInfoMap3` |

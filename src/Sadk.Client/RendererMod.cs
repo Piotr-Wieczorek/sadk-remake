@@ -76,6 +76,7 @@ public sealed class RendererMod : IClientMod
         ctx.Own(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
         ctx.Own(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
         ctx.Own(CurrentMatch.DeclareActions(Hud.HudFrame.Actions));
+        ctx.Own(CurrentMatch.DeclareActions(Hud.TutorialPanel.Actions));
         ctx.Own(CurrentMatch.DeclareActions(CurrentMatch.SaveActions));
         // the original's match camera's keys (camera-input-cutscenes.md §3.9)
         ctx.Own(CurrentMatch.DeclareActions(Camera.MatchCamera.Actions));

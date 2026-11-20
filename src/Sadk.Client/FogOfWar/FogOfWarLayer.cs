@@ -69,7 +69,26 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     /// <summary>
     /// Whether the fog of war is shown: a viewing player and the setting on.
     /// </summary>
-    public bool Active => grid is not null && renderer is not null && renderer.Settings.FogOfWar;
+    public bool Active => grid is not null && renderer is not null && renderer.Settings.FogOfWar && suspensions == 0;
+
+    int suspensions;
+
+    /// <summary>
+    /// The fog of war is not drawn until the returned handle is disposed (several may stand): the original's
+    /// <c>CLandscape::SetFogOfWarOverlay(0)</c> S 0068a120, which shows the whole map while a cinematic plays. The exploration
+    /// goes on underneath.
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public IDisposable Suspend()
+    {
+        suspensions++;
+        ApplySettings();
+        return new Undo(() =>
+        {
+            suspensions--;
+            ApplySettings();
+        });
+    }
 
     public bool IsExplored(int x, int y) => grid is null || grid.IsExplored(x, y);
 

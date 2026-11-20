@@ -341,6 +341,8 @@ public sealed partial class MatchView : Node3D
         feeds.InstallEffects(c);
         yield return LoadStages.Finalizing;
         installs.Add(MatchInstallers.Audio(c, loaded));
+        // the map script's screens: the cinematic with the map's camera paths
+        if (scriptUi is not null) installs.Add(scriptUi.Install(c, loaded));
         yield return LoadStages.Finalizing;
         debugCommands = new MatchDebugCommands(c.Registry, local, p);
         startCell = StartOf(world, local) ?? MapPos.None;
@@ -357,6 +359,7 @@ public sealed partial class MatchView : Node3D
         yield return LoadStages.Finalizing;
         // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
         var frame = hud = installs.Add(new MatchHud(c, build));
+        if (scriptUi is not null) scriptUi.MinimapSymbols = () => hud?.Frame.Minimap?.Symbols;
         yield return LoadStages.Finalizing;
         frame.AttachPanels(build, quests);
         // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
@@ -557,7 +560,7 @@ public sealed partial class MatchView : Node3D
         }
         // a save without the local player's list: once the ticks run
         if (record.Tick >= 0) PostMissingMods();
-        scriptUi?.Apply(record.Events.Span);
+        scriptUi?.Apply(record.Events.Span, record.Tick);
         if (host is null) return;
         feeds.Apply(record, host.World);
         foreach (var e in record.Events.Span) ApplyOutcome(e);
