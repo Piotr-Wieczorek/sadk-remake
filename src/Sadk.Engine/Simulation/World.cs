@@ -530,31 +530,31 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
-    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match
-    /// settings no rule reads (<see cref="MatchSettings"/>), the named
-    /// implementations when a mod added or replaced one (<see cref="NamedImplementations.WriteChecksum"/>), every system in the
-    /// original's order (<see cref="SimSystem.ChecksumOrder"/>, the others after them in tick order), the unique id counter, as a
-    /// CRC-32 (<see cref="ChecksumWriter"/>). Like the original's (<c>nGame::System::ComputeChecksum</c> S 00784080,
-    /// logic-core.md §3.6) it leaves out what the systems leave out of <see cref="SimSystem.WriteChecksum"/>: the map, the
-    /// resources, the doodads. Not the original's: the head before the random generator (the original writes nothing before
-    /// it) and the remake's own systems' parts.
+    /// The lockstep checksum the session transmits (sim-boundary.md §4.1, a hook of the tick driver), as a CRC-32
+    /// (<see cref="ChecksumWriter"/>). It is pluggable (the maintainer, 2026-11-20): first the original's checksum,
+    /// <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6): the random generator, the systems of the original's
+    /// list in its order (<see cref="SimSystem.ChecksumOrder"/>) and the unique id counter; then what the simulation mods
+    /// register: the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match settings no rule
+    /// reads (<see cref="MatchSettings"/>), the named implementations when a mod added or replaced one
+    /// (<see cref="NamedImplementations.WriteChecksum"/>), every other system's <see cref="SimSystem.WriteChecksum"/> in tick
+    /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
+    /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
+    /// bookkeeping) is in <see cref="ComputeStateHash"/> only.
     /// </summary>
     public uint ComputeChecksum()
     {
         var w = new ChecksumWriter();
-        w.Int32(Tick);
         Random.WriteChecksum(w);
-        Session.WriteChecksum(w);
+        foreach (var s in systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder)) s.WriteChecksum(w);
+        Ids.WriteChecksum(w);
         Rules.WriteChecksum(w);
         MatchSettings.WriteChecksum(w, Rules.MatchBound);
         Catalog.Named.WriteChecksum(w);
-        foreach (var s in systems.OrderBy(s => s.ChecksumOrder))
+        foreach (var s in systems)
         {
-            s.WriteChecksum(w);
+            if (s.ChecksumOrder == int.MaxValue) s.WriteChecksum(w);
             if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
         }
-        Ids.WriteChecksum(w);
         return w.Value;
     }
 

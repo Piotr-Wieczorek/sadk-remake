@@ -53,7 +53,11 @@ public abstract class SimSystem
     public virtual void Update() { }
 
     /// <summary>
-    /// The system's state in canonical form (<see cref="ChecksumWriter"/>); nothing by default.
+    /// The system's part of the transmitted lockstep checksum (<see cref="World.ComputeChecksum"/>) in canonical form
+    /// (<see cref="ChecksumWriter"/>); nothing by default. A simulation mod registers its state here (and through its
+    /// <c>[Saved]</c> members): the checksum is pluggable, the original's part first, the mods' after it. core.game writes here
+    /// only what the original's checksum hashes, so a match without simulation mods transmits the original's checksum; its own
+    /// bookkeeping goes to <see cref="WriteState"/>.
     /// </summary>
     public virtual void WriteChecksum(ChecksumWriter w) { }
 
@@ -61,7 +65,7 @@ public abstract class SimSystem
     /// The system's place in the lockstep checksum (<see cref="World.ComputeChecksum"/>): a system of the original's checksum
     /// takes its item's number in <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6: 2 the player table,
     /// 3 the village, 4 the settlers, 5 the transport, 6 the military, 7 the navy, 8 the street net, 9 the computer players);
-    /// every other system follows them in tick order (<see cref="int.MaxValue"/>, the default).
+    /// every other system (<see cref="int.MaxValue"/>, the default) writes its part after the original's, in tick order.
     /// </summary>
     public virtual int ChecksumOrder => int.MaxValue;
 }
