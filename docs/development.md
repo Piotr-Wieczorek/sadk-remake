@@ -18,7 +18,7 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
 | `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
 | `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
 | `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, sadk-resurrected `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
@@ -534,6 +534,24 @@ every one; the keys are those of `!tools.mapviewer.layer.<key>`: `blocked`, `wat
 `continents`, `patterns`); `ontop` draws them through the hills; `back` is the intent of the back button; the camera
 parameters are `core.game.mapview`'s. Placing buildings and characters on a map is the match's: `core.game.match`
 with `place=` and `god=` (above).
+
+### MCP server for AI players (`sadk-mcp`)
+
+A client mod in `src/Mods/SadkMcp` (off by default: it opens a port) that runs an MCP server on
+`http://127.0.0.1:<port>/mcp` (port 47800 by default), through which an AI agent plays a free game as the local player. It
+sees what the game screen shows (the explored map, the info boxes, the action panel, the goods bar, the statistics, the
+messages, the quest log, the settings panel) and acts through the game screen's controls; with the agent clock the match
+holds between the agent's calls and runs only during its `wait`. It reaches the match through core.game's public node types
+in the scene tree, without engine changes or Harmony. The tools, the clock and what is not covered yet are in its
+`README.md`; `tests/Sadk.Tests/Mods/SadkMcpServerTests.cs` tests the protocol.
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --enable=sadk-mcp --quit --emit=core.mainmenu.main
+claude mcp add --transport http sadk http://127.0.0.1:47800/mcp
+```
+
+`--quit` with an `--emit` makes the run unattended (the install comparison's screen is skipped) without ending it.
 
 ## Viewer
 

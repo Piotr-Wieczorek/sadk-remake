@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- sadk-mcp: an MCP server (Model Context Protocol) inside the game, so that an AI agent plays a match as the local player.
+       It sees what the game screen shows and acts through the game screen's controls, nothing more: a client mod built against
+       core.game's Godot side (Sadk.Client), which the game loads itself. Reaches the match through the scene tree; needs no
+       Harmony patch and no change of the engine. -->
+  <PropertyGroup>
+    <ModId>sadk-mcp</ModId>
+    <RootNamespace>SadkMcp</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

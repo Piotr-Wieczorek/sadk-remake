@@ -7,7 +7,7 @@
 # among them, about 9.5 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
-# mounted above the installation, below every mod), mods/ (refined, salzfeld, tools.assetbrowser, tools.mapviewer, built with the export;
+# mounted above the installation, below every mod), mods/ (refined, salzfeld, tools.assetbrowser, tools.mapviewer, sadk-mcp, built with the export;
 # the accessibility pass's idea mods and their demo as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
 # generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
 # checks the SDK as an editor sees it (tools/check-sdk.sh).
