@@ -134,6 +134,7 @@ public static class EngineOptions
         r.AddSection(InterfaceTab, "interface", "!engine.options.group.interface", new[]
         {
             Language, Item<InterfaceSettings>(nameof(InterfaceSettings.Font)), Item<InterfaceSettings>(nameof(InterfaceSettings.AdvancedGraphics)),
+            Item<InterfaceSettings>(nameof(InterfaceSettings.OriginalCursor)),
         });
         if (mods is not null) r.AddMods(mods);
         return r;

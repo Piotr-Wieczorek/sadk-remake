@@ -51,4 +51,11 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("advancedGraphics")]
     public bool AdvancedGraphics { get; set; }
+
+    /// <summary>
+    /// The original's mouse cursors (<c>cursors.xml</c>, <see cref="Ui.UiCursor"/>), the default; off, the system's cursor (the
+    /// remake's setting).
+    /// </summary>
+    [Setting("originalCursor")]
+    public bool OriginalCursor { get; set; } = true;
 }

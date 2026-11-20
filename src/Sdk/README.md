@@ -1520,6 +1520,7 @@ screen is shared through handles you dispose to give back what you took:
 | `c.View.TakeCamera(this)` | the renderer's camera (`c.Renderer.Camera`) is yours: the match camera steps aside, the camera setting and the HUD's jumps wait; disposing restores its projection and puts the match camera on the point you left the view at (`c.Renderer.Focus`, which you set with `c.Renderer.SetView(feet, eyeDistance)`) |
 | `c.View.HideHud("mymod")` | the HUD hidden (its panels, the selection ring and the placement marker, the pause panel's picture, the mouse pointer); the keys that open panels and the clicks on the world do nothing; `HudRevealed` tells you when the end of the game or the settings panel showed it again |
 | `CursorMode.Request("mymod", CursorState.Captured)` | the mouse pointer hidden or captured (`Sadk.Presentation.Ui`); the strongest standing request wins, so nobody undoes another's; never set `Input.MouseMode` yourself |
+| `UiCursors.Select(3)` | the mouse pointer's picture: an index of `ui/layout/cursors.xml` (`Sadk.Presentation.Ui`; the original's 0 main, 1 busy, 2 over an own object, 3 the house, which its code never selects); bring your own pictures by patching that file in your mod's layer; `UiCursors.BusyWhile()` shows the clock around slow work |
 | `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
 
 The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The test mod `tests/TestMods/FirstPersonMod`
@@ -1778,8 +1779,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
-- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`,
-  `UiRadialMenu`, `UiTips.RegisterProvider`
+- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
+  `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTips.RegisterProvider`
 
 ## Rules that keep the game stable
 

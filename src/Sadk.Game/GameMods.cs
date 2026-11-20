@@ -107,6 +107,8 @@ public static class GameMods
             GameAssets.RebuildTheme();
             // the set's sounds: the registry's records, the files of the layers, the music tables
             Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
+            // the set's mouse cursors (cursors.xml of its layers)
+            Sadk.Presentation.Ui.UiCursors.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
             Intents.Use(Current.Intents!, Current);
             // a user setting changed while the mods run (the options panel's mods group) is kept in the profile
             Current.Settings.Changed += KeepSetting;
@@ -131,6 +133,7 @@ public static class GameMods
         Intents.Release();
         // the sounds stop before their files and records go
         Sadk.Presentation.Audio.AudioService.Current?.Release();
+        Sadk.Presentation.Ui.UiCursors.Current?.Release();
         GameAssets.ResourceLoader.Documents = null;
         var result = Current.Unload();
         Current = null;

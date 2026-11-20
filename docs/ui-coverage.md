@@ -66,33 +66,32 @@ test with its path.
 | `iconconfig.xml` | 2 | 6 | 0 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
-| `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
+| `cursors.xml` | 4 | 0 | 0 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **471** | **178** | **388** | **1** | **147** |
+| **all** | **475** | **178** | **384** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
 Most visible first: what every player sees in every session, then every match, then some matches, then special modes.
 `(in progress: <agent>)` marks what an agent was building on 2026-10-16.
 
-1. **The mouse cursors** (`cursors.xml` `cursor0..3`): the remake shows the system cursor.
-2. **The main menu** (`menumain.xml`, all 69 elements): the remake's `Core.MainMenu` is a menu of its own that reads
+1. **The main menu** (`menumain.xml`, all 69 elements): the remake's `Core.MainMenu` is a menu of its own that reads
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
-3. **The in-match avatars and the curves' stencil**: the 3D avatars of the statistics player rows (`menuStatistics.xml`
+2. **The in-match avatars and the curves' stencil**: the 3D avatars of the statistics player rows (`menuStatistics.xml`
     `playerInfo*`) and of the settings panel's diplomacy rows (`Avatar::SetupForPlayer` S 0060eac0, no in-game avatar renderer
     yet), and the statistics curves' stencil that draws overlapping segments once (`Graph::Draw` S 004c7f90).
-4. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-5. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+3. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+4. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-6. **The logo sequence** (`menusplash_dev.xml`, 16).
-7. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
+5. **The logo sequence** (`menusplash_dev.xml`, 16).
+6. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-8. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+7. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-9. **The lobby** (32 files, scope: lobby): the remake has no lobby.
-10. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
+8. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+9. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
     graphics combo boxes whose values the remake's finer controls show (`cDisplayMode`, `cGroundDetail`, `cShadowQuality`,
     `cShadowDetail`, `cMirrorStrength`, `cMirrorQuality`, `cObjectDetails`), the options that do nothing yet (`cDetail`,
     `cTextureQuality`, `barNetwork`, `barVideoLobby`) and the four local combo templates only they use.
@@ -1602,14 +1601,14 @@ The minimap symbols. 1 built.
 
 ### cursors.xml
 
-The mouse cursors (ingame-ui.md §3.2.4). 4 missing.
+The mouse cursors (ingame-ui.md §3.2.4). 4 built.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `cursor0/*` | missing |  | S 00493190, S 00492d80 | the remake draws the system cursor; no cursor of this file is loaded |
-| `cursor1/*` | missing |  | S 00493190, S 00492d80 | the remake draws the system cursor; no cursor of this file is loaded |
-| `cursor2/*` | missing |  | S 00493190, S 00492d80 | the remake draws the system cursor; no cursor of this file is loaded |
-| `cursor3/*` | missing |  | S 00493190, S 00492d80 | the remake draws the system cursor; no cursor of this file is loaded |
+| `cursor0/*` | built | `Sadk.Presentation/Ui/UiCursor.cs`, `Selection/WorldTooltip.cs` | S 00493190, S 00492d80, S 00492960, S 00492370, S 00492260, S 005deee0, S 005ef740 | the main cursor: loaded as a hardware cursor with its hot spot; selected at the start, after a load or save, and by the world hover where no own object is under the mouse (or the HUD is hidden); the main menu's selection (`Main::Activate`) rides with the menu built from `menumain.xml`; the setting `originalCursor` (Interface) shows the system's cursor instead |
+| `cursor1/*` | built | `Sadk.Presentation/Ui/UiCursor.cs`, `MatchLoad.cs`, `CurrentMatch.Save.cs` | S 00493190, S 00492d80, S 00492960, S 00492370, S 00492260, S 005eed00, S 005aa260, S 005ab180 | the clock: 8 frames at 5 fps, the frame stepped by the whole frame durations of each frame's time with the rest kept; shown while the match loads (a new world or a save) and while a save is written |
+| `cursor2/*` | built | `Sadk.Presentation/Ui/UiCursor.cs`, `Selection/WorldTooltip.cs` | S 00493190, S 00492d80, S 00492960, S 005ef740 | selected by the world hover over the local player's flag on the cursor cell, a building or the local player's ship (`HoverTip.OwnObject`); the shipped file gives it the main cursor's picture |
+| `cursor3/*` | built | `Sadk.Presentation/Ui/UiCursor.cs` | S 00493190, S 00492d80 | the house: loaded; the original's code never selects it (the callers of `SelectCursor` S 00492960 pass 0, 1 and 2 only); a mod selects it by index (`UiCursors.Select(3)`) |
 
 ### campaigns.xml
 

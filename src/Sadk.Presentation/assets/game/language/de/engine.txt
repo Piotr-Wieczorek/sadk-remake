@@ -200,6 +200,8 @@
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
 !engine.interface.advancedGraphics	Erweiterte Grafik
 !engine.interface.advancedGraphics.tip	Zeigt jede Grafikeinstellung: die Welteinstellungen auf der Grafikseite und die Seiten Schatten und Qualität. Aus zeigt die Grafikseite nur die Qualitätsstufen.
+!engine.interface.originalCursor	Mauszeiger des Originals
+!engine.interface.originalCursor.tip	Die Mauszeiger des Originals: der Pfeil und die Uhr, während das Spiel lädt oder speichert. Aus: der Zeiger des Systems.
 !engine.audio	Ton
 !engine.audio.master	Gesamtlautstärke
 !engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).

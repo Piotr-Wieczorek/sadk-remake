@@ -242,8 +242,6 @@ public sealed partial class WorldTooltip : Control
 
     public override void _Process(double delta)
     {
-        // [TODO] S 005ef740: the mouse cursor's picture (nUi::Cursor::SelectCursor S 00492960: 2 over an own object, else 0, and
-        // 0 while the HUD root is hidden) is not selected; the shipped cursors 0 and 2 are the same picture
         var viewport = GetViewport();
         var mouse = viewport.GetMousePosition();
         bool moved = mouse != lastMouse;
@@ -256,8 +254,19 @@ public sealed partial class WorldTooltip : Control
             if (shown && moved) Close();
         }
         else if (IsVisibleInTree())
+        {
             using (BuildMode.UiFrameProfile.Time("hoverTooltip"))
-                if (probe() is { } tip) Update(tip, down, mouse);
+                if (probe() is { } tip)
+                {
+                    Update(tip, down, mouse);
+                    // the end of S 005ef740: cursor 2 over an own object, else 0 (Cursor::SelectCursor S 00492960; the shipped
+                    // cursors 0 and 2 are the same picture)
+                    UiCursors.Select(tip.OwnObject ? UiCursors.OwnObject : UiCursors.Main);
+                }
+        }
+        // the HUD root hidden: cursor 0 (the start of S 005ef740) [inferred: the tooltip's visibility is the HUD root's]. Over a
+        // widget the cursor is left as it is [inferred: the original's world pick runs below its widgets' test, not read]
+        else UiCursors.Select(UiCursors.Main);
         if (shown && current is { } p) p.Position = UiTips.Place(mouse, p.Size, viewport.GetVisibleRect().Size, UiTipAlign.TopRight).Floor();
     }
 

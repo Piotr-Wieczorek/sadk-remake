@@ -200,6 +200,8 @@
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
 !engine.interface.advancedGraphics	Advanced graphics
 !engine.interface.advancedGraphics.tip	Shows every graphics setting: the graphics tab's world settings and the shadows and quality tabs. Off, the graphics tab shows the quality presets only.
+!engine.interface.originalCursor	Original mouse cursor
+!engine.interface.originalCursor.tip	The original's mouse cursors: the arrow and the clock while the game loads or saves. Off, the system's cursor.
 !engine.audio	Sound
 !engine.audio.master	Master volume
 !engine.audio.master.tip	The volume of every sound (the original's master volume).

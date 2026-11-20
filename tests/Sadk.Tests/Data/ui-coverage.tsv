@@ -1055,10 +1055,10 @@ iconconfig.xml	GoodColors/*	built
 iconconfig.xml	PlayerColors/*	partial
 goodinfosets.xml	Set/*	built
 mapSymbols.xml	symbol/*	built
-cursors.xml	cursor0/*	missing
-cursors.xml	cursor1/*	missing
-cursors.xml	cursor2/*	missing
-cursors.xml	cursor3/*	missing
+cursors.xml	cursor0/*	built
+cursors.xml	cursor1/*	built
+cursors.xml	cursor2/*	built
+cursors.xml	cursor3/*	built
 campaigns.xml	Campaign/*	missing
 lobbyAccountScreen.xml	*	missing
 lobbyAvatarScreen.xml	AvatarScreenTitleLabelBackground/*	missing

@@ -75,14 +75,17 @@ public sealed partial class CurrentMatch
     /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor"/>);
     /// the name's file under the other extension is removed.
     /// <para>
-    /// [TODO] S 005aa260: the busy cursor while writing and <c>UserProfile::SetLastSaveName</c> (offline and as the host)
-    /// are not built (the remake has neither the cursor pictures nor a user profile).
+    /// The busy cursor shows while the file is written (<see cref="Sadk.Presentation.Ui.UiCursors.BusyWhile"/>, S 005aa260).
+    /// [TODO] S 005aa260: <c>UserProfile::SetLastSaveName</c> (offline and as the host) is not built (the remake has no user
+    /// profile).
     /// </para>
     /// </summary>
     [Handler("core.game.save")]
     void SaveMatch(SaveParams p)
     {
         if (Host is not SimHost host) return;
+        // the busy cursor while the file is written (GameFile_Save S 005aa260 selects 1, then 0)
+        using var busy = Sadk.Presentation.Ui.UiCursors.BusyWhile();
         try
         {
             var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);

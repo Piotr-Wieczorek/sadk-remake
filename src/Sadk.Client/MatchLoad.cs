@@ -101,6 +101,7 @@ public sealed class MatchLoad : IDisposable
     readonly Action<string>? trace;
     readonly Stopwatch watch = new();
     float accumulated;
+    IDisposable? busy;
 
     /// <param name="steps">the load's steps</param>
     /// <param name="trace">gets a line per report (the verbose log), or null</param>
@@ -143,6 +144,8 @@ public sealed class MatchLoad : IDisposable
         if (Finished) return false;
         bool more;
         watch.Start();
+        // the busy cursor while the world is built (Game::OnEnter S 005eed00 selects 1 before BuildWorld and 0 after it)
+        busy ??= Sadk.Presentation.Ui.UiCursors.BusyWhile();
         try { more = steps.MoveNext(); }
         catch
         {
@@ -198,6 +201,7 @@ public sealed class MatchLoad : IDisposable
         if (Finished) return;
         Finished = true;
         watch.Stop();
+        busy?.Dispose();
         Current = default;
         steps.Dispose();
     }
