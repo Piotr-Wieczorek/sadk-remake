@@ -119,6 +119,8 @@ public partial class MainMenuView
     void StartCampaignMap(int index)
     {
         if (campaign is null || index >= campaign.Maps.Count) return;
+        // S 005df2c0 starts with System::ClearWorldActive
+        WriteWorld(MainMenuRules.WorldWrite.CampaignMapStarted);
         var marked = difficultyButtons.Select(b => b is { Marked: true }).ToArray();
         Emit(CampaignRules.StartIntent(campaign.Maps[index], CampaignRules.MarkedDifficulty(marked), "core.mainmenu.main"));
     }

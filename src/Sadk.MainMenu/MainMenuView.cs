@@ -19,9 +19,17 @@ namespace Core.MainMenu;
 /// <c>PanelSinglePlayer</c> and <c>PanelCampaign</c>, the hover help <c>ButtonDesc</c>, the mission box <c>CampaignDesc</c>, the
 /// legal lines and the credits. A node type of the mod's own (mods may define node types, decision 2026-10-15).
 /// <para>
-/// [TODO] S 0060cb80 / S 005d98f0: <c>BG_3D</c> shows the 3D world behind the menu (the lobby map, <c>System::SetWorldActive</c>),
-/// and <c>SwitchPanel</c> S 005df8b0 turns its camera to preset 0 or 1 (<c>CLobbyCamera::SetPresetIndex</c>, S 004f54b0); the
-/// remake shows a plain colour (<see cref="MainMenuTheme.Background"/>) until a lobby map renders behind the menu.
+/// The 3D village behind it (<see cref="MainMenuBackdrop"/>): the layout's <c>BG_3D</c> (<c>nMenu::Object::LoadFromXml</c>
+/// S 0060cb80) sets the flag <c>nMenu::System.worldActive</c> (<c>SetWorldActive</c> S 005d98f0), and while it is set (and the
+/// setting <see cref="MainMenuSettings.Backdrop"/> is on) the world is drawn under the menu; the writes of the flag the menu
+/// makes are <see cref="MainMenuRules.WorldWrite"/>, and <c>SwitchPanel</c> S 005df8b0 turns the camera to preset 0 or 1
+/// (<c>CLobbyCamera::SetPresetIndex</c>, S 004f54b0). With the setting off, or until the world is built, a plain colour
+/// (<see cref="MainMenuTheme.Background"/>) stands there.
+/// </para>
+/// <para>
+/// [TODO] S 004f5950 (<c>CLobby::ProcessModeTransition</c>, the online lobby's two writes) and S 005e9125 (the free-game panel's
+/// <c>BindWidgets</c>, core.game's panel): no counterpart in the remake's menu, which has no online lobby; the free-game
+/// panel is an overlay on the menu, so the flag stays as "free game" left it.
 /// </para>
 /// </summary>
 public partial class MainMenuView : Control
@@ -43,6 +51,12 @@ public partial class MainMenuView : Control
     bool legalFading;
     float zoomInTime;
     string? campaignName;
+    bool worldActive;
+    MainMenuBackdrop? backdrop;
+    Panel? back;
+    bool lastSetting = true;
+    int lastDetails = -1;
+    int backdropFrames;
 
     readonly Control?[] panels = new Control?[5];
     readonly List<(int Panel, int Key, string Name, MainMenuButton Button)> buttons = new();
@@ -99,6 +113,85 @@ public partial class MainMenuView : Control
         mod.Changed -= Rebuild;
         mod.ExitRequested -= OpenExitRequester;
         if (IsInsideTree()) GetViewport().SizeChanged -= Rebuild;
+        // Main's destructor clears the flag; the world goes with the menu (a match starts)
+        worldActive = MainMenuRules.WorldActiveAfter(MainMenuRules.WorldWrite.MenuDestroyed);
+        backdrop?.QueueFree();
+        backdrop = null;
+    }
+
+    /// <summary>
+    /// Whether the user setting "3D menu background" is on.
+    /// </summary>
+    bool BackdropSetting => !ctx.Settings.Has(MainMenuSettings.Backdrop) || ctx.Settings.Get<bool>(MainMenuSettings.Backdrop);
+
+    /// <summary>
+    /// The option "object details" (0..2) of the original's lobby graphics (<c>core.game.lobby.objects</c>, S 005006e0).
+    /// </summary>
+    static int ObjectDetails => CoreGameSettings.Values.Get<int>(CoreGameSettings.LobbyObjects);
+
+    /// <summary>
+    /// The 3D world behind the menu is drawn while the flag is set and the setting is on: whether the village stands there, and
+    /// whether it is built (after the menu's first frames, so the menu appears at once; the plain colour stands until then).
+    /// </summary>
+    public bool BackdropDrawn => backdrop is { Built: true, Shown: true };
+
+    /// <summary>
+    /// The 3D village behind the menu, or null while the setting is off.
+    /// </summary>
+    public MainMenuBackdrop? Backdrop => backdrop;
+
+    /// <summary>
+    /// A write of <c>nMenu::System.worldActive</c> (<see cref="MainMenuRules.WorldWrite"/>); the picture follows it
+    /// (<see cref="ApplyBackdrop"/>).
+    /// </summary>
+    void WriteWorld(MainMenuRules.WorldWrite write, string? bg3d = null)
+    {
+        worldActive = MainMenuRules.WorldActiveAfter(write, bg3d);
+        if (IsInsideTree()) ApplyBackdrop();
+    }
+
+    /// <summary>
+    /// Shows the village or the plain colour: makes the backdrop when it is wanted and absent (built a few frames later), hides
+    /// the colour while the village is drawn, and frees the village when the setting is off.
+    /// </summary>
+    void ApplyBackdrop()
+    {
+        bool setting = BackdropSetting;
+        lastSetting = setting;
+        if (!setting)
+        {
+            if (backdrop is not null) { backdrop.QueueFree(); backdrop = null; }
+            if (back is not null) back.Visible = true;
+            return;
+        }
+        if (backdrop is null)
+        {
+            backdrop = new MainMenuBackdrop { Details = ObjectDetails };
+            AddChild(backdrop);
+            MoveChild(backdrop, 0);
+            if (panel is not MainMenuRules.NoPanel && MainMenuRules.PresetOfPanel(panel) is { } p) backdrop.Preset = p;
+            backdropFrames = 0;
+        }
+        backdrop.Shown = MainMenuRules.BackdropShown(worldActive, setting);
+        if (back is not null) back.Visible = !BackdropDrawn;
+    }
+
+    // The world is built when the menu has drawn two frames (the first with the plain colour); its build is one step of about half
+    // a second on the main thread. The setting and the details option are read again each frame (the options panel changes them).
+    void UpdateBackdrop()
+    {
+        if (BackdropSetting != lastSetting) ApplyBackdrop();
+        if (backdrop is null) return;
+        if (ObjectDetails is var d && d != lastDetails)
+        {
+            lastDetails = d;
+            backdrop.Details = d;
+        }
+        if (!backdrop.Built && ++backdropFrames >= 2)
+        {
+            backdrop.Build(rc);
+            if (back is not null) back.Visible = !BackdropDrawn;
+        }
     }
 
     /// <summary>
@@ -112,7 +205,13 @@ public partial class MainMenuView : Control
 
     void Build(int show, bool fade)
     {
-        foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
+        // the village outlives the menu's rebuilds (a resize, a mod's entry): it is made once
+        foreach (var c in GetChildren())
+        {
+            if (c is MainMenuBackdrop) continue;
+            RemoveChild(c);
+            c.QueueFree();
+        }
         buttons.Clear();
         extras.Clear();
         modsButton = modsBack = null;
@@ -126,7 +225,7 @@ public partial class MainMenuView : Control
         panel = MainMenuRules.NoPanel;
         CampaignClear();
 
-        var back = new Panel { Name = "Back", ThemeTypeVariation = MainMenuTheme.Background, MouseFilter = MouseFilterEnum.Ignore };
+        back = new Panel { Name = "Back", ThemeTypeVariation = MainMenuTheme.Background, MouseFilter = MouseFilterEnum.Ignore };
         back.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(back);
 
@@ -146,6 +245,8 @@ public partial class MainMenuView : Control
             GD.PrintErr($"core.mainmenu: {LayoutFile} missing");
             return;
         }
+        // LoadFromXml S 0060cb80: the flag becomes the layout's BG_3D
+        WriteWorld(MainMenuRules.WorldWrite.LayoutLoaded, (string?)rootXml.Attribute("BG_3D"));
         // a copy, as the mods' entries are added to it
         var doc = new XDocument(original);
         AddExtraEntries(doc.Root!);
@@ -218,6 +319,7 @@ public partial class MainMenuView : Control
         // OnInitLoadXml ends with the switch to panel 0 and, when zoomInTime is not 0, the banner's scale-in
         // (nUi_AttachScaleInAnimation S 004c39b0: from scale 0 to 1 over zoomInTime; 0 in the install's layout)
         SwitchPanel(show, fade);
+        ApplyBackdrop();
         if (fade && zoomInTime > 0 && banner is not null)
         {
             banner.PivotOffset = banner.Size / 2;
@@ -381,6 +483,8 @@ public partial class MainMenuView : Control
         var (_, _, name) = MainMenuRules.Buttons.First(b => b.Key == key);
         if (mod.ItemFor(name) is { } item)
         {
+            // key 6, "free game": the panel is made or shown and the flag set (S 005e2b6d; its BindWidgets, S 005e9125, sets it again)
+            if (key == 6) WriteWorld(MainMenuRules.WorldWrite.FreeGameOpened);
             Emit(item.Intent);
             return;
         }
@@ -412,6 +516,9 @@ public partial class MainMenuView : Control
     public void OpenExitRequester()
     {
         messageBox?.Close();
+        // S 005e27c0 key 4: the requester's load (an Overlapped dialog, S 0062e11f) clears the flag, the menu sets it again (S 005e2853)
+        WriteWorld(MainMenuRules.WorldWrite.LayoutLoaded);
+        WriteWorld(MainMenuRules.WorldWrite.ExitRequesterOpened);
         requester?.Open(Requester.ExitToDesktop);
     }
 
@@ -434,6 +541,10 @@ public partial class MainMenuView : Control
             }
             return;
         }
+        // S 005e2bab: HandleButtonClicks clears the flag before ContinueLastSavegame, also when the file is missing, so the
+        // village is gone behind the message box and stays gone; the remake clears it only when the save loads (a UI bug of the
+        // original, fixed outright)
+        WriteWorld(MainMenuRules.WorldWrite.ContinueClicked);
         Emit(LoadSavePanel.LoadIntent(path, "core.mainmenu.main"));
     }
 
@@ -454,6 +565,8 @@ public partial class MainMenuView : Control
         CloseCredits(t(0.2f));
         if (panels[to] is { } shown) UiFader.Of(shown).In(t(0.4f), from: fade ? 0f : 1f);
         panel = to;
+        // slot +8 of the lobby object (CLobby +0x80 → CLobbyCamera::SetPresetIndex S 004f54b0): panels 0 and 1 only, a cut
+        if (MainMenuRules.PresetOfPanel(to) is { } preset && backdrop is not null) backdrop.Preset = preset;
     }
 
     void FadeLegalLines(float seconds)
@@ -490,6 +603,7 @@ public partial class MainMenuView : Control
     /// </summary>
     public override void _Process(double delta)
     {
+        UpdateBackdrop();
         if (requester is { Visible: true } || messageBox is { Visible: true }) return;
         if (Time.GetTicksMsec() / 1000.0 - loadTime >= 8.0) FadeLegalLines(5.0f);
         if (panel == MainMenuRules.PanelCampaign) UpdateCampaignMapHover();

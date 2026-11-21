@@ -433,6 +433,17 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --quit "--emit=core.mainmenu.lobbyview?preset=2&time=0&stats=true" --shot-after=14 --shot=lobby.png
 ```
 
+Behind the main menu the same world is drawn by `Core.MainMenu.MainMenuBackdrop` (zone 0, camera preset 0 on the main panel,
+1 on the single-player panel, the campaign panel leaves it: `SwitchPanel` S 005df8b0). The menu's layout `BG_3D` sets the
+flag `nMenu::System.worldActive` (`MainMenuRules.WorldActiveAfter`, with the writes the menu makes: S 0060cb80, S 005e27c0,
+S 005df2c0), and while it is set and the user setting `core.mainmenu.backdrop` ("3D menu background", Interface tab of
+the options, on by default) is on, the world stands under the menu instead of the plain colour. It is built once per
+menu, two frames after the menu's first (the menu appears with the plain colour, then the village is there after one step
+of about half a second), kept through the menu's rebuilds and freed with the menu. Its object details are the stored
+original option `core.game.lobby.objects` (0..2). Unattended: a `--script` flow with `click 1320 78` presses the first button of the
+panel (single player); `engine.options?tab=interface` and
+`core.game.options.change?control=modcore_mainmenu_backdrop&index=0` switch the setting off (stored in the profile).
+
 Without Godot:
 
 ```

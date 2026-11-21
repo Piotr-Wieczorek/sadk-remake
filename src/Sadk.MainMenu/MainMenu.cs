@@ -37,7 +37,7 @@ public sealed class MainMenuMod : IClientMod
     /// </summary>
     public event Action? ExitRequested;
 
-    public void OnLoad(ModContext ctx) { }
+    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new MainMenuSettings());
 
     /// <summary>
     /// Adds an entry, or replaces the entry of the same id (so a mod may add its entries at every start).

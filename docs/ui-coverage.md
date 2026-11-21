@@ -973,11 +973,11 @@ The network info dialog `nMenu::NetInfo` S 005fd080 (scope: multiplayer; fronten
 
 ### menumain.xml
 
-The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (frontend-screens.md §2.1, §3.2, §3.3, §3.8), built from this layout by `src/Sadk.MainMenu/MainMenuView.cs` at every activation; the profile it reads and writes (last save, difficulty, map states) is `Sadk.Presentation/Campaign/UserProfile.cs`. The 3D world behind the menu (`BG_3D`, S 0060cb80, S 005d98f0) is not built: a plain colour stands there. 65 built, 4 partial, 2 unused.
+The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (frontend-screens.md §2.1, §3.2, §3.3, §3.8), built from this layout by `src/Sadk.MainMenu/MainMenuView.cs` at every activation; the profile it reads and writes (last save, difficulty, map states) is `Sadk.Presentation/Campaign/UserProfile.cs`. The 3D world behind the menu (`BG_3D`, S 0060cb80, S 005d98f0: `MainMenuRules.WorldActiveAfter`, `MainMenuBackdrop`; camera preset by panel, S 005df8b0) is the lobby village (zone 0) while the layout's flag is set and the user setting "3D menu background" is on; with it off a plain colour stands there. The materials are the lobby view's, not yet the original's shaders. 65 built, 4 partial, 2 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Background` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 | built from the layout (visible="false" there; no code shows it) |
+| `Background` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 | built from the layout (visible="false" there; no code shows it); the 3D world behind the menu is `BG_3D`'s (root attribute, S 0060cb80), not this picture |
 | `blackarea` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005df8b0 | faded in (0.2 s) on entering the campaign panel and out on leaving it (SwitchPanel) |
 | `legalLines` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005e3810 | the layout's text; faded out over 5.0 s 8 s after the load (Update S 005e3810), over 1.0 s on a switch to another panel and on the hover help |
 | `difficultybutton` | partial | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0 | local template of DiffButton0..3 (OverlayButton: marked picture, background icon, uiClick0); [TODO] S 004b22f0, S 004b2450: the `highlight` child's 0.1 s fade on hover is not built |

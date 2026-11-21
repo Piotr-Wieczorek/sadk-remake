@@ -50,6 +50,106 @@ public static class MainMenuRules
     public static readonly Color LockedColour = new(0.5f, 0.5f, 0.5f, 1f);
 
     /// <summary>
+    /// The writes of <c>nMenu::System.worldActive</c> (<c>+0xb5</c>, <c>SetWorldActive</c> S 005d98f0, <c>ClearWorldActive</c>
+    /// S 005d9900) that the main menu makes (lobby-rendering.md §3.9). While the flag is set the frame is drawn by
+    /// <c>CLobby::Update</c>: the 3D world, the menu on top.
+    /// </summary>
+    public enum WorldWrite
+    {
+        /// <summary>
+        /// A layout loaded through <c>nMenu::Object::LoadFromXml</c> S 0060cb80: the flag becomes its <c>BG_3D</c>
+        /// (<see cref="LayoutWorldActive"/>); the menu's own load (<c>Main</c> S 005e0bff), and a dialog's (<c>Overlapped</c>
+        /// S 0062e11f: the requester, the message box) clears it.
+        /// </summary>
+        LayoutLoaded,
+
+        /// <summary>
+        /// "Exit to desktop" (<c>BtExitGame</c>, S 005e27c0 key 4): the requester's load clears the flag, then the menu sets it again.
+        /// </summary>
+        ExitRequesterOpened,
+
+        /// <summary>
+        /// "Free game" (S 005e27c0 key 6): the free-game panel is made or shown and the flag set.
+        /// </summary>
+        FreeGameOpened,
+
+        /// <summary>
+        /// The free-game panel's <c>BindWidgets</c> sets the flag too.
+        /// </summary>
+        FreeGameBound,
+
+        /// <summary>
+        /// "Continue" (<c>BtContinue</c>, S 005e27c0 key 8, <c>ContinueLastSavegame</c> S 005dfef0): the flag is cleared before
+        /// the save loads. The original clears it before it looks for the file (S 005e2bab), also when the file is missing and a
+        /// message box opens instead; the remake clears it only when the save loads (a UI bug of the original, fixed outright).
+        /// </summary>
+        ContinueClicked,
+
+        /// <summary>
+        /// A mission tile (<c>StartCampaignMap</c> S 005df2c0).
+        /// </summary>
+        CampaignMapStarted,
+
+        /// <summary>
+        /// <c>FreeGamePanel::StartFreeGame</c> S 005e7350.
+        /// </summary>
+        FreeGameStarted,
+
+        /// <summary>
+        /// <c>CLobby::ProcessModeTransition</c> leaving the online lobby for the main screen: set. [TODO] S 004f5950: the remake has
+        /// no online lobby.
+        /// </summary>
+        LobbyToMain,
+
+        /// <summary>
+        /// <c>CLobby::ProcessModeTransition</c> leaving the online lobby for the game screen: cleared. [TODO] S 004f5950.
+        /// </summary>
+        LobbyToGame,
+
+        /// <summary>
+        /// <c>Main</c>'s destructor: cleared.
+        /// </summary>
+        MenuDestroyed,
+    }
+
+    /// <summary>
+    /// The flag after a write of the kind <paramref name="write"/>; <paramref name="bg3d"/> is the loaded layout's <c>BG_3D</c>
+    /// for <see cref="WorldWrite.LayoutLoaded"/>. The options and the load panel are no <c>nMenu::Object</c> layouts (they do
+    /// not call S 0060cb80) and write nothing [inferred].
+    /// </summary>
+    public static bool WorldActiveAfter(WorldWrite write, string? bg3d = null) => write switch
+    {
+        WorldWrite.LayoutLoaded => LayoutWorldActive(bg3d),
+        WorldWrite.ExitRequesterOpened or WorldWrite.FreeGameOpened or WorldWrite.FreeGameBound or WorldWrite.LobbyToMain => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// A layout's <c>BG_3D</c> (<c>nMenu::Object::LoadFromXml</c> S 0060cb80): true or 1, case-insensitive; false when the
+    /// attribute is missing (the install's <c>menumain.xml</c> and <c>menucampaign.xml</c> have <c>true</c>, the splash screens
+    /// <c>false</c>, every other layout none).
+    /// </summary>
+    public static bool LayoutWorldActive(string? bg3d) => bg3d is not null && (bg3d.Equals("true", StringComparison.OrdinalIgnoreCase) || bg3d == "1");
+
+    /// <summary>
+    /// The camera preset <c>SwitchPanel</c> S 005df8b0 sets for a panel (<c>CLobbyCamera::SetPresetIndex</c> S 004f54b0, a cut):
+    /// panel 0 preset 0, panel 1 preset 1; the campaign panel (and the remake's mods panel) makes no call (null), so the camera
+    /// stays where it was.
+    /// </summary>
+    public static int? PresetOfPanel(int panel) => panel switch
+    {
+        PanelMain => 0,
+        PanelSinglePlayer => 1,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether the 3D village stands behind the menu: the flag is set and the user setting "3D menu background" is on
+    /// (<see cref="MainMenuSettings.Backdrop"/>; the plain colour otherwise).
+    /// </summary>
+    public static bool BackdropShown(bool worldActive, bool setting) => worldActive && setting;
+
+    /// <summary>
     /// <c>GoBackPanel</c> S 005dfc00: from the campaign panel to the single-player panel, from any other to the main panel.
     /// </summary>
     public static int BackFrom(int panel) => panel == PanelCampaign ? PanelSinglePlayer : PanelMain;

@@ -4,3 +4,6 @@
 !core.mainmenu.extras	MODS & WERKZEUGE
 !core.mainmenu.extras.tip	Die Einträge, die Mods dem Hauptmenü hinzufügen, und die Mod-Verwaltung.
 !core.mainmenu.build	SAdK Remake – Entwicklungsversion
+!core.mainmenu.menu	HAUPTMENÜ
+!core.mainmenu.backdrop	3D-Menühintergrund
+!core.mainmenu.backdrop.tip	Das Dorf hinter dem Hauptmenü, wie das Original es zeichnet. Aus: eine einfarbige Fläche, die keinen Grafikspeicher und keine Zeichenzeit kostet.

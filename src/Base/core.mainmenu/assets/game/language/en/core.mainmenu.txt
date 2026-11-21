@@ -4,3 +4,6 @@
 !core.mainmenu.extras	MODS & TOOLS
 !core.mainmenu.extras.tip	The entries mods add to the main menu, and the mods screen.
 !core.mainmenu.build	SAdK Remake – development build
+!core.mainmenu.menu	MAIN MENU
+!core.mainmenu.backdrop	3D menu background
+!core.mainmenu.backdrop.tip	The village behind the main menu, as the original draws it. Off: a plain colour, which costs no graphics memory or drawing time.
