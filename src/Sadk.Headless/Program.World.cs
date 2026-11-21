@@ -41,8 +41,25 @@ static partial class Program
         opts.TryGetValue(key, out var v) && int.TryParse(v, out var n) ? n : fallback;
 
     /// <summary>
+    /// The unsigned integer value of <c>--&lt;key&gt;=&lt;n&gt;</c> (decimal or <c>0x</c> hex), <paramref name="fallback"/> when missing;
+    /// throws <see cref="InvalidOperationException"/> when present and not a valid unsigned integer.
+    /// </summary>
+    static uint UIntOption(Dictionary<string, string> opts, string key, uint fallback)
+    {
+        if (!opts.TryGetValue(key, out var v)) return fallback;
+        if (v.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return uint.TryParse(v.AsSpan(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var hex)
+                ? hex
+                : throw new InvalidOperationException($"invalid --{key} value: {v}");
+        return uint.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n)
+            ? n
+            : throw new InvalidOperationException($"invalid --{key} value: {v}");
+    }
+
+    /// <summary>
     /// The map package of <paramref name="mapName"/> and the setup of a free game on it: the map's own slots changed by
-    /// <c>--slots</c>, <c>--resources</c>, <c>--reveal</c>, <c>--win</c>, <c>--victory</c> (a mod's victory condition by its name) and <c>--god</c>.
+    /// <c>--slots</c>, <c>--resources</c>, <c>--reveal</c>, <c>--win</c>, <c>--victory</c> (a mod's victory condition by its name),
+    /// <c>--seed</c> and <c>--god</c>.
     /// </summary>
     static (Sadk.Engine.Simulation.LoadedMap Map, Sadk.Engine.Simulation.MatchSetup Setup) BuildMatch(
         Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, string mapName, Dictionary<string, string> opts)
@@ -52,6 +69,7 @@ static partial class Program
         {
             StartResources = IntOption(opts, "resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = IntOption(opts, "win", 0),
             Victory = opts.GetValueOrDefault("victory") is { Length: > 0 } victory ? victory : null,
+            GameSeed = UIntOption(opts, "seed", 0),
         };
         return (map, setup with { GodPlayers = God(opts, setup) });
     }

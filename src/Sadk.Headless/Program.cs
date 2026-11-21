@@ -24,7 +24,7 @@ namespace Sadk.Headless;
 ///     (refused when the map's bytes differ), runs its commands at their ticks for n ticks (by default as many as the logged
 ///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
 ///     §2, §4); exit code 1 when a checksum differs
-/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--god[=<slots>]] [--commands=<file>] [--ticks=<n>]
+/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--seed=<n>] [--god[=<slots>]] [--commands=<file>] [--ticks=<n>]
 ///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///       [--setting=<name>=<value>;...]
 ///     builds the world of a free game on a map package with the mod set (the built-in core.game and the mods --enable names,
@@ -46,7 +46,7 @@ namespace Sadk.Headless;
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
 ///     the save and load check: saves at each tick, loads, saves again (bytes equal?) and runs to the end tick, comparing the
 ///     checksum and the state hash after every tick with the uninterrupted run; --save keeps the saves in a folder
-/// host --map=<name> --slots=<list> [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>]
+/// host --map=<name> --slots=<list> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>]
 ///      [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...] [--setting=...]
 /// join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>] [...]
 ///     a network match in lockstep between two or more processes over TCP on 127.0.0.1 (network-session.md §3): host opens the
@@ -113,10 +113,10 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless reference --install=<original> --name=<id> [--exe-kind=<kind>] [--drm-free=<exe>] [--description=<text>] --out=<file.json.gz>");
         Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--profile=<name>] [--setting=<name>=<value>;...] [--mod=<id>]");
         Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--seed=<n>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
-        Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
+        Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
         return 2;

@@ -251,7 +251,7 @@ public sealed partial class MatchView : Node3D
         feeds = new WorldFeeds(PlayerPalette(rc));
         loadPath = p.Load is { Length: > 0 } saveFile ? saveFile : null;
         var (ui, back) = BuildScreen(intents, p);
-        if (mapPath is null) { report.Text = "!core.game.match.nomap"; yield break; }
+        if (mapPath is null && p.Load is not { Length: > 0 }) { report.Text = "!core.game.match.nomap"; yield break; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
 
         var catalog = ctx.Simulation ?? throw new InvalidOperationException("the mod set has no simulation code");
@@ -462,14 +462,14 @@ public sealed partial class MatchView : Node3D
     /// map: its package, setup, texts and script read here, the world made in the build); null when the map does not read
     /// (reported).
     /// </summary>
-    Func<(World World, LoadedMap Map)>? PrepareWorld(RenderContext rc, ModContext ctx, SimulationCatalog catalog, string mapPath,
+    Func<(World World, LoadedMap Map)>? PrepareWorld(RenderContext rc, ModContext ctx, SimulationCatalog catalog, string? mapPath,
         MatchParams p)
     {
         var registry = rc.Registry;
         try
         {
             if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
-            var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
+            var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath!);
             var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
             setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
             // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
@@ -496,7 +496,7 @@ public sealed partial class MatchView : Node3D
     /// <summary>
     /// The built world, or null when it does not read (reported); any other failure of the build is thrown.
     /// </summary>
-    (World World, LoadedMap Map)? TakeWorld(Task<(World World, LoadedMap Map)> build, string mapPath)
+    (World World, LoadedMap Map)? TakeWorld(Task<(World World, LoadedMap Map)> build, string? mapPath)
     {
         try { return build.GetAwaiter().GetResult(); }
         catch (Exception e) when (IsReadFailure(e))
@@ -509,7 +509,7 @@ public sealed partial class MatchView : Node3D
     /// <summary>
     /// The shown map's assets for the world's map, or null when they do not read (reported).
     /// </summary>
-    MapData? ReadMapData(RenderContext rc, LoadedMap loaded, string mapPath, PlayerColours colours)
+    MapData? ReadMapData(RenderContext rc, LoadedMap loaded, string? mapPath, PlayerColours colours)
     {
         try { return MapData.Load(rc, loaded.Ref.Path, loaded.Map, feeds.Objects, colours); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
@@ -523,9 +523,9 @@ public sealed partial class MatchView : Node3D
     static bool IsReadFailure(Exception e) =>
         e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException or SaveFormatException;
 
-    void Fail(string mapPath, Exception e)
+    void Fail(string? mapPath, Exception e)
     {
-        report.Text = $"{loadPath ?? mapPath}: {e.Message}";
+        report.Text = $"{loadPath ?? mapPath ?? ""}: {e.Message}";
         GD.PrintErr(report.Text);
         // on the screen as well: the player sees why nothing came (the report's box is the debug box otherwise)
         showDebug = true;

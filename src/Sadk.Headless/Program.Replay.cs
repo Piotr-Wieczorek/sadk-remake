@@ -33,7 +33,13 @@ static partial class Program
         Sadk.Session.CommandLog log;
         try { log = Sadk.Session.CommandLog.Read(data, set.Simulation!.Commands); }
         catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
-        foreach (var warning in log.Identity.Compare(Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry), "the log"))
+        var matchSettings = set.Simulation!.MatchSettings(defaults: true);
+        matchSettings.Apply(log.Identity.MatchSettings ?? Array.Empty<(string, string)>());
+        var replayIdentity = Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry) with
+        {
+            Rules = set.Simulation!.Rules.ForMatch(matchSettings).Record,
+        };
+        foreach (var warning in log.Identity.Compare(replayIdentity, "the log"))
             Console.WriteLine($"warning: {warning}");
         Sadk.Engine.Simulation.WorldInputs? inputs = null;
         if (log.Setup.Map is { } mapRef)

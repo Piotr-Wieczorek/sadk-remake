@@ -30,7 +30,7 @@ public sealed class MapData : IDisposable
     readonly VfsLayer? assetsLayer;
     readonly Dictionary<int, TerrainPattern?> patterns = new();
 
-    public required MapPackage Package { get; init; }
+    public MapPackage? Package { get; init; }
     public required S2mMap Map { get; init; }
     public required MapGeometry Geometry { get; init; }
     /// <summary>
@@ -48,9 +48,9 @@ public sealed class MapData : IDisposable
     public required Sadk.Engine.Registry.Registry Registry { get; init; }
 
     /// <summary>
-    /// The package's logical path (<c>maps/MP_2P_steinfjord.sadkmap</c>).
+    /// The package's logical path (<c>maps/MP_2P_steinfjord.sadkmap</c>), or the map path given when no package was found.
     /// </summary>
-    public string Path => Package.Entry.Path;
+    public required string Path { get; init; }
 
     /// <summary>
     /// Problems met while loading (a pattern without a <c>&lt;Pattern&gt;</c>, a missing environment), each once.
@@ -95,28 +95,34 @@ public sealed class MapData : IDisposable
 
     /// <summary>
     /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
-    /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
+    /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects; when no package is
+    /// found for a pre-parsed map (such as a save whose map name is missing), <see cref="Package"/> is null and the default
+    /// environment applies without per-map assets.
     /// </summary>
     public static MapData Load(RenderContext rc, string map, S2mMap? parsed = null, Objects.IMapObjectSource? objects = null,
         PlayerColours? players = null)
     {
-        var entry = rc.Vfs.Resolve(map, AssetKinds.Map) ?? rc.Vfs.Resolve("maps/" + map, AssetKinds.Map)
-                    ?? throw new FileNotFoundException($"no map package {map}");
-        var package = MapPackage.Open(rc.Vfs, entry);
+        var entry = rc.Vfs.Resolve(map, AssetKinds.Map) ?? rc.Vfs.Resolve("maps/" + map, AssetKinds.Map);
+        if (entry is null && parsed is null) throw new FileNotFoundException($"no map package {map}");
+        var package = entry is null ? null : MapPackage.Open(rc.Vfs, entry);
         try
         {
-            var s2m = package.Files.Find($"world/{package.Name}.s2m")
-                      ?? package.Files.EnumerateFiles().FirstOrDefault(e => e.Path.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
-                                                                             && e.Path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase))
-                      ?? throw new InvalidDataException($"{entry.Path}: no world/*.s2m");
             var registry = rc.Registry;
-            parsed ??= S2mReader.Parse(package.Files.ReadAllBytes(s2m),
-                id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+            if (parsed is null)
+            {
+                var s2m = package!.Files.Find($"world/{package.Name}.s2m")
+                          ?? package.Files.EnumerateFiles().FirstOrDefault(e => e.Path.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
+                                                                                 && e.Path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase))
+                          ?? throw new InvalidDataException($"{entry!.Path}: no world/*.s2m");
+                parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
+                    id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+            }
             var settings = rc.GameSettings();
             var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
+            var geometry = new MapGeometry(parsed, scaling);
             var log = new List<string>(settings.Problems);
             EnvData? env = null;
-            if (package.Files.Find("world/environment.xml") is { } envEntry)
+            if (package?.Files.Find("world/environment.xml") is { } envEntry)
             {
                 using var s = package.Files.Open(envEntry);
                 env = EnvData.FromXml(System.Xml.Linq.XDocument.Load(s).Root!);
@@ -124,7 +130,9 @@ public sealed class MapData : IDisposable
             else if (settings.DefaultEnvironment is { } defaults)
             {
                 env = defaults;
-                log.Add("no world/environment.xml: the default environment of local_enviroment.xml");
+                log.Add(package is null
+                    ? $"no map package {map}: the default environment of local_enviroment.xml"
+                    : "no world/environment.xml: the default environment of local_enviroment.xml");
             }
             else log.Add("no world/environment.xml and no complete default environment: no environment");
             // the map's preset index; out of range is preset 0 (SetWaterPreset S 006a66e0); none at all: no water
@@ -132,11 +140,13 @@ public sealed class MapData : IDisposable
                 : settings.WaterPresets[parsed.Info.WaterPreset >= 0 && parsed.Info.WaterPreset < settings.WaterPresets.Count ? parsed.Info.WaterPreset : 0];
             if (water is null) log.Add("graphics.xml has no <WaterProperty>: no water");
             else if (!water.IsComplete) log.Add($"water preset {water.Name} is incomplete (see the problems above): no water");
-            var layer = package.Files.EnumerateFiles().Any(e => e.Path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)) ? package.AssetsLayer() : null;
+            var layer = package is not null && package.Files.EnumerateFiles().Any(e => e.Path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
+                ? package.AssetsLayer()
+                : null;
             if (layer is not null) rc.Vfs.Mount(layer);
             var data = new MapData(rc.Vfs, layer)
             {
-                Package = package, Map = parsed, Geometry = new MapGeometry(parsed, scaling), Environment = env,
+                Package = package, Path = entry?.Path ?? map, Map = parsed, Geometry = geometry, Environment = env,
                 Water = water, Settings = settings, Registry = registry, Objects = objects, Players = players,
             };
             data.Log.AddRange(log);
@@ -144,7 +154,7 @@ public sealed class MapData : IDisposable
         }
         catch
         {
-            package.Dispose();
+            package?.Dispose();
             throw;
         }
     }
@@ -258,6 +268,6 @@ public sealed class MapData : IDisposable
     public void Dispose()
     {
         if (assetsLayer is not null) vfs.Unmount(assetsLayer);
-        Package.Dispose();
+        Package?.Dispose();
     }
 }

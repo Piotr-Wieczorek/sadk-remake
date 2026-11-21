@@ -432,6 +432,9 @@ dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 -
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
+dotnet run --project src/Sadk.Headless -- world --map=MP_4P_icicles --seed=123456 --ticks=3000 --game-folder=src/Sadk.Game
+    # a world with a game seed (decimal or 0x hex; invalid: exit 2): its chests are distributed as in a network match
+    # (S 00775dd0), a test setup the original makes only for a network match
 dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-folder=src/Sadk.Game --commands=<file> --ticks=100 --log=<file.sadkreplay>
     # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}", then
     # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
@@ -464,7 +467,8 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
 - `--desync-at=<tick>` is the test switch: one side adds a unit to its own stock at that tick, the session reports
   `!DESYNC DETECTED` two net ticks later and names the differing systems. `--ping=<s>` is the host's ping and net tick
   length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
-  peer is dropped (30; `0`: wait for ever, as the original).
+  peer is dropped (30; `0`: wait for ever, as the original). `--seed=<n>` gives the host's session that game seed
+  (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
 - Run both through `.claude/tools/heavy.sh` on this machine (one Godot-free job each).
 
 ### Tests

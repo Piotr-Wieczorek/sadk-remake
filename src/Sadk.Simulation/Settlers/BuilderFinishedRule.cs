@@ -8,7 +8,9 @@ namespace Core.Game.Settlers;
 /// What <see cref="IBuilderFinishedRule"/> is asked: a builder whose <c>ConstructBuilding</c> movie has ended on its site,
 /// the construction done (<c>Construction::Complete</c> S 0055ef00 has run; the site is still linked to the builder).
 /// </summary>
-/// <param name="Site">the building the builder worked on: finished, or an upgrade done (the type is the new one)</param>
+/// <param name="Site">the building the builder worked on: finished, or an upgrade whose work is done (the type is still the old
+/// one: the upgrade's completion, <c>NVillage::Upgrade::Complete</c> S 005672c0, changes it in the village step of the next tick,
+/// once the builder is unlinked)</param>
 /// <param name="Builder">the builder, standing on the site's flag cell, still linked to the site</param>
 /// <param name="Village">the village, for its operations (<see cref="VillageSystem.TakeAsWorker"/>,
 /// <see cref="VillageSystem.UnlinkBuilder"/>)</param>
