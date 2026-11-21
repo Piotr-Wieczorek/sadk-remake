@@ -104,10 +104,29 @@ public sealed class MainMenuRulesTests
         var (rows, moved) = MainMenuRules.ExtraRows(370, 80, 1);
         Assert.Equal(new[] { 370f }, rows);
         Assert.Equal(450f, moved);
-        // the mods panel: the entries and its back button at the panels' spacing, closer when they would pass the lowest row
-        Assert.Equal(new[] { 50f, 130f, 210f }, MainMenuRules.ModsPanelRows(2, 50, 80, 450));
-        var many = MainMenuRules.ModsPanelRows(9, 50, 80, 450);
-        Assert.Equal(10, many.Length);
-        Assert.Equal(450f, many[^1], 3);
+        // the mods panel: the entries and its back button below them at the panels' spacing
+        var few = MainMenuRules.ModsPanel(2, 50, 80, 450);
+        Assert.Equal(new[] { 50f, 130f }, few.Entries);
+        Assert.Equal(210f, few.Back);
+        Assert.False(few.Scrolls);
+        // exactly as many as fit: the back button on the lowest row, nothing scrolls
+        var full = MainMenuRules.ModsPanel(5, 50, 80, 450);
+        Assert.Equal(450f, full.Back);
+        Assert.False(full.Scrolls);
+    }
+
+    [Fact]
+    public void TheModsEntriesThatDoNotFitScrollAboveTheBackButton()
+    {
+        var many = MainMenuRules.ModsPanel(9, 50, 80, 450);
+        // the spacing stays the original's; the back button takes the lowest row and five entries show above it
+        Assert.Equal(9, many.Entries.Length);
+        Assert.Equal(50f + 8 * 80f, many.Entries[^1]);
+        Assert.Equal(450f, many.Back);
+        Assert.Equal(5, many.Visible);
+        Assert.True(many.Scrolls);
+        Assert.Equal(5, many.Positions);
+        // a cramped panel still shows one entry
+        Assert.Equal(1, MainMenuRules.ModsPanel(3, 50, 80, 100).Visible);
     }
 }

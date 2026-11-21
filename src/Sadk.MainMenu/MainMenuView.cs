@@ -48,6 +48,11 @@ public partial class MainMenuView : Control
     readonly List<(int Panel, int Key, string Name, MainMenuButton Button)> buttons = new();
     readonly List<(MenuItem Item, MainMenuButton Button)> extras = new();
     MainMenuButton? modsButton, modsBack;
+    ModsPanelLayout? modsLayout;
+    Control? modsContent;
+    UiSliderEx? modsScroll;
+    float modsRowStep;
+    int modsTop;
     Control? legalLines, buttonDesc, campaignDesc, blackarea, banner;
     CreditsScroller? credits;
     Requester? requester;
@@ -111,6 +116,10 @@ public partial class MainMenuView : Control
         buttons.Clear();
         extras.Clear();
         modsButton = modsBack = null;
+        modsLayout = null;
+        modsContent = null;
+        modsScroll = null;
+        modsTop = 0;
         Array.Clear(panels);
         requester = null;
         messageBox = null;
@@ -188,6 +197,7 @@ public partial class MainMenuView : Control
             modsBack = modsBackButton;
             modsBackButton.Pressed += () => SwitchPanel(MainMenuRules.BackFrom(MainMenuRules.PanelMods));
         }
+        BuildModsScroll(size);
         RefreshButtons();
         CampaignBuild(root, campaignName);
 
@@ -243,7 +253,7 @@ public partial class MainMenuView : Control
     /// panel's spacing, <c>BtExitGame</c>'s row less <c>BtCredits</c>'), with <c>BtExitGame</c> below the last. With more, the
     /// panel would run into the banner's logo: one button <c>BtMods</c> (<c>!core.mainmenu.extras</c>) takes that row and opens
     /// the remake's fourth panel <c>PanelMods</c>, which lists them all, the original's way (<c>PanelSinglePlayer</c>'s rows and
-    /// its <c>BtBack</c> with Esc).
+    /// its <c>BtBack</c> with Esc); entries that do not fit above the back button scroll (<see cref="BuildModsScroll"/>).
     /// </summary>
     void AddExtraEntries(XElement root)
     {
@@ -268,12 +278,78 @@ public partial class MainMenuView : Control
         exit.Element("deployment")?.SetAttributeValue("pos", $"0 {movedExit.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         // the fourth panel, made as PanelSinglePlayer is (a picture anchored at the centre, hidden until switched to)
         var first = panelMain.Elements().Where(e => e.Attribute("controltype") is not null).Select(Row).DefaultIfEmpty(50f).Min();
-        var modsRows = MainMenuRules.ModsPanelRows(items.Count, first, spacing, movedExit);
+        var layout = MainMenuRules.ModsPanel(items.Count, first, spacing, movedExit);
+        modsLayout = layout;
         var modsPanel = new XElement("PanelMods", new XAttribute("controltype", "picture"), new XAttribute("visible", "false"),
             new XElement("deployment", new XAttribute("anchor", "center")));
-        for (int i = 0; i < items.Count; i++) modsPanel.Add(MenuButton(ExtraName(i), modsRows[i], items[i].Text, items[i].Tip));
-        modsPanel.Add(MenuButton(ModsBackName, modsRows[^1], "!BACK", hotkey: "27"));
+        for (int i = 0; i < items.Count; i++) modsPanel.Add(MenuButton(ExtraName(i), layout.Entries[i], items[i].Text, items[i].Tip));
+        modsPanel.Add(MenuButton(ModsBackName, layout.Back, "!BACK", hotkey: "27"));
         panelMain.AddAfterSelf(modsPanel);
+    }
+
+    /// <summary>
+    /// The scroll of <c>PanelMods</c> when its entries do not fit above its back button (<see cref="ModsPanelLayout.Scrolls"/>):
+    /// the entry buttons move into a clip as tall as the rows that fit, a scroll bar of the layouts' <c>ChatScrollbar</c> stands
+    /// at the clip's right, and the wheel over the clip scrolls a row a notch, as the options panel's pages do
+    /// [the remake's own].
+    /// </summary>
+    void BuildModsScroll(Vector2 size)
+    {
+        if (modsLayout is not { Scrolls: true } layout || panels[MainMenuRules.PanelMods] is not { } modsPanel || extras.Count < 2) return;
+        var entries = extras.Select(x => x.Button).ToList();
+        float top = entries[0].Position.Y;
+        modsRowStep = entries[1].Position.Y - top;
+        float left = entries.Min(b => b.Position.X), right = entries.Max(b => b.Position.X + b.Size.X);
+        float height = (layout.Visible - 1) * modsRowStep + entries.Max(b => b.Size.Y);
+        var clip = new Control
+        {
+            Name = "ModsClip", ClipContents = true, MouseFilter = MouseFilterEnum.Pass,
+            Position = new Vector2(left, top), Size = new Vector2(right - left, height),
+        };
+        modsPanel.AddChild(clip);
+        modsContent = new Control { Name = "ModsContent", MouseFilter = MouseFilterEnum.Pass, Size = new Vector2(right - left, layout.Entries.Length * modsRowStep) };
+        clip.AddChild(modsContent);
+        foreach (var b in entries)
+        {
+            var at = b.Position - new Vector2(left, top);
+            b.GetParent().RemoveChild(b);
+            modsContent.AddChild(b);
+            b.Position = at;
+        }
+        clip.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+            {
+                clip.AcceptEvent();
+                ScrollMods(modsTop + (wheel.ButtonIndex == MouseButton.WheelUp ? -1 : 1));
+            }
+        };
+        // inside the banner's right edge (the panel and its buttons are centred on the banner) [inferred]
+        float barX = (left + right) / 2 + (banner?.Size.X ?? right - left) / 2 - ModsScrollWidth - ModsScrollInset;
+        var e = new XElement("modsScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", "ChatScrollbar"),
+            new XElement("deployment", new XAttribute("alignx", "none"), new XAttribute("aligny", "none"), new XAttribute("offset", "0 0"),
+                new XAttribute("pos", $"{barX.ToString(System.Globalization.CultureInfo.InvariantCulture)} {top.ToString(System.Globalization.CultureInfo.InvariantCulture)}"),
+                new XAttribute("size", $"{ModsScrollWidth} {height.ToString(System.Globalization.CultureInfo.InvariantCulture)}")));
+        if (ui.Templates.Template("ChatScrollbar") is not null && ui.Build(ui.Templates.Element(e), modsPanel, size) is UiSliderEx bar)
+        {
+            modsScroll = bar;
+            bar.State.SetCount(layout.Positions);
+            bar.State.ValueChanged += v => ScrollMods(v, fromBar: true);
+        }
+    }
+
+    // the scroll bar's width (the layouts' ChatScrollbar is 19 wide) and its distance from the banner's right edge [the remake's own]
+    const int ModsScrollWidth = 19, ModsScrollInset = 16;
+
+    /// <summary>
+    /// Shows <c>PanelMods</c>'s entries from <paramref name="first"/> on (clamped to the scroll positions).
+    /// </summary>
+    void ScrollMods(int first, bool fromBar = false)
+    {
+        if (modsLayout is not { Scrolls: true } layout || modsContent is null) return;
+        modsTop = Math.Clamp(first, 0, layout.Positions - 1);
+        modsContent.Position = new Vector2(0, -modsTop * modsRowStep);
+        if (!fromBar) modsScroll?.State.SetValue(modsTop, notify: false);
     }
 
     /// <summary>

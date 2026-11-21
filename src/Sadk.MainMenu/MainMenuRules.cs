@@ -55,17 +55,19 @@ public static class MainMenuRules
     public static int BackFrom(int panel) => panel == PanelCampaign ? PanelSinglePlayer : PanelMain;
 
     /// <summary>
-    /// The rows of <see cref="PanelMods"/>: <paramref name="count"/> entries and the back button below them, from
-    /// <paramref name="first"/> at <paramref name="spacing"/> (the original's panels' 80), closer when they would pass
-    /// <paramref name="last"/> (the row of <c>BtExitGame</c> with one more row, the lowest a main panel button stands).
+    /// The layout of <see cref="PanelMods"/>: <paramref name="count"/> entries from <paramref name="first"/> at
+    /// <paramref name="spacing"/> (the original's panels' 80) and the back button below them. When the back button would pass
+    /// <paramref name="last"/> (the row of <c>BtExitGame</c> with one more row, the lowest a main panel button stands), it takes
+    /// that row and the entries scroll in the rows above it [the remake's own: the original's panels have a fixed set of buttons].
     /// </summary>
-    public static float[] ModsPanelRows(int count, float first, float spacing, float last)
+    public static ModsPanelLayout ModsPanel(int count, float first, float spacing, float last)
     {
-        int rows = count + 1;
-        if (rows > 1 && first + (rows - 1) * spacing > last) spacing = (last - first) / (rows - 1);
-        var r = new float[rows];
-        for (int i = 0; i < rows; i++) r[i] = first + i * spacing;
-        return r;
+        var entries = new float[count];
+        for (int i = 0; i < count; i++) entries[i] = first + i * spacing;
+        float back = first + count * spacing;
+        if (back <= last + 0.5f || spacing <= 0) return new ModsPanelLayout(entries, back, count);
+        int visible = Math.Clamp((int)Math.Floor((last - first) / spacing + 1e-3), 1, count);
+        return new ModsPanelLayout(entries, last, visible);
     }
 
     /// <summary>
@@ -193,6 +195,26 @@ public static class MainMenuRules
         for (int i = 0; i < count; i++) rows[i] = before + i * spacing;
         return (rows, before + count * spacing);
     }
+}
+
+/// <summary>
+/// The layout of the mods' panel (<see cref="MainMenuRules.ModsPanel"/>): the entries' rows (each at its place in the scrolled
+/// list), the back button's row, and how many entries show at a time.
+/// </summary>
+/// <param name="Entries">the rows of the entries, the first at the panel's first row</param>
+/// <param name="Back">the row of the back button</param>
+/// <param name="Visible">the entries shown at a time; fewer than <see cref="Entries"/> when the list scrolls</param>
+public readonly record struct ModsPanelLayout(float[] Entries, float Back, int Visible)
+{
+    /// <summary>
+    /// The entries do not all fit: they scroll in the rows above the back button.
+    /// </summary>
+    public bool Scrolls => Visible < Entries.Length;
+
+    /// <summary>
+    /// The scroll positions: the first entry shown is one of 0 .. <c>Positions − 1</c>.
+    /// </summary>
+    public int Positions => Entries.Length - Visible + 1;
 }
 
 /// <summary>

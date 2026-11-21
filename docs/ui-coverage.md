@@ -339,7 +339,8 @@ and their addresses. Gaps that run through many elements:
 
 - `src/Sadk.MainMenu/MainMenuView.cs`: the main menu's buttons for the entries mods add through
   `core.mainmenu.addmenuitem` (`BtMod<n>`, made from `mainmenubutton`), the fourth panel `PanelMods` with its opening button
-  `BtMods` and `BtModsBack` when more than one entry has no layout button, and the build line.
+  `BtMods` and `BtModsBack` when more than one entry has no layout button (the entries that do not fit above `BtModsBack` scroll
+  at the panels' spacing, with the layouts' `ChatScrollbar` inside the banner's right edge and the wheel), and the build line.
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
 - `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the options' tabs (`menuIngameSettings.xml`'s tab control in
@@ -1010,7 +1011,7 @@ The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (fron
 | `Banner/LogoUbisoft` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoBluebyte` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoFunatics` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
-| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 0, faded 0.4 s by SwitchPanel; the mods' entries: one above BtExitGame, or with more one button `BtMods` opening the remake's fourth panel `PanelMods` (remake-own) |
+| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 0, faded 0.4 s by SwitchPanel; the mods' entries: one above BtExitGame, or with more one button `BtMods` opening the remake's fourth panel `PanelMods` (remake-own; its entries scroll when they do not fit) |
 | `Banner/PanelMain/BtSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | panel 1; hotkey s |
 | `Banner/PanelMain/BtMultiplayer` | unused |  | S 005e0bb0 | created hidden (visible=false) and never registered by OnInitLoadXml (frontend-screens.md §3.2); the player never sees it |
 | `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | shown disabled: [TODO] milestone 4, the multiplayer lobby (the original sets the lobby request System +0xb4, S 005e27c0) |
