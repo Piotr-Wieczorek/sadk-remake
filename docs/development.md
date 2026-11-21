@@ -417,6 +417,22 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     --shot-after=14 --shot=gallery.png
 ```
 
+The 3D village behind the original's main menu (sadk-resurrected `docs/sim/lobby-world-client.md`, `lobby-rendering.md`) is
+`Sadk.Presentation.Lobby.LobbyWorldView`: one node per zone built from `LobbyData` (the converted `lobby/` folder through
+the virtual file system), objects per class with the class's model and mesh, `instancing="true"` classes as `MultiMesh`
+cells, `fadeout_start`/`fadeout_end` as visibility ranges with fade, the render-mask categories as nodes the option
+"object details" switches, the zone's linear fog, ambient light and sun (`LobbyZoneEnvironment`), and the menu camera
+(`LobbyMenuCamera`, mode 5: the three presets, yaw sway, fov 72°; the arithmetic is `LobbyCameraMath`). Placements map the
+engine's axes to Godot's by negating z (`LobbyAxes`). The materials are behind `ILobbyMaterials`; a mod or the shader port
+registers its own with `LobbyMaterialProviders.Register`. The mode `core.mainmenu.lobbyview` shows the world alone
+(`preset`, `zone`, `details`, `time` to fix the sway's clock; `x`, `y`, `z`, `pitch`, `yaw`, `distance` for another pose in
+the engine's axes; `stats=true` prints fps, draw calls and primitives every two seconds):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.mainmenu.lobbyview?preset=2&time=0&stats=true" --shot-after=14 --shot=lobby.png
+```
+
 Without Godot:
 
 ```
