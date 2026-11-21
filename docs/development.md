@@ -372,7 +372,7 @@ and the headless `--enable=refined` switch it on for a run, and `--setting=refin
 setting as the profile would; the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
 mod (`src/Mods/BuilderProfession`, "Builder uses building profession") wraps core.game's `construction.builderFinished`:
 a finished building with a free worker slot takes its builder as its first worker in place (`VillageSystem.TakeAsWorker`
-over `SettlerSystem.ChangeProfession`, the same id, the event `SettlerProfessionChanged`), switched by its match setting
+over `SettlerSystem.ChangeProfession`, the same id, the event `SettlerProfessionChanged`; an upgrade's builder walks back), switched by its match setting
 `builderprofession.builderUsesBuildingProfession` on the GAME tab (`--enable=builderprofession`):
 
 ```

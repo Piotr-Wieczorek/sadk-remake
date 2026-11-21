@@ -15,7 +15,9 @@ namespace BuilderProfession;
 /// the builder walks back to a depot). A finished building with a free worker slot takes its builder as its first worker
 /// (<see cref="VillageSystem.TakeAsWorker"/>); the building's own worker request fills any further slot as usual. The rule is the
 /// worker limit alone (<c>bp_setWorkerLimit</c>): a building without a slot (the castle, the depots, the guard houses, towers
-/// and fortresses, the shipyards) and one whose slots are taken (an upgrade of a manned building) send the builder back.
+/// and fortresses, the shipyards) and one whose slots are taken send the builder back. An upgrade's builder always walks back:
+/// the building keeps its workers through the upgrade, and when its builder finishes it still has its old type (the upgrade
+/// completes in the next tick, <c>NVillage::Upgrade::Complete</c> S 005672c0).
 /// <para>
 /// The change pays the worker good's cost list (<c>gp_addCost</c>) less the builder's own, which the builder brings (a tool for
 /// a tool, normally nothing): a unit the worker needs beyond the builder's comes from the owner's nearest finished depot (by
@@ -30,7 +32,7 @@ public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : IBuilderF
 {
     public void Finish(in BuilderFinishedQuery query)
     {
-        if (!Convert(query.Site, query.Builder, query.Village)) below.Finish(query);
+        if (query.Site.Upgrade.Active || !Convert(query.Site, query.Builder, query.Village)) below.Finish(query);
     }
 
     /// <summary>

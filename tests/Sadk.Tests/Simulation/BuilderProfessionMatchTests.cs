@@ -383,8 +383,12 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
         Assert.False(s.Site.HasOrderFor(WorkerGood(s.Site)));
     }
 
+    /// <summary>
+    /// An upgrade's builder walks home even when the building has a free worker slot: when it finishes, the building still
+    /// has its old type (the upgrade completes in the next tick), and the building's own worker request fills its slots.
+    /// </summary>
     [Fact]
-    public void UpgradeWithEmptySlotAndPendingOrderCancelsOrderOnConversion()
+    public void AnUpgradesBuilderWalksHomeEvenWithAFreeWorkerSlot()
     {
         var registry = MatchKit.RegistryWith(r =>
         {
@@ -399,14 +403,14 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
         RunToCompletion(s);
         var worker = Assert.IsType<Worker>(settlers.ById(s.Builder));
 
-        // Remove the initial worker so WorkerCount drops back to 0.
+        // the first worker dies, so the slot is free
         var grace = new HashSet<EntityId>();
         worker.StartDying();
         for (int i = 0; i < 200 && s.Site.WorkerCount > 0; i++) StepAndCheck(s.World, s.Host, s.Events, postStep9Grace: grace);
         Assert.Equal(0, s.Site.WorkerCount);
 
-        // Drain castle tools so no depot fulfills the open worker order before the upgrade finishes,
-        // while stocking 1 constructor directly so the upgrade can dispatch its builder.
+        // no depot can make the woodcutter's worker (its tool drained), so the slot stays free until the upgrade is done;
+        // one builder in the castle for the upgrade
         var workerGood = WorkerGood(s.Site);
         var tool = GoodLists.GoodOf(((GoodDef)workerGood.Definition).Costs[0])!;
         var constructorGood = s.World.System<PlayerTable>()[0].TribeDef!.Constructor!.Entry!;
@@ -415,95 +419,24 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
             depot.OutputStock.RemoveEntry(tool, depot.OutputStock.GetCount(tool));
         castle.OutputStock.AddEntry(constructorGood, 1);
 
-        if (!s.Site.HasOrderFor(workerGood)) s.Site.Order(workerGood);
-        Assert.True(s.Site.HasOrderFor(workerGood));
-
         Assert.True(s.Site.StartUpgrade());
         foreach (var req in s.Site.Requests.All.ToArray())
             s.Site.EffectiveConstruction.Stock.AddEntry(req.Good, 1);
-
         for (int i = 0; i < 3000 && !s.Site.Upgrade.Builder.IsValid; i++)
             StepAndCheck(s.World, s.Host, s.Events);
         var upgradeBuilderId = s.Site.Upgrade.Builder;
         Assert.True(upgradeBuilderId.IsValid);
-
-        for (int i = 0; i < 8000 && (s.Site.Upgrade.Active || s.Site.Upgrade.Builder.IsValid); i++)
-            StepAndCheck(s.World, s.Host, s.Events);
-
-        Assert.Equal(1, s.Site.WorkerCount);
-        var newWorker = Assert.IsType<Worker>(settlers.ById(upgradeBuilderId));
-        Assert.Equal(s.Site.Id, newWorker.WorkplaceBuilding);
-        Assert.False(s.Site.HasOrderFor(workerGood));
-        Assert.DoesNotContain(village.Orders, o => ReferenceEquals(o.Building, s.Site) && ReferenceEquals(o.Good, workerGood));
-        // Note: workerGood above is captured before the upgrade switches s.Site.Type to sawMill; the resulting
-        // pre-upgrade vs post-upgrade worker profession mismatch is pinned by UpgradeBuilderConvertsUsingPostUpgradeBuildingDef.
-    }
-
-    /// <summary>
-    /// Pins the upgrade-completion timing bug (<c>BuilderFinished.Finish</c> in Step 9 reading pre-upgrade
-    /// <c>b.Definition</c> before <c>VillageUpgrades.Complete</c> switches <c>b.Type</c> in Step 7 of the next tick;
-    /// by the same timing, an upgrade from WorkerLimit 1 to 0 converts on the old limit and violates WorkerLimit on
-    /// the next tick). Also note <c>VillageSystem.TakeAsWorker</c> passes <c>EntranceFlagCell(b)</c> (<c>MapPos.None</c>
-    /// if the flag is missing) to <c>SettlerSystem.ChangeProfession(at ?? cell)</c>.
-    /// </summary>
-    [Fact(Skip = "BuilderFinished.Finish runs in Step 9 before VillageUpgrades.Complete switches b.Type in Step 7 of the next tick, so BuilderBecomesWorker converts an upgrade builder using the pre-upgrade BuildingDef (e.g. woodcutter instead of cabinetmaker for woodCutter->sawMill, and can violate WorkerLimit on 1->0 upgrades)")]
-    public void UpgradeBuilderConvertsUsingPostUpgradeBuildingDef()
-    {
-        var registry = MatchKit.RegistryWith(r =>
-        {
-            var sawMill = r.Get(BaseKinds.Building, "sawMill");
-            var woodCutter = r.Get(BaseKinds.Building, "woodCutter").As<BuildingDef>();
-            woodCutter.Military.Upgrade = Ref<BuildingDef>.To(sawMill);
-        });
-        if (registry is null || OpenOnSteinfjord("woodCutter", modOn: true, registry: registry, fences: false) is not { } s) return;
-
-        var settlers = s.World.System<SettlerSystem>();
-        var village = s.World.System<VillageSystem>();
-        RunToCompletion(s);
-        var worker = Assert.IsType<Worker>(settlers.ById(s.Builder));
-
-        // Remove the initial worker so WorkerCount drops back to 0.
-        var grace = new HashSet<EntityId>();
-        worker.StartDying();
-        for (int i = 0; i < 200 && s.Site.WorkerCount > 0; i++) StepAndCheck(s.World, s.Host, s.Events, postStep9Grace: grace);
-        Assert.Equal(0, s.Site.WorkerCount);
-
-        // Ensure no depot fulfills the woodCutter worker order before the upgrade finishes, while supplying 1 constructor
-        // and any tool required by the post-upgrade sawMill worker.
-        var preUpgradeGood = WorkerGood(s.Site);
-        var preUpgradeTool = GoodLists.GoodOf(((GoodDef)preUpgradeGood.Definition).Costs[0])!;
-        var constructorGood = s.World.System<PlayerTable>()[0].TribeDef!.Constructor!.Entry!;
-        var castle = village.DepotBuildings.First(d => d.Owner == 0);
-        foreach (var depot in village.DepotBuildings.Where(d => d.Owner == 0))
-            depot.OutputStock.RemoveEntry(preUpgradeTool, depot.OutputStock.GetCount(preUpgradeTool));
-        castle.OutputStock.AddEntry(constructorGood, 1);
-
-        var sawMillDef = (BuildingDef)registry.Get(BaseKinds.Building, "sawMill").Definition;
-        if (sawMillDef.Production.Worker?.Entry is { Definition: GoodDef sawMillWorkerGood })
-        {
-            foreach (var cost in sawMillWorkerGood.Costs)
-                if (GoodLists.GoodOf(cost) is { } postTool && !ReferenceEquals(postTool, preUpgradeTool) && castle.OutputStock.GetCount(postTool) < cost.Amount)
-                    castle.OutputStock.AddEntry(postTool, cost.Amount);
-        }
-
-        Assert.True(s.Site.StartUpgrade());
-        foreach (var req in s.Site.Requests.All.ToArray())
-            s.Site.EffectiveConstruction.Stock.AddEntry(req.Good, 1);
-
-        for (int i = 0; i < 3000 && !s.Site.Upgrade.Builder.IsValid; i++)
-            StepAndCheck(s.World, s.Host, s.Events);
-        var upgradeBuilderId = s.Site.Upgrade.Builder;
-        Assert.True(upgradeBuilderId.IsValid);
+        int changes = s.Events.OfType<SettlerProfessionChanged>().Count();
 
         for (int i = 0; i < 8000 && (s.Site.Upgrade.Active || s.Site.Upgrade.Builder.IsValid); i++)
             StepAndCheck(s.World, s.Host, s.Events);
 
         Assert.False(s.Site.Upgrade.Active);
         Assert.Equal("sawMill", s.Site.Type!.Key);
-        Assert.Equal(1, s.Site.WorkerCount);
-        var newWorker = Assert.IsType<Worker>(settlers.ById(upgradeBuilderId));
-        Assert.Equal(s.Site.Id, newWorker.WorkplaceBuilding);
-        Assert.Same(WorkerGood(s.Site), newWorker.Profession);
+        Assert.Equal(0, s.Site.WorkerCount);
+        var upgradeBuilder = Assert.IsType<Constructor>(settlers.ById(upgradeBuilderId));
+        Assert.Equal(SettlerStates.GoingHome, upgradeBuilder.State);
+        Assert.Equal(changes, s.Events.OfType<SettlerProfessionChanged>().Count());
     }
 
     [Fact]
