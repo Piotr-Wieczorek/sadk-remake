@@ -9,6 +9,7 @@ using Sadk.Engine.Simulation;
 using Sadk.Presentation.Audio;
 using Sadk.Presentation.Campaign;
 using Sadk.Presentation.Rendering;
+using Sadk.Presentation.Lobby;
 using Sadk.Presentation.Ui;
 
 namespace Core.MainMenu;
@@ -125,9 +126,10 @@ public partial class MainMenuView : Control
     bool BackdropSetting => !ctx.Settings.Has(MainMenuSettings.Backdrop) || ctx.Settings.Get<bool>(MainMenuSettings.Backdrop);
 
     /// <summary>
-    /// The option "object details" (0..2) of the original's lobby graphics (<c>core.game.lobby.objects</c>, S 005006e0).
+    /// The lobby's object details (0..2, S 005006e0) from the game's own graphics settings, which the lobby shares
+    /// (<see cref="LobbyGraphics.ObjectDetails(RenderSettings)"/>).
     /// </summary>
-    static int ObjectDetails => CoreGameSettings.Values.Get<int>(CoreGameSettings.LobbyObjects);
+    int ObjectDetails => LobbyGraphics.ObjectDetails(rc.Settings);
 
     /// <summary>
     /// The 3D world behind the menu is drawn while the flag is set and the setting is on: whether the village stands there, and

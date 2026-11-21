@@ -6,6 +6,7 @@ using Core.Game.Rendering.Options;
 using Godot;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Settings;
+using Sadk.Presentation.Lobby;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
 using Sadk.Tests.Simulation;
@@ -219,7 +220,7 @@ public sealed class OptionsPanelTests
     }
 
     [Fact]
-    public void TheLobbysOptionsAreDisabledWithoutALobbyAndStoreTheirValue()
+    public void TheLobbysOptionsAreDisabledWithoutALobbyAndActOnTheGamesSettings()
     {
         var t = Targets();
         for (int o = OriginalOptions.LobbyShadowQuality; o <= OriginalOptions.LobbyInvertMouse; o++)
@@ -228,12 +229,25 @@ public sealed class OptionsPanelTests
             Assert.False(shown.Enabled);
             Assert.Null(shown.Index);
         }
-        OriginalOptions.Apply(OriginalOptions.LobbyShadowQuality, t, 3, 4);
+        // the lobby's graphics options write the game's settings, which the lobby is drawn with (LobbyGraphics)
+        OriginalOptions.Apply(OriginalOptions.LobbyShadowQuality, t, 0, 4);
+        Assert.False(t.Render.Shadows);
+        OriginalOptions.Apply(OriginalOptions.LobbyMirrorQuality, t, 0, 2);
+        Assert.Equal(ReflectionMode.Off, t.Render.Reflections);
+        OriginalOptions.Apply(OriginalOptions.LobbyMirrorQuality, t, 1, 2);
+        Assert.Equal(ReflectionMode.Planar, t.Render.Reflections);
+        OriginalOptions.Apply(OriginalOptions.LobbyShaderDetail, t, 0, 2);
+        Assert.False(t.Render.PixelLight);
+        OriginalOptions.Apply(OriginalOptions.LobbyObjectDetails, t, 1, 3);
+        Assert.Equal(0.5f, t.Render.ObjectDetails);
+        Assert.Equal(1, LobbyGraphics.ObjectDetails(t.Render));
         OriginalOptions.Apply(OriginalOptions.LobbyInvertMouse, t, 1, 2);
-        Assert.Equal(3, t.User.Get<int>(CoreGameSettings.LobbyShadows));
         Assert.True(t.User.Get<bool>(CoreGameSettings.LobbyInvertMouse));
         var withLobby = Targets(lobby: true);
         Assert.True(OriginalOptions.Load(OriginalOptions.LobbyMirrorQuality, withLobby, 2).Enabled);
+        // the game's defaults: planar reflections, every building at part 0 (the top object details)
+        Assert.Equal(1, OriginalOptions.Load(OriginalOptions.LobbyMirrorQuality, withLobby, 2).Index);
+        Assert.Equal(2, OriginalOptions.Load(OriginalOptions.LobbyObjectDetails, withLobby, 3).Index);
     }
 
     [Fact]
@@ -259,14 +273,14 @@ public sealed class OptionsPanelTests
         Assert.False(s.Get<bool>(CoreGameSettings.InvertLookName));
         Assert.True(s.Get<bool>(CoreGameSettings.SmartCursorName));
         Assert.Equal(600, s.Get<int>(CoreGameSettings.AutosaveName));
-        Assert.Equal(0, s.Get<int>(CoreGameSettings.LobbyShadows));
+        Assert.False(s.Get<bool>(CoreGameSettings.LobbyInvertMouse));
         Assert.Equal(3, new NetworkSettings().ConnectionType);
         Assert.All(s.Declarations, d => Assert.Equal(SettingScope.User, d.Scope));
         // a choice outside its list or a number outside its range is refused
         Assert.Throws<ArgumentException>(() => s.Set(CoreGameSettings.CameraStyle, "Fisheye"));
         Assert.Throws<ArgumentException>(() => s.Set(CoreGameSettings.ScrollSpeedName, 2f));
-        s.SetValues(new[] { (CoreGameSettings.LobbyShadows, "9") });
-        Assert.Equal(0, s.Get<int>(CoreGameSettings.LobbyShadows));
+        s.SetValues(new[] { (CoreGameSettings.ScrollSpeedName, "9") });
+        Assert.Equal(0.25f, s.Get<float>(CoreGameSettings.ScrollSpeedName));
     }
 
     // ── the tabs ──

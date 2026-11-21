@@ -1,5 +1,6 @@
 using Sadk.Engine.Mods;
 using Sadk.Presentation.Rendering;
+using Sadk.Presentation.Lobby;
 using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Options;
@@ -288,11 +289,20 @@ public static class OriginalOptions
                 t.Render.TextureQuality = Math.Clamp(fraction, 0f, 1f);
                 t.Render.NotifyChanged();
                 break;
-            case LobbyShadowQuality: SetUser(t, CoreGameSettings.LobbyShadows, index); break;
-            case LobbyMirrorQuality: SetUser(t, CoreGameSettings.LobbyMirror, index); break;
-            case LobbyShaderDetail: SetUser(t, CoreGameSettings.LobbyShaders, index); break;
-            case LobbyTextureQuality: SetUser(t, CoreGameSettings.LobbyTextures, index); break;
-            case LobbyObjectDetails: SetUser(t, CoreGameSettings.LobbyObjects, index); break;
+            // the lobby's graphics options are the game's settings in the remake (Sadk.Presentation.Lobby.LobbyGraphics; the
+            // maintainer, 2026-11-21: one set for the match and the lobby): each writes what its counterpart of the match writes
+            case LobbyShadowQuality: Apply(ShadowQuality, t, index, count); break;
+            case LobbyMirrorQuality:
+                if (index == 0) t.Render.Reflections = ReflectionMode.Off;
+                else if (t.Render.Reflections == ReflectionMode.Off) t.Render.Reflections = ReflectionMode.Planar;
+                t.Render.NotifyChanged();
+                break;
+            case LobbyShaderDetail:
+                t.Render.PixelLight = index >= 1;
+                t.Render.NotifyChanged();
+                break;
+            case LobbyTextureQuality: Apply(TextureQuality, t, index, count); break;
+            case LobbyObjectDetails: Apply(ObjectDetails, t, index, count); break;
             case LobbyInvertMouse: SetUser(t, CoreGameSettings.LobbyInvertMouse, index == 1); break;
             case MasterVolume:
                 t.Audio.Master = value;
@@ -353,11 +363,12 @@ public static class OriginalOptions
                 return OptionShown.Entry(ComboIndex(t.Render.BuildingLod == BuildingLodMode.Part0 ? 1f : t.Render.ObjectDetails, count));
             case Detail: return OptionShown.Entry(ComboIndex(t.Render.Detail, count));
             case TextureQuality: return OptionShown.Entry(ComboIndex(t.Render.TextureQuality, count));
-            case LobbyShadowQuality: return Lobby(t, t.User.Get<int>(CoreGameSettings.LobbyShadows));
-            case LobbyMirrorQuality: return Lobby(t, t.User.Get<int>(CoreGameSettings.LobbyMirror));
-            case LobbyShaderDetail: return Lobby(t, t.User.Get<int>(CoreGameSettings.LobbyShaders));
-            case LobbyTextureQuality: return Lobby(t, t.User.Get<int>(CoreGameSettings.LobbyTextures));
-            case LobbyObjectDetails: return Lobby(t, t.User.Get<int>(CoreGameSettings.LobbyObjects));
+            case LobbyShadowQuality: return Lobby(t, ComboIndex(ShadowQualityOf(t.Render.Shadows, t.Render.ShadowMapSize), count));
+            case LobbyMirrorQuality: return Lobby(t, LobbyGraphics.Mirror(t.Render) ? 1 : 0);
+            case LobbyShaderDetail: return Lobby(t, LobbyGraphics.HighShaderDetail(t.Render) ? 1 : 0);
+            case LobbyTextureQuality: return Lobby(t, ComboIndex(t.Render.TextureQuality, count));
+            case LobbyObjectDetails:
+                return Lobby(t, ComboIndex(t.Render.BuildingLod == BuildingLodMode.Part0 ? 1f : t.Render.ObjectDetails, count));
             case LobbyInvertMouse: return Lobby(t, t.User.Get<bool>(CoreGameSettings.LobbyInvertMouse) ? 1 : 0);
             case MasterVolume: return OptionShown.Slider(t.Audio.Master);
             case MusicVolume: return OptionShown.Slider(t.Audio.Music);
@@ -376,7 +387,7 @@ public static class OriginalOptions
         }
     }
 
-    // the lobby's options: with a lobby its value and enabled (the original reads the lobby's own values), without one disabled
-    // and left as the layout gives it
+    // the lobby's options: with a lobby its value and enabled, without one disabled and left as the layout gives it; the original
+    // reads the lobby's own values, the remake the game's settings they share (LobbyGraphics)
     static OptionShown Lobby(OptionTargets t, int value) => t.LobbyExists ? OptionShown.Entry(value, true) : OptionShown.Leave(false);
 }

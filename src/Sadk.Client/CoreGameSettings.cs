@@ -125,12 +125,11 @@ public sealed class CoreGameSettings : ISettingsStage
     public const string AutosaveName = "core.game.autosave";
 
     /// <summary>
-    /// The original 3D lobby's options (<c>UserProfile +0x98</c> shadows 0..3, <c>+0x9c</c> mirror 0..1, <c>+0xa8</c> shader detail
-    /// 0..1, <c>+0xa0</c> texture quality 0..1, <c>+0xa4</c> object details 0..2, <c>+0xac</c> invert mouse; all 0 / off, S 00579c00).
-    /// Stored only: the remake has no lobby, so the panel shows them disabled, as the original does without one.
+    /// The original 3D lobby's mouse option (<c>UserProfile +0xac</c> invert mouse; off, S 00579c00). Stored only: the remake has
+    /// no walkable lobby yet. The lobby's graphics options (<c>+0x98</c> .. <c>+0xa8</c>) are not settings of their own: the lobby
+    /// is drawn with the game's (<c>Sadk.Presentation.Lobby.LobbyGraphics</c>; the maintainer, 2026-11-21).
     /// </summary>
-    public const string LobbyShadows = "core.game.lobby.shadows", LobbyMirror = "core.game.lobby.mirror", LobbyShaders = "core.game.lobby.shaders",
-        LobbyTextures = "core.game.lobby.textures", LobbyObjects = "core.game.lobby.objects", LobbyInvertMouse = "core.game.lobby.invertMouse";
+    public const string LobbyInvertMouse = "core.game.lobby.invertMouse";
 
     /// <summary>
     /// The options panel's controls of the original (<c>menuoptions.xml</c>) that show core.game's settings, by setting: they keep
@@ -149,13 +148,11 @@ public sealed class CoreGameSettings : ISettingsStage
     public const string GameTab = "game";
 
     /// <summary>
-    /// The settings the options do not show (<see cref="ModSettings.Unlisted"/>): the 3D lobby's six, which do nothing without the
-    /// lobby (the remake has none); they stay stored (the maintainer, 2026-10-19: lobby options only when they do something).
+    /// The settings the options do not show (<see cref="ModSettings.Unlisted"/>): the 3D lobby's invert mouse, which does nothing
+    /// without a walkable lobby (the remake has none); it stays stored (the maintainer, 2026-10-19: lobby options only when they
+    /// do something).
     /// </summary>
-    public static IReadOnlyList<string> NotShown { get; } = new[]
-    {
-        LobbyShadows, LobbyMirror, LobbyShaders, LobbyTextures, LobbyObjects, LobbyInvertMouse,
-    };
+    public static IReadOnlyList<string> NotShown { get; } = new[] { LobbyInvertMouse };
 
     public void Declare(ModSettings s) => DeclareAll(s);
 
@@ -180,11 +177,6 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
         s.Unlisted();
-        s.Int(LobbyShadows, 0, 0, 3, user, "Lobby shadows");
-        s.Int(LobbyMirror, 0, 0, 1, user, "Lobby mirror");
-        s.Int(LobbyShaders, 0, 0, 1, user, "Lobby shader detail");
-        s.Int(LobbyTextures, 0, 0, 1, user, "Lobby texture quality");
-        s.Int(LobbyObjects, 0, 0, 2, user, "Lobby object details");
         s.Bool(LobbyInvertMouse, false, user, "Lobby invert mouse");
     }
 
