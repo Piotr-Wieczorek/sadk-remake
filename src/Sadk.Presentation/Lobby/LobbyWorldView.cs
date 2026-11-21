@@ -29,9 +29,12 @@ public sealed record LobbyPlacedObject(LobbySceneObject Source, LobbyObjectClass
 /// their default material is unfogged.
 /// </para>
 /// <para>
-/// A fade by Godot's visibility range acts on a whole node: a <c>MultiMesh</c> cell fades as one, from the cell's centre.
-/// The original fades each object (a per-instance opacity in its shader); a material that does it reads
-/// <see cref="LobbyMaterialRequest.Instanced"/>. [TODO] S 00518b70: per-object fade of instanced classes.
+/// The original fades each object (<c>CGfxObjStd::CollectRenderItems</c> S 00518b70). Materials that do it themselves
+/// (<see cref="ILobbyMaterials.FadesObjects"/>, the original's shaders) get nodes whose visibility range only culls beyond
+/// the fade's end (a cell's reach added); otherwise Godot's visibility range fades a whole node, and a <c>MultiMesh</c> cell
+/// fades as one, from the cell's centre. A node casts shadows when a surface's material can
+/// (<see cref="ILobbyMaterials.CastsShadow"/>), and its meshes get the original's tangents when the materials read them
+/// (<see cref="ILobbyMaterials.NeedsTangents"/>).
 /// </para>
 /// </summary>
 public sealed partial class LobbyWorldView : Node3D
@@ -65,13 +68,20 @@ public sealed partial class LobbyWorldView : Node3D
     /// </summary>
     const string FallbackMaterial = "default_opacity";
 
-    static readonly StandardMaterial3D NotDrawn = new()
+    readonly StandardMaterial3D notDrawn = new()
     {
         ResourceName = "not drawn", Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
         AlbedoColor = new Color(1, 1, 1, 0), AlphaScissorThreshold = 0.5f, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
     };
 
-    sealed record MeshPart(SadkMesh Data, ArrayMesh Mesh);
+    // the resources this view made (mesh copies, MultiMeshes), let go of when it is freed (Release)
+    readonly List<Resource> owned = new();
+
+    sealed record MeshPart(SadkMesh Data, ArrayMesh Mesh)
+    {
+        /// <summary>A surface's material can cast a shadow (set when the materials are made).</summary>
+        public bool CastsShadow;
+    }
 
     /// <summary>
     /// What was loaded (the world, its object classes and materials).
@@ -150,7 +160,11 @@ public sealed partial class LobbyWorldView : Node3D
         foreach (var (z, node) in zones) node.Visible = z == zone;
         var settings = zone is >= 0 and < LobbyZoneSettings.MaxZones ? Data.Zones[zone] : null;
         ZoneEnvironment.Apply(settings);
-        materials.ZoneShown(new LobbyZoneContext(zone, settings, rc));
+        materials.ZoneShown(new LobbyZoneContext(zone, settings, rc)
+        {
+            LightMapBox = settings is null ? null : LightMapBox(zone, settings.LightMapObject),
+            Environment = ZoneEnvironment,
+        });
         NodeCount = zones.TryGetValue(zone, out var n) ? CountNodes(n) : 0;
     }
 
@@ -164,9 +178,52 @@ public sealed partial class LobbyWorldView : Node3D
         foreach (var ((_, category), node) in categories) node.Visible = (mask & category) != 0;
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) Release();
+    }
+
+    /// <summary>
+    /// When the view is freed: the materials let go of what they made for it (<see cref="ILobbyMaterials.ViewFreed"/>), and
+    /// the view of the meshes it copied and the <c>MultiMesh</c>es it made, on the main thread while the rendering server
+    /// runs. Left to the garbage collector, they would be freed from its finalizer thread, possibly after the server shut
+    /// down (Forward+ hung at exit while the lobby was shown with shadows on).
+    /// </summary>
+    void Release()
+    {
+        if (materials is null) return;
+        materials.ViewFreed(ZoneEnvironment);
+        foreach (var r in owned) r.Dispose();
+        owned.Clear();
+        loadedParts.Clear();
+        parts.Clear();
+        prepared.Clear();
+        notDrawn.Dispose();
+    }
+
     public override void _Process(double delta)
     {
         if (GetViewport()?.GetCamera3D() is { } camera) materials.Frame(camera, delta);
+    }
+
+    /// <summary>
+    /// The zone's light-map object (<c>light_map_object</c>, an object of the zone by name): the local bounds of the mesh
+    /// its class draws and its placement. Null when the zone has no such drawn object.
+    /// </summary>
+    public LobbyLightMapBox? LightMapBox(int zone, string objectName)
+    {
+        if (string.IsNullOrEmpty(objectName)) return null;
+        var o = placed.FirstOrDefault(p => p.Source.Zone == zone && p.Source.Name == objectName);
+        if (o is null) return null;
+        var min = new System.Numerics.Vector3(float.MaxValue);
+        var max = new System.Numerics.Vector3(float.MinValue);
+        foreach (var part in ModelParts(o.Class))
+            foreach (var v in part.Data.Positions)
+            {
+                min = System.Numerics.Vector3.Min(min, v);
+                max = System.Numerics.Vector3.Max(max, v);
+            }
+        return min.X > max.X ? null : LobbyLightMapBox.FromGodotBounds(min, max, o.Source.Position, o.Source.Rotation);
     }
 
     void BuildZone(int zone)
@@ -207,9 +264,9 @@ public sealed partial class LobbyWorldView : Node3D
             Name = Safe(o.Source.Name),
             Mesh = part.Mesh,
             Transform = new Transform3D(new Basis(o.Rotation), o.Position),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            CastShadow = part.CastsShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
         };
-        Fade(mi, o.Class);
+        Fade(mi, o.Class, part.Mesh.GetAabb().Size.Length() / 2);
         CategoryNode(zone, o.Class).AddChild(mi);
     }
 
@@ -224,6 +281,7 @@ public sealed partial class LobbyWorldView : Node3D
             foreach (var part in meshParts)
             {
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = part.Mesh, InstanceCount = members.Count };
+                owned.Add(mm);
                 for (int i = 0; i < members.Count; i++)
                     mm.SetInstanceTransform(i, new Transform3D(new Basis(members[i].Rotation), members[i].Position - centre));
                 var mmi = new MultiMeshInstance3D
@@ -231,17 +289,28 @@ public sealed partial class LobbyWorldView : Node3D
                     Name = Safe($"{cls.Name}_{cell.Key.X}_{cell.Key.Z}"),
                     Multimesh = mm,
                     Position = centre,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    CastShadow = part.CastsShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
                 };
-                Fade(mmi, cls);
+                float reach = members.Max(o => o.Position.DistanceTo(centre)) + part.Mesh.GetAabb().Size.Length() / 2;
+                Fade(mmi, cls, reach);
                 CategoryNode(zone, cls).AddChild(mmi);
             }
         }
     }
 
-    static void Fade(GeometryInstance3D node, LobbyObjectClass cls)
+    /// <param name="node">The node of one object or of a cell of objects</param>
+    /// <param name="cls">Their class</param>
+    /// <param name="reach">How far the node's objects stand from its origin, their meshes' extent included</param>
+    void Fade(GeometryInstance3D node, LobbyObjectClass cls, float reach)
     {
         if (LobbyObjectRules.Fade(cls) is not { } fade) return;
+        if (materials.FadesObjects)
+        {
+            // the materials fade each object and draw nothing beyond the end; the node is only culled where all its
+            // objects are beyond it
+            node.VisibilityRangeEnd = fade.End + reach;
+            return;
+        }
         var range = LobbyObjectRules.VisibilityRange(fade);
         node.VisibilityRangeBegin = range.Begin;
         node.VisibilityRangeEnd = range.End;
@@ -269,7 +338,11 @@ public sealed partial class LobbyWorldView : Node3D
         foreach (var p in ModelParts(cls))
         {
             var part = prepared.Add(p.Mesh) ? p : p with { Mesh = (ArrayMesh)p.Mesh.Duplicate() };
-            if (part != p) prepared.Add(part.Mesh);
+            if (part != p)
+            {
+                prepared.Add(part.Mesh);
+                owned.Add(part.Mesh);
+            }
             Prepare(cls, part);
             list.Add(part);
         }
@@ -290,7 +363,12 @@ public sealed partial class LobbyWorldView : Node3D
                 ? asset.Data.Meshes.Where(m => m.Primitives.Any(p => p.Material is not null && p.Indices.Length > 0))
                 : asset.Data.Meshes.Where(m => m.Name.Equals(model.Mesh, StringComparison.OrdinalIgnoreCase));
             foreach (var m in wanted)
-                if (asset.Meshes.TryGetValue(m.Name, out var mesh)) list.Add(new MeshPart(m, mesh));
+                if (asset.Meshes.TryGetValue(m.Name, out var mesh))
+                {
+                    var drawn = materials.NeedsTangents ? WithTangents(m, mesh) : mesh;
+                    if (drawn != mesh) owned.Add(drawn);
+                    list.Add(new MeshPart(m, drawn));
+                }
             if (list.Count == 0) Problem($"{cls.Name}: mesh {model.Mesh ?? "(any)"} not in {model.File}");
         }
         return loadedParts[model] = list.ToArray();
@@ -309,7 +387,7 @@ public sealed partial class LobbyWorldView : Node3D
             // [TODO] S 00509db0: leave such a surface out of the mesh instead of drawing it to nothing
             if (surfaceMaterial.Textures.Count == 0)
             {
-                part.Mesh.SurfaceSetMaterial(surface++, NotDrawn);
+                part.Mesh.SurfaceSetMaterial(surface++, notDrawn);
                 continue;
             }
             // MaterialManager: the KEX material's lower-cased name must equal an entry of materials.xml, else default_opacity
@@ -318,10 +396,39 @@ public sealed partial class LobbyWorldView : Node3D
                 cls.Instancing, LobbyObjectRules.Category(cls), ranks.Priority(cls.Rank));
             var material = materials.For(request);
             material.RenderPriority = request.RenderPriority;
+            if (materials.CastsShadow(request)) part.CastsShadow = true;
             part.Mesh.SurfaceSetMaterial(surface++, material);
         }
         foreach (var line in rc.Log) Problem(line);
         rc.Log.Clear();
+    }
+
+    /// <summary>
+    /// A copy of the mesh with tangents: the model's own (KEX stream 2), else the original's (<see cref="LobbyTangents"/>,
+    /// S 0076c320, over all the mesh's triangles, as the original's one vertex buffer per mesh). The loaded mesh is the
+    /// asset cache's and stays as it is. A mesh without normals or texture coordinates is returned unchanged.
+    /// </summary>
+    static ArrayMesh WithTangents(SadkMesh m, ArrayMesh mesh)
+    {
+        if (m.Normals is null || m.TexCoords.Count == 0) return mesh;
+        var t = m.Tangents ?? LobbyTangents.Compute(m.Positions, m.Normals, m.TexCoords[0], m.Primitives.SelectMany(p => p.Indices));
+        var tangents = new float[t.Length * 4];
+        for (int i = 0; i < t.Length; i++)
+        {
+            tangents[i * 4] = t[i].X;
+            tangents[i * 4 + 1] = t[i].Y;
+            tangents[i * 4 + 2] = t[i].Z;
+            tangents[i * 4 + 3] = 1;
+        }
+        var copy = new ArrayMesh { ResourceName = mesh.ResourceName };
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+        {
+            var arrays = mesh.SurfaceGetArrays(s);
+            if (((Vector3[])arrays[(int)Mesh.ArrayType.Vertex]).Length == t.Length) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
+            MeshSurfaces.Add(copy, mesh.SurfaceGetPrimitiveType(s), arrays);
+            copy.SurfaceSetName(s, mesh.SurfaceGetName(s));
+        }
+        return copy;
     }
 
     ModelAsset? LoadModel(string file)

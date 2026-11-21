@@ -423,8 +423,18 @@ the virtual file system), objects per class with the class's model and mesh, `in
 cells, `fadeout_start`/`fadeout_end` as visibility ranges with fade, the render-mask categories as nodes the option
 "object details" switches, the zone's linear fog, ambient light and sun (`LobbyZoneEnvironment`), and the menu camera
 (`LobbyMenuCamera`, mode 5: the three presets, yaw sway, fov 72°; the arithmetic is `LobbyCameraMath`). Placements map the
-engine's axes to Godot's by negating z (`LobbyAxes`). The materials are behind `ILobbyMaterials`; a mod or the shader port
-registers its own with `LobbyMaterialProviders.Register`. The mode `core.mainmenu.lobbyview` shows the world alone
+engine's axes to Godot's by negating z (`LobbyAxes`). The materials are behind `ILobbyMaterials`; the default is the
+original's shaders (`OriginalLobbyMaterials`): per surface the `materials.xml` pass table (`LobbyMaterialVariants`), the
+variant of the game's settings and a chain of Godot materials, one per technique, each drawing only in the views (main,
+mirror, shadow map) and for the objects (all, opaque, fading) that pick it (`LobbyMaterialPlan`). A technique is the
+shader `shaders/lobby/<effect>/<technique>.gdshader` (pass n + 1 of a multi-pass technique `<technique>.<n>.gdshader`)
+over one include per effect file (`lobby_shader`, `lobby_parallax_shader`, `lobby_plants`, `lobby_terrain_shader`,
+`lobby_sky_shader`, `lobby_water`; `lobby_common.gdshaderinc` holds the globals `sadk_lobby_*`, the pass test, the fade
+and the fog); a mod replaces a technique or adds an effect by shipping the file at that path. The water's reflection is
+`LobbyMirror` (a planar mirror about y = +0.1, sized as the match's), the static `skyWaterReflection.dds` when the
+reflections are off. The shaders compute in gamma space; on the Compatibility renderer an unshaded material's output is
+shown as stored, so they hand it the gamma value there (`lobby_unshaded`). A mod registers other materials with
+`LobbyMaterialProviders.Register`. The mode `core.mainmenu.lobbyview` shows the world alone
 (`preset`, `zone`, `details`, `time` to fix the sway's clock; `x`, `y`, `z`, `pitch`, `yaw`, `distance` for another pose in
 the engine's axes; `stats=true` prints fps, draw calls and primitives every two seconds):
 

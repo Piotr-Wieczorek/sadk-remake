@@ -38,13 +38,25 @@ public sealed record LobbyMaterialRequest(
 /// <param name="Zone">The zone index (0 outdoors; <c>CLobby.currentZone</c> +0x54)</param>
 /// <param name="Settings">The zone's entry of the settings table, or null without one</param>
 /// <param name="Context">The file system and texture cache (the light map by <see cref="LobbyZoneSettings.LightMap"/>)</param>
-public sealed record LobbyZoneContext(int Zone, LobbyZoneSettings? Settings, RenderContext Context);
+public sealed record LobbyZoneContext(int Zone, LobbyZoneSettings? Settings, RenderContext Context)
+{
+    /// <summary>
+    /// The zone's <c>light_map_object</c> (its mesh bounds and placement), or null when the zone names none or it is not
+    /// found: the planar light map's projection and the shadow map's coverage.
+    /// </summary>
+    public LobbyLightMapBox? LightMapBox { get; init; }
+
+    /// <summary>
+    /// The view's light and fog nodes (the zone's sun, which a material that receives shadows sets up), or null.
+    /// </summary>
+    public LobbyZoneEnvironment? Environment { get; init; }
+}
 
 /// <summary>
-/// The lobby world's materials (the boundary the faithful shader port implements): one <see cref="Material"/> per surface of
-/// an object class's mesh. The default (<see cref="DefaultLobbyMaterials"/>) is Godot's <c>StandardMaterial3D</c> on the
-/// diffuse texture; the port replaces it with the original's shaders (<c>lobby_shader.fx</c> and the others the materials file
-/// names) by registering its own with <see cref="LobbyMaterialProviders.Register"/>.
+/// The lobby world's materials: one <see cref="Material"/> per surface of an object class's mesh. The default is the
+/// original's shaders (<see cref="OriginalLobbyMaterials"/>: <c>lobby_shader.fx</c> and the others the materials file names);
+/// <see cref="DefaultLobbyMaterials"/> is Godot's <c>StandardMaterial3D</c> on the diffuse texture. A mod replaces them by
+/// registering its own with <see cref="LobbyMaterialProviders.Register"/>.
 /// <para>
 /// A surface whose KEX material lists no texture is never drawn (a mesh entry without textures has no technique,
 /// S 00509db0): the view does not ask for its material. The world view builds a surface's material once per object class,
@@ -64,10 +76,35 @@ public interface ILobbyMaterials
     Material For(LobbyMaterialRequest request);
 
     /// <summary>
+    /// Whether the surface can cast a shadow under some options: the view turns casting on for an object node when one of
+    /// its surfaces can (the material decides in which passes it draws).
+    /// </summary>
+    bool CastsShadow(LobbyMaterialRequest request) => false;
+
+    /// <summary>
+    /// The materials fade each object themselves (the original's per-object opacity, S 00518b70): the view then gives a
+    /// fading class's nodes a visibility range that only culls beyond the fade's end, without Godot's node fade.
+    /// </summary>
+    bool FadesObjects => false;
+
+    /// <summary>
+    /// The materials read the vertices' tangents: the view gives every mesh the original's (<see cref="LobbyTangents"/>,
+    /// S 0076c320) unless its model has its own.
+    /// </summary>
+    bool NeedsTangents => false;
+
+    /// <summary>
     /// The view now shows <paramref name="zone"/> (called once when the view is built for its first zone and at every change):
     /// the hook where a material takes the zone's light map, shadow intensity and fog into its shader globals.
     /// </summary>
     void ZoneShown(LobbyZoneContext zone) { }
+
+    /// <summary>
+    /// The view whose light and fog nodes are <paramref name="environment"/> is being freed (on the main thread): the hook
+    /// where a material lets go of what it made for that view (its materials, nodes and global textures), so that nothing
+    /// is left for the garbage collector to free after the rendering server has shut down.
+    /// </summary>
+    void ViewFreed(LobbyZoneEnvironment environment) { }
 
     /// <summary>
     /// Once per frame before the view is drawn, with the camera that looks at it: the hook for per-frame globals (the
@@ -77,10 +114,10 @@ public interface ILobbyMaterials
 }
 
 /// <summary>
-/// The materials the lobby world uses: the latest registered <see cref="ILobbyMaterials"/>, else the default. A mod (or the
+/// The materials the lobby world uses: the latest registered <see cref="ILobbyMaterials"/>, else the original's shaders. A mod (or the
 /// shader port) registers its own when it loads and hands the registration to its context, which disposes it with the mod:
 /// <code><![CDATA[
-/// ctx.Own(LobbyMaterialProviders.Register(new OriginalLobbyShaders()));
+/// ctx.Own(LobbyMaterialProviders.Register(new MyLobbyMaterials()));
 /// ]]></code>
 /// A view keeps the materials it built; it builds them again when it is shown again.
 /// </summary>
@@ -112,20 +149,20 @@ public static class LobbyMaterialProviders
     }
 
     /// <summary>
-    /// The provider in place: the latest registration, else <see cref="DefaultLobbyMaterials"/>.
+    /// The provider in place: the latest registration, else the original's shaders (<see cref="OriginalLobbyMaterials.Shared"/>).
     /// </summary>
     public static ILobbyMaterials Current
     {
         get
         {
-            lock (registered) return registered.Count > 0 ? registered[^1].Provider : DefaultLobbyMaterials.Instance;
+            lock (registered) return registered.Count > 0 ? registered[^1].Provider : OriginalLobbyMaterials.Shared;
         }
     }
 }
 
 /// <summary>
-/// The default lobby materials: Godot's standard material on the surface's diffuse texture, the remake's own simple look until
-/// the original's shaders are ported. By data, not by name: texture stage 0 is the colour; a pass that sorts by alpha (<c>alpha_sorting</c>: soft alpha, plants,
+/// The plain lobby materials: Godot's standard material on the surface's diffuse texture, the remake's own simple look (the
+/// default is <see cref="OriginalLobbyMaterials"/>). By data, not by name: texture stage 0 is the colour; a pass that sorts by alpha (<c>alpha_sorting</c>: soft alpha, plants,
 /// the water and the cloud planes) blends, a surface of a material with a transparent shader and an opacity map cuts at one half, the rest is opaque; water, which the default draws as a plain translucent blue (its texture slots hold normal maps); a sky mesh (a
 /// <c>skydome</c> class) is unshaded and fogless; a ranked class (cloud planes, water) writes depth while blended; the cut and blended surfaces are drawn from both sides.
 /// </summary>
