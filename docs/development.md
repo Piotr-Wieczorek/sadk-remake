@@ -422,7 +422,7 @@ The 3D village behind the original's main menu (sadk-resurrected `docs/sim/lobby
 the virtual file system), objects per class with the class's model and mesh, `instancing="true"` classes as `MultiMesh`
 cells, `fadeout_start`/`fadeout_end` as visibility ranges with fade, the render-mask categories as nodes the option
 "object details" switches, the zone's linear fog, ambient light and sun (`LobbyZoneEnvironment`), and the menu camera
-(`LobbyMenuCamera`, mode 5: the three presets, yaw sway, fov 72°; the arithmetic is `LobbyCameraMath`). Placements map the
+(`LobbyMenuCamera`, mode 5: the three presets, yaw sway, a horizontal fov of 72°; the arithmetic is `LobbyCameraMath`). Placements map the
 engine's axes to Godot's by negating z (`LobbyAxes`). The materials are behind `ILobbyMaterials`; the default is the
 original's shaders (`OriginalLobbyMaterials`): per surface the `materials.xml` pass table (`LobbyMaterialVariants`), the
 variant of the game's settings and a chain of Godot materials, one per technique, each drawing only in the views (main,

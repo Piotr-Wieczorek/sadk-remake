@@ -146,7 +146,8 @@ public static class LobbyTangents
 /// <param name="Ambient"><c>AMBIENT</c>: <c>ambient</c></param>
 /// <param name="ShadowIntensity"><c>SHADOW_INTENSITY</c>: <c>1 − clamp(shadow_light_intensity, 0, 1)</c> (S 004f5120)</param>
 /// <param name="FogColor">The fog and background colour: <c>fog_color</c></param>
-/// <param name="FogRange">The table fog's start and end: <c>fog_start</c>, <c>fog_end</c></param>
+/// <param name="FogRange">The table fog's start and end on the depth buffer's z: <c>fog_start</c>, <c>fog_end</c>
+/// (<see cref="LobbyCameraMath.FogDepth"/>)</param>
 /// <param name="LightMapU">The planar light map's u plane (<see cref="LobbyLightMapBox.Planes"/>)</param>
 /// <param name="LightMapV">Its v plane</param>
 [Sadk.Engine.ModApi]

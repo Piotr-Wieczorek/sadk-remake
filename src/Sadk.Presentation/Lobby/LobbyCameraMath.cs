@@ -32,8 +32,9 @@ public static class LobbyCameraMath
     public const float Distance = 0.1f;
 
     /// <summary>
-    /// The field of view in degrees (<c>72</c> times the exe's degree factor, S 004ff420; mode 4 uses 64). It is the angle of
-    /// Direct3D's perspective matrix, which is the vertical one. [known] value; [inferred] vertical
+    /// The horizontal field of view in degrees (<c>72</c> times the exe's degree factor, S 004ff420; mode 4 uses 64): the
+    /// engine's perspective matrix takes the angle across (x scale <c>1 / tan(fov / 2)</c>, y scale that times width / height,
+    /// S 006e97e0), so the vertical angle follows the window's shape (<c>Camera3D.KeepAspect</c> Width). [known]
     /// </summary>
     public const float FovDegrees = 72f;
 
@@ -41,6 +42,19 @@ public static class LobbyCameraMath
     /// The near and far clip planes. [known] S 004fef10
     /// </summary>
     public const float Near = 0.1f, Far = 500f;
+
+    /// <summary>
+    /// The view depth at which the depth buffer's z of the original's projection reaches <paramref name="z"/>, or null when it
+    /// never does (z at or beyond the far plane's value, just over 1). The device's table fog runs on that z, not on the
+    /// distance (lobby-rendering.md §3.2), so a fog range in world-sized numbers, as every zone's is, fogs nothing.
+    /// [inferred] from the original's look; the states [known] S 004d3ae0
+    /// </summary>
+    public static float? FogDepth(float z)
+    {
+        float a = Far / (Far - Near);
+        if (z >= a) return null;
+        return Near / (1 - Math.Max(z, 0) / a);
+    }
 
     /// <summary>
     /// The sway's time scale (28 seconds per radian of the sine's argument) and divisor (its amplitude in radians is 1 / 6).

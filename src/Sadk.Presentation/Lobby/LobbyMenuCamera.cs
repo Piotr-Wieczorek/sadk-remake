@@ -55,7 +55,7 @@ public sealed partial class LobbyMenuCamera : Camera3D
         Fov = LobbyCameraMath.FovDegrees;
         Near = LobbyCameraMath.Near;
         Far = LobbyCameraMath.Far;
-        KeepAspect = KeepAspectEnum.Height;
+        KeepAspect = KeepAspectEnum.Width;
     }
 
     public override void _Ready() => Apply();
