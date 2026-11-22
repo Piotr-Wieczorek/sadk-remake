@@ -41,4 +41,11 @@ public static class LobbyGraphics
     /// (<see cref="RenderSettings.PixelLight"/>).
     /// </summary>
     public static bool HighShaderDetail(RenderSettings s) => s.PixelLight;
+
+    /// <summary>
+    /// The zone's distance fog is drawn: unless the game's fog is off (<see cref="RenderSettings.Fog"/>; the lobby's camera
+    /// does not zoom, so <see cref="FogMode.Dynamic"/> and <see cref="FogMode.Fixed"/> are the same there). The original has
+    /// no such option; its lobby always fogs.
+    /// </summary>
+    public static bool Fog(RenderSettings s) => s.Fog != FogMode.Off;
 }

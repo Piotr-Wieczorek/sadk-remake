@@ -48,4 +48,17 @@ public class LobbyGraphicsTests
         s.Reflections = ReflectionMode.ScreenSpace;
         Assert.True(LobbyGraphics.Mirror(s));
     }
+
+    [Fact]
+    public void TheGamesFogOffTurnsTheZonesFogOff()
+    {
+        var s = new RenderSettings();
+        Assert.True(LobbyGraphics.Fog(s));
+        Assert.True(LobbyRenderOptions.From(s).Fog);
+        s.Fog = FogMode.Fixed;
+        Assert.True(LobbyGraphics.Fog(s));
+        s.Fog = FogMode.Off;
+        Assert.False(LobbyGraphics.Fog(s));
+        Assert.False(LobbyRenderOptions.From(s).Fog);
+    }
 }

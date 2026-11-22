@@ -20,8 +20,8 @@ global uniform vec3 sadk_lobby_light_color;
 global uniform vec3 sadk_lobby_ambient;
 // SHADOW_INTENSITY: the factor in shadow, 1 - clamp(shadow_light_intensity, 0, 1)
 global uniform float sadk_lobby_shadow_intensity;
-// the device's linear table fog: colour (gamma) and the depth buffer's z where it starts and where it is full (no fog when
-// the end is not beyond the start; lobby_fog)
+// the device's linear table fog: colour (gamma) and view depths where it starts and where it is full (no fog when the
+// end is not beyond the start)
 global uniform vec3 sadk_lobby_fog_color;
 global uniform vec2 sadk_lobby_fog_range;
 // the planar light map (stage 6, PlanarLightMapTexMatrix): u = dot(vec4(world, 1), lm_u), v = dot(vec4(world, 1), lm_v)
@@ -93,15 +93,10 @@ void lobby_mirror_clip(int pass, vec3 world) {
 	if (pass == LOBBY_PASS_MIRROR && world.y < 0.1) discard;
 }
 
-// the device's linear table fog (lobby-rendering.md §3.2) on the depth buffer's z of the original's projection, near 0.1 and
-// far 500 (S 004fef10): z = far / (far - near) * (1 - near / depth), which stays below 1, so the zones' ranges (40 to 160,
-// 10 to 50) never fog, as the original shows; LobbyCameraMath.FogDepth is the same in C#
-#define LOBBY_NEAR 0.1
-#define LOBBY_FAR 500.0
+// the device's linear table fog on the view depth (lobby-rendering.md §3.2)
 float lobby_fog(float depth) {
 	vec2 r = sadk_lobby_fog_range;
-	float z = LOBBY_FAR / (LOBBY_FAR - LOBBY_NEAR) * (1.0 - LOBBY_NEAR / max(depth, LOBBY_NEAR));
-	return r.y > r.x ? clamp((z - r.x) / (r.y - r.x), 0.0, 1.0) : 0.0;
+	return r.y > r.x ? clamp((depth - r.x) / (r.y - r.x), 0.0, 1.0) : 0.0;
 }
 
 // the pixel as the original writes it (clamped to the target's range), fogged in gamma space

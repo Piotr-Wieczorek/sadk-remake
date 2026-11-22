@@ -450,7 +450,8 @@ S 005df2c0), and while it is set and the user setting `core.mainmenu.backdrop` (
 the options, on by default) is on, the world stands under the menu instead of the plain colour. It is built once per
 menu, two frames after the menu's first (the menu appears with the plain colour, then the village is there after one step
 of about half a second), kept through the menu's rebuilds and freed with the menu. Its graphics options are the game's own
-settings (`Sadk.Presentation.Lobby.LobbyGraphics`: object details, shadows, reflections, per-pixel light). Unattended: a `--script` flow with `click 1320 78` presses the first button of the
+settings (`Sadk.Presentation.Lobby.LobbyGraphics`: object details, shadows, reflections, per-pixel light, and the
+zone's fog unless the game's fog is off). Unattended: a `--script` flow with `click 1320 78` presses the first button of the
 panel (single player); `engine.options?tab=interface` and
 `core.game.options.change?control=modcore_mainmenu_backdrop&index=0` switch the setting off (stored in the profile).
 

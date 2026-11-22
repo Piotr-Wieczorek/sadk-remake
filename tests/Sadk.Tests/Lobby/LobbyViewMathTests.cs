@@ -84,17 +84,6 @@ public class LobbyCameraMathTests
     }
 
     [Fact]
-    public void The_table_fog_runs_on_the_depth_buffers_z_so_the_zones_ranges_never_begin()
-    {
-        Assert.Equal(0.1f, LobbyCameraMath.FogDepth(0)!.Value, 5);
-        // z = 0.999 lies about 83 units out with near 0.1 and far 500
-        Assert.Equal(83.3f, LobbyCameraMath.FogDepth(0.999f)!.Value, 0);
-        Assert.Null(LobbyCameraMath.FogDepth(40));    // zone 0: fog_start 40
-        Assert.Null(LobbyCameraMath.FogDepth(10));    // zones 1 to 12: fog_start 10
-        Assert.Null(LobbyCameraMath.FogDepth(1.001f));
-    }
-
-    [Fact]
     public void At_time_zero_the_yaw_is_the_base_yaw()
     {
         for (int i = 0; i < 3; i++)

@@ -5,9 +5,8 @@ namespace Sadk.Presentation.Lobby;
 
 /// <summary>
 /// The light and fog of the zone the lobby view shows (<c>CLobby::RenderFrame</c> S 004f9960 applies the zone's settings
-/// every frame; lobby-world-client.md §3.11): a <c>WorldEnvironment</c> with the zone's table fog (<c>fog_start</c> to
-/// <c>fog_end</c> on the depth buffer's z, <see cref="LobbyCameraMath.FogDepth"/>, in the fog colour, which is also the
-/// background), its ambient light, and one <c>DirectionalLight3D</c>
+/// every frame; lobby-world-client.md §3.11): a <c>WorldEnvironment</c> with the zone's linear fog (<c>fog_start</c> to
+/// <c>fog_end</c>, in the fog colour, which is also the background), its ambient light, and one <c>DirectionalLight3D</c>
 /// along <c>light_dir</c> in the <c>diffuse</c> colour. The values are the original's, passed on as they are (gamma space, no
 /// conversion), with the tone mapper linear. The light maps (<c>light_map</c> on <c>light_map_object</c>), the shadow
 /// (<c>shadow_light_intensity</c>) and the water's reflection belong to the materials: <see cref="ILobbyMaterials.ZoneShown"/>
@@ -56,7 +55,12 @@ public sealed partial class LobbyZoneEnvironment : Node3D
     /// Takes a zone's settings; null (a zone without an entry) is neutral: white ambient, no fog, a black background and a
     /// light straight down (the remake's own, no game data).
     /// </summary>
-    public void Apply(LobbyZoneSettings? s)
+    public void Apply(LobbyZoneSettings? s) => Apply(s, true);
+
+    /// <summary>
+    /// Takes a zone's settings, its fog only when <paramref name="drawFog"/> (<see cref="LobbyGraphics.Fog"/>).
+    /// </summary>
+    public void Apply(LobbyZoneSettings? s, bool drawFog)
     {
         Settings = s;
         if (s is null)
@@ -72,14 +76,11 @@ public sealed partial class LobbyZoneEnvironment : Node3D
         environment.BackgroundColor = fog;
         environment.AmbientLightColor = ToColor(s.Ambient);
         environment.AmbientLightEnergy = 1;
-        // the device fogs on the depth buffer's z (LobbyCameraMath.FogDepth): no fog when the range never begins in front of
-        // the far plane, as for every zone of the game's data, or when its end is not beyond its start; Godot's depth fog
-        // runs linearly between the two depths, an approximation of the original's curve
-        var begin = LobbyCameraMath.FogDepth(s.FogStart);
-        environment.FogEnabled = s.FogEnd > s.FogStart && begin is not null;
+        // fog_end of 0 or less: no fog (the world has none)
+        environment.FogEnabled = drawFog && s.FogEnd > 0;
         environment.FogLightColor = fog;
-        environment.FogDepthBegin = begin ?? 0;
-        environment.FogDepthEnd = LobbyCameraMath.FogDepth(s.FogEnd) ?? LobbyCameraMath.Far;
+        environment.FogDepthBegin = s.FogStart;
+        environment.FogDepthEnd = s.FogEnd;
         sun.LightColor = ToColor(s.Diffuse);
         sun.LightEnergy = 1;
         var travel = LobbyAxes.ToWorld(new System.Numerics.Vector3(s.LightDirection.X, s.LightDirection.Y, s.LightDirection.Z));

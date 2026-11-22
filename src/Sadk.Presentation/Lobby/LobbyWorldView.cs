@@ -159,7 +159,7 @@ public sealed partial class LobbyWorldView : Node3D
         Zone = zone;
         foreach (var (z, node) in zones) node.Visible = z == zone;
         var settings = zone is >= 0 and < LobbyZoneSettings.MaxZones ? Data.Zones[zone] : null;
-        ZoneEnvironment.Apply(settings);
+        ZoneEnvironment.Apply(settings, LobbyGraphics.Fog(rc.Settings));
         materials.ZoneShown(new LobbyZoneContext(zone, settings, rc)
         {
             LightMapBox = settings is null ? null : LightMapBox(zone, settings.LightMapObject),

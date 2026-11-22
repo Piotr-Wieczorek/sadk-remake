@@ -239,7 +239,7 @@ public sealed class OriginalLobbyMaterials : ILobbyMaterials
         RenderGlobals.Set("sadk_lobby_ambient", ToGodot(u.Ambient));
         RenderGlobals.Set("sadk_lobby_shadow_intensity", u.ShadowIntensity);
         RenderGlobals.Set("sadk_lobby_fog_color", ToGodot(u.FogColor));
-        RenderGlobals.Set("sadk_lobby_fog_range", new Vector2(u.FogRange.X, u.FogRange.Y));
+        zoneFog = new Vector2(u.FogRange.X, u.FogRange.Y);
         RenderGlobals.Set("sadk_lobby_lm_u", ToGodot(u.LightMapU));
         RenderGlobals.Set("sadk_lobby_lm_v", ToGodot(u.LightMapV));
         RenderGlobals.Set("sadk_lobby_light_map", s is { LightMap.Length: > 0 } && rc.Texture(s.LightMap) is { } lm ? lm : default(Variant));
@@ -292,10 +292,16 @@ public sealed class OriginalLobbyMaterials : ILobbyMaterials
     }
 
     /// <summary>
-    /// The sun's shadow map and layers and the mirror's state, from the options.
+    /// The shown zone's fog range (<c>fog_start</c>, <c>fog_end</c>), drawn while <see cref="LobbyRenderOptions.Fog"/> is on.
+    /// </summary>
+    Vector2 zoneFog;
+
+    /// <summary>
+    /// The fog range, the sun's shadow map and layers and the mirror's state, from the options.
     /// </summary>
     void ApplyNodes()
     {
+        RenderGlobals.Set("sadk_lobby_fog_range", options.Fog ? zoneFog : Vector2.Zero);
         if (zone?.Environment is not { } env || !GodotObject.IsInstanceValid(env)) return;
         var sun = env.Sun;
         sun.Layers = LobbyLayers.Sun;

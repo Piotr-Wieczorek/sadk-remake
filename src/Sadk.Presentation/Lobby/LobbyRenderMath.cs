@@ -13,16 +13,18 @@ namespace Sadk.Presentation.Lobby;
 /// <param name="PerPixelLighting">The shader manager's per-pixel lighting flag (the original's lobby shader detail = 1): the <c>pplighting</c> variants</param>
 /// <param name="Mirror">The water reflects the village (the original's lobby mirror option); off, it shows the static <c>skyWaterReflection.dds</c></param>
 /// <param name="ReflectionShadows">The shadow map in the mirror view too, as the original binds it there; off spares a second shadow render</param>
+/// <param name="Fog">The zone's distance fog (the original's lobby always draws it)</param>
 [Sadk.Engine.ModApi]
-public sealed record LobbyRenderOptions(bool Shadows = true, bool PerPixelLighting = true, bool Mirror = true, bool ReflectionShadows = true)
+public sealed record LobbyRenderOptions(bool Shadows = true, bool PerPixelLighting = true, bool Mirror = true, bool ReflectionShadows = true,
+    bool Fog = true)
 {
     /// <summary>
     /// The options of the game's render settings through <see cref="LobbyGraphics"/> (shadows, the high shader detail, the
     /// mirror unless the reflections are off: the lobby's water has only the planar mirror, so <c>ScreenSpace</c> gets it
-    /// too) and <c>ReflectionShadows</c>.
+    /// too), <c>ReflectionShadows</c> and the fog unless the game's is off.
     /// </summary>
     public static LobbyRenderOptions From(Sadk.Presentation.Rendering.RenderSettings s) =>
-        new(LobbyGraphics.Shadows(s), LobbyGraphics.HighShaderDetail(s), LobbyGraphics.Mirror(s), s.ReflectionShadows);
+        new(LobbyGraphics.Shadows(s), LobbyGraphics.HighShaderDetail(s), LobbyGraphics.Mirror(s), s.ReflectionShadows, LobbyGraphics.Fog(s));
 }
 
 /// <summary>
@@ -146,8 +148,7 @@ public static class LobbyTangents
 /// <param name="Ambient"><c>AMBIENT</c>: <c>ambient</c></param>
 /// <param name="ShadowIntensity"><c>SHADOW_INTENSITY</c>: <c>1 − clamp(shadow_light_intensity, 0, 1)</c> (S 004f5120)</param>
 /// <param name="FogColor">The fog and background colour: <c>fog_color</c></param>
-/// <param name="FogRange">The table fog's start and end on the depth buffer's z: <c>fog_start</c>, <c>fog_end</c>
-/// (<see cref="LobbyCameraMath.FogDepth"/>)</param>
+/// <param name="FogRange">The table fog's start and end: <c>fog_start</c>, <c>fog_end</c></param>
 /// <param name="LightMapU">The planar light map's u plane (<see cref="LobbyLightMapBox.Planes"/>)</param>
 /// <param name="LightMapV">Its v plane</param>
 [Sadk.Engine.ModApi]

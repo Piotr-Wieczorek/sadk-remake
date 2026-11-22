@@ -44,19 +44,6 @@ public static class LobbyCameraMath
     public const float Near = 0.1f, Far = 500f;
 
     /// <summary>
-    /// The view depth at which the depth buffer's z of the original's projection reaches <paramref name="z"/>, or null when it
-    /// never does (z at or beyond the far plane's value, just over 1). The device's table fog runs on that z, not on the
-    /// distance (lobby-rendering.md §3.2), so a fog range in world-sized numbers, as every zone's is, fogs nothing.
-    /// [inferred] from the original's look; the states [known] S 004d3ae0
-    /// </summary>
-    public static float? FogDepth(float z)
-    {
-        float a = Far / (Far - Near);
-        if (z >= a) return null;
-        return Near / (1 - Math.Max(z, 0) / a);
-    }
-
-    /// <summary>
     /// The sway's time scale (28 seconds per radian of the sine's argument) and divisor (its amplitude in radians is 1 / 6).
     /// [known] S 004ff420
     /// </summary>
