@@ -72,7 +72,8 @@ public static class JobKinds
         ["npc"] = 1,
         ["xml"] = 1,
         ["lua"] = 1,
-        ["map"] = 2,   // 2: packages inside the converted tree (maps/<name>.sadkmap), not beside it
+        ["map"] = 3,   // 2: packages inside the converted tree (maps/<name>.sadkmap), not beside it
+                       // 3: the environment, script and cutscenes found by the map's internal name, as the original finds them
         ["copy"] = 1,
         ["selfcheck"] = 1,
     };

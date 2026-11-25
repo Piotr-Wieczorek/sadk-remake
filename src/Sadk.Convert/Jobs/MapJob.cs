@@ -14,9 +14,33 @@ namespace Sadk.Convert.Jobs;
 /// of the language tables. The package is a zip with fixed entry order and times, so the same sources give the same
 /// bytes.
 /// <para>
-/// Companions are found by the map's internal name (MapInfo +0x24), which the original builds the <c>.lua</c> and <c>.bin</c>
-/// paths from (map-format.md §1.3); in the shipped maps it equals the file name. Cutscenes are
-/// <c>&lt;name&gt;_&lt;k&gt;&lt;label&gt;.lua</c> beside the map (camera-input-cutscenes.md §3.7).
+/// The preview is found by the file name: the map list names its maps by their files (<c>MapSelect_FillMapList</c>
+/// S 00614ec0) and asks for <c>[data]\maps\freeGameMaps\&lt;name&gt;.bmp</c> (frontend-screens.md §3.4). The other
+/// companions are found by the map's internal name (MapInfo +0x24, map-format.md §1.3), each through the original's
+/// lookup by bare file name (<see cref="Sadk.Formats.Install.BareNameIndex"/>):
+/// <list type="bullet">
+/// <item><description>the environment: <c>GameFile_FinishLoad</c> S 005aa1b0 → <c>CEnviromentMgr::LoadMapEnvData</c> S 00685580 asks
+/// for the name cut before its last <c>.</c>, plus <c>.bin</c>, with no folder (the base directory <c>File_Exists</c> S 006e70e0
+/// would put in front is never set), so the file is found only when exactly one file of that name lies below <c>data</c>.
+/// Without it the map keeps <c>local_enviroment.xml</c>'s values (<c>MapEnvData</c>'s constructor S 006aee30), which
+/// <see cref="Sadk.Formats.Settings.GameSettings.DefaultEnvironment"/> gives at load. This load replaces the one
+/// <c>S2CG::Scene::Init</c> S 006824c0 made before the map was read (map folder + name + <c>.bin</c>,
+/// <c>Env_BuildMapEnvDataPath</c> S 006852b0), so only its rule counts;</description></item>
+/// <item><description>the script: <c>GameFile_LoadMap</c> S 005aa7b0 asks for the map type's folder (<see cref="DataFolder"/>) +
+/// name + <c>.lua</c>;</description></item>
+/// <item><description>the cutscene camera paths: <c>Cutscene_BuildScriptPath</c> S 0078a940 asks for the folder + name + <c>_</c> +
+/// cutscene + <c>.lua</c> (camera-input-cutscenes.md §3.7). The cutscene names are in the script, so the package takes
+/// every <c>&lt;name&gt;_*.lua</c> the lookup finds.</description></item>
+/// </list>
+/// In the shipped maps the internal name equals the file name. The map editors save a map's environment as
+/// <c>&lt;internal name&gt;.bin</c> beside a map file of any name.
+/// </para>
+/// <para>
+/// Planning reads only the file list (<see cref="Converter.Plan"/>), so a job claims the companions named after its map
+/// file, the internal name's for every shipped map, and depends on every <c>.bin</c> of the installation and every
+/// <c>.lua</c> beside the map: a change to one makes the map stale. The other <c>.bin</c> files of the map folders are
+/// claimed with the maps, so the report does not list them as unconverted. A script the lookup finds in another folder
+/// is read but not watched for changes.
 /// </para>
 /// <para>
 /// The job reads the map's header only. The whole world part is not parsed here: its doodad records' size depends on
@@ -29,20 +53,39 @@ sealed class MapJob : ConversionJob
     public static readonly IJobFactory Factory = new MapFactory();
 
     readonly string map;
-    readonly string? bin, preview, script;
-    readonly IReadOnlyList<string> cutscenes;
+    readonly string? preview;
     readonly string? briefings, uiTable;
 
-    MapJob(string map, string? bin, string? preview, string? script, IReadOnlyList<string> cutscenes, string? briefings, string? uiTable,
-           IReadOnlyList<string> dependencies)
-        : base("map:" + map, new[] { map }.Concat(new[] { bin, preview, script }.OfType<string>()).Concat(cutscenes).ToList())
+    MapJob(string map, IReadOnlyList<string> sources, string? preview, string? briefings, string? uiTable, IReadOnlyList<string> dependencies)
+        : base("map:" + map, sources)
     {
-        this.map = map; this.bin = bin; this.preview = preview; this.script = script; this.cutscenes = cutscenes;
+        this.map = map; this.preview = preview;
         this.briefings = briefings; this.uiTable = uiTable;
         Dependencies = dependencies;
     }
 
     public override string Kind => "map";
+
+    /// <summary>
+    /// The folder the original puts before a map's script and cutscene names (<c>MapPath::BuildDirectory</c> S 0052c320,
+    /// <c>MapPath_GetDataSubdir</c> S 0052c100): types 0 and 100 the free-game maps, 1 and 0x65 the campaign maps, 2 and 0x66
+    /// the tutorial maps; null for the types whose folder is the player's documents folder (3, 0x67, 10, 0x6e), which
+    /// the conversion does not read; empty for any other type.
+    /// </summary>
+    public static string? DataFolder(int mapType) => mapType switch
+    {
+        0 or 100 => @"[data]\maps\freeGameMaps\",
+        1 or 0x65 => @"[data]\maps\campaignMaps\",
+        2 or 0x66 => @"[data]\maps\tutorialMaps\",
+        3 or 0x67 or 10 or 0x6e => null,
+        _ => "",
+    };
+
+    /// <summary>
+    /// The request for the map's environment (S 00685580): the name cut before its last <c>.</c>, plus <c>.bin</c>, without
+    /// a folder.
+    /// </summary>
+    public static string EnvironmentRequest(string name) => (name.LastIndexOf('.') is >= 0 and var dot ? name[..dot] : name) + ".bin";
 
     public override void Run(ConversionContext ctx)
     {
@@ -50,7 +93,8 @@ sealed class MapJob : ConversionJob
         var info = S2mReader.ReadInfo(s2m);
 
         var name = info.Name;
-        if (!name.Equals(Path.GetFileNameWithoutExtension(map), StringComparison.OrdinalIgnoreCase))
+        var stem = Path.GetFileNameWithoutExtension(map);
+        if (!name.Equals(stem, StringComparison.OrdinalIgnoreCase))
             ctx.Report.Add("map: internal name differs from the file name", $"{map}: {name}");
         var lang = ctx.Install.Identity.Language;
         bool campaign = info.MapType == 1;
@@ -58,14 +102,29 @@ sealed class MapJob : ConversionJob
         {
             [$"world/{name}.s2m"] = s2m,
         };
-        if (bin is not null)
+        // the map's own folder stands in for the documents folder of the user-map and save types
+        var folder = DataFolder(info.MapType) ?? map[..(map.LastIndexOf('/') + 1)].Replace('/', '\\');
+        var read = new List<string>();
+        if (ctx.Names.Resolve(EnvironmentRequest(name)) is { } bin)
         {
+            // [TODO] S 006aea80: a .bin under 64 bytes fails the map here; the original reads the fields the file has
             var env = EnvData.ParseBin(ctx.Read(bin)) ?? throw new InvalidDataException($"{bin}: too short");
             files["world/environment.xml"] = Xml(env.ToXml());
+            read.Add(bin);
         }
         if (preview is not null) files["preview.png"] = Bridges.PreviewToPng(ctx.Read(preview));
-        if (script is not null) ConvertScript(ctx, files, script, $"script/{name}.lua");
-        foreach (var c in cutscenes) ConvertScript(ctx, files, c, "script/" + Path.GetFileName(c));
+        if (ctx.Names.Resolve(folder + name + ".lua") is { } script)
+        {
+            ConvertScript(ctx, files, script, $"script/{name}.lua");
+            read.Add(script);
+        }
+        foreach (var c in CutsceneFiles(ctx.Names, ctx.Install, folder, name))
+        {
+            ConvertScript(ctx, files, c, "script/" + Path.GetFileName(c));
+            read.Add(c);
+        }
+        foreach (var unread in Sources.Skip(1).Where(s => s != preview && !read.Contains(s, StringComparer.Ordinal)))
+            ctx.Report.Add("map: a companion named after the file, not after the map's internal name, is not read", $"{unread} ({map}: {name})");
 
         // the map's own text keys (assets.md §7): campaign map C<nn> owns B<n>_* (briefing pages, n without the
         // leading zero), C<nn> (title), C<nn>_* (subtitle, description, quests); a free map's title is the key of
@@ -108,6 +167,23 @@ sealed class MapJob : ConversionJob
         if (!info.GuidValid) ctx.Report.Add("map: without a UUID", map);
 
         ctx.Write(this, $"maps/{name}.sadkmap", Zip(files));
+    }
+
+    /// <summary>
+    /// The cutscene camera paths of map <paramref name="name"/>: every file name <c>&lt;name&gt;_*.lua</c> below <c>data</c>
+    /// (ignoring case), each resolved as the original resolves <c>folder + file name</c> (S 0078a940).
+    /// </summary>
+    static IEnumerable<string> CutsceneFiles(Sadk.Formats.Install.BareNameIndex names, Installation install, string folder, string name)
+    {
+        var prefix = (name + "_").ToLowerInvariant();
+        return install.Files
+            .Select(f => Path.GetFileName(f.Path).ToLowerInvariant())
+            .Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(".lua", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .Select(n => names.Resolve(folder + n))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
     }
 
     void ConvertScript(ConversionContext ctx, SortedDictionary<string, byte[]> files, string source, string entry)
@@ -167,20 +243,33 @@ sealed class MapJob : ConversionJob
             string? Table(string file) => install.Get($"game/language/{lang}/{file}")?.Path;
             var briefings = Table("briefings.txt");
             var ui = Table("ui.txt");
-            var deps = new[] { briefings, ui }.OfType<string>().ToList();
-            foreach (var map in unclaimed.Where(p => p.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase)).ToList())
+            var tables = new[] { briefings, ui }.OfType<string>().ToList();
+            static string Folder(string path) => path[..(path.LastIndexOf('/') + 1)];
+            var maps = unclaimed.Where(p => p.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase)).ToList();
+            var mapFolders = maps.Select(Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // what a map's sidecars can be: any .bin (its environment is asked for without a folder), the scripts beside it
+            var bins = install.Files.Select(f => f.Path).Where(p => PerFileFactory.HasExtension(p, ".bin")).ToList();
+            var jobs = new List<ConversionJob>();
+            foreach (var map in maps)
             {
-                var dir = map[..(map.LastIndexOf('/') + 1)];
+                var dir = Folder(map);
                 var stem = Path.GetFileNameWithoutExtension(map);
                 string? Companion(string ext) => unclaimed.FirstOrDefault(p => p.Equals(dir + stem + ext, StringComparison.OrdinalIgnoreCase));
                 var cutscenes = unclaimed.Where(p => p.StartsWith(dir + stem + "_", StringComparison.OrdinalIgnoreCase)
                                                      && p.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
                                                      && p.LastIndexOf('/') == dir.Length - 1).ToList();
-                yield return new MapJob(map, Companion(".bin"), Companion(".bmp"), Companion(".lua"), cutscenes, briefings, ui, deps)
-                {
-                    Weight = install.Get(map)!.Size,
-                };
+                var preview = Companion(".bmp");
+                var sources = new[] { map }.Concat(new[] { Companion(".bin"), preview, Companion(".lua") }.OfType<string>()).Concat(cutscenes).ToList();
+                var own = sources.ToHashSet(StringComparer.Ordinal);
+                var scripts = install.Files.Select(f => f.Path)
+                    .Where(p => PerFileFactory.HasExtension(p, ".lua") && Folder(p).Equals(dir, StringComparison.OrdinalIgnoreCase));
+                var deps = tables.Concat(bins).Concat(scripts).Where(p => !own.Contains(p)).Distinct(StringComparer.Ordinal).ToList();
+                jobs.Add(new MapJob(map, sources, preview, briefings, ui, deps) { Weight = install.Get(map)!.Size });
             }
+            // the map folders' other .bin files are environments asked for by an internal name: they go with the maps
+            foreach (var p in unclaimed.Where(p => PerFileFactory.HasExtension(p, ".bin") && mapFolders.Contains(Folder(p))).ToList())
+                unclaimed.Remove(p);
+            return jobs;
         }
     }
 }
