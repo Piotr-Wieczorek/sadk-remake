@@ -57,6 +57,12 @@ public interface ICinematicView
     void ShowTexts(string caption, string text, CinematicSpeaker left, CinematicSpeaker right);
 
     /// <summary>
+    /// <c>PanelCinematic::PreloadSpeaker</c> S 0062d520: a speaker's avatar is loaded before the first page (nothing for
+    /// <c>none</c>).
+    /// </summary>
+    void PreloadSpeaker(string name) { }
+
+    /// <summary>
     /// A part fades in or out over <paramref name="seconds"/> (0: at once): <c>nUi::Object::FadeIn</c> S 0049fea0 /
     /// <c>FadeOut</c> S 0049fe70.
     /// </summary>
@@ -115,7 +121,6 @@ public readonly record struct CinematicSpeaker(string Name, bool Flag)
 /// [TODO] S 005fb3e0: the local game speed's ramp to 1.0 over the fade-in and back over phase 3 (<c>UserProfile +0x24</c>, the
 /// float the speed command 0x20023 writes, restored in <c>OnHide</c>): the remake's game speed is world state
 /// (<c>SetGameSpeed</c>, in the checksum), and a local override of the tick rate needs a simulation host that has one.
-/// [TODO] S 0062d520: the speakers' avatars (<c>PreloadSpeaker</c>, <c>InGameAvatar</c>) are not drawn; their names are passed on.
 /// </summary>
 [ModApi]
 public sealed class Cinematic
@@ -250,8 +255,8 @@ public sealed class Cinematic
     // phase 1's step: the next page once no voice-over plays, else the end
     void NextPage()
     {
-        // [TODO] S 0062d520: the speakers' avatars are preloaded here once
         if (view.VoicePlaying) return;
+        if (CurrentPage == 0) PreloadSpeakers();
         if (CurrentPage == pages.Count)
         {
             BeginEnding();
@@ -272,6 +277,21 @@ public sealed class Cinematic
         CurrentPage++;
         Timer = text.Length * 0.1f;
         MinPageDelay = 0.5f;
+    }
+
+    /// <summary>
+    /// <c>PreloadSpeakers</c> S 005fb170: every speaker tagged in the pages' texts, each name once, before the first page.
+    /// </summary>
+    void PreloadSpeakers()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var page in pages)
+        {
+            var text = localise(page.TextKey);
+            if (!text.StartsWith('[')) continue;
+            foreach (var s in new[] { ParseSpeakerTag(ref text), ParseSpeakerTag(ref text) })
+                if (s.Name.Length > 0 && seen.Add(s.Name)) view.PreloadSpeaker(s.Name);
+        }
     }
 
     /// <summary>

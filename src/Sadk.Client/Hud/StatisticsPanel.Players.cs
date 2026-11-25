@@ -72,10 +72,9 @@ public sealed partial class StatisticsPanel
                 State = ui.Build(e.Child("state"), c, c.Size, "label") as UiNode,
                 Empty = ui.Build(e.Child("textEmpty"), c, c.Size, "label") as UiNode,
                 Button = ui.Build(e.Child("playerButton"), c, c.Size, "button") as UiButton,
-                // [TODO] S 0060eac0: Avatar::SetupForPlayer chooses the row's 3D in-game avatar and the widget renders it
-                // (avatar: Garibald, heading 0, dist 14, elevation 10, clipping, offset 0 60); the remake has no in-game avatar
-                // renderer, so the widget is an empty place
-                Avatar = ui.Build(e.Child("avatar"), c, c.Size, "picture"),
+                // the row's 3D in-game avatar (nMenu::Avatar: Garibald, heading 0, dist 14, elevation 10, clipping, offset 0 60),
+                // its name set per player by Avatar::SetupForPlayer S 0060eac0 (RefreshPlayerRows)
+                Avatar = ui.Build(e.Child("avatar"), c, c.Size, Avatars.AvatarView.Kind),
                 TextFriendly = e.Attr("textFriendly") ?? "",
                 TextInWar = e.Attr("textInWar") ?? "",
                 ColRed = UiLayout.Colour(e.Attr("colRed")) ?? Colors.Red,
@@ -143,6 +142,7 @@ public sealed partial class StatisticsPanel
             Show(row.Button, shows);
             Show(row.Avatar, shows);
             if (!shows) continue;
+            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(w, i, p, out _);
             if (row.Name?.Label is { } name)
             {
                 var (text, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);

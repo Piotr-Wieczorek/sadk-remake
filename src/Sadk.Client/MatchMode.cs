@@ -336,6 +336,8 @@ public sealed partial class MatchView : Node3D
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
             Colours = colours, Messages = messages, TickSeconds = tickSeconds,
         };
+        // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
+        Avatars.AvatarView.Register(c.PanelUi, rc);
         // NLogic::System::PostLoad S 005273d0 ("Finalizing world"): ten steps of a tenth, the feeds and the game screen
         yield return LoadStages.Finalizing;
         feeds.Install(c);

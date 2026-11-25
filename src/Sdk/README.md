@@ -1689,10 +1689,12 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`,
   `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
   `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`
+- `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `CharacterRecord`, `ICharacterPlaces`
-- `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CutsceneFiles`, `CutscenePath`
+- `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
+  `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
 - `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
   `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`,
@@ -1820,7 +1822,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
-  `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTips.RegisterProvider`
+  `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
 
 ## Rules that keep the game stable
 

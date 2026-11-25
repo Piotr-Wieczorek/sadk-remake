@@ -69,6 +69,7 @@ public static class JobKinds
         ["font"] = 2,   // 2: pages with the wrapped border for glyphs past the edge (BmFont.WrapBorder)
         ["text"] = 1,
         ["effect"] = 1,
+        ["npc"] = 1,
         ["xml"] = 1,
         ["lua"] = 1,
         ["map"] = 2,   // 2: packages inside the converted tree (maps/<name>.sadkmap), not beside it

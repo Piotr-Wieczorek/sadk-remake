@@ -487,10 +487,10 @@ public sealed partial class IngameSettingsPanel : Control
                 var c = enemy ? DiplomacyRules.EnemyColour : DiplomacyRules.FriendlyColour;
                 state.SelfModulate = new Color(c.R, c.G, c.B, state.SelfModulate.A);
             }
-            // [TODO] S 0060eac0: Avatar::SetupForPlayer chooses the row's 3D in-game avatar (a computer's or an offline
-            // game's: its tribe's name and level + 1, SetNameFromTribe S 0060e9a0; a campaign's: the player's name; a network
-            // player's: slot_<n>) and the widget renders it (t_avatar: dist 18, offset 0 50, elevation 5, clipping); the remake
-            // has no in-game avatar renderer, so the widget is shown empty
+            // the row's 3D in-game avatar (t_avatar: dist 18, offset 0 50, elevation 5, clipping), chosen by
+            // Avatar::SetupForPlayer S 0060eac0 (a computer's or an offline game's: its tribe's name and level + 1,
+            // SetNameFromTribe S 0060e9a0; a campaign's: the player's name; a network player's: slot_<n>)
+            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(w, i, p, out _);
             Show(row.Avatar, true);
             Show(row.Empty, false);
             Show(row.Name, true);

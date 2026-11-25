@@ -16,7 +16,6 @@ static class IgnoreList
         ("*.ico", "window icon"),
         ("*.html", "web page of the dead lobby"),
         ("*.sav", "stray save file the client never reads"),
-        ("*.npc", "lobby avatar: converted when the remake has the 3D lobby"),
         // single files
         ("uninstall/*", "installer pictures"),
         ("s2008_devnews.txt", "developer news"),

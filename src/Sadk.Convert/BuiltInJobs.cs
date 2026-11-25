@@ -17,6 +17,7 @@ static class BuiltInJobs
         SoundJob.Factory,        // .ogg, .wav
         TextJob.Factory,         // language text tables, to UTF-8
         EffectJob.Factory,       // .pfx → .pfx.json
+        NpcJob.Factory,          // game/npc/*.npc → .xml (the avatars)
         XmlJob.Factory,          // settings XML, layouts, lobby data
         CopyJob.Factory,         // ini files and the lobby tables, as they are
         LuaJob.Factory,          // scripts and menu.cfg
