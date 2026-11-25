@@ -228,8 +228,7 @@ public sealed class CinematicPanelTests
         var screen = new Vector2(1600, 900);
         var target = new Vector3(0, 0.9f, 0);
         var point = new Vector2(1480, 899);
-        var bounds = new Aabb(new Vector3(-0.4f, 0, -1), new Vector3(0.8f, 1.85f, 2));
-        var region = AvatarView.Region(point, 5.5f, bounds, screen, null);
+        var region = AvatarView.Region(point, 5.5f, 1.2f, screen, null);
         // the region holds the point and stays on the screen
         Assert.True(region.HasPoint(point));
         Assert.True(new Rect2(Vector2.Zero, screen).Encloses(region));
@@ -243,5 +242,27 @@ public sealed class CinematicPanelTests
                              region.Position.Y + (0.5f - onNear.Y / size) * region.Size.Y);
         Assert.True((px - point).Length() < 0.01f, $"{px} != {point}");
         Assert.Equal(5.5f, depth, 3);
+        // Matrix44::PerspectiveFovLH S 006e97e0: the 50° span the screen's width, so a unit across at the target's depth is
+        // W / (2 · 5.5 · tan 25°) pixels
+        var side = cam.AffineInverse() * (target + cam.Basis.X);
+        var onNear2 = new Vector2(side.X, side.Y) * near / -side.Z - offset;
+        float px2 = region.Position.X + (onNear2.X / (size * aspect) + 0.5f) * region.Size.X;
+        Assert.Equal(1600f / (2f * 5.5f * MathF.Tan(Mathf.DegToRad(25f))), px2 - px.X, 1);
+    }
+
+    [Fact]
+    public void TheCameraTurnsByMinusTheHeadingFromTheEnginesPlusZ()
+    {
+        // eye = target + (0, 0, d) · RotationYawPitchRoll(-h, -e, 0) (S 0068c490, S 006e90c0) in the engine's axes, z negated in
+        // Godot's: heading -50 (avatar0) puts the eye at engine (+0.77 d, 0, +0.64 d), Godot (+0.77 d, 0, -0.64 d)
+        var screen = new Vector2(1600, 900);
+        var region = new Rect2(0, 0, 1600, 900);
+        var (cam, _, _) = AvatarView.Frame(new Vector2(800, 450), 5.5f, -50, 0, Vector3.Zero, screen, region);
+        Assert.Equal(5.5f * MathF.Sin(Mathf.DegToRad(50f)), cam.Origin.X, 3);
+        Assert.Equal(-5.5f * MathF.Cos(Mathf.DegToRad(50f)), cam.Origin.Z, 3);
+        Assert.Equal(0f, cam.Origin.Y, 3);
+        // elevation lifts the eye
+        var (up, _, _) = AvatarView.Frame(new Vector2(800, 450), 5.5f, 0, 30, Vector3.Zero, screen, region);
+        Assert.Equal(5.5f * 0.5f, up.Origin.Y, 3);
     }
 }

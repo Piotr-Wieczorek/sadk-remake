@@ -4,6 +4,7 @@ using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Formats.Lobby;
+using Sadk.Formats.Settings;
 using Sadk.Presentation.Assets;
 using Sadk.Presentation.Rendering;
 
@@ -38,6 +39,15 @@ public sealed class AvatarModels
     readonly Dictionary<string, AvatarModel?> loaded = new(StringComparer.Ordinal);
     Dictionary<string, VfsEntry>? files;
     Shader? shader;
+    float? scale;
+
+    /// <summary>
+    /// The model scale every avatar is loaded with: <c>&lt;Characters scale&gt;</c> of <c>settler_config.xml</c> (the float S 008816e0
+    /// that <c>CCharacterMgr::LoadFromXml</c> S 00695130 fills, 1.0 in the image), which <c>InGameAvatarData::LoadFromFile</c>
+    /// S 0068b850 passes to <c>CAnimatedObject::Load</c> S 0076b4a0 and <c>CMesh::Load</c> S 0076e0d0 as the target unit scale
+    /// (<c>KFile::ApplyImportTransform</c> S 0072a9a0 scales meshes, bones and keys by it): the settlers' 1.2.
+    /// </summary>
+    public float Scale => scale ??= CharacterSettings.Load(rc.Document).Scale ?? 1f;
 
     /// <param name="rc">where the files are read</param>
     public AvatarModels(RenderContext rc) => this.rc = rc;
@@ -163,7 +173,7 @@ public sealed class AvatarModels
             }
             else Report($"avatar {name}: idle clip {npc.Idle} not found: the rest pose");
         }
-        return new AvatarModel(name, npc, skeleton, parts, idle);
+        return new AvatarModel(name, npc, skeleton, parts, idle, Scale);
     }
 
     // AddAnimation S 0076b230: the variant whose name is the skeleton's, else the first
@@ -204,8 +214,9 @@ public sealed class AvatarModel
     /// </summary>
     public const string SkeletonNode = "Skeleton";
 
-    internal AvatarModel(string name, NpcFile npc, SadkSkeleton skeleton, IReadOnlyList<AvatarPart> parts, Animation? idle)
+    internal AvatarModel(string name, NpcFile npc, SadkSkeleton skeleton, IReadOnlyList<AvatarPart> parts, Animation? idle, float scale)
     {
+        Scale = scale;
         Name = name;
         Npc = npc;
         Skeleton = skeleton;
@@ -224,7 +235,7 @@ public sealed class AvatarModel
     public NpcFile Npc { get; }
 
     /// <summary>
-    /// The skeleton, in the original's axes.
+    /// The skeleton, in Godot's axes (the converted model's: the engine's with z negated, <c>ImportTransform</c>).
     /// </summary>
     public SadkSkeleton Skeleton { get; }
 
@@ -239,13 +250,19 @@ public sealed class AvatarModel
     public Animation? Idle { get; }
 
     /// <summary>
-    /// The avatar's nodes: a root that mirrors z (the model stays in the original's axes, as the map is drawn), the skeleton
+    /// The model scale (<see cref="AvatarModels.Scale"/>), applied to the avatar's root node: the same as the original's
+    /// scaling of the mesh, the bones and the keys at load, since it scales about the origin.
+    /// </summary>
+    public float Scale { get; }
+
+    /// <summary>
+    /// The avatar's nodes: a root at the origin with the identity matrix (<c>Avatar::ctor</c> S 0068b530, <c>SetWorldTransform</c>), the skeleton
     /// with the parts, and a player that loops the idle clip in real time (<c>Avatar::ctor</c> S 0068b530: speed
-    /// <c>1 / g_AnimTimeScale</c> × <c>g_AnimTimeScale</c>). Every material is the avatar's own copy, so a view can set its fog.
+    /// <c>1 / g_AnimTimeScale</c> × <c>g_AnimTimeScale</c>). Every material is the avatar's own copy.
     /// </summary>
     public Node3D Instantiate(out AnimationPlayer? player, out IReadOnlyList<MeshInstance3D> meshes)
     {
-        var root = new Node3D { Name = Name, Scale = new Vector3(1, 1, -1) };
+        var root = new Node3D { Name = Name, Scale = new Vector3(Scale, Scale, Scale) };
         var sk = new Skeleton3D { Name = SkeletonNode };
         foreach (var b in Skeleton.Bones)
         {
