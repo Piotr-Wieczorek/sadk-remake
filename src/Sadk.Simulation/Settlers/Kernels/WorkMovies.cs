@@ -71,7 +71,9 @@ public sealed partial class BringGoodOut : MoviePackage
     readonly IWorkplaceWorld workplace;
 
     /// <summary>
-    /// The package with its sub-movies; <paramref name="leaveBuilding"/> is the worker's (with its idle-position branch).
+    /// The package with its sub-movies (<c>BringGoodOut::ctor</c> S 0077c270); <paramref name="leaveBuilding"/> is the package's
+    /// own <c>LeaveBuilding</c> (+0x0c, constructed for the worker with its idle-position branch, as the settler's own and each
+    /// gatherer movie's), not the settler's.
     /// </summary>
     public BringGoodOut(SettlerCore owner, ICarryWorld carry, IBuildingWorld buildings, IWorkplaceWorld workplace,
         HandlingTimes times, LeaveBuilding leaveBuilding) : base(owner)
@@ -96,7 +98,8 @@ public sealed partial class BringGoodOut : MoviePackage
     public WaitForFreeFlag WaitForFreeFlag { get; }
 
     /// <summary>
-    /// <c>+0x0c</c>.
+    /// <c>+0x0c</c>: the package's own leave, apart from the settler's (<see cref="Settler.LeaveBuilding"/>): it stays at step 0
+    /// until the first delivery and keeps the step of the last one.
     /// </summary>
     public LeaveBuilding LeaveBuilding { get; }
 

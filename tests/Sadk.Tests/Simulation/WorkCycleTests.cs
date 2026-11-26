@@ -166,7 +166,13 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
         if (Open(SawMill, (_, _, _) => true) is not { } s) return;
         var d = s.Site.Definition;
         int p = (int)MathF.Ceiling(d.Production.ProductionTime), r = d.Production.RestTime;
-        Run(s, 3000);
+        // the step of the settler's own LeaveBuilding when the first delivery starts
+        int settlerLeaveStep = -1;
+        Run(s, 3000, x =>
+        {
+            if (settlerLeaveStep < 0 && x.World.System<SettlerSystem>().ById(x.Worker) is Worker { State: SettlerStates.BringGoodOut } w)
+                settlerLeaveStep = w.LeaveBuilding.CurrentStep;
+        });
         Report(s, "sawmill");
         var works = WorkStarts(s);
         Assert.True(works.Length >= 3, $"{works.Length} productions");
@@ -182,6 +188,13 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
             Assert.Equal(p, out_ - w);
             Assert.Equal(r, works[i + 1] - rested);
         }
+        // BringGoodOut's LeaveBuilding is the package's own (+0x0c, BringGoodOut::ctor S 0077c270), not the settler's (+0xb8):
+        // the settler's finished its leave at the spawn (step 0x20) and stays so; the package's ran each delivery
+        var worker = (Worker)s.World.System<SettlerSystem>().ById(s.Worker)!;
+        var own = worker.Movies!.BringGoodOut!.LeaveBuilding;
+        Assert.NotSame(worker.LeaveBuilding, own);
+        Assert.NotEqual(0, own.CurrentStep);
+        Assert.Equal(settlerLeaveStep, worker.LeaveBuilding.CurrentStep);
     }
 
     // ── the clip of each step ────────────────────────────────────────────────────────────────────────────────────────────

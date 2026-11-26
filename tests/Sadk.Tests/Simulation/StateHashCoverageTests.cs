@@ -33,7 +33,8 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
     /// </summary>
     static readonly (Regex Path, string Reason)[] Exempt =
     {
-        (new(@"\.LoadFlag$"), "a stock's mode switch for the next load; the original's checksum leaves it out (Logic/Stock.cs)"),
+        // a player's stocks (GoodStock) are not exempt: the checksum takes their flag (Stock::Store S 00539850)
+        (new(@"^(?!Player\.).*\.LoadFlag$"), "a stock's mode switch for the next load; the original's checksum leaves it out (Logic/Stock.cs)"),
         (new(@"^Building\.(Construction\.Stock|Upgrade\.Site\.Stock|Training\.(Required|Unrequired)Goods)\.TotalUnits$"),
             "the tally of a stock that is neither saved nor hashed; the load rebuilds it from the entries"),
         (new(@"^(Building|Flag|Package|Ship|Street|ShipRoute|Harbour)\.FinePos$"), "the sample vertex of the cell, or the carrier's or flag's"),

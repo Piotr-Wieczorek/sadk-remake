@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Core.Game.Map;
 using Core.Game.Properties;
 using Core.Game.Sacrifices;
 using Sadk.Engine.Assets;
@@ -47,8 +48,10 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     public LuaState? Lua { get; private set; }
 
     /// <summary>
-    /// <c>g_GameScript_MapScriptPath</c>: the script's chunk name; empty = no map script, which every engine callback and
-    /// <c>sd_setValue</c> test (S 0087e964).
+    /// <c>g_GameScript_MapScriptPath</c>: the map script's path in the original's form (<see cref="OriginalScriptPath"/>, for
+    /// example <c>[data]\maps\campaignMaps\C01.lua</c>), set when a script was found (<c>GameScript_LoadMapScript</c>
+    /// S 005b1fe0); empty = no map script, which every engine callback and <c>sd_setValue</c> test (S 0087e964). Saved, not read
+    /// back (the load finds the script again from the map); the script runs under its own name (<c>MapScriptFile.Name</c>).
     /// </summary>
     public string ScriptPath { get; private set; } = "";
 
@@ -193,8 +196,50 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
         ReplayVocabulary(lua, script);
         files = new BareNameIndex(script.Files.EnumerateFiles().Select(e => e.Path).Concat(script.PackageFiles.Select(f => f.Name)));
         lua.Install(new DefaultLibrary());
-        ScriptPath = script.Script.Name;
+        var info = World.TryGetSystem<MapSystem>(out var map) ? map.Info : null;
+        ScriptPath = OriginalScriptPath(info?.MapType ?? World.Setup.MapType, World.Setup.MapType, info?.Name ?? "");
         lua.RunChunk(script.Script.Code, script.Script.Name);
+    }
+
+    /// <summary>
+    /// The map script's path as <c>GameFile_LoadMap</c> S 005aa7b0 builds it: the map path (<c>MapPath::CtorWithFileName</c>
+    /// S 0052c880) of the type stored in the map (<c>MapInfo+0x1d0</c>, <paramref name="storedType"/>), or of the load request's
+    /// type (<paramref name="requestType"/>) when the stored one is a save's (10, 0x6e) or the request's is 1, and the map's name
+    /// (<c>MapInfo+0x24</c>), everything from its last <c>.</c> replaced by <c>.lua</c>. The map path is the type's folder
+    /// (<c>MapPath::BuildDirectory</c> S 0052c320, <c>MapPath_GetDataSubdir</c> S 0052c100), the name and the type's extension
+    /// (<c>MapPath_GetFileExtension</c> S 0052c1b0).
+    /// <para>
+    /// [TODO] S 0052c320: the types 3, 0x67 (the player's maps) and 10, 0x6e (saves) lie in the player's documents folder
+    /// (<c>Sys_GetMyDocumentsPath</c>), which is outside the simulation: the remake writes it empty
+    /// (<c>\SAdK\maps\</c>, <c>\SAdK\saves\</c>). No start path stores these types in a map [inferred]. [deviation: crash]
+    /// S 0052c880: a type without an extension (none of <see cref="MapTypes"/>) would make the original append a null string;
+    /// the remake appends none.
+    /// </para>
+    /// </summary>
+    public static string OriginalScriptPath(int storedType, int requestType, string name)
+    {
+        int type = storedType is 10 or MapTypes.Save || requestType == MapTypes.Campaign ? requestType : storedType;
+        string folder = type switch
+        {
+            MapTypes.FreeGame or MapTypes.FreeGameAlias => @"[data]\maps\freeGameMaps\",
+            MapTypes.Campaign or MapTypes.CampaignA2m => @"[data]\maps\campaignMaps\",
+            MapTypes.Tutorial or MapTypes.TutorialAlias => @"[data]\maps\tutorialMaps\",
+            MapTypes.UserMap or MapTypes.UserMapAlias => @"\SAdK\maps\",
+            10 or MapTypes.Save => @"\SAdK\saves\",   // 10: the .sav type (S 0052c1b0)
+            _ => "",
+        };
+        string extension = type switch
+        {
+            MapTypes.FreeGame or MapTypes.Campaign or MapTypes.Tutorial or MapTypes.UserMap or MapTypes.FreeGameAlias
+                or MapTypes.TutorialAlias or MapTypes.UserMapAlias => ".s2m",
+            10 => ".sav",
+            MapTypes.CampaignA2m => ".a2m",
+            MapTypes.Save => ".aav",
+            _ => "",
+        };
+        string path = folder + name + extension;
+        int dot = path.LastIndexOf('.');
+        return (dot < 0 ? path : path[..dot]) + ".lua";
     }
 
     /// <summary>

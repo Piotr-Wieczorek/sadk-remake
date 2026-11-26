@@ -429,6 +429,37 @@ public sealed class UpgradeTests
         Assert.Null(sink.Last!.Upgrade);
     }
 
+    /// <summary>
+    /// The building's own bulldozing helper keeps the type the building was placed as (<c>Bulldozing::ctor</c> S 00567de0,
+    /// <c>Begin</c> S 00568040 in <c>ctor_Place</c> S 0055d980); the upgrade levels with a helper of its own and
+    /// <c>Building::SetType</c> S 0055c110 changes only the property, so the save and the checksum write the guard house
+    /// (<c>Bulldozing::Serialize</c> S 00567e10) for the tower, and a load reads it back (S 00567e40).
+    /// </summary>
+    [Fact]
+    public void AnUpgradedBuildingKeepsThePlacedTypeForItsBulldozingInTheSaveAndAfterALoad()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        Assert.Equal("guardHouseBav", b.BulldozingType!.Key);
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.Tick();
+        Assert.Equal(("guardHouseBav", "towerBav"), (b.BulldozingType!.Key, b.Upgrade.BulldozingType!.Key));
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
+        run.Tick(2);
+        Assert.Equal(("towerBav", "guardHouseBav"), (b.Type!.Key, b.BulldozingType!.Key));
+        var checksum = run.World.ComputeChecksum();
+        var registry = run.World.Registry!;
+        var save = SaveGame.Parse(run.World.Save(run.World.CurrentClock), registry);
+        var loaded = World.Load(run.World.Catalog, registry, save);
+        var again = loaded.System<VillageSystem>().ById(b.Id)!;
+        Assert.Equal(("towerBav", "guardHouseBav"), (again.Type!.Key, again.BulldozingType!.Key));
+        Assert.Equal(checksum, loaded.ComputeChecksum());
+        // the checksum takes the bulldozing type (Building::StoreForChecksum S 0055c690)
+        Set(again, nameof(Building.BulldozingType), again.Type!);
+        Assert.NotEqual(checksum, loaded.ComputeChecksum());
+    }
+
     [Fact]
     public void TheSameUpgradeTwiceGivesTheSameChecksumsTickByTick()
     {

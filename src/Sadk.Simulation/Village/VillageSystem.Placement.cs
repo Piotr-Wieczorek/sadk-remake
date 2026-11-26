@@ -110,6 +110,7 @@ public sealed partial class VillageSystem
         if (map.InMap(cell)) map.SetBits(cell, GridBits.Blocked);
         foreach (var c in Footprint.Cells(cell, d.Size))
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
+        b.BulldozingType = type;
         BeginBulldozing(b, type, map);
         if (IsBatchEditing(owner.Index, d)) PlaceBatchEdited(b, owner, map);
         else ActivateIfOccupied(b, map);

@@ -55,6 +55,7 @@ public sealed partial class VillageSystem
         foreach (var c in b.FootprintCells)
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         b.ConstructionType = type;
+        b.BulldozingType = type;   // Bulldozing::ctor S 00567de0 in ctor_Transfer S 0055d4e0: the type transferred
         b.SetComponents(components);
         ActivateTerritory(b, map);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);

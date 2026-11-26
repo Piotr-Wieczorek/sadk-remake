@@ -41,7 +41,8 @@ static class SaveLayout
     /// Parses a plaintext and loads it as a world, recording the tags read in the map and logic parts (the remake part's are
     /// left out).
     /// </summary>
-    public static (SaveGame Save, World World, List<Tag> Tags) LoadTraced(byte[] plain, SimulationCatalog catalog)
+    public static (SaveGame Save, World World, List<Tag> Tags) LoadTraced(byte[] plain, SimulationCatalog catalog,
+        MapScriptSource? script = null)
     {
         var tags = new List<(TaggedReader, int, string)>();
         var previous = TaggedReader.Trace;
@@ -49,7 +50,8 @@ static class SaveLayout
         try
         {
             var save = SaveGame.Parse(plain, MatchKit.Registry);
-            var world = World.Load(catalog, MatchKit.Registry, save);
+            var world = script is null ? World.Load(catalog, MatchKit.Registry, save)
+                : new World(catalog, save.LoadSetup, new WorldInputs(MatchKit.Registry, save.Map, script) { Save = save });
             int end = save.RemakeOffset >= 0 ? save.RemakeOffset : plain.Length;
             // a reader may look for a tag and not find it (an optional record): only the tags that are there count
             var list = tags.Where(t => t.Item2 < end && IsTag(plain, t.Item2, t.Item3))

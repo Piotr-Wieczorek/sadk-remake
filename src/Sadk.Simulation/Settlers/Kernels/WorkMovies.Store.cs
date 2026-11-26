@@ -25,7 +25,7 @@ public sealed partial class BringGoodOut
 {
     /// <summary>
     /// <c>BringGoodOut::Store</c> S 0077c3c0: the tag <c>Movie BringGoodOut</c> v1, <c>EnterBuilding</c>,
-    /// <c>LeaveBuilding</c> (the remake shares the settler's own, so it is written twice with the same state),
+    /// <c>LeaveBuilding</c> (the package's own, S 0077c270),
     /// <c>WaitForFreeFlag</c> (nothing), <c>PutDownPackage</c>, <c>PickupProduct</c>, the step. Version 0 (S 0077c420) had
     /// one <c>Rest</c> after <c>PickupProduct</c>, read and discarded.
     /// </summary>

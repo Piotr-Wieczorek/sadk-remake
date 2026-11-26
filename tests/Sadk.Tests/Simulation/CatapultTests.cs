@@ -108,9 +108,11 @@ public sealed class CatapultTests(ITestOutputHelper output)
         Assert.DoesNotContain(m.Events, e => e.Event is ProjectileAdded);
         Assert.True(m.World.Execute(new ToggleProduction(cat1.Id.Value), 1).Accepted);
         var hitpoints = new Dictionary<int, int>();
+        var incoming = new Dictionary<int, EntityId[]>();
         m.Run(8000, () =>
         {
             hitpoints[m.World.Tick] = guard1.Hitpoints;
+            incoming[m.World.Tick] = guard1.IncomingProjectiles.ToArray();
             return m.Village.ById(guard1.Id) is null;
         });
         Assert.Null(m.Village.ById(guard1.Id));
@@ -161,6 +163,9 @@ public sealed class CatapultTests(ITestOutputHelper output)
             var end = ends.Single(e => e.P.Id == p.Id);
             Assert.Equal(launch + flight - 1, end.Tick);      // elapsed counts from the military step of the launch tick
             Assert.True(end.P.Hit);
+            // the guard house's projectile references (+0x110): linked at the shot (S 0053ce00), gone with the projectile (S 0053ce30)
+            Assert.Contains(p.Id, incoming[launch]);
+            Assert.DoesNotContain(p.Id, incoming[end.Tick]);
             int cleared = changes.First(c => c.Tick > launch && c.C.Aim == MapPos.None).Tick;
             Assert.Equal(launch + 25, cleared);
             int home = changes.First(c => c.Tick > cleared && c.C.Direction == 1 && c.C.PendingDirection == 1).Tick;

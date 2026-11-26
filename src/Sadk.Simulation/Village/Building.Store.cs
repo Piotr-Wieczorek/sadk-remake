@@ -35,8 +35,7 @@ public sealed partial class Building
     /// <c>.targetPlayer</c>) is the remake's extension (<see cref="VillageRemakeStateSystem"/>).
     /// </para>
     /// <para>
-    /// Not kept by the remake and written empty: the projectile references; a ship-building site's ship reference is the
-    /// navy's.
+    /// A ship-building site's ship reference is the navy's.
     /// </para>
     /// </summary>
     internal void Save(SaveWriter w, IWorkBehaviour work) => WriteRecord(w, work, null);
@@ -85,8 +84,8 @@ public sealed partial class Building
         w.Cell(FieldConnection);                                // FieldConnection::Store S 0055c890: the cell only
         w.Section("Village Territory Updater", 0);              // TerritoryUpdater::Store S 00565180
         w.Bool(TerritoryActive);
-        w.Section("VillageBulldozing", 0);                      // Bulldozing::Serialize S 00567e10
-        w.Entry(Type);
+        w.Section("VillageBulldozing", 0);                      // Bulldozing::Serialize S 00567e10: the placed type
+        w.Entry(BulldozingType ?? Type);
         SaveOrderRefs(w, Orders);
         w.Bool(Production.InitialInputsRequested);
         if (checksum || d.Military.TerritoryBuilding) SaveMilitary(w);
@@ -108,7 +107,7 @@ public sealed partial class Building
         }
         w.Section("Village Hitpoints", 0);                      // Hitpoints::Save S 0055b7d0
         w.Int32(Hitpoints);
-        SaveIds(w, "Logic ReferncesProjectile", Array.Empty<EntityId>());
+        SaveIds(w, "Logic ReferncesProjectile", IncomingProjectiles);   // ReferencesProjectile::Store S 0053de50
         if (d.Military.Casern) (Training ?? new SoldierTraining(this, new MilitaryConfigDef(), null)).Save(w);
         if (work.IsSacrifice) SaveSacrifice(w, checksum);
         w.Bool(MarkedOutsideTerritory);
@@ -170,8 +169,8 @@ public sealed partial class Building
         FieldConnection = r.Cell();
         r.Section("Village Territory Updater", 0);
         TerritoryActive = r.Bool();
-        r.Section("VillageBulldozing", 0);
-        r.Entry(BaseKinds.Building);
+        r.Section("VillageBulldozing", 0);                      // Bulldozing::Deserialize S 00567e40
+        BulldozingType = r.Entry(BaseKinds.Building);
         links.Orders = LoadOrderRefs(r);
         Production.InitialInputsRequested = r.Bool();
         if (d.Military.TerritoryBuilding) LoadMilitary(r, links);
@@ -195,7 +194,8 @@ public sealed partial class Building
         }
         r.Section("Village Hitpoints", 0);
         Hitpoints = r.Int32();
-        LoadIds(r, "Logic ReferncesProjectile");                // not kept: the military's projectiles know their target
+        IncomingProjectiles.Clear();
+        IncomingProjectiles.AddRange(LoadIds(r, "Logic ReferncesProjectile"));
         if (d.Military.Casern) Training!.Load(r);
         if (work.IsSacrifice) LoadSacrifice(r, version);
         MarkedOutsideTerritory = version >= 1 && r.Bool();

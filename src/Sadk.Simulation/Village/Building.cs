@@ -59,6 +59,16 @@ public sealed partial class Building : MapEntity, IBuildingView
     public RegistryEntry? ConstructionType { get; internal set; }
 
     /// <summary>
+    /// +0xc8 <c>Bulldozing+0x0c</c>: the type the building's own bulldozing helper levelled the ground for, the type it was placed
+    /// as (<c>Bulldozing::ctor</c> S 00567de0 takes the building's type, <c>Bulldozing::Begin</c> S 00568040 the placed type, in
+    /// <c>Building::ctor_Place</c> S 0055d980) or transferred as (<c>Building::ctor_Transfer</c> S 0055d4e0, no <c>Begin</c>), read
+    /// back by <c>Bulldozing::Deserialize</c> S 00567e40. An upgrade changes the building's type (<c>Building::SetType</c>
+    /// S 0055c110) and levels with a helper of its own (<see cref="Upgrade.BulldozingType"/>), so this one keeps the placed type.
+    /// Saved and in the checksum (<c>Bulldozing::Serialize</c> S 00567e10).
+    /// </summary>
+    public RegistryEntry? BulldozingType { get; internal set; }
+
+    /// <summary>
     /// <c>Depot+0x0c</c> <c>stockA</c>: the input stock.
     /// </summary>
     public Stock InputStock { get; } = new();

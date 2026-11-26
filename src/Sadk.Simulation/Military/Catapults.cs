@@ -203,6 +203,7 @@ public sealed class Catapults : MilitaryPart
             p.Target.Building = target.Id;
             p.Target.Cell = target.Cell;
             p.Target.Player = target.Owner;
+            target.IncomingProjectiles.Add(p.Id);   // MilitaryLink_LinkProjectileToTargetBuilding S 0053ce00
         }
         else
         {

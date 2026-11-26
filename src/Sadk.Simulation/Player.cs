@@ -144,8 +144,8 @@ public sealed partial class Player : IPlayerView
 
     /// <summary>
     /// <c>Player::Init</c> S 005bea90 (players-victory.md §3.3): index and colour, name, kind, a fresh building count and
-    /// relation flags (itself spotted and reached), the update phase, team, state, active, the tribe, then the default
-    /// priorities and distribution of the tribe.
+    /// relation flags (itself spotted and reached), the load flag of both stocks (<see cref="GoodStock.LoadFlag"/>), the update
+    /// phase, team, state, active, the tribe, then the default priorities and distribution of the tribe.
     /// </summary>
     internal void Init(int index, string name, SlotKind kind, RegistryEntry? tribe, int tribeId, int team, int state, Action<string> warn)
     {
@@ -168,6 +168,8 @@ public sealed partial class Player : IPlayerView
         Active = true;
         TribeId = tribeId;
         Tribe = tribe;
+        Stock.LoadFlag = true;          // Generic_SetByte04True on +0x34 and +0xa0
+        MobileStock.LoadFlag = true;
         Priorities.InitFromGoodTable(TribeDef, warn);
         Arrangement.InitFromTribe(TribeDef);
     }
@@ -192,8 +194,8 @@ public sealed partial class Player : IPlayerView
     {
         Priorities.Reset();
         Arrangement.Reset();
-        Stock.Clear();
-        MobileStock.Clear();
+        Stock.Reset();
+        MobileStock.Reset();
         Active = false;
     }
 }

@@ -23,7 +23,8 @@ public sealed partial class WorkerMovies
             () => worker.LookAt = jobs.WorkplaceFlagCell(worker));
         ReturnFromIdle = IdleWalk.Return(worker, () => jobs.IdlePosition(worker, 0), () => jobs.WorkCellCentre(worker));
         if (carry is not null)
-            BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, jobs, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
+            BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, jobs, HandlingTimes.From(worker.System.Config),
+                GathererMovies.NewLeaveBuilding(worker, village).Leave);
         if (carry is not null) Gatherers = new GathererMovies(worker, village, carry);
         if (military is not null) CatapultAttack = new CatapultAttack(worker, military, () => village.ById(worker.WorkplaceBuilding));
     }

@@ -38,7 +38,8 @@ public sealed partial class Worker
         var carry = CarryForSave;
         var m = Movies ?? new WorkerMovies(this, village.WorkerJobs, village, carry, MilitaryForSave);
         gatherers = m.Gatherers ?? new GathererMovies(this, village, carry!);
-        bringOut = m.BringGoodOut ?? new BringGoodOut(this, carry!, System.Buildings, village.WorkerJobs, HandlingTimes.From(System.Config), LeaveBuilding);
+        bringOut = m.BringGoodOut ?? new BringGoodOut(this, carry!, System.Buildings, village.WorkerJobs, HandlingTimes.From(System.Config),
+            GathererMovies.NewLeaveBuilding(this, village).Leave);
         return m;
     }
 

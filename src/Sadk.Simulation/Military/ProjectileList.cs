@@ -101,7 +101,7 @@ public sealed class ProjectileList : MilitaryPart
     /// </summary>
     internal void ClearProjectileSettler(Projectile p, Soldier target)
     {
-        target.IncomingProjectiles.Remove(p);
+        RemoveReference(target.IncomingProjectiles, p);
         if (p.Target.Settler == target.Id)
         {
             p.Target.Settler = EntityId.None;
@@ -153,10 +153,12 @@ public sealed class ProjectileList : MilitaryPart
 
     Settler? SettlerById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) : null;
 
-    // the projectile's destructor: its links to the target soldier, the shooter's bow and the catapult go
+    // the projectile's destructor (MilitaryProjectile::Destruct S 00572ca0): its links to the target soldier or building, the
+    // shooter's bow and the catapult go
     void DeleteProjectile(Projectile p)
     {
-        if (SoldierById(p.Target.Settler) is { } t) t.IncomingProjectiles.Remove(p);
+        if (p.Target.Kind == 0 && SoldierById(p.Target.Settler) is { } t) RemoveReference(t.IncomingProjectiles, p);
+        else if (p.Target.Kind == 1 && BuildingById(p.Target.Building) is { } target) RemoveReference(target.IncomingProjectiles, p.Id);
         if (SoldierById(p.Source.Settler) is { } s && s.LastProjectile == p) s.LastProjectile = null;
         if (BuildingById(p.Source.Building) is { } c && c.Military.Catapult.Projectile == p.Id) c.Military.Catapult.Projectile = EntityId.None;
     }
@@ -171,9 +173,22 @@ public sealed class ProjectileList : MilitaryPart
     {
         foreach (var p in List)
             if (p.Target.Kind == 1 && p.Target.Building == b.Id) ClearProjectileBuilding(p.Target, b);
+        b.IncomingProjectiles.Clear();
         var c = b.Military.Catapult;
         if (c.Projectile.IsValid && List.FirstOrDefault(p => p.Id == c.Projectile) is { } own) ClearProjectileBuilding(own.Source, b);
         c.Projectile = EntityId.None;
+    }
+
+    /// <summary>
+    /// <c>NLogic::ReferencesProjectile::Remove</c> S 0053dff0, a soldier's (+0x1f4) or a building's (+0x110) list of the
+    /// projectiles flying at it: the first match erased by moving the last entry into its place; nothing when absent.
+    /// </summary>
+    public static void RemoveReference<T>(List<T> references, T projectile)
+    {
+        int i = references.IndexOf(projectile);
+        if (i < 0) return;
+        references[i] = references[^1];
+        references.RemoveAt(references.Count - 1);
     }
 
     static void ClearProjectileBuilding(ProjectileOwner o, Building b)

@@ -25,4 +25,14 @@ public sealed partial class Building
     /// S 0053bf80 erases the first match).
     /// </summary>
     public List<EntityId> HomeSettlers { get; } = new();
+
+    /// <summary>
+    /// +0x110 <c>ReferencesProjectile</c>: the projectiles flying at this building, a vector in link order
+    /// (<c>MilitaryLink_LinkProjectileToTargetBuilding</c> S 0053ce00 from <c>Catapult::Fire</c> S 005678b0 appends,
+    /// <c>ReferencesProjectile::Add</c> S 0053e120; <c>MilitaryLink_UnlinkProjectileFromTargetBuilding</c> S 0053ce30 from the
+    /// projectile's destructor S 00572ca0 and the building's S 0055ce70 erases the first match by moving the last into its place,
+    /// <c>ReferencesProjectile::Remove</c> S 0053dff0). Saved and in the checksum (<c>Building::StoreForChecksum</c>
+    /// S 0055c690). Kept by the military (<see cref="Core.Game.Military.ProjectileList"/>).
+    /// </summary>
+    public List<EntityId> IncomingProjectiles { get; } = new();
 }

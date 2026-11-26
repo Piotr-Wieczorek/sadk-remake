@@ -13,6 +13,14 @@ public sealed partial class GoodStock
     public IReadOnlyDictionary<int, int> Goods => goods;
 
     /// <summary>
+    /// <c>flag04</c> (+0x04), which the original names nowhere: a player's two stocks have it set by <c>Player::Init</c> S 005bea90
+    /// and cleared by <c>Player::Reset</c> S 005bea50 (<c>Stock::Reset</c> S 00539a50); <c>Stock::Load</c> S 00539fa0 takes the
+    /// stored value (after <c>Player::Load</c> S 005be500 set it for an active player). No reader of the simulation; saved and
+    /// in the checksum (<c>Stock::Store</c> S 00539850 through <c>Player::StoreChecksum</c> S 005be6e0).
+    /// </summary>
+    public bool LoadFlag { get; internal set; }
+
+    /// <summary>
     /// <c>totalUnits</c> (+0x14).
     /// </summary>
     public int TotalUnits { get; private set; }
@@ -50,9 +58,21 @@ public sealed partial class GoodStock
         return true;
     }
 
+    /// <summary>
+    /// <c>Stock::Clear</c> S 00539a10: every good and the total gone; <see cref="LoadFlag"/> stays.
+    /// </summary>
     public void Clear()
     {
         goods.Clear();
         TotalUnits = 0;
+    }
+
+    /// <summary>
+    /// <c>Stock::Reset</c> S 00539a50: <see cref="Clear"/> and <see cref="LoadFlag"/> cleared.
+    /// </summary>
+    public void Reset()
+    {
+        Clear();
+        LoadFlag = false;
     }
 }

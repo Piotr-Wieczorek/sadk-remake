@@ -62,8 +62,6 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         ("Message", "letters dropped by the load", _ => true),
         ("PatternCursor", "letters dropped by the load", d => d.Path.Contains("Message")),
         ("uniqueId", "letters dropped by the load", _ => true),
-        // the player stocks' load flag: the remake's player stock keeps none and writes 0 (no reader depends on it)
-        ("Stock", "the player stock's load flag", d => d.Kind == "values" && OnlyInt(d, 12, 1, 0)),
         // a settler standing still: SettlerMovement::PostLoad S 00657960 clears its route-end request
         ("PatternCursor", "the route-end request cleared by the post-load", d => d.Kind == "values" && d.A.Length == 24 && OnlyInt(d, 20, 1, 0)),
         // the container's padding after the logic part's last value (the chests' enabled bool, or the last chest's progress
@@ -76,16 +74,6 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         ("logic UniqueId", "an animal's time stamp clamped by the post-load", d => d.Path.EndsWith("Resources Animal > logic UniqueId")
             && d.Kind == "values" && d.A.Length == 24 && d.A.AsSpan(0, 20).SequenceEqual(d.B.AsSpan(0, 20))
             && BitConverter.ToSingle(d.B, 20) < BitConverter.ToSingle(d.A, 20)),
-        // the remake's BringGoodOut shares the settler's LeaveBuilding, which ran the leave at the spawn (step 0x20); the
-        // original's has its own member (S 0077c510), at step 0 until the first delivery ([TODO], the simulation's)
-        ("Movie LeaveBuildingFromIdle", "BringGoodOut's shared LeaveBuilding", d => d.Kind == "values" && d.A.Length == 20
-            && d.A.AsSpan(0, 16).SequenceEqual(d.B.AsSpan(0, 16)) && BitConverter.ToInt32(d.B, 16) == 0x20),
-        // a building's bulldozing type: the original keeps the type it was placed as (Bulldozing::Serialize S 00567e10, the
-        // construction type), the remake writes the current type, which an upgrade changed ([TODO], the village's record)
-        ("VillageBulldozing", "the bulldozing type of an upgraded building", d => d.Kind == "values" && d.A.Length == 16),
-        // the map script's path: the original writes "[data]\maps\<folder>\<map>.lua" (GameScript_Store S 005b0f30), the
-        // remake its own script name, empty for a load that found no script; GameScript's load reads it and drops it
-        ("GameScript", "the map script's path", d => d.Kind == "length"),
     };
 
     // whether the source's last section is the remake's followed by less than 0x80 bytes of the container's padding
@@ -105,7 +93,16 @@ public class OriginalLayoutTests(ITestOutputHelper output)
     {
         if (!MatchKit.Available || OriginalSaveTests.Folder is not { } folder) return;
         var plain = SaveGame.ReadFile(Path.Combine(folder, file), MatchKit.Registry).Data;
-        var (_, world, sourceTags) = SaveLayout.LoadTraced(plain, MatchKit.Catalog());
+        var (save, world, sourceTags) = SaveLayout.LoadTraced(plain, MatchKit.Catalog());
+        // the original found the map's script at the load when the source names one (GameScript_LoadMapScript S 005b1fe0):
+        // loaded again with the script, so the remake writes its path too; a map this installation lacks (a player's own
+        // map) has no script to find, and the remake writes the path empty
+        bool scriptMissing = false;
+        if (NamesMapScript(plain, sourceTags))
+        {
+            if (MapScriptOf(save.Map.Info.Name) is { } script) (_, world, _) = SaveLayout.LoadTraced(plain, MatchKit.Catalog(), script);
+            else scriptMissing = true;
+        }
         var bytes = MatchKit.Host(world).Save();
         var (again, tags) = LoadAsOriginal(bytes);
         Assert.Equal(world.System<NavySystem>().Ships.Count, again.System<NavySystem>().Ships.Count);
@@ -116,11 +113,28 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         foreach (var group in differences.GroupBy(d => (d.Path, d.Kind.StartsWith("tags") ? d.Kind : d.Kind)))
         {
             var d = group.First();
-            var why = Explained.FirstOrDefault(e => LastTag(d) == e.Tag && group.All(e.Is)).Why;
+            var why = Explained.FirstOrDefault(e => LastTag(d) == e.Tag && group.All(e.Is)).Why
+                ?? (scriptMissing && d.Tag == "GameScript" && d.Kind == "length" ? "the map's script is not installed" : null);
             output.WriteLine($"{group.Count()}x {d}  [{why ?? "UNEXPLAINED"}]");
             if (why is null) unexplained.AddRange(group.Where(x => !Explained.Any(e => LastTag(x) == e.Tag && e.Is(x))));
         }
         Assert.True(unexplained.Count == 0, string.Join("\n", unexplained.Take(20).Select(d => d.ToString())));
+    }
+
+    // whether the source's GameScript section holds a script path (a non-empty string ending in .lua)
+    static bool NamesMapScript(byte[] plain, List<SaveLayout.Tag> tags)
+    {
+        int i = tags.FindIndex(t => t.Name == "GameScript");
+        if (i < 0) return false;
+        int end = i + 1 < tags.Count ? tags[i + 1].Offset : plain.Length;
+        return System.Text.Encoding.ASCII.GetString(plain, tags[i].Offset, end - tags[i].Offset).Contains(".lua", StringComparison.Ordinal);
+    }
+
+    // the installed map's script, null when the installation has no such map or the map no script
+    static MapScriptSource? MapScriptOf(string map)
+    {
+        try { return MatchKit.Map(map).ScriptSource(MatchKit.Vfs, MatchKit.ScriptSupport); }
+        catch (FileNotFoundException) { return null; }
     }
 
     // the tag a difference follows; the tags left at the end are the chests', the last section of the logic part
