@@ -83,8 +83,7 @@ public sealed class MatchSettingsTests
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var original = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.Catalog()));
-        var off = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(
-            ("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false"))));
+        var off = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff)));
         var on = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog()));
         for (int i = 0; i < 6; i++)
         {

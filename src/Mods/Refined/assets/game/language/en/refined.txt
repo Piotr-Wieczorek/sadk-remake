@@ -4,3 +4,7 @@
 !refined.longWaterStreets	Water streets cross deep water too, limited by their length
 !refined.waterStreetLength	The most water cells a water street crosses
 !refined.pavedSplits	A flag placed on a paved street keeps both halves paved
+!refined.placeChecks	Buildings are placed only as the build menu offers them: no castle, no locked or foreign type
+!refined.patternFlush	A map script's ground change updates the building places on every side of it
+!refined.soldierPromotion	A barracks' promotion only raises soldiers and never trains one at the coin's cost
+!refined.defenderBlocks	A strike is blocked by the defender's blocking chance, not the striker's

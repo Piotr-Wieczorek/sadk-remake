@@ -113,7 +113,8 @@ public interface IStrikeRule
 /// <summary>
 /// core.game's <c>military.strike</c> (<see cref="IStrikeRule"/>), the original's: the striker's own blocking chance, +50
 /// against a moving opponent, a bow's <c>threshold − trunc(factor × 100) + 100</c> (S 007798d0; [original-bug]: the
-/// striker's chance, not the opponent's, see <see cref="StrikeRules.StartStrike"/>); <c>trunc(f32(base × m) + 0.99)</c>
+/// striker's chance, not the opponent's, see <see cref="StrikeRules.StartStrike"/>; the Refined mod takes the opponent's);
+/// <c>trunc(f32(base × m) + 0.99)</c>
 /// (S 005721a0); <c>max(1, value − armour)</c> (S 00659260).
 /// </summary>
 [Rule]

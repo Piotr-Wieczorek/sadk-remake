@@ -12,9 +12,9 @@ using Xunit;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// Persistence and behavioral enforcement of all five <c>SettingScope.Match</c> settings of the
-/// <c>refined</c> mod (<c>fieldBlessing</c>, <c>groupedGoods</c>, <c>longWaterStreets</c>, <c>waterStreetLength</c>,
-/// <c>pavedSplits</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load"/>, and
+/// Persistence and behavioral enforcement of the <c>SettingScope.Match</c> settings of the <c>refined</c> mod
+/// (<c>fieldBlessing</c>, <c>groupedGoods</c>, <c>longWaterStreets</c>, <c>waterStreetLength</c>, <c>pavedSplits</c>,
+/// <c>placeChecks</c>, <c>patternFlush</c>, <c>soldierPromotion</c>, <c>defenderBlocks</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load"/>, and
 /// <see cref="Replay.Run"/>.
 /// </summary>
 public sealed class RefinedMatchSettingsTests
@@ -51,7 +51,7 @@ public sealed class RefinedMatchSettingsTests
     }
 
     [Fact]
-    public void AllFiveRefinedSettingsPersistAcrossSaveAndReplayAgainstOppositeProfile()
+    public void EveryRefinedSettingPersistsAcrossSaveAndReplayAgainstOppositeProfile()
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
@@ -60,13 +60,21 @@ public sealed class RefinedMatchSettingsTests
             ("groupedGoods", "false"),
             ("longWaterStreets", "false"),
             ("waterStreetLength", "7"),
-            ("pavedSplits", "false"));
+            ("pavedSplits", "false"),
+            ("placeChecks", "false"),
+            ("patternFlush", "false"),
+            ("soldierPromotion", "false"),
+            ("defenderBlocks", "false"));
         var opposite = CatalogFromProfile(
             ("fieldBlessing", "true"),
             ("groupedGoods", "true"),
             ("longWaterStreets", "true"),
             ("waterStreetLength", "33"),
-            ("pavedSplits", "true"));
+            ("pavedSplits", "true"),
+            ("placeChecks", "true"),
+            ("patternFlush", "true"),
+            ("soldierPromotion", "true"),
+            ("defenderBlocks", "true"));
 
         var world = MatchKit.Build(map, MatchKit.Setup(map), started);
         var host = MatchKit.GameSpeedHost(world);
@@ -77,6 +85,10 @@ public sealed class RefinedMatchSettingsTests
         Assert.False(world.MatchSettings.Get<bool>("refined.longWaterStreets"));
         Assert.Equal(7, world.MatchSettings.Get<int>("refined.waterStreetLength"));
         Assert.False(world.MatchSettings.Get<bool>("refined.pavedSplits"));
+        Assert.False(world.MatchSettings.Get<bool>("refined.placeChecks"));
+        Assert.False(world.MatchSettings.Get<bool>("refined.patternFlush"));
+        Assert.False(world.MatchSettings.Get<bool>("refined.soldierPromotion"));
+        Assert.False(world.MatchSettings.Get<bool>("refined.defenderBlocks"));
         Assert.False(world.Rules.Layered);
 
         var saveBytes = host.Save();
@@ -88,6 +100,10 @@ public sealed class RefinedMatchSettingsTests
             ("refined.longWaterStreets", "false"),
             ("refined.pavedSplits", "false"),
             ("refined.waterStreetLength", "7"),
+            ("refined.placeChecks", "false"),
+            ("refined.patternFlush", "false"),
+            ("refined.soldierPromotion", "false"),
+            ("refined.defenderBlocks", "false"),
         };
         foreach (var pair in expectedPairs)
             Assert.Contains(pair, save.Identity!.MatchSettings!);
@@ -98,6 +114,10 @@ public sealed class RefinedMatchSettingsTests
         Assert.False(loaded.MatchSettings.Get<bool>("refined.longWaterStreets"));
         Assert.Equal(7, loaded.MatchSettings.Get<int>("refined.waterStreetLength"));
         Assert.False(loaded.MatchSettings.Get<bool>("refined.pavedSplits"));
+        Assert.False(loaded.MatchSettings.Get<bool>("refined.placeChecks"));
+        Assert.False(loaded.MatchSettings.Get<bool>("refined.patternFlush"));
+        Assert.False(loaded.MatchSettings.Get<bool>("refined.soldierPromotion"));
+        Assert.False(loaded.MatchSettings.Get<bool>("refined.defenderBlocks"));
         Assert.Equal(world.Rules.Fingerprint, loaded.Rules.Fingerprint);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("ran by the rules") || w.Contains("match settings"));
 

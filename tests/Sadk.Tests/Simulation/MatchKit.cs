@@ -97,6 +97,16 @@ static class MatchKit
     public static SimulationCatalog Catalog(params SimulationSource[] extra) => SimKit.Catalog(new[] { SimKit.CoreGame }.Concat(extra).ToArray());
 
     /// <summary>
+    /// Every fix of the refined mod switched off (<c>Refined.RefinedSettings</c>): a match with these runs core.game's rules
+    /// alone, as <c>{core.game}</c> does.
+    /// </summary>
+    public static readonly (string Name, string Value)[] RefinedFixesOff =
+    {
+        ("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false"),
+        ("placeChecks", "false"), ("patternFlush", "false"), ("soldierPromotion", "false"), ("defenderBlocks", "false"),
+    };
+
+    /// <summary>
     /// The simulation of <c>{core.game, refined}</c> (the refined mod, src/Mods/Refined, mods.md §9.4) with refined's settings
     /// as the profile would give them (<c>("fieldBlessing", "false")</c>); unnamed ones at their defaults (on).
     /// </summary>

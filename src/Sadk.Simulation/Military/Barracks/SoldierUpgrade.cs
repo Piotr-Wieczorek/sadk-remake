@@ -73,7 +73,9 @@ public sealed class SoldierUpgrade
     /// <item><description>the cost (the coin) moves from the input to the output stock (<c>Stock::TransferList</c>: what is
     /// there);</description></item>
     /// <item><description>up to two tries while the promotion is due: the kind flips (<c>(kind + 1) mod 2</c>), then for the
-    /// levels <b>0</b> .. max of that kind the first soldier good whose cost the output stock can pay
+    /// levels from the first one <paramref name="rule"/> gives for <paramref name="owner"/> and the kind
+    /// (<c>military.soldierUpgrade</c>; the original's <b>0</b>) .. max of that kind the first soldier good whose cost the output
+    /// stock can pay
     /// (<c>SettlerSpawn::CanAffordGoodCost</c> S 00564320, an empty cost list always) is made there
     /// (<c>ExchangeCostForGood</c> S 00564340: the cost removed, one unit added), the cost is requested again, the statistics
     /// count the new soldier and the promotion is done;</description></item>
@@ -81,12 +83,12 @@ public sealed class SoldierUpgrade
     /// the promotion is no longer due.</description></item>
     /// </list>
     /// The loop starts at level 0, whose cost is weapon and drink, so with those in the <b>output</b> stock a level-0 soldier
-    /// is made here and the coin stays in the output stock ([original-bug] S 00569970, military.md §3.4; the Refined mod does
-    /// not fix it yet). A level the data skips (a gap below
+    /// is made here and the coin stays in the output stock ([original-bug] S 00569970, military.md §3.4: core.game's
+    /// <see cref="OriginalSoldierUpgrade"/>; the Refined mod starts at level 1). A level the data skips (a gap below
     /// <c>max</c>) is passed over ([deviation: crash] S 00569970: the original reads it unchecked).
     /// </summary>
     internal void Finish(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output, Village.Kernels.IWareRequests requests,
-        Action<RegistryEntry> produced)
+        Action<RegistryEntry> produced, ISoldierUpgradeRule rule, int owner)
     {
         input.TransferList(output, Cost);
         for (int tries = 0; ; )
@@ -94,7 +96,7 @@ public sealed class SoldierUpgrade
             if (!Active) return;
             SoldierType = (SoldierType + 1) % 2;
             int max = tribe is null ? -1 : SoldierTable.GetMaxSoldierLevel(config, tribe, SoldierType);
-            for (int level = 0; level <= max; level++)
+            for (int level = Math.Max(0, rule.FirstLevel(new SoldierUpgradeQuery(owner, SoldierType))); level <= max; level++)
             {
                 if (SoldierTable.GetSoldier(config, tribe!, SoldierType, level)?.Entry is not { Definition: GoodDef def } soldier) continue;
                 if (!output.CanAffordCost(def.Costs)) continue;

@@ -57,7 +57,7 @@ public sealed class StrikeRules : MilitaryPart
         bool moving = opponent is not null && opponent.Movement.IsBusy;
         // [original-bug] S 007798d0: the threshold is the striker's own gp_setBlockingChance (soldier data +0x98), so it acts
         // as the striker's miss chance and grows with its level, instead of the defender's chance to block; the query carries
-        // the opponent's, which a refined rule may take
+        // the opponent's, which the Refined mod's rule takes
         int threshold = HitThresholdOf(new HitThresholdQuery(s.Player, good?.BlockingChance ?? 0, opponent?.SoldierGood?.BlockingChance ?? 0,
             moving, s.IsRanged, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f));
         int roll = (int)(World.Random.Next() % 100);

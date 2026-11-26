@@ -74,9 +74,17 @@ public sealed partial class VillageSystem
     {
         var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
         statistics?.Productivity.RegisterEvent(Unique(b));
-        b.Training?.Finish(OwnerTribe(b), good => statistics?.AddGoodAmount(b.Owner, good, 1));
+        b.Training?.Finish(OwnerTribe(b), SoldierUpgradeRule, good => statistics?.AddGoodAmount(b.Owner, good, 1));
         b.Production.CycleRunning = false;
     }
+
+    ISoldierUpgradeRule? soldierUpgradeRule;
+
+    /// <summary>
+    /// The match's <c>military.soldierUpgrade</c> (<see cref="ISoldierUpgradeRule"/>).
+    /// </summary>
+    public ISoldierUpgradeRule SoldierUpgradeRule =>
+        soldierUpgradeRule ??= World.Rules.TryGet<ISoldierUpgradeRule>(out var r) ? r : new OriginalSoldierUpgrade();
 
     /// <summary>
     /// The casern branch of <c>Production::RequestAllInputs</c> S 00565a70: after the mine test and the test for a product in

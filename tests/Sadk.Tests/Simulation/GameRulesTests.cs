@@ -127,11 +127,15 @@ public sealed class GameRulesTests
         Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", all);
         Assert.Contains(all, r => r.StartsWith("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[")
             && r.EndsWith("=12]"));
+        Assert.Contains("village.placeBuilding=core.game:Core.Game.Village.OriginalPlaceBuilding>refined:Refined.PlaceOnlyWhatTheMenuOffers", all);
+        Assert.Contains("map.patternFlush=core.game:Core.Game.Entities.OriginalPatternFlush>refined:Refined.PatternFlushBothWays", all);
+        Assert.Contains("military.soldierUpgrade=core.game:Core.Game.Military.Barracks.OriginalSoldierUpgrade>refined:Refined.PromoteOnlySoldiers", all);
+        Assert.Contains("military.strike=core.game:Core.Game.Military.OriginalStrike>refined:Refined.DefenderBlocks", all);
         // each fix by its own switch
         var noBlessing = MatchKit.RefinedCatalog(("fieldBlessing", "false")).Rules.Fingerprint.Split(';');
         Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", noBlessing);
         Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", noBlessing);
-        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false")).Rules.Fingerprint);
+        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff).Rules.Fingerprint);
     }
 
     /// <summary>
@@ -144,7 +148,7 @@ public sealed class GameRulesTests
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var core = MatchKit.Build(map, MatchKit.Setup(map));
-        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false")));
+        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff));
         var refined = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog());
         Assert.Equal(core.ComputeChecksum(), off.ComputeChecksum());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());

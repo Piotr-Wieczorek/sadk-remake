@@ -101,6 +101,10 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
         return (delivered, costs, started);
     }
 
+    // the olympic flame (construction time -1) is no type of the build menu: these tests place it by command, which refined's
+    // refined.placeChecks refuses (Refined.PlaceOnlyWhatTheMenuOffers), so the refined matches here run without that fix
+    static readonly (string Name, string Value) PlacesTheFlame = ("placeChecks", "false");
+
     /// <summary>
     /// A temple (<c>sacrificeClay</c>) is an entry of every distribution group a sacrifice needs and receives all its costs; an
     /// olympic flame is an entry only of its own product's groups, so its <c>milk</c> (group <c>milk</c>: bakery, dairy, temple)
@@ -120,7 +124,7 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
         Assert.Equal(4, flame.Delivered["tool"]);
         Assert.Equal(6, flame.Delivered["goat"]);
         Assert.False(flame.Started);
-        var off = Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, MatchKit.RefinedCatalog(("groupedGoods", "false")))!.Value;
+        var off = Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, MatchKit.RefinedCatalog(("groupedGoods", "false"), PlacesTheFlame))!.Value;
         Assert.Equal((12, true, false), off.Costs["milk"]);
         Assert.Equal(0, off.Delivered["milk"]);
         Assert.False(off.Started);
@@ -135,7 +139,7 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
     [Fact]
     public void TheRefinedModGivesAnOlympicFlameItsGroupedGoods()
     {
-        var refined = MatchKit.Available ? MatchKit.RefinedCatalog() : null;
+        var refined = MatchKit.Available ? MatchKit.RefinedCatalog(PlacesTheFlame) : null;
         if (Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, refined) is not { } flame) return;
         Assert.Equal((12, true, true), flame.Costs["milk"]);
         Assert.All(flame.Costs, c => Assert.Equal(c.Value.Needed, flame.Delivered[c.Key]));

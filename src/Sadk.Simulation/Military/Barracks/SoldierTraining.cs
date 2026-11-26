@@ -114,14 +114,15 @@ public sealed partial class SoldierTraining
     /// <summary>
     /// <c>VillageSoldierTraining_Finish</c> S 00566990 (from <c>OnProductionFinished</c> S 00565f80): every running slot
     /// finishes (<see cref="TrainingSlot.Finish"/>), in slot order; a due promotion finishes
-    /// (<see cref="SoldierUpgrade.Finish"/>); the cycle stops. <paramref name="produced"/> receives each soldier good made, for
-    /// the owner's statistics.
+    /// (<see cref="SoldierUpgrade.Finish"/>, from the first level <paramref name="upgrade"/> gives); the cycle stops.
+    /// <paramref name="produced"/> receives each soldier good made, for the owner's statistics.
     /// </summary>
-    public void Finish(RegistryEntry? ownerTribe, Action<RegistryEntry> produced)
+    public void Finish(RegistryEntry? ownerTribe, ISoldierUpgradeRule upgrade, Action<RegistryEntry> produced)
     {
         foreach (var slot in slots)
             if (slot.Running) slot.Finish(building.OutputStock, produced);
-        if (Upgrade.Active) Upgrade.Finish(config, ownerTribe, building.InputStock, building.OutputStock, building.Requests, produced);
+        if (Upgrade.Active)
+            Upgrade.Finish(config, ownerTribe, building.InputStock, building.OutputStock, building.Requests, produced, upgrade, building.Owner);
         Running = false;
     }
 

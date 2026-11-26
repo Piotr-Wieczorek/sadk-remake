@@ -1,4 +1,8 @@
+using Core.Game.Entities;
+using Core.Game.Military;
+using Core.Game.Military.Barracks;
 using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -81,4 +85,71 @@ public sealed class PavedHalvesStayPaved(IStreetSplitRule below) : IStreetSplitR
         var half = below.HalfType(query);
         return query.Type == StreetType.Upgraded && half == StreetType.Land ? StreetType.Upgraded : half;
     }
+}
+
+/// <summary>
+/// <c>village.placeBuilding</c>, fixed: a place command may place only a type the build menu offers its sender
+/// (<c>RebuildBuildingButtons</c> S 00634db0, ingame-ui.md §3.8.10): one of the sender's tribe (<c>tp_addBuilding</c>), with a
+/// construction time above 0 and a size mask, not locked for the sender by the map script (<c>menu.lockBuilding</c>). The
+/// original's handler (<c>HandlePlaceBuilding</c> S 00781980) checks none of the three, so a command can place another tribe's
+/// building, a locked one, or a castle, which completes at once. A type the implementation below refuses stays refused.
+/// Switch: <c>refined.placeChecks</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.PlaceChecks)]
+public sealed class PlaceOnlyWhatTheMenuOffers(IPlaceBuildingRule below) : IPlaceBuildingRule
+{
+    public bool Allows(in PlaceBuildingQuery query) =>
+        below.Allows(query) && !query.Locked && query.Building.Construction.ConstructionTime > 0 && query.Building.Size != 0
+        && OfTribe(query);
+
+    static bool OfTribe(in PlaceBuildingQuery query)
+    {
+        if (query.Tribe is null) return false;
+        foreach (var r in query.Tribe.Buildings)
+            if (r.Entry?.Id == query.Type.Id) return true;
+        return false;
+    }
+}
+
+/// <summary>
+/// <c>map.patternFlush</c>, fixed: the construction flags are recomputed 4 cells around the changed cells on every side. The
+/// original (<c>MapModifier_FlushDirtyRects</c> S 006730e0) moves both corners by −4 (<c>SUB …, 4</c> where + 4 is meant for the
+/// far corner), so it reaches 4 cells towards the origin only and the places right and below a map script's pattern exchange
+/// keep stale flags. The rectangle below is grown to the far corner + 4, within the map. Switch: <c>refined.patternFlush</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.PatternFlush)]
+public sealed class PatternFlushBothWays(IPatternFlushRule below) : IPatternFlushRule
+{
+    public GridRect ConstructionRect(in PatternFlushQuery query) =>
+        below.ConstructionRect(query).Include(Math.Clamp(query.Dirty.X1 + 4, 0, query.Width - 1), Math.Clamp(query.Dirty.Y1 + 4, 0, query.Height - 1));
+}
+
+/// <summary>
+/// <c>military.soldierUpgrade</c>, fixed: a barracks' promotion starts its search at level 1, so it only raises a soldier. The
+/// original (<c>VillageSoldierUpgrade_Finish</c> S 00569970) starts at level 0, whose cost is a weapon and a drink: with those in
+/// the output stock it trains a new soldier there and its coin stays behind in the output stock. A higher first level the
+/// implementation below gives is kept. Switch: <c>refined.soldierPromotion</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.SoldierPromotion)]
+public sealed class PromoteOnlySoldiers(ISoldierUpgradeRule below) : ISoldierUpgradeRule
+{
+    public int FirstLevel(in SoldierUpgradeQuery query) => Math.Max(1, below.FirstLevel(query));
+}
+
+/// <summary>
+/// <c>military.strike</c>, fixed: a strike's hit roll is measured against the defender's blocking chance
+/// (<c>gp_setBlockingChance</c> of the opponent's soldier good), so a higher-level defender blocks more often. The original
+/// (<c>NMovie::Fight::Start</c> S 007798d0) takes the striker's own chance, which acts as the striker's miss chance and grows with
+/// its level (military.md §3.7). The moving-target penalty and the bow's hit-chance factor stay; the threshold is the
+/// implementation below's, asked with the defender's chance in the striker's place. Strike value and damage pass through.
+/// Switch: <c>refined.defenderBlocks</c>.
+/// </summary>
+[Rule(Setting = RefinedSettings.DefenderBlocks)]
+public sealed class DefenderBlocks(IStrikeRule below) : IStrikeRule
+{
+    public int HitThreshold(in HitThresholdQuery query) => below.HitThreshold(query with { BlockingChance = query.OpponentBlockingChance });
+
+    public int StrikeValue(in StrikeValueQuery query) => below.StrikeValue(query);
+
+    public int Damage(in DamageQuery query) => below.Damage(query);
 }

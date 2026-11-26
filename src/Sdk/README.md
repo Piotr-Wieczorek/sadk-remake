@@ -677,8 +677,8 @@ with the original. `validate-mods` lists every rule with its layers. The engine 
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
 buildings a goods distribution group serves); the shipped `refined` mod changes both. A mod may declare rules of its own
 (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change, as core.game does
-for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Military`, `Core.Game.Navy`, `Core.Game.Net`,
-`Core.Game.Settlers`, `Core.Game.Transport`, `Core.Game.Victory`):
+for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Entities`, `Core.Game.Military`, `Core.Game.Navy`,
+`Core.Game.Net`, `Core.Game.Settlers`, `Core.Game.Transport`, `Core.Game.Victory`, `Core.Game.Village`):
 
 - `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
   original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
@@ -688,7 +688,17 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Mili
   bow's hit-chance factor; the query also carries the opponent's chance), `StrikeValue` what a sword's hit deals (the base
   value times the group multiplier, rounded), `Damage` what a hit takes (`max(1, value − armour)`, a projectile's too).
   A mod's own shot asks the same rule (`military.StrikeRules.HitThresholdOf(q)`, `DamageOf(q)`), so another mod's change
-  holds for it;
+  holds for it; refined's `DefenderBlocks` takes the opponent's chance;
+- `military.soldierUpgrade` (`ISoldierUpgradeRule`, base `OriginalSoldierUpgrade`): the lowest level a barracks' promotion
+  may make (0 in the original, so a weapon and a drink in its output stock become a new soldier and the coin stays there,
+  S 00569970); refined's `PromoteOnlySoldiers` starts at 1;
+- `village.placeBuilding` (`IPlaceBuildingRule`, base `OriginalPlaceBuilding`): whether a place command may place its type
+  for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
+  type (the original allows every type, S 00781980); refined's `PlaceOnlyWhatTheMenuOffers` allows only what the build menu
+  offers;
+- `map.patternFlush` (`IPatternFlushRule`, base `OriginalPatternFlush`): the cells whose construction flags are recomputed
+  after a map script exchanged patterns (the original reaches 4 cells towards the origin only, S 006730e0); refined's
+  `PatternFlushBothWays` reaches 4 cells on every side;
 - `navy.routeCapacity` (`IRouteCapacityRule`): how many ships of one player a sea route takes (one in the original), the
   query saying whether the ship would be a ferry;
 - `net.streetUpgrade` (`IStreetUpgradeRule`, base `OriginalStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
@@ -1713,12 +1723,13 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
   `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
-  `MapEntity`, `ResourceSystem.AnimalById`, `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`,
-  `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
-  `ResourceSystem.DepositById`, `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
-  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
-  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
-  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
+  `IPatternFlushRule`, `MapEntity`, `OriginalPatternFlush`, `PatternFlushQuery`, `ResourceSystem.AnimalById`,
+  `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`,
+  `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`,
+  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
+  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
+  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`,
+  `ResourceSystem.SpawnAnimalWalking`
 - `Core.Game.Map`: `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `DamageQuery`,
@@ -1730,6 +1741,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
   `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
   `StrikeRules.TakeDamage`, `StrikeValueQuery`
+- `Core.Game.Military.Barracks`: `ISoldierUpgradeRule`, `OriginalSoldierUpgrade`, `SoldierUpgradeQuery`
 - `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
   `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
   `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
@@ -1800,10 +1812,11 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `VictoryConditionAttribute`, `VictoryConditionNames`, `VictoryConditionQuery`, `VictoryContext`,
   `VictorySystem.Condition`, `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareWinner`,
   `WinConditions`
-- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IProductionCycle`,
-  `ISettlerOrders`, `OrderContext`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`,
-  `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`,
-  `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IPlaceBuildingRule`,
+  `IProductionCycle`, `ISettlerOrders`, `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingQuery`,
+  `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`,
+  `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`,
+  `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`

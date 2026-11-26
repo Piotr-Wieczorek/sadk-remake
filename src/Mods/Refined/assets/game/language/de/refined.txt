@@ -4,3 +4,7 @@
 !refined.longWaterStreets	Wasserwege queren auch tiefes Wasser, begrenzt durch ihre Länge
 !refined.waterStreetLength	Höchstzahl der Wasserfelder, die ein Wasserweg quert
 !refined.pavedSplits	Eine Flagge auf einem gepflasterten Weg lässt beide Hälften gepflastert
+!refined.placeChecks	Gebäude lassen sich nur so setzen, wie das Baumenü sie anbietet: keine Burg, kein gesperrter oder fremder Typ
+!refined.patternFlush	Eine Bodenänderung durch das Kartenskript aktualisiert die Bauplätze auf allen Seiten
+!refined.soldierPromotion	Die Beförderung in der Kaserne hebt nur Soldaten an und bildet keinen auf Kosten der Münze aus
+!refined.defenderBlocks	Ein Schlag wird mit der Blockchance des Verteidigers abgewehrt, nicht mit der des Angreifers

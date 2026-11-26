@@ -1,6 +1,6 @@
-<Mod id="refined" version="0.2.0">
+<Mod id="refined" version="0.3.0">
   <Title>Refined rules</Title>
-  <Description>The remake's fixes of the original's simulation bugs (the second table of docs/known-bugs.md), each switched by its own setting on the Options screen's Game tab: the Egyptians' blessing of the fields doubles their grain, and goods of a distribution group reach every building that ordered them (the olympic flame's milk). It changes the simulation: every player of a match needs it, and a match with it no longer runs in step with the original game.</Description>
+  <Description>The remake's fixes of the original's simulation bugs (the second table of docs/known-bugs.md), each switched by its own setting on the Options screen's Game tab: the Egyptians' blessing of the fields doubles their grain, goods of a distribution group reach every building that ordered them (the olympic flame's milk), water streets are limited by their length, a flag keeps a paved street paved, buildings are placed only as the build menu offers them, a map script's ground change updates the building places on every side, a barracks' promotion only raises soldiers, and a strike is blocked by the defender's chance. It changes the simulation: every player of a match needs it, and a match with it no longer runs in step with the original game.</Description>
   <Dependencies>
     <!-- it wraps the rules of core.game, the base game built into the engine, which always loads first -->
     <Requires id="core.game"/>
