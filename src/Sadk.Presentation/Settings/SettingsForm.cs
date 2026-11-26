@@ -31,20 +31,18 @@ public partial class SettingsForm : VBoxContainer
     public SettingsForm() { }
 
     /// <param name="section">the settings shown and changed</param>
-    /// <param name="tab">only the settings of this tab (<see cref="SettingAttribute.Tab"/>; empty: the section's untabbed
-    /// ones); null: all</param>
-    /// <param name="only">only these settings (property names), in this order; null: all of the tab</param>
+    /// <param name="only">only these settings (property names), in this order; null: all of the section</param>
     /// <param name="except">settings left out (property names)</param>
     /// <param name="headings">group headings for elements with more than one shown setting</param>
-    public SettingsForm(SettingsSection section, string? tab = null, IReadOnlyList<string>? only = null,
-        IReadOnlyCollection<string>? except = null, bool headings = true)
+    public SettingsForm(SettingsSection section, IReadOnlyList<string>? only = null, IReadOnlyCollection<string>? except = null,
+        bool headings = true)
     {
         this.section = section;
         var schema = SettingsSchema.Of(section.GetType());
         Name = schema.Element;
         ThemeTypeVariation = ThemeVariations.FormColumn;
         IEnumerable<SettingInfo> shown = only is null
-            ? schema.Settings.Where(s => tab is null || s.Tab == tab)
+            ? schema.Settings
             : only.Select(n => schema.Find(n) ?? throw new ArgumentException($"{schema.Type.Name} has no setting {n}"));
         var list = shown.Where(s => except is null || !except.Contains(s.Name)).ToList();
         string? element = null;

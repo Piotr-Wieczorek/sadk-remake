@@ -7,7 +7,7 @@ namespace Refined;
 /// mods screen, off by default. Each fix is an implementation of one of the engine's game rules
 /// (<see cref="FieldBlessingOfEveryFarm"/>, <see cref="GroupsAdmitEveryNeed"/>, <see cref="WaterStreetsByLength"/>)
 /// that wraps core.game's (the original's) and is switched by a match setting of its own (<see cref="RefinedSettings"/>, in
-/// its section on core.game's GAME tab of the options), on by default. A fix switched off passes every call to the rule below
+/// its section on the Game tab of the options), on by default. A fix switched off passes every call to the rule below
 /// it, so the match runs the original's rule code. The mod changes the simulation: it belongs to the match set, and a match
 /// with any fix on runs by other rules than the original (its checksum says so from the first net tick,
 /// <c>RuleSet.WriteChecksum</c>); with every fix off its checksums are the original's.
@@ -52,7 +52,7 @@ public sealed class RefinedSettings : ISettingsStage
 
     public void Declare(ModSettings settings)
     {
-        // beside the game's options on core.game's tab (a tab of refined's own when core.game adds none, mods.md §6.2)
+        // on the engine's game tab, after core.game's options (mods.md §6.2)
         settings.Section("refined", tab: "game");
         settings.Bool(FieldBlessing, true, SettingScope.Match, "The blessing of the fields doubles every farm's harvest (the Egyptians' too)");
         settings.Bool(GroupedGoods, true, SettingScope.Match, "Grouped goods reach every building that ordered them (the olympic flame)");

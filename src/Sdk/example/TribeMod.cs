@@ -18,8 +18,8 @@ public sealed class TribeMod : IMod, IDataStage, ISettingsStage
     }
 
     /// <summary>
-    /// The settings stage runs before the data stage. The section puts the setting on core.game's GAME tab of the options
-    /// (on a tab of this mod's own without core.game); its label is the text key <c>!example.tribe.startWithBoats</c> where a text
+    /// The settings stage runs before the data stage. The section puts the setting on the Game tab of the options, after the
+    /// base game's rules; its label is the text key <c>!example.tribe.startWithBoats</c> where a text
     /// table has it, else the description.
     /// </summary>
     public void Declare(ModSettings s)

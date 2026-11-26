@@ -116,9 +116,4 @@ public sealed class SettingAttribute : Attribute
     /// The numbers the options screen offers; without <see cref="Min"/> and <see cref="Max"/> also the only valid ones.
     /// </summary>
     public int[]? Choices { get; set; }
-
-    /// <summary>
-    /// The tab of the options screen it shows on (empty: the section's first).
-    /// </summary>
-    public string Tab { get; set; } = "";
 }

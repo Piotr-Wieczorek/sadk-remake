@@ -310,18 +310,21 @@ bars, combo boxes and sliders (sadk-resurrected `docs/sim/frontend-screens.md` Â
 the main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its
 key O. Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at
 each opening and freed after its fade-out; while it exists an offline match stands still. The tabs and their groups come
-from the options registry (`EngineOptions.Build`, `Sadk.Engine.Settings.OptionsRegistry`): the engine's tabs Graphics
-(display, the graphics preset and, with the advanced graphics, the original's VIDEO group), Shadows and Quality (advanced
-only), Sound, Controls (`keys`: the key bindings, then core.game's INPUT group with the camera and cursor), Interface
-(language, font, the "Advanced graphics" switch), then the mods' places in load order: core.game's own tab Game (`game`:
-its GAME group, refined's switches in a group after it; a mod's user settings first, then its match settings under a note:
-they apply to new matches, a running match keeps the values it started with; then its startup settings under a note: they
-apply when the mods load again);
-a mod that names no place gets a tab of its own. There is no Mods tab. By default the graphics show only the five quality
+from the options registry (`EngineOptions.Build`, `Sadk.Engine.Settings.OptionsRegistry`), after the original's groups
+VIDEO, AUDIO, INPUT, GAME and NETWORK: the engine's tabs Display (`display`: the original's VIDEO group with the window,
+the graphics preset, the render scale and upscaler, anti-aliasing, texture filtering; Effects: SSAO and depth of field;
+Performance: the terrain cache and the batching), Graphics (`graphics`: Landscape, Objects, Shadows, Water and
+reflections), Sound, Controls (`keys`: core.game's INPUT group with the camera and cursor first, then the key bindings:
+the engine's camera keys and one group per mod), Game (`game`: the interface's language, font and cursor, then the mods'
+game sections: core.mainmenu's menu background, core.game's GAME group, refined's switches), then the mods' own tabs in
+load order (core.game's Multiplayer). A mod's user settings stand first in its section, then its match settings under a
+note (they apply to new matches, a running match keeps the values it started with), then its startup settings under a note
+(they apply when the mods load again); a mod that names no place gets a tab of its own. There is no Mods tab, and no
+simple or advanced view: every setting is always shown. The preset stands in the VIDEO group after the window: one of the five quality
 presets (`GraphicsPresets`: the original's presets 0..4, `Settings::ApplyQualityPreset` S 00695860, extended to the remake's
 settings that cost; the first start picks one by the adapter kind, `GraphicsPresets.Detected`: discrete 4, integrated
-and unknown 1, virtual or CPU 0), and Custom when the settings hold none of them; "Advanced graphics" shows
-every graphics control. Every setting appears exactly once (with the advanced graphics): of the original's 27 options, 11
+and unknown 1, virtual or CPU 0) sets every value it covers on both graphics tabs at once, and the box shows Custom when
+the settings hold none of them. Every setting appears exactly once: of the original's 27 options, 11
 keep their own control, 7 are shown as the remake's finer control for the same value, and 9 are not shown (`cDetail` and `cTextureQuality` have no
 effect yet, the lobby options and the connection type have no lobby or network yet; `OptionsLayout.OriginalPlaces`). The
 camera: `core.game.camera.zoom` is `Unlocked` (default: the original camera's zoom goes continuously from its nearest step

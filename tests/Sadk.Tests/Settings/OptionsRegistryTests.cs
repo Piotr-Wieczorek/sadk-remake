@@ -7,8 +7,7 @@ namespace Sadk.Tests.Settings;
 
 /// <summary>
 /// The options' tabs and sections (<see cref="OptionsRegistry"/>, docs/remake/mods.md §6.2 "Where a mod's settings show") and the
-/// graphics presets of the simple view (<see cref="GraphicsPresets"/>, renderer.md §19; <c>Settings::ApplyQualityPreset</c>
-/// S 00695860).
+/// graphics presets (<see cref="GraphicsPresets"/>, renderer.md §19; <c>Settings::ApplyQualityPreset</c> S 00695860).
 /// </summary>
 public sealed class OptionsRegistryTests
 {
@@ -34,12 +33,18 @@ public sealed class OptionsRegistryTests
     public void TheEnginesTabsComeFirstAndHaveNoModsTab()
     {
         var r = Build(new ModSettings());
-        Assert.Equal(new[] { "graphics", "shadows", "quality", "audio", "keys", "interface" }, r.Tabs.Select(t => t.Id));
+        Assert.Equal(new[] { "display", "graphics", "audio", "keys", "game" }, r.Tabs.Select(t => t.Id));
         Assert.All(r.Tabs, t => Assert.Equal(OptionsRegistry.Engine, t.Owner));
-        // without the advanced graphics the shadows and quality tabs have nothing to show
-        Assert.Equal(new[] { "graphics", "audio", "keys", "interface" }, r.Shown(advanced: false).Select(t => t.Id));
-        Assert.Equal(new[] { "display", "preset" }, r.SectionsOf("graphics", advanced: false).Select(s => s.Id));
-        Assert.Equal(new[] { "display", "preset", "video" }, r.SectionsOf("graphics").Select(s => s.Id));
+        // every tab shows: there is no simple view that hides some
+        Assert.Equal(r.Tabs.Select(t => t.Id), r.Shown().Select(t => t.Id));
+        Assert.Equal(new[] { "video", "effects", "performance" }, r.SectionsOf("display").Select(s => s.Id));
+        Assert.Equal(new[] { "landscape", "objects", "shadows", "water" }, r.SectionsOf("graphics").Select(s => s.Id));
+        Assert.Equal(new[] { "interface" }, r.SectionsOf("game").Select(s => s.Id));
+        // the original's VIDEO group: the window, then the preset, then the picture settings it sets
+        var video = r.Sections.Single(s => s.Id == "video").Items;
+        Assert.Equal(EngineOptions.WindowSize, video[0]);
+        Assert.Equal(EngineOptions.Preset, video[5]);
+        Assert.Equal(EngineOptions.Item<RenderSettings>(nameof(RenderSettings.RenderScale)), video[6]);
         // a key binding of an action of no known mod: a section titled by its first name part
         Assert.Equal(new[] { "keys", "keys.a" }, r.SectionsOf("keys").Select(s => s.Id));
     }
@@ -68,8 +73,8 @@ public sealed class OptionsRegistryTests
         var r = Build(mods);
         Assert.Equal("b.tab", r.Tabs[^1].Id);
         Assert.Equal("b", r.Tabs[^1].Owner);
-        // the engine's sections first, then the mods' in load order; a section id taken already gets its mod's id
-        Assert.Equal(new[] { "keys", "keys.a", "camera", "b.camera" }, r.SectionsOf("keys").Select(s => s.Id));
+        // the mods' sections in load order, then the key bindings; a section id taken already gets its mod's id
+        Assert.Equal(new[] { "camera", "b.camera", "keys", "keys.a" }, r.SectionsOf("keys").Select(s => s.Id));
         Assert.Equal(new[] { "a.shake" }, r.Sections.Single(s => s.Id == "camera").Items);
         Assert.Equal("!a.camera", r.Sections.Single(s => s.Id == "camera").TitleKey);
         Assert.Equal(new[] { "trade", "b" }, r.SectionsOf("b.tab").Select(s => s.Id));
@@ -91,31 +96,45 @@ public sealed class OptionsRegistryTests
                 s.Bool("on", true, SettingScope.User);
             }));
         var r = Build(mods);
-        Assert.Equal(new[] { "plain", "lost" }, r.Tabs.Skip(6).Select(t => t.Id));
+        Assert.Equal(new[] { "plain", "lost" }, r.Tabs.Skip(5).Select(t => t.Id));
         Assert.Equal("Title of plain", r.Tab("plain")!.TitleKey);
         Assert.Equal(new[] { "plain.on" }, r.SectionsOf("plain").Single().Items);
         Assert.Equal(new[] { "lost.on" }, r.SectionsOf("lost").Single().Items);
     }
 
     [Fact]
-    public void UnlistedAndAdvancedSettingsAreLeftOutWhereTheyShouldBeAndMatchSettingsListed()
+    public void UnlistedSettingsAreLeftOutAndMatchSettingsListed()
     {
         var mods = Declared(("m", s =>
         {
-            s.Section("look", tab: "graphics", advanced: true);
+            s.Section("look", tab: "graphics");
             s.Bool("glow", true, SettingScope.User);
             s.Unlisted();
             s.Int("stored", 0, SettingScope.User);
-            s.Section("rules", tab: "interface");
+            s.Section("rules", tab: "game");
             s.Int("speed", 2, SettingScope.Match);
         }));
         var r = Build(mods);
-        Assert.Equal(new[] { "display", "preset" }, r.SectionsOf("graphics", advanced: false).Select(s => s.Id));
-        Assert.Equal(new[] { "display", "preset", "video", "look" }, r.SectionsOf("graphics").Select(s => s.Id));
+        Assert.Equal(new[] { "landscape", "objects", "shadows", "water", "look" }, r.SectionsOf("graphics").Select(s => s.Id));
         Assert.DoesNotContain(r.Sections, s => s.Items.Contains("m.stored"));
         // a section of match settings is shown: outside a match it sets a new match's value, in one it sends the match's command
+        Assert.Equal(new[] { "interface", "rules" }, r.SectionsOf("game").Select(s => s.Id));
         Assert.Contains(r.Sections, s => s.Id == "rules" && s.Items.Contains("m.speed"));
         Assert.True(mods.Has("m.stored"));
+    }
+
+    [Fact]
+    public void AModSectionThatTakesTheKeyBindingsIdLeavesThemAnother()
+    {
+        var r = Build(Declared(("m", s =>
+        {
+            s.Section("keys", tab: "keys");
+            s.Bool("on", true, SettingScope.User);
+        })));
+        Assert.Equal(new[] { "keys", "keys.bindings", "keys.a" }, r.SectionsOf("keys").Select(s => s.Id));
+        Assert.Equal(new[] { "m.on" }, r.Sections.Single(s => s.Id == "keys").Items);
+        Assert.Equal(OptionsRegistry.Engine, r.Sections.Single(s => s.Id == "keys.bindings").Owner);
+        Assert.Empty(r.Problems);
     }
 
     [Fact]

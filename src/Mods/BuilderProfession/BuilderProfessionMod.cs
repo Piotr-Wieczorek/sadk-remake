@@ -6,7 +6,7 @@ namespace BuilderProfession;
 /// builderprofession, "Builder uses building profession" (docs/remake/mods.md §14.4, a settler's profession changed in place):
 /// when a construction is done, its builder becomes the building's first worker where it stands instead of walking back to a
 /// depot (<see cref="BuilderBecomesWorker"/>, a layer over core.game's <c>construction.builderFinished</c>). Switched by a match
-/// setting of its own (<see cref="BuilderProfessionSettings"/>, on core.game's GAME tab of the options), on by default; switched
+/// setting of its own (<see cref="BuilderProfessionSettings"/>, on the Game tab of the options), on by default; switched
 /// off, every call passes to the original's rule, so the match runs the original's code and checksums.
 /// </summary>
 public sealed class BuilderProfessionMod : IMod

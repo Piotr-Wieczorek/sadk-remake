@@ -7,7 +7,7 @@ namespace Sadk.Engine.Mods;
 /// <code><![CDATA[
 /// public void Declare(ModSettings s)
 /// {
-///     s.Section("vikings", "!vikings.options", tab: "game");   // into core.game's GAME tab
+///     s.Section("vikings", "!vikings.options", tab: "game");   // onto the Game tab, beside the base game's rules
 ///     s.Bool("richFisheries", true, SettingScope.Startup);
 ///     s.Section("vikingsCamera", "!vikings.camera", tab: "keys");
 ///     s.Float("shakeOnRaid", 0.5f, 0f, 1f, SettingScope.User);

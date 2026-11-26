@@ -18,7 +18,6 @@ public sealed class SettingInfo
         Min = a.Min;
         Max = a.Max;
         Choices = a.Choices;
-        Tab = a.Tab;
         Default = defaultValue;
         TextPrefix = textPrefix;
         TextKey = Element.Length == 0 ? $"{textPrefix}.{Attribute}" : $"{textPrefix}.{Element}.{Attribute}";
@@ -48,7 +47,6 @@ public sealed class SettingInfo
     public double Max { get; }
     public double Step { get; }
     public int[]? Choices { get; }
-    public string Tab { get; }
 
     /// <summary>
     /// The value a new section object has.

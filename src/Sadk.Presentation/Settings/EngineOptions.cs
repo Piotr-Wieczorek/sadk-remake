@@ -6,11 +6,22 @@ namespace Sadk.Presentation.Settings;
 
 /// <summary>
 /// The engine's tabs and sections of the options (<see cref="OptionsRegistry"/>, docs/remake/mods.md §6.2) and the registry the
-/// options screens are made from: the engine's places first, then the mods' (<see cref="ModSettings.Tab"/>,
-/// <see cref="ModSettings.Section"/>). The engine's tabs in their order: <c>graphics</c> (the display, the graphics preset and,
-/// with the advanced graphics, the renderer's world settings under the original's <c>!VIDEO</c>), <c>shadows</c> and
-/// <c>quality</c> (advanced only), <c>audio</c> (the original's <c>!AUDIO</c>), <c>keys</c> (the key bindings: the engine's
-/// actions, then one section per mod with actions), <c>interface</c> (the language, the font, the advanced graphics switch).
+/// options screens are made from: the engine's places, then the mods' (<see cref="ModSettings.Tab"/>,
+/// <see cref="ModSettings.Section"/>), then the key bindings. Every setting is shown, each exactly once; there is no simple
+/// and advanced view (the maintainer, 2026-11-26: the options streamlined, related settings together, fewer tabs). The
+/// engine's tabs in their order, after the original's option groups (<c>!VIDEO</c>, <c>!AUDIO</c>, <c>!INPUT</c>,
+/// <c>!GAME</c>):
+/// <list type="bullet">
+/// <item><c>display</c>: the original's <c>!VIDEO</c> group (the window, the graphics preset, which sets many of the
+/// renderer's settings at once, then the picture: scaling, anti-aliasing, texture filtering), the post effects and the
+/// renderer's performance tuning;</item>
+/// <item><c>graphics</c>: how the world is drawn: the landscape, the objects, the shadows, the water and its reflections;</item>
+/// <item><c>audio</c>: the original's <c>!AUDIO</c> with the remake's ambience, voice and mute switch;</item>
+/// <item><c>keys</c>: the mods' sections first (core.game's camera and mouse, the original's <c>!INPUT</c>), then the key
+/// bindings: the engine's actions (the camera's), then one section per mod with actions;</item>
+/// <item><c>game</c>: the interface (language, font, cursor), then the mods' game sections (core.game's <c>!GAME</c>, the
+/// rule switches of mods such as refined).</item>
+/// </list>
 /// </summary>
 public static class EngineOptions
 {
@@ -37,16 +48,15 @@ public static class EngineOptions
     /// <summary>
     /// The engine's tab ids in their order.
     /// </summary>
-    public const string GraphicsTab = "graphics", ShadowsTab = "shadows", QualityTab = "quality", AudioTab = "audio", KeysTab = "keys",
-        InterfaceTab = "interface";
+    public const string DisplayTab = "display", GraphicsTab = "graphics", AudioTab = "audio", KeysTab = "keys", GameTab = "game";
 
     /// <summary>
-    /// Other <c>tab</c> names of <c>engine.options</c> and the tab they open (the former screens' names among them).
+    /// Other <c>tab</c> names of <c>engine.options</c> and the tab they open (the former tabs' and screens' names among them).
     /// </summary>
     public static IReadOnlyDictionary<string, string> TabAliases { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["video"] = GraphicsTab, ["window"] = GraphicsTab, ["display"] = GraphicsTab, ["sound"] = AudioTab, ["input"] = KeysTab,
-        ["camera"] = KeysTab, ["language"] = InterfaceTab,
+        ["video"] = DisplayTab, ["window"] = DisplayTab, ["quality"] = DisplayTab, ["shadows"] = GraphicsTab, ["sound"] = AudioTab,
+        ["input"] = KeysTab, ["controls"] = KeysTab, ["camera"] = KeysTab, ["interface"] = GameTab, ["language"] = GameTab,
     };
 
     /// <summary>
@@ -92,51 +102,101 @@ public static class EngineOptions
     }
 
     /// <summary>
-    /// The renderer's settings of a tab (<c>""</c> the world, <c>shadows</c>, <c>quality</c>) in their declared order, without
-    /// <see cref="NotShownRender"/>.
+    /// The renderer's settings on the options, by section: its tab, id and title, then its settings in their order. Every
+    /// setting of <see cref="RenderSettings"/> but <see cref="NotShownRender"/> stands in one of them, once. The section
+    /// <c>video</c> is the original's VIDEO group, which holds the window's settings and the graphics preset
+    /// (<see cref="Preset"/>) before these, as the original's group holds the resolution and the display mode before its
+    /// quality values.
     /// </summary>
-    public static IEnumerable<SettingInfo> RenderOf(string tab) =>
-        SettingsSchema.Of<RenderSettings>().Settings.Where(s => s.Tab == tab && !NotShownRender.Contains(s.Name));
+    public static IReadOnlyList<(string Tab, string Id, string TitleKey, IReadOnlyList<string> Settings)> RenderSections { get; } =
+        new (string, string, string, IReadOnlyList<string>)[]
+        {
+            (DisplayTab, "video", "!VIDEO", new[]
+            {
+                nameof(RenderSettings.RenderScale), nameof(RenderSettings.Upscaler), nameof(RenderSettings.FsrSharpness),
+                nameof(RenderSettings.Msaa), nameof(RenderSettings.ScreenSpaceAA), nameof(RenderSettings.Taa),
+                nameof(RenderSettings.Anisotropy), nameof(RenderSettings.MipmapBias),
+            }),
+            (DisplayTab, "effects", "!engine.options.group.effects", new[]
+            {
+                nameof(RenderSettings.Ssao), nameof(RenderSettings.SsaoIntensity), nameof(RenderSettings.SsaoRadius),
+                nameof(RenderSettings.SsaoLightAffect), nameof(RenderSettings.DepthOfField), nameof(RenderSettings.DepthOfFieldStrength),
+            }),
+            (DisplayTab, "performance", "!engine.options.group.performance", new[]
+            {
+                nameof(RenderSettings.TerrainCache), nameof(RenderSettings.RegionBlocks), nameof(RenderSettings.ObjectVisibility),
+            }),
+            (GraphicsTab, "landscape", "!engine.options.group.landscape", new[]
+            {
+                nameof(RenderSettings.TerrainDetail), nameof(RenderSettings.TerrainLod), nameof(RenderSettings.GroundDetail),
+                nameof(RenderSettings.TerrainOcclusion), nameof(RenderSettings.TerrainOcclusionStrength), nameof(RenderSettings.Sky),
+                nameof(RenderSettings.Fog), nameof(RenderSettings.FogCurve), nameof(RenderSettings.FogOfWar),
+            }),
+            (GraphicsTab, "objects", "!engine.options.group.objects", new[]
+            {
+                nameof(RenderSettings.BuildingLod), nameof(RenderSettings.ObjectDetails), nameof(RenderSettings.CharacterLod),
+                nameof(RenderSettings.CharacterOwnPhase), nameof(RenderSettings.PixelLight), nameof(RenderSettings.BlendedFoliage),
+                nameof(RenderSettings.Particles), nameof(RenderSettings.DecalClip), nameof(RenderSettings.StreetCrossings),
+            }),
+            (GraphicsTab, "shadows", "!engine.options.group.shadows", new[]
+            {
+                nameof(RenderSettings.Shadows), nameof(RenderSettings.ShadowQuality), nameof(RenderSettings.ShadowMapSize),
+                nameof(RenderSettings.ShadowSplits), nameof(RenderSettings.ShadowFilter), nameof(RenderSettings.ShadowRange),
+                nameof(RenderSettings.ShadowDarkness), nameof(RenderSettings.ShadowSoftness), nameof(RenderSettings.ShadowBlur),
+            }),
+            (GraphicsTab, "water", "!engine.options.group.water", new[]
+            {
+                nameof(RenderSettings.WaterLook), nameof(RenderSettings.Reflections), nameof(RenderSettings.ReflectionStrength),
+                nameof(RenderSettings.MirrorQuality), nameof(RenderSettings.ReflectionDetail), nameof(RenderSettings.ReflectionScale),
+                nameof(RenderSettings.ReflectionRange), nameof(RenderSettings.ReflectionRate), nameof(RenderSettings.ReflectObjects),
+                nameof(RenderSettings.ReflectionShadows), nameof(RenderSettings.ReflectionFog), nameof(RenderSettings.MirrorMinDepth),
+            }),
+        };
 
     /// <summary>
-    /// The options' tabs and sections: the engine's, then the mods' places.
+    /// The options' tabs and sections: the engine's, then the mods' places, then the key bindings (after the mods' sections on
+    /// the keys tab, so that the camera and mouse settings stand above the long lists of keys).
     /// </summary>
     /// <param name="mods">the loaded mods' settings (null: none)</param>
     /// <param name="actions">the declared input actions in their order (<see cref="InputSettings.Actions"/>), for the keys tab</param>
     public static OptionsRegistry Build(ModSettings? mods, IReadOnlyList<string> actions)
     {
         var r = new OptionsRegistry();
+        r.AddTab(DisplayTab, "!engine.options.tab.display");
         r.AddTab(GraphicsTab, "!engine.options.tab.graphics");
-        r.AddTab(ShadowsTab, "!engine.options.tab.shadows");
-        r.AddTab(QualityTab, "!engine.options.tab.quality");
         r.AddTab(AudioTab, "!engine.options.tab.audio");
         r.AddTab(KeysTab, "!engine.options.tab.keys");
-        r.AddTab(InterfaceTab, "!engine.options.tab.interface");
+        r.AddTab(GameTab, "!engine.options.tab.game");
 
-        r.AddSection(GraphicsTab, "display", "!engine.options.group.display", new[]
+        // the original's !VIDEO group: the window (its first control, cVideoMode, is the window's size), the preset, then the
+        // renderer's picture settings
+        var window = new[]
         {
             WindowSize, Item<WindowSettings>(nameof(WindowSettings.Mode)), Item<WindowSettings>(nameof(WindowSettings.Screen)),
-            Item<WindowSettings>(nameof(WindowSettings.VSync)), Item<WindowSettings>(nameof(WindowSettings.MaxFps)),
-        });
-        r.AddSection(GraphicsTab, "preset", "!engine.options.group.preset", new[] { Preset });
-        // the original's !VIDEO group with the renderer's world settings
-        r.AddSection(GraphicsTab, "video", "!VIDEO", RenderOf("").Select(s => Item<RenderSettings>(s.Name)), advanced: true);
-        r.AddSection(ShadowsTab, "shadows", "!engine.options.group.shadows", RenderOf("shadows").Select(s => Item<RenderSettings>(s.Name)), advanced: true);
-        r.AddSection(QualityTab, "quality", "!engine.options.group.quality", RenderOf("quality").Select(s => Item<RenderSettings>(s.Name)), advanced: true);
+            Item<WindowSettings>(nameof(WindowSettings.VSync)), Item<WindowSettings>(nameof(WindowSettings.MaxFps)), Preset,
+        };
+        foreach (var (tab, id, title, settings) in RenderSections)
+        {
+            var items = settings.Select(Item<RenderSettings>);
+            r.AddSection(tab, id, title, id == "video" ? window.Concat(items) : items);
+        }
         // the original's four sliders first, then the remake's ambience and voice and the mute switch
         r.AddSection(AudioTab, "audio", "!AUDIO", new[]
         {
             nameof(AudioSettings.Master), nameof(AudioSettings.Music), nameof(AudioSettings.Effects), nameof(AudioSettings.Interface),
             nameof(AudioSettings.Ambience), nameof(AudioSettings.Voice), nameof(AudioSettings.MuteInBackground),
         }.Select(Item<AudioSettings>));
-        foreach (var (id, owner, title, list) in KeyGroups(mods, actions))
-            r.AddSection(KeysTab, id, title, list.Select(a => InputPrefix + a), owner);
-        r.AddSection(InterfaceTab, "interface", "!engine.options.group.interface", new[]
+        r.AddSection(GameTab, "interface", "!engine.options.group.interface", new[]
         {
-            Language, Item<InterfaceSettings>(nameof(InterfaceSettings.Font)), Item<InterfaceSettings>(nameof(InterfaceSettings.AdvancedGraphics)),
-            Item<InterfaceSettings>(nameof(InterfaceSettings.OriginalCursor)),
+            Language, Item<InterfaceSettings>(nameof(InterfaceSettings.Font)), Item<InterfaceSettings>(nameof(InterfaceSettings.OriginalCursor)),
         });
         if (mods is not null) r.AddMods(mods);
+        foreach (var (id, owner, title, list) in KeyGroups(mods, actions))
+        {
+            // a mod's section may have taken the id first
+            var free = r.Sections.Any(s => s.Id == id) ? $"{id}.bindings" : id;
+            r.AddSection(KeysTab, free, title, list.Select(a => InputPrefix + a), owner);
+        }
         return r;
     }
 

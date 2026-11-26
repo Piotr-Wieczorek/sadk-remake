@@ -68,8 +68,6 @@ public sealed partial class OptionsPanel : Control
     OptionsPlan? plan;
     UiTabs? tabs;
     bool loading;
-    // whether the plan shows every graphics control (InterfaceSettings.AdvancedGraphics when it was made)
-    bool advanced;
 
     // a tab's page: its clip, its content (the bars) and its scroll
     sealed class Page
@@ -148,39 +146,13 @@ public sealed partial class OptionsPanel : Control
 
     OptionsPlan MakePlan(XDocument options)
     {
-        advanced = targets.Interface.AdvancedGraphics;
         var p = OptionsLayout.Plan(new OptionsSources
         {
             Options = options, Settings = tabsLayout, Mods = mods, Actions = InputSettings.Current.Actions.Where(a => InputMap.HasAction(a)).ToList(),
-            Languages = LanguageEntries(), Screens = ScreenEntries(), Advanced = advanced,
+            Languages = LanguageEntries(), Screens = ScreenEntries(),
         });
         foreach (var problem in p.Registry.Problems) GD.PrintErr($"core.game.options: {problem}");
         return p;
-    }
-
-    /// <summary>
-    /// Makes the tabs again (the advanced graphics were switched): every control anew from a new plan, the shown tab kept where
-    /// it is still there (else the interface tab, where the switch is) [the remake's own].
-    /// </summary>
-    void Rebuild()
-    {
-        if (layout?.Root is null || plan is null) return;
-        var shownTab = ActiveTab;
-        foreach (var child in GetChildren())
-        {
-            RemoveChild(child);
-            child.QueueFree();
-        }
-        Array.Clear(controls);
-        videoModes.Clear();
-        refreshers.Clear();
-        pages.Clear();
-        fitted.Clear();
-        tabs = null;
-        plan = MakePlan(layout);
-        Build(plan);
-        Load();
-        if (shownTab is null || !ShowTab(shownTab, fade: false)) ShowTab(EngineOptions.InterfaceTab, fade: false);
     }
 
     // ── the layout ──
@@ -676,14 +648,6 @@ public sealed partial class OptionsPanel : Control
     void Reload()
     {
         if (loading) return;
-        // the advanced graphics switched: other tabs, made anew once the change is through (the switch's own combo box is among
-        // what goes)
-        if (targets.Interface.AdvancedGraphics != advanced)
-        {
-            advanced = targets.Interface.AdvancedGraphics;
-            Callable.From(Rebuild).CallDeferred();
-            return;
-        }
         Load();
     }
 

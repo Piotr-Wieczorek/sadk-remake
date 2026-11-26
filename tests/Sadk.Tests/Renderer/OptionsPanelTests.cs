@@ -310,7 +310,7 @@ public sealed class OptionsPanelTests
         var s = new ModSettings();
         s.SetTitle("core.game", "Base game");
         s.Declare("core.game", new CoreGameSettings());
-        // a mod with a startup switch (as refined's), in core.game's game tab
+        // a mod with a startup switch (as refined's), on the game tab
         s.SetTitle("refined", "Refined");
         s.Declare("refined", new StartupSwitch());
         return s;
@@ -353,7 +353,7 @@ public sealed class OptionsPanelTests
         Assert.Equal("!some.label", plan.TipKey("noSuchControl", "!some.label", _ => false));
     }
 
-    static OptionsPlan? Plan(ModSettings? mods = null, bool advanced = true)
+    static OptionsPlan? Plan(ModSettings? mods = null)
     {
         var options = Converted(OptionsPanel.LayoutFile);
         var settings = Converted(OptionsPanel.TabsLayoutFile);
@@ -361,7 +361,7 @@ public sealed class OptionsPanelTests
         return OptionsLayout.Plan(new OptionsSources
         {
             Options = options, Settings = settings, Mods = mods ?? Mods(), Actions = Actions, Languages = new[] { "Deutsch (de)", "English (en)" },
-            Screens = new[] { "!engine.window.screen.auto", "1: 1920x1080" }, HasText = _ => false, Advanced = advanced,
+            Screens = new[] { "!engine.window.screen.auto", "1: 1920x1080" }, HasText = _ => false,
         });
     }
 
@@ -390,24 +390,26 @@ public sealed class OptionsPanelTests
     }
 
     [Fact]
-    public void WithoutTheAdvancedGraphicsTheGraphicsArePresetsOnly()
+    public void ThePresetStandsInTheVideoGroupBesideTheSettingsItSets()
     {
-        var plan = Plan(advanced: false);
+        var plan = Plan();
         if (plan is null) return;
-        Assert.Equal(new[] { "graphics", "audio", "keys", "interface", "game", "multiplayer" }, plan.Tabs.Select(t => t.Name));
-        Assert.Equal(new[] { "barDisplay", "barPreset" }, plan.Tabs[0].Bars.Select(b => b.Name.LocalName));
-        var shown = plan.Controls.SelectMany(c => c.Settings).ToList();
-        // no renderer setting has a control of its own; the preset sets them, the switch on the interface tab shows them
-        Assert.DoesNotContain(shown, x => x.StartsWith("RenderSettings.", StringComparison.Ordinal));
-        Assert.Contains(EngineOptions.Preset, shown);
-        Assert.Contains(EngineOptions.Item<InterfaceSettings>(nameof(InterfaceSettings.AdvancedGraphics)), shown);
-        // everything else is there as with the advanced graphics
-        var all = Plan()!.Controls.SelectMany(c => c.Settings).Where(x => !x.StartsWith("RenderSettings.", StringComparison.Ordinal));
-        Assert.Equal(all.OrderBy(x => x), shown.OrderBy(x => x));
+        // the original's VIDEO group: the window's controls (the original's cVideoMode first), the preset, then the scaling and
+        // the anti-aliasing
+        var video = plan.Tabs.Single(t => t.Name == "display").Bars.Single(b => b.Name.LocalName == "barVideo");
+        var controls = video.Element(OptionsLayout.BaseName("barVideo"))!.Elements().Where(e => e.Attribute("controltype") is not null)
+            .Select(e => e.Name.LocalName).ToList();
+        Assert.Equal("cVideoMode", controls[0]);
+        Assert.Equal(OptionsLayout.PresetControl, controls[5]);
+        Assert.Equal("gfxRenderScale", controls[6]);
         // the preset's entries: the five presets
         var preset = plan.Document.Descendants(OptionsLayout.PresetControl).Single();
         Assert.Equal("5", (string?)preset.Attribute("size"));
         Assert.Equal(GraphicsPresets.All[0].TitleKey, (string?)preset.Attribute("string0"));
+        // every setting a preset sets has its own control too (there is no view of presets only)
+        var shown = plan.Controls.SelectMany(c => c.Settings).ToHashSet();
+        foreach (var (setting, _) in GraphicsPresets.All.SelectMany(p => p.Values).DistinctBy(v => v.Setting))
+            if (!EngineOptions.NotShownRender.Contains(setting)) Assert.Contains(EngineOptions.Item<RenderSettings>(setting), shown);
     }
 
     [Fact]
@@ -442,24 +444,27 @@ public sealed class OptionsPanelTests
     {
         var plan = Plan();
         if (plan is null) return;
-        Assert.Equal(new[] { "graphics", "shadows", "quality", "audio", "keys", "interface", "game", "multiplayer" }, plan.Tabs.Select(t => t.Name));
+        Assert.Equal(new[] { "display", "graphics", "audio", "keys", "game", "multiplayer" }, plan.Tabs.Select(t => t.Name));
         Assert.Equal((940f, 670f), plan.PageSize);
         Assert.Equal(plan.Tabs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)plan.TabControl!.Attribute("count"));
         Assert.Equal("tabControl", (string?)plan.TabControl.Attribute("template"));
         Assert.All(plan.Tabs, t => Assert.True(t.ContentHeight <= plan.PageSize.Height, $"{t.Name}: {t.ContentHeight}"));
-        // the original's groups that stay keep their titles; the sections stand in insertion order, the engine's first
+        // the original's groups that stay keep their titles; the sections stand in insertion order: the engine's, the mods', the
+        // key bindings
         var bars = plan.Tabs.ToDictionary(t => t.Name, t => t.Bars.Select(b => b.Name.LocalName).ToList());
-        Assert.Equal(new[] { "barDisplay", "barPreset", "barVideo" }, bars["graphics"]);
+        Assert.Equal(new[] { "barVideo", "barEffects", "barPerformance" }, bars["display"]);
+        Assert.Equal(new[] { "barLandscape", "barObjects", "barShadows", "barWater" }, bars["graphics"]);
         Assert.Equal(new[] { "barAudio" }, bars["audio"]);
-        Assert.Equal(new[] { "barKeys", "barKeys_core_game", "barInput" }, bars["keys"]);
-        Assert.Equal(new[] { "barGame", "barRefined" }, bars["game"]);
-        Assert.Equal("!VIDEO", plan.Tabs[0].Bars[2].Element("desc")!.Element("text")!.Attribute("content")!.Value);
+        Assert.Equal(new[] { "barInput", "barKeys", "barKeys_core_game" }, bars["keys"]);
+        Assert.Equal(new[] { "barInterface", "barGame", "barRefined" }, bars["game"]);
+        Assert.Equal("!VIDEO", plan.Tabs[0].Bars[0].Element("desc")!.Element("text")!.Attribute("content")!.Value);
+        Assert.Contains(plan.Tabs[0].Bars[0].Descendants(), e => e.Name.LocalName == "cVideoMode");
         // the original's input controls in their original order, core.game's own after them
         var keys = plan.Tabs.Single(t => t.Name == "keys");
-        var input = keys.Bars[^1].Element("inputBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
+        var input = keys.Bars[0].Element("inputBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "sScrollSpeed", "cInvertScrolling", "cBorderScrolling", "cSmartCursor", "cFreeCamera", "modcore_game_camera_style", "modcore_game_camera_zoom" }, input);
         // refined's startup switch under the note
-        var refined = plan.Tabs.Single(t => t.Name == "game").Bars[1].Element("refinedBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
+        var refined = plan.Tabs.Single(t => t.Name == "game").Bars[2].Element("refinedBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "noteStartup0", "modrefined_example" }, refined);
         // core.game's network settings on a tab of their own: the callsign and the host port as edit fields, the public switch
         var multiplayer = plan.Tabs.Single(t => t.Name == "multiplayer").Bars.Single().Descendants()
@@ -478,7 +483,8 @@ public sealed class OptionsPanelTests
     public void TabsBeyondTheTemplatesEightGoOnAlongItsRow()
     {
         var mods = Mods();
-        foreach (var m in new[] { "one", "two", "three" })
+        var extra = new[] { "one", "two", "three", "four", "five" };
+        foreach (var m in extra)
         {
             mods.SetTitle(m, m);
             mods.Declare(m, new TabOfItsOwn(m));
@@ -486,7 +492,7 @@ public sealed class OptionsPanelTests
         var plan = Plan(mods);
         if (plan is null) return;
         Assert.Equal(11, plan.Tabs.Count);
-        Assert.Equal(new[] { "one", "two", "three" }, plan.Tabs.Skip(8).Select(t => t.Name));
+        Assert.Equal(extra, plan.Tabs.Skip(6).Select(t => t.Name));
         var button = plan.TabControl!.Element("tabButton9")!;
         Assert.Equal("tabButton", (string?)button.Attribute("template"));
         Assert.Equal("815 0", (string?)button.Element("deployment")!.Attribute("pos"));
@@ -499,23 +505,29 @@ public sealed class OptionsPanelTests
     {
         var plan = Plan();
         if (plan is null) return;
-        Assert.Equal(3, plan.TabOf("audio"));
-        Assert.Equal(3, plan.TabOf("sound"));
+        Assert.Equal(0, plan.TabOf("display"));
         Assert.Equal(0, plan.TabOf("video"));
+        Assert.Equal(0, plan.TabOf("window"));
+        // the former tabs' names open the tab their settings went to
+        Assert.Equal(0, plan.TabOf("quality"));
         Assert.Equal(1, plan.TabOf("shadows"));
-        Assert.Equal(4, plan.TabOf("keys"));
-        Assert.Equal(4, plan.TabOf("input"));
-        Assert.Equal(5, plan.TabOf("language"));
-        Assert.Equal(4, plan.TabOf("barInput"));
-        Assert.Equal(6, plan.TabOf("game"));
-        Assert.Equal(6, plan.TabOf("refined"));
+        Assert.Equal(1, plan.TabOf("graphics"));
+        Assert.Equal(1, plan.TabOf("water"));
+        Assert.Equal(2, plan.TabOf("audio"));
+        Assert.Equal(2, plan.TabOf("sound"));
+        Assert.Equal(3, plan.TabOf("keys"));
+        Assert.Equal(3, plan.TabOf("input"));
+        Assert.Equal(3, plan.TabOf("barInput"));
+        Assert.Equal(4, plan.TabOf("interface"));
+        Assert.Equal(4, plan.TabOf("language"));
+        Assert.Equal(4, plan.TabOf("game"));
+        Assert.Equal(4, plan.TabOf("refined"));
+        Assert.Equal(5, plan.TabOf("multiplayer"));
         Assert.Equal(-1, plan.TabOf("lobby"));
         Assert.Equal(-1, plan.TabOf("mods"));
-        // without mod settings there is no game tab
+        // without mod settings the engine's tabs only: the game tab holds the interface
         var bare = Plan(new ModSettings());
-        Assert.DoesNotContain(bare!.Tabs, t => t.Name == "game");
-        // the shadows tab is the advanced graphics'
-        Assert.Equal(-1, Plan(advanced: false)!.TabOf("shadows"));
+        Assert.Equal(new[] { "display", "graphics", "audio", "keys", "game" }, bare!.Tabs.Select(t => t.Name));
     }
 
     // ── the original's match camera ──

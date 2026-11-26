@@ -19,14 +19,14 @@ public sealed record OptionsTabInfo(string Id, string TitleKey, string Owner);
 /// <param name="TitleKey">a text key, or a title as it is shown</param>
 /// <param name="Owner"><see cref="OptionsRegistry.Engine"/> or the mod's id</param>
 /// <param name="Items">what its controls show, in order</param>
-/// <param name="Advanced">shown only while the advanced graphics are switched on (renderer.md §19)</param>
-public sealed record OptionsSectionInfo(string Id, string Tab, string TitleKey, string Owner, IReadOnlyList<string> Items, bool Advanced);
+public sealed record OptionsSectionInfo(string Id, string Tab, string TitleKey, string Owner, IReadOnlyList<string> Items);
 
 /// <summary>
 /// The options' tabs and sections (docs/remake/mods.md §6.2, "Where a mod's settings show"): an open registry in which the
 /// engine's tabs and every tab a mod adds are equal and any mod may insert a section into any of them. Tabs stand in the order
 /// they were added (the engine's first, then the mods' in load order), the sections of a tab in the order they were inserted
-/// (the engine's first, then the mods' in load order); there is no other ordering. There is no tab for mods as such: a mod that
+/// (the engine's first, then the mods' in load order, then the engine's key bindings); there is no other ordering. Every
+/// section is always shown: there is no simple and advanced view. There is no tab for mods as such: a mod that
 /// names no place gets a tab of its own under its title. Only the place in the menu comes from here: who owns a setting, where
 /// it is stored and its scope are the setting's own (<see cref="SettingsSection"/>, <see cref="ModSettings"/>).
 /// <para>
@@ -71,26 +71,24 @@ public sealed class OptionsRegistry
     /// <summary>
     /// Inserts a section after the sections inserted so far; a tab not added or an id already taken throws.
     /// </summary>
-    public OptionsSectionInfo AddSection(string tab, string id, string titleKey, IEnumerable<string> items, string owner = Engine,
-                                         bool advanced = false)
+    public OptionsSectionInfo AddSection(string tab, string id, string titleKey, IEnumerable<string> items, string owner = Engine)
     {
         if (Tab(tab) is null) throw new InvalidOperationException($"options section {id}: no tab {tab}");
         if (sections.Any(s => s.Id == id)) throw new InvalidOperationException($"options section {id} inserted twice");
-        var s = new OptionsSectionInfo(id, tab, titleKey, owner, items.ToList(), advanced);
+        var s = new OptionsSectionInfo(id, tab, titleKey, owner, items.ToList());
         sections.Add(s);
         return s;
     }
 
     /// <summary>
-    /// A tab's sections in their order; <paramref name="advanced"/> false leaves out the advanced ones.
+    /// A tab's sections in their order.
     /// </summary>
-    public IEnumerable<OptionsSectionInfo> SectionsOf(string tab, bool advanced = true) =>
-        sections.Where(s => s.Tab == tab && (advanced || !s.Advanced));
+    public IEnumerable<OptionsSectionInfo> SectionsOf(string tab) => sections.Where(s => s.Tab == tab);
 
     /// <summary>
-    /// The tabs that have a section to show (<paramref name="advanced"/> false: one that is not advanced), in their order.
+    /// The tabs that have a section with items to show, in their order.
     /// </summary>
-    public IEnumerable<OptionsTabInfo> Shown(bool advanced) => tabs.Where(t => SectionsOf(t.Id, advanced).Any(s => s.Items.Count > 0));
+    public IEnumerable<OptionsTabInfo> Shown() => tabs.Where(t => SectionsOf(t.Id).Any(s => s.Items.Count > 0));
 
     /// <summary>
     /// Adds the mods' places (<see cref="ModSettings.Tab"/>, <see cref="ModSettings.Section"/>) after what is there: first every
@@ -127,7 +125,7 @@ public sealed class OptionsRegistry
                 Problems.Warning(s.ModId, $"options section {s.Id} is there already; left out");
                 continue;
             }
-            AddSection(tab, id, s.TitleKey ?? titleOf(s.ModId), items, s.ModId, s.Advanced);
+            AddSection(tab, id, s.TitleKey ?? titleOf(s.ModId), items, s.ModId);
         }
     }
 

@@ -664,7 +664,7 @@ public sealed class RenderSettings : SettingsSection
     /// <summary>
     /// The sun's shadow map.
     /// </summary>
-    [Setting("Shadows", "enabled", Tab = "shadows")]
+    [Setting("Shadows", "enabled")]
     public bool Shadows { get; set; } = true;
 
     /// <summary>
@@ -672,7 +672,7 @@ public sealed class RenderSettings : SettingsSection
     /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The buildings cast from 2, the
     /// map objects from 3, the terrain, the buoys and the territory border posts from 5.
     /// </summary>
-    [Setting("Shadows", "quality", Min = 0, Max = ShadowCasters.MaxLevel, Step = 1, Tab = "shadows")]
+    [Setting("Shadows", "quality", Min = 0, Max = ShadowCasters.MaxLevel, Step = 1)]
     public int ShadowQuality { get; set; } = ShadowCasters.MaxLevel;
 
     /// <summary>
@@ -681,43 +681,43 @@ public sealed class RenderSettings : SettingsSection
     /// map to <c>128 &lt;&lt; trunc(q · 4)</c> (512 at Medium, 2048 at High; none at Low, <c>ShadowManager::SetQuality</c> S 00769600),
     /// hence 512 and 1024 among the sizes.
     /// </summary>
-    [Setting("Shadows", "mapSize", Choices = new[] { 512, 1024, 2048, 4096, 8192, 16384 }, Tab = "shadows")]
+    [Setting("Shadows", "mapSize", Choices = new[] { 512, 1024, 2048, 4096, 8192, 16384 })]
     public int ShadowMapSize { get; set; } = 4096;
 
     /// <summary>
     /// The cascades of the shadow map over the view's range.
     /// </summary>
-    [Setting("Shadows", "splits", Tab = "shadows")]
+    [Setting("Shadows", "splits")]
     public ShadowSplits ShadowSplits { get; set; } = ShadowSplits.Two;
 
     /// <summary>
     /// The filtering of the shadows' edges.
     /// </summary>
-    [Setting("Shadows", "filter", Tab = "shadows")]
+    [Setting("Shadows", "filter")]
     public ShadowFilter ShadowFilter { get; set; } = ShadowFilter.Hard;
 
     /// <summary>
     /// How far the shadow map reaches, relative to the camera's eye distance.
     /// </summary>
-    [Setting("Shadows", "range", Min = 1, Max = 10, Step = 0.5, Tab = "shadows")]
+    [Setting("Shadows", "range", Min = 1, Max = 10, Step = 0.5)]
     public float ShadowRange { get; set; } = 2.5f;
 
     /// <summary>
     /// How much of the direct light a shadow takes away, relative to the world's own strength (1).
     /// </summary>
-    [Setting("Shadows", "darkness", Min = 0, Max = 2, Step = 0.05, Tab = "shadows")]
+    [Setting("Shadows", "darkness", Min = 0, Max = 2, Step = 0.05)]
     public float ShadowDarkness { get; set; } = 1;
 
     /// <summary>
     /// The sun's angular size in degrees: shadow edges widen with the distance from their caster (0 = sharp; Forward+).
     /// </summary>
-    [Setting("Shadows", "softness", Min = 0, Max = 3, Step = 0.05, Tab = "shadows")]
+    [Setting("Shadows", "softness", Min = 0, Max = 3, Step = 0.05)]
     public float ShadowSoftness { get; set; }
 
     /// <summary>
     /// Scales the blur of the shadows' edges (Godot's shadow blur; 1 = its own).
     /// </summary>
-    [Setting("Shadows", "blur", Min = 0, Max = 4, Step = 0.1, Tab = "shadows")]
+    [Setting("Shadows", "blur", Min = 0, Max = 4, Step = 0.1)]
     public float ShadowBlur { get; set; } = 1;
 
     // ── quality ──
@@ -727,52 +727,52 @@ public sealed class RenderSettings : SettingsSection
     /// rocks, houses, ships, animals: alpha to coverage, which needs MSAA). Off by default: too expensive for a default
     /// (the maintainer, 2026-10-25); the cheap screen-space pass is on instead.
     /// </summary>
-    [Setting("AntiAliasing", "msaa", Tab = "quality")]
+    [Setting("AntiAliasing", "msaa")]
     public MsaaLevel Msaa { get; set; } = MsaaLevel.Off;
 
     /// <summary>
     /// Screen-space anti-aliasing; FXAA by default, the cheapest pass and one every renderer has (SMAA is sharper and
     /// costs more).
     /// </summary>
-    [Setting("AntiAliasing", "screenSpace", Tab = "quality")]
+    [Setting("AntiAliasing", "screenSpace")]
     public ScreenSpaceAA ScreenSpaceAA { get; set; } = ScreenSpaceAA.Fxaa;
 
     /// <summary>
     /// Temporal anti-aliasing (Forward+).
     /// </summary>
-    [Setting("AntiAliasing", "temporal", Tab = "quality")]
+    [Setting("AntiAliasing", "temporal")]
     public bool Taa { get; set; }
 
     /// <summary>
     /// How the 3D view is scaled to the window when <see cref="RenderScale"/> is not 1.
     /// </summary>
-    [Setting("Scaling", "upscaler", Tab = "quality")]
+    [Setting("Scaling", "upscaler")]
     public Upscaler Upscaler { get; set; } = Upscaler.Bilinear;
 
     /// <summary>
     /// The 3D view's resolution relative to the window's: below 1 cheaper, above 1 supersampled (downsampled bilinearly
     /// whatever the upscaler, which only scales up).
     /// </summary>
-    [Setting("Scaling", "scale", Min = 0.5, Max = 2, Step = 0.05, Tab = "quality")]
+    [Setting("Scaling", "scale", Min = 0.5, Max = 2, Step = 0.05)]
     public float RenderScale { get; set; } = 1;
 
     /// <summary>
     /// The sharpening of the FSR upscalers (0 sharpest, 2 none; Godot's default 0.2).
     /// </summary>
-    [Setting("Scaling", "sharpness", Min = 0, Max = 2, Step = 0.05, Tab = "quality")]
+    [Setting("Scaling", "sharpness", Min = 0, Max = 2, Step = 0.05)]
     public float FsrSharpness { get; set; } = 0.2f;
 
     /// <summary>
     /// Anisotropic filtering of the views (2, 4, 8 or 16 samples; 0 off, the original's trilinear filtering); keeps ground
     /// and water sharp at the map camera's flat angles.
     /// </summary>
-    [Setting("Textures", "anisotropy", Choices = new[] { 0, 2, 4, 8, 16 }, Tab = "quality")]
+    [Setting("Textures", "anisotropy", Choices = new[] { 0, 2, 4, 8, 16 })]
     public int Anisotropy { get; set; } = 16;
 
     /// <summary>
     /// Shifts the mipmap level the textures are read at: below 0 sharper (and more shimmer), above 0 softer.
     /// </summary>
-    [Setting("Textures", "mipmapBias", Min = -2, Max = 1, Step = 0.1, Tab = "quality")]
+    [Setting("Textures", "mipmapBias", Min = -2, Max = 1, Step = 0.1)]
     public float MipmapBias { get; set; }
 
     /// <summary>
@@ -782,7 +782,7 @@ public sealed class RenderSettings : SettingsSection
     /// and shown. [TODO] S 004e79f0: the reduction is not applied: the original exempts textures by the flags their creators pass
     /// (<c>singleLevel</c>, <c>fullQuality</c>, S 004e80d0), which the remake's asset loader does not carry.
     /// </summary>
-    [Setting("Textures", "quality", Min = 0, Max = 1, Tab = "quality")]
+    [Setting("Textures", "quality", Min = 0, Max = 1)]
     public float TextureQuality { get; set; } = 1;
 
     /// <summary>
@@ -790,37 +790,37 @@ public sealed class RenderSettings : SettingsSection
     /// light functions, which Godot's ambient occlusion does not reach; <see cref="SsaoLightAffect"/> applies it to that
     /// light as well.
     /// </summary>
-    [Setting("AmbientOcclusion", "enabled", Tab = "quality")]
+    [Setting("AmbientOcclusion", "enabled")]
     public bool Ssao { get; set; }
 
     /// <summary>
     /// The occlusion's strength (the viewer's tuned value 4; the remake's own).
     /// </summary>
-    [Setting("AmbientOcclusion", "intensity", Min = 0, Max = 8, Step = 0.1, Tab = "quality")]
+    [Setting("AmbientOcclusion", "intensity", Min = 0, Max = 8, Step = 0.1)]
     public float SsaoIntensity { get; set; } = 4;
 
     /// <summary>
     /// The occlusion's reach in world units (the viewer's 4).
     /// </summary>
-    [Setting("AmbientOcclusion", "radius", Min = 0.5, Max = 16, Step = 0.5, Tab = "quality")]
+    [Setting("AmbientOcclusion", "radius", Min = 0.5, Max = 16, Step = 0.5)]
     public float SsaoRadius { get; set; } = 4;
 
     /// <summary>
     /// How much the occlusion darkens lit surfaces, not only ambient light (the viewer's 0.6).
     /// </summary>
-    [Setting("AmbientOcclusion", "lightAffect", Min = 0, Max = 1, Step = 0.05, Tab = "quality")]
+    [Setting("AmbientOcclusion", "lightAffect", Min = 0, Max = 1, Step = 0.05)]
     public float SsaoLightAffect { get; set; } = 0.6f;
 
     /// <summary>
     /// Depth of field around the camera's focus, after the original's post processor (rendering.md §3.13), much gentler
     /// (the maintainer found the original's too strong); Godot's blur, Forward+ only.
     /// </summary>
-    [Setting("DepthOfField", "enabled", Tab = "quality")]
+    [Setting("DepthOfField", "enabled")]
     public bool DepthOfField { get; set; }
 
     /// <summary>
     /// The depth of field's blur (Godot's blur amount; the viewer's 0.015).
     /// </summary>
-    [Setting("DepthOfField", "strength", Min = 0, Max = 0.1, Step = 0.005, Tab = "quality")]
+    [Setting("DepthOfField", "strength", Min = 0, Max = 0.1, Step = 0.005)]
     public float DepthOfFieldStrength { get; set; } = 0.015f;
 }

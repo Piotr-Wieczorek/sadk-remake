@@ -4,12 +4,11 @@
 !engine.language.credit	The original game's texts: English fan translation by KonradAr (moddb.com/games/the-settlers-rise-of-cultures/downloads/english-fan-translation-sadk)
 // the options screen (engine.options)
 !engine.options	Settings
+!engine.options.tab.display	Display
 !engine.options.tab.graphics	Graphics
-!engine.options.tab.shadows	Shadows
-!engine.options.tab.quality	Quality
 !engine.options.tab.audio	Sound
 !engine.options.tab.keys	Controls
-!engine.options.tab.interface	Interface
+!engine.options.tab.game	Game
 !engine.options.back	Back
 !engine.options.defaults	Defaults
 !engine.options.note	Changes apply at once and are kept in settings.xml in the game folder.
@@ -67,7 +66,7 @@
 !engine.graphics.Batching.visibility	Draw only objects in view
 !engine.graphics.Batching.visibility.tip	A visibility notifier per object takes it out of its drawing batch while no camera sees it; off, every object of a visible region is drawn. Changing it builds the shown world again.
 !engine.graphics.Characters	Characters
-!engine.graphics.Characters.lod	Levels of detail
+!engine.graphics.Characters.lod	Figure detail
 !engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).
 !engine.graphics.Characters.ownPhase	Own walk cycles
 !engine.graphics.Characters.ownPhase.tip	Each figure's looping animation starts when it does; the original moves every figure playing the same loop in step.
@@ -199,8 +198,6 @@
 !engine.interface.font.tip	The fonts of the screens' texts. The vector fonts (Instrument Serif for the original's Garamond, Liberation Sans for its Arial, Liberation Mono for its small pixel font) stay sharp at every size and window and are drawn in the look of the original's fonts; the original's are its bitmap fonts at the sizes they were made for.
 !engine.interface.InterfaceFont.Vector	Vector fonts in the original's look
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
-!engine.interface.advancedGraphics	Advanced graphics
-!engine.interface.advancedGraphics.tip	Shows every graphics setting: the graphics tab's world settings and the shadows and quality tabs. Off, the graphics tab shows the quality presets only.
 !engine.interface.originalCursor	Original mouse cursor
 !engine.interface.originalCursor.tip	The original's mouse cursors: the arrow and the clock while the game loads or saves. Off, the system's cursor.
 !engine.audio	Sound
@@ -279,14 +276,16 @@
 !engine.graphics.Streets.crossings.tip	When a crossing of paved streets is drawn paved. Original does it as the original does: only when one of its streets is upgraded, so after loading a game, or where a flag splits a paved street, the crossings stay plain. Paved draws a crossing paved as soon as one of its streets is.
 !engine.graphics.StreetCrossingMode.Original	Original
 !engine.graphics.StreetCrossingMode.Paved	Paved
-!engine.options.group.display	Display
+!engine.options.group.effects	Effects
+!engine.options.group.performance	Performance
+!engine.options.group.landscape	Landscape
+!engine.options.group.objects	Objects
 !engine.options.group.shadows	Shadows
-!engine.options.group.quality	Picture quality
-!engine.options.group.keys	Engine keys
+!engine.options.group.water	Water and reflections
+!engine.options.group.keys	Camera keys
 !engine.options.group.interface	Interface
-!engine.options.group.preset	Graphics quality
-!engine.options.preset	Quality
-!engine.options.preset.tip	The original's five quality levels, each with the remake's settings that cost: shadows, mirror, ground and building detail, anti-aliasing, texture filtering, particles. Custom: settings changed with the advanced graphics that match no level.
+!engine.options.preset	Preset
+!engine.options.preset.tip	Sets every setting below and on the graphics tab that costs to one of the original's five quality levels: shadows, mirror, ground and building detail, anti-aliasing, texture filtering, particles. Custom: settings changed one by one that match no level.
 !engine.graphics.preset.0	Lowest
 !engine.graphics.preset.1	Low
 !engine.graphics.preset.2	Medium

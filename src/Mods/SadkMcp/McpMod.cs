@@ -117,7 +117,7 @@ public sealed class McpMod : IClientMod
 }
 
 /// <summary>
-/// sadk-mcp's settings (user settings, on the Options screen's Mods tab): the port, the clock and the longest wait of one call.
+/// sadk-mcp's settings (user settings, on a tab of the mod's own in the options): the port, the clock and the longest wait of one call.
 /// </summary>
 public sealed class McpSettings : ISettingsStage
 {

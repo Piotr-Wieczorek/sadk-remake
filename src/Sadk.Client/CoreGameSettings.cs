@@ -63,9 +63,10 @@ public enum PauseBar
 /// the original's options panel that belong to this game's screens and rules rather than to the engine (the maintainer,
 /// 2026-10-18: what is not game specific stays an engine setting, what belongs to the base game is core.game's) and the remake's own
 /// options of core.game. The camera options apply to the original's camera. Where the options show them (mods.md §6.2): the camera
-/// and the cursor in the section <c>input</c> (the original's <c>!INPUT</c>) on the engine's keys tab, the pause band and the
-/// autosave in the section <c>game</c> (<c>!GAME</c>) on core.game's own tab <see cref="GameTab"/>, the original's controls among
-/// them (<see cref="OriginalControls"/>). The defaults are the original's
+/// and the cursor in the section <c>input</c> (the original's <c>!INPUT</c>) on the engine's keys tab above the key bindings, the
+/// pause band and the autosave in the section <c>game</c> (<c>!GAME</c>) on the engine's game tab <see cref="GameTab"/>, the
+/// network games' settings on core.game's own tab <see cref="MultiplayerTab"/>, the original's controls among them
+/// (<see cref="OriginalControls"/>). The defaults are the original's
 /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00) where it has the option.
 /// <para>
 /// Declared by the client entry point's settings stage; until a mod set with core.game's client code is loaded (headless runs,
@@ -192,10 +193,11 @@ public sealed class CoreGameSettings : ISettingsStage
     };
 
     /// <summary>
-    /// core.game's options tab (<c>!GAME</c>, the original's group title): the game's own options; other mods insert their game
-    /// sections here (refined's switches).
+    /// The engine's options tab <c>game</c> (<see cref="Sadk.Presentation.Settings.EngineOptions.GameTab"/>), where core.game's
+    /// section <c>!GAME</c> (the original's group title) stands after the interface; other mods insert their game sections there
+    /// too (refined's switches).
     /// </summary>
-    public const string GameTab = "game";
+    public const string GameTab = Sadk.Presentation.Settings.EngineOptions.GameTab;
 
     /// <summary>
     /// The settings the options do not show (<see cref="ModSettings.Unlisted"/>): the 3D lobby's invert mouse, which does nothing
@@ -216,7 +218,7 @@ public sealed class CoreGameSettings : ISettingsStage
     public static void DeclareAll(ModSettings s)
     {
         var user = SettingScope.User;
-        // the camera and the cursor: the original's !INPUT group, inserted into the engine's keys tab beside the key bindings
+        // the camera and the cursor: the original's !INPUT group, inserted into the engine's keys tab above the key bindings
         s.Section("input", "!INPUT", tab: Sadk.Presentation.Settings.EngineOptions.KeysTab);
         s.Choice(CameraStyle, nameof(MatchCameraStyle.Original), Enum.GetNames<MatchCameraStyle>(), user, "The match camera");
         s.Choice(ZoomName, nameof(MatchCameraZoom.Unlocked), Enum.GetNames<MatchCameraZoom>(), user, "The original camera's zoom");
@@ -225,12 +227,11 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Bool(BorderScrollingName, true, user, "Border scrolling");
         s.Bool(InvertLookName, false, user, "Invert mouse");
         s.Bool(SmartCursorName, true, user, "Smart cursor");
-        // the game's options: the original's !GAME group on a tab of core.game's own
-        s.Tab(GameTab, "!GAME");
+        // the game's options: the original's !GAME group on the engine's game tab, after the interface
         s.Section("game", "!GAME", tab: GameTab);
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
-        // the network games: a tab of core.game's own after the game's
+        // the network games: a tab of core.game's own, after the engine's tabs
         s.Tab(MultiplayerTab, "!MULTIPLAYER");
         s.Section(MultiplayerTab, "!MULTIPLAYER", tab: MultiplayerTab);
         s.String(Callsign, DefaultCallsign, user, "Callsign");

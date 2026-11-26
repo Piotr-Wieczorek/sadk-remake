@@ -37,17 +37,18 @@ public sealed record GraphicsPreset(int Level, IReadOnlyList<(string Setting, ob
 }
 
 /// <summary>
-/// The graphics presets of the options' simple view (renderer.md §19 "Simple and advanced graphics"; the maintainer,
-/// 2026-10-19): the original's quality presets 0 to 4 (<c>Settings::ApplyQualityPreset</c> S 00695860, app-shell.md §3.10)
-/// with the original's conversions of its values, extended to the remake's own settings that cost (the shadow cascades,
-/// anti-aliasing, anisotropy, the particles, the per-pixel light, the terrain's density, the water). A preset never chooses
-/// another look than the original's: the faithful look stays the default look, and the remake's better variants are the
-/// advanced view's (principle 7); no preset turns on MSAA, SSAO, depth of field or TAA (too expensive for the integrated
-/// graphics the remake targets, principle 6; FXAA is the cheap anti-aliasing).
+/// The graphics presets (renderer.md §19 "Graphics presets"; the maintainer, 2026-10-19): the original's quality presets 0 to
+/// 4 (<c>Settings::ApplyQualityPreset</c> S 00695860, app-shell.md §3.10) with the original's conversions of its values,
+/// extended to the remake's own settings that cost (the shadow cascades, anti-aliasing, anisotropy, the particles, the
+/// per-pixel light, the terrain's density, the water). A preset never chooses another look than the original's: the faithful
+/// look stays the default look, and the remake's better variants are the player's to choose setting by setting (principle 7);
+/// no preset turns on MSAA, SSAO, depth of field or TAA (too expensive for the integrated graphics the remake targets,
+/// principle 6; FXAA is the cheap anti-aliasing).
 /// <para>
-/// The simple view shows the preset whose values the settings hold (<see cref="Of"/>), or <c>Custom</c> when they hold none,
-/// after a change in the advanced view. Choosing a preset sets its values; nothing else is stored: the preset shown is read
-/// from the settings each time.
+/// The options show the preset as one combo box in the display tab's VIDEO group, after the window and before the picture's
+/// settings, beside every setting it sets: the preset whose values the settings hold (<see cref="Of"/>), or <c>Custom</c> when they hold none, after a setting
+/// was changed on its own. Choosing a preset sets its values; nothing else is stored: the preset shown is read from the
+/// settings each time.
 /// </para>
 /// <para>
 /// The original's values per preset [known] (S 00695860, offsets of <c>S2CG::Settings</c>): ground detail <c>+0x20</c>, shadow quality
@@ -65,7 +66,7 @@ public sealed record GraphicsPreset(int Level, IReadOnlyList<(string Setting, ob
 public static class GraphicsPresets
 {
     /// <summary>
-    /// The text key of the simple view's entry for settings that hold no preset.
+    /// The text key of the preset box's entry for settings that hold no preset.
     /// </summary>
     public const string CustomKey = "!engine.graphics.preset.custom";
 

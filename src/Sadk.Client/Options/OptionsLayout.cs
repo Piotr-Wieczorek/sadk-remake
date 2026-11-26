@@ -57,11 +57,6 @@ public sealed class OptionsSources
     /// Whether a text table has the key (labels fall back to names without one).
     /// </summary>
     public Func<string, bool> HasText { get; init; } = key => Locale.Current?.TryFetch(key, out _) == true;
-
-    /// <summary>
-    /// Every graphics control is shown (<see cref="InterfaceSettings.AdvancedGraphics"/>); false: the graphics presets only.
-    /// </summary>
-    public bool Advanced { get; init; }
 }
 
 /// <summary>
@@ -146,9 +141,7 @@ public sealed class OptionsPlan
 /// the mods' places, in insertion order); each section is a group on its tab's page: the options panel's headline bar
 /// (<c>t_headlinebar</c>, the title in <c>Head_Garamond</c>) with its controls below, as in <c>menuoptions.xml</c>. The original's
 /// groups <c>barVideo</c>, <c>barAudio</c>, <c>barInput</c>, <c>barGame</c> are taken over with their titles for the sections of
-/// those names, the remake's groups made from the same template. Without the advanced graphics
-/// (<see cref="OptionsSources.Advanced"/>) the advanced sections are left out: the graphics tab shows the display and the graphics
-/// preset (renderer.md §19).
+/// those names, the remake's groups made from the same template. Every section is shown.
 /// </para>
 /// <para>
 /// The grid [known: data, <c>menuoptions.xml</c>]: the controls in a base 20 / 70 below the bar's corner, rows 50 apart; a group
@@ -206,11 +199,11 @@ public static class OptionsLayout
 
     /// <summary>
     /// The original's 27 options and where each is now: its own control in a tab, the remake's finer control for the same value
-    /// (named; on the advanced graphics' tabs for the graphics), or not shown (why).
+    /// (named; on the display and graphics tabs), or not shown (why).
     /// </summary>
     public static IReadOnlyDictionary<string, string> OriginalPlaces { get; } = new Dictionary<string, string>
     {
-        ["cVideoMode"] = "shown: graphics", ["cDisplayMode"] = "the remake's winMode", ["cGroundDetail"] = "the remake's gfxGroundDetail",
+        ["cVideoMode"] = "shown: display", ["cDisplayMode"] = "the remake's winMode", ["cGroundDetail"] = "the remake's gfxGroundDetail",
         ["cShadowQuality"] = "the remake's gfxShadows and gfxShadowMapSize", ["cShadowDetail"] = "the remake's gfxShadowQuality",
         ["cMirrorStrength"] = "the remake's gfxReflectionDetail", ["cMirrorQuality"] = "the remake's gfxMirrorQuality",
         ["cObjectDetails"] = "the remake's gfxBuildingLod and gfxObjectDetails", ["cDetail"] = "not shown: stored, no effect yet",
@@ -338,10 +331,10 @@ public static class OptionsLayout
 
         var tabs = new List<OptionsTab>();
         int notes = 0;
-        foreach (var tab in registry.Shown(src.Advanced))
+        foreach (var tab in registry.Shown())
         {
             var bars = new List<XElement>();
-            foreach (var section in registry.SectionsOf(tab.Id, src.Advanced))
+            foreach (var section in registry.SectionsOf(tab.Id))
             {
                 var items = new List<(XElement?, string[])>();
                 // a mod's user settings first, the original's controls among them first in the order the original places them,

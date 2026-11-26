@@ -4,12 +4,11 @@
 !engine.language.credit	
 // the options screen (engine.options)
 !engine.options	Einstellungen
+!engine.options.tab.display	Anzeige
 !engine.options.tab.graphics	Grafik
-!engine.options.tab.shadows	Schatten
-!engine.options.tab.quality	Qualität
 !engine.options.tab.audio	Ton
 !engine.options.tab.keys	Steuerung
-!engine.options.tab.interface	Oberfläche
+!engine.options.tab.game	Spiel
 !engine.options.back	Zurück
 !engine.options.defaults	Standardwerte
 !engine.options.note	Änderungen gelten sofort und werden in settings.xml im Spielordner gespeichert.
@@ -67,7 +66,7 @@
 !engine.graphics.Batching.visibility	Nur sichtbare Objekte zeichnen
 !engine.graphics.Batching.visibility.tip	Ein Sichtbarkeitsmelder pro Objekt nimmt es aus seinem Zeichenstapel, solange keine Kamera es sieht; aus, wird jedes Objekt eines sichtbaren Bereichs gezeichnet. Eine Änderung baut die gezeigte Welt neu auf.
 !engine.graphics.Characters	Figuren
-!engine.graphics.Characters.lod	Detailstufen
+!engine.graphics.Characters.lod	Figurendetails
 !engine.graphics.Characters.lod.tip	Die Modelle des Originals in der Entfernung, oder Godots Stufen des vollen Modells bei gleicher Dreieckszahl (sie lassen Gesichter ganz).
 !engine.graphics.Characters.ownPhase	Eigene Laufzyklen
 !engine.graphics.Characters.ownPhase.tip	Die wiederholte Animation jeder Figur beginnt, wenn sie beginnt; das Original bewegt alle Figuren mit derselben Schleife im Gleichschritt.
@@ -199,8 +198,6 @@
 !engine.interface.font.tip	Die Schriften der Texte. Die Vektorschriften (Instrument Serif für die Garamond des Originals, Liberation Sans für seine Arial, Liberation Mono für seine kleine Pixelschrift) bleiben in jeder Größe und Fenstergröße scharf und sind im Aussehen der Schriften des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
 !engine.interface.InterfaceFont.Vector	Vektorschriften im Stil des Originals
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
-!engine.interface.advancedGraphics	Erweiterte Grafik
-!engine.interface.advancedGraphics.tip	Zeigt jede Grafikeinstellung: die Welteinstellungen auf der Grafikseite und die Seiten Schatten und Qualität. Aus zeigt die Grafikseite nur die Qualitätsstufen.
 !engine.interface.originalCursor	Mauszeiger des Originals
 !engine.interface.originalCursor.tip	Die Mauszeiger des Originals: der Pfeil und die Uhr, während das Spiel lädt oder speichert. Aus: der Zeiger des Systems.
 !engine.audio	Ton
@@ -279,14 +276,16 @@
 !engine.graphics.Streets.crossings.tip	Wann eine Kreuzung gepflasterter Straßen gepflastert gezeichnet wird. Original macht es wie das Original: nur wenn eine ihrer Straßen ausgebaut wird, so bleiben die Kreuzungen nach dem Laden eines Spiels und wo eine Fahne eine gepflasterte Straße teilt ungepflastert. Gepflastert zeichnet eine Kreuzung gepflastert, sobald eine ihrer Straßen es ist.
 !engine.graphics.StreetCrossingMode.Original	Original
 !engine.graphics.StreetCrossingMode.Paved	Gepflastert
-!engine.options.group.display	Anzeige
+!engine.options.group.effects	Effekte
+!engine.options.group.performance	Leistung
+!engine.options.group.landscape	Landschaft
+!engine.options.group.objects	Objekte
 !engine.options.group.shadows	Schatten
-!engine.options.group.quality	Bildqualität
-!engine.options.group.keys	Engine-Tasten
+!engine.options.group.water	Wasser und Spiegelungen
+!engine.options.group.keys	Kameratasten
 !engine.options.group.interface	Oberfläche
-!engine.options.group.preset	Grafikqualität
-!engine.options.preset	Qualität
-!engine.options.preset.tip	Die fünf Qualitätsstufen des Originals, jede mit den Einstellungen des Remakes, die Leistung kosten: Schatten, Spiegelung, Boden- und Gebäudedetails, Kantenglättung, Texturfilterung, Partikel. Eigene: mit der erweiterten Grafik geänderte Einstellungen, die zu keiner Stufe passen.
+!engine.options.preset	Voreinstellung
+!engine.options.preset.tip	Setzt jede Einstellung darunter und auf der Grafikseite, die Leistung kostet, auf eine der fünf Qualitätsstufen des Originals: Schatten, Spiegelung, Boden- und Gebäudedetails, Kantenglättung, Texturfilterung, Partikel. Eigene: einzeln geänderte Einstellungen, die zu keiner Stufe passen.
 !engine.graphics.preset.0	Sehr niedrig
 !engine.graphics.preset.1	Niedrig
 !engine.graphics.preset.2	Mittel

@@ -4,8 +4,8 @@ using Sadk.Presentation.Settings;
 namespace Core.MainMenu;
 
 /// <summary>
-/// core.mainmenu's user settings (docs/remake/mods.md §6.2), in the Interface tab of the options: whether the 3D village stands
-/// behind the menu. The remake's own: the original always draws it (<c>BG_3D</c>, S 0060cb80).
+/// core.mainmenu's user settings (docs/remake/mods.md §6.2), on the Game tab of the options after the interface: whether the 3D
+/// village stands behind the menu. The remake's own: the original always draws it (<c>BG_3D</c>, S 0060cb80).
 /// </summary>
 public sealed class MainMenuSettings : ISettingsStage
 {
@@ -17,7 +17,7 @@ public sealed class MainMenuSettings : ISettingsStage
 
     public void Declare(ModSettings s)
     {
-        s.Section("menu", "!core.mainmenu.menu", tab: EngineOptions.InterfaceTab);
+        s.Section("menu", "!core.mainmenu.menu", tab: EngineOptions.GameTab);
         s.Bool(Backdrop, true, SettingScope.User, "3D menu background");
     }
 }

@@ -1,4 +1,4 @@
-// Texte von refined (Schlüssel TAB Text): die Beschriftungen seiner Einstellungen im Reiter Mods der Optionen
+// Texte von refined (Schlüssel TAB Text): die Beschriftungen seiner Einstellungen im Reiter Spiel der Optionen
 !refined.fieldBlessing	Segen fruchtbarer Felder: verdoppelt die Ernte jedes Hofes, auch der Ägypter
 !refined.groupedGoods	Gruppierte Waren erreichen jedes Gebäude, das sie bestellt hat, auch das Olympische Feuer
 !refined.longWaterStreets	Wasserwege queren auch tiefes Wasser, begrenzt durch ihre Länge

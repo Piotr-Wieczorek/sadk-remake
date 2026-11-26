@@ -238,12 +238,13 @@ public sealed class SettingsTests : IDisposable
                 "!engine.window.resolution", "!engine.window.screen", "!engine.window.screen.auto", "!engine.options.preset",
                 GraphicsPresets.CustomKey });
             missing.AddRange(GraphicsPresets.All.Select(p => p.TitleKey));
-            missing.AddRange(Screens.Select(t => $"!engine.options.tab.{t}"));
+            // the engine's tabs' and sections' titles (the original's, such as !VIDEO, are the original's tables')
+            var options = EngineOptions.Build(null, new[] { "engine.camera.forward" });
+            missing.AddRange(options.Tabs.Select(t => t.TitleKey).Concat(options.Sections.Select(s => s.TitleKey))
+                .Where(k => k.StartsWith("!engine.", StringComparison.Ordinal)));
             Assert.Empty(missing.Distinct().Where(k => !keys.Contains(k)).Select(k => $"{lang}: {k}"));
         }
     }
-
-    static readonly string[] Screens = { "graphics", "shadows", "quality", "audio", "keys", "interface" };
 
     [Fact]
     public void UserSettingsChangeWhileTheModsRunAndAreKeptInTheProfile()

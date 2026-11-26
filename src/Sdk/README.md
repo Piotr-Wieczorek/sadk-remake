@@ -1440,14 +1440,15 @@ the match's record (so place your other systems relative to systems that are alw
 implementation's numbers come from startup settings with `[StartupSetting]` properties ("Game rules"). The base game uses
 none of these, so a match without your mod runs as the original.
 
-Where the options show them is yours to choose. The tabs are an open registry: the engine's `graphics`, `shadows`,
-`quality`, `audio`, `keys` (key bindings, and core.game's camera and cursor), `interface`, core.game's `game`, and every tab
-a mod adds with `Tab(id, title)` are equal. `Section(id, title, tab)` opens a section of your own; the settings you declare
-after it stand in it, in their order, your user and match settings first and your startup settings under a note. Sections stand in
-the order they are inserted (the engine's first, then the mods' in load order). A section that names no tab, or one no
-loaded mod adds, goes onto a tab of your own under your mod's title, and so do settings declared before any `Section`.
-`Section(..., advanced: true)` shows only while the player has the advanced graphics on (for graphics settings beside the
-engine's); `Unlisted()` keeps the settings after it stored but out of the options. A match setting's control sets the value
+Where the options show them is yours to choose. The tabs are an open registry: the engine's `display` (window and graphics
+quality, effects, performance), `graphics` (landscape, objects, shadows, water), `audio`, `keys` (core.game's camera and
+cursor, then the key bindings), `game` (the interface, then the game's and the mods' rules), core.game's `multiplayer`, and
+every tab a mod adds with `Tab(id, title)` are equal. `Section(id, title, tab)` opens a section of your own; the settings
+you declare after it stand in it, in their order, your user and match settings first and your startup settings under a
+note. Sections stand in the order they are inserted (the engine's first, then the mods' in load order; on `keys` the key
+bindings come last). A section that names no tab, or one no loaded mod adds, goes onto a tab of your own under your mod's
+title, and so do settings declared before any `Section`. Every section is always shown; `Unlisted()` keeps the settings
+after it stored but out of the options. A match setting's control sets the value
 the next match starts with; opened in a match, it shows the match's value and sends a change as the match's command.
 
 ```csharp

@@ -53,19 +53,17 @@ public sealed class ModSettings
     /// <summary>
     /// Opens a section of the current mod's own: the settings it declares next, up to the end of its settings stage or the next
     /// <see cref="Section"/> or <see cref="Unlisted"/>, stand in it. <paramref name="tab"/> names the tab it is inserted into (an
-    /// engine tab such as <c>graphics</c>, <c>keys</c>, <c>interface</c>, or any mod's); null, or a tab no loaded mod adds, puts it
-    /// on a tab of the mod's own under its title. <paramref name="titleKey"/> null titles it by the mod's title.
-    /// <paramref name="advanced"/>: shown only while the advanced graphics are switched on (for graphics settings beside the
-    /// engine's).
+    /// engine tab: <c>display</c>, <c>graphics</c>, <c>audio</c>, <c>keys</c>, <c>game</c>; or any mod's); null, or a tab no loaded
+    /// mod adds, puts it on a tab of the mod's own under its title. <paramref name="titleKey"/> null titles it by the mod's title.
     /// </summary>
     [ModApi]
-    public void Section(string id, string? titleKey = null, string? tab = null, bool advanced = false)
+    public void Section(string id, string? titleKey = null, string? tab = null)
     {
         if (id.Length == 0) throw new ArgumentException("a section needs an id");
         unlisted = false;
         currentSection = sections.FirstOrDefault(s => s.ModId == CurrentMod && s.Id == id);
         if (currentSection is not null) return;
-        currentSection = new ModOptionsSection(CurrentMod, id, titleKey, tab, advanced);
+        currentSection = new ModOptionsSection(CurrentMod, id, titleKey, tab);
         sections.Add(currentSection);
     }
 
@@ -88,7 +86,7 @@ public sealed class ModSettings
         {
             var id = modId.Length > 0 ? modId : "settings";
             currentSection = sections.FirstOrDefault(s => s.ModId == modId && s.Id == id);
-            if (currentSection is null) sections.Add(currentSection = new ModOptionsSection(modId, id, null, null, false));
+            if (currentSection is null) sections.Add(currentSection = new ModOptionsSection(modId, id, null, null));
         }
         currentSection.Add(name);
     }

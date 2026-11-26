@@ -14,7 +14,7 @@ public sealed class FleetMod : IMod
 }
 
 /// <summary>
-/// The fleet's startup settings, on core.game's GAME tab.
+/// The fleet's startup settings, on the options' Game tab.
 /// </summary>
 public sealed class FleetSettings : ISettingsStage
 {

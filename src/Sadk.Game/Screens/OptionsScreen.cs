@@ -15,8 +15,7 @@ namespace Sadk.Game.Screens;
 /// <c>engine.options {tab?}</c>: the options screen, an overlay of the game's own over any mode (the main menu's
 /// "Settings", the map view's "Options") while no mod replaces it (core.game's panel does). Its tabs and their sections come
 /// from the options registry (<see cref="EngineOptions.Build"/>, docs/remake/mods.md §6.2: the engine's places, then the mods'),
-/// as core.game's panel's do; without the advanced graphics (<see cref="InterfaceSettings.AdvancedGraphics"/>) the graphics show
-/// the presets only (renderer.md §19). Changes apply at once, and the game keeps them in the game folder's <c>settings.xml</c>
+/// as core.game's panel's do, every setting shown. Changes apply at once, and the game keeps them in the game folder's <c>settings.xml</c>
 /// (the mods' in their profile); "Defaults" puts the shown tab back. The key bindings are core.game's panel's: their items are
 /// left out here.
 /// </summary>
@@ -40,8 +39,6 @@ public sealed partial class OptionsScreen : Control
     readonly TabContainer tabs = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
     readonly List<string> shownTabs = new();
     OptionsRegistry registry = new();
-    // whether the tabs show every graphics control (InterfaceSettings.AdvancedGraphics when they were made)
-    bool advanced;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -88,10 +85,6 @@ public sealed partial class OptionsScreen : Control
     /// </summary>
     public IReadOnlyList<string> Tabs => shownTabs;
 
-    public override void _EnterTree() => InterfaceSettings.Current.Changed += InterfaceChanged;
-
-    public override void _ExitTree() => InterfaceSettings.Current.Changed -= InterfaceChanged;
-
     public override void _UnhandledInput(InputEvent e)
     {
         if (!e.IsActionPressed("ui_cancel")) return;
@@ -108,18 +101,6 @@ public sealed partial class OptionsScreen : Control
         if (EngineOptions.TabNamed(registry, shownTabs, name) is { } id) tabs.CurrentTab = shownTabs.IndexOf(id);
     }
 
-    // the advanced graphics switched: the tabs made anew once the change is through (the switch is among what goes)
-    void InterfaceChanged()
-    {
-        if (InterfaceSettings.Current.AdvancedGraphics == advanced) return;
-        Callable.From(() =>
-        {
-            var shown = tabs.CurrentTab >= 0 && tabs.CurrentTab < shownTabs.Count ? shownTabs[tabs.CurrentTab] : null;
-            BuildTabs();
-            if (shown is not null) ShowTab(shown);
-        }).CallDeferred();
-    }
-
     // ── the tabs ──
 
     void BuildTabs()
@@ -130,13 +111,12 @@ public sealed partial class OptionsScreen : Control
             c.QueueFree();
         }
         shownTabs.Clear();
-        advanced = InterfaceSettings.Current.AdvancedGraphics;
         registry = EngineOptions.Build(GameMods.Current?.Settings, InputSettings.Current.Actions.Where(a => InputMap.HasAction(a)).ToList());
         foreach (var problem in registry.Problems) GD.PrintErr($"{EngineIds.Options}: {problem}");
-        foreach (var tab in registry.Shown(advanced))
+        foreach (var tab in registry.Shown())
         {
             var content = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
-            foreach (var section in registry.SectionsOf(tab.Id, advanced)) BuildSection(content, section);
+            foreach (var section in registry.SectionsOf(tab.Id)) BuildSection(content, section);
             if (content.GetChildCount() == 0)
             {
                 content.QueueFree();
@@ -431,7 +411,7 @@ public sealed partial class OptionsScreen : Control
         var changed = new HashSet<SettingsSection>();
         var mods = GameMods.Current?.Settings;
         bool profile = false;
-        foreach (var item in registry.SectionsOf(tab, advanced).SelectMany(s => s.Items))
+        foreach (var item in registry.SectionsOf(tab).SelectMany(s => s.Items))
         {
             if (EngineOptions.SettingOf(item) is var (type, s))
             {
