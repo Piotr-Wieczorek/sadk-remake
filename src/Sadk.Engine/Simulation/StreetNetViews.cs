@@ -189,7 +189,14 @@ public interface IStreetNetQueries
     /// <summary>
     /// <c>GameQuery::CanStreetStepTo(from, to, player, pathSoFar = null, street)</c> S 0052f5c0.
     /// </summary>
-    bool CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street);
+    bool CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street) => CanStreetStepTo(from, to, player, null, street);
+
+    /// <summary>
+    /// <c>GameQuery::CanStreetStepTo(from, to, player, pathSoFar, street)</c> S 0052f5c0: from the second cell of
+    /// <paramref name="pathSoFar"/> on, the step must start in water (the street cursor's slope markers pass the street's path,
+    /// <c>Cursor::DrawStreetSlopeMarkers</c> S 00788f90).
+    /// </summary>
+    bool CanStreetStepTo(MapPos from, MapPos to, int player, IReadOnlyList<MapPos>? pathSoFar, EntityId street);
 
     /// <summary>
     /// <c>GameQuery::IsPlayerUnlinkedShoreFlagAt(cell, player)</c> S 0052daa0: the cell is on the map, the player has a flag

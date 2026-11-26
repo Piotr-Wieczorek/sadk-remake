@@ -77,7 +77,9 @@ public sealed class StreetBuildMode
     StreetPreview preview = StreetPreview.Empty;
 
     /// <summary>
-    /// <c>StreetBuildMode::Begin</c> S 0078b850: the start cell is the first waypoint; the mode is valid.
+    /// <c>StreetBuildMode::Begin</c> S 0078b850: the start cell is the first waypoint; the mode is valid; the game cursor goes
+    /// into street placement of kind 2 (<c>SetPlacementMode(true, 2)</c> S 00787c80) with the start as its anchor
+    /// (<c>SetStreetAnchorCell</c> S 00787c60).
     /// </summary>
     public StreetBuildMode(IWorldView world, IStreetNetQueries queries, int player, MapPos start)
     {
@@ -85,6 +87,7 @@ public sealed class StreetBuildMode
         this.queries = queries;
         Player = player;
         waypoints.Add(start);
+        Anchor = start;
     }
 
     public int Player { get; }
@@ -125,9 +128,37 @@ public sealed class StreetBuildMode
     public bool Ended { get; private set; }
 
     /// <summary>
-    /// The placement cursor is off: the accepted plan can be completed, the mode waits for the simulation.
+    /// The placement cursor is off (<c>nGame::Cursor +6</c>, <c>SetPlacementMode(false, 1)</c> S 00787c80): the accepted plan
+    /// can be completed and the mode waits for the simulation, a later click found it complete already, the mode was cancelled
+    /// (<c>Cancel</c> S 0078b1d0) or it ended (<c>Reset</c> S 0078b7b0).
     /// </summary>
     public bool Done { get; private set; }
+
+    /// <summary>
+    /// The game cursor is in street placement (<c>nGame::Cursor +6</c>): it draws the street's marker on its cell and the slope
+    /// markers around <see cref="Anchor"/> (<c>Cursor::Update</c> S 0078a2b0).
+    /// </summary>
+    public bool Placing => !Done;
+
+    /// <summary>
+    /// The cursor's placement kind (<c>nGame::Cursor +8</c>): 2 from the start until the first accepted click (land and water
+    /// both still possible), then 1 for a land street and 0 for a water street (<c>SetPlacementMode(true, type != 2)</c> in
+    /// <c>HandleClick</c> S 0078bed0). The slope markers test the land rule for 1 and 2, the water rule for 0 and 2.
+    /// </summary>
+    public int PlacementKind { get; private set; } = 2;
+
+    /// <summary>
+    /// The cursor's anchor (<c>nGame::Cursor +0xc</c>, <c>SetStreetAnchorCell</c> S 00787c60): the start, then every accepted
+    /// click after which the plan cannot be completed yet. A waypoint taken back after a refused extension leaves it where it
+    /// is, as in the original.
+    /// </summary>
+    public MapPos Anchor { get; private set; }
+
+    /// <summary>
+    /// The path the slope markers test the neighbours against (S 0078b1a0, the cursor's street path from
+    /// <c>nGame::System::Render</c> S 007835d0): the accepted plan while <c>planner0</c> has one, else the waypoints.
+    /// </summary>
+    public IReadOnlyList<MapPos> CursorPath => planner0.Active ? planner0.Path : waypoints;
 
     /// <summary>
     /// <c>Unk_Member10_Vslot2ThenVslot5</c> S 0078b180: <c>planner0</c> has a plan and it can be completed now (it ends on a
@@ -155,8 +186,10 @@ public sealed class StreetBuildMode
     /// <c>StreetBuildMode::HandleClick</c> S 0078bed0: the start cell → 3; the last waypoint → 2; otherwise the segment is
     /// planned on <c>planner0</c> (<see cref="PlanSegment"/>, the full search for the first segment, no reference street): no
     /// route → 1. The first accepted segment sends <see cref="StartStreet"/> at the start (water when the plan is a water
-    /// street); a later click on a plan that can already be completed is refused (the placement cursor goes off); every
-    /// accepted click becomes a waypoint and sends <see cref="ExtendStreet"/> with the cell.
+    /// street) and sets the cursor's <see cref="PlacementKind"/>; a later click on a plan that can already be completed is
+    /// refused (the placement cursor goes off); every accepted click becomes a waypoint, turns the placement cursor off when
+    /// the plan can now be completed or else becomes its <see cref="Anchor"/>, and sends <see cref="ExtendStreet"/> with the
+    /// cell.
     /// </summary>
     public StreetClick HandleClick(MapPos cell, ICollection<IGameCommand> send)
     {
@@ -165,11 +198,16 @@ public sealed class StreetBuildMode
         bool first = waypoints.Count == 1;
         int r = PlanSegment(planner0, cell, first, EntityId.None);
         if (r == 1) return StreetClick.Refused;
-        if (first) send.Add(new StartStreet(waypoints[0].X, waypoints[0].Y, planner0.Type == StreetType.Water));
+        if (first)
+        {
+            send.Add(new StartStreet(waypoints[0].X, waypoints[0].Y, planner0.Type == StreetType.Water));
+            PlacementKind = planner0.Type == StreetType.Water ? 0 : 1;
+        }
         if (r != 4 || first)
         {
             waypoints.Add(cell);
             Done = PlanCanComplete;
+            if (!Done) Anchor = cell;
             RefreshPreview();
             send.Add(new ExtendStreet(cell.X, cell.Y));
             return StreetClick.Accepted;
@@ -346,9 +384,11 @@ public sealed class StreetBuildMode
         return Ended;
     }
 
+    // nGame::System::EndStreetBuildMode S 00783430 → Reset S 0078b7b0: the previews gone, the placement cursor off
     void End()
     {
         Ended = true;
+        Done = true;
         preview = StreetPreview.Empty;
     }
 

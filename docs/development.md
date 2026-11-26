@@ -221,8 +221,10 @@ and the action panel at the cursor (`btAction1..4`, the destroy actions ask firs
 route, or a ship on one, opens the route box, whose actions 1 to 3 start and stop an expedition and found the colony
 (0x2001A..C). A cell where only a flag fits gets the create-flag box, a buildable one
 the build menu. "Build street" on a flag starts street placement: each click extends the street (0x20006 / 0x20008), the
-preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red), a click on a
-flag finishes it, a second click on the last waypoint gives the create-flag button for a free end, a right click cancels
+preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red; a water
+street as buoys), the cursor shows the street marker on its cell and the slope arrows around the last waypoint (unattended
+runs print them as `core.game.build: street cursor on ...`), a click on a flag finishes it, a second click on the last
+waypoint gives the create-flag button for a free end, a right click cancels
 (0x20007). Unattended, the intents `core.game.select {x, y}`, `.action {button, confirm}`, `.street {x, y}`, `.cancel`,
 `.hover {x, y}` drive it, `core.game.infoboxtab {page}` clicks the open info box's tab button (the store's soldier tab is
 page 1), `core.game.pointer {x, y, up, settler, sx, sy, widget, ship, route, end, click}` moves the mouse onto a cell's point (raised

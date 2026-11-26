@@ -12,8 +12,8 @@ namespace Core.Game.Rendering.BuildMode;
 /// The build mode's placement (<see cref="BuildController"/>): the state machine of the build menu's mode 2 (the menu opened
 /// at a cell or type first, the chosen type, the sends of <c>core.game.build</c>; <c>MenuSelection::HandleClick</c> S 00617910,
 /// <c>HandleRightClick</c> S 00617bc0, <c>OnChildClicked</c> S 006340b0), the info map (the overlay layer's fade and the
-/// overlay panel's layers), the street placement's preview and the remake's hexagon marker of the type-first and street
-/// placement's cell.
+/// overlay panel's layers), the street placement's preview and the remake's hexagon marker of the type-first placement's cell
+/// and of a selected cell.
 /// </summary>
 public sealed class BuildPlacement
 {
@@ -316,12 +316,11 @@ public sealed class BuildPlacement
     }
 
     /// <summary>
-    /// The selection changed: the hexagon marker goes unless the selection is a cell's (create flag, street, create building)
-    /// or street placement runs.
+    /// The selection changed: the hexagon marker goes unless the selection is a cell's (create flag, street, create building).
     /// </summary>
     public void UnmarkForSelection()
     {
-        if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
+        if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding))
             MarkCell(MapPos.None, Neutral);
     }
 
@@ -338,10 +337,10 @@ public sealed class BuildPlacement
     bool InMap(MapPos c) => renderer.Map is { } m && c.X >= 0 && c.Y >= 0 && c.X < m.Map.Width && c.Y < m.Map.Height;
 
     /// <summary>
-    /// Street placement: the preview for the cursor's cell (<c>UpdatePreview</c>, only when the cell changed) and the placement
-    /// cursor's marker: red where no street reaches, green where a flag may be placed, white otherwise
-    /// (<c>Cursor::UpdateCellMarker</c> S 007885e0 picks the pictures by <c>CanStreetPassCell</c> and <c>CanPlaceFlagAt</c>; the
-    /// tints are the remake's).
+    /// Street placement's preview for the cursor's cell (<c>StreetBuildMode::UpdatePreview</c> S 0078bbe0, only when the cell
+    /// changed), every frame while the street mode exists and is not cancelled (<c>nGame::System::Render</c> S 007835d0), also
+    /// while it waits for the simulation to finish the street. The cursor's pictures on the cells are the pointer's
+    /// (<see cref="StreetCursorMarkers"/>).
     /// </summary>
     /// <param name="cursor">the cursor's cell now (read only while a street is placed)</param>
     public void UpdateStreetPreview(Func<MapPos> cursor)
@@ -349,21 +348,15 @@ public sealed class BuildPlacement
         if (selection.Street is not { Ended: false, Cancelled: false } s)
         {
             if (!shownPreview.Equals(StreetPreview.Empty)) preview.Show(shownPreview = StreetPreview.Empty);
-            if (selection.Mode != 3 && markerCell != MapPos.None && selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding))
-                MarkCell(MapPos.None, Neutral);
             return;
         }
         var at = cursor();
-        if (!at.IsNone && !s.Done) s.UpdatePreview(at);
+        if (!at.IsNone) s.UpdatePreview(at);
         if (!s.Preview.Equals(shownPreview))
         {
             preview.Show(shownPreview = s.Preview);
             GD.Print($"core.game.select: street preview for {at}: street {preview.Cells.Street} cells, tail {preview.Cells.Tail} cells{(s.Preview.TailRed ? " (red)" : "")}");
         }
-        if (selection.Mode != 3 || at.IsNone || s.Done) return;
-        bool flagFits = host.World.View<IStreetNetQueries>()?.CanPlaceFlagAt(local, at) ?? false;
-        bool reached = s.Preview.Street.Contains(at) || s.Preview.Tail.Contains(at);
-        MarkCell(at, !reached && at != s.Waypoints[^1] ? DoesNotFit : flagFits ? Fits : Neutral);
     }
 
     // the hexagon marker's tints [the remake's own]; the original's mark of the clicked cell is the selection ring
@@ -373,7 +366,7 @@ public sealed class BuildPlacement
     static Color DoesNotFit => new(1, 0.25f, 0.2f, 0.45f);
 
     /// <summary>
-    /// Marks a cell of the remake's own type-first and street placement with a hexagon laid on the drawn terrain; the
+    /// Marks a cell of the remake's own type-first placement or a selected cell with a hexagon laid on the drawn terrain; the
     /// original's mark of the clicked cell (<c>x · 4</c> (+2 on odd rows), <c>y · 4</c>, size 4, S 006176d0, S 00617770) is
     /// the selection decal, drawn by <see cref="SelectionRing"/>. <see cref="MapPos.None"/> clears it.
     /// </summary>

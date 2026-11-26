@@ -112,7 +112,7 @@ public interface IStreetSource
 /// swaps the finished meshes in, so a change shows a frame or a few later. The original lays them in the event.
 /// </para>
 /// </summary>
-public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
+public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IStreetBuoys
 {
     sealed class StreetRecord(StreetSpawn spawn)
     {
@@ -299,6 +299,18 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     /// buoyTexture&gt;</c>, and the buoy pass's shader through the shader map (<c>street_shader.fx</c>, type <c>buoy</c>).
     /// </summary>
     public static string BuoyModel => @"[data]\map\objects\street_buoy.GR2";
+
+    /// <summary>
+    /// The loaded buoy mesh (<see cref="BuoyModel"/>), null while none could be loaded (<see cref="IStreetBuoys"/>).
+    /// </summary>
+    public Mesh? BuoyMesh => buoyMesh;
+
+    /// <summary>
+    /// The buoy pass's material (<c>RenderBuoys</c>, white <c>color_modifier</c>), null while the buoy could not be loaded.
+    /// </summary>
+    public ShaderMaterial? BuoyMaterial => buoyMaterial;
+
+    public void ProvideServices(RenderServices services) => services.Provide<IStreetBuoys>(this);
 
     void LoadBuoy(Sadk.Presentation.Rendering.RenderContext rc, ShaderMap shaderMap)
     {

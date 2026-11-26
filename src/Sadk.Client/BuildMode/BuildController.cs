@@ -196,6 +196,9 @@ public sealed partial class BuildController : Node
         ui.AddChild(worldUi);
         ui.MoveChild(worldUi, 0);
         worldUi.AddChild(Pointer.CursorMarker);
+        // the street placement's pictures are the same cursor's (S 0078a2b0 draws them before its cell marker; only one of the
+        // two shows at a time)
+        worldUi.AddChild(Pointer.StreetMarkers);
         Placement = new BuildPlacement(renderer, host, intents, selection, flags, local, menu, worldUi, iconConfig);
         selection.Changed += SyncSelection;
     }
@@ -464,7 +467,7 @@ public sealed partial class BuildController : Node
         MapPos hovered;
         using (UiFrameProfile.Time("cursorPick")) hovered = Pointer.Pick();
         Placement.Exclude(hovered);
-        using (UiFrameProfile.Time("cursorMarker")) Pointer.UpdateCursorMarker(selection.Mode);
+        using (UiFrameProfile.Time("cursorMarker")) Pointer.UpdateCursorMarker(selection.Street);
         Placement.MarkChosenType(hovered);
     }
 

@@ -88,7 +88,8 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
 
     bool IStreetNetQueries.CanStreetPassCell(MapPos cell, int player, StreetType type, EntityId street) => CanStreetPassCell(cell, player, type, street);
 
-    bool IStreetNetQueries.CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street) => CanStreetStepTo(from, to, player, null, street);
+    bool IStreetNetQueries.CanStreetStepTo(MapPos from, MapPos to, int player, IReadOnlyList<MapPos>? pathSoFar, EntityId street) =>
+        CanStreetStepTo(from, to, player, pathSoFar, street);
 
     // GameQuery::IsPlayerUnlinkedShoreFlagAt S 0052daa0: the player's own flag at the cell, CanConnectWaterStreet (block reason 0)
     bool IStreetNetQueries.IsPlayerUnlinkedShoreFlagAt(int player, MapPos cell) =>

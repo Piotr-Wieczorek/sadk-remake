@@ -366,6 +366,10 @@ said):
 - the message box `MsgBox` (dialog slot 6; its style-8 buttons made in code, S 005ff150);
 - the world hover tooltip (`UpdateWorldHoverTooltip` S 005ef740, S 005efd60) and the network hang notice (S 005ebf90,
   `Subline_Garamond` on `uiTip`);
+- the game cursor's pictures on the world (`nGame::Cursor`, its `cellMarker` widget): the highlighted construction icon of
+  `ui_ingame3` (`UpdateCellMarker` S 007885e0): built, `BuildMode/CursorCellMarker.cs`; in street placement the street marker
+  of `ui_ingame5` on the cursor's cell (S 007885e0) and the slope markers around the street's last waypoint
+  (`DrawStreetSlopeMarkers` S 00788f90): built, `BuildMode/StreetCursorMarkers.cs`;
 - the chat object (`ChatSystem`, S 004ade70), configured by `menuingame.xml` `chat`: built (`Hud/ChatPanel.cs`, its row);
 - the message rows: eight icon buttons and labels (`Messages::InitAndAttachToParent` S 005f8fa0; the remake makes them),
   which also makes `up`, `down`, `last` in code before the layout applies;

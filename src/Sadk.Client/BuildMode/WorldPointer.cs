@@ -23,6 +23,7 @@ public sealed class WorldPointer
     readonly MapObjectPickList picks = new();
     MapPos hovered = MapPos.None;
     (MapPos, int) loggedHover = (MapPos.None, -2);
+    string loggedStreet = "";
 
     /// <param name="owner">the node whose viewport the mouse is read in (the build mode)</param>
     /// <param name="renderer">the match's map renderer (the camera, the picks, the drawn map)</param>
@@ -39,6 +40,7 @@ public sealed class WorldPointer
         this.local = local;
         this.flags = flags;
         CursorMarker = new CursorCellMarker(renderer.Context.Texture(ConstructionIcons.CursorAtlas));
+        StreetMarkers = new StreetCursorMarkers(renderer.Context.Texture(StreetCursorRules.Atlas));
     }
 
     /// <summary>
@@ -55,6 +57,11 @@ public sealed class WorldPointer
     /// The cursor's cell marker (the highlighted construction icon under the mouse).
     /// </summary>
     public CursorCellMarker CursorMarker { get; }
+
+    /// <summary>
+    /// The cursor's pictures in street placement (the slope markers and the street marker on its cell).
+    /// </summary>
+    public StreetCursorMarkers StreetMarkers { get; }
 
     /// <summary>
     /// The cursor's cell (picked every frame, <see cref="Pick"/>), or <see cref="MapPos.None"/>.
@@ -152,30 +159,42 @@ public sealed class WorldPointer
     }
 
     /// <summary>
-    /// <c>Cursor::UpdateCellMarker</c> S 007885e0 in normal mode: the hovered cell's highlighted icon, unless its flags are 0 or a
+    /// The cursor's pictures after the frame's pick (<c>Cursor::Update</c> S 0078a2b0): in street placement the slope markers
+    /// and the street marker on the cell (<see cref="StreetCursorMarkers"/>, S 00788f90 and S 007885e0 in placement mode); in
+    /// normal mode <c>Cursor::UpdateCellMarker</c> S 007885e0, the hovered cell's highlighted icon, unless its flags are 0 or a
     /// building is under the mouse (<c>PickVisibleEntityAtMouse</c> S 00787cc0, <see cref="BuildingAt"/>; not tested for a cell
-    /// taken for the cursor's, <see cref="HoverOverride"/>, which has no mouse). In
-    /// placement mode (street placement, mode 3) the original shows a placement picture of ui_ingame5 instead; the remake marks
-    /// that cell with the street placement's hexagon (<see cref="BuildPlacement"/>), so the icon is hidden then.
+    /// taken for the cursor's, <see cref="HoverOverride"/>, which has no mouse).
     /// </summary>
-    /// <param name="mode">the menu selection's mode</param>
-    public void UpdateCursorMarker(int mode)
+    /// <param name="street">the street placement while one exists; its <see cref="StreetBuildMode.Placing"/> is the cursor's
+    /// placement mode</param>
+    public void UpdateCursorMarker(StreetBuildMode? street)
     {
         int icon = -1;
         var ground = Vector3.Zero;
-        if (!hovered.IsNone && mode != 3 && renderer.Map is { } map)
+        var camera = owner.GetViewport().GetCamera3D();
+        bool placing = street is { Placing: true };
+        var w = host.World;
+        StreetMarkers.Show(camera, renderer.Map?.Geometry, w.Map, placing ? street : null, hovered, placing ? w.View<IStreetNetQueries>() : null);
+        if (!hovered.IsNone && !placing && renderer.Map is { } map)
         {
             uint f = flags(hovered);
             icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f);
             ground = map.Geometry.CellCenter(hovered);
             ground.Y = map.Geometry.HeightAt(ground.X, ground.Z);
         }
-        CursorMarker.Show(owner.GetViewport().GetCamera3D(), ground, icon);
+        CursorMarker.Show(camera, ground, icon);
         // unattended runs say what the cursor shows on the cell they hover
-        if (!HoverOverride.IsNone && (hovered, CursorMarker.Icon) != loggedHover)
+        if (HoverOverride.IsNone) return;
+        if ((hovered, CursorMarker.Icon) != loggedHover)
         {
             loggedHover = (hovered, CursorMarker.Icon);
             GD.Print($"core.game.build: cursor on ({hovered.X}, {hovered.Y}), flags 0x{flags(hovered):x2}: icon {CursorMarker.Icon} at {CursorMarker.Position} size {CursorMarker.Size}");
+        }
+        string streetText = string.Join(", ", StreetMarkers.Markers.Select(m => $"({m.Cell.X}, {m.Cell.Y}) {m.Region.Position.X},{m.Region.Position.Y}"));
+        if (streetText != loggedStreet)
+        {
+            loggedStreet = streetText;
+            if (streetText.Length > 0) GD.Print($"core.game.build: street cursor on ({hovered.X}, {hovered.Y}): {streetText}");
         }
     }
 }

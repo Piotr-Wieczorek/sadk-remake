@@ -40,7 +40,7 @@ public sealed class StreetPlanSegmentTests
         public int GetRemoveBlockReason(EntityId flag) => 0;
         public int GetWaterStreetBlockReason(EntityId flag) => 0;
         public bool CanStreetPassCell(MapPos cell, int player, StreetType type, EntityId street) => PassCell;
-        public bool CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street) => StepTo;
+        public bool CanStreetStepTo(MapPos from, MapPos to, int player, IReadOnlyList<MapPos>? pathSoFar, EntityId street) => StepTo;
         public bool IsPlayerUnlinkedShoreFlagAt(int player, MapPos cell) => ShoreFlag;
         public EntityId ConstructionStreetOf(int player) => Construction;
         public bool IsPlannerPathValid(int player) => true;

@@ -1713,6 +1713,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `SelectionAction`,
   `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`,
   `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
+- `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
   `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
