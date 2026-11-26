@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The LAN game list (core.game.lan, src/Sadk.Client/Lobby/LanBrowseGameDialog.cs), a remake layout: the original has the LAN
+     discovery (lan-and-transport.md §3.2, §3.3) but no screen for it, so the list follows the online game list
+     (lobby/ui/layout/lobbyBrowseGameDialog.xml) with its templates, rows and button row, and the original's leftover LAN texts
+     (!BROWSE LAN GAMES, !Host). A row per LAN record (§2.3): the game's name, its humans of its players, the map, the host's
+     address and port. The buttons: Close, Join (the selected row), Join with IP (an address typed into
+     lanJoinIpDialog.xml), Create, Refresh list; the dialog is wider than the online list's for the five. The player's
+     callsign, the host port and whether a hosted game is public are settings (the options' Multiplayer tab). -->
+<LanBrowseGameDialog>
+	<Dialog template="NormalDialog_Dialog">
+		<deployment size="720 536" alignx="center" aligny="center" />
+		<containerJoin controltype="picture" template="container">
+			<deployment alignx="center" aligny="top" offset="0 80" size="660 360" />
+			<GameListContainer controltype="picture" template="containerBlack">
+				<deployment alignx="left" aligny="top" offset="10 22" size="620 328" />
+				<GameList controltype="listbox2" clipping="false" itemSpacing="0">
+					<deployment pos="0 0" size="620 328" />
+					<container>
+						<deployment size="241 200" />
+					</container>
+					<item type="12" visible="false" mapping="0 0 0 0" mapping_cursorover="353 937 382 26" mapping_marked="353 937 382 26" checkbutton="true" clipping="true">
+						<background mapping="0 0 0 0" texture="ui_menus" visible="false" />
+						<deployment pos="0 0" size="620 20" />
+						<shape mapping="79 799 241 18" texture="ui_menus" />
+						<text font="Body_Arial" align="left" offset="-117 2" />
+						<GameName controltype="label">
+							<deployment alignx="left" aligny="center" offset="8 0" size="236 18" />
+							<text content="GameName" font="Body_Arial" offset="2 9" />
+							<focus canReceiveFocus="false" />
+						</GameName>
+						<PlayerCount controltype="label">
+							<deployment alignx="left" aligny="center" size="64 18" offset="248 0" />
+							<text content="1/4" font="Body_Arial" offset="2 9" align="left" />
+							<focus canReceiveFocus="false" />
+						</PlayerCount>
+						<MapName controltype="label">
+							<deployment alignx="left" aligny="center" size="152 18" offset="316 0" />
+							<text content="Map" font="Body_Arial" offset="2 9" />
+							<focus canReceiveFocus="false" />
+						</MapName>
+						<HostAddress controltype="label">
+							<deployment alignx="left" aligny="center" offset="472 0" size="144 18" />
+							<text content="127.0.0.1:5479" font="Body_Arial" offset="2 9" />
+							<focus canReceiveFocus="false" />
+						</HostAddress>
+					</item>
+					<slider template="sliderV">
+						<deployment alignx="none" aligny="none" pos="625 20" size="18 288" />
+					</slider>
+				</GameList>
+			</GameListContainer>
+			<HeaderContainer controltype="picture">
+				<shape texture="ui_ingame4" mapping="0 0 0 0" />
+				<deployment alignx="left" aligny="top" offset="10 2" size="620 18" />
+				<GameName controltype="label">
+					<deployment alignx="left" aligny="center" offset="8 0" size="236 18" />
+					<text content="!LOBBY_BROWSEGAME_NAME_LABEL" font="Subline_Garamond" offset="2 9" />
+				</GameName>
+				<PlayerCount controltype="label">
+					<deployment alignx="left" aligny="center" size="64 18" offset="248 0" />
+					<text content="!LOBBY_BROWSEGAME_PLAYERCOUNT_LABEL" font="Subline_Garamond" offset="2 9" />
+				</PlayerCount>
+				<MapName controltype="label">
+					<deployment alignx="left" aligny="center" size="152 18" offset="316 0" />
+					<text content="!LOBBY_BROWSEGAME_MAPNAME_LABEL" font="Subline_Garamond" offset="2 9" />
+				</MapName>
+				<HostAddress controltype="label">
+					<deployment alignx="left" aligny="center" offset="472 0" size="144 18" />
+					<text content="!Host" font="Subline_Garamond" offset="2 9" />
+				</HostAddress>
+			</HeaderContainer>
+		</containerJoin>
+		<Status controltype="textblock" font="Body_Arial">
+			<deployment alignx="left" aligny="top" offset="36 446" size="648 24" />
+		</Status>
+		<CloseButton controltype="PictureButton" template="NormalDialog_Button" hotkey="27">
+			<deployment alignx="center" aligny="bottom" offset="-264 -36" />
+			<text content="!core.game.lan.close" />
+		</CloseButton>
+		<JoinButton controltype="PictureButton" template="NormalDialog_Button" hotkey="13">
+			<deployment alignx="center" aligny="bottom" offset="-132 -36" />
+			<text content="!LOBBY_BROWSEGAME_JOIN_BUTTON" />
+		</JoinButton>
+		<JoinIpButton controltype="PictureButton" template="NormalDialog_Button">
+			<deployment alignx="center" aligny="bottom" offset="0 -36" />
+			<text content="!core.game.lan.joinip" />
+		</JoinIpButton>
+		<CreateButton controltype="PictureButton" template="NormalDialog_Button">
+			<deployment alignx="center" aligny="bottom" offset="132 -36" />
+			<text content="!LOBBY_BROWSEGAME_CREATE_BUTTON" />
+		</CreateButton>
+		<RefreshButton controltype="PictureButton" template="NormalDialog_Button">
+			<deployment alignx="center" aligny="bottom" offset="264 -36" />
+			<text content="!core.game.lan.refresh" />
+		</RefreshButton>
+	</Dialog>
+	<Grabber template="NormalDialog_Grabber" />
+	<Title template="NormalDialog_Title">
+		<text content="!BROWSE LAN GAMES" />
+	</Title>
+</LanBrowseGameDialog>

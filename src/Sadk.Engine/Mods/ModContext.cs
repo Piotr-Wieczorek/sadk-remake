@@ -43,6 +43,13 @@ public sealed class ModContext
     public Text.TextService? Text { get; init; }
 
     /// <summary>
+    /// The mounted installation's original build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800, XOR over
+    /// <c>[data]\scripts\**\*.lua</c> and <c>[data]\settings\**\*.xml</c> container CRCs) for crossplay joins/hosting;
+    /// 0 when unavailable.
+    /// </summary>
+    public uint OriginalBuildChecksum { get; init; }
+
+    /// <summary>
     /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).
     /// </summary>
     public string Folder => $"mods/{Manifest.Id}";

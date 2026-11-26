@@ -48,6 +48,7 @@ public static class NetClassTags
     public const uint Event1Integer = 0x11111010;
     public const uint EventText = 0x44440101;
     public const uint EventUserLeave = 0x55550404;
+    public const uint EventPlayerInformation = 0x55550606;
     public const uint EventUserInformation = 0x55551010;
     public const uint EventKickUser = 0x55553030;
     public const uint EventUserChecksum = 0x55555050;
@@ -108,6 +109,29 @@ public sealed class TextEvent(uint type, string text) : NetEvent(type)
     public string Text = text;
     public override uint ClassTag => NetClassTags.EventText;
     internal override void WritePayload(SimBinaryWriter w) => NetWire.String(w, Text);
+}
+
+/// <summary>
+/// <c>EventPlayerInformation</c> (tag 0x55550606, 0x30002; <c>docs/sim/network-session.md</c> §2.8, §3.6): a player's own
+/// pre-game room slot choices (tribe, team, colour, start position) sent to the host.
+/// </summary>
+public sealed class PlayerInformationEvent(NetGuid guid, int tribe, int team, int colour, int playerIndex) : NetEvent(NetEventIds.PlayerInformation)
+{
+    public NetGuid Guid = guid;
+    public int Tribe = tribe;
+    public int Team = team;
+    public int Colour = colour;
+    public int PlayerIndex = playerIndex;
+    public override uint ClassTag => NetClassTags.EventPlayerInformation;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        NetWire.Guid(w, Guid);
+        w.Int32(Tribe);
+        w.Int32(Team);
+        w.Int32(Colour);
+        w.Int32(PlayerIndex);
+    }
 }
 
 /// <summary>
@@ -349,6 +373,7 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.EventText => new TextEvent(type, NetWire.String(r)),
             NetClassTags.EventKickUser => new KickUserEvent(NetWire.String(r)),
             NetClassTags.EventUserLeave => new UserLeaveEvent(NetWire.Guid(r)),
+            NetClassTags.EventPlayerInformation => new PlayerInformationEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.Int32(), r.Int32()),
             NetClassTags.EventUserChecksum => new UserChecksumEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
             NetClassTags.EventUserLeft => new UserLeftEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
             NetClassTags.EventUserInformation => ReadUserInformation(r),

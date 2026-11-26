@@ -54,6 +54,11 @@ public sealed class ModHost
     public Text.TextService? Text { get; init; }
 
     /// <summary>
+    /// The mounted installation's original build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800); 0 when unavailable.
+    /// </summary>
+    public uint OriginalBuildChecksum { get; init; }
+
+    /// <summary>
     /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
     /// Godot's source generators (the game passes them, <c>GameMods</c>).
     /// </summary>
@@ -248,6 +253,7 @@ public sealed class ModSet : IModObjects
                 Intents = host.Intents?.Emitter(source.Id) ?? new IntentEmitter(null, source.Id, host.Log),
                 Assets = host.AssetCache,
                 Text = host.Text,
+                OriginalBuildChecksum = host.OriginalBuildChecksum,
                 Registry = Registry,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };

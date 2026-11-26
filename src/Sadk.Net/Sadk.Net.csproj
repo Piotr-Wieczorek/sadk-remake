@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone TinCat 3 protocol implementation (no Godot dependency): core TCP framing and CRC-32, star transport
+       with logon/routing/ping/keep-alive, host-election Reconnector, UDP LAN discovery, S2TFTP file transfer, and the
+       CommLayer/CellManager/LobbyMessage/auth-crypto wire codecs for crossplay with the original SAdK client and lobby
+       servers (sadk-resurrected docs/sim/lan-and-transport.md, docs/protocol-overview.md, docs/message-catalog.md,
+       docs/s2tftp.md). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Sadk.Net</RootNamespace>
+    <AssemblyName>Sadk.Net</AssemblyName>
+  </PropertyGroup>
+</Project>

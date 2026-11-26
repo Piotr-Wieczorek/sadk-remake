@@ -45,6 +45,16 @@ static partial class Program
     {
         var catalog = set.Simulation!;
         int port = IntOption(opts, "port", 5479);
+        string hostAddr = opts.GetValueOrDefault("host") is { Length: > 0 } h ? h : "127.0.0.1";
+        // --crossplay: the original's wire (protocol 34688, no remake block, the original's build checksum), over TinCat, the
+        // world built from the session as the original's SetupSession builds it (a remake standing in for an original peer)
+        bool crossplay = opts.ContainsKey("crossplay");
+        // --lan: the LAN game (lan-and-transport.md §3.2, §3.3) over TinCat: the host announces its session on the network.ini
+        // broadcast port, the joiner searches the network and joins the first game it finds (--game=<name>: the one of that name)
+        bool lan = opts.ContainsKey("lan");
+        bool useTinCat = crossplay || lan || string.Equals(opts.GetValueOrDefault("transport"), "tincat", StringComparison.OrdinalIgnoreCase);
+        var ini = vfs.Find(NetworkIni.FileName) is { } iniEntry ? NetworkIni.Parse(vfs.ReadAllBytes(iniEntry)) : new NetworkIni();
+        LanAnnouncement? announcement = null;
         double wait = SecondsOption(opts, "wait", 60) ?? 60;
         var tag = hosting ? "host" : "join";
         var options = new NetSessionOptions
@@ -55,7 +65,13 @@ static partial class Program
             PingSeconds = SecondsOption(opts, "ping", 2.5),
             StallTimeoutSeconds = SecondsOption(opts, "stall-timeout", 30),
         };
-        Console.WriteLine($"[{tag}] content hash {options.ContentHash:x8}, protocol {options.ProtocolVersion:x8}");
+        if (crossplay)
+            options = options.AsCrossplay() with
+            {
+                // both sides are remakes here: the reference installation's checksum stands for the original's
+                ContentHash = NetSession.OriginalDrmFreeBuildChecksum,
+            };
+        Console.WriteLine($"[{tag}] transport {(useTinCat ? "tincat" : "tcp")}, content hash {options.ContentHash:x8}, protocol {options.ProtocolVersion:x8}");
 
         LoadedMap? map = null;
         NetSession session;
@@ -66,12 +82,36 @@ static partial class Program
             {
                 MatchSetup setup;
                 (map, setup) = BuildMatch(set, vfs, mapName, opts);
-                var link = TcpLink.Listen(IPAddress.Loopback, port);
-                session = NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record);
-                Console.WriteLine($"[host] session on 127.0.0.1:{link.Port}: {map.Ref.Path}, {session.Description.MaxPlayers} players, waiting for the human slots");
+                // a LAN host listens on every network (a joiner connects to the address its answer came from), unless --host says
+                var bindIp = lan && !opts.ContainsKey("host") ? IPAddress.Any
+                    : IPAddress.TryParse(hostAddr, out var parsedIp) ? parsedIp : IPAddress.Loopback;
+                INetLink link;
+                int boundPort;
+                if (useTinCat)
+                {
+                    var tc = TinCatLink.Listen(bindIp, port);
+                    link = tc;
+                    boundPort = tc.Port;
+                }
+                else
+                {
+                    var tcp = TcpLink.Listen(bindIp, port);
+                    link = tcp;
+                    boundPort = tcp.Port;
+                }
+                session = crossplay
+                    ? HostCrossplayRoom(link, catalog.Commands, options, map, opts)
+                    : NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record);
+                Console.WriteLine($"[host] session on {bindIp}:{boundPort}: {map.Ref.Path}, {session.Description.MaxPlayers} players, waiting for the human slots");
+                if (lan)
+                {
+                    announcement = new LanAnnouncement(session, boundPort, ini);
+                    Console.WriteLine($"[host] announced on the LAN: UDP port {announcement.ListenPort}, game '{announcement.Info.GameName}'");
+                }
                 while (!session.StartLoading())
                 {
                     session.Pump();
+                    announcement?.Pump();
                     PrintNotices(tag, session);
                     if (clock.Elapsed.TotalSeconds > wait) throw new TimeoutException($"the human slots were not filled within {wait} s");
                     Thread.Sleep(10);
@@ -79,12 +119,16 @@ static partial class Program
             }
             else
             {
-                var link = TcpLink.Connect("127.0.0.1", port, TimeSpan.FromSeconds(wait));
+                if (lan) (hostAddr, port) = FindLanGame(ini, opts.GetValueOrDefault("game"), clock, wait);
+                INetLink link = useTinCat
+                    ? TinCatLink.Connect(hostAddr, port, TimeSpan.FromSeconds(wait))
+                    : TcpLink.Connect(hostAddr, port, TimeSpan.FromSeconds(wait));
                 session = NetSession.Join(link, catalog.Commands, options);
             }
             while (!session.LoadingRequested)
             {
                 session.Pump();
+                announcement?.Pump();
                 PrintNotices(tag, session);
                 if (session.Failure is { } failure) throw new InvalidOperationException($"refused: {failure}");
                 if (clock.Elapsed.TotalSeconds > wait) throw new TimeoutException($"the match did not start within {wait} s");
@@ -93,12 +137,27 @@ static partial class Program
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException or TimeoutException or System.Net.Sockets.SocketException or InvalidOperationException)
         {
+            announcement?.Dispose();
             Console.WriteLine($"[{tag}] error: {e.Message}");
             return 1;
         }
+        // BC_Stop: the match starts loading (BeginGameStarting S 0040b170)
+        announcement?.Pump();
+        if (announcement is not null) Console.WriteLine($"[host] LAN announcement {(announcement.Active ? "still open" : "closed")} at the start of the loading");
+        announcement?.Dispose();
 
-        var localSetup = session.LocalSetup;
-        map ??= MatchMaps.Load(vfs, set.Registry, localSetup.Map ?? throw new InvalidOperationException("the session's setup has no map"));
+        MatchSetup localSetup;
+        if (session.Description.Setup is null)
+        {
+            // the original's wire: the map by the session's name, the setup as SetupSession S 004562d0 fills it
+            map ??= MatchMaps.Load(vfs, set.Registry, session.Description.MapName);
+            localSetup = session.BuildCrossplaySetup(map.Ref, tribe => NetSession.NationForTribe(set.Registry, tribe));
+        }
+        else
+        {
+            localSetup = session.LocalSetup;
+            map ??= MatchMaps.Load(vfs, set.Registry, localSetup.Map ?? throw new InvalidOperationException("the session's setup has no map"));
+        }
         var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, _ => { }) : null;
         var world = new World(catalog, localSetup, new WorldInputs(set.Registry, map.Map, scriptSource) { MatchSettings = session.MatchSettings });
         var host = new SimHost(world, session, SimHostOptions.For(set, session.LocalPlayer) with { Fences = true });
@@ -155,7 +214,8 @@ static partial class Program
 
         // the end: the sides compare their state hashes at the same tick
         session.ShareStateHashes(world.Tick, world.ComputeStateHashes());
-        int peers = Math.Max(0, session.ExpectedChecksums - 1);
+        // the original's wire carries no state hashes: there the checksums alone judge the run
+        int peers = session.IsCrossplay ? 0 : Math.Max(0, session.ExpectedChecksums - 1);
         var deadline = Stopwatch.StartNew();
         IReadOnlyList<DesyncReport> compared = Array.Empty<DesyncReport>();
         bool desync = session.Notices.Any(n => n.Kind == SessionNoticeKind.Desync);
@@ -194,6 +254,67 @@ static partial class Program
         bool ok = equal && session.InSync && !session.Notices.Any(n => n.Kind is SessionNoticeKind.Desync or SessionNoticeKind.NoSyncStart);
         Console.WriteLine($"[{tag}] result: {(ok ? "in sync, equal" : "DESYNC")}");
         return ok ? 0 : 3;
+    }
+
+    /// <summary>
+    /// <c>join --lan</c>: the network searched (<see cref="LanBrowser"/> on <c>network.ini</c>'s broadcast port) until a game shows
+    /// (the one named <paramref name="game"/> when given), within <paramref name="wait"/> seconds of <paramref name="clock"/>;
+    /// its address and game port.
+    /// </summary>
+    static (string Host, int Port) FindLanGame(NetworkIni ini, string? game, Stopwatch clock, double wait)
+    {
+        using var browser = new LanBrowser(ini);
+        Console.WriteLine($"[join] searching the LAN: UDP port {browser.ListenPort}, broadcast to port {ini.BroadcastPort + 1}" +
+                          $" and the directed broadcasts {string.Join(", ", LanBrowser.DirectedBroadcasts())}");
+        int seen = -1;
+        while (clock.Elapsed.TotalSeconds <= wait)
+        {
+            browser.Pump();
+            if (browser.Version != seen)
+            {
+                seen = browser.Version;
+                foreach (var g in browser.Games)
+                    Console.WriteLine($"[join]   found '{g.GameName}' at {LanAddress.Format(g)}: {g.MapName}, {g.ConnectedHumans}/{g.MaxPlayers} humans");
+            }
+            var hit = browser.Games.FirstOrDefault(g => game is not { Length: > 0 } || string.Equals(g.GameName, game, StringComparison.OrdinalIgnoreCase));
+            if (hit is { HostAddress: { } address })
+            {
+                Console.WriteLine($"[join] joining '{hit.GameName}' at {LanAddress.Format(hit)}");
+                return (address.ToString(), hit.GamePort);
+            }
+            Thread.Sleep(10);
+        }
+        throw new TimeoutException($"no LAN game{(game is { Length: > 0 } ? $" named '{game}'" : "")} answered within {wait} s");
+    }
+
+    /// <summary>
+    /// The host's room on the original's wire (<c>--crossplay</c>): <see cref="NetSession.HostRoom"/> on the map's name and
+    /// GUID with as many slots as the map has start positions (at most six); <c>--slots</c> names the slots after the
+    /// host's, in order: <c>remote</c> (open for a joiner, the default), <c>computer</c> (an AI) or <c>closed</c>.
+    /// </summary>
+    static NetSession HostCrossplayRoom(INetLink link, CommandRegistry commands, NetSessionOptions options, LoadedMap map, Dictionary<string, string> opts)
+    {
+        var guid = map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty;
+        int players = Math.Clamp(map.Map.Info.StartPositions.Count, 1, SessionDescription.SlotCount);
+        var session = NetSession.HostRoom(link, commands, options, Path.GetFileNameWithoutExtension(map.Ref.Path), guid, players,
+            startResources: (sbyte)IntOption(opts, "resources", 2), winCondition: (sbyte)IntOption(opts, "win", 0),
+            fogOfWar: (sbyte)(opts.ContainsKey("reveal") ? 1 : 0));
+        var kinds = opts.GetValueOrDefault("slots")?.Split(',', StringSplitOptions.TrimEntries) ?? Array.Empty<string>();
+        for (int i = 0; i < kinds.Length && i + 1 < players; i++)
+        {
+            int slot = i + 1;
+            switch (kinds[i].ToLowerInvariant())
+            {
+                case "computer":
+                case "ai":
+                    session.SetSlotSetup(slot, SlotKindNet.Ai, 0, -1, (sbyte)slot, -1);
+                    break;
+                case "closed":
+                    session.SetSlotSetup(slot, SlotKindNet.Closed, -1, -1, -1, -1);
+                    break;
+            }
+        }
+        return session;
     }
 
     static void PrintNotices(string tag, NetSession session)

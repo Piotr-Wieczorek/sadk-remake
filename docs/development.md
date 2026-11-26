@@ -515,7 +515,55 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
   peer is dropped (30; `0`: wait for ever, as the original). `--seed=<n>` gives the host's session that game seed
   (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
+- `--transport=tincat` carries the session over the original's TinCat 3 framing (`src/Sadk.Net`, `TinCatLink`) instead of
+  plain TCP; `--host=<ip>` is the address the host binds and the joiner connects to (127.0.0.1).
+- `--crossplay` (both sides; implies TinCat) runs the original's wire: protocol 34688, the original's build checksum, no
+  remake block in the game information, no state hashes, commands only in the original's event form (a command without one
+  is refused at the submit). The host opens a room on the map's name and GUID (`--slots` names the slots after its own:
+  `remote`, `computer`, `closed`), and both sides build their world from the session as the original's `SetupSession`
+  S 004562d0 does. The run is judged by the checksums alone. It stands in for a match with an original peer.
+- `--lan` (both sides; implies TinCat) runs the LAN game: the host listens on every network (unless `--host` says) and
+  announces its session through TinCat's LAN discovery on `network.ini`'s broadcast port (UDP 6583, the reply to each
+  query); the joiner needs no address: it searches (UDP 6582, the query to 255.255.255.255 and each network's directed
+  broadcast) and joins the first game that answers (`--game=<name>`: the one of that name), at the address the answer came
+  from and the record's game port. The host prints when its announcement closes (at the start of the loading).
 - Run both through `.claude/tools/heavy.sh` on this machine (one Godot-free job each).
+
+### A LAN match in the game (`core.game.lan`)
+
+The main menu's `BtMultiplayer` opens core.game's multiplayer panel (`core.game.multiplayer`, declared in core.game's
+`intents.xml` with core.mainmenu's `addmenupanel` and `addmenuitem`, as any mod declares a panel): `BtLobby` (the
+online lobby, below) and `BtLan`, the games of the local network (`src/Sadk.Client/Lobby/LanOverlay.cs`). The options'
+Multiplayer tab holds the network games' settings: the callsign (`core.game.multiplayer.callsign`, default and empty:
+"Player"), the host port (`core.game.multiplayer.port`, 5479, the exe's `gamePort`; outside 1..65535: `network.ini`'s) and
+"Make LAN game public" (`core.game.multiplayer.public`, off). The list searches the network with the original's LAN discovery
+(`network.ini`: the client binds UDP `broadcastPort` 6582, a host answers on 6583; one refresh cycle is `broadcastTimeout`,
+10 s; Refresh list sends the query again at once); a row is a host's record (name, humans of players, map, host address and
+port). The buttons are Close (Esc), Join (Enter: the selected row), Join with IP (an `<ip>:<port>` typed into a dialog;
+nothing else is taken), Create and Refresh list. Create opens a room on the host port (a free port when it is taken, e.g. by
+a second game on the machine) and announces it until the match starts loading; a game that is not public turns away a peer
+from outside the host's own networks (its interfaces' subnets and the loopback) before its logon, a public one takes anyone
+who reaches the port (from outside, the port forwarded to the host). A join is asked for the password when the host refuses
+with `!PASSWORD_MISMATCH`. The room and the match are the online lobby's, without lobby server and referee: the match loads
+as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions speak the remake's protocol, so the mod
+sets must match (`!CHECKSUM MISMATCH` otherwise). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
+once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
+listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
+ready. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client.
+
+### A lobby match in the game (`core.game.lobby`)
+
+`BtLobby` (on the multiplayer panel) opens the lobby overlay: the login against a TinCat lobby server (the stub of sadk-resurrected `lobby/`), the
+game list, the pre-game room, then the referee's registration and the match. The match loads only when the referee has
+answered with the game seed (`RegisterGameResult 0xDB8`); a failed referee login is tried again up to five times, then the
+start is aborted back to the game list. Unattended steps: `core.game.lobby?host=<ip>&port=<port>&user=<name>&password=<pw>&autoconnect=true`
+logs in, `core.game.lobby.browse?create=true` opens a room as host, `core.game.lobby.browse?select=<row>&join=true` joins a
+listed game, `core.game.lobby.room?ready=true` presses ready (the host starts the loading once every slot is ready). Two
+games on one machine: start them a while apart (the resource cache race) with a `--script` each. Test against a private
+copy of the lobby stub, never against a public server: copy `lobby/sadk_lobby` to a scratch folder, give its `config.py`
+ports of their own and bind it to 127.0.0.1, and start it with `SADK_ADVERTISE_IP=127.0.0.1` and `SADK_STORE_PATH` in that
+folder. In a network match the match logs the session's notices, a stall while it lasts (what the lockstep waits for) and
+its state once a minute (`core.game.match: session ...`).
 
 ### Tests
 

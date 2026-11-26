@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The main menu's BtMultiplayer for core.game's multiplayer entry (intents.xml, core.game.multiplayer): the install's
+     menumain.xml creates it hidden (visible="false") and the original never registers it (OnInitLoadXml S 005e0bb0); an entry
+     that names a layout button takes its element as it is, so the element is shown here and keeps the layout's caption
+     (!MULTIPLAYER), look and hotkey (m). -->
+<Patches>
+  <Patch file="game/ui/layout/menumain.xml">
+    <RemoveAttribute xpath="/*/Banner/PanelMain/BtMultiplayer" name="visible"/>
+  </Patch>
+</Patches>

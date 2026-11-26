@@ -1,0 +1,681 @@
+using System.Xml.Linq;
+using Godot;
+using Sadk.Formats.Map;
+using Sadk.Engine.Text;
+using Sadk.Session.Net;
+using Core.Game.Rendering.FreeGame;
+
+namespace Core.Game.Rendering.Lobby;
+
+/// <summary>
+/// Pre-game multiplayer room dialog built from <c>lobby/ui/layout/lobbySetupGameDialog.xml</c>
+/// (<c>LobbyMenu::SetupGameDialog</c> S 004549b0; <c>docs/sim/match-setup-room.md</c> §2.1, §3.4–§3.6):
+/// pure view/editor of a live <see cref="NetSession"/> (<see cref="SessionDescription"/>), with map preview and start
+/// markers, map picker (<see cref="LobbySelectMapDialog"/>), password editor (<see cref="LobbySetPasswordDialog"/>),
+/// settings drop-downs, six player rows, Ready and Leave.
+/// </summary>
+public sealed partial class LobbySetupGameDialog : Control
+{
+    public const string LayoutFile = "lobby/ui/layout/lobbySetupGameDialog.xml";
+
+    static readonly string[] RowNames = { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
+
+    // Original room colour swatches (S 0087a958; docs/sim/match-setup-room.md §2.6)
+    static readonly Color[] RoomColours =
+    {
+        new(0f, 0f, 1f, 1f),
+        new(1f, 0f, 0f, 1f),
+        new(0f, 1f, 0f, 1f),
+        new(1f, 1f, 0f, 1f),
+        new(1f, 1f, 1f, 1f),
+        new(0f, 0.4f, 0.4f, 1f),
+        new(1f, 0f, 1f, 1f),
+        new(0.1f, 0.7f, 0.7f, 1f),
+    };
+
+    // Original team icon template names (S 0087a7c8; index 0..5 = team, 6 = no team)
+    static readonly string[] TeamIconTemplates =
+    {
+        "t_freegamebuttoniconcaro",
+        "t_freegamebuttoniconheart",
+        "t_freegamebuttoniconmoon",
+        "t_freegamebuttoniconpik",
+        "t_freegamebuttoniconstar",
+        "t_freegamebuttoniconcross",
+        "t_freegamebuttoniconnone",
+    };
+
+    // Original room tribe order (S 004556c0; table S 0087a9d8): 0 Bavarian, 1 Scots, 2 Egyptian
+    static readonly string[] TribeKeys = { "!TRIBE_NAME_BAVARIAN", "!TRIBE_NAME_SCOTS", "!TRIBE_NAME_EGYPTIANS" };
+
+    sealed class RowWidgets
+    {
+        public Label? Status, NotAvailable;
+        public UiCombo? Type, Tribe;
+        public UiButton? Team, Colour, Hq;
+        public TextureRect? TeamIcon;
+        public Control? ColourBlob;
+        public List<(SlotKindNet Kind, sbyte AiLevel)> TypeChoices { get; } = new();
+    }
+
+    readonly RowWidgets[] rows = Enumerable.Range(0, SessionDescription.SlotCount).Select(_ => new RowWidgets()).ToArray();
+    readonly AtlasTexture?[] teamIcons = new AtlasTexture?[TeamIconTemplates.Length];
+    readonly Label?[] markers = new Label?[8];
+    readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
+    readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
+
+    Control? preview;
+    Rect2? previewMapping;
+    Label? mapNameLabel, mapSizeLabel, maxPlayerLabel, statusLabel;
+    UiButton? selectMapButton, betButton, privateButton, minimizeButton, leaveButton, readyButton;
+    UiCombo? resourcesCombo, winCombo, fogCombo, rankedCombo;
+    LobbySelectMapDialog? selectMapDialog;
+    LobbySetPasswordDialog? setPasswordDialog;
+
+    NetSession? session;
+    string currentPasswordText = "";
+    string previewedMapName = "";
+    S2mMap? previewedMap;
+    bool refreshing;
+
+    public LobbySetupGameDialog() { }
+
+    public LobbySetupGameDialog(
+        UiBuilder ui,
+        XDocument? layout,
+        XDocument? selectMapLayout,
+        XDocument? setPasswordLayout,
+        IReadOnlyList<FreeGameMap> maps,
+        Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
+        int? bodySize = null)
+    {
+        this.maps = maps;
+        this.loadMap = loadMap;
+
+        Name = "LobbySetupGameDialog";
+        MouseFilter = MouseFilterEnum.Ignore;
+        LobbyDialogHelper.RegisterKinds(ui);
+
+        var (dialog, dialogEl) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
+        if (dialog is null)
+        {
+            GD.PrintErr($"core.game.lobby: {LayoutFile} missing; cannot build room dialog");
+            return;
+        }
+
+        // Load team icon AtlasTextures from templates.xml
+        for (int i = 0; i < TeamIconTemplates.Length; i++)
+        {
+            var shape = ui.Templates.Template(TeamIconTemplates[i])?.Child("shape");
+            if (shape is { Exists: true })
+                teamIcons[i] = ui.Picture(shape.Attr("texture"), shape.Attr("mapping"));
+        }
+
+        var settingsEl = dialogEl?.Child("GameSettingsPanel");
+        var settingsPanel = dialog.FindChild("GameSettingsPanel", true, false) as Control;
+        if (settingsPanel is not null && settingsEl is { Exists: true })
+        {
+            foreach (var name in new[] { "MapName", "MapSize", "MaxPlayer", "StartResources", "WinCondition", "FogOfWar", "RankedGame" })
+                AttachSettingsDescription(settingsPanel, settingsEl, name);
+        }
+
+        mapNameLabel = LabelOf(dialog, "MapName");
+        mapSizeLabel = LabelOf(dialog, "MapSize");
+        maxPlayerLabel = LabelOf(dialog, "MaxPlayer");
+        if (mapNameLabel is not null) mapNameLabel.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+
+        selectMapButton = dialog.FindChild("SelectMapButton", true, false) as UiButton;
+        betButton = dialog.FindChild("BetGame", true, false) as UiButton;
+        privateButton = dialog.FindChild("PrivateGame", true, false) as UiButton;
+        resourcesCombo = dialog.FindChild("StartResources", true, false) as UiCombo;
+        winCombo = dialog.FindChild("WinCondition", true, false) as UiCombo;
+        fogCombo = dialog.FindChild("FogOfWar", true, false) as UiCombo;
+        rankedCombo = dialog.FindChild("RankedGame", true, false) as UiCombo;
+        minimizeButton = dialog.FindChild("MinimizeButton", true, false) as UiButton;
+        leaveButton = dialog.FindChild("LeaveButton", true, false) as UiButton;
+        readyButton = dialog.FindChild("ReadyButton", true, false) as UiButton;
+
+        preview = dialog.FindChild("MapPreview", true, false) as Control;
+        if (preview is not null)
+        {
+            var mapping = settingsEl is { Exists: true }
+                ? UiLayout.Numbers(settingsEl.Child("MapPreviewFrame").Child("MapPreview").Child("shape").Attr("mapping"))
+                : Array.Empty<float>();
+            if (mapping.Length == 4) previewMapping = new Rect2(mapping[0], mapping[1], mapping[2], mapping[3]);
+            for (int i = 0; i < markers.Length; i++)
+                if (preview.FindChild($"start{i}", false, false) is UiNode m) markers[i] = m.Label;
+        }
+
+        if (selectMapButton is not null) selectMapButton.Pressed += () => selectMapDialog?.Open();
+        if (privateButton is not null) privateButton.Pressed += () => setPasswordDialog?.Open(currentPasswordText);
+        // No 3D village wallet or minimize-to-village target in direct browser mode
+        if (betButton is not null) LobbyDialogHelper.SetButtonEnabled(betButton, false);
+        if (minimizeButton is not null) LobbyDialogHelper.SetButtonEnabled(minimizeButton, false);
+        if (leaveButton is not null) leaveButton.Pressed += () => LeaveRequested?.Invoke();
+        if (readyButton is not null) readyButton.Pressed += OnReadyClicked;
+
+        foreach (var combo in new[] { resourcesCombo, winCombo, fogCombo, rankedCombo })
+        {
+            if (combo is null) continue;
+            combo.PopupLayer = this;
+            if (bodySize is { } fs) combo.FontSize = fs;
+            combo.ItemSelected += _ => ApplySettingsFromCombos();
+        }
+
+        for (int i = 0; i < rows.Length; i++)
+            BindRow(dialog, i, bodySize);
+
+        // Status line above bottom buttons
+        statusLabel = new Label
+        {
+            Name = "Status",
+            Position = new Vector2(32, dialog.Size.Y - 82),
+            Size = new Vector2(Math.Max(100, dialog.Size.X - 64), 22),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+            AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+        };
+        UiFonts.StyleLayout(statusLabel, "Body_Arial");
+        if (bodySize is { } bfs) statusLabel.AddThemeFontSizeOverride("font_size", bfs);
+        dialog.AddChild(statusLabel);
+
+        selectMapDialog = new LobbySelectMapDialog(ui, selectMapLayout, maps, bodySize);
+        selectMapDialog.MapChosen += OnMapSelected;
+        AddChild(selectMapDialog);
+
+        setPasswordDialog = new LobbySetPasswordDialog(ui, setPasswordLayout, bodySize);
+        setPasswordDialog.PasswordChanged += OnPasswordChanged;
+        AddChild(setPasswordDialog);
+    }
+
+    /// <summary>Raised when the player clicks Leave (or Esc).</summary>
+    public event Action? LeaveRequested;
+
+    /// <summary>Raised on the host after any room setting/slot edit so the lobby entry (<c>177 ChangeGameServer</c>) updates.</summary>
+    public event Action? HostRoomChanged;
+
+    /// <summary>True when this host currently has a non-empty room password set.</summary>
+    public bool HasPassword => !string.IsNullOrEmpty(currentPasswordText);
+
+    public void BindSession(NetSession? netSession)
+    {
+        session = netSession;
+        currentPasswordText = "";
+        previewedMapName = "";
+        previewedMap = null;
+        if (privateButton?.Label is { } pl) pl.Text = "";
+        Refresh();
+    }
+
+    public void SetStatus(string text, bool isError = false)
+    {
+        if (statusLabel is null) return;
+        statusLabel.Text = text;
+        statusLabel.SelfModulate = isError ? new Color(1f, 0.35f, 0.35f, 1f) : new Color(0.95f, 0.92f, 0.78f, 1f);
+    }
+
+    /// <summary>Refreshes every widget in the dialog from the bound <see cref="NetSession.Description"/>.</summary>
+    public void Refresh()
+    {
+        if (session is null) return;
+        refreshing = true;
+        try
+        {
+            var desc = session.Description;
+            bool isHost = session.IsHost;
+            int ownSlot = session.LocalSlot;
+
+            RefreshSettings(desc, isHost);
+            for (int i = 0; i < SessionDescription.SlotCount; i++)
+                RefreshRow(i, desc, isHost, ownSlot);
+            RefreshReadyAndStart(desc, isHost);
+        }
+        finally
+        {
+            refreshing = false;
+        }
+    }
+
+    void BindRow(Control dialog, int slotIndex, int? bodySize)
+    {
+        if (dialog.FindChild(RowNames[slotIndex], true, false) is not Control container) return;
+        var row = rows[slotIndex];
+        row.Status = LabelOf(container, "PlayerStatus");
+        row.NotAvailable = LabelOf(container, "NotAvailable");
+        if (row.Status is not null) row.Status.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        row.Type = container.FindChild("PlayerType", false, false) as UiCombo;
+        row.Tribe = container.FindChild("PlayerTribe", false, false) as UiCombo;
+        row.Team = container.FindChild("PlayerTeam", false, false) as UiButton;
+        row.Hq = container.FindChild("PlayerHQ", false, false) as UiButton;
+        row.Colour = container.FindChild("PlayerColor", false, false) as UiButton;
+        row.ColourBlob = row.Colour?.FindChild("PlayerColorBlob", false, false) as Control;
+
+        if (row.Team?.FindChild("PlayerTeamIcon", false, false) is Control teamIconHost)
+            row.TeamIcon = teamIconHost.GetNodeOrNull<TextureRect>("Shape");
+
+        if (row.Type is not null)
+        {
+            row.Type.PopupLayer = this;
+            if (bodySize is { } fs) row.Type.FontSize = fs;
+            row.Type.ItemSelected += idx => OnPlayerTypeSelected(slotIndex, idx);
+        }
+        if (row.Tribe is not null)
+        {
+            row.Tribe.PopupLayer = this;
+            if (bodySize is { } fs) row.Tribe.FontSize = fs;
+            row.Tribe.Clear();
+            foreach (var key in TribeKeys) row.Tribe.Add(key);
+            row.Tribe.ItemSelected += idx => OnPlayerTribeSelected(slotIndex, idx);
+        }
+        if (row.Team is not null) row.Team.Pressed += () => CycleTeam(slotIndex);
+        if (row.Hq is not null) row.Hq.Pressed += () => CycleStart(slotIndex);
+        if (row.Colour is not null) row.Colour.Pressed += () => CycleColour(slotIndex);
+    }
+
+    void RefreshSettings(SessionDescription desc, bool isHost)
+    {
+        if (!string.IsNullOrEmpty(desc.MapName) && !string.Equals(previewedMapName, desc.MapName, StringComparison.OrdinalIgnoreCase))
+            LoadPreview(desc.MapName);
+
+        if (mapNameLabel is not null)
+        {
+            string title = Locale.Localize(desc.MapName);
+            int paren = title.IndexOf('(');
+            if (paren > 0) title = title[..paren].TrimEnd();
+            mapNameLabel.Text = title;
+        }
+        if (mapSizeLabel is not null)
+            mapSizeLabel.Text = previewedMap is not null ? $"{previewedMap.Width} x {previewedMap.Height}" : "";
+        if (maxPlayerLabel is not null)
+            maxPlayerLabel.Text = desc.MaxPlayers.ToString();
+
+        if (resourcesCombo is not null)
+        {
+            resourcesCombo.Selected = Math.Clamp((int)desc.StartResources, 0, Math.Max(0, resourcesCombo.Entries.Count - 1));
+            resourcesCombo.Enabled = isHost;
+        }
+        if (winCombo is not null)
+        {
+            winCombo.Selected = Math.Clamp(desc.WinCondition - 1, 0, Math.Max(0, winCombo.Entries.Count - 1));
+            winCombo.Enabled = isHost;
+        }
+        if (fogCombo is not null)
+        {
+            fogCombo.Selected = Math.Clamp((int)desc.FogOfWar, 0, Math.Max(0, fogCombo.Entries.Count - 1));
+            fogCombo.Enabled = isHost;
+        }
+        if (rankedCombo is not null)
+        {
+            rankedCombo.Selected = desc.RankedGame != 0 ? 1 : 0;
+            rankedCombo.Enabled = isHost && desc.MaxPlayers == 2 && desc.CountConnectedHumans() == 2;
+        }
+        if (betButton?.Label is { } bl) bl.Text = desc.Wager.ToString();
+
+        LobbyDialogHelper.SetButtonEnabled(selectMapButton, isHost);
+        LobbyDialogHelper.SetButtonEnabled(privateButton, isHost);
+        if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
+    }
+
+    void RefreshRow(int i, SessionDescription desc, bool isHost, int ownSlot)
+    {
+        var row = rows[i];
+        var slot = desc.Slots[i];
+        bool inRange = i < desc.MaxPlayers && slot.State != SlotState.Cleared;
+        bool isOwn = i == ownSlot;
+        bool active = inRange && slot.Kind is SlotKindNet.Human or SlotKindNet.Ai;
+        bool canEdit = isOwn || (isHost && slot.Kind == SlotKindNet.Ai);
+
+        // Status / NotAvailable
+        if (row.NotAvailable?.GetParent() is Control naParent) naParent.Visible = !inRange;
+        if (row.Status?.GetParent() is Control stParent) stParent.Visible = inRange;
+        if (inRange && row.Status is not null)
+        {
+            bool ok = slot.IsReady(allowDropped: false) && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique();
+            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY");
+            row.Status.SelfModulate = ok ? new Color(0f, 1f, 0f, 1f) : new Color(1f, 0f, 0f, 1f);
+        }
+
+        // PlayerType combo
+        if (row.Type is not null)
+        {
+            row.Type.Visible = inRange;
+            row.Type.Clear();
+            row.TypeChoices.Clear();
+            if (!inRange)
+            {
+                row.Type.Enabled = false;
+            }
+            else if (isOwn)
+            {
+                row.Type.Add(slot.Name);
+                row.TypeChoices.Add((SlotKindNet.Human, 0));
+                row.Type.Selected = 0;
+                row.Type.Enabled = false;
+            }
+            else if (isHost)
+            {
+                int selectedIdx = 0;
+                if (slot.Kind == SlotKindNet.Human)
+                {
+                    row.Type.Add(slot.Name);
+                    row.TypeChoices.Add((SlotKindNet.Human, 0));
+                }
+                row.Type.Add("!CPU Easy"); row.TypeChoices.Add((SlotKindNet.Ai, 0));
+                row.Type.Add("!CPU Medium"); row.TypeChoices.Add((SlotKindNet.Ai, 1));
+                row.Type.Add("!CPU Hard"); row.TypeChoices.Add((SlotKindNet.Ai, 2));
+                row.Type.Add("!LOBBY_SLOT_CLOSED"); row.TypeChoices.Add((SlotKindNet.Closed, 0));
+                row.Type.Add("!LOBBY_SLOT_OPEN"); row.TypeChoices.Add((SlotKindNet.Open, 0));
+
+                for (int c = 0; c < row.TypeChoices.Count; c++)
+                {
+                    var (k, lvl) = row.TypeChoices[c];
+                    if (k == slot.Kind && (k != SlotKindNet.Ai || lvl == slot.AiLevel)) { selectedIdx = c; break; }
+                }
+                row.Type.Selected = selectedIdx;
+                row.Type.Enabled = true;
+            }
+            else
+            {
+                string label = slot.Kind switch
+                {
+                    SlotKindNet.Human => slot.Name,
+                    SlotKindNet.Open => "!LOBBY_SLOT_OPEN",
+                    SlotKindNet.Closed => "!LOBBY_SLOT_CLOSED",
+                    SlotKindNet.Ai => slot.AiLevel switch { 0 => "!CPU Easy", 1 => "!CPU Medium", _ => "!CPU Hard" },
+                    _ => "!LOBBY_SLOT_DISABLED",
+                };
+                row.Type.Add(label);
+                row.TypeChoices.Add((slot.Kind, slot.AiLevel));
+                row.Type.Selected = 0;
+                row.Type.Enabled = false;
+            }
+        }
+
+        // Tribe
+        if (row.Tribe is not null)
+        {
+            row.Tribe.Visible = active;
+            if (active)
+            {
+                row.Tribe.Selected = Math.Clamp((int)slot.Tribe, 0, TribeKeys.Length - 1);
+                row.Tribe.Enabled = canEdit;
+            }
+        }
+
+        // Team, HQ, Colour
+        if (row.Team is not null)
+        {
+            row.Team.Visible = active;
+            bool allowTeam = canEdit && desc.RankedGame == 0 && desc.Wager == 0;
+            LobbyDialogHelper.SetButtonEnabled(row.Team, allowTeam);
+            if (row.TeamIcon is not null)
+            {
+                int iconIdx = slot.Team >= 0 && slot.Team < 6 ? slot.Team : 6;
+                if (teamIcons[iconIdx] is { } tex) row.TeamIcon.Texture = tex;
+            }
+        }
+        if (row.Hq is not null)
+        {
+            row.Hq.Visible = active;
+            LobbyDialogHelper.SetButtonEnabled(row.Hq, canEdit);
+            if (row.Hq.Label is { } hl)
+            {
+                hl.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+                hl.Text = slot.PlayerIndex == 0xff ? "?" : (slot.PlayerIndex + 1).ToString();
+                hl.SelfModulate = Swatch(slot.Colour);
+            }
+        }
+        if (row.Colour is not null)
+        {
+            row.Colour.Visible = active;
+            LobbyDialogHelper.SetButtonEnabled(row.Colour, canEdit);
+            if (row.ColourBlob?.GetNodeOrNull<Control>("Shape") is { } shape)
+                shape.SelfModulate = Swatch(slot.Colour);
+        }
+    }
+
+    void RefreshReadyAndStart(SessionDescription desc, bool isHost)
+    {
+        if (session is null) return;
+        bool canReady =
+            desc.ArePlayerIndicesUnique() &&
+            desc.AreColorsUnique() &&
+            desc.CountConnectedHumans() >= 1 &&
+            desc.CountParties() > 1 &&
+            !session.LoadingRequested;
+        LobbyDialogHelper.SetButtonEnabled(readyButton, canReady);
+
+        // SetupGameDialog::Update S 00457c4f: once every slot is ready, host immediately broadcasts StartLoading (0x30012).
+        if (isHost && !session.LoadingRequested && desc.AreAllSlotsReady() && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique() && desc.CountParties() > 1)
+        {
+            SetStatus("All players ready — starting match...", isError: false);
+            session.StartLoading();
+        }
+    }
+
+    void OnPlayerTypeSelected(int slotIndex, int choiceIndex)
+    {
+        if (refreshing || session is null || !session.IsHost) return;
+        var choices = rows[slotIndex].TypeChoices;
+        if (choiceIndex < 0 || choiceIndex >= choices.Count) return;
+        var (kind, aiLevel) = choices[choiceIndex];
+        var slot = session.Description.Slots[slotIndex];
+
+        if (kind == SlotKindNet.Ai)
+        {
+            sbyte tribe = slot.Kind == SlotKindNet.Ai ? slot.Tribe : (sbyte)(slotIndex % 3);
+            sbyte team = slot.Kind == SlotKindNet.Ai ? slot.Team : (sbyte)slotIndex;
+            sbyte colour = slot.Kind == SlotKindNet.Ai ? slot.Colour : (sbyte)slotIndex;
+            sbyte hq = slot.Kind == SlotKindNet.Ai && slot.PlayerIndex != 0xff ? (sbyte)slot.PlayerIndex : (sbyte)slotIndex;
+            session.SetSlotSetup(slotIndex, SlotKindNet.Ai, tribe, team, colour, hq);
+            session.SetSlotAiLevel(slotIndex, aiLevel);
+        }
+        else if (kind is SlotKindNet.Open or SlotKindNet.Closed)
+        {
+            session.SetSlotSetup(slotIndex, kind, -1, -1, -1, -1);
+        }
+        HostRoomChanged?.Invoke();
+        Refresh();
+    }
+
+    void OnPlayerTribeSelected(int slotIndex, int tribeIndex)
+    {
+        if (refreshing || session is null) return;
+        ApplySlotValues(slotIndex, tribe: (sbyte)tribeIndex);
+    }
+
+    void CycleTeam(int slotIndex)
+    {
+        if (session is null) return;
+        var desc = session.Description;
+        int occupied = desc.Slots.Count(s => s.Kind is SlotKindNet.Human or SlotKindNet.Ai);
+        int next = desc.Slots[slotIndex].Team + 1;
+        if (next >= Math.Max(1, occupied)) next = -1;
+        ApplySlotValues(slotIndex, team: (sbyte)next);
+    }
+
+    void CycleStart(int slotIndex)
+    {
+        if (session is null) return;
+        var desc = session.Description;
+        int cur = desc.Slots[slotIndex].PlayerIndex == 0xff ? -1 : desc.Slots[slotIndex].PlayerIndex;
+        int next = cur + 1;
+        if (next >= desc.MaxPlayers) next = -1;
+        ApplySlotValues(slotIndex, playerIndex: (sbyte)next);
+    }
+
+    void CycleColour(int slotIndex)
+    {
+        if (session is null) return;
+        int next = (session.Description.Slots[slotIndex].Colour + 1) % 8;
+        ApplySlotValues(slotIndex, colour: (sbyte)next);
+    }
+
+    void ApplySlotValues(int slotIndex, sbyte? tribe = null, sbyte? team = null, sbyte? colour = null, sbyte? playerIndex = null)
+    {
+        if (session is null) return;
+        var slot = session.Description.Slots[slotIndex];
+        sbyte t = tribe ?? slot.Tribe;
+        sbyte tm = team ?? slot.Team;
+        sbyte col = colour ?? slot.Colour;
+        sbyte hq = playerIndex ?? (slot.PlayerIndex == 0xff ? (sbyte)-1 : (sbyte)slot.PlayerIndex);
+
+        if (slotIndex == session.LocalSlot)
+        {
+            if (session.IsHost)
+            {
+                session.SetSlotSetup(slotIndex, SlotKindNet.Human, t, tm, col, hq);
+                HostRoomChanged?.Invoke();
+            }
+            else
+            {
+                session.SendPlayerInformation(t, tm, col, hq);
+            }
+        }
+        else if (session.IsHost && slot.Kind == SlotKindNet.Ai)
+        {
+            session.SetSlotSetup(slotIndex, SlotKindNet.Ai, t, tm, col, hq);
+            HostRoomChanged?.Invoke();
+        }
+        Refresh();
+    }
+
+    void ApplySettingsFromCombos()
+    {
+        if (refreshing || session is null || !session.IsHost) return;
+        var desc = session.Description;
+        sbyte res = (sbyte)Math.Clamp(resourcesCombo?.Selected ?? desc.StartResources, 0, 2);
+        sbyte win = (sbyte)(Math.Clamp(winCombo?.Selected ?? (desc.WinCondition - 1), 0, 2) + 1);
+        sbyte fog = (sbyte)Math.Clamp(fogCombo?.Selected ?? desc.FogOfWar, 0, 1);
+        sbyte ranked = (sbyte)((rankedCombo?.Selected ?? 0) != 0 && desc.MaxPlayers == 2 ? 1 : 0);
+        session.SetGameSettings(desc.MapName, desc.MapGuid, desc.MaxPlayers, res, win, fog, desc.MapFileType, desc.FetchMapFromHost, ranked);
+        HostRoomChanged?.Invoke();
+        Refresh();
+    }
+
+    void OnMapSelected(FreeGameMap map)
+    {
+        if (session is null || !session.IsHost) return;
+        var desc = session.Description;
+        sbyte maxP = (sbyte)Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
+        sbyte ranked = maxP == 2 ? desc.RankedGame : (sbyte)0;
+        // the map's GUID: an original joiner looks the map up by it on every GameInformation (network-session.md §3.6)
+        session.SetGameSettings(map.Name, MapGuid(loadMap(map.Name).Map), maxP, desc.StartResources, desc.WinCondition, desc.FogOfWar, 0, false, ranked);
+        HostRoomChanged?.Invoke();
+        Refresh();
+    }
+
+    /// <summary>
+    /// The GUID a map's header carries (<c>MapInfo</c>), the session's <c>mapGuid</c>; empty for a map without one.
+    /// </summary>
+    public static NetGuid MapGuid(S2mMap? map) =>
+        map is { Info.GuidValid: true } ? new NetGuid(new Guid(map.Info.Guid)) : NetGuid.Empty;
+
+    void OnPasswordChanged(string newPassword)
+    {
+        if (session is null || !session.IsHost) return;
+        currentPasswordText = newPassword;
+        if (privateButton?.Label is { } pl) pl.Text = newPassword;
+        session.SetGamePassword(newPassword);
+        HostRoomChanged?.Invoke();
+        Refresh();
+    }
+
+    /// <summary>
+    /// The ready button's press (<c>core.game.lobby.room?ready=true</c>, unattended runs).
+    /// </summary>
+    public void TriggerReady() => OnReadyClicked();
+
+    void OnReadyClicked()
+    {
+        if (session is null) return;
+        session.SendPlayerReady(true);
+        Refresh();
+    }
+
+    void LoadPreview(string mapName)
+    {
+        previewedMapName = mapName;
+        var (s2m, png) = loadMap(mapName);
+        previewedMap = s2m;
+        if (preview is null) return;
+
+        if (png is not null)
+        {
+            var img = new Image();
+            if (img.LoadPngFromBuffer(png) == Error.Ok)
+            {
+                var tex = ImageTexture.CreateFromImage(img);
+                if (preview.GetNodeOrNull<Control>("Shape") is { } oldShape)
+                {
+                    preview.RemoveChild(oldShape);
+                    oldShape.QueueFree();
+                }
+                var region = previewMapping ?? new Rect2(Vector2.Zero, tex.GetSize());
+                var pic = new TextureRect
+                {
+                    Name = "Shape",
+                    Texture = new AtlasTexture { Atlas = tex, Region = region, FilterClip = true },
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.Scale,
+                    MouseFilter = MouseFilterEnum.Ignore,
+                };
+                pic.SetAnchorsPreset(LayoutPreset.FullRect);
+                preview.AddChild(pic);
+                preview.MoveChild(pic, 0);
+                preview.Visible = true;
+            }
+        }
+
+        // Place start markers (MapPreview_PlaceStartMarkers S 005e7cc0)
+        var starts = s2m?.Info.StartPositions;
+        for (int i = 0; i < markers.Length; i++)
+        {
+            if (markers[i]?.GetParent() is not Control holder) continue;
+            if (starts is null || s2m is null || i >= starts.Count || s2m.Width <= 0 || s2m.Height <= 0)
+            {
+                holder.Visible = false;
+                continue;
+            }
+            var sp = starts[i];
+            float x = sp.X / (float)s2m.Width * preview.Size.X;
+            float y = (s2m.Height - sp.Y - 1) / (float)s2m.Height * preview.Size.Y;
+            holder.Position = new Vector2(x, y);
+            holder.Visible = true;
+            markers[i]!.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            markers[i]!.Text = (i + 1).ToString();
+        }
+    }
+
+    static void AttachSettingsDescription(Control panel, UiElement panelEl, string childName)
+    {
+        if (panel.FindChild(childName, true, false) is not Control target) return;
+        var d = panelEl.Child(childName).Child("description");
+        if (!d.Exists) return;
+        var label = UiBuilder.Text(target, new UiText(
+            d.Attr("content") ?? "",
+            d.Attr("font") ?? "Subline_Garamond",
+            UiLayout.Colour(d.Attr("color")),
+            d.Attr("align")?.ToLowerInvariant() ?? "left",
+            Vector2.Zero,
+            d.Pair("offset") ?? new Vector2(0, -16),
+            false), centred: false);
+        label.Name = "Description";
+    }
+
+    static Label? LabelOf(Control root, string name) =>
+        root.FindChild(name, true, false) is UiNode n ? n.Label : null;
+
+    static Color Swatch(int colour) =>
+        colour >= 0 && colour < RoomColours.Length ? RoomColours[colour] : Colors.White;
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (!Visible || (selectMapDialog?.Visible ?? false) || (setPasswordDialog?.Visible ?? false)) return;
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        {
+            GetViewport().SetInputAsHandled();
+            LeaveRequested?.Invoke();
+        }
+    }
+}

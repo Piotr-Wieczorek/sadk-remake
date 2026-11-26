@@ -56,7 +56,7 @@ public sealed class AuditWorkspace
     /// <summary>
     /// The engine's projects (read for marks; dependencies of the rest).
     /// </summary>
-    static readonly string[] EngineProjects = ["src/Sadk.Formats", "src/Sadk.Lua", "src/Sadk.Engine", "src/Sadk.Session"];
+    static readonly string[] EngineProjects = ["src/Sadk.Formats", "src/Sadk.Lua", "src/Sadk.Net", "src/Sadk.Engine", "src/Sadk.Session"];
 
     /// <summary>
     /// The folders whose projects are mods (each subfolder with a <c>.csproj</c>).

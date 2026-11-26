@@ -86,3 +86,27 @@
 !core.game.action8	Aktion 8
 !core.game.action9	Aktion 9
 !core.game.action10	Aktion 10
+!core.game.lan.searching	Das lokale Netzwerk wird nach Spielen durchsucht …
+!core.game.lan.found	Spiele im lokalen Netzwerk: {0}
+!core.game.lan.nosearch	Das lokale Netzwerk kann nicht durchsucht werden: UDP-Port {0} ist belegt. Tritt einem Spiel über seine IP bei.
+!core.game.lan.nomap	Keine Mehrspielerkarte verfügbar.
+!core.game.lan.hosting	Dein Spiel ist auf Port {0} offen und im lokalen Netzwerk zu sehen.
+!core.game.lan.unseen	Dein Spiel ist auf Port {0} offen, aber im lokalen Netzwerk nicht zu sehen (UDP-Port {1} ist belegt): Mitspieler treten über deine IP bei.
+!core.game.lan.hostfailed	Das Spiel konnte nicht eröffnet werden: {0}
+!core.game.lan.joining	Verbinde mit {0} …
+!core.game.lan.joinfailed	Dem Spiel konnte nicht beigetreten werden: {0}
+!core.game.lan.password	Der Host verlangt ein Passwort.
+!core.game.lan.left	Du hast das Spiel verlassen.
+!core.game.lan.close	Verlassen
+!core.game.lan.refresh	Liste aktualisieren
+!core.game.lan.joinip	Über IP beitreten
+!core.game.lan.joinip.format	Format: <IP>:<Port>, z. B. 192.168.0.10:5479
+!core.game.lan.hostingpublic	Dein Spiel ist auf Port {0} offen: im lokalen Netzwerk zu sehen, und Spieler von außerhalb können über deine IP beitreten.
+!core.game.multiplayer.callsign	Spielername
+!core.game.multiplayer.callsign.tip	Der Name, unter dem du in Netzwerkspielen spielst.
+!core.game.multiplayer.port	Host-Port
+!core.game.multiplayer.port.tip	Der TCP-Port, auf dem deine ausgerichteten Spiele lauschen (5479, solange du ihn nicht änderst). Spieler von außerhalb deines Netzwerks brauchen diesen Port an deinen Rechner weitergeleitet.
+!core.game.multiplayer.public	LAN öffentlich
+!core.game.multiplayer.public.tip	LAN-Spiel öffentlich machen. An: ein LAN-Spiel, das du ausrichtest, nimmt auch Spieler von außerhalb deines lokalen Netzwerks auf; sie treten über deine IP und den Port bei. Aus: nur Spieler aus deinem lokalen Netzwerk können beitreten.
+!core.game.multiplayer.tip	Mit anderen spielen: online in der Lobby oder in den Spielen, die in deinem lokalen Netzwerk ausgerichtet werden.
+!core.game.lan.tip	Ein Spiel in deinem lokalen Netzwerk ausrichten oder einem dort ausgerichteten beitreten.

@@ -394,7 +394,7 @@ public sealed class OptionsPanelTests
     {
         var plan = Plan(advanced: false);
         if (plan is null) return;
-        Assert.Equal(new[] { "graphics", "audio", "keys", "interface", "game" }, plan.Tabs.Select(t => t.Name));
+        Assert.Equal(new[] { "graphics", "audio", "keys", "interface", "game", "multiplayer" }, plan.Tabs.Select(t => t.Name));
         Assert.Equal(new[] { "barDisplay", "barPreset" }, plan.Tabs[0].Bars.Select(b => b.Name.LocalName));
         var shown = plan.Controls.SelectMany(c => c.Settings).ToList();
         // no renderer setting has a control of its own; the preset sets them, the switch on the interface tab shows them
@@ -442,7 +442,7 @@ public sealed class OptionsPanelTests
     {
         var plan = Plan();
         if (plan is null) return;
-        Assert.Equal(new[] { "graphics", "shadows", "quality", "audio", "keys", "interface", "game" }, plan.Tabs.Select(t => t.Name));
+        Assert.Equal(new[] { "graphics", "shadows", "quality", "audio", "keys", "interface", "game", "multiplayer" }, plan.Tabs.Select(t => t.Name));
         Assert.Equal((940f, 670f), plan.PageSize);
         Assert.Equal(plan.Tabs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)plan.TabControl!.Attribute("count"));
         Assert.Equal("tabControl", (string?)plan.TabControl.Attribute("template"));
@@ -461,6 +461,12 @@ public sealed class OptionsPanelTests
         // refined's startup switch under the note
         var refined = plan.Tabs.Single(t => t.Name == "game").Bars[1].Element("refinedBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "noteStartup0", "modrefined_example" }, refined);
+        // core.game's network settings on a tab of their own: the callsign and the host port as edit fields, the public switch
+        var multiplayer = plan.Tabs.Single(t => t.Name == "multiplayer").Bars.Single().Descendants()
+            .Where(e => e.Attribute("controltype") is not null && e.Name.LocalName.StartsWith("mod", StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { "modcore_game_multiplayer_callsign", "modcore_game_multiplayer_port", "modcore_game_multiplayer_public" },
+            multiplayer.Select(e => e.Name.LocalName));
+        Assert.Equal(new[] { "editex", "editex" }, multiplayer.Take(2).Select(e => (string?)e.Attribute("controltype")));
     }
 
     sealed class TabOfItsOwn(string name) : ISettingsStage
@@ -479,8 +485,8 @@ public sealed class OptionsPanelTests
         }
         var plan = Plan(mods);
         if (plan is null) return;
-        Assert.Equal(10, plan.Tabs.Count);
-        Assert.Equal(new[] { "one", "two", "three" }, plan.Tabs.Skip(7).Select(t => t.Name));
+        Assert.Equal(11, plan.Tabs.Count);
+        Assert.Equal(new[] { "one", "two", "three" }, plan.Tabs.Skip(8).Select(t => t.Name));
         var button = plan.TabControl!.Element("tabButton9")!;
         Assert.Equal("tabButton", (string?)button.Attribute("template"));
         Assert.Equal("815 0", (string?)button.Element("deployment")!.Attribute("pos"));

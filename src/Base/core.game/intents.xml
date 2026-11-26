@@ -3,9 +3,53 @@
      overlay core.game.freegame), "Load game" the load panel (core.game.loadgame), each taking the layout's button of
      menumain.xml (BtFreegame, BtLoad: look, caption, hover help, hotkey) in its row of the panel. The listeners name
      core.mainmenu, an optional dependency: without the main menu they are left out with a warning and the panels stay
-     reachable by their intents. -->
+     reachable by their intents.
+
+     The network games: the layout's BtMultiplayer (hidden in menumain.xml and never registered by the original; shown by
+     core.game's patch patches/main-menu.xml) takes BtLobby's row on PanelMain and opens core.game's panel
+     core.game.multiplayer, a rows panel made as PanelSinglePlayer is, with the lobby camera's preset 1 [the remake's own: the
+     original's preset 2 is the online lobby's, S 004018e0]: the online lobby (the layout's BtLobby: core.game.lobby), the
+     local network's games (core.game.lan) and the way back. core.mainmenu's own lobby entry (BtLobby on PanelMain without an
+     intent until a lobby exists) is taken away; core.mainmenu loads first, as core.game names it as a dependency. -->
 <Intents>
   <Listeners>
+    <On id="core.mainmenu.menu.lobby" remove="true"/>
+    <On id="core.game.menu.multiplayerpanel" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="core.game.multiplayer"/>
+      <Set name="preset" value="1"/>
+    </On>
+    <On id="core.game.menu.multiplayer" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.game.multiplayer"/>
+      <Set name="button" value="BtMultiplayer"/>
+      <Set name="tip" value="!core.game.multiplayer.tip"/>
+      <Set name="emit" value="core.mainmenu.panel"/>
+      <Set name="params" value="id=core.game.multiplayer"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.game.menu.lobby" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.game.lobby"/>
+      <Set name="panel" value="core.game.multiplayer"/>
+      <Set name="button" value="BtLobby"/>
+      <Set name="emit" value="core.game.lobby"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.game.menu.lan" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.game.lan"/>
+      <Set name="panel" value="core.game.multiplayer"/>
+      <Set name="text" value="!LAN"/>
+      <Set name="tip" value="!core.game.lan.tip"/>
+      <Set name="hotkey" value="n"/>
+      <Set name="emit" value="core.game.lan"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.game.menu.multiplayerback" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.game.multiplayerback"/>
+      <Set name="panel" value="core.game.multiplayer"/>
+      <Set name="text" value="!BACK"/>
+      <Set name="hotkey" value="27"/>
+      <Set name="emit" value="core.mainmenu.back"/>
+      <Set name="order" value="1000"/>
+    </On>
     <On id="core.game.menu.freegame" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.game.freegame"/>
       <Set name="panel" value="PanelSinglePlayer"/>

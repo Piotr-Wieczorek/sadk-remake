@@ -327,6 +327,9 @@ public partial class Boot : Node
         }
         // the comparison with the original (assets.md §4.1); differences the player has not accepted are shown once
         var record = await Task.Run(() => Converter.Reverify(install, ConversionFolder));
+        GameMods.OriginalBuildChecksum = record is { CompatCrcs.Count: > 0 } ? Converter.BuildChecksum(record) : 0u;
+        if (GameMods.OriginalBuildChecksum != 0)
+            GD.Print($"compatibility: original build checksum 0x{GameMods.OriginalBuildChecksum:x8}");
         if (record?.Verification is { } v)
         {
             GD.Print(v.Edition is null ? "original: no reference edition for this installation"

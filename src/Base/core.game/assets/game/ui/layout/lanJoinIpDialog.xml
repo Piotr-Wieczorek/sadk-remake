@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Join with IP" of the LAN list (src/Sadk.Client/Lobby/LanJoinIpDialog.cs), a remake layout after the lobby's password
+     dialog (lobby/ui/layout/lobbyGetPasswordDialog.xml: its edit field, label and buttons): the host's address as
+     <ip>:<port>, the format under the field, a line for a wrong entry, Okay (Enter) and Cancel (Esc). -->
+<JoinIpDialog>
+	<Grabber template="NormalDialog_Grabber" />
+	<Title template="NormalDialog_Title">
+		<text content="!core.game.lan.joinip" />
+	</Title>
+	<Dialog template="NormalDialog_Dialog">
+		<background width="380" height="340" />
+		<deployment size="380 340" aligny="center" alignx="center" />
+		<AddressEdit controltype="EditEx" template="NormalDialog_Edit" font="Head_Garamond" mapping="848 80 170 34" padding="6 6 6 6" maxLength="21" allowedChars="0123456789.:">
+			<AddressEditLabel controltype="Label" template="NormalDialog_Label">
+				<deployment alignx="left" aligny="top" offset="0 0" size="256 20" />
+				<text template="Descriptor" content="!Enter IP address" />
+			</AddressEditLabel>
+			<deployment alignx="center" aligny="center" offset="0 -26" size="256 50" />
+			<shape texture="ui_menus" border="12" />
+		</AddressEdit>
+		<Format controltype="textblock" font="Body_Arial">
+			<deployment alignx="center" aligny="center" offset="0 24" size="300 36" />
+		</Format>
+		<Error controltype="textblock" font="Body_Arial">
+			<deployment alignx="center" aligny="center" offset="0 62" size="300 20" />
+		</Error>
+		<OkayButton controltype="PictureButton" template="NormalDialog_Button" hotkey="13">
+			<deployment alignx="right" aligny="bottom" offset="-40 -40" size="92 20" />
+			<text content="!OK_BUTTON" />
+		</OkayButton>
+		<AbortButton controltype="PictureButton" template="NormalDialog_Button" hotkey="27">
+			<deployment alignx="left" aligny="bottom" offset="40 -40" size="92 20" />
+			<text content="!CANCEL_BUTTON" />
+		</AbortButton>
+	</Dialog>
+</JoinIpDialog>

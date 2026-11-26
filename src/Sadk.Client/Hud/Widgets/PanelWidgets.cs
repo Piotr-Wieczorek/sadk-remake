@@ -205,7 +205,7 @@ public sealed class ChatWidget : IHudWidget
             MapCompleted = view.CompleteMapLocally,
         };
         float? fade = root.Attr(ChatPanel.FadeOutAttribute) is not null ? root.Float(ChatPanel.FadeOutAttribute, 15f) : null;
-        panel.Bind(new OfflineChat(c.Local, OfflineChat.LocalName(null)), () => !network, fade);
+        panel.Bind(c.Chat ?? new OfflineChat(c.Local, OfflineChat.LocalName(null)), () => !network, fade);
         Panel = panel;
     }
 }

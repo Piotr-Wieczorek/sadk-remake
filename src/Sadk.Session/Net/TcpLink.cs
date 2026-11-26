@@ -52,6 +52,8 @@ public sealed class TcpLink : INetLink
         IsHost = false;
         localId = NetIds.None;
         client.NoDelay = true;
+        // a peer that stops reading is dropped after a while instead of holding the sender (the simulation at a boundary)
+        client.SendTimeout = 10_000;
         server = new Connection(client, NetIds.Host);
         new Thread(() => ReadLoop(server)) { IsBackground = true, Name = "sadk-tcp-read" }.Start();
     }
@@ -183,6 +185,8 @@ public sealed class TcpLink : INetLink
             try { client = listener!.AcceptTcpClient(); }
             catch (Exception) { return; }
             client.NoDelay = true;
+            // a peer that stops reading is dropped after a while instead of holding the sender (the simulation at a boundary)
+            client.SendTimeout = 10_000;
             Connection c;
             lock (sync)
             {

@@ -129,6 +129,14 @@ public sealed record NetSessionOptions
     public int ContentHash { get; init; }
 
     /// <summary>
+    /// Optional additional content hashes accepted by the host alongside <see cref="ContentHash"/> (e.g. a crossplay
+    /// host accepting both the 2014 DRM-free build checksum <see cref="NetSession.OriginalDrmFreeBuildChecksum"/> and
+    /// the unmodified retail DVD checksum <see cref="NetSession.OriginalRetailBuildChecksum"/>, which differ only in
+    /// visual <c>daytimes.xml</c>). Null or empty accepts only <see cref="ContentHash"/>.
+    /// </summary>
+    public IReadOnlyCollection<int>? AcceptedContentHashes { get; init; }
+
+    /// <summary>
     /// The third join gate: the host's password, or the one a joiner types (MD5, no salt; none: 16 zero bytes).
     /// </summary>
     public string? Password { get; init; }
@@ -170,6 +178,22 @@ public sealed record NetSessionOptions
     /// The real clock in seconds (tests); null: a stopwatch. Wall time never reaches the simulation.
     /// </summary>
     public Func<double>? Clock { get; init; }
+
+    /// <summary>
+    /// The player's lobby avatar id (0 outside the lobby; <c>EventUserInformation +0x58</c>).
+    /// </summary>
+    public int AvatarId { get; init; }
+
+    /// <summary>
+    /// The player's initial tribe (0 Bavarian, 1 Scots, 2 Egyptian; <c>EventUserInformation +0x4c</c>).
+    /// </summary>
+    public int Tribe { get; init; }
+
+    /// <summary>
+    /// Returns a copy configured for crossplay with the original SAdK client
+    /// (<see cref="NetSession.OriginalProtocolVersion"/> = 34688, original wire events only).
+    /// </summary>
+    public NetSessionOptions AsCrossplay() => this with { ProtocolVersion = NetSession.OriginalProtocolVersion };
 }
 
 /// <summary>
@@ -190,9 +214,19 @@ public sealed record NetSessionOptions
 public sealed partial class NetSession : ICommandTransport, IDisposable
 {
     /// <summary>
-    /// The remake's protocol version (the first join gate). The original's is 34688; a TinCat link for crossplay sends that.
+    /// The remake's own protocol version (the first join gate), in the remake's <c>0x5adc</c> range of ids beside the
+    /// original's 34688: a session on the remake's wire (the remake block of the game information, the state hashes,
+    /// commands without an original form).
     /// </summary>
     public const int RemakeProtocolVersion = 0x5adc0001;
+
+    /// <summary>
+    /// The original SAdK protocol version (<c>NComm_GetBuildVersion</c> S 0041f230, global S 008793c0 = <c>0x8780</c> = 34688).
+    /// When <see cref="NetSessionOptions.ProtocolVersion"/> equals this value, the session runs in crossplay mode:
+    /// <see cref="GameInformationEvent"/> uses the original class tag <c>0x66660101</c> (no remake block) and remake-only
+    /// events such as <see cref="StateHashesEvent"/> are not sent over the wire.
+    /// </summary>
+    public const int OriginalProtocolVersion = 34688;
 
     readonly object sync = new();
     readonly INetLink link;
@@ -205,9 +239,10 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     readonly byte[] passwordMd5;
     SessionDescription description = new();
     NetSessionState state;
-    bool errorLatch, joined, loadingRequested, leaveRequested, leaveCompleted;
+    bool errorLatch, joined, loadingRequested, leaveRequested, leaveCompleted, descriptionDirty;
     double leaveDeadline;
     string? hangReason;
+    string sessionUsersText = "";
 
     NetSession(INetLink link, NetCodec codec, NetSessionOptions options, NetRole role)
     {
@@ -250,8 +285,23 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
 
     public NetRole Role { get; }
     public bool IsHost => Role == NetRole.Host;
+    /// <summary>
+    /// True when the session speaks the original SAdK wire protocol (<see cref="OriginalProtocolVersion"/> = 34688) for
+    /// crossplay: original <c>0x66660101</c> game information (no remake tail) and no remake-only <c>0x3f001</c> events.
+    /// </summary>
+    public bool IsCrossplay => options.ProtocolVersion == OriginalProtocolVersion;
     public INetLink Link => link;
     public NetSessionOptions Options => options;
+
+    /// <summary>
+    /// Last received <c>NE_Text_UserInSessionList</c> (0x30008; manager +0x344).
+    /// </summary>
+    public string SessionUsersText { get { lock (sync) return sessionUsersText; } }
+
+    /// <summary>
+    /// Raised on the thread that calls <see cref="Pump()"/> whenever <see cref="Description"/> changed.
+    /// </summary>
+    public event Action<SessionDescription>? DescriptionChanged;
 
     public NetSessionState State { get { lock (sync) return state; } }
 
@@ -378,6 +428,19 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             if (state == NetSessionState.GameRunning) PumpRunning(now);
         }
         FlushChat();
+        FlushDescription();
+    }
+
+    void FlushDescription()
+    {
+        SessionDescription? snapshot = null;
+        lock (sync)
+        {
+            if (!descriptionDirty) return;
+            descriptionDirty = false;
+            snapshot = description.Copy();
+        }
+        DescriptionChanged?.Invoke(snapshot);
     }
 
     /// <summary>
@@ -402,7 +465,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             case NetChannel.Immediate:
                 NetEvent e;
                 try { e = codec.Decode(data); }
-                catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     Notice(SessionNoticeKind.Error, $"an event from {from:x8} does not read: {ex.Message}");
                     return;
@@ -465,14 +528,23 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             case UserInformationEvent join when e.Type == NetEventIds.UserInformation:
                 if (IsHost) HandleJoin(join);
                 break;
+            case PlayerInformationEvent playerInfo when e.Type == NetEventIds.PlayerInformation:
+                if (IsHost) HandlePlayerInformation(playerInfo);
+                break;
             case GameInformationEvent info:
                 HandleGameInformation(info);
                 break;
             case IntEvent { Type: NetEventIds.GameLoaded } loaded:
                 if (IsHost) HandleGameLoaded(loaded);
                 break;
+            case IntEvent { Type: NetEventIds.PlayerReady } ready:
+                if (IsHost) HandlePlayerReady(ready);
+                break;
             case TextEvent { Type: NetEventIds.ChatToAll or NetEventIds.ChatToAllied } text:
                 HandleChat(text);
+                break;
+            case TextEvent { Type: NetEventIds.UserInSessionList } userList:
+                sessionUsersText = userList.Text;
                 break;
             case UserChecksumEvent sum:
                 if (!leftPlayers.Contains(sum.Guid)) checksums.Add(new ChecksumEntry(sum.Tick, sum.Guid, sum.SenderId, sum.Checksum));

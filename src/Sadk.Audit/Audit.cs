@@ -48,7 +48,7 @@ public sealed partial class Audit
     {
         ["Sadk.Simulation"] = "Simulation", ["Sadk.Client"] = "Client", ["Sadk.MainMenu"] = "MainMenu",
         ["Sadk.Presentation"] = "Presentation", ["Sadk.Engine"] = "Engine", ["Sadk.Session"] = "Session",
-        ["Sadk.Formats"] = "Formats", ["Sadk.Lua"] = "Lua",
+        ["Sadk.Formats"] = "Formats", ["Sadk.Lua"] = "Lua", ["Sadk.Net"] = "Net",
     };
 
     readonly AuditWorkspace ws;

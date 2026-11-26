@@ -15,6 +15,7 @@
     <ProjectReference Include="../../src/Sadk.Formats/Sadk.Formats.csproj" />
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../../src/Sadk.Session/Sadk.Session.csproj" />
+    <ProjectReference Include="../../src/Sadk.Net/Sadk.Net.csproj" />
     <ProjectReference Include="../../src/Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.TestTargets/Sadk.TestTargets.csproj" />
     <!-- the test commands and systems: apart, so a catalog that takes in an assembly takes in only them -->

@@ -73,6 +73,20 @@ public sealed class SessionSlot
     public bool Connected => PlayerId != NetIds.None;
 
     /// <summary>
+    /// <c>PlayerInfo::IsReady</c> S 00414f50: a human needs readyState 1 or 2 (and occupied, or dropped when
+    /// <paramref name="allowDropped"/> is true), an AI or closed slot is always ready, an open slot never.
+    /// </summary>
+    public bool IsReady(bool allowDropped = false) => Kind switch
+    {
+        SlotKindNet.Ai or SlotKindNet.Closed => true,
+        SlotKindNet.Human => Owner.IsValid
+            && (State == SlotState.Occupied || (allowDropped && State == SlotState.Dropped))
+            && PlayerId != NetIds.None
+            && ReadyState is 1 or 2,
+        _ => false,
+    };
+
+    /// <summary>
     /// <c>PlayerInfo::ResetToOpen</c> S 004153d0: open, nobody in it; the player index stays (the remake's slot keeps the
     /// index the host's setup gave it).
     /// </summary>
@@ -83,6 +97,78 @@ public sealed class SessionSlot
         PlayerId = NetIds.None;
         Owner = NetGuid.Empty;
         Name = "";
+        ReadyState = 0;
+        LeftNoticeShown = false;
+    }
+
+    /// <summary>
+    /// <c>PlayerInfo::ResetToOpen(slot)</c> S 004153d0 for the pre-game room: open, name <c>!OPEN</c>, colour and team set
+    /// to <paramref name="slotIndex"/>, start position unset (<c>0xff</c>).
+    /// </summary>
+    public void ResetToOpenRoom(int slotIndex)
+    {
+        ResetToOpen();
+        Name = "!OPEN";
+        Colour = (sbyte)slotIndex;
+        Team = (sbyte)slotIndex;
+        Tribe = -1;
+        AiLevel = 0;
+        PlayerIndex = 0xff;
+    }
+
+    /// <summary>
+    /// <c>PlayerInfo::SetupAi</c> S 00415300: occupied AI slot, readyState 2, name <c>!AI</c>.
+    /// </summary>
+    public void SetupAi(sbyte tribe, sbyte aiLevel, sbyte colour, byte playerIndex = 0xff, sbyte team = -1)
+    {
+        State = SlotState.Occupied;
+        Kind = SlotKindNet.Ai;
+        PlayerId = NetIds.None;
+        Owner = NetGuid.Empty;
+        Name = "!AI";
+        Tribe = tribe;
+        AiLevel = aiLevel;
+        Colour = colour;
+        Team = team;
+        PlayerIndex = playerIndex;
+        ReadyState = 2;
+        LeftNoticeShown = false;
+    }
+
+    /// <summary>
+    /// <c>PlayerInfo::SetupClosed</c> S 00415370: closed slot, readyState 2, name <c>!CLOSED</c>.
+    /// </summary>
+    public void SetupClosed()
+    {
+        State = SlotState.Closed;
+        Kind = SlotKindNet.Closed;
+        PlayerId = NetIds.None;
+        Owner = NetGuid.Empty;
+        Name = "!CLOSED";
+        Tribe = -1;
+        AiLevel = 0;
+        Colour = -1;
+        Team = -1;
+        PlayerIndex = 0xff;
+        ReadyState = 2;
+        LeftNoticeShown = false;
+    }
+
+    /// <summary>
+    /// <c>PlayerInfo::Clear</c> S 004152a0: state <see cref="SlotState.Cleared"/> (5), kind closed, not part of the map.
+    /// </summary>
+    public void Clear()
+    {
+        State = SlotState.Cleared;
+        Kind = SlotKindNet.Closed;
+        PlayerId = NetIds.None;
+        Owner = NetGuid.Empty;
+        Name = "";
+        Tribe = -1;
+        AiLevel = 0;
+        Colour = -1;
+        Team = -1;
+        PlayerIndex = 0xff;
         ReadyState = 0;
         LeftNoticeShown = false;
     }
@@ -220,6 +306,141 @@ public sealed class SessionDescription
             var s = Slots[i];
             if (s.Kind == SlotKindNet.Open && i < MaxPlayers) return false;
             if (s.Kind == SlotKindNet.Human && s.State == SlotState.Occupied && s.ReadyState != 2) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>AreAllSlotsReady</c> S 00413400: every slot below <see cref="MaxPlayers"/> is <see cref="SessionSlot.IsReady"/>
+    /// and at least one of them is human.
+    /// </summary>
+    public bool AreAllSlotsReady()
+    {
+        bool anyHuman = false;
+        int limit = Math.Clamp((int)MaxPlayers, 0, SlotCount);
+        for (int i = 0; i < limit; i++)
+        {
+            var s = Slots[i];
+            if (!s.IsReady(allowDropped: false)) return false;
+            if (s.Kind == SlotKindNet.Human) anyHuman = true;
+        }
+        return anyHuman;
+    }
+
+    /// <summary>
+    /// <c>ArePlayerIndicesUnique</c> S 00413540: no two human/AI slots share an assigned start position (<c>!= 0xff</c>).
+    /// </summary>
+    public bool ArePlayerIndicesUnique()
+    {
+        var seen = new HashSet<byte>();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            var s = Slots[i];
+            if (s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
+            if (s.PlayerIndex == 0xff) continue;
+            if (!seen.Add(s.PlayerIndex)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>AreColorsUnique</c> S 004135c0: no two human/AI slots share a colour (<c>!= -1</c>).
+    /// </summary>
+    public bool AreColorsUnique()
+    {
+        var seen = new HashSet<sbyte>();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            var s = Slots[i];
+            if (s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
+            if (s.Colour < 0) continue;
+            if (!seen.Add(s.Colour)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>FindFreeColor</c> S 00413670: lowest colour in <c>0..7</c> that none of the six slots stores, or <c>0</c>.
+    /// </summary>
+    public sbyte FindFreeColor()
+    {
+        for (sbyte c = 0; c < 8; c++)
+        {
+            bool used = false;
+            for (int i = 0; i < SlotCount; i++)
+                if (Slots[i].Colour == c) { used = true; break; }
+            if (!used) return c;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>FindSlotByColor</c> S 00413720: first human or AI slot holding <paramref name="colour"/>, else <c>-1</c>.
+    /// </summary>
+    public int FindSlotByColor(sbyte colour)
+    {
+        for (int i = 0; i < SlotCount; i++)
+            if (Slots[i].Kind is SlotKindNet.Human or SlotKindNet.Ai && Slots[i].Colour == colour)
+                return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// <c>GetFreePlayerIndices</c> S 004137f0: start positions in <c>0..MaxPlayers-1</c> not held by any human or AI slot.
+    /// </summary>
+    public List<byte> GetFreePlayerIndices()
+    {
+        int limit = Math.Clamp((int)MaxPlayers, 0, SlotCount);
+        var used = new HashSet<byte>();
+        for (int i = 0; i < SlotCount; i++)
+            if (Slots[i].Kind is SlotKindNet.Human or SlotKindNet.Ai && Slots[i].PlayerIndex != 0xff)
+                used.Add(Slots[i].PlayerIndex);
+        var free = new List<byte>(limit);
+        for (byte idx = 0; idx < limit; idx++)
+            if (!used.Contains(idx)) free.Add(idx);
+        return free;
+    }
+
+    /// <summary>
+    /// <c>CountParties</c> S 00414b50: over the six slots in state <see cref="SlotState.Occupied"/> (humans and AIs),
+    /// the number of distinct team values, with every <c>Team == -1</c> slot counting as its own party.
+    /// </summary>
+    public int CountParties()
+    {
+        var teams = new HashSet<sbyte>();
+        int parties = 0;
+        for (int i = 0; i < SlotCount; i++)
+        {
+            var s = Slots[i];
+            if (s.State != SlotState.Occupied || s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
+            if (s.Team < 0) parties++;
+            else if (teams.Add(s.Team)) parties++;
+        }
+        return parties;
+    }
+
+    /// <summary>
+    /// <c>AssignRandomPlayerIndicesAndTeams</c> S 00413930: called on the host before broadcasting <c>StartLoading</c>. Walks
+    /// the slots below the player count in slot order, whatever their kind: a slot without a start position (<c>0xff</c>)
+    /// takes a random one of the free positions as <see cref="GetFreePlayerIndices"/> gives them at that slot (only humans
+    /// and AIs hold a position, so an open or closed slot may take one that another slot takes as well), then a slot with
+    /// team -1 takes a random team in <c>0..MaxPlayers-1</c>. No free position left: false, the remaining slots stay as they
+    /// are. The original draws from the C runtime generator seeded with the time (<c>srand(time(0))</c>); the remake from
+    /// <paramref name="rng"/> (any generator: the host draws once and the session carries the result).
+    /// </summary>
+    public bool AssignRandomPlayerIndicesAndTeams(Random? rng = null)
+    {
+        rng ??= Random.Shared;
+        for (int i = 0; i < MaxPlayers && i < SlotCount; i++)
+        {
+            var s = Slots[i];
+            if (s.PlayerIndex == 0xff)
+            {
+                var free = GetFreePlayerIndices();
+                if (free.Count < 1) return false;
+                s.PlayerIndex = free[rng.Next(free.Count)];
+            }
+            if (s.Team == -1) s.Team = (sbyte)rng.Next(MaxPlayers);
         }
         return true;
     }

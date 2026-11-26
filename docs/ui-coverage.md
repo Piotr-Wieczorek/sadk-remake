@@ -55,7 +55,7 @@ test with its path.
 | `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
 | `menucinematic.xml` | 12 | 0 | 0 | 0 | 0 |
 | `menunetinfo.xml` | 0 | 0 | 48 | 0 | 0 |
-| `menumain.xml` | 65 | 4 | 0 | 0 | 2 |
+| `menumain.xml` | 66 | 4 | 0 | 0 | 1 |
 | `menufreegame.xml` | 42 | 16 | 0 | 0 | 0 |
 | `menuselectmapdialog.xml` | 4 | 4 | 0 | 0 | 0 |
 | `menuoptions.xml` | 43 | 3 | 42 | 0 | 0 |
@@ -68,8 +68,8 @@ test with its path.
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 4 | 0 | 0 | 0 | 0 |
 | `campaigns.xml` | 1 | 0 | 0 | 0 | 0 |
-| the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **551** | **182** | **304** | **1** | **147** |
+| the 32 lobby files | 7 | 7 | 110 | 0 | 3 |
+| **all** | **559** | **189** | **290** | **1** | **146** |
 
 ### Missing, in the order a player meets them
 
@@ -80,13 +80,14 @@ Most visible first: what every player sees in every session, then every match, t
 2. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial).
 3. **Campaign screens**: the book's story / quest toggle (scope: campaign).
 4. **The logo sequence** (`menusplash_dev.xml`, 16).
-5. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
-    info dialog (`menunetinfo.xml`, 48), a network human's own avatar in the player rows (`slot_<n>`, the lobby's `.avo`
-    files, `InGameAvatar::LoadAvatar` S 0068bf30) (scope: multiplayer).
+5. **Multiplayer**: the network info dialog (`menunetinfo.xml`, 48), a network human's own avatar in the player rows
+    (`slot_<n>`, the lobby's `.avo` files, `InGameAvatar::LoadAvatar` S 0068bf30) (scope: multiplayer).
 6. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-7. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+7. **The lobby** (32 files, scope: lobby): the remake builds the login, the game list, the game password and the pre-game
+    room with its map and password dialogs (`src/Sadk.Client/Lobby/`); the account and avatar screens, the 3D village, the
+    mail, friends, shop, hall of fame and the mini games are missing.
 8. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
     graphics combo boxes whose values the remake's finer controls show (`cDisplayMode`, `cGroundDetail`, `cShadowQuality`,
     `cShadowDetail`, `cMirrorStrength`, `cMirrorQuality`, `cObjectDetails`), the options that do nothing yet (`cDetail`,
@@ -125,7 +126,7 @@ and their addresses. Gaps that run through many elements:
 
 **menuingame.xml**
 
-- `chat`: nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the network transport (S 00410410, S 00409f60), the profile name (S 0041f4e0: the literal default)
+- `chat`: nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the profile name (S 0041f4e0: the literal default); in a network match the lines travel through the session (`Sadk.Session/Net/NetSession.Leave.cs` `NetChat`, S 00410410, S 00409f60)
 - `t_sacrificebutton`: local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. SetSacrifice S 0062f4e0 with its tooltip kind 1 (SacrificeTip) built; the state frames (mapping_cursorover, mapping_cursoroverandpressed) drawn over the icon are [inferred]: how ApplyGoodIcon S 0060f3f0 and the button's state mappings combine was not read
 - `t_sacrificebutton/alphafanResearch`: research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction
 - `t_sacrificebutton/alphafan`: the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction
@@ -325,6 +326,16 @@ and their addresses. Gaps that run through many elements:
   `PanelSinglePlayer` is: core.mainmenu's `core.mainmenu.extras`), a rows panel's scroll when its entries do not fit above
   `LogoSettlers` (the entries above the last one scroll at the panels' spacing, with the layouts' `ChatScrollbar` inside the
   banner's right edge and the wheel), and the build line.
+- `src/Base/core.game/intents.xml`: core.game's panel `core.game.multiplayer` (camera preset 1, in `PanelMain`'s rows), opened
+  by the layout's `BtMultiplayer` (the entry `core.game.multiplayer`), with the layout's `BtLobby` (`core.game.lobby`), the LAN
+  entry (`!LAN`, hotkey n; `core.game.lan`) and the way back (`!BACK`, Esc); core.mainmenu's own lobby entry is taken away.
+- `src/Base/core.game/assets/game/ui/layout/lanBrowseGameDialog.xml` (`Lobby/LanBrowseGameDialog.cs`, `Lobby/LanOverlay.cs`):
+  the LAN game list after `lobbyBrowseGameDialog.xml` (its templates, rows and buttons; columns game name, players, map, host),
+  a status line, and Close, Join, Join with IP, Create and Refresh list (wider than the online list for the five); the room
+  after it is `lobbySetupGameDialog.xml`'s, as after the online list. `lanJoinIpDialog.xml` (`Lobby/LanJoinIpDialog.cs`): Join
+  with IP after `lobbyGetPasswordDialog.xml` (its edit field, label and buttons): `<ip>:<port>` with the format below it and
+  `!Invalid IP address` for a wrong entry. The callsign, the host port and "Make LAN game public" are core.game's options
+  tab Multiplayer (edit fields and a switch made as every mod setting's).
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
 - `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the options' tabs (`menuIngameSettings.xml`'s tab control in
@@ -400,7 +411,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `t_sacrificebutton/alphafanResearch` | partial | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 004cdb80, S 004cd4a0 | research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction |
 | `t_sacrificebutton/alphafan` | partial | `Selection/UiSacrificeButton.cs` | S 0062f4e0, S 0062f9c0 | the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction |
 | `t_sacrificebutton/questionmark` | built | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 0062f310, S 0062f8e0, S 004aa310 | shown when the sacrifice needs research (S 00556510), is not researched (S 00662660) and its research does not run at this building (S 00561210 / S 0065fb80); attached last, over the icon (S 0062f8e0); alpha questionmarkalpha (LoadFromXml S 0062f310, default 0.5 S 0062f9c0); on a disabled button drawn in the shape's default disabled colour 0.467 (UiSprite_RenderToOwnerRect S 004aa310, Shape::ctor S 004aa5a0) |
-| `chat` | partial | `Hud/ChatPanel.cs`, `Hud/ChatLog.cs`, `Hud/Widgets/PanelWidgets.cs`, `Hud/TypedCheats.cs` | S 004ade70, S 004aca00, S 004ad150, S 004ae670, S 004acdd0, S 004ae200, S 004adb20, S 004ac430, S 004b69c0, S 005ec340, S 005eaed0, S 005ef320, S 005ef530 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the network transport (S 00410410, S 00409f60), the profile name (S 0041f4e0: the literal default) |
+| `chat` | partial | `Hud/ChatPanel.cs`, `Hud/ChatLog.cs`, `Hud/Widgets/PanelWidgets.cs`, `Hud/TypedCheats.cs` | S 004ade70, S 004aca00, S 004ad150, S 004ae670, S 004acdd0, S 004ae200, S 004adb20, S 004ac430, S 004b69c0, S 005ec340, S 005eaed0, S 005ef320, S 005ef530 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the profile name (S 0041f4e0: the literal default); in a network match the lines travel through the session (`Sadk.Session/Net/NetSession.Leave.cs` `NetChat`, S 00410410, S 00409f60) |
 | `selectionPicBG` | built | `Hud/Widgets/SelectionWidgets.cs` | S 005ed700 | masked picture |
 | `selectionPicture` | partial (in progress: selection3) | `Hud/Widgets/SelectionWidgets.cs`, `Hud/SelectionPreview.cs` | S 00615990, S 0068cae0, S 00681300 | render of the selected building or flag, else noSelectionTexture; when the original redraws it is [inferred] (no writer of MenuSelection +0x2c / +0x49 found); SetupHud S 005ed700 sets its canReceiveFocus, so the picture takes the hover and clicks over it do not reach the world, while UiBuilder makes it mouse-transparent |
 | `selectionPicture/btTutorial` | built | `Hud/TutorialPanel.cs` (TutorialButtonWidget) | S 005ec650, S 005eb850 | hidden (layout) until the first tutorial page (SetTutorialButtonVisible); a click or its hotkey t (`core.game.tutorial`) fades the tutorial panel out when shown, else shows its newest page |
@@ -1001,10 +1012,10 @@ The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (fron
 | `Banner/LogoUbisoft` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoBluebyte` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoFunatics` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
-| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Base/core.mainmenu/intents.xml | S 005e0bb0, S 005df8b0 | panel 0, declared by core.mainmenu's intents.xml (camera preset 0), faded 0.4 s by SwitchPanel; its buttons are the declared entries in the layout's rows: the original's five and the remake's "Mods & tools" above BtExitGame, which moves one row lower; entries that do not fit above LogoSettlers scroll above the last one (remake-own) |
+| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Base/core.mainmenu/intents.xml | S 005e0bb0, S 005df8b0 | panel 0, declared by core.mainmenu's intents.xml (camera preset 0), faded 0.4 s by SwitchPanel; its buttons are the declared entries in the layout's rows: the original's five (core.game's Multiplayer in BtLobby's row) and the remake's "Mods & tools" above BtExitGame, which moves one row lower; entries that do not fit above LogoSettlers scroll above the last one (remake-own) |
 | `Banner/PanelMain/BtSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.singleplayer: core.mainmenu.panel to PanelSinglePlayer; hotkey s |
-| `Banner/PanelMain/BtMultiplayer` | unused |  | S 005e0bb0 | created hidden (visible=false) and never registered by OnInitLoadXml (frontend-screens.md §3.2); the player never sees it |
-| `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.lobby without an intent, shown disabled: [TODO] milestone 4, the multiplayer lobby (the original sets the lobby request System +0xb4, S 005e27c0) |
+| `Banner/PanelMain/BtMultiplayer` | built | src/Base/core.game/intents.xml, src/Base/core.game/patches/main-menu.xml, src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 | the original creates it hidden (visible=false) and OnInitLoadXml never registers it (frontend-screens.md §3.2); core.game's patch shows it, and its entry core.game.multiplayer (in BtLobby's row, a tip of its own `!core.game.multiplayer.tip`) emits core.mainmenu.panel to core.game's panel core.game.multiplayer (online lobby, LAN, back; remake-own); hotkey m |
+| `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs, src/Base/core.game/intents.xml | S 005e27c0 | core.game takes core.mainmenu's entry away and names the button in its own entry core.game.lobby on its panel core.game.multiplayer (its first row; hotkey l): the remake's lobby (`core.game.lobby`, `src/Sadk.Client/Lobby/LobbyOverlay.cs`): the login, the game list, the pre-game room; the original sets the lobby request (System +0xb4, S 005e27c0) and enters the lobby's own screens (account, avatar, village), which are not built |
 | `Banner/PanelMain/BtSettings` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.settings (engine.options, the remake's tabbed options) |
 | `Banner/PanelMain/BtCredits` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MenuScrollers.cs | S 005e27c0 | the entry core.mainmenu.credits: the credits filled and faded in (0.2 s), menu track credits |
 | `Banner/PanelMain/BtExitGame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.quit: the requester "exit to desktop" (menurequester.xml), yes quits |
@@ -1612,7 +1623,7 @@ The campaign list of the main menu (scope: campaign; app-shell.md §2.5), read b
 |---|---|---|---|---|
 | `Campaign/*` | built | `Sadk.Presentation/Campaign/CampaignTable.cs`, src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e52a0, S 005e45e0, S 005e3370, S 005decf0 | the campaign table (CampaignTable) and the unlock rule (CampaignRules: prerequisites completed in the profile, UserMapStates) |
 
-## Lobby (scope: lobby; the remake has no lobby yet)
+## Lobby (scope: lobby; the remake builds the login, the game list and the pre-game room)
 
 ### lobbyAccountScreen.xml
 
@@ -1633,13 +1644,13 @@ Scope: lobby. 2 missing.
 
 ### lobbyBrowseGameDialog.xml
 
-Scope: lobby. 3 missing.
+Scope: lobby. 1 built, 1 partial, 1 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Dialog/*` | partial | Lobby/LobbyBrowseGameDialog.cs, Lobby/LobbyDialogHelper.cs |  | the game list of the lobby (171/170) with join, create and close; the protected and ranked columns |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
 
 ### lobbyConfirmTaylorDialog.xml
 
@@ -1706,13 +1717,13 @@ Scope: lobby. 4 missing.
 
 ### lobbyGetPasswordDialog.xml
 
-Scope: lobby. 3 missing.
+Scope: lobby. 1 built, 1 partial, 1 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
+| `Dialog/*` | partial | Lobby/LobbyPasswordDialog.cs, Lobby/LobbyDialogHelper.cs |  | the password a protected game asks for at the join |
 
 ### lobbyHallOfFameDialog.xml
 
@@ -1726,13 +1737,13 @@ Scope: lobby. 3 missing.
 
 ### lobbyLoginDialog.xml
 
-Scope: lobby. 4 missing.
+Scope: lobby. 1 built, 1 partial, 2 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Dialog/*` | partial | Lobby/LobbyLoginDialog.cs, Lobby/LobbyDialogHelper.cs |  | the login (lobby-screens.md): user name, password, CD key, save login, OK, create account; the remake adds the server address and goes from the login straight to the game list (no account or avatar screen) |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
 | `DialogCloseButton/*` | missing |  |  | scope: lobby; the remake has no lobby |
 
 ### lobbyMailDialog.xml
@@ -1878,13 +1889,13 @@ Scope: lobby. 4 missing.
 
 ### lobbySelectMapDialog.xml
 
-Scope: lobby. 3 missing.
+Scope: lobby. 1 built, 1 partial, 1 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Dialog/*` | partial | Lobby/LobbySelectMapDialog.cs, Lobby/LobbyDialogHelper.cs |  | the room host's map list |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
 
 ### lobbySelectVillageServerDialog.xml
 
@@ -1910,13 +1921,13 @@ Scope: lobby. 4 missing.
 
 ### lobbySetPasswordDialog.xml
 
-Scope: lobby. 3 missing.
+Scope: lobby. 1 built, 1 partial, 1 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
+| `Dialog/*` | partial | Lobby/LobbySetPasswordDialog.cs, Lobby/LobbyDialogHelper.cs |  | the room host's game password |
 
 ### lobbySetStackDialog.xml
 
@@ -1930,16 +1941,16 @@ Scope: lobby. 3 missing.
 
 ### lobbySetupGameDialog.xml
 
-Scope: lobby. 6 missing.
+Scope: lobby. 2 built, 2 partial, 2 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `MatchmakingCombobox/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `MatchmakingCombobox/*` | built | Lobby/LobbySetupGameDialog.cs |  | the room's combo boxes (start resources, win condition, fog of war, the rows' kind, tribe, team, start position) |
 | `PlayerPreviewTemplate/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `PlayerSetupTemplate/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Dialog/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `PlayerSetupTemplate/*` | partial | Lobby/LobbySetupGameDialog.cs |  | the six player rows; missing: the row's avatar preview |
+| `Dialog/*` | partial | Lobby/LobbySetupGameDialog.cs, Lobby/LobbyDialogHelper.cs |  | the pre-game room (match-setup-room.md): the settings, the map preview, the six player rows, ready, leave; missing: the wager (bet) dialog's effect, the avatar previews |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `Title/*` | missing |  |  | scope: lobby; the remake has no lobby |
+| `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
 
 ### lobbyShopDialog.xml
 

@@ -67,6 +67,7 @@
   <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Session.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Net.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Simulation.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
@@ -86,6 +87,7 @@
   <ItemGroup Condition="'$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Session/Sadk.Session.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Net/Sadk.Net.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>

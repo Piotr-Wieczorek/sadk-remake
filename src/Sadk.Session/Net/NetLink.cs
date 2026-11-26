@@ -130,4 +130,10 @@ public interface INetLink : IDisposable
     /// The last round trip to a user in milliseconds, 0 without a sample.
     /// </summary>
     int LatencyMs(uint user);
+
+    /// <summary>
+    /// The host takes no more connections; the existing ones stay (the transport's <c>CloseSession</c> S 0041a520, called by
+    /// <c>BroadcastStartLoading</c> S 0040fe50). A link without logins of its own does nothing.
+    /// </summary>
+    void CloseSession() { }
 }

@@ -19,18 +19,24 @@ public sealed class MainMenuIntentsTests
     static readonly string[] IntentFiles = { "src/Base/core.mainmenu/intents.xml", "src/Base/core.game/intents.xml" };
 
     // the listeners of the built-in mods that emit key on engine.start, in load order (core.mainmenu, then core.game), as the
-    // records their handler gets
+    // records their handler gets; a later file's remove="true" takes an earlier listener of the id away, as the intent table does
     static List<T> Declared<T>(string key) where T : class
     {
-        var list = new List<T>();
+        var listeners = new List<XElement>();
         foreach (var file in IntentFiles)
             foreach (var on in XDocument.Load(Path.Combine(Repo(), file)).Descendants("On"))
             {
-                if ((string?)on.Attribute("event") != "engine.start" || (string?)on.Attribute("emit") != key) continue;
-                var values = on.Elements("Set").ToDictionary(s => (string)s.Attribute("name")!, s => (object)(string)s.Attribute("value")!,
-                    StringComparer.OrdinalIgnoreCase);
-                list.Add(IntentParams.Create<T>(new Intent(key, values)));
+                if ((bool?)on.Attribute("remove") == true) listeners.RemoveAll(l => (string?)l.Attribute("id") == (string?)on.Attribute("id"));
+                else listeners.Add(on);
             }
+        var list = new List<T>();
+        foreach (var on in listeners)
+        {
+            if ((string?)on.Attribute("event") != "engine.start" || (string?)on.Attribute("emit") != key) continue;
+            var values = on.Elements("Set").ToDictionary(s => (string)s.Attribute("name")!, s => (object)(string)s.Attribute("value")!,
+                StringComparer.OrdinalIgnoreCase);
+            list.Add(IntentParams.Create<T>(new Intent(key, values)));
+        }
         return list;
     }
 
@@ -52,6 +58,8 @@ public sealed class MainMenuIntentsTests
         Assert.Equal((-1, MainMenuRules.PanelSinglePlayer, false), (panels["PanelCampaign"].Preset, panels["PanelCampaign"].Back, panels["PanelCampaign"].Rows));
         // the remake's own panel: back to the main panel, the camera stays
         Assert.Equal((-1, MainMenuRules.PanelMain, true), (panels["core.mainmenu.extras"].Preset, panels["core.mainmenu.extras"].Back, panels["core.mainmenu.extras"].Rows));
+        // core.game's network games: the single-player panel's camera preset, back to the main panel
+        Assert.Equal((1, MainMenuRules.PanelMain, true), (panels["core.game.multiplayer"].Preset, panels["core.game.multiplayer"].Back, panels["core.game.multiplayer"].Rows));
         Assert.All(panels.Values, p => Assert.Equal("LogoSettlers", p.Limit));
     }
 
@@ -60,10 +68,12 @@ public sealed class MainMenuIntentsTests
     {
         var added = Entries();
         IEnumerable<(string, string?)> On(string panel) => MainMenuRules.PanelEntries(added, panel).Select(i => (i.Button ?? i.Id, Emits(i)));
-        // HandleButtonClicks S 005e27c0 keys 0..4, the remake's "Mods & tools" above "Exit"
+        // HandleButtonClicks S 005e27c0 keys 0..4, the remake's "Mods & tools" above "Exit"; key 1's row is core.game's
+        // Multiplayer (the layout's BtMultiplayer), which takes core.mainmenu's lobby entry away
         Assert.Equal(new (string, string?)[]
         {
-            ("BtSinglePlayer", "core.mainmenu.panel?id=PanelSinglePlayer"), ("BtLobby", null), ("BtSettings", "engine.options"),
+            ("BtSinglePlayer", "core.mainmenu.panel?id=PanelSinglePlayer"), ("BtMultiplayer", "core.mainmenu.panel?id=core.game.multiplayer"),
+            ("BtSettings", "engine.options"),
             ("BtCredits", "core.mainmenu.credits"), ("core.mainmenu.extras", "core.mainmenu.panel?id=core.mainmenu.extras"),
             ("BtExitGame", "core.mainmenu.exit"),
         }, On("PanelMain"));
@@ -73,9 +83,16 @@ public sealed class MainMenuIntentsTests
             ("BtCampaign", "core.mainmenu.panel?id=PanelCampaign"), ("BtFreegame", "core.game.freegame"), ("BtLoad", "core.game.loadgame"),
             ("BtContinue", "core.mainmenu.continue"), ("BtBack", "core.mainmenu.back"),
         }, On("PanelSinglePlayer"));
-        // key 10; BtMultiplayer and CampaignBack1 are not registered by the original either
+        // key 10; CampaignBack1 is not registered by the original either
         Assert.Equal(new (string, string?)[] { ("CampaignBack0", "core.mainmenu.back") }, On("PanelCampaign"));
-        Assert.DoesNotContain(added, i => i.Button is "BtMultiplayer" or "CampaignBack1");
+        Assert.DoesNotContain(added, i => i.Button is "CampaignBack1");
+        // core.game's network games: the online lobby (the layout's BtLobby), the LAN's games, the way back with Esc
+        Assert.Equal(new (string, string?)[]
+        {
+            ("BtLobby", "core.game.lobby"), ("core.game.lan", "core.game.lan"), ("core.game.multiplayerback", "core.mainmenu.back"),
+        }, On("core.game.multiplayer"));
+        var network = MainMenuRules.PanelEntries(added, "core.game.multiplayer");
+        Assert.Equal(("n", "27"), (network[1].Hotkey, network[2].Hotkey));
         // BtContinue is enabled only with a last save (S 005e1dfd)
         Assert.Equal(MainMenuConditions.LastSave, added.Single(i => i.Button == "BtContinue").Enabled);
         // the remake's panel: the mods screen, then the tools' entries, then the way back with Esc
@@ -110,6 +127,21 @@ public sealed class MainMenuIntentsTests
     }
 
     [Fact]
+    public void CoreGamesPatchShowsTheLayoutsMultiplayerButton()
+    {
+        // the install's BtMultiplayer is hidden; core.game's patch shows it, so its entry takes the layout's caption and hotkey
+        if (TestPaths.Conversion() is not { } conversion) return;
+        using var vfs = new Sadk.Engine.Assets.VirtualFileSystem();
+        vfs.Mount(new Sadk.Engine.Assets.DirectoryLayer("install", Path.Combine(conversion, "data")));
+        var mod = new Sadk.Engine.Assets.DirectoryLayer("mod:core.game", Path.Combine(Repo(), "src", "Base", "core.game"));
+        var docs = new Sadk.Engine.Mods.PresentationDocuments(vfs, new[] { ("core.game", (Sadk.Engine.Assets.VfsLayer)mod) }, _ => { });
+        var button = docs.Get(MainMenuView.LayoutFile)!.Root!.Element("Banner")!.Element(MainMenuRules.PanelMain)!.Element("BtMultiplayer")!;
+        Assert.False(docs.Problems.HasErrors, string.Join("\n", docs.Problems.Select(p => p.Message)));
+        Assert.Null(button.Attribute("visible"));
+        Assert.Equal(("!MULTIPLAYER", "m"), ((string?)button.Element("text")!.Attribute("content"), (string?)button.Attribute("hotkey")));
+    }
+
+    [Fact]
     public void AModsEntryWithoutPanelOrOrderStandsOnTheMainPanelAboveExit()
     {
         var added = Entries();
@@ -118,7 +150,7 @@ public sealed class MainMenuIntentsTests
         Assert.Equal(new[] { "core.mainmenu.extras", "vikings.overview", "core.mainmenu.quit" }, main.TakeLast(3));
         // an order places it among the original's buttons
         added.Add(new MenuItem("vikings.saga", "Saga", "vikings.saga", Order: 150));
-        Assert.Equal(new[] { "core.mainmenu.singleplayer", "vikings.saga", "core.mainmenu.lobby" },
+        Assert.Equal(new[] { "core.mainmenu.singleplayer", "vikings.saga", "core.game.multiplayer" },
             MainMenuRules.PanelEntries(added, MainMenuRules.PanelMain).Take(3).Select(i => i.Id));
     }
 

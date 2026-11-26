@@ -12,8 +12,10 @@ using Sadk.Session;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.LivingMap;
+using Core.Game.Rendering.Lobby;
 using Core.Game.Rendering.Objects;
 using Sadk.Formats.Settings;
+using Sadk.Session.Net;
 
 namespace Core.Game.Rendering;
 
@@ -71,21 +73,24 @@ public sealed class MatchMode : Mode<MatchParams>
 {
     readonly CurrentMatch match;
     readonly MatchHandlers handlers;
+    readonly NetworkMatchBridge networkMatch;
     readonly ModContext ctx;
     MatchView? view;
 
-    public MatchMode(CurrentMatch match, MatchHandlers handlers, ModContext ctx)
+    public MatchMode(CurrentMatch match, MatchHandlers handlers, NetworkMatchBridge networkMatch, ModContext ctx)
     {
         this.match = match;
         this.handlers = handlers;
+        this.networkMatch = networkMatch;
         this.ctx = ctx;
     }
 
     protected override object? Enter(MatchParams p)
     {
         var rc = new RenderContext(ctx);
-        var map = p.Map ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
-        var made = view = new MatchView(rc, ctx, match, handlers, Intents, map, p);
+        networkMatch.TryTake(out var activeNet);
+        var map = p.Map ?? activeNet?.Session.Description.MapName ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
+        var made = view = new MatchView(rc, ctx, match, handlers, Intents, map, p, activeNet);
         made.Finished += ok =>
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
@@ -211,12 +216,12 @@ public sealed partial class MatchView : Node3D
     /// Makes the match's view; nothing is built yet: <see cref="Loading"/> builds it, run to its end before the view enters
     /// the tree.
     /// </summary>
-    public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, MatchHandlers handlers, IntentEmitter intents, string? mapPath, MatchParams p)
+    public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, MatchHandlers handlers, IntentEmitter intents, string? mapPath, MatchParams p, ActiveNetworkMatch? activeNet = null)
     {
         Name = "MatchView";
         this.match = match;
         this.handlers = handlers;
-        Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
+        Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p, activeNet), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
     }
 
     /// <summary>
@@ -236,8 +241,9 @@ public sealed partial class MatchView : Node3D
     /// the world is built on a worker thread (<see cref="LoadStep.Await"/>). A failure the player can meet (a map or save
     /// that does not read) ends the build early with the report's text; any other exception reaches the load's runner.
     /// </summary>
-    IEnumerable<LoadStep> Load(RenderContext rc, ModContext ctx, IntentEmitter intents, string? mapPath, MatchParams p)
+    IEnumerable<LoadStep> Load(RenderContext rc, ModContext ctx, IntentEmitter intents, string? mapPath, MatchParams p, ActiveNetworkMatch? activeNet)
     {
+        if (activeNet is not null) installs.Add(activeNet);
         yield return LoadStages.Scene;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
@@ -256,7 +262,7 @@ public sealed partial class MatchView : Node3D
 
         var catalog = ctx.Simulation ?? throw new InvalidOperationException("the mod set has no simulation code");
         yield return LoadStages.MapRenderer;
-        if (PrepareWorld(rc, ctx, catalog, mapPath, p) is not { } create) yield break;
+        if (PrepareWorld(rc, ctx, catalog, mapPath, p, activeNet?.Session) is not { } create) yield break;
         // the config and the building configs: the layers read their tables when they are shown (LoadStages)
         yield return LoadStages.Config;
         // CCharacterMgr::LoadCharacterDefs S 00694c00: the settlers', animals' and ships' definitions, the shared library the
@@ -277,13 +283,27 @@ public sealed partial class MatchView : Node3D
         var setup = world.Setup;
         seat = MatchSeat.Of(setup);
         int local = seat.Slot;
-        ICommandTransport transport = new OfflineTransport(catalog.Commands);
-        if (p.Replay is { Length: > 0 } replay)
-            try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                summary.Add($"replay {replay}: {e.Message}");
-            }
+        ICommandTransport transport;
+        IChatTransport? netChat = null;
+        if (activeNet is not null)
+        {
+            netSession = activeNet.Session;
+            activeNet.Session.StateHashes = world.ComputeStateHashes;
+            transport = activeNet.Session;
+            var chat = new NetChat(activeNet.Session);
+            installs.Add(chat);
+            netChat = chat;
+        }
+        else
+        {
+            transport = new OfflineTransport(catalog.Commands);
+            if (p.Replay is { Length: > 0 } replay)
+                try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    summary.Add($"replay {replay}: {e.Message}");
+                }
+        }
         var options = SimHostOptions.For(ctx, local);
         var running = new SimHost(world, transport, p.Guard ? options with { Fences = true } : options);
         host = running;
@@ -334,7 +354,7 @@ public sealed partial class MatchView : Node3D
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
-            Colours = colours, Messages = messages, TickSeconds = tickSeconds,
+            Colours = colours, Messages = messages, TickSeconds = tickSeconds, Chat = netChat,
         };
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
         Avatars.AvatarView.Register(c.PanelUi, rc);
@@ -465,15 +485,27 @@ public sealed partial class MatchView : Node3D
     /// (reported).
     /// </summary>
     Func<(World World, LoadedMap Map)>? PrepareWorld(RenderContext rc, ModContext ctx, SimulationCatalog catalog, string? mapPath,
-        MatchParams p)
+        MatchParams p, NetSession? netSession = null)
     {
         var registry = rc.Registry;
         try
         {
             if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
             var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath!);
-            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
-            setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
+            MatchSetup setup;
+            IReadOnlyList<(string Name, string Value)>? matchSettings = null;
+            if (netSession is not null)
+            {
+                setup = netSession.Description.Setup is not null
+                    ? netSession.LocalSetup
+                    : netSession.BuildCrossplaySetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
+                matchSettings = netSession.MatchSettings;
+            }
+            else
+            {
+                setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
+                setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
+            }
             // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
             if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
             {
@@ -486,7 +518,7 @@ public sealed partial class MatchView : Node3D
             var script = ctx.MatchScripts is { } support
                 ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
                 : null;
-            return () => (new World(catalog, setup, new WorldInputs(registry, loaded.Map, script)), loaded);
+            return () => (new World(catalog, setup, new WorldInputs(registry, loaded.Map, script) { MatchSettings = matchSettings }), loaded);
         }
         catch (Exception e) when (IsReadFailure(e))
         {
@@ -770,8 +802,33 @@ public sealed partial class MatchView : Node3D
         mapTexts = null;
     }
 
+    // a network match's session, whose notices the view takes every frame
+    NetSession? netSession;
+
+    /// <summary>
+    /// The session's notices of a network match (joins, leaves, a kick, a lost connection, the checksum letters) to the log.
+    /// [TODO] S 0040e3d0, S 0040e370: the original's game screen is the manager's message sink and shows them in the match.
+    /// </summary>
+    void TakeSessionNotices()
+    {
+        if (netSession is null) return;
+        while (netSession.TryTakeNotice(out var notice)) GD.Print($"core.game.match: session {notice.Kind}: {notice.Text}");
+        // the log of a stall while it lasts (what the lockstep gate waits for), and the session's state once a minute
+        sinceNetLog += PresentationClock.Current.RealDelta;
+        var stall = netSession.Stall;
+        bool stalled = stall is { Seconds: > 2 } || netSession.Failure is not null;
+        if (sinceNetLog < (stalled ? 5 : 60)) return;
+        sinceNetLog = 0;
+        string failure = netSession.Failure is { } f ? $", ended: {f}" : "";
+        GD.Print($"core.game.match: session {netSession.State}, tick {host?.Clock.Tick}, net tick length {netSession.NetTickLength}, " +
+                 $"in sync {netSession.InSync}{(stall is { } st ? $", stalled {st.Seconds:0} s: {st}" : "")}{failure}");
+    }
+
+    double sinceNetLog;
+
     public override void _Process(double delta)
     {
+        TakeSessionNotices();
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)

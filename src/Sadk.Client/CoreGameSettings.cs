@@ -131,6 +131,56 @@ public sealed class CoreGameSettings : ISettingsStage
     /// </summary>
     public const string LobbyInvertMouse = "core.game.lobby.invertMouse";
 
+    /// <summary>Whether the lobby login dialog remembers the username and CD key (<c>SaveUsername</c> checkbox).</summary>
+    public const string LobbySaveUsername = "core.game.lobby.saveUsername";
+
+    /// <summary>Saved lobby account username (when <see cref="LobbySaveUsername"/> is enabled).</summary>
+    public const string LobbySavedUsername = "core.game.lobby.username";
+
+    /// <summary>Saved lobby CD key (when <see cref="LobbySaveUsername"/> is enabled).</summary>
+    public const string LobbySavedCdKey = "core.game.lobby.cdKey";
+
+    /// <summary>Optional override for the lobby server host (empty = use <c>lobby/config/LobbySettings.ini</c>).</summary>
+    public const string LobbyServerHost = "core.game.lobby.host";
+
+    /// <summary>Optional override for the lobby server port (0 = use <c>lobby/config/LobbySettings.ini</c>).</summary>
+    public const string LobbyServerPort = "core.game.lobby.port";
+
+    /// <summary>
+    /// core.game's options tab <c>multiplayer</c> (<c>!MULTIPLAYER</c>): the settings of the network games, the LAN's now and the
+    /// online lobby's to come (the maintainer, 2026-11-26).
+    /// </summary>
+    public const string MultiplayerTab = "multiplayer";
+
+    /// <summary>
+    /// The player's callsign in a network game (the name the session carries, <c>NComm_GetLocalPlayerName</c> S 0041f4e0); default
+    /// <see cref="DefaultCallsign"/>, which an empty callsign also plays as. The original takes the profile's name
+    /// (<c>UserProfile +0x40</c>, <c>default</c> when empty), which the remake's profile does not have [the remake's own].
+    /// </summary>
+    public const string Callsign = "core.game.multiplayer.callsign";
+
+    /// <summary>
+    /// The callsign a player has before choosing one (the maintainer, 2026-11-26).
+    /// </summary>
+    public const string DefaultCallsign = "Player";
+
+    /// <summary>
+    /// The TCP port a hosted game listens on; default the exe's <c>gamePort</c> 5479 (<c>NComm_NetworkConfig_LoadFromIni</c>
+    /// S 0041ede0, also the install's effective value, network-session.md §6). A value outside 1..65535 hosts on
+    /// <c>network.ini</c>'s <c>gamePort</c>.
+    /// </summary>
+    public const string HostPort = "core.game.multiplayer.port";
+
+    /// <summary>
+    /// Whether a LAN game this player hosts is public: on, it takes players from outside its local network too (they join with
+    /// its IP and port; the port must reach the host); off, only the peers of the host's own networks
+    /// (<c>Sadk.Session.Net.LanNetworks</c>) [the remake's own].
+    /// </summary>
+    public const string PublicLanGame = "core.game.multiplayer.public";
+
+    /// <summary>The address last typed into "Join with IP" (<c>&lt;ip&gt;:&lt;port&gt;</c>).</summary>
+    public const string LanLastAddress = "core.game.lan.address";
+
     /// <summary>
     /// The options panel's controls of the original (<c>menuoptions.xml</c>) that show core.game's settings, by setting: they keep
     /// their look, label and value mapping (<see cref="Options.OriginalOptions"/>) in core.game's sections.
@@ -152,7 +202,11 @@ public sealed class CoreGameSettings : ISettingsStage
     /// without a walkable lobby (the remake has none); it stays stored (the maintainer, 2026-10-19: lobby options only when they
     /// do something).
     /// </summary>
-    public static IReadOnlyList<string> NotShown { get; } = new[] { LobbyInvertMouse };
+    public static IReadOnlyList<string> NotShown { get; } = new[]
+    {
+        LobbyInvertMouse, LobbySaveUsername, LobbySavedUsername, LobbySavedCdKey, LobbyServerHost, LobbyServerPort,
+        LanLastAddress,
+    };
 
     public void Declare(ModSettings s) => DeclareAll(s);
 
@@ -176,8 +230,20 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Section("game", "!GAME", tab: GameTab);
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
+        // the network games: a tab of core.game's own after the game's
+        s.Tab(MultiplayerTab, "!MULTIPLAYER");
+        s.Section(MultiplayerTab, "!MULTIPLAYER", tab: MultiplayerTab);
+        s.String(Callsign, DefaultCallsign, user, "Callsign");
+        s.Int(HostPort, Sadk.Net.TinCat.TinCatConstants.DefaultGamePort, user, "Host port");
+        s.Bool(PublicLanGame, false, user, "Make LAN game public");
         s.Unlisted();
         s.Bool(LobbyInvertMouse, false, user, "Lobby invert mouse");
+        s.Bool(LobbySaveUsername, false, user, "Remember lobby login");
+        s.String(LobbySavedUsername, "", user, "Saved lobby username");
+        s.String(LobbySavedCdKey, "", user, "Saved lobby CD key");
+        s.String(LobbyServerHost, "", user, "Optional lobby server host override");
+        s.Int(LobbyServerPort, 0, user, "Optional lobby server port override");
+        s.String(LanLastAddress, "", user, "Address last joined with IP");
     }
 
     /// <summary>

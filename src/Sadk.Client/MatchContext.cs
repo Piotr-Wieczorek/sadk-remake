@@ -83,6 +83,11 @@ public sealed record MatchContext
     public required float TickSeconds { get; init; }
 
     /// <summary>
+    /// Optional chat transport for a networked match (<see cref="Sadk.Session.Net.NetChat"/>); null uses <see cref="OfflineChat"/>.
+    /// </summary>
+    public IChatTransport? Chat { get; init; }
+
+    /// <summary>
     /// The local player's slot (<see cref="MatchSeat.Slot"/>).
     /// </summary>
     [ModApi]

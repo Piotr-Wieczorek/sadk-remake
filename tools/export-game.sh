@@ -39,7 +39,7 @@ cp "$repo/Directory.Build.props" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux \
     --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
     --exclude=settings.xml \
-    src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
+    src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
     src/Sadk.Client src/Sadk.MainMenu src/Sadk.Game src/Base src/Mods src/Sdk) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"

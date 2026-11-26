@@ -20,6 +20,12 @@ public static class GameMods
     public static ModSet? Current { get; private set; }
 
     /// <summary>
+    /// The mounted installation's original build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800), computed
+    /// from the conversion record's <c>CompatCrcs</c>; 0 when unavailable.
+    /// </summary>
+    public static uint OriginalBuildChecksum { get; set; }
+
+    /// <summary>
     /// The intent bus of the whole run (mods.md §11a); each loaded set's table is put under it, and taken away
     /// before the set unloads.
     /// </summary>
@@ -82,6 +88,7 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
+        OriginalBuildChecksum = OriginalBuildChecksum,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") }),

@@ -86,3 +86,27 @@
 !core.game.action8	Action 8
 !core.game.action9	Action 9
 !core.game.action10	Action 10
+!core.game.lan.searching	Searching the local network for games …
+!core.game.lan.found	Games on the local network: {0}
+!core.game.lan.nosearch	The local network cannot be searched: UDP port {0} is in use. Join a game with its IP.
+!core.game.lan.nomap	No multiplayer map is available.
+!core.game.lan.hosting	Your game is open on port {0} and shown on the local network.
+!core.game.lan.unseen	Your game is open on port {0}, but the local network cannot see it (UDP port {1} is in use): players join with your IP.
+!core.game.lan.hostfailed	The game could not be opened: {0}
+!core.game.lan.joining	Connecting to {0} …
+!core.game.lan.joinfailed	The game could not be joined: {0}
+!core.game.lan.password	The host asks for a password.
+!core.game.lan.left	You left the game.
+!core.game.lan.close	Close
+!core.game.lan.refresh	Refresh list
+!core.game.lan.joinip	Join with IP
+!core.game.lan.joinip.format	Format: <ip>:<port>, e.g. 192.168.0.10:5479
+!core.game.lan.hostingpublic	Your game is open on port {0}: shown on the local network, and players from outside it can join with your IP.
+!core.game.multiplayer.callsign	Callsign
+!core.game.multiplayer.callsign.tip	The name you play under in network games.
+!core.game.multiplayer.port	Host port
+!core.game.multiplayer.port.tip	The TCP port the games you host listen on (5479 unless you change it). Players from outside your network need this port forwarded to your computer.
+!core.game.multiplayer.public	Public LAN game
+!core.game.multiplayer.public.tip	Make LAN game public. On: a LAN game you host also takes players from outside your local network; they join with your IP and port. Off: only players of your local network can join.
+!core.game.multiplayer.tip	Play with others: online in the lobby, or with the games hosted on your local network.
+!core.game.lan.tip	Host a game on your local network, or join one hosted there.
