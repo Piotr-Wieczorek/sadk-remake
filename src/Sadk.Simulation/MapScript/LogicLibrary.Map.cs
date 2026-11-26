@@ -1,3 +1,4 @@
+using Core.Game.AI;
 using Core.Game.Chests;
 using Core.Game.Entities;
 using Core.Game.Map;
@@ -77,11 +78,12 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.map_createDoodad(x, y, doodad)</c> S 005ad880: <c>NDoodads::System::AddDoodadAtCell</c> S 00545150; a blocking type
-    /// (property byte +0x48) then rebuilds the continents and refreshes the computer players and their resource map
-    /// ([TODO] S 00679430: not ported, reported; <see cref="ContinentsNotRebuilt"/>), invalidates the construction flags around
-    /// the cell and removes a street through the cell. A doodad type the registry lacks is a Lua error (the original
-    /// dereferences a null property).
+    /// <c>logic.map_createDoodad(x, y, doodad)</c> S 005ad880 [known]: <c>NDoodads::System::AddDoodadAtCell</c> S 00545150; a
+    /// blocking type (property byte +0x48) then rebuilds the continents (<c>MapModifier::RebuildContinents</c> S 00672d80,
+    /// <see cref="MapSystem.RebuildContinents"/>), refreshes the computer players and their resource map
+    /// (<see cref="ComputerPlayerSystem.RefreshPlayersAndResourceMap"/>, S 00581960), invalidates the construction flags around
+    /// the cell and removes a street through the cell, in this order. A doodad type the registry lacks is a Lua error (the
+    /// original dereferences a null property).
     /// </summary>
     [LuaFunction("map_createDoodad", Class = BindingClass.Sim)]
     public LuaResult CreateDoodad(LuaArgs a)
@@ -92,8 +94,9 @@ public sealed partial class LogicLibrary
         doodads.AddAtCell(type, cell);
         if (type.Definition is DoodadDef { Blocking: true })
         {
-            ContinentsNotRebuilt("map_createDoodad");
             var map = Sys<MapSystem>()!;
+            map.RebuildContinents();
+            Sys<ComputerPlayerSystem>()?.RefreshPlayersAndResourceMap();
             World.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
             if (Sys<StreetNetSystem>() is { } net && map.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street) net.RemoveStreet(street);
         }
@@ -103,8 +106,9 @@ public sealed partial class LogicLibrary
     /// <summary>
     /// <c>logic.map_removeDoodads(x, y, radius, doodad)</c> S 005af910: every doodad of the type found at a cell of the spiral
     /// (<c>FindDoodadAtCell(cell, 0)</c> S 00543dc0) is removed (<c>RemoveDoodad</c> S 00544480); when the last one removed is of a
-    /// blocking type, the continents are rebuilt and the computer players refreshed once at the end ([TODO] S 00679430: not
-    /// ported, reported; <see cref="ContinentsNotRebuilt"/>).
+    /// blocking type, the continents are rebuilt (<see cref="MapSystem.RebuildContinents"/>, S 00672d80) and the computer players
+    /// refreshed (<see cref="ComputerPlayerSystem.RefreshPlayersAndResourceMap"/>, S 00581960) once at the end. Unlike
+    /// <c>map_createDoodad</c> it leaves the construction flags and the streets alone [known].
     /// </summary>
     [LuaFunction("map_removeDoodads", Class = BindingClass.Sim)]
     public LuaResult RemoveDoodads(LuaArgs a)
@@ -122,7 +126,11 @@ public sealed partial class LogicLibrary
                 last = d;
             }
         }
-        if (last?.Definition is { Blocking: true }) ContinentsNotRebuilt("map_removeDoodads");
+        if (last?.Definition is { Blocking: true })
+        {
+            map.RebuildContinents();
+            Sys<ComputerPlayerSystem>()?.RefreshPlayersAndResourceMap();
+        }
         return LuaResult.None;
     }
 
@@ -212,15 +220,6 @@ public sealed partial class LogicLibrary
         chests.AddChest(Chest.GoodsContent, new MapPos(a.Int(0), a.Int(1))).SetContentGood(good, amount);
         return LuaResult.None;
     }
-
-    /// <summary>
-    /// <c>MapModifier::RebuildContinents</c> S 00679430 and <c>NAI::System::RefreshPlayersAndResourceMap</c>, which a blocking
-    /// doodad triggers: [TODO] S 00679430: neither is ported; the map keeps the continents it was loaded with. Reported once per
-    /// binding.
-    /// </summary>
-    static void ContinentsNotRebuilt(string function) =>
-        Script.ReportOnce("continents:" + function,
-            $"logic.{function}: a blocking doodad changed the map; the continents are not rebuilt and the computer players not refreshed (MapModifier::RebuildContinents S 00679430 is not built)");
 
     /// <summary>
     /// A registry entry of a kind by its original id; a Lua error for an id the registry lacks.

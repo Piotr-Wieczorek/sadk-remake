@@ -459,6 +459,16 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
         // [TODO] S 005eabd0: the info-map overlay faded out and back
     }
 
+    /// <summary>
+    /// The local game speed as the host's clock reports it; set as the host's local time scale (<c>SimHost.SetLocalTimeScale</c>:
+    /// the ticks per real second, never a command).
+    /// </summary>
+    public float LocalSpeed
+    {
+        get => match.Host.Clock.TimeScale;
+        set => match.Host.SetLocalTimeScale(value);
+    }
+
     public void Close()
     {
         EndScreen();

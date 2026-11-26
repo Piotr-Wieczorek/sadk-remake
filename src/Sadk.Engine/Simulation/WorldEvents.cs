@@ -197,6 +197,12 @@ public readonly record struct MapLayer(string Name)
     public static MapLayer GroundResources => new("groundResources");
 
     /// <summary>
+    /// The continent partition was computed anew (<c>NMap::Continents::Rebuild</c> S 00679430; announced over the whole map, a
+    /// remake addition: the original notifies nobody).
+    /// </summary>
+    public static MapLayer Continents => new("continents");
+
+    /// <summary>
     /// The whole map is new (the original's <c>MapInitialized</c>, raised by the map's <c>Init</c> and <c>Load</c>): every
     /// layer is to be read again.
     /// </summary>

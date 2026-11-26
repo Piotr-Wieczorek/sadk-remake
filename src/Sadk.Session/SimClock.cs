@@ -12,7 +12,9 @@ namespace Sadk.Session;
 /// <param name="SimDelta">this frame's simulation seconds as the accumulator took them (the original's <c>frameDelta</c>):
 /// one tick interval for a frame over the clamp, the rolled-back difference after a stall</param>
 /// <param name="RealDelta">this frame's real seconds: interface, camera, audio</param>
-/// <param name="TimeScale">the game speed the presentation's time scale follows</param>
+/// <param name="TimeScale">the speed the presentation's time scale follows: the session's <see cref="GameSpeed"/>, or the
+/// presentation's local time scale over it (<see cref="SimHost.SetLocalTimeScale"/>)</param>
+/// <param name="GameSpeed">the session's game speed (the speed command's, the same on every machine)</param>
 /// <param name="Stalled">the transport refused a due tick this frame (the lockstep gate)</param>
 /// <param name="Hang">whether the session counts as hanging, and why</param>
 public readonly record struct SimClock(
@@ -23,6 +25,7 @@ public readonly record struct SimClock(
     double SimDelta,
     double RealDelta,
     float TimeScale,
+    int GameSpeed,
     bool Stalled,
     HangState Hang)
 {

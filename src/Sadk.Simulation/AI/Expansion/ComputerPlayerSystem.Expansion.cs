@@ -47,6 +47,19 @@ public sealed partial class ComputerPlayerSystem
     public IReadOnlyList<MilitaryMap> MilitaryMaps => militaryMaps;
 
     /// <summary>
+    /// <c>NAI::System::RefreshPlayersAndResourceMap</c> S 00581960 [known]: every active computer player, in slot order, reads its
+    /// continents again (<see cref="AiPlayer.Refresh"/>, S 005830d0), then the resource map is filled whole
+    /// (<c>ResourceMap::RebuildAll</c> S 00588330; the low-res map is left to its steps). The map scripts call it after a blocking
+    /// doodad rebuilt the continents (<c>logic.map_createDoodad</c> S 005ad880, <c>logic.map_removeDoodads</c> S 005af910).
+    /// </summary>
+    public void RefreshPlayersAndResourceMap()
+    {
+        foreach (var p in players)
+            if (p.Active) p.Refresh();
+        ResourceMap.RebuildAll(this);
+    }
+
+    /// <summary>
     /// <c>NAI::System::CreatePlayers</c> S 00581830: the eight military maps (unsized, cursor (−1, −1)) and the two resource maps.
     /// </summary>
     void StartShared()

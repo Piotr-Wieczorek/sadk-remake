@@ -85,6 +85,13 @@ public interface ICinematicView
     /// The screen closes (<c>nMenu::System::CloseAllDialogs</c> → <c>OnHide</c> S 005faee0).
     /// </summary>
     void Close();
+
+    /// <summary>
+    /// The local game speed (<c>UserProfile +0x24</c>): the time scale the ticks run at, read when the screen opens and set by
+    /// the ramp (<see cref="Cinematic.Update"/>); local, never a command (<c>SimHost.SetLocalTimeScale</c>). The default reads 1
+    /// and sets nothing.
+    /// </summary>
+    float LocalSpeed { get => 1f; set { } }
 }
 
 /// <summary>
@@ -118,9 +125,14 @@ public readonly record struct CinematicSpeaker(string Name, bool Flag)
 /// page; Escape (<see cref="Skip"/>, <c>SkipCinematic</c> S 005fb3b0) begins the end (<c>BeginEnding</c> S 005fb040), both only
 /// while pages play.</description></item>
 /// </list>
-/// [TODO] S 005fb3e0: the local game speed's ramp to 1.0 over the fade-in and back over phase 3 (<c>UserProfile +0x24</c>, the
-/// float the speed command 0x20023 writes, restored in <c>OnHide</c>): the remake's game speed is world state
-/// (<c>SetGameSpeed</c>, in the checksum), and a local override of the tick rate needs a simulation host that has one.
+/// <para>
+/// The local game speed (<see cref="ICinematicView.LocalSpeed"/>, <c>UserProfile +0x24</c>) is kept when the screen opens
+/// (<see cref="SavedSpeed"/>) and ramped while the timer runs: over the fade-in from <c>timer · (kept − 1) + 1</c> down to 1 (the
+/// timer starts at 1.5 s in a late cinematic, so the ramp starts above the kept speed when that is above 1), set to 1 when the
+/// fade-in ends, held through the pages and the end, back over phase 3 as <c>kept − (kept − 1) · timer</c> (1 s), and set to the
+/// kept speed when the screen closes (<c>OnHide</c> S 005faee0, after the cinematic's end is sent). The speed a player sets
+/// meanwhile holds through the pages and is replaced by the ramp and the close, as in the original.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed class Cinematic
@@ -164,16 +176,24 @@ public sealed class Cinematic
     public float MinPageDelay { get; private set; }
 
     /// <summary>
+    /// +0xc14: the local game speed when the screen opened, ramped back to and set again at the close.
+    /// </summary>
+    public float SavedSpeed { get; private set; } = 1f;
+
+    /// <summary>
     /// The screen is open (from <see cref="Show"/> until it closes).
     /// </summary>
     public bool Open => Phase != CinematicPhase.Closed;
 
     /// <summary>
-    /// <c>OnShow</c> S 005fbd30 (<c>menu.startCinematic</c> S 005dd3c0 attaches the screen).
+    /// <c>OnShow</c> S 005fbd30 (<c>menu.startCinematic</c> S 005dd3c0 attaches the screen): the local speed kept. A screen still
+    /// open hides first (<c>CloseAllDialogs</c> → <c>OnHide</c>), which sets its kept speed again.
     /// </summary>
     /// <param name="simulationSeconds">the simulation time the match has run (<c>NLogic::System.nextTickTime</c>)</param>
     public void Show(double simulationSeconds)
     {
+        if (Open) view.LocalSpeed = SavedSpeed;
+        SavedSpeed = view.LocalSpeed;
         pages.Clear();
         CurrentPage = 0;
         animated = simulationSeconds >= 2.0;
@@ -206,7 +226,9 @@ public sealed class Cinematic
         Timer -= dt;
         if (Timer >= 0f)
         {
-            if (Phase == CinematicPhase.Playing && CurrentPage > 0)
+            if (Phase == CinematicPhase.FadeIn) view.LocalSpeed = Timer * (SavedSpeed - 1f) + 1f;
+            else if (Phase == CinematicPhase.RestoreSpeed) view.LocalSpeed = SavedSpeed - (SavedSpeed - 1f) * Timer;
+            else if (Phase == CinematicPhase.Playing && CurrentPage > 0)
             {
                 MinPageDelay -= dt;
                 if (MinPageDelay < 0f && view.VoicePlaying) Timer = -1f;
@@ -217,6 +239,7 @@ public sealed class Cinematic
         {
             case CinematicPhase.FadeIn:
                 view.Music(true);
+                view.LocalSpeed = 1f;
                 view.Overlays(true);
                 if (animated)
                 {
@@ -248,6 +271,7 @@ public sealed class Cinematic
             case CinematicPhase.RestoreSpeed:
                 Phase = CinematicPhase.Closed;
                 view.Close();
+                view.LocalSpeed = SavedSpeed;
                 break;
         }
     }

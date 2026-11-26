@@ -32,9 +32,18 @@ public sealed partial class LogicLibrary : MapScriptLibrary
     /// <c>logic.getSpeed()</c> S 005ad6f0: the local game speed (<c>UserProfile+0x24</c>) in the original; the remake answers the
     /// session's speed, the same on every machine (lua.md §5.2). A script only runs while the game runs, so the original's 0
     /// of a paused game never reaches it from <c>onLogicTick</c>.
+    /// <para>
+    /// While a cinematic runs (from <c>menu.startCinematic</c> to <see cref="CinematicFinished"/>, <see cref="GameCinematic"/>) it
+    /// answers 1.0: the original's cinematic screen sets the profile's float to 1 for its pages and its end
+    /// (<c>nMenu::Cinematic::Update</c> S 005fb3e0) and sets the kept speed again when it closes (<c>OnHide</c> S 005faee0). Its
+    /// fade-in and fade-out ramps (1.5 s and 1 s of real time) give values between that depend on the frame times, which the
+    /// simulation cannot read; there, and for a speed the player sets while the pages show, the answer stays 1.0. The ticks'
+    /// rate follows the ramp in the presentation (<c>SimHost.SetLocalTimeScale</c>).
+    /// </para>
     /// </summary>
     [LuaFunction("getSpeed", Class = BindingClass.Local)]
-    public LuaResult GetSpeed(LuaArgs a) => LuaResult.Of((float)World.Session.GameSpeed);
+    public LuaResult GetSpeed(LuaArgs a) =>
+        LuaResult.Of(Sys<Sacrifices.SacrificeSystem>() is { CinematicActive: true } ? 1f : (float)World.Session.GameSpeed);
 
     /// <summary>
     /// <c>logic.getRandom(max)</c> S 005ad710: one draw of the simulation generator (<c>LogicRandom_Next</c>), <c>value % (max + 1)</c>

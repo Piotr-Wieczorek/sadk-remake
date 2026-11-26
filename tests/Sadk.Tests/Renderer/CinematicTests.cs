@@ -185,6 +185,19 @@ public sealed class CinematicTests
         public void Music(bool cinematic) => Calls.Add($"music {cinematic}");
         public void Overlays(bool cinematic) => Calls.Add($"overlays {cinematic}");
         public void Close() => Calls.Add("close");
+
+        // the local speed (UserProfile +0x24): every value set, with the number of calls made before it
+        public float Speed = 1f;
+        public readonly List<(float Speed, int After)> Speeds = new();
+        public float LocalSpeed
+        {
+            get => Speed;
+            set
+            {
+                Speed = value;
+                Speeds.Add((value, Calls.Count));
+            }
+        }
     }
 
     static readonly Dictionary<string, string> Texts = new()
@@ -276,6 +289,62 @@ public sealed class CinematicTests
         Assert.Equal(CinematicPhase.Closed, c.Phase);
         Assert.Equal("close", view.Calls[^1]);
         Assert.False(c.Open);
+    }
+
+    /// <summary>
+    /// <c>Update</c> S 005fb3e0 and <c>OnHide</c> S 005faee0: the kept speed 3; the fade-in's 1.5 s ramp from 1.5 · (3 − 1) + 1 = 4
+    /// down, 1 when it ends, a speed the player sets meanwhile held through the pages and the end, phase 3's ramp from 1 up, and
+    /// the kept speed set after the close.
+    /// </summary>
+    [Fact]
+    public void TheSpeedRampsToOneAndBack()
+    {
+        var view = new View { Speed = 3f };
+        var c = new Cinematic(view, k => Texts.GetValueOrDefault(k, k));
+        c.Show(10);
+        Assert.Equal(3f, c.SavedSpeed);
+        Assert.Empty(view.Speeds);
+        c.AddPage(new CinematicPage("A", "A_title", "1intro", MapPos.None));
+        c.Update(0f);
+        Assert.Equal(4f, view.Speed, 4);
+        c.Update(0.5f);
+        Assert.Equal(3f, view.Speed, 4);
+        c.Update(0.5f);
+        Assert.Equal(2f, view.Speed, 4);
+        c.Update(0.6f);
+        Assert.Equal(CinematicPhase.Playing, c.Phase);
+        Assert.Equal(1f, view.Speed);
+        int set = view.Speeds.Count;
+        view.Speed = 2f;   // the speed command meanwhile
+        c.Update(0.1f);
+        c.Skip();
+        c.Update(1.01f);
+        c.Update(0.51f);
+        Assert.Equal(CinematicPhase.RestoreSpeed, c.Phase);
+        Assert.Equal(set, view.Speeds.Count);
+        Assert.Equal(2f, view.Speed);
+        c.Update(0.25f);
+        Assert.Equal(1.5f, view.Speed, 4);
+        c.Update(0.8f);
+        Assert.False(c.Open);
+        Assert.Equal((3f, view.Calls.Count), view.Speeds[^1]);
+        Assert.Equal("close", view.Calls[^1]);
+    }
+
+    /// <summary>
+    /// A cinematic started while one is open: the open one's kept speed is set again (<c>CloseAllDialogs</c> → <c>OnHide</c>) and
+    /// kept by the new one.
+    /// </summary>
+    [Fact]
+    public void ACinematicOverAnOpenOneKeepsTheFirstSpeed()
+    {
+        var view = new View { Speed = 2f };
+        var c = new Cinematic(view, k => Texts.GetValueOrDefault(k, k));
+        c.Show(10);
+        c.Update(0.25f);
+        Assert.Equal(2.25f, view.Speed, 4);
+        c.Show(10);
+        Assert.Equal(2f, c.SavedSpeed);
     }
 
     [Fact]

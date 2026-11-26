@@ -55,6 +55,43 @@ public sealed class SimHostClockTests
         Assert.Equal(48, atThree);
     }
 
+    /// <summary>
+    /// The presentation's local time scale (the cinematic's ramp, <c>nMenu::Cinematic::Update</c> S 005fb3e0): the clock reports
+    /// it in place of the session's speed, so the driver is fed that many seconds and runs that many ticks, while the session's
+    /// speed (the speed command's, the ticks per net tick) stays; a scale equal to the session's speed clears it, and a speed
+    /// command drops it, as the command overwrites the profile's float (S 00782a20).
+    /// </summary>
+    [Fact]
+    public void ALocalTimeScaleSetsTheTickRateNotTheSessionSpeed()
+    {
+        var (world, host, _) = SimKit.Offline();
+        int Run(double realSeconds)
+        {
+            int n = 0;
+            for (double t = 0; t < realSeconds - 1e-9; t += 0.25) n += host.Advance(0.25 * host.Clock.TimeScale, 0.25).Ticks;
+            return n;
+        }
+        Assert.True(host.Submit(new SetGameSpeed(2), force: true).Queued);
+        host.Advance(0, 0);
+        Run(1);
+        host.SetLocalTimeScale(1f);
+        Assert.Equal(1f, host.Clock.TimeScale);
+        Assert.Equal(2, host.Clock.GameSpeed);
+        Assert.Equal(1f, host.LocalTimeScale);
+        Assert.Equal(16, Run(2));
+        Assert.Equal(2, world.Session.GameSpeed);
+        Assert.Equal(2 * world.Session.NetTickLength, world.Session.TicksPerNetTick);
+        host.SetLocalTimeScale(2f);
+        Assert.Null(host.LocalTimeScale);
+        host.SetLocalTimeScale(0.5f);
+        Assert.Equal(4, Run(1));
+        Assert.True(host.Submit(new SetGameSpeed(3)).Queued);
+        host.Advance(0, 0);
+        Assert.Null(host.LocalTimeScale);
+        Assert.Equal(3f, host.Clock.TimeScale);
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.SetLocalTimeScale(0f));
+    }
+
     [Fact]
     public void AFrameOverFiveSecondsCountsAsOneInterval()
     {

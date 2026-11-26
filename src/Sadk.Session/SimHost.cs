@@ -210,9 +210,10 @@ public sealed partial class SimHost : ISimHost
     /// ticks on a thread of their own (<see cref="StartThread"/>) the one taken when the frame took its records, before the
     /// frame's time was added, so the shown ticks and the interpolation factor stay a pair; its hang state is the current one.
     /// </summary>
-    public SimClock Clock => threaded ? shownClock with { Hang = Hang } : LiveClock;
+    public SimClock Clock => threaded ? shownClock with { Hang = Hang, TimeScale = TimeScaleOver(shownClock.GameSpeed) } : LiveClock;
 
-    SimClock LiveClock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta, world.Session.GameSpeed, stalled, Hang);
+    SimClock LiveClock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta,
+        TimeScaleOver(world.Session.GameSpeed), world.Session.GameSpeed, stalled, Hang);
 
     /// <summary>
     /// The original's hang test (<c>IsGameHanging</c> S 00408860): a reason of the transport's, no tick yet, or no tick for
@@ -360,6 +361,7 @@ public sealed partial class SimHost : ISimHost
     FrameTicks Publish(int ticks)
     {
         advancing = false;
+        DropLocalTimeScaleOnSpeedChange(published);
         return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled);
     }
 

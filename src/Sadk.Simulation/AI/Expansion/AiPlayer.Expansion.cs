@@ -129,6 +129,35 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
+    /// <c>NAI::Player::Refresh</c> S 005830d0 [known], after a map script changed the continents
+    /// (<see cref="ComputerPlayerSystem.RefreshPlayersAndResourceMap"/>): the start continent read again from the start cell, the
+    /// conquered continents cleared and deactivated (<c>ClearList10_ResetFlag8</c> S 0058b5c0), set active again and rebuilt
+    /// (S 0058b600), then every cell's continent read again (<c>Cell::RefreshContinentId</c> S 005951b0: −1, then
+    /// <c>EnsureContinentId</c>).
+    /// <para>
+    /// [original-bug] S 005830d0: the conquered continents are rebuilt before the cells read their new continents, so the set
+    /// holds the cells' old ids until its next periodic rebuild (every 1323 AI ticks, <see cref="UpdateConquered"/>). Faithful
+    /// mode keeps the order; the Refined mod does not fix it yet.
+    /// </para>
+    /// <para>
+    /// [deviation: crash] S 005830d0: a start cell outside the map gives −1, as at activation (the original indexes the grid
+    /// unchecked and aborts).
+    /// </para>
+    /// </summary>
+    internal void Refresh()
+    {
+        StartContinentId = Map.InMap(Start) ? Map.ContinentAt(Start) : -1;
+        Conquered.Deactivate();
+        Conquered.Active = true;
+        Conquered.Rebuild(Cells);
+        foreach (var c in Cells.All)
+        {
+            c.ContinentId = -1;
+            c.EnsureContinentId();
+        }
+    }
+
+    /// <summary>
     /// <c>Building::Init</c> S 00596ba0: a casern raises <c>counters[4]</c> of the territory element at its position.
     /// </summary>
     void OnCasernAdded(MapPos cell) => TerritoryMap.At(GridPos.LowResOf(cell)).Counters[TerritoryMapElement.Caserns]++;
