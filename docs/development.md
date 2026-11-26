@@ -1,6 +1,7 @@
 # Development notes
 
-The full reference for building, running and testing the remake (moved out of the README).
+The full reference for building, running and testing the remake (moved out of the README). How the code is designed,
+and why: [design-principles.md](design-principles.md).
 
 ## Layout
 

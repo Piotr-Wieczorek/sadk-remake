@@ -1,0 +1,788 @@
+# Core design principles
+
+How code in this repository is designed, and why. Read it before designing anything here, whether you are an agent or a
+developer new to the project. It gives each principle, the reason behind it, what it looks like in the code, and what
+checks it. It condenses the binding design documents and the maintainer's decisions into one place. Where a principle
+rests on a design document, the section names it: that document wins where the two differ, and this one is then
+corrected.
+
+| Document | What it holds |
+|---|---|
+| sadk-resurrected `docs/remake-architecture.md`, `docs/remake-rendering.md` | the binding architecture and rendering decisions |
+| sadk-resurrected `docs/remake/` (`README.md` first, then `sim-boundary.md`) | the design set: the simulation boundary, renderer, assets, mods, Lua, performance |
+| sadk-resurrected `docs/sim/` | the original's subsystems as read in the binary: what a port reproduces |
+| `docs/development.md` | building, running and testing; the code conventions in detail ("Code") |
+| `src/Sdk/README.md` | the same surface as a mod author sees it |
+| `docs/known-bugs.md`, `docs/ui-coverage.md` | the backlog; the state of every element of the original's UI |
+
+---
+
+## The short version
+
+1. **The original is the reference.** Read its whole code path before writing a line, then port it completely or name
+   each omission (§2.1, §2.3).
+2. **Results bind, not steps.** Faithful mode reproduces every value that feeds the simulation state, bit for bit.
+   How the code gets there is free (§2.2).
+3. **Modding comes first**, after faithful-mode lockstep and before everything else (§1.2).
+4. **The engine owns mechanisms and vocabulary; the base game is content plus the original's behaviours**, registered
+   through the extension points any mod uses. core.game uses only what any mod can use (§3).
+5. **A mod can define it, react to it and act on it.** Decisions are named slots, moments are events, actions are
+   `[ModApi]` operations, lists are data. No closed switch (§4).
+6. **The simulation is a function of the initial state and the command stream.** Commands go in; events and views
+   come out. It is deterministic, runs headless, has a thread of its own and uses no Godot (§5).
+7. **State, save and checksum live together.** The transmitted checksum stays the original's while no simulation mod
+   is loaded (§5.6).
+8. **The presentation follows the simulation and uses Godot first.** It changes nothing in the simulation and builds on
+   Godot's nodes, servers and features before writing its own (§6.1, §6.2).
+9. **No game data in code, no special case for one type or name.** Values come from the conversion; needs are data
+   flags and open registries (§6.3, §6.4).
+10. **Integrated graphics are a target.** Static work is baked on the CPU, and every expensive option has a cheap
+    setting (§6.5).
+11. **Understandable over clever.** Plain C#, one place per concept, no runtime tricks (§7).
+12. **Honest status everywhere.** Tags say what is proven, known, inferred or missing, and docs state the current model
+    as fact (§2.6, §9).
+
+---
+
+## 1. What shapes every decision
+
+### 1.1 The goal
+
+This is a remake of *Die Siedler: Aufbruch der Kulturen* in Godot 4.7.2 .NET and C#. It ships no original data: on
+its first start it converts the player's own installation into open formats. It has two modes:
+
+- **Faithful** (compatibility) reproduces the original's simulation exactly, including the bugs and quirks that change
+  state, so it can stay in lockstep with an original client (crossplay).
+- **Refined** (the `Refined` mod, chosen per match) fixes those bugs in code.
+
+Modding is the top priority. The game should be as open as possible for SAdK mods. It is not a base for other games,
+so an abstraction is built when a real mod needs it, not for a hypothetical second game.
+
+### 1.2 When principles collide
+
+Apply them in this order:
+
+1. **Never traded:** reading the original before porting, complete ports (or named omissions), honest status. Not for
+   speed, not for token budgets, not for a deadline.
+2. **Faithful-mode lockstep:** the results faithful mode must reproduce (§2.2).
+3. **Modding:** where ease of modding competes with anything but (2), modding wins.
+4. **The original's look and feel** as the default, with the better variant as a setting (§6.6).
+5. **Everything else:** performance budgets, convenience, code size.
+
+Two consequences are easy to miss:
+
+- A bug of the original that harms the player and touches no simulation state is fixed outright, without a setting
+  (§2.5).
+- Being faithful never excuses a closed design. The original's code is the base implementation behind an open seam
+  (§4.4).
+
+---
+
+## 2. Fidelity: the original is the reference
+
+### 2.1 Read before you write
+
+Every system is a port of the original's code path, read in Ghidra (`/sadk_noav.exe`, never `/SADK.exe`) and
+specified in sadk-resurrected `docs/sim/`. Before writing, read the whole path:
+
+- the entry point and every callee;
+- the handlers and observers it fires;
+- the UI and 3D code that consumes the state;
+- its limits: unchecked indexes, counts, null objects.
+
+Then write it whole.
+
+- **Never patch reactively from a play-test report.** A report tells you where to look; the original's code tells you
+  what the rule is. A tester's report is checked against the original before anyone acts on it.
+- **A plausible value is not a source.** If the binary can settle an `[inferred]`, settle it. Never fill a gap with
+  what "looks about right".
+- **A port that finds the spec wrong corrects the spec** in sadk-resurrected, in the same piece of work.
+
+### 2.2 Results bind, not steps
+
+Faithful means that at the end of every tick the simulation state yields the checksum the original's yields, that the
+saves match, and that the state outside the checksum which influences later ticks matches too. It does not mean
+performing the same operations: C# is not 2005 MSVC.
+
+**Bit-identical** in faithful mode:
+
+- random draws and their order;
+- tie-breaks and iteration orders. `CrtQsort` ports the original's C runtime `qsort` step by step, so entries that
+  compare equal end in the original's order;
+- float results. The original runs the x87 at 24-bit precision, which C# `float` arithmetic reproduces; `X87Single`
+  covers the case where it does not (a `double` constant as an operand);
+- unique ids and their counter;
+- what a load restores.
+
+**Free:** structure, function boundaries, algorithms, containers, events in place of callbacks, threads, and where
+seams go. Choose what reads best and opens best to mods. The original's address is the reference for *what* happens,
+not a recipe for *how*. For the presentation, the result on screen counts: a UI trick of the original is reproduced
+in its result, done the way Godot does it best, not transcribed from the pseudocode.
+
+The proof is a measurement (§8): per-tick checksums, state hashes, byte-equal saves, reload round trips, and
+captures of faithful runs before and after a change.
+
+### 2.3 Complete ports
+
+A port is complete, or it names each omission as `[TODO] S <address>` with a few words on what is missing.
+
+- **A citation is not a port.** Code that cites an address but implements half of its branches is the most expensive
+  kind of bug, because it looks finished.
+- **Complete means every branch and every effect:** state, events, messages, animation and sound triggers, order, and
+  the callees too.
+- **A merge that ports original code carries a completeness table:** function, address, state (complete; partial with
+  its `[TODO]`s; not ported). Read the omissions before merging.
+
+### 2.4 The vocabulary of deviations
+
+Code cites the original as `S <address>` and marks every difference with one vocabulary that can be searched with grep
+(`docs/development.md` "Code"):
+
+| Mark | Means |
+|---|---|
+| `[TODO] S <address>` | original behaviour not ported yet |
+| `[deviation: crash] S <address>` | a guard where the original would crash or read out of bounds. It runs in both modes, since a crashed original cannot stay in lockstep anyway. The comment says what the original does and what the remake does instead |
+| `[original-bug] S <address>` | a bug faithful mode keeps on purpose. The comment says whether Refined fixes it, does not yet, or whether that is an open decision |
+| "refined" | names only code in the Refined mod's rule path (`src/Mods/Refined`) |
+
+`Repository/StatusTagTests` enforces this: prose about an omission ("stub", "not built", "not yet here") needs a
+`[TODO]` in the same comment block.
+
+### 2.5 Faithful, refined, and bugs that only hurt
+
+- **A state-changing bug stays in faithful mode**, marked `[original-bug]`.
+- **The fix is a refined layer.** It is a rule in the Refined mod that wraps core.game's implementation and changes only
+  the case the original gets wrong. The faithful branch is the original's code, unchanged, and it runs whenever the
+  layer is off. Example: `FieldBlessingOfEveryFarm` (`src/Mods/Refined/RefinedRules.cs`) wraps
+  `production.productAmount`, while core.game's `OriginalProductAmount` (`src/Sadk.Simulation/Rules/OriginalRules.cs`)
+  keeps the literal-`corn` comparison at S 00661c6f.
+- **No data patch and no new binding to work around a bug.** Every modder would have to repeat a fix made in data; a
+  fix made in the mechanism holds for all of them.
+- **Match settings are fixed per match.** Refined's switches, and every match-scope setting, are taken when a match
+  starts and recorded in its saves, command logs and identity. They are never toggled while a match runs.
+- **A bug that only hurts is fixed outright.** This covers bugs outside the simulation (UI, menus, files) that harm the
+  player, such as a save panel that can delete a save after "overwrite? yes". The fix is noted with the address, and
+  no setting is added.
+- **Where the original looks worse**, its look stays the default and the better variant becomes a setting (§6.6).
+
+### 2.6 Honest status
+
+The tags are used in docs, code comments and commit messages alike:
+
+| Tag | Means |
+|---|---|
+| `[PROVEN]` | binary address plus live evidence |
+| `[known]` | read in the binary or in a named data file |
+| `[inferred]` | concluded, not read |
+| `[TODO]` | missing |
+
+A tag is never upgraded by repetition. When asked whether something is faithful, answer with a measurement, not with
+reassurance.
+
+---
+
+## 3. The engine and the base game
+
+### 3.1 Mechanism in the engine, content in the base game
+
+**The engine fixes what is a mechanism; the base game defines what the original keeps as data** (architecture §4).
+
+- **The engine knows the game.** Buildings, workers and their jobs, placement, goods and stocks, and building panels
+  are the engine's own extensible mechanisms, not code hidden inside core.game.
+- **The engine holds the vocabulary every mod builds on:**
+  - the definition types (`BuildingDef`, `GoodDef`, …), the registry kinds and the `properties` data-stage API
+    (`Sadk.Engine.Content`);
+  - the world renderer base, the shared shaders, the global shader parameters and the camera actions
+    (`Sadk.Presentation`).
+- **The base game is built in, as mods.** core.game (`Sadk.Simulation`, `Sadk.Client`) and core.mainmenu
+  (`Sadk.MainMenu`) are built-in mods: always loaded, always first, never switched off. Their content and behaviours
+  are still registered through the same extension points a mod uses, they keep a mod's identity, and their rules stay
+  overridable by name.
+
+Before proposing a new core mod, or a type inside core.game, ask whether it is vocabulary that every mod needs (engine)
+or content and behaviour (a mod). A mod should never have to depend on another mod for a type.
+
+### 3.2 The test: core.game uses only what any mod can use
+
+The base game is built in so that the engine's surface becomes open enough for any mod to change anything. Wherever
+core.game reaches into private code, dispatches through a closed switch, uses a sealed panel or keeps a hard-coded
+limit, that is a hole in the surface, not an implementation detail.
+
+The accessibility audit lists these holes: cross-system non-public calls, closed dispatch over content, sealed and
+static extension points, entity state, fixed limits. Run it with `Sadk.Headless audit` (`src/Sadk.Audit`).
+
+### 3.3 Abstractions when a mod needs them
+
+Make something generic only where that is cheap now and expensive to add later; otherwise wait until a real mod needs
+it.
+
+Three things are never abstracted: the hex grid, the tick (10 per second at speed 1) and the number model (single
+precision). Faithful mode rests on them, and a degree of freedom there is a way to break lockstep. A mod that changes
+them breaks compatibility and takes responsibility for that.
+
+### 3.4 Assemblies and their directions
+
+An arrow points from an assembly to the assemblies that reference it:
+
+```
+Sadk.Formats ──► Sadk.Convert                                            (no Godot)
+     │
+     ▼
+Sadk.Engine ──► Sadk.Session ──► Sadk.Simulation (core.game)             (no Godot)
+                     │                  │
+                     ▼                  ▼
+              Sadk.Presentation ──► Sadk.Client (core.game) ──► Sadk.MainMenu (core.mainmenu)
+
+Sadk.Game: the executable, a host only, over all of them and the shipped mods
+Sadk.Headless: the command line, over Convert, Engine, Session and Simulation (no Godot)
+mods (src/Mods): built against the assemblies they need
+```
+
+- **Simulation assemblies never reference Godot.** This covers `Sadk.Engine`, `Sadk.Session`, `Sadk.Simulation` and
+  every mod's simulation assembly. `ModSet` refuses a mod's simulation assembly that references Godot.
+- **The presentation reads views and sends commands.** It reads the simulation only through the world's views between
+  two advances and changes it only through commands. It never holds the concrete `World` or looks up a system
+  (`Repository/ClientBoundaryTests`).
+- **`Sadk.Game` is a host only.** It finds and checks the installation, converts it, mounts the file system, loads the
+  mods and shows their modes. Game code does not go there.
+- **`Sadk.Viewer` is a testbed.** It finds things out; the game is built in the engine and the base game.
+- **One mod id per assembly.**
+
+### 3.5 Where does it go?
+
+| You are adding | It goes into |
+|---|---|
+| a reader for one of the original's file formats | `Sadk.Formats` |
+| a step of the first-start conversion | `Sadk.Convert`, one job per kind |
+| a definition type, a registry kind, an engine event or view interface, a framework every mod uses (rules, named pieces, components) | `Sadk.Engine` |
+| the tick driver, command transports, replays | `Sadk.Session` |
+| the original's behaviour: a system, command, rule implementation, work behaviour | `Sadk.Simulation` (core.game), one namespace per folder |
+| loaders, settings, audio, the layout UI, the renderer base | `Sadk.Presentation` |
+| core.game's renderer layers, HUD, panels, info boxes | `Sadk.Client` |
+| the main menu | `Sadk.MainMenu` |
+| a built-in mod's data (`mod.xml`, `intents.xml`, `assets/`) | `src/Base/<id>/` |
+| an optional feature or a tool | a mod in `src/Mods/` |
+| a command-line operation | `Sadk.Headless` |
+
+---
+
+## 4. Open for mods
+
+### 4.1 Define, react, act
+
+A feature is moddable when a mod can do all three of these without Harmony:
+
+- **define** it: a registry entry, a named piece, a declaration in data;
+- **react** to it: every moment is an event a mod can subscribe to;
+- **act** on it: every action the base game takes is an opened operation a mod can call.
+
+Checking only "can it be replaced by name" misses the other two. The proof is a test mod that builds without Harmony.
+The Salzfeld (`src/Mods/Salzfeld`, the SDK's example) is the model: a building in XML, placed only near a shore, whose
+worker fetches water and makes salt.
+
+The levels of change, from light to deep (architecture §3):
+
+1. change registry values in a later data stage;
+2. add components and named pieces;
+3. patch any method with Harmony.
+
+Harmony is for what the first two cannot express. It is never the plan for an ordinary need.
+
+### 4.2 Content is data in one registry
+
+- **Every type is a registry entry.** Any mod may change any entry during the data stages (definitions, updates,
+  final fixes). Then the registry is frozen and checksummed: definitions derive from `Freezable`, and a write after
+  the freeze throws.
+- **core.game runs the original's property scripts.** It fills the registry by running them against the engine's
+  `properties.*` bindings. No game data is shipped, and the ids and record order come out as in the original.
+- **Names are the keys inside the remake.** The original's ids stay as data, because maps, saves, commands and
+  checksums use them (and its tables iterate in order of the signed id). A mod's entry without an original id gets a
+  deterministic id from a hash of its key; a collision is a load error.
+- **Mods define entries in C# or XML.** An XML entry may name a parent by key and state only what differs. Lua stays
+  the format of the original's property scripts.
+- **Two attributes keep the base checksum stable:**
+  - `[Presentation]` marks a field only the presentation reads, which leaves it out of the registry checksum;
+  - `[OmitWhenEmpty]` marks a field the remake adds to an original definition. While it is empty the base registry's
+    checksum stays as it was.
+
+### 4.3 Decisions are named slots
+
+There is one extension primitive, the **named slot**: a name plus an interface, declared by whoever owns the
+vocabulary (the engine, or a mod under its own id). A mod fills a slot in one of two ways, and load order stacks the
+layers:
+
+- a class with a parameterless constructor **replaces** the layer below;
+- a class whose constructor takes the contract **wraps** the layer below, and may call it or not.
+
+The slot forms:
+
+- **Game rules.** `[GameRule("area.decision")]` goes on a small interface whose query is a `readonly record struct`;
+  implementations carry `[Rule]`. A rule is a pure function of its query: no match state, no random draw, no state of
+  its own. So the presentation may evaluate a rule as the simulation does, and the simulation thread needs no lock.
+
+  ```csharp
+  [Rule(Setting = "doubleEverything")]          // only while the mod's setting is on
+  public sealed class Twice(IProductAmountRule previous) : IProductAmountRule
+  {
+      public int Amount(in ProductAmountQuery q) => previous.Amount(q) * 2;
+  }
+  ```
+
+- **Named implementations.** `[NamedContract(registry)]` goes on the interface. A class registers with `[Named(name)]`,
+  or with the contract's own attribute (`[WorkBehaviour("work.mining")]`). Data names the implementation it wants
+  (`BuildingDef.Production.Behaviour`, a placement rule's `use`); a mod adds a name or replaces one. One object serves
+  every match of the mod set, so it holds no match state.
+- **Definitions name slots, not C# classes.** Write `<Rule use="placement.nearWater" distance="6"/>`, not a class
+  name, so another mod can wrap `placement.nearWater` for every building without touching a definition. Lists stay in
+  data: data says *which* pieces apply, slots say *what* a piece does.
+- **Systems are placed by position.** `[SimSystem(id, After = …)]` or `Before = …` puts a system right beside its
+  anchor; `Replaces` takes over a system's slot in the tick. The order is the same on every peer.
+- **Components hold their own state.** A named component type sits on the definition, with a `ComponentState` per
+  instance (`Tick`, `Save`, `Load`, `WriteChecksum`). The base game saves and checksums the states; the engine never
+  interprets them.
+- **Capabilities, not types.** Interfaces describe what a thing can do: `IStorage`, `IWorkplace`, `IInspectable`, and
+  views such as `IProductionView`. Systems and UI ask for a capability; inheritance is the exception.
+
+A match records its rule layers and named registrations only when something beyond the base game is in play. A set
+whose every slot runs the base game's implementation records nothing, so faithful mode's saves and checksums stay the
+original's.
+
+### 4.4 No closed dispatch
+
+Every `switch` or if-chain on a type, mode, kind or name is a candidate seam. It becomes a registry or a named slot,
+or it stays and the reason is written beside it.
+
+- **The original's code becomes the base implementation**, registered under its name. The original's twelve working
+  modes are the registered behaviours `work.foresting` … `work.scholar` (`WorkBehaviourNames`). Faithful mode keeps the
+  original's code and order, and a mod can add a thirteenth.
+- **The same holds for UI.** When porting a screen, its per-element actions become intents declared in the built-in
+  mod's `intents.xml`, with the original's set as the default declarations; the code owns only the mechanism. A port of
+  the original's button handler as a C# switch over button keys is faithful and still closed to mods.
+
+### 4.5 Every moment is an event
+
+- **Events are open, plain records.** `SimEvent` is an open base record, and a mod emits event types of its own. An
+  event carries ids and the values its consumer needs at emission time, because the object may be gone by the time the
+  consumer runs.
+- **In the simulation:** subscribe with `World.On<T>` (or `SimSystem.On<T>`) in `Start`. Delivery happens inside the
+  tick, right after the emitting command or system and between systems, in an order that is the same on every machine.
+  A world without handlers ticks byte-identically.
+- **In the presentation:** subscribe through the match's `MatchContext.Events`, which runs on the main thread after the
+  ticks.
+- **Emission never depends on listeners.** Whether anyone listens never changes what is emitted, and events enter
+  neither the checksum nor the save.
+- **Ask which event announces each new state change.** A change nobody can observe is a hole.
+
+### 4.6 Every action is an opened operation
+
+An operation opened to mods comes whole (`docs/development.md` "Code"):
+
+- it is a port of the original's code path with its `S <address>`, or says that it is a remake addition;
+- it carries `[ModApi]` and an XML doc comment;
+- it has a test and an entry in the SDK guide (`src/Sdk/README.md`);
+- it has a **friendly form** on the object it acts on, so a mod reads as the game is spoken about:
+  `building.ChangeType(coastal)`, `type.CanPlaceAt(World, cell, player)`, `depot.SendOut(good)`. The form calls the
+  operation and adds nothing. On core.game's objects (`Building`) it is a member. On the engine's (a definition, the
+  registry, the world), which know nothing of core.game, it is an extension method in core.game.
+
+### 4.7 Open and marked
+
+- **Everything is public.** A mod can reach anything, and patch it with HarmonyX where it must. The supported surface,
+  which mods can rely on across versions, is marked `[ModApi]`. The SDK guide lists it, and
+  `Repository/ModApiSurfaceTests` keeps the list and the marks equal. Do not make host types `internal` to protect
+  them.
+- **Tunable values are never C# `const`.** The compiler copies constants into the code that uses them, out of reach of
+  mods and Harmony, so a value is a registry field, a setting or a property (architecture §5). Identifiers that form a
+  contract, such as a registry name (`WorkBehaviourNames.Mining`) or one of the original's state codes, may be `const`:
+  what they mean cannot change anyway.
+- **No hard limits in code.** No sealed or static extension point where a mod would want to extend, and no fixed limit
+  that could be data or a setting.
+
+### 4.8 The presentation's extension points are open registries
+
+- **Composition points are registries with disposable registrations:** `MapLayers.Register`,
+  `WorldLayers.Register`, `HudWidgets.Register`, `InfoBoxes.Register` and `InfoBoxes.Extend`, `MatchParts.Register`,
+  `SelectionActions.Register`, `UiTips.RegisterProvider`. Each returns an `IDisposable`, which a mod hands to its context
+  (`ctx.Own(…)`) so it is undone when the mod unloads.
+- **Not partial methods, closed switches or type checks in the renderer.**
+- **Before writing a presentation API, ask:** could a mod add another one of these without touching this code?
+
+### 4.9 Intents: requests as plain data
+
+- **Screen flow runs through intents:** modes, overlays, handlers, events, listeners and routes. An intent is a key with
+  named parameters of type `string`, `int`, `float` or `bool`.
+- **Plain data**, because an intent may cross a mod-set reload, be logged or arrive over the network, and nothing of a
+  mod may travel in it.
+- **Not Godot signals.** Signals bind to live objects and would keep an unloaded mod's code alive.
+- **Declared once**, as C# attributes or in `intents.xml`; both forms merge, patch and validate the same way. A mod
+  declares intents only under its own id.
+- **Mods share no types.** Another mod's intent is emitted as a key and plain data, never with its record.
+- **`Emit` only queues.** The bus runs once a frame, so a mode switch never happens inside a button's own signal.
+
+### 4.10 Mods unload while the game runs
+
+A mod set is unloaded in the running process, followed by a leak check. So:
+
+- nothing of a mod lives in static fields of other code; its registrations are disposables owned by its context;
+- a mod unsubscribes from the engine's and other mods' events in `OnUnload`;
+- the host frees mod views (`Free`, not `QueueFree`) before unloading;
+- mods may define their own Godot node types; such a type unloads with its last object.
+
+### 4.11 Lua's place
+
+Lua reads the original's data (the property scripts) and runs the map scripts through the original's `logic.*` API.
+Lua numbers round to single precision as the original's do. Mods extend the game in C#: there are no Lua behaviours, no
+Lua systems and no Lua forms of extension points.
+
+### 4.12 Settings belong where their meaning belongs
+
+- **Generic settings** (graphics, window, audio, language, input, generic UI) are the engine's. Settings about this
+  game's content and rules are core.game's declared mod settings, and a mod's are its own.
+- **Scopes** (`SettingScope`):
+
+  | Scope | Read by | Lives in |
+  |---|---|---|
+  | `Startup` | the data stage | the mod set's identity; the host's values win |
+  | `Match` | simulation code | the match and its saves, fixed for the match |
+  | `User` | the presentation only | the local profile; simulation code never reads it |
+
+---
+
+## 5. The simulation
+
+### 5.1 A function of the initial state and the command stream
+
+The simulation reads no frame time, wall time, local player identity, camera, selection, language or window state. It
+runs the same with or without a presentation attached, which is what headless tests, replays and the checksum
+comparison against the original rely on (sim-boundary.md §2).
+
+There is no "local player" inside the simulation. It addresses players by index, and each presentation decides what
+concerns its own player. Text is a key (a computer player's name is `<tribe>_AI_<level>_<slot>`), so the simulation
+does not depend on the language.
+
+### 5.2 One way in: commands
+
+- **Every player action is a `GameCommand`:** a record with
+  `[GameCommand("core.game.speed", Original = 0x20023, Version = 1)]` that implements `IGameCommand`. `Validate` has no
+  side effects; `Execute` acts. The command is queued, sent in lockstep, and validated and executed at the same tick
+  on every machine.
+- **The sender is envelope data** (`CommandContext.Sender`), never a field, so a peer cannot act in another's name.
+- **Wire ids:** a command the original has carries its wire id and maps to its wire layout. A remake command's wire id
+  is a hash of its id.
+- **UI callbacks into map scripts and the end of a cinematic are commands too.**
+- **The UI never changes simulation state.** A button emits an intent, and its handler submits the command. Local
+  feedback comes from `CommandResolved` events, previews from side-effect-free queries. Nothing is predicted inside the
+  simulation.
+
+### 5.3 Two ways out: events and views
+
+- **Events** (§4.5): ordered per tick. A tick's boundary commands come first, then the systems in tick order, then the
+  map script's `onLogicTick`.
+- **Read-only views:** component-shaped capability interfaces (`IConstructionView`, `IHitpointsView`, …), valid between
+  two advances. A mod's component adds a view of its own.
+- **Motion samples** per tick carry logic values only, meaning what the simulation stores and saves. The presentation
+  turns them into world positions.
+- **One code path for a new game and a load.** After a load the simulation announces every entity again
+  (`LoadRebuildBegin`, `EntityAdded` with reason `Loaded`, …, `LoadRebuildEnd`), so the presentation builds its mirror
+  the same way in both cases.
+
+### 5.4 Determinism rules
+
+These apply to all simulation code: the engine's, core.game's and every simulation mod's (architecture §7).
+
+- **Single-precision floats.** Use C# `float` (IEEE single, round to nearest), which matches the original's x87 control
+  word; `X87Single` covers the operands where it does not. No `System.Math` or `MathF` trigonometry or powers (own
+  implementations); `Sqrt` is exact and allowed.
+- **32-bit integers** (`uint`) where the original uses 32-bit arithmetic.
+- **No iteration over `Dictionary<,>` or `HashSet<>`.** Use ordered containers where the original iterates in order.
+- **One random generator.** `SimRandom` is drawn only by simulation code, in the original's order. The presentation
+  has random streams of its own and never touches `SimRandom`.
+- **Nothing non-deterministic in a tick:** no `System.Random`, no clocks, no threads or parallel loops, no Godot.
+- **A fixed system order per tick** (§4.3).
+- **Queries have no side effects.** A query draws no random number, never lazily fills a cache the checksum covers, and
+  uses scratch buffers of its own.
+- **Component and mod state is integers.**
+
+### 5.5 One thread holds the world
+
+The simulation runs on a thread of its own, in faithful mode too. Determinism rests on the order of work *within* the
+simulation, not on which frame a tick falls into. The world belongs to one thread at a time and changes hands only
+between ticks: the main thread holds it from `FramePostDraw` to `FramePreDraw`, and the simulation thread holds it
+while Godot draws (sim-boundary.md §4.3). Therefore:
+
+- **Simulation code touches no Godot API.** This covers systems, commands, `World.On` handlers and rules. To show
+  something, emit an event and handle it on the main thread.
+- **The presentation reads views live while it holds the world**, and never keeps a reference into the world across
+  an advance.
+- **Guards catch violations.** The thread guard (`World.GuardThread`) and the random and id fences catch them in debug
+  builds and tests.
+- **Headless runs, replays and tests** run the ticks in the caller's frame (`SimHost.Step`).
+
+### 5.6 State, save and checksum live together
+
+- **One place per type.** A simulation type's serialisation lives next to it: in its Store file
+  (`Building.Store.cs`), or in the type's own file when the type is small. That file holds all four forms, each in the
+  field order its format has:
+
+  | Form | Holds |
+  |---|---|
+  | `Save`, `Load` | the original's save layout, or the remake's extension record |
+  | `WriteChecksum` | the original's lockstep checksum order |
+  | `WriteState` | the remake's state hash: what the checksum leaves out |
+
+- **A new field touches all four:** `Save` + `Load` + `WriteChecksum` (if the original checksums it) + `WriteState`,
+  all in that file. `Simulation/StateHashCoverageTests` catches a mutable field the state hash misses.
+- **The transmitted checksum is pluggable.** core.game contributes exactly the original's records, in the order of
+  `ComputeChecksum` S 00784080 (`SimSystem.ChecksumOrder`), and simulation mods register theirs after it. The remake's
+  own bookkeeping goes to `WriteState` only. Without simulation mods, the checksum is the original's byte for byte.
+- **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
+  everything it saves is checked between peers.
+- **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.
+
+### 5.7 The simulation never reads an asset
+
+Everything the simulation uses comes from the registry. It never waits for an animation and never names a clip, and
+every duration it needs is data. So a texture pack or a replaced model can never desynchronise a match, and the
+simulation runs headless without a single asset.
+
+---
+
+## 6. The presentation
+
+### 6.1 It follows the simulation
+
+The presentation draws what the tick records and views say and changes nothing. Every object has an identity shared
+with the simulation: the original's 64-bit unique ids, with sub-objects written as `(EntityId, subIndex)`. The renderer
+batches for drawing but addresses each object by its identity, and game elements are inspectable nodes while their
+drawing stays batched.
+
+### 6.2 Godot first
+
+Name the Godot feature first. Write your own code only for one of three stated reasons:
+
+- **determinism:** no Godot physics, navigation or float timing in simulation logic;
+- **the faithful look** the original's shaders define;
+- **a measured scale limit**, such as thousands of instances.
+
+For example, the game speed is `Engine.TimeScale` and the offline pause is `SceneTree.Paused`, so animation players,
+particles and tweens follow speed and pause without code of their own.
+
+### 6.3 No special cases
+
+No `if (type == 6)` and no element, shader or content name in code.
+
+- **What a material needs is a flag in a data table mods can patch:** `mirror="true"` on ice in
+  `shaders/terrain/types.xml`, or the water's entry in `shaders/water/water.xml`.
+- **Shared services take generic requests.**
+- **Composition points are open registries** (§4.8).
+
+A counterexample: a `HasIce` property on the map data, made for the one reflective terrain the base game ships, closes
+the door to every other reflective material.
+
+### 6.4 No game data in code
+
+Every value that exists in the original's data (settings XML, scripts, maps, `menu.cfg`, text tables, paths, colours,
+scales) is read through the virtual file system, the presentation documents, the registry or the map package. When a
+value is absent, report it and do without; never substitute.
+
+Constants allowed in code:
+
+- the original executable's own defaults and algorithm constants, each with its address;
+- the remake's own design values, labelled as such;
+- neutral starting values (zero, one) that something sets later.
+
+A counterexample: a fallback water preset with colours copied from `graphics.xml` hides missing or modded data and
+quietly reproduces one installation.
+
+### 6.5 CPU and GPU in balance
+
+Integrated graphics are a target.
+
+- **Bake static work on the CPU.** What is static or rarely changes (the terrain's surface, the heights after a
+  building is placed) is computed once on worker threads and stored. The GPU gets only per-frame work: level blending,
+  skinning, waves.
+- **Every expensive option has a cheap setting**, and the defaults run on integrated graphics.
+- **Every look works on Forward+, Mobile and Compatibility.** Features that need `RenderingDevice` are optional extras
+  with a switch.
+- **Per-instance variation goes through instance data**, never copied materials.
+- **Batch by region and choose the technique by count:** region MultiMeshes for tens of thousands of map objects,
+  single instances for hundreds of buildings, skinned MultiMeshes for thousands of characters.
+
+### 6.6 The faithful look plus a toggle
+
+The original's look is the default. Where a better-looking variant exists, keep it as a setting rather than dropping
+it. Prefer a global shader parameter, which switches instantly, over shader variants.
+
+### 6.7 UI from the original's layouts
+
+- **Every element comes from the original:** its layout XML (`menuingame.xml`, `templates.xml`, the `menu*.xml`
+  screens) and the code that builds, fills and animates it. That covers positions, sizes, fonts, colours, atlas
+  pictures, states and animations. Record the source per element (XML element plus code address), and mark
+  `[inferred]` where a value could not be found.
+- **Coverage is recorded.** `docs/ui-coverage.md` holds the state of every element, and `Renderer/UiCoverageTests`
+  keeps it complete against the layouts.
+- **Inventories show their empty slots.**
+- **Moddable UI stays XML**, merged and patched by XPath and built into `Control` nodes at run time. No `.tscn`: scenes
+  do not merge across mods, and their `res://` references bypass the virtual file system. There is one layout
+  interpreter with registries mods extend, not a layout reader per panel.
+
+### 6.8 Shaders
+
+- Shared behaviour lives in include files: one small shader per object kind, no `#ifdef` variant soup.
+- Run-time switches are global shader parameters.
+- Shaders are assets, so a mod replaces one by its logical path.
+- A shader change is seen on Forward+ on real hardware before it merges. The Compatibility renderer hides Forward+'s
+  limit on varyings.
+
+---
+
+## 7. Code craft
+
+### 7.1 Understandable over clever
+
+Solve a problem at the design level, in a form the next reader can follow. No runtime-internals tricks, and no code
+generated at run time where a plain design does the job.
+
+A counterexample: a mid-match switch of rule layers built from runtime-generated forwarders was removed in favour of
+fixing match settings when the match starts. There was no gameplay need for it, and the mechanism was hard to follow.
+
+### 7.2 Names
+
+Public names read as the game is spoken about: `building.ChangeType(type)`, `depot.SendOut(good)`,
+`OnBuildingPlaced`. The `S <address>` citation ties the code to the binary, so a name is free to say what the thing is
+in the game.
+
+### 7.3 Files and namespaces
+
+- **One namespace per folder** in `Sadk.Simulation` (`Core.Game.Village`, `Core.Game.Settlers`, …). A type's namespace
+  is the folder of its main declaration (`Repository/SimulationNamespaceTests`).
+- **Large types split into partial files by concern:** `VillageSystem.Commands.cs`, `VillageSystem.Buildings.cs`,
+  `Building.Api.cs`, `Building.Store.cs`. One concern per file keeps changes reviewable and lets parallel work merge
+  cleanly.
+- **No two paths that differ only in case** (`Repository/PathCaseTests`). The tree is also opened on Windows, which
+  keeps only one of them.
+
+### 7.4 Types
+
+- **Data that crosses a boundary is a record:** events, commands, intent parameter records, rule queries. Rule queries
+  are `readonly record struct`s passed with `in`.
+- **Type and instance stay separate.** A `BuildingDef` exists once per type; a placed `Building` points to its type and
+  carries only its own state.
+- **Definitions are mutable until the freeze and read-only after it.**
+
+### 7.5 Doc comments are XML
+
+Write `<summary>`, `<para>`, `<c>`, `<code><![CDATA[ … ]]></code>`, `<list>` and `<param>`. Mod authors read these
+comments in their editors through the SDK, and malformed XML (CS1570) breaks the clean build.
+
+- **What goes in:** what the thing is in game terms, the original's source (`S <address>`, the spec's section) and the
+  deviations, with their marks (§2.4).
+- **What stays out:** history, who fixed what, how it was found.
+
+### 7.6 Errors: strict at load, resilient at run time
+
+- **Load errors name the mod.** A problem in a mod's own declarations is a load error: a declaration without code, a
+  wrong rule shape, a broken namespace, an id declared twice. A reference to something nobody declares is a warning and
+  is left out (`Diagnostic`, `DiagnosticSeverity`).
+- **At run time the game goes on.** A part that throws (a mode, an overlay, a handler, a match part) is logged and left
+  out; a mode that fails falls back to `engine.shell`.
+- **In the simulation, a guard where the original would crash is a `[deviation: crash]`.** A command the original would
+  silently ignore is refused with a result code (`CommandResolved`).
+
+### 7.7 Known traps
+
+`docs/development.md` "Code" lists the binding traps with their reasons, for example adding mesh surfaces through
+`MeshSurfaces.Add` and not `ArrayMesh.AddSurfaceFromArrays`. Add a trap there when you find one.
+
+---
+
+## 8. Proof
+
+- **Faithful behaviour is proven by measurement:** per-tick checksums, state hashes, byte-equal saves and reload round
+  trips. A refactor of the simulation leaves a faithful capture identical.
+- **Tests encode the original's behaviour as read in the binary**, not what the author believes it to be. A test that
+  only restates the implementation proves nothing.
+- **A modding feature's proof is a test mod** that builds without Harmony.
+- **A UI or renderer change runs the game unattended** (`--emit`, `--script`, `--shot`); then look at the screenshot.
+- **Repository tests keep these principles:**
+
+  | Test | Keeps |
+  |---|---|
+  | `Repository/StatusTagTests` | the deviation vocabulary (§2.4) |
+  | `Repository/ClientBoundaryTests` | the presentation off the concrete world (§3.4) |
+  | `Repository/ModApiSurfaceTests` | the `[ModApi]` marks and the SDK guide's list equal (§4.7) |
+  | `Repository/BaseSystemListTests` | the SDK guide's list of base systems in tick order (§4.3) |
+  | `Repository/SimulationNamespaceTests` | one namespace per folder (§7.3) |
+  | `Repository/PathCaseTests` | no case-only path differences (§7.3) |
+  | `Repository/AuditTests` | the accessibility audit's known cases (§3.2) |
+  | `Simulation/StateHashCoverageTests` | every mutable field in the state hash (§5.6) |
+  | `Renderer/UiCoverageTests` | the UI coverage inventory complete (§6.7) |
+
+- **Run the light suite while working and the full suite once, when the task is complete** (`docs/development.md`
+  "Tests").
+
+---
+
+## 9. Docs
+
+- **Docs state the current model as clean fact.** No session diaries, no stories of what was superseded: when
+  something was wrong, correct it. History lives in git.
+- **Code here, design there.** The design documents and the original's specifications change in sadk-resurrected;
+  code and this repository's own docs change here.
+- **The docs move with the code:**
+  - a change a mod author sees updates the SDK guide;
+  - a UI element's new state updates `docs/ui-coverage.md`;
+  - a known gap becomes a row in `docs/known-bugs.md`.
+- **Anonymized:** no real names, e-mail addresses, public IPs or host names, and no home paths (write `~`).
+
+---
+
+## 10. Checklists
+
+**Before you write:**
+
+1. Which of the original's code paths is this? Have you read all of it, and the spec?
+2. Is it a mechanism or content? Does it belong to the engine, core.game or a mod?
+3. Which seam is it: a registry entry, rule, named piece, system, component, event, command, intent, or presentation
+   registry?
+4. Can a mod define it, react to it and act on it without Harmony?
+5. Simulation or presentation? For the simulation: what keeps it deterministic, which events announce it, and what is
+   saved and checksummed.
+6. What in Godot already does this?
+
+**Before you merge:**
+
+- ported code has a completeness table, and every omission is a `[TODO] S <address>`;
+- marks and status tags are honest;
+- new state has `Save`, `Load`, `WriteChecksum` (if the original hashes it) and `WriteState` in its Store file;
+- a faithful capture is identical, or the difference is an intended fix in a refined layer;
+- no game data, special case or closed switch was added;
+- opened operations have `[ModApi]`, an XML doc comment, a test, an SDK guide entry and a friendly form;
+- the build is free of XML doc warnings;
+- the docs are updated: the spec in sadk-resurrected, `docs/ui-coverage.md`, `docs/known-bugs.md`, the SDK guide;
+- the full suite has run once.
+
+---
+
+## Glossary
+
+| Term | Means |
+|---|---|
+| `S <address>` | a function or instruction of the original executable (`/sadk_noav.exe` in Ghidra; static addresses equal runtime ones) |
+| faithful mode | the compatibility mode: the original's simulation results exactly, its state-changing bugs included |
+| refined | the `Refined` mod: fixes as rule layers, chosen per match |
+| core.game, core.mainmenu | the base game's built-in mods: always loaded and first, still overridable by name |
+| data stage | the load stage in which mods define and change registry entries (definitions, updates, final fixes) |
+| freeze | the end of the data stage: the registry becomes read-only and is checksummed |
+| game rule | a named decision of the simulation (`[GameRule]`), a pure function of its query, replaced or wrapped by mods |
+| named piece | an implementation registered by name in a contract's registry (`[NamedContract]`, `[Named]`) that data refers to with `use=` |
+| system | one step of the tick (`SimSystem`, `[SimSystem]`), placed by position |
+| component | a named piece on a definition with a state per instance (`IComponentType`, `ComponentState`) |
+| command | the one way into the simulation (`GameCommand`), executed at the same tick on every machine |
+| event | a record the simulation emits (`SimEvent`), handled inside the tick (`World.On`) or after it (`MatchContext.Events`) |
+| view | a read-only, component-shaped interface onto the world, valid between two advances |
+| intent | a request as plain data (key plus parameters) answered by a mode, overlay, handler or listener |
+| checksum | the transmitted lockstep checksum: the original's records, then the simulation mods' |
+| state hash | the remake's whole-state hash: what the checksum leaves out as well |
+| Store file | `<Type>.Store.cs`: the type's `Save`, `Load`, `WriteChecksum` and `WriteState` |
+| `[ModApi]` | the mark of the supported mod surface |
