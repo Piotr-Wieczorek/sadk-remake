@@ -74,6 +74,18 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     public RegistryEntry Profession { get; }
 
     /// <summary>
+    /// The profession the settler is drawn as while it keeps its own (a remake addition the original has no field for; null:
+    /// its <see cref="Profession"/>): a mod that sends a settler out for what it is to become shows it in that look while it
+    /// still does its own job (builderprofession's builder, drawn as the building's worker on the way and on the site). The
+    /// base game never reads it; the presentation draws it (<see cref="SettlerLookChanged"/>), and a mod may read it back
+    /// (builderprofession's promise). Set through <see cref="SettlerSystem.SetLook"/>; saved with
+    /// the settler (a tail of its own, written only when set) and in the state hash, not in the original's checksum. A change
+    /// of profession (<see cref="SettlerSystem.ChangeProfession"/>) leaves it behind with the old object.
+    /// </summary>
+    [ModApi]
+    public RegistryEntry? Look { get; internal set; }
+
+    /// <summary>
     /// The profession's original id (<c>property +0x00</c>), written into the checksum and the save.
     /// </summary>
     public int ProfessionId { get; }

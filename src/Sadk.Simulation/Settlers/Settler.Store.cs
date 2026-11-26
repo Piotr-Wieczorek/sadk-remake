@@ -64,7 +64,16 @@ public abstract partial class Settler
         w.Cell(LookAt);
         tail.Entry(CarriedGood);
         tail.Int32(Heading);
+        // the look (a remake addition), a tail of its own written only when set, so a settler without one writes what it wrote
+        // before; a writer without tails (the state hash's records) leaves it out: the state hash takes it in WriteState
+        if (Look is { } look && w.Tails is not null) w.Tail(LookTailKind, Id.Value).Entry(look);
     }
+
+    /// <summary>
+    /// The kind of the tail that holds a settler's look (<see cref="Look"/>), keyed by its unique id; a settler without a look
+    /// has none.
+    /// </summary>
+    public const string LookTailKind = "settler.look";
 
     /// <summary>
     /// The kind of a settler's record tail (<see cref="RecordTails"/>), keyed by its unique id: the class's own fields (a
@@ -96,6 +105,8 @@ public abstract partial class Settler
         if (tail is null) return;
         CarriedGood = tail.Entry(BaseKinds.Good);
         Heading = (byte)tail.Int32();
+        // the look's own tail, only in a save with tails (one from before v5 keeps no look)
+        if (r.Tails is not null && r.Tail(LookTailKind, Id.Value) is { } lookTail) Look = lookTail.Entry(BaseKinds.Good);
     }
 
     /// <summary>
@@ -106,6 +117,7 @@ public abstract partial class Settler
     internal virtual void AnnounceLoaded()
     {
         System.Emit(new EntityAdded(Id, EntityKind.Settler, Profession, Player, Cell, FinePos, AddReason.Loaded));
+        if (Look is { } look) System.Emit(new SettlerLookChanged(Id, Player, look));
         System.Emit(new EntityStateChanged(Id, State));
         if (Timer.Kind != ActionKinds.None) System.Emit(new ActionTimerStarted(Id, Timer.Kind, Timer.Total));
         if (Package.IsValid) System.Emit(new CarriedPackageChanged(Id, CarriedGood, Package));
@@ -173,7 +185,12 @@ public abstract partial class Settler
         LeaveMap.WriteParts(w);
         w.Int32(LeaveBuilding.IdleStep);
         WriteMovementState(w);
+        // the look, only when set: a settler without one hashes what it hashed before
+        if (Look is { } look) { w.Int32(LookStateTag); w.Int32(look.Id); }
     }
+
+    // marks the look in the state hash ("LOOK")
+    const int LookStateTag = 0x4c4f4f4b;
 
     /// <summary>
     /// What the movement's save (<c>Kernels/Movement.Store.cs</c>) keeps beyond the fields above: the rough mover's step flag, step

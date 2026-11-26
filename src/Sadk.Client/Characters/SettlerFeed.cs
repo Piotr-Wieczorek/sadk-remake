@@ -24,6 +24,8 @@ namespace Core.Game.Rendering.Characters;
 /// <c>N</c> runs out in tick <c>N + ceil(t)</c>, settlers-jobs.md §2.5), otherwise stand or walk
 /// (<see cref="AnimationChoice"/>), played through <see cref="CharacterLayer.PlayType"/> when the type changes;</item>
 /// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>;</item>
+/// <item><c>SettlerLookChanged</c> → the figure drawn anew as the settler of its look (<see cref="SpecOf"/>), its clips still its
+/// own profession's;</item>
 /// <item>the poses pass through <see cref="Evasion"/> (the street evasion, <see cref="CharacterEvasion"/>), with
 /// <c>SettlerPathChanged</c> (a figure's street) and <c>EntityRemoved</c> of a street; it runs at the end of each record.</item>
 /// </list>
@@ -47,6 +49,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? Item;
         // the profession (the settler's good) and whether its render logic is a CharacterWorker's (key C, the work triggers)
         public GoodDef? Profession;
+        // the profession the figure is drawn as (Settler.Look), null for its own
+        public GoodDef? Look;
         public bool Worker, Constructor;
         // the good of its attached item (InitAttachedItem S 006c7850), null for none
         public string? Attached;
@@ -183,6 +187,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 case EntityAdded a when a.Kind == EntityKind.Settler:
                     Add(a, tick);
                     break;
+                case SettlerLookChanged l:
+                    Relook(l, tick);
+                    break;
                 case StreetAdded sa:
                     Evasion.StreetAdded(sa);
                     Boats?.StreetAdded(sa);
@@ -292,19 +299,50 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     }
 
     /// <summary>
+    /// <see cref="SettlerLookChanged"/> (a remake addition, <c>Settler.Look</c>): the figure drawn as the settler of its look, or
+    /// as itself again. The model and the colours are the look's (<see cref="SpecOf"/>); the clips stay those of its own
+    /// profession (every settler model takes the one settler animation table, keyed by the spec's profession), so a builder in
+    /// a woodcutter's look still hammers; its tool, its motion and its keys go on as they were.
+    /// </summary>
+    void Relook(SettlerLookChanged l, int tick)
+    {
+        long id = l.Settler.Value;
+        if (!figures.TryGetValue(id, out var f)) return;
+        var look = l.Look?.Definition as GoodDef;
+        if (ReferenceEquals(f.Look, look)) return;
+        f.Look = look;
+        var (colour, tribe) = players.GetValueOrDefault(l.Owner, (-1, null));
+        Tools?.Detach(id);
+        layer.Remove(id);
+        if (!layer.Add(id, SpecOf(f.Profession, tribe, colour, look), tick, f.Pose))
+        {
+            figures.Remove(id);
+            return;
+        }
+        if (f.Attached is { } tool) Tools?.Attach(id, tool);
+        // the new figure plays its clip from the start
+        f.Type = -1;
+        Animate(id, f, tick);
+    }
+
+    /// <summary>
     /// What a settler is drawn as (<c>CCharacterMgr::CreateCharacter</c> S 00695490): a carrier whose settler good carries the
     /// rule <see cref="Logic.GoodRulesDef.DrawnAsDonkey"/> (<c>good_oxen</c>, the Bavarians' second carrier of an upgraded
     /// street) is the pack animal of the <see cref="CharacterFamily.Ox"/> family (<c>CreateDonkeyCharacter</c> S 00694a70: no
     /// palette, the <c>&lt;Donkey&gt;</c>'s animations, its goods at the <c>&lt;Donkey link&gt;</c> bone, the same carrier
     /// render logic); every other settler is the settler definition named <c>&lt;tribe name&gt;_&lt;good name&gt;</c>
-    /// (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's <c>gp_setName</c>).
+    /// (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's <c>gp_setName</c>). With a <paramref name="look"/>
+    /// (<c>Settler.Look</c>, a remake addition) the model is the look's and the profession the animation tables are keyed by
+    /// stays the settler's own (<see cref="CharacterSpec.Profession"/>).
     /// </summary>
-    public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour)
+    public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour, GoodDef? look = null)
     {
-        if (good is { SettlerType: SettlerType.Carrier } && Logic.GoodRulesDef.Of(good) is { DrawnAsDonkey: true })
+        var drawn = look ?? good;
+        if (drawn is { SettlerType: SettlerType.Carrier } && Logic.GoodRulesDef.Of(drawn) is { DrawnAsDonkey: true })
             return new CharacterSpec(CharacterFamily.Ox, "", colour, tribe?.Id);
-        return new CharacterSpec(CharacterFamily.Settler, $"{(tribe?.Definition as TribeDef)?.Name ?? ""}_{good?.Name ?? ""}", colour,
+        var spec = new CharacterSpec(CharacterFamily.Settler, $"{(tribe?.Definition as TribeDef)?.Name ?? ""}_{drawn?.Name ?? ""}", colour,
             tribe?.Id);
+        return look is null || good is null ? spec : spec with { Profession = good.Name };
     }
 
     /// <summary>

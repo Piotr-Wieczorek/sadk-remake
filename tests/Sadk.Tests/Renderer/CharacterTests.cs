@@ -519,4 +519,25 @@ public sealed class CharacterTests
         Assert.Equal(CharacterFamily.Settler, carrier.Family);
         Assert.Equal($"{((Sadk.Engine.Content.TribeDef)tribe.Definition!).Name}_{helper.Name}", carrier.Type);
     }
+
+    [Fact]
+    public void ASettlerInAnotherLookIsDrawnAsItAndAnimatedAsItself()
+    {
+        // Settler.Look (a remake addition): the model is the look's, the profession the animation tables are keyed by stays
+        // the settler's own, so a builder drawn as a woodcutter still plays the builder's clips
+        if (!Simulation.MatchKit.Available) return;
+        var registry = Simulation.MatchKit.Registry;
+        var goods = registry.Entries(Sadk.Engine.Content.BaseKinds.Good).Select(e => e.Definition).OfType<Sadk.Engine.Content.GoodDef>().ToList();
+        var builder = goods.First(g => g.SettlerType == Sadk.Engine.Content.SettlerType.Constructor);
+        var worker = goods.First(g => g.SettlerType == Sadk.Engine.Content.SettlerType.Worker);
+        var tribe = registry.Entries(Sadk.Engine.Content.BaseKinds.Tribe).First(t => t.Definition is Sadk.Engine.Content.TribeDef);
+        string tribeName = ((Sadk.Engine.Content.TribeDef)tribe.Definition!).Name;
+        var plain = SettlerFeed.SpecOf(builder, tribe, 2);
+        var looked = SettlerFeed.SpecOf(builder, tribe, 2, worker);
+        Assert.Equal(CharacterFamily.Settler, looked.Family);
+        Assert.Equal($"{tribeName}_{worker.Name}", looked.Type);
+        Assert.Equal(builder.Name, looked.Profession);
+        Assert.Equal(plain.Profession, looked.Profession);
+        Assert.Equal(2, looked.Owner);
+    }
 }

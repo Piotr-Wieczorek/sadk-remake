@@ -150,6 +150,12 @@ public record EntityRemoved(EntityId Id, EntityKind Kind, RegistryEntry? Type, i
     /// The entity it went into (<see cref="RemoveReason.Entered"/>: the building a settler entered); none otherwise.
     /// </summary>
     public EntityId Into { get; init; } = EntityId.None;
+
+    /// <summary>
+    /// The profession a settler was drawn as when it went (<see cref="SettlerLookChanged"/>, <c>Settler.Look</c>); null for
+    /// one drawn as itself and for other entities.
+    /// </summary>
+    public RegistryEntry? Look { get; init; }
 }
 
 /// <summary>

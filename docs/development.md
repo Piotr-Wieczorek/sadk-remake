@@ -381,10 +381,13 @@ remake-only), its fixes are switched in its group of the options panel (match se
 running match keeps the values it started with, and so do its saves and logs). Unattended, the game's `--enable=refined`
 and the headless `--enable=refined` switch it on for a run, and `--setting=refined.fieldBlessing=false` (headless) sets a
 setting as the profile would; the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
-mod (`src/Mods/BuilderProfession`, "Builder uses building profession") wraps core.game's `construction.builderFinished`:
-a finished building with a free worker slot takes its builder as its first worker in place (`VillageSystem.TakeAsWorker`
-over `SettlerSystem.ChangeProfession`, the same id, the event `SettlerProfessionChanged`; an upgrade's builder walks back), switched by its match setting
-`builderprofession.builderUsesBuildingProfession` on the GAME tab (`--enable=builderprofession`):
+mod (`src/Mods/BuilderProfession`, "Builder uses building profession") decides at dispatch: a builder made for a new
+building with a free worker slot pays the worker's missing tool at the depot he leaves and is drawn as that worker
+(`SettlerSystem.SetLook`, `Settler.Look`, the event `SettlerLookChanged`); its layer over core.game's
+`construction.builderFinished` takes him as the building's first worker in place (`VillageSystem.TakeAsWorker` over
+`SettlerSystem.ChangeProfession`, the same id, the event `SettlerProfessionChanged`), and one who walks home instead gives
+the tool back when he enters a depot (`EntityRemoved.Look`); an upgrade's builder is never promised. It is switched by its
+match setting `builderprofession.builderUsesBuildingProfession` on the Game tab (`--enable=builderprofession`):
 
 ```
 dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \

@@ -25,14 +25,16 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
     sealed record Session(World World, Building Site, EntityId Builder, List<SimEvent> Events);
 
     // MP_2P_steinfjord without computers, a site of the first type of player 0's tribe whose key starts with typeKey placed
-    // next to the castle and connected to its flag; run until its builder is dispatched
-    static Session? Open(string typeKey, bool on, Sadk.Engine.Registry.Registry? registry = null)
+    // next to the castle and connected to its flag (prepare runs on the world before, while no builder is sent); run until its
+    // builder is dispatched
+    static Session? Open(string typeKey, bool on, Sadk.Engine.Registry.Registry? registry = null, Action<World>? prepare = null)
     {
         if (!MatchKit.Available) return null;
         registry ??= MatchKit.Registry;
         var map = MatchMaps.Load(MatchKit.Vfs, registry, "MP_2P_steinfjord");
         var world = new World(MatchKit.BuilderProfessionCatalog(on), MatchKit.WithoutComputers(map), new WorldInputs(registry, map.Map));
         world.TakeEvents();
+        prepare?.Invoke(world);
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
         var castle = village.Buildings.First(b => b.Owner == 0);
@@ -145,49 +147,139 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
         Assert.Empty(s.Events.OfType<SettlerProfessionChanged>());
     }
 
-    [Fact]
-    public void ACostTheDepotsCannotPaySendsTheBuilderBack()
+    // the woodcutters cost two tools: one more than the builder brings
+    static Sadk.Engine.Registry.Registry? TwoToolWoodcutters() => MatchKit.RegistryWith(r =>
     {
-        // the woodcutters cost two tools: one more than the builder brings
-        var registry = MatchKit.RegistryWith(r =>
+        foreach (var e in r.Entries(BaseKinds.Good).Where(e => e.Key.StartsWith("good_woodcutter", StringComparison.OrdinalIgnoreCase)))
         {
-            foreach (var e in r.Entries(BaseKinds.Good).Where(e => e.Key.StartsWith("good_woodcutter", StringComparison.OrdinalIgnoreCase)))
+            var costs = e.As<GoodDef>().Costs;
+            costs.Set(costs[0].Good!, 2);
+        }
+    });
+
+    // the tool player 0's woodcutter costs (its tribe's builder costs it too)
+    static RegistryEntry WoodcutterTool(World world)
+    {
+        var tribe = world.System<PlayerTable>()[0].TribeDef!;
+        var hut = tribe.Buildings.Select(r => r.Entry!).First(e => e.Key.StartsWith("woodCutter", StringComparison.OrdinalIgnoreCase));
+        var worker = ((BuildingDef)hut.Definition).Production.Worker!.Entry!;
+        return GoodLists.GoodOf(((GoodDef)worker.Definition).Costs[0])!;
+    }
+
+    // how many of the tool a builder of the registry costs (his good is made of it when he is sent)
+    static int BuilderTools(World world, RegistryEntry tool) =>
+        world.Registry!.Entries(BaseKinds.Good).Select(e => e.Definition).OfType<GoodDef>()
+            .Where(g => g.SettlerType == SettlerType.Constructor)
+            .Select(g => g.Costs.Where(c => ReferenceEquals(GoodLists.GoodOf(c), tool)).Sum(c => c.Amount)).Max();
+
+    [Fact]
+    public void ACostTheDepotCannotPaySendsAPlainBuilderWhoWalksBack()
+    {
+        // the castle holds the builder's tool and no more when he is sent: the woodcutter's second tool cannot be paid
+        if (TwoToolWoodcutters() is not { } registry) return;
+        if (Open("woodCutter", on: true, registry, world =>
             {
-                var costs = e.As<GoodDef>().Costs;
-                costs.Set(costs[0].Good!, 2);
-            }
-        });
-        if (registry is null || Open("woodCutter", on: true, registry) is not { } s) return;
-        var tool = GoodLists.GoodOf(((GoodDef)WorkerGood(s.Site).Definition).Costs[0])!;
-        // no depot of player 0 holds the missing tool
-        foreach (var depot in s.World.System<VillageSystem>().DepotBuildings.Where(d => d.Owner == 0))
-            depot.OutputStock.RemoveEntry(tool, depot.OutputStock.GetCount(tool));
+                var tool = WoodcutterTool(world);
+                foreach (var depot in world.System<VillageSystem>().DepotBuildings.Where(d => d.Owner == 0))
+                    depot.OutputStock.RemoveEntry(tool, depot.OutputStock.GetCount(tool));
+                world.System<VillageSystem>().Buildings.First(b => b.Owner == 0).OutputStock.AddEntry(tool, BuilderTools(world, tool));
+            }) is not { } s) return;
+        var settlers = s.World.System<SettlerSystem>();
+        Assert.Null(settlers.ById(s.Builder)!.Look);
+        Assert.Empty(s.Events.OfType<SettlerLookChanged>());
         RunToCompletion(s);
-        var builder = Assert.IsType<Constructor>(s.World.System<SettlerSystem>().ById(s.Builder));
+        var builder = Assert.IsType<Constructor>(settlers.ById(s.Builder));
         Assert.Equal(SettlerStates.GoingHome, builder.State);
         Assert.Equal(0, s.Site.WorkerCount);
         Assert.Empty(s.Events.OfType<SettlerProfessionChanged>());
     }
 
     [Fact]
-    public void ACostADepotHoldsIsPaidFromIt()
+    public void TheDepotHeLeavesPaysTheWorkersToolWhenHeLeaves()
     {
-        var registry = MatchKit.RegistryWith(r =>
-        {
-            foreach (var e in r.Entries(BaseKinds.Good).Where(e => e.Key.StartsWith("good_woodcutter", StringComparison.OrdinalIgnoreCase)))
+        if (TwoToolWoodcutters() is not { } registry) return;
+        int before = 0;
+        Building? castle = null;
+        if (Open("woodCutter", on: true, registry, world =>
             {
-                var costs = e.As<GoodDef>().Costs;
-                costs.Set(costs[0].Good!, 2);
-            }
-        });
-        if (registry is null || Open("woodCutter", on: true, registry) is not { } s) return;
-        var tool = GoodLists.GoodOf(((GoodDef)WorkerGood(s.Site).Definition).Costs[0])!;
-        var castle = s.World.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
-        castle.OutputStock.AddEntry(tool, 3);
-        int before = castle.OutputStock.GetCount(tool);
+                castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
+                castle.OutputStock.AddEntry(WoodcutterTool(world), 3);
+                before = castle.OutputStock.GetCount(WoodcutterTool(world));
+            }) is not { } s) return;
+        var tool = WoodcutterTool(s.World);
+        var builder = s.World.System<SettlerSystem>().ById(s.Builder)!;
+        // sent out: one tool for the builder (his good made of it, ConsumeSettlerGood) and the one the woodcutter needs more
+        int builderTools = ((GoodDef)builder.Profession.Definition).Costs.Where(c => ReferenceEquals(GoodLists.GoodOf(c), tool)).Sum(c => c.Amount);
+        int sent = castle!.OutputStock.GetCount(tool);
+        Assert.Equal(before - builderTools - 1, sent);
+        Assert.Same(WorkerGood(s.Site), builder.Look);
+        // nothing more at the end
         RunToCompletion(s);
         Assert.IsType<Worker>(s.World.System<SettlerSystem>().ById(s.Builder));
-        Assert.Equal(before - 1, castle.OutputStock.GetCount(tool));
+        Assert.Equal(sent, castle.OutputStock.GetCount(tool));
+    }
+
+    [Fact]
+    public void TheBuilderLeavesTheDepotInTheWorkersLookAndKeepsHisJob()
+    {
+        if (Open("woodCutter", on: true) is not { } s) return;
+        var settlers = s.World.System<SettlerSystem>();
+        var builder = Assert.IsType<Constructor>(settlers.ById(s.Builder));
+        Assert.Same(WorkerGood(s.Site), builder.Look);
+        Assert.Equal(s.Site.Id, builder.Site);
+        var look = Assert.Single(s.Events.OfType<SettlerLookChanged>());
+        Assert.Equal((s.Builder, WorkerGood(s.Site)), (look.Settler, look.Look));
+        // announced after he was made, in the same tick (before his first update)
+        Assert.True(s.Events.FindIndex(e => e is EntityAdded a && a.Id == s.Builder) < s.Events.IndexOf(look));
+        RunToCompletion(s);
+        // the worker he became is drawn as himself: the look stays with the builder that was
+        var worker = Assert.IsType<Worker>(settlers.ById(s.Builder));
+        Assert.Null(worker.Look);
+        Assert.Single(s.Events.OfType<SettlerLookChanged>());
+    }
+
+    [Fact]
+    public void APromisedBuilderWhoseSiteGoesBringsTheToolBack()
+    {
+        if (TwoToolWoodcutters() is not { } registry) return;
+        if (Open("woodCutter", on: true, registry, world =>
+                world.System<VillageSystem>().Buildings.First(b => b.Owner == 0).OutputStock.AddEntry(WoodcutterTool(world), 3)) is not { } s) return;
+        var tool = WoodcutterTool(s.World);
+        var village = s.World.System<VillageSystem>();
+        var builder = s.World.System<SettlerSystem>().ById(s.Builder)!;
+        Assert.Same(WorkerGood(s.Site), builder.Look);
+        int builderTools = ((GoodDef)builder.Profession.Definition).Costs.Where(c => ReferenceEquals(GoodLists.GoodOf(c), tool)).Sum(c => c.Amount);
+        int stocked = village.DepotBuildings.Where(d => d.Owner == 0).Sum(d => d.OutputStock.GetCount(tool));
+        // the site is torn down while he walks to it: he goes home and enters a depot
+        Assert.True(s.World.Execute(new DestroyBuilding(s.Site.Id.Value), 0).Accepted);
+        EntityRemoved? entered = null;
+        for (int i = 0; i < 4000 && entered is null; i++)
+        {
+            int from = s.Events.Count;
+            Step(s.World, s.Events);
+            entered = s.Events.Skip(from).OfType<EntityRemoved>().FirstOrDefault(e => e.Id == s.Builder);
+        }
+        Assert.NotNull(entered);
+        Assert.Equal(RemoveReason.Entered, entered.Reason);
+        Assert.Same(WorkerGood(s.Site), entered.Look);
+        // his own tool (the base game's return) and the one paid for him as the woodcutter
+        Assert.Equal(stocked + builderTools + 1, village.DepotBuildings.Where(d => d.Owner == 0).Sum(d => d.OutputStock.GetCount(tool)));
+    }
+
+    [Fact]
+    public void ThePromiseIsSavedWithTheBuildersLook()
+    {
+        if (Open("woodCutter", on: true) is not { } s) return;
+        var bytes = s.World.Save(s.World.CurrentClock);
+        var loaded = World.Load(s.World.Catalog, MatchKit.Registry, Sadk.Engine.Simulation.SaveGame.Parse(bytes, MatchKit.Registry));
+        var builder = loaded.System<SettlerSystem>().ById(s.Builder)!;
+        Assert.Equal(WorkerGood(s.Site).Key, builder.Look?.Key);
+        Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
+        // the loaded settler announces its look after it is added
+        var events = loaded.TakeEvents().ToList();
+        int added = events.FindIndex(e => e is EntityAdded a && a.Id == s.Builder);
+        int look = events.FindIndex(e => e is SettlerLookChanged l && l.Settler == s.Builder);
+        Assert.True(added >= 0 && look > added, "the look follows the settler's announcement");
     }
 
     [Fact]

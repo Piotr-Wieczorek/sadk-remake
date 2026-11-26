@@ -100,6 +100,24 @@ public sealed partial class SettlerSystem : SimSystem
     }
 
     /// <summary>
+    /// A remake addition: <paramref name="settler"/> is drawn as the settler of <paramref name="look"/> (a good of a settler
+    /// type) while it keeps its own profession and job (<see cref="Settler.Look"/>); null, or its own profession, draws it as
+    /// itself again. A change is announced (<see cref="SettlerLookChanged"/>). False and nothing changed when the settler is not
+    /// held here or the good is of no settler type. The base game neither calls it nor reads the look.
+    /// </summary>
+    [ModApi]
+    public bool SetLook(Settler settler, RegistryEntry? look)
+    {
+        if (!ReferenceEquals(ById(settler.Id), settler)) return false;
+        if (look is not null && (look.Definition as GoodDef)?.SettlerType is null or SettlerType.None) return false;
+        if (ReferenceEquals(look, settler.Profession)) look = null;
+        if (ReferenceEquals(settler.Look, look)) return true;
+        settler.Look = look;
+        Emit(new SettlerLookChanged(settler.Id, settler.Player, look));
+        return true;
+    }
+
+    /// <summary>
     /// A remake addition: <paramref name="settler"/> changes its profession to <paramref name="profession"/> in place. The
     /// original has no such step (its order system always makes a new settler, <c>SettlerSpawn::SpawnSettlerOfGood</c>
     /// S 00564e00, and a builder whose site is done goes home, S 0065e1d0); the base game never calls this, so a match
@@ -146,7 +164,7 @@ public sealed partial class SettlerSystem : SimSystem
         if (!lists.Exchange((int)settler.SettlerType, settler, (int)type, made))
             throw new InvalidOperationException($"{settler} is held by id but in no list");
         byId[settler.Id] = made;
-        Emit(new EntityRemoved(settler.Id, EntityKind.Settler, from, settler.Player, cell, fine, RemoveReason.TypeChanged));
+        Emit(new EntityRemoved(settler.Id, EntityKind.Settler, from, settler.Player, cell, fine, RemoveReason.TypeChanged) { Look = settler.Look });
         Emit(new EntityAdded(made.Id, EntityKind.Settler, profession, made.Player, made.Cell, made.FinePos, AddReason.TypeChanged));
         Emit(new SettlerProfessionChanged(made.Id, made.Player, from, profession));
         return made;
@@ -232,7 +250,7 @@ public sealed partial class SettlerSystem : SimSystem
         // the ship link (+0xf8), then SettlerMovement::Destruct S 00657050: the flag queue and the cargo
         FlagQueue?.SettlerDestroyed(s.Movement);
         byId.Remove(s.Id);
-        Emit(new EntityRemoved(s.Id, EntityKind.Settler, s.Profession, s.Player, s.Cell, s.FinePos, reason) { Into = into });
+        Emit(new EntityRemoved(s.Id, EntityKind.Settler, s.Profession, s.Player, s.Cell, s.FinePos, reason) { Into = into, Look = s.Look });
     }
 
     /// <summary>

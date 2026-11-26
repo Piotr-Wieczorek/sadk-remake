@@ -540,6 +540,13 @@ from its stock, and one placed by the sea becomes the one that fetches it from t
 asks only the coastal type's placement rules (`RulesAllowAt`): the landlocked one already stands on the site, so the
 place command's whole test (`CanPlaceAt`) would find the site taken.
 
+A settler can be drawn as another profession while it keeps its own: `SettlerSystem.SetLook(settler, good)` (a good of a
+settler type; null or its own profession draws it as itself) sets `Settler.Look` and sends `SettlerLookChanged`, and the
+screen shows the look's model with the settler's own animations and tool. The look is saved with the settler and counted
+in the state hash, a change of profession drops it, and `EntityRemoved.Look` still holds it when the settler goes. The
+`builderprofession` mod (`src/Mods/BuilderProfession`) uses it to send a builder out in the look of the worker he is to
+become, and that look is all it remembers of the promise.
+
 Every other event the game sends to the screen (`ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
 `HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
 `SimEvent` records) is subscribed to with `On<T>` in any system's `Start`: `On<HitpointsChanged>(e => …)`. The events are
@@ -1855,8 +1862,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
   `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
   `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
-  `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
+  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`,
+  `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
   `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
   `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
   `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,

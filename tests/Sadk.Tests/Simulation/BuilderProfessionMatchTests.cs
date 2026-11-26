@@ -465,8 +465,10 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
         Assert.True(entered, "builder of destroyed site should return home and enter castle");
     }
 
+    // two builders sent while the depot holds their two tools and one spare: the first is promised as a woodcutter (the spare
+    // paid when he leaves), the second is a plain builder; only the first becomes a worker, the second walks home
     [Fact]
-    public void TwoSitesFinishingSameTickShareSingleMissingToolSafely()
+    public void TwoSitesSentWithOneSpareToolPromiseOnlyOneBuilder()
     {
         var registry = MatchKit.RegistryWith(r =>
         {
@@ -507,36 +509,45 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
 
         var workerGood = WorkerGood(sites[0]);
         var tool = GoodLists.GoodOf(((GoodDef)workerGood.Definition).Costs[0])!;
+        // a builder is made of his own tool (ConsumeSettlerGood) and the woodcutter needs one more: tools for two builders and
+        // one spare before they are sent
+        int builderTools = registry.Entries(BaseKinds.Good).Select(e => e.Definition).OfType<GoodDef>()
+            .Where(g => g.SettlerType == SettlerType.Constructor)
+            .Select(g => g.Costs.Where(c => ReferenceEquals(GoodLists.GoodOf(c), tool)).Sum(c => c.Amount)).Max();
+        foreach (var depot in village.DepotBuildings.Where(d => d.Owner == 0))
+            depot.OutputStock.RemoveEntry(tool, depot.OutputStock.GetCount(tool));
+        castle.OutputStock.AddEntry(tool, 2 * builderTools + 1);
+
         var events = new List<SimEvent>();
         var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options() with { Fences = false });
         host.Flush();
-
-        // Wait until both sites have their builders dispatched before setting castle missing-tool count to 1
-        // (constructors themselves also cost 1 tool to spawn).
         for (int i = 0; i < 3000 && !(sites[0].Builder.IsValid && sites[1].Builder.IsValid); i++)
             StepAndCheck(world, host, events);
         var b0 = Assert.IsType<Constructor>(settlers.ById(sites[0].Builder));
         var b1 = Assert.IsType<Constructor>(settlers.ById(sites[1].Builder));
-
-        foreach (var depot in village.DepotBuildings.Where(d => d.Owner == 0))
-            depot.OutputStock.RemoveEntry(tool, depot.OutputStock.GetCount(tool));
-        castle.OutputStock.AddEntry(tool, 1);
+        // exactly one is promised, in the woodcutter's look; the depot has nothing left
+        var promised = Assert.Single(new[] { b0, b1 }, b => b.Look is not null);
+        Assert.Same(workerGood, promised.Look);
+        Assert.Equal(0, castle.OutputStock.GetCount(tool));
 
         for (int i = 0; i < 8000 && (sites[0].UnderConstruction || sites[1].UnderConstruction || sites[0].Builder.IsValid || sites[1].Builder.IsValid); i++)
             StepAndCheck(world, host, events);
 
         Assert.Equal(1, sites.Sum(x => x.WorkerCount));
-        Assert.Equal(0, castle.OutputStock.GetCount(tool));
         var converted = Assert.Single(events.OfType<SettlerProfessionChanged>());
+        Assert.Equal(promised.Id, converted.Settler);
         var rejectedId = converted.Settler == b0.Id ? b1.Id : b0.Id;
         if (settlers.ById(rejectedId) is { } remaining)
         {
             var rejected = Assert.IsType<Constructor>(remaining);
             Assert.Equal(SettlerStates.GoingHome, rejected.State);
+            Assert.Equal(0, castle.OutputStock.GetCount(tool));
         }
         else
         {
+            // the plain builder brought his own tool back, nothing more
             Assert.Contains(events, e => e is EntityRemoved { Reason: RemoveReason.Entered } r && r.Id == rejectedId);
+            Assert.Equal(builderTools, village.DepotBuildings.Where(d => d.Owner == 0).Sum(d => d.OutputStock.GetCount(tool)));
         }
     }
 

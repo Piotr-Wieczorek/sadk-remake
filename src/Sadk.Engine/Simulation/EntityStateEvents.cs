@@ -62,6 +62,18 @@ public sealed record WorkplaceChanged(EntityId Settler, EntityId Workplace) : Si
 public sealed record SettlerProfessionChanged(EntityId Settler, int Owner, RegistryEntry From, RegistryEntry To) : SimEvent;
 
 /// <summary>
+/// A settler's look changed: the profession it is drawn as while it keeps its own (a remake addition the original has no
+/// field for, <c>Settler.Look</c>): the presentation draws its figure as the settler of <paramref name="Look"/> (its model and
+/// colours), with its own profession's animations and tool, or as its own profession again when <paramref name="Look"/> is
+/// null. A loaded settler with a look announces it after its <see cref="EntityAdded"/>.
+/// </summary>
+/// <param name="Settler">the settler</param>
+/// <param name="Owner">its owner</param>
+/// <param name="Look">the profession it is drawn as (a good of a settler type), null for its own</param>
+[ModApi]
+public sealed record SettlerLookChanged(EntityId Settler, int Owner, RegistryEntry? Look) : SimEvent;
+
+/// <summary>
 /// An entity's action timer (sim-boundary.md §6.1, <c>IActionTimerView</c>; settlers-jobs.md §2.5): the running kind (0 none),
 /// the ticks left and the duration it was started with (float32, as the simulation keeps them).
 /// </summary>
