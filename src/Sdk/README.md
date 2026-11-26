@@ -321,11 +321,58 @@ A main-menu entry, written as data in `intents.xml`:
 </Intents>
 ```
 
-The entry becomes a button of the main menu made like the original's. One mod's entry stands on the main panel above
-"Exit"; with more, one button there ("Mods & tools") opens a panel that lists them all. `tip` (a text or text key) is
-what the menu's hover help shows for it. An entry with `button` (a button of `menumain.xml`: `BtFreegame`, `BtLoad`,
-`BtSettings`, `BtExitGame`, `BtCampaign`, …) takes over that button's click instead: core.game binds free game and load
-game so, and a mod replaces either by adding an entry that names the same button.
+The entry becomes a button of the main menu made like the original's: without `panel` and `order` it stands on the main
+panel above "Exit". The whole menu is made of such entries: the original's buttons are entries too, declared the same way
+in core.mainmenu's `intents.xml` (and core.game's, for free game and load game), so your mod can put its entries anywhere
+among them, replace them or take them away:
+
+| Parameter | What it does |
+|---|---|
+| `id` | the entry; adding one of the same id again replaces it |
+| `text`, `tip` | its caption and what the hover help shows (a text or a text key) |
+| `emit`, `params` | the intent its click emits, with `name=value&name=value` (`&amp;` in XML); an entry without `emit` is shown disabled |
+| `panel` | the panel it stands on: `PanelMain` (the default), `PanelSinglePlayer`, `PanelCampaign`, `core.mainmenu.extras` ("Mods & tools", where the tools go), or a panel of yours |
+| `order` | its place on the panel, lower first: the original's buttons are 100, 200, …, the panel's last button ("Exit", "Back") 1000; without one it stands above that last button (900) |
+| `button` | a button of `menumain.xml` (`BtSinglePlayer`, `BtFreegame`, `BtCampaign`, `CampaignBack0`, …) whose look, caption, hover help and hotkey it takes; of the entries on one panel naming the same button the one added last stands, so naming `BtFreegame` replaces core.game's free game |
+| `hotkey` | a key that clicks it: one character, or two digits for a key code (`27` Esc) |
+| `enabled` | a condition it is enabled by (below) |
+
+The panels stack their entries in the layout's rows; entries that do not fit above the banner's logo scroll above the
+panel's last one. To take one of the base game's buttons away, remove the listener that adds it
+(`<On id="core.mainmenu.menu.credits" remove="true"/>`; the ids are in core.mainmenu's `intents.xml`), or emit
+`core.mainmenu.removemenuitem { id }`.
+
+A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, preset?, limit?, rows? }` (`back` the panel
+"Back" returns to, `PanelMain` by default; `preset` the lobby camera's preset, −1 none); give it a way there and a way back:
+
+```xml
+<On id="vikings.menu.panel" event="engine.start" emit="core.mainmenu.addmenupanel">
+  <Set name="id" value="vikings.sagas"/>
+</On>
+<On id="vikings.menu.open" event="engine.start" emit="core.mainmenu.addmenuitem">
+  <Set name="id" value="vikings.sagas"/>
+  <Set name="text" value="Sagas"/>
+  <Set name="emit" value="core.mainmenu.panel"/>
+  <Set name="params" value="id=vikings.sagas"/>
+</On>
+<On id="vikings.menu.back" event="engine.start" emit="core.mainmenu.addmenuitem">
+  <Set name="id" value="vikings.sagas.back"/>
+  <Set name="panel" value="vikings.sagas"/>
+  <Set name="text" value="!BACK"/>
+  <Set name="emit" value="core.mainmenu.back"/>
+  <Set name="hotkey" value="27"/>
+  <Set name="order" value="1000"/>
+</On>
+```
+
+The menu's own actions are intents your entries may emit too: `core.mainmenu.panel { id }`, `core.mainmenu.back`,
+`core.mainmenu.credits`, `core.mainmenu.continue`, `core.mainmenu.exit`. A condition is code: register it in your
+`OnLoad` with `MainMenuConditions.Register("vikings.online", () => …)` and dispose the result in `OnUnload`; core.mainmenu's
+own is `core.mainmenu.lastsave` ("Continue").
+
+A mission tile's click is the event `core.mainmenu.campaignmap { map, resources, campaign, index }`; core.game's listener
+`core.game.campaignmap` starts the match on it. Replace that listener by its id, or listen with a condition
+(`when="campaign=Vikings"`), to start your campaign's maps your own way.
 
 The campaign panel shows the campaign `menumain.xml` names (`campaignName="Main"`) from `game/ui/layout/campaigns.xml`
 (`Sadk.Presentation.Campaign.CampaignTable`; a mod changes it or adds a campaign of its own through the data stage), and
@@ -1755,6 +1802,7 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Work`: `IJobStepKind`, `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`,
   `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
   `WorkBehaviourAttribute`, `WorkContext`
+- `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,

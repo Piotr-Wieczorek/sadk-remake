@@ -1,6 +1,5 @@
 using System.Xml.Linq;
 using Sadk.Engine;
-using Sadk.Engine.Intents;
 
 namespace Sadk.Presentation.Campaign;
 
@@ -141,14 +140,4 @@ public static class CampaignRules
     /// The text key of a tile's hover headline (<c>UpdateCampaignMapHover</c> S 005e2d30): <c>!MISSION &lt;index+1&gt;</c>.
     /// </summary>
     public static string Headline(int index) => $"!MISSION {index + 1}";
-
-    /// <summary>
-    /// <c>StartCampaignMap</c> S 005df2c0 as the remake starts a match: a new game on the map's file with the difficulty
-    /// (the descriptor's <c>+0x20</c>, which becomes every player's <c>+0xec</c>: core.game's <c>resources</c>), the players
-    /// from the map (a campaign map ignores the free game's slots), the loading screen, and <paramref name="back"/> as the way
-    /// out. [TODO] S 005df2c0: map type 0x65 (a <c>.a2m</c> scenario, kind 1) has no start path in the remake; the install
-    /// ships none.
-    /// </summary>
-    public static Intent StartIntent(CampaignMap map, int difficulty, string back) =>
-        Intent.Of("core.game.match", ("map", map.FileName), ("resources", difficulty), ("loading", true), ("back", back));
 }

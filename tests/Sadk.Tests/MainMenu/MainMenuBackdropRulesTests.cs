@@ -6,8 +6,8 @@ namespace Sadk.Tests.MainMenu;
 
 /// <summary>
 /// The rules of the 3D world behind the main menu (<see cref="MainMenuRules.WorldWrite"/>; sadk-resurrected
-/// docs/sim/lobby-rendering.md §3.9, frontend-screens.md §3.2): <c>BG_3D</c>, the writes of <c>worldActive</c>, the camera
-/// preset of a panel.
+/// docs/sim/lobby-rendering.md §3.9, frontend-screens.md §3.2): <c>BG_3D</c> and the writes of <c>worldActive</c>; the camera
+/// preset of a panel is the panel's declaration (<see cref="MainMenuIntentsTests"/>).
 /// </summary>
 public sealed class MainMenuBackdropRulesTests
 {
@@ -40,16 +40,6 @@ public sealed class MainMenuBackdropRulesTests
         // cleared: continue, a mission tile, StartFreeGame, the lobby into the game, Main's destructor
         foreach (var w in new[] { WorldWrite.ContinueClicked, WorldWrite.CampaignMapStarted, WorldWrite.FreeGameStarted, WorldWrite.LobbyToGame, WorldWrite.MenuDestroyed })
             Assert.False(WorldActiveAfter(w), w.ToString());
-    }
-
-    [Fact]
-    public void PanelsZeroAndOneCutTheCameraAndTheCampaignPanelLeavesIt()
-    {
-        Assert.Equal(0, PresetOfPanel(PanelMain));
-        Assert.Equal(1, PresetOfPanel(PanelSinglePlayer));
-        Assert.Null(PresetOfPanel(PanelCampaign));
-        Assert.Null(PresetOfPanel(NoPanel));
-        Assert.Null(PresetOfPanel(PanelMods));
     }
 
     [Fact]

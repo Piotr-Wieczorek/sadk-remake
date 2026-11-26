@@ -33,8 +33,9 @@ public partial class MainMenuView
 
     void CampaignBuild(UiElement root, string? name)
     {
-        var panelElement = root.Child("Banner").Child("PanelCampaign");
-        if (panels[MainMenuRules.PanelCampaign] is not { } panelCampaign) return;
+        // the campaign panel stands when it is declared (core.mainmenu's intents.xml)
+        var panelElement = root.Child("Banner").Child(MainMenuRules.PanelCampaign);
+        if (!panels.TryGetValue(MainMenuRules.PanelCampaign, out var panelCampaign)) return;
         scroller = panelCampaign.FindChild("CampaignScroller", true, false) as MenuScroller;
         scroller?.Setup(ui, panelElement.Child("CampaignScroller"));
         tiles = new MainMenuButton?[CampaignRules.MaxTiles];
@@ -112,9 +113,10 @@ public partial class MainMenuView
     }
 
     /// <summary>
-    /// <c>StartCampaignMap</c> S 005df2c0 from a tile's click (keys 0x0b..0x15): a new game on the map with the difficulty of the
-    /// highest marked button (2 when none is), back to the main menu afterwards. The original returns to panel 0 after a match
-    /// (<c>AppState_ActivateMainScreen</c> S 005d9ef0 reloads the layout, which switches to panel 0) [inferred].
+    /// <c>StartCampaignMap</c> S 005df2c0 from a tile's click (keys 0x0b..0x15): the event <see cref="CampaignMapChosen"/> with the
+    /// map and the difficulty of the highest marked button (2 when none is); core.game's <c>intents.xml</c> starts a new game on it
+    /// with the main menu as the way back. The original returns to panel 0 after a match (<c>AppState_ActivateMainScreen</c>
+    /// S 005d9ef0 reloads the layout, which switches to panel 0) [inferred].
     /// </summary>
     void StartCampaignMap(int index)
     {
@@ -122,7 +124,8 @@ public partial class MainMenuView
         // S 005df2c0 starts with System::ClearWorldActive
         WriteWorld(MainMenuRules.WorldWrite.CampaignMapStarted);
         var marked = difficultyButtons.Select(b => b is { Marked: true }).ToArray();
-        Emit(CampaignRules.StartIntent(campaign.Maps[index], CampaignRules.MarkedDifficulty(marked), "core.mainmenu.main"));
+        CloseCredits();
+        intents.Emit(new CampaignMapChosen(campaign.Maps[index].FileName, CampaignRules.MarkedDifficulty(marked), campaign.Name, index));
     }
 
     void CampaignEnter(float seconds)

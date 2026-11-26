@@ -1,6 +1,7 @@
-using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Campaign;
 
 // at the start the main menu shows (other mods may route or replace this listener by its id)
 [assembly: On("engine.start", Id = "core.mainmenu.boot", Emit = "core.mainmenu.main")]
@@ -8,36 +9,73 @@ using Sadk.Engine.Mods;
 namespace Core.MainMenu;
 
 /// <summary>
-/// core.mainmenu (docs/remake/mods.md §11a): the original's main menu (<c>nMenu::Main</c>, <c>menumain.xml</c>; frontend-screens.md
-/// §3.2–§3.8) as a mode (<see cref="MainMenuView"/>), and the entries mods add to it with <c>core.mainmenu.addmenuitem</c>.
+/// core.mainmenu (docs/remake/mods.md §11a.4): the original's main menu (<c>nMenu::Main</c>, <c>menumain.xml</c>;
+/// frontend-screens.md §3.2–§3.8) as a mode (<see cref="MainMenuView"/>), made entirely of what the mods declare through
+/// intents: its panels (<c>core.mainmenu.addmenupanel</c>, <see cref="MenuPanel"/>) and their entries
+/// (<c>core.mainmenu.addmenuitem</c>, <see cref="MenuItem"/>).
 /// <para>
-/// An entry either takes over a button of the layout (<see cref="MenuItem.Button"/>: core.game's free game and load game take
-/// <c>BtFreegame</c> and <c>BtLoad</c>, the menu's own settings and exit take <c>BtSettings</c> and <c>BtExitGame</c>), or
-/// becomes a button of its own on <c>PanelMain</c>, made from the layout's <c>mainmenubutton</c> template like the original's
-/// and placed above <c>BtExitGame</c> (the menu's own "Mods" entry, the tools' entries). A mod replaces what a layout button does
-/// by adding an entry that names it.
+/// The menu's own panels and buttons are declared the same way, by listeners in core.mainmenu's <c>intents.xml</c> (free game
+/// and load game by core.game's), so the original's menu is one set of entries that a mod extends, replaces (an entry of the
+/// same id, or one naming the same layout button on the same panel) or takes away (by removing the listener that adds it, or
+/// with <c>core.mainmenu.removemenuitem</c>). The layout gives the looks and the places: an entry that names a layout button
+/// takes that button's element, the others are made from the layout's <c>mainmenubutton</c> template, and a panel stacks its
+/// entries in the layout's rows by their order. What the original's <c>HandleButtonClicks</c> S 005e27c0 does per button
+/// are handlers the entries emit: <c>core.mainmenu.panel</c> (<c>SwitchPanel</c> S 005df8b0), <c>core.mainmenu.back</c>
+/// (<c>GoBackPanel</c> S 005dfc00), <c>core.mainmenu.credits</c>, <c>core.mainmenu.continue</c> (<c>ContinueLastSavegame</c>
+/// S 005dfef0) and <c>core.mainmenu.exit</c>; a mission tile announces <see cref="CampaignMapChosen"/>, which core.game's
+/// <c>intents.xml</c> turns into a match.
 /// </para>
 /// </summary>
 public sealed class MainMenuMod : IClientMod
 {
-    readonly List<MenuItem> items = new();
+    readonly List<MenuItem> added = new();
+    readonly List<MenuPanel> panels = new();
+    ModContext? ctx;
+    IDisposable? lastSave;
+
+    /// <summary>
+    /// The entries in the order they were added (a replaced entry counts as added anew).
+    /// </summary>
+    public IReadOnlyList<MenuItem> Added => added;
 
     /// <summary>
     /// The entries in their order (lower first, then as added).
     /// </summary>
-    public IReadOnlyList<MenuItem> Items => items.Select((item, i) => (item, i)).OrderBy(x => x.item.Order).ThenBy(x => x.i).Select(x => x.item).ToList();
+    public IReadOnlyList<MenuItem> Items => MainMenuRules.Ordered(added);
 
     /// <summary>
-    /// The entries changed; an open menu shows them again.
+    /// The panels in the order they were declared.
+    /// </summary>
+    public IReadOnlyList<MenuPanel> Panels => panels;
+
+    /// <summary>
+    /// The panel of the id, or null.
+    /// </summary>
+    public MenuPanel? Panel(string id) => panels.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>
+    /// The entries or the panels changed; an open menu shows them again.
     /// </summary>
     public event Action? Changed;
 
     /// <summary>
-    /// <c>core.mainmenu.exit</c>: the open menu asks whether to leave the game (<c>BtExitGame</c>'s requester).
+    /// The open menu, while <c>core.mainmenu.main</c> is the mode.
     /// </summary>
-    public event Action? ExitRequested;
+    internal MainMenuView? View { get; set; }
 
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new MainMenuSettings());
+    public void OnLoad(ModContext ctx)
+    {
+        this.ctx = ctx;
+        ctx.AddSettingsStage(new MainMenuSettings());
+        // BtContinue is enabled only with a last save (S 005e1dfd)
+        lastSave = MainMenuConditions.Register(MainMenuConditions.LastSave, () => UserProfile.Current.LastSaveName.Length > 0);
+    }
+
+    public void OnUnload(ModContext ctx)
+    {
+        lastSave?.Dispose();
+        lastSave = null;
+    }
 
     /// <summary>
     /// Adds an entry, or replaces the entry of the same id (so a mod may add its entries at every start).
@@ -45,42 +83,144 @@ public sealed class MainMenuMod : IClientMod
     [Handler("core.mainmenu.addmenuitem")]
     void AddMenuItem(MenuItem item)
     {
-        items.RemoveAll(i => i.Id == item.Id);
-        items.Add(item);
+        added.RemoveAll(i => i.Id == item.Id);
+        added.Add(item);
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// <c>HandleButtonClicks</c> S 005e27c0, key 4 (<c>BtExitGame</c>): the requester "exit to desktop" (dialog slot 4), whose yes
-    /// emits <c>engine.quit</c>.
+    /// Takes the entry of the id away.
+    /// </summary>
+    [Handler("core.mainmenu.removemenuitem")]
+    void RemoveMenuItem(MenuItemId item)
+    {
+        if (added.RemoveAll(i => i.Id == item.Id) > 0) Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Declares a panel, or replaces the panel of the same id.
+    /// </summary>
+    [Handler("core.mainmenu.addmenupanel")]
+    void AddMenuPanel(MenuPanel panel)
+    {
+        panels.RemoveAll(p => p.Id == panel.Id);
+        panels.Add(panel);
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// <c>SwitchPanel</c> S 005df8b0: the open menu shows the panel; without an open menu the menu opens on it.
+    /// </summary>
+    [Handler("core.mainmenu.panel")]
+    void ShowPanel(MenuPanelId panel)
+    {
+        if (View is { } view) view.SwitchPanel(panel.Id);
+        else ctx?.Intents.Emit(Intent.Of("core.mainmenu.main", ("panel", panel.Id)));
+    }
+
+    /// <summary>
+    /// <c>GoBackPanel</c> S 005dfc00: the open menu shows the shown panel's <see cref="MenuPanel.Back"/>.
+    /// </summary>
+    [Handler("core.mainmenu.back")]
+    void Back() => View?.GoBack();
+
+    /// <summary>
+    /// <c>BtCredits</c> (S 005e27c0 key 3): the open menu shows the credits.
+    /// </summary>
+    [Handler("core.mainmenu.credits")]
+    void Credits() => View?.OpenCredits();
+
+    /// <summary>
+    /// <c>BtContinue</c> (S 005e27c0 key 8, <c>ContinueLastSavegame</c> S 005dfef0): the profile's last save loads, or the open
+    /// menu says it is missing.
+    /// </summary>
+    [Handler("core.mainmenu.continue")]
+    void Continue() => View?.ContinueLastSavegame();
+
+    /// <summary>
+    /// <c>BtExitGame</c> (S 005e27c0 key 4): the open menu asks whether to leave the game (the requester "exit to desktop",
+    /// dialog slot 4), whose yes emits <c>engine.quit</c>.
     /// </summary>
     [Handler("core.mainmenu.exit")]
-    void Exit() => ExitRequested?.Invoke();
-
-    /// <summary>
-    /// The entry that takes over the layout button <paramref name="button"/> (the last added of that button), or null.
-    /// </summary>
-    public MenuItem? ItemFor(string button) => Items.LastOrDefault(i => i.Button == button);
+    void Exit() => View?.OpenExitRequester();
 }
 
 /// <summary>
-/// An entry of the main menu: its button shows <c>Text</c> (a text key such as <c>!SINGLE PLAYER</c> is translated, other
-/// text is shown as it is) and emits <c>Emit</c> (a mode, an overlay or a handler) with <c>Params</c>
-/// (<c>name=value&amp;name=value</c>); <c>Order</c> places the buttons of their own (the menu's own "Mods" is 900).
-/// <c>Button</c> names a button of <c>menumain.xml</c> (<c>BtFreegame</c>, <c>BtSettings</c>, …) whose click the entry takes over;
-/// its text is then the layout's. <c>Tip</c> is the text (key) the hover help shows for a button of its own.
+/// An entry of the main menu (<c>core.mainmenu.addmenuitem</c>): a button on <c>Panel</c> that emits <c>Emit</c> (a mode,
+/// an overlay or a handler) with <c>Params</c> (<c>name=value&amp;name=value</c>).
+/// <para>
+/// <c>Button</c> names a button of <c>menumain.xml</c> (<c>BtSinglePlayer</c>, <c>BtFreegame</c>, <c>CampaignBack0</c>, …)
+/// whose element the entry takes: its look, its caption, its hover help and its hotkey; of the entries on one panel that name
+/// the same button the one added last stands. Without one the button is made from the layout's <c>mainmenubutton</c>.
+/// <c>Text</c> (a text key such as <c>!SINGLE PLAYER</c> is translated, other text is shown as it is), <c>Tip</c> (what the
+/// hover help shows) and <c>Hotkey</c> (the layout's form: one character, or two digits for a key code, <c>27</c> Esc) replace
+/// the layout button's when given. <c>Order</c> places the entry among its panel's (lower first; the menu's own are 100, 200,
+/// … and its last button, "Exit" or "Back", 1000; an entry without one stands above that last button). <c>Enabled</c> names a
+/// condition (<see cref="MainMenuConditions"/>) the button is enabled by; an entry without <c>Emit</c> is shown disabled.
+/// </para>
 /// </summary>
-public sealed record MenuItem(string Id, string Text, string Emit, string? Params = null, int Order = 100, string? Button = null, string? Tip = null)
+[ModApi]
+public sealed record MenuItem(string Id, string? Text = null, string? Emit = null, string? Params = null, int Order = 900,
+    string? Panel = null, string? Button = null, string? Tip = null, string? Hotkey = null, string? Enabled = null)
 {
     /// <summary>
-    /// The intent the entry emits.
+    /// The panel an entry without <c>Panel</c> stands on.
     /// </summary>
-    public Intent Intent => Intent.Parse(Params is { Length: > 0 } p ? $"{Emit}?{p}" : Emit);
+    public const string DefaultPanel = MainMenuRules.PanelMain;
+
+    /// <summary>
+    /// The panel the entry stands on.
+    /// </summary>
+    public string PanelId => Panel is { Length: > 0 } p ? p : DefaultPanel;
+
+    /// <summary>
+    /// The intent the entry emits, or null for none (the button is disabled).
+    /// </summary>
+    public Intent? Intent => Emit is { Length: > 0 } e ? Sadk.Engine.Intents.Intent.Parse(Params is { Length: > 0 } p ? $"{e}?{p}" : e) : null;
 }
 
 /// <summary>
-/// <c>core.mainmenu.main</c> (<c>nMenu::Main::Activate</c> S 005deee0): the menu built anew from its layout at every activation,
-/// on the panel <c>panel</c> (0 when not given, as <c>OnInitLoadXml</c> S 005e0bb0 switches to panel 0).
+/// A panel of the main menu (<c>core.mainmenu.addmenupanel</c>): the layout's element of the name <c>Id</c> under
+/// <c>Banner</c> (<c>PanelMain</c>, <c>PanelSinglePlayer</c>, <c>PanelCampaign</c>), or a panel made as <c>PanelSinglePlayer</c>
+/// is (a picture over the banner) for any other id. A layout panel that no declaration names is not built.
+/// <para>
+/// <c>Back</c> is the panel <c>core.mainmenu.back</c> shows from it (<c>GoBackPanel</c> S 005dfc00); <c>Preset</c> the lobby
+/// camera preset that showing it cuts to, −1 for none (<c>SwitchPanel</c> S 005df8b0). With <c>Rows</c> the entries stand in
+/// the layout's rows (the panel's own buttons' first row and spacing; <c>PanelMain</c>'s for a panel the layout lacks), in their
+/// order, the last one's bottom above where the banner's element <c>Limit</c> starts to draw (its picture's first row that is
+/// not fully transparent; the panel's bottom when the layout has no element of that name); entries that do not fit scroll in
+/// the rows above the last one. Without it an entry stands where its layout
+/// button stands (the campaign panel), and an entry without a layout button is not shown.
+/// </para>
+/// </summary>
+[ModApi]
+public sealed record MenuPanel(string Id, string Back = MainMenuRules.PanelMain, int Preset = -1, string Limit = "LogoSettlers", bool Rows = true);
+
+/// <summary>
+/// The parameter of <c>core.mainmenu.removemenuitem</c>: the entry's id.
+/// </summary>
+public sealed record MenuItemId(string Id);
+
+/// <summary>
+/// The parameter of <c>core.mainmenu.panel</c>: the panel's id.
+/// </summary>
+public sealed record MenuPanelId(string Id);
+
+/// <summary>
+/// <c>core.mainmenu.campaignmap</c>: a mission tile was clicked (<c>StartCampaignMap</c> S 005df2c0): <c>Map</c> the map's file,
+/// <c>Resources</c> the campaign difficulty, the highest marked difficulty button (2 when none is; the descriptor's
+/// <c>+0x20</c>, which becomes every player's <c>+0xec</c>, the start resources: the panel's headline is
+/// <c>!LOBBY_START_RESOURCES_LABEL</c>), <c>Campaign</c> and <c>Index</c> the campaign's name and the tile. core.game's
+/// <c>intents.xml</c> starts the match on it; a mod replaces that listener by its id or adds one of its own.
+/// </summary>
+[ModApi]
+[Event("core.mainmenu.campaignmap")]
+public sealed record CampaignMapChosen(string Map, int Resources, string Campaign = "", int Index = -1);
+
+/// <summary>
+/// <c>core.mainmenu.main</c> (<c>nMenu::Main::Activate</c> S 005deee0): the menu built anew from its layout and the declared
+/// entries at every activation, on the panel <c>panel</c> (<c>PanelMain</c> when not given, as <c>OnInitLoadXml</c> S 005e0bb0
+/// switches to panel 0).
 /// </summary>
 [Mode("core.mainmenu.main")]
 public sealed class MainMenuMode : Mode<MainMenuParams>
@@ -97,8 +237,8 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
 
     protected override object? Enter(MainMenuParams p)
     {
-        int panel = p.Panel is MainMenuRules.NoPanel or < 0 or > MainMenuRules.PanelMods ? MainMenuRules.PanelMain : p.Panel;
-        view = new MainMenuView(mod, ctx, Intents, panel);
+        view = new MainMenuView(mod, ctx, Intents, MainMenuRules.PanelId(p.Panel));
+        mod.View = view;
         // nMenu::Main::Activate S 005deee0: the main theme (menu track 0 of the music document)
         Sadk.Presentation.Audio.AudioService.Current?.MenuMusic.Play("main");
         return view;
@@ -106,16 +246,17 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
 
     public override void Exit()
     {
+        if (mod.View == view) mod.View = null;
         view?.Detach();
         view = null;
     }
 }
 
 /// <summary>
-/// <c>core.mainmenu.main</c>'s parameters: the panel shown first (0 <c>PanelMain</c>, 1 <c>PanelSinglePlayer</c>, 2
-/// <c>PanelCampaign</c>, 4 the remake's <c>PanelMods</c>).
+/// <c>core.mainmenu.main</c>'s parameters: the panel shown first, by its id (<c>PanelMain</c>, <c>PanelSinglePlayer</c>,
+/// <c>PanelCampaign</c>, a mod's panel), or by the original's number of it (<c>activePanel</c>: 0, 1, 2).
 /// </summary>
-public sealed record MainMenuParams(int Panel = MainMenuRules.PanelMain);
+public sealed record MainMenuParams(string? Panel = null);
 
 /// <summary>
 /// The main menu's type variations, declared in core.mainmenu's <c>assets/ui/theme.tres</c> (merged into the UI theme,

@@ -18,12 +18,13 @@ public class ModApiSurfaceTests
     }
 
     /// <summary>
-    /// The assemblies whose marks the guide lists: the engine, the presentation and core.game's (the main menu has none).
+    /// The assemblies whose marks the guide lists: the engine, the presentation, core.game's and core.mainmenu's.
     /// </summary>
     static IEnumerable<Assembly> Assemblies() => new[]
     {
         typeof(ModApiAttribute).Assembly, typeof(Sadk.Presentation.Rendering.WorldLayers).Assembly,
         typeof(Core.Game.CoreGameMod).Assembly, typeof(Core.Game.Rendering.MapLayers).Assembly,
+        typeof(Core.MainMenu.MainMenuMod).Assembly,
     };
 
     static string Name(Type t) =>

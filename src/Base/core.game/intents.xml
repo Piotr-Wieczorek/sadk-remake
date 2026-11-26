@@ -1,22 +1,33 @@
-<!-- core.game's entries in the main menu: pure wiring, so written as data (docs/remake/mods.md §11a). "Free game" opens the
-     free-game panel (the overlay core.game.freegame, declared by its attribute); its text is the original's key of the main
-     menu's BtFreegame (menumain.xml), whose click the entry takes over (button BtFreegame; "Load game" takes BtLoad). The listener names core.mainmenu, an optional dependency: without the main menu it is
-     left out with a warning and the panel stays reachable by its intent. -->
+<!-- core.game in the main menu: pure wiring, so written as data (docs/remake/mods.md §11a.4). Its two buttons on the main
+     menu's single-player panel (HandleButtonClicks S 005e27c0 keys 6 and 7): "Free game" opens the free-game panel (the
+     overlay core.game.freegame), "Load game" the load panel (core.game.loadgame), each taking the layout's button of
+     menumain.xml (BtFreegame, BtLoad: look, caption, hover help, hotkey) in its row of the panel. The listeners name
+     core.mainmenu, an optional dependency: without the main menu they are left out with a warning and the panels stay
+     reachable by their intents. -->
 <Intents>
   <Listeners>
     <On id="core.game.menu.freegame" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.game.freegame"/>
-      <Set name="text" value="!FREE GAME"/>
-      <Set name="emit" value="core.game.freegame"/>
-      <Set name="order" value="50"/>
+      <Set name="panel" value="PanelSinglePlayer"/>
       <Set name="button" value="BtFreegame"/>
+      <Set name="emit" value="core.game.freegame"/>
+      <Set name="order" value="200"/>
     </On>
     <On id="core.game.menu.loadgame" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.game.loadgame"/>
-      <Set name="text" value="!LOAD GAME"/>
-      <Set name="emit" value="core.game.loadgame"/>
-      <Set name="order" value="60"/>
+      <Set name="panel" value="PanelSinglePlayer"/>
       <Set name="button" value="BtLoad"/>
+      <Set name="emit" value="core.game.loadgame"/>
+      <Set name="order" value="300"/>
+    </On>
+    <!-- A mission tile's click (StartCampaignMap S 005df2c0, the event core.mainmenu.campaignmap { map, resources, campaign,
+         index }): a new game on the map's file with the campaign difficulty as the start resources (the descriptor's +0x20,
+         which becomes every player's +0xec), the players from the map (a campaign map ignores the free game's slots), the
+         loading screen, and the main menu as the way out; map and resources pass through, as core.game.match declares them.
+         [TODO] S 005df2c0: map type 0x65 (a .a2m scenario, kind 1) has no start path in the remake; the install ships none. -->
+    <On id="core.game.campaignmap" event="core.mainmenu.campaignmap" emit="core.game.match">
+      <Set name="loading" value="true"/>
+      <Set name="back" value="core.mainmenu.main"/>
     </On>
   </Listeners>
 </Intents>

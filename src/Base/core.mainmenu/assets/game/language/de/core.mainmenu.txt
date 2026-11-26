@@ -2,7 +2,7 @@
 !core.mainmenu.mods	MODS
 !core.mainmenu.mods.tip	Mods ein- und ausschalten und ihre Profile einrichten.
 !core.mainmenu.extras	MODS & WERKZEUGE
-!core.mainmenu.extras.tip	Die Einträge, die Mods dem Hauptmenü hinzufügen, und die Mod-Verwaltung.
+!core.mainmenu.extras.tip	Die Mod-Verwaltung und die Werkzeuge, die Mods dem Hauptmenü hinzufügen.
 !core.mainmenu.build	SAdK Remake – Entwicklungsversion
 !core.mainmenu.menu	HAUPTMENÜ
 !core.mainmenu.backdrop	3D-Menühintergrund

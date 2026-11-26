@@ -10,39 +10,81 @@ namespace Core.MainMenu;
 public static class MainMenuRules
 {
     /// <summary>
-    /// <c>activePanel</c> (<c>Main +0x1f0</c>): 0 <c>PanelMain</c>, 1 <c>PanelSinglePlayer</c>, 2 <c>PanelCampaign</c>, 3 none (the
-    /// constructor's value).
+    /// The layout's panels (<c>activePanel</c>, <c>Main +0x1f0</c>: 0 <c>PanelMain</c>, 1 <c>PanelSinglePlayer</c>, 2
+    /// <c>PanelCampaign</c>), by the names of their elements below <c>Banner</c>, which are their ids as panels of the menu
+    /// (<see cref="MenuPanel"/>).
     /// </summary>
-    public const int PanelMain = 0, PanelSinglePlayer = 1, PanelCampaign = 2, NoPanel = 3;
+    public const string PanelMain = "PanelMain", PanelSinglePlayer = "PanelSinglePlayer", PanelCampaign = "PanelCampaign";
 
     /// <summary>
-    /// The remake's own fourth panel, <c>PanelMods</c>: the mods' entries, when more than one has no button of the layout.
+    /// The panel <c>core.mainmenu.main { panel }</c> names: its id, or the original's number of it (0, 1, 2); <c>PanelMain</c>
+    /// when none is given.
     /// </summary>
-    public const int PanelMods = 4;
-
-    /// <summary>
-    /// The panels' element names below <c>Banner</c>, by panel number (none for 3).
-    /// </summary>
-    public static readonly string[] PanelNames = { "PanelMain", "PanelSinglePlayer", "PanelCampaign", "", "PanelMods" };
-
-    /// <summary>
-    /// The most mods' entries <c>PanelMain</c> takes as buttons of their own above <c>BtExitGame</c>; with more, one button there
-    /// opens <see cref="PanelMods"/> with all of them (the banner's logo stands below <c>BtExitGame</c>'s row, so the main panel
-    /// has room for one more row).
-    /// </summary>
-    public const int InlineEntries = 1;
-
-    /// <summary>
-    /// The buttons <c>OnInitLoadXml</c> S 005e0bb0 registers, by key (<c>HandleButtonClicks</c> S 005e27c0 polls the active
-    /// panel's in this order); keys 0x0b..0x15 are the tiles <c>Campaign0..10</c>, 0x16 <c>CampaignBack1</c> (not in the layout).
-    /// <c>BtMultiplayer</c> is not registered.
-    /// </summary>
-    public static readonly (int Panel, int Key, string Name)[] Buttons =
+    public static string PanelId(string? panel) => panel switch
     {
-        (0, 0, "BtSinglePlayer"), (0, 1, "BtLobby"), (0, 2, "BtSettings"), (0, 3, "BtCredits"), (0, 4, "BtExitGame"),
-        (1, 5, "BtCampaign"), (1, 6, "BtFreegame"), (1, 7, "BtLoad"), (1, 8, "BtContinue"), (1, 9, "BtBack"),
-        (2, 10, "CampaignBack0"), (2, 0x16, "CampaignBack1"),
+        null or "" or "0" => PanelMain,
+        "1" => PanelSinglePlayer,
+        "2" => PanelCampaign,
+        _ => panel,
     };
+
+    /// <summary>
+    /// Entries in their order: lower <see cref="MenuItem.Order"/> first, then as added (<paramref name="added"/> is in the order
+    /// they were added).
+    /// </summary>
+    public static IReadOnlyList<MenuItem> Ordered(IEnumerable<MenuItem> added) =>
+        added.Select((item, i) => (item, i)).OrderBy(x => x.item.Order).ThenBy(x => x.i).Select(x => x.item).ToList();
+
+    /// <summary>
+    /// The entries a panel shows, in their order (<see cref="Ordered"/>): those on <paramref name="panel"/>, of which an entry
+    /// that names the same layout button as one added later gives way to it (a mod takes a button over by adding an entry
+    /// that names it).
+    /// </summary>
+    public static IReadOnlyList<MenuItem> PanelEntries(IReadOnlyList<MenuItem> added, string panel)
+    {
+        var on = added.Where(i => i.PanelId == panel).ToList();
+        var kept = on.Where((item, i) => item.Button is not { Length: > 0 } b || !on.Skip(i + 1).Any(later => later.Button == b));
+        return Ordered(kept);
+    }
+
+    /// <summary>
+    /// The rows of a panel's buttons in the layout (their <c>deployment pos</c> y): the first row and the spacing, the smallest
+    /// step between two rows (<c>BtLobby</c> and the hidden <c>BtMultiplayer</c> share one); null with fewer than two rows.
+    /// </summary>
+    public static (float First, float Spacing)? RowGeometry(IEnumerable<float> rows)
+    {
+        var distinct = rows.Distinct().Order().ToList();
+        if (distinct.Count < 2) return null;
+        float step = distinct.Zip(distinct.Skip(1), (a, b) => b - a).Min();
+        return step > 0 ? (distinct[0], step) : null;
+    }
+
+    /// <summary>
+    /// The lowest row of <paramref name="first"/> + n · <paramref name="spacing"/> on which a button of
+    /// <paramref name="height"/> ends above <paramref name="limit"/> (the top of the panel's <see cref="MenuPanel.Limit"/>,
+    /// the banner's logo); <paramref name="first"/> when none does [the remake's own: the original's panels have a fixed set of
+    /// buttons].
+    /// </summary>
+    public static float LastRow(float first, float spacing, float height, float limit)
+    {
+        if (spacing <= 0) return first;
+        float n = MathF.Floor((limit - height - first) / spacing + 1e-3f);
+        return first + Math.Max(0f, n) * spacing;
+    }
+
+    /// <summary>
+    /// The rows at the top of a picture's <paramref name="mapping"/> (x, y, width, height in the texture's pixels) in which
+    /// every pixel is fully transparent (<paramref name="alpha"/> of x, y is 0): the limit of a panel's rows is where the
+    /// limit element's picture starts to draw, not its box (the banner's logo has 58 empty rows of its 256)
+    /// [the remake's own].
+    /// </summary>
+    public static int TransparentRows(Func<int, int, float> alpha, Rect2I mapping)
+    {
+        for (int y = 0; y < mapping.Size.Y; y++)
+            for (int x = 0; x < mapping.Size.X; x++)
+                if (alpha(mapping.Position.X + x, mapping.Position.Y + y) > 0) return y;
+        return mapping.Size.Y;
+    }
 
     /// <summary>
     /// The grey of a locked tile's texts and a disabled <c>BtContinue</c> (S 005df440, S 005e1dfd).
@@ -69,7 +111,10 @@ public static class MainMenuRules
         ExitRequesterOpened,
 
         /// <summary>
-        /// "Free game" (S 005e27c0 key 6): the free-game panel is made or shown and the flag set.
+        /// "Free game" (S 005e27c0 key 6): the free-game panel is made or shown and the flag set. The remake's menu does not make
+        /// this write: its buttons are entries that emit intents, and the flag is set whenever a button can be clicked (the
+        /// layout's load sets it, the exit requester sets it again behind itself, and "Continue" clears it only when the save
+        /// loads), so the write would change nothing [inferred from the writes listed here].
         /// </summary>
         FreeGameOpened,
 
@@ -132,42 +177,27 @@ public static class MainMenuRules
     public static bool LayoutWorldActive(string? bg3d) => bg3d is not null && (bg3d.Equals("true", StringComparison.OrdinalIgnoreCase) || bg3d == "1");
 
     /// <summary>
-    /// The camera preset <c>SwitchPanel</c> S 005df8b0 sets for a panel (<c>CLobbyCamera::SetPresetIndex</c> S 004f54b0, a cut):
-    /// panel 0 preset 0, panel 1 preset 1; the campaign panel (and the remake's mods panel) makes no call (null), so the camera
-    /// stays where it was.
-    /// </summary>
-    public static int? PresetOfPanel(int panel) => panel switch
-    {
-        PanelMain => 0,
-        PanelSinglePlayer => 1,
-        _ => null,
-    };
-
-    /// <summary>
     /// Whether the 3D village stands behind the menu: the flag is set and the user setting "3D menu background" is on
     /// (<see cref="MainMenuSettings.Backdrop"/>; the plain colour otherwise).
     /// </summary>
     public static bool BackdropShown(bool worldActive, bool setting) => worldActive && setting;
 
     /// <summary>
-    /// <c>GoBackPanel</c> S 005dfc00: from the campaign panel to the single-player panel, from any other to the main panel.
+    /// The rows of a panel's <paramref name="count"/> entries from <paramref name="first"/> at <paramref name="spacing"/> (the
+    /// original's panels' 80), the last entry (the panel's "Exit" or "Back") below the others. When the last one would pass
+    /// <paramref name="last"/> (<see cref="LastRow"/>), it takes that row and the others scroll in the rows above it [the remake's
+    /// own: the original's panels have a fixed set of buttons].
     /// </summary>
-    public static int BackFrom(int panel) => panel == PanelCampaign ? PanelSinglePlayer : PanelMain;
-
-    /// <summary>
-    /// The layout of <see cref="PanelMods"/>: <paramref name="count"/> entries from <paramref name="first"/> at
-    /// <paramref name="spacing"/> (the original's panels' 80) and the back button below them. When the back button would pass
-    /// <paramref name="last"/> (the row of <c>BtExitGame</c> with one more row, the lowest a main panel button stands), it takes
-    /// that row and the entries scroll in the rows above it [the remake's own: the original's panels have a fixed set of buttons].
-    /// </summary>
-    public static ModsPanelLayout ModsPanel(int count, float first, float spacing, float last)
+    public static PanelRows Rows(int count, float first, float spacing, float last)
     {
-        var entries = new float[count];
-        for (int i = 0; i < count; i++) entries[i] = first + i * spacing;
-        float back = first + count * spacing;
-        if (back <= last + 0.5f || spacing <= 0) return new ModsPanelLayout(entries, back, count);
-        int visible = Math.Clamp((int)Math.Floor((last - first) / spacing + 1e-3), 1, count);
-        return new ModsPanelLayout(entries, last, visible);
+        if (count <= 0) return new PanelRows(Array.Empty<float>(), first, 0);
+        int above = count - 1;
+        var entries = new float[above];
+        for (int i = 0; i < above; i++) entries[i] = first + i * spacing;
+        float bottom = first + above * spacing;
+        if (bottom <= last + 0.5f || spacing <= 0) return new PanelRows(entries, bottom, above);
+        int visible = Math.Clamp((int)Math.Floor((last - first) / spacing + 1e-3), 1, above);
+        return new PanelRows(entries, last, visible);
     }
 
     /// <summary>
@@ -284,30 +314,19 @@ public static class MainMenuRules
         float a = y < border ? alpha * y / border : y > border ? alpha * (height - y) / border : alpha;
         return Math.Clamp(a, 0f, 1f);
     }
-
-    /// <summary>
-    /// The rows of mods' entries on <c>PanelMain</c>: from the place of the button they go above (<c>BtExitGame</c>), each one
-    /// <paramref name="spacing"/> lower; that button moves below the last.
-    /// </summary>
-    public static (float[] Rows, float Moved) ExtraRows(float before, float spacing, int count)
-    {
-        var rows = new float[count];
-        for (int i = 0; i < count; i++) rows[i] = before + i * spacing;
-        return (rows, before + count * spacing);
-    }
 }
 
 /// <summary>
-/// The layout of the mods' panel (<see cref="MainMenuRules.ModsPanel"/>): the entries' rows (each at its place in the scrolled
-/// list), the back button's row, and how many entries show at a time.
+/// The rows of a panel's entries (<see cref="MainMenuRules.Rows"/>): those of the entries above the last one (each at its place
+/// in the scrolled list), the last one's row, and how many of the others show at a time.
 /// </summary>
-/// <param name="Entries">the rows of the entries, the first at the panel's first row</param>
-/// <param name="Back">the row of the back button</param>
-/// <param name="Visible">the entries shown at a time; fewer than <see cref="Entries"/> when the list scrolls</param>
-public readonly record struct ModsPanelLayout(float[] Entries, float Back, int Visible)
+/// <param name="Entries">the rows of the entries above the last one, the first at the panel's first row</param>
+/// <param name="Last">the row of the last entry</param>
+/// <param name="Visible">the entries above the last one shown at a time; fewer than <see cref="Entries"/> when they scroll</param>
+public readonly record struct PanelRows(float[] Entries, float Last, int Visible)
 {
     /// <summary>
-    /// The entries do not all fit: they scroll in the rows above the back button.
+    /// The entries above the last one do not all fit: they scroll in the rows above it.
     /// </summary>
     public bool Scrolls => Visible < Entries.Length;
 

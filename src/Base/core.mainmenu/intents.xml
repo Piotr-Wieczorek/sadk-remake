@@ -1,30 +1,135 @@
-<!-- core.mainmenu's own entries, added at every start like any other mod's (docs/remake/mods.md §11a). An entry with a button
-     takes over that button of menumain.xml: "Settings" (BtSettings) opens the engine's options screen, "Exit" (BtExitGame) the
-     requester "exit to desktop" (core.mainmenu.exit), as the original's. "Mods" (the engine's mods screen) has no button in the
-     original's layout and gets one of its own on PanelMain, as every mod's entry does; its text is the mod's own
-     !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). -->
+<!-- The main menu as data (docs/remake/mods.md §11a.4): the original's menu (menumain.xml, nMenu::Main; frontend-screens.md
+     §3.2–§3.8) is the panels and entries declared here, added at every start like any other mod's. A mod adds to it the same
+     way, replaces an entry by its id (or by naming the same layout button on the same panel), and takes one away by removing
+     the listener that adds it (<On id="core.mainmenu.menu.credits" remove="true"/>).
+
+     The panels (core.mainmenu.addmenupanel): the layout's three, with what SwitchPanel S 005df8b0 and GoBackPanel S 005dfc00
+     do on them (the lobby camera's preset 0 on PanelMain and 1 on PanelSinglePlayer, none on PanelCampaign; back from
+     PanelCampaign to PanelSinglePlayer and from any other panel to PanelMain), and the remake's own "Mods & tools" panel.
+
+     The entries (core.mainmenu.addmenuitem): the buttons HandleButtonClicks S 005e27c0 polls, by key, each taking its layout
+     button's look, caption, hover help and hotkey; what the original does on the click is the intent the entry emits. Keys 6
+     and 7 (free game, load game) are core.game's entries (its intents.xml); BtMultiplayer (hidden in the layout) and
+     CampaignBack1 (not in the layout) are not registered by the original either. The tiles Campaign0..10 (keys 0x0b..0x15) are
+     the campaign's maps (campaigns.xml), not entries: a tile's click announces core.mainmenu.campaignmap. -->
 <Intents>
   <Listeners>
+    <!-- the panels -->
+    <On id="core.mainmenu.panel.main" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="PanelMain"/>
+      <Set name="preset" value="0"/>
+    </On>
+    <On id="core.mainmenu.panel.singleplayer" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="PanelSinglePlayer"/>
+      <Set name="preset" value="1"/>
+    </On>
+    <On id="core.mainmenu.panel.campaign" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="PanelCampaign"/>
+      <Set name="back" value="PanelSinglePlayer"/>
+      <Set name="rows" value="false"/>
+    </On>
+    <!-- the remake's own: the mods screen and the tools' entries (tools.assetbrowser, tools.mapviewer), a panel made as
+         PanelSinglePlayer is -->
+    <On id="core.mainmenu.panel.extras" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="core.mainmenu.extras"/>
+    </On>
+
+    <!-- PanelMain: keys 0..4 -->
+    <On id="core.mainmenu.menu.singleplayer" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.singleplayer"/>
+      <Set name="button" value="BtSinglePlayer"/>
+      <Set name="emit" value="core.mainmenu.panel"/>
+      <Set name="params" value="id=PanelSinglePlayer"/>
+      <Set name="order" value="100"/>
+    </On>
+    <!-- key 1 sets the lobby request (System +0xb4): no intent until the multiplayer lobby exists, so the button is disabled
+         ([TODO] milestone 4) -->
+    <On id="core.mainmenu.menu.lobby" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.lobby"/>
+      <Set name="button" value="BtLobby"/>
+      <Set name="order" value="200"/>
+    </On>
+    <!-- ShowOptionsPanel S 005de830: the engine's options screen (the credits close first) -->
     <On id="core.mainmenu.menu.settings" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.mainmenu.settings"/>
-      <Set name="text" value="!SETTINGS"/>
-      <Set name="emit" value="engine.options"/>
-      <Set name="order" value="800"/>
       <Set name="button" value="BtSettings"/>
+      <Set name="emit" value="engine.options"/>
+      <Set name="order" value="300"/>
     </On>
-    <On id="core.mainmenu.menu.mods" event="engine.start" emit="core.mainmenu.addmenuitem">
-      <Set name="id" value="core.mainmenu.mods"/>
-      <Set name="text" value="!core.mainmenu.mods"/>
-      <Set name="emit" value="engine.mods"/>
-      <Set name="order" value="900"/>
-      <Set name="tip" value="!core.mainmenu.mods.tip"/>
+    <On id="core.mainmenu.menu.credits" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.credits"/>
+      <Set name="button" value="BtCredits"/>
+      <Set name="emit" value="core.mainmenu.credits"/>
+      <Set name="order" value="400"/>
+    </On>
+    <!-- the remake's own: one row more than the original's five, above "Exit" -->
+    <On id="core.mainmenu.menu.extras" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.extras"/>
+      <Set name="text" value="!core.mainmenu.extras"/>
+      <Set name="tip" value="!core.mainmenu.extras.tip"/>
+      <Set name="emit" value="core.mainmenu.panel"/>
+      <Set name="params" value="id=core.mainmenu.extras"/>
+      <Set name="order" value="500"/>
     </On>
     <On id="core.mainmenu.menu.quit" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.mainmenu.quit"/>
-      <Set name="text" value="!EXIT"/>
+      <Set name="button" value="BtExitGame"/>
       <Set name="emit" value="core.mainmenu.exit"/>
       <Set name="order" value="1000"/>
-      <Set name="button" value="BtExitGame"/>
+    </On>
+
+    <!-- PanelSinglePlayer: keys 5, 8 and 9 (6 and 7 are core.game's). Key 5 also shuts the network layer down and starts it
+         offline (Shutdown(false), StartUpNetwork(0)): no counterpart, the remake's menu has no network layer -->
+    <On id="core.mainmenu.menu.campaign" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.campaign"/>
+      <Set name="panel" value="PanelSinglePlayer"/>
+      <Set name="button" value="BtCampaign"/>
+      <Set name="emit" value="core.mainmenu.panel"/>
+      <Set name="params" value="id=PanelCampaign"/>
+      <Set name="order" value="100"/>
+    </On>
+    <!-- enabled only with a last save (S 005e1dfd) -->
+    <On id="core.mainmenu.menu.continue" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.continue"/>
+      <Set name="panel" value="PanelSinglePlayer"/>
+      <Set name="button" value="BtContinue"/>
+      <Set name="emit" value="core.mainmenu.continue"/>
+      <Set name="enabled" value="core.mainmenu.lastsave"/>
+      <Set name="order" value="400"/>
+    </On>
+    <On id="core.mainmenu.menu.back" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.back"/>
+      <Set name="panel" value="PanelSinglePlayer"/>
+      <Set name="button" value="BtBack"/>
+      <Set name="emit" value="core.mainmenu.back"/>
+      <Set name="order" value="1000"/>
+    </On>
+
+    <!-- PanelCampaign: key 10 -->
+    <On id="core.mainmenu.menu.campaignback" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.campaignback"/>
+      <Set name="panel" value="PanelCampaign"/>
+      <Set name="button" value="CampaignBack0"/>
+      <Set name="emit" value="core.mainmenu.back"/>
+      <Set name="order" value="1000"/>
+    </On>
+
+    <!-- core.mainmenu.extras: the engine's mods screen first, the tools' entries, the way back -->
+    <On id="core.mainmenu.menu.mods" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.mods"/>
+      <Set name="panel" value="core.mainmenu.extras"/>
+      <Set name="text" value="!core.mainmenu.mods"/>
+      <Set name="tip" value="!core.mainmenu.mods.tip"/>
+      <Set name="emit" value="engine.mods"/>
+      <Set name="order" value="50"/>
+    </On>
+    <On id="core.mainmenu.menu.extrasback" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.extrasback"/>
+      <Set name="panel" value="core.mainmenu.extras"/>
+      <Set name="text" value="!BACK"/>
+      <Set name="emit" value="core.mainmenu.back"/>
+      <Set name="hotkey" value="27"/>
+      <Set name="order" value="1000"/>
     </On>
   </Listeners>
 </Intents>

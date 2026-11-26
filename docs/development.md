@@ -126,9 +126,14 @@ change; elements the remake does not know (a mod's) are kept:
 `state` is 2 for started (every load sets it), 0 for won with the end dialog pending, 1 for won and shown; `completed`
 says the map was ever won (the unlock rule reads only this); `difficulty` is the highest one it was won with (−1 for
 never), whose badge the mission tile shows. Deleting the file resets the campaign. The main menu opens on a panel with
-`--emit=core.mainmenu.main?panel=<0..2|4>` (2 the campaign panel).
+`--emit=core.mainmenu.main?panel=<id>` (`PanelMain`, `PanelSinglePlayer`, `PanelCampaign`, `core.mainmenu.extras`, a mod's
+panel; the original's numbers 0..2 work too).
 
-The development menu has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
+The main menu is made of the panels and entries the mods declare (`core.mainmenu.addmenupanel`,
+`core.mainmenu.addmenuitem`), core.mainmenu's own in `src/Base/core.mainmenu/intents.xml`; `sdk/README.md` (the main-menu
+entry) lists their parameters.
+
+The development menu ("Mods & tools") has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
 all assets**, which loads every asset with the game's own loaders and every map package as a mounted layer, and
 writes `asset-check.txt` into the user folder.
 

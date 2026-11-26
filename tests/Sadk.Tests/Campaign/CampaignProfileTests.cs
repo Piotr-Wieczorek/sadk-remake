@@ -110,14 +110,8 @@ public sealed class CampaignProfileTests
         Assert.Equal(3, CampaignRules.MarkedDifficulty(new[] { true, false, true, true }));
         Assert.Equal("!MISSION 1", CampaignRules.Headline(0));
         Assert.Equal("!MISSION 11", CampaignRules.Headline(10));
-
-        var start = CampaignRules.StartIntent(MainCampaign().Maps[2], 1, "core.mainmenu.main");
-        Assert.Equal("core.game.match", start.Key);
-        Assert.Equal("C03", start.String("map"));
-        Assert.Equal(1, start.Int("resources", -1));
-        Assert.True(start.Bool("loading"));
-        Assert.Equal("core.mainmenu.main", start.String("back"));
-        Assert.Null(start.String("slots"));
+        // the third tile names the file C03 (core.game starts it: MainMenuIntentsTests)
+        Assert.Equal("C03", MainCampaign().Maps[2].FileName);
     }
 
     [Fact]

@@ -319,10 +319,12 @@ and their addresses. Gaps that run through many elements:
 
 **Remake-own elements** (the original has no such element):
 
-- `src/Sadk.MainMenu/MainMenuView.cs`: the main menu's buttons for the entries mods add through
-  `core.mainmenu.addmenuitem` (`BtMod<n>`, made from `mainmenubutton`), the fourth panel `PanelMods` with its opening button
-  `BtMods` and `BtModsBack` when more than one entry has no layout button (the entries that do not fit above `BtModsBack` scroll
-  at the panels' spacing, with the layouts' `ChatScrollbar` inside the banner's right edge and the wheel), and the build line.
+- `src/Sadk.MainMenu/MainMenuView.cs`: the buttons of entries that name no layout button (`Entry_<id>`, made from
+  `mainmenubutton`: core.mainmenu's "Mods & tools" on `PanelMain`, the mods screen and the way back on its panel, the mods'
+  entries), the panels that `core.mainmenu.addmenupanel` declares beyond the layout's (`Panel_<id>`, made as
+  `PanelSinglePlayer` is: core.mainmenu's `core.mainmenu.extras`), a rows panel's scroll when its entries do not fit above
+  `LogoSettlers` (the entries above the last one scroll at the panels' spacing, with the layouts' `ChatScrollbar` inside the
+  banner's right edge and the wheel), and the build line.
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
 - `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the options' tabs (`menuIngameSettings.xml`'s tab control in
@@ -999,20 +1001,20 @@ The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (fron
 | `Banner/LogoUbisoft` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoBluebyte` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
 | `Banner/LogoFunatics` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0 |  |
-| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 0, faded 0.4 s by SwitchPanel; the mods' entries: one above BtExitGame, or with more one button `BtMods` opening the remake's fourth panel `PanelMods` (remake-own; its entries scroll when they do not fit) |
-| `Banner/PanelMain/BtSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | panel 1; hotkey s |
+| `Banner/PanelMain` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Base/core.mainmenu/intents.xml | S 005e0bb0, S 005df8b0 | panel 0, declared by core.mainmenu's intents.xml (camera preset 0), faded 0.4 s by SwitchPanel; its buttons are the declared entries in the layout's rows: the original's five and the remake's "Mods & tools" above BtExitGame, which moves one row lower; entries that do not fit above LogoSettlers scroll above the last one (remake-own) |
+| `Banner/PanelMain/BtSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.singleplayer: core.mainmenu.panel to PanelSinglePlayer; hotkey s |
 | `Banner/PanelMain/BtMultiplayer` | unused |  | S 005e0bb0 | created hidden (visible=false) and never registered by OnInitLoadXml (frontend-screens.md §3.2); the player never sees it |
-| `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | shown disabled: [TODO] milestone 4, the multiplayer lobby (the original sets the lobby request System +0xb4, S 005e27c0) |
+| `Banner/PanelMain/BtLobby` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.lobby without an intent, shown disabled: [TODO] milestone 4, the multiplayer lobby (the original sets the lobby request System +0xb4, S 005e27c0) |
 | `Banner/PanelMain/BtSettings` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.settings (engine.options, the remake's tabbed options) |
-| `Banner/PanelMain/BtCredits` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MenuScrollers.cs | S 005e27c0 | the credits filled and faded in (0.2 s), menu track credits |
+| `Banner/PanelMain/BtCredits` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Sadk.MainMenu/MenuScrollers.cs | S 005e27c0 | the entry core.mainmenu.credits: the credits filled and faded in (0.2 s), menu track credits |
 | `Banner/PanelMain/BtExitGame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.quit: the requester "exit to desktop" (menurequester.xml), yes quits |
-| `Banner/PanelSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df8b0 | panel 1 |
-| `Banner/PanelSinglePlayer/BtCampaign` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | panel 2 |
-| `Banner/PanelSinglePlayer/BtFreegame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005de8e0 | core.game's entry (core.game.freegame, the free-game panel); disabled without an entry |
-| `Banner/PanelSinglePlayer/BtLoad` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | core.game's entry (core.game.loadgame); disabled without an entry |
-| `Banner/PanelSinglePlayer/BtContinue` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005e1dfd | ContinueLastSavegame S 005dfef0: the profile's last save (.aav, else .aavx) or the message box !FILENOTFOUND; disabled and grey without a last save; [TODO] S 005dfef0: the test MapInfo +0x1f0 < 2 (!INVALID_SAVEGAME) is left to the load |
-| `Banner/PanelSinglePlayer/BtBack` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005dfc00 | GoBackPanel S 005dfc00; Esc |
-| `Banner/PanelCampaign` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | panel 2 |
+| `Banner/PanelSinglePlayer` | built | src/Sadk.MainMenu/MainMenuView.cs, src/Base/core.mainmenu/intents.xml | S 005e0bb0, S 005df8b0 | panel 1, declared by core.mainmenu's intents.xml (camera preset 1); its buttons are the declared entries in the layout's rows |
+| `Banner/PanelSinglePlayer/BtCampaign` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | the entry core.mainmenu.campaign: core.mainmenu.panel to PanelCampaign |
+| `Banner/PanelSinglePlayer/BtFreegame` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005de8e0 | core.game's entry (core.game.freegame, the free-game panel, core.game's intents.xml); not built without an entry |
+| `Banner/PanelSinglePlayer/BtLoad` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0 | core.game's entry (core.game.loadgame, core.game's intents.xml); not built without an entry |
+| `Banner/PanelSinglePlayer/BtContinue` | partial | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005e1dfd | the entry core.mainmenu.continue (core.mainmenu.continue): ContinueLastSavegame S 005dfef0: the profile's last save (.aav, else .aavx) or the message box !FILENOTFOUND; disabled and grey without a last save (the condition core.mainmenu.lastsave); [TODO] S 005dfef0: the test MapInfo +0x1f0 < 2 (!INVALID_SAVEGAME) is left to the load |
+| `Banner/PanelSinglePlayer/BtBack` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e27c0, S 005dfc00 | the entry core.mainmenu.back: GoBackPanel S 005dfc00 (the panel's declared way back); Esc |
+| `Banner/PanelCampaign` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | panel 2, declared by core.mainmenu's intents.xml (back to PanelSinglePlayer; its buttons keep the layout's places) |
 | `Banner/PanelCampaign/DiffContainer` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
 | `Banner/PanelCampaign/DiffContainer/DiffHeadLine` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
 | `Banner/PanelCampaign/DiffContainer/DiffButton0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | marked when its data is the profile's difficulty; a click marks it alone and writes the profile (S 005ded70) |
@@ -1021,20 +1023,20 @@ The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (fron
 | `Banner/PanelCampaign/DiffContainer/DiffButton3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | shown once the campaign's last map is completed (S 005df440); [TODO] S 005df440: FitToChildrenBounds of the container is not built (nothing clips it) |
 | `Banner/PanelCampaign/CampaignScroller` | built | src/Sadk.MainMenu/MenuScrollers.cs | S 005e0bb0, S 005df440, S 005e2d30 | nUi::Scroller (S 004c9d20, S 004ca2e0, S 004c9f00, S 004ca0a0): pans with the cursor in 0.01 s steps by smoothing; snapped on leaving the panel (S 004ca060) |
 | `Banner/PanelCampaign/CampaignScroller/bigchild` | built | src/Sadk.MainMenu/MenuScrollers.cs | S 005e0bb0, S 005df440, S 005e2d30 | the scroller's content |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 1 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 2 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 3 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 4 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign4` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 5 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign5` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 6 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign6` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 7 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign7` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 8 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign8` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty; hotkey 9 |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign9` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty |
-| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign10` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0 with the highest marked difficulty |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign0` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 1 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign1` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 2 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 3 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign3` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 4 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign4` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 5 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign5` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 6 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign6` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 7 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign7` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 8 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign8` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match; hotkey 9 |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign9` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match |
+| `Banner/PanelCampaign/CampaignScroller/bigchild/Campaign10` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 | StartCampaignMap S 005df2c0: the event core.mainmenu.campaignmap with the highest marked difficulty, on which core.game's listener core.game.campaignmap starts the match |
 | `Banner/PanelCampaign/Line` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
 | `Banner/PanelCampaign/Line2` | built | src/Sadk.MainMenu/MainMenuView.Campaign.cs | S 005e0bb0, S 005df440, S 005e2d30 |  |
-| `Banner/PanelCampaign/CampaignBack0` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df440, S 005e2d30 | back to panel 1; Esc |
+| `Banner/PanelCampaign/CampaignBack0` | built | src/Sadk.MainMenu/MainMenuView.cs | S 005e0bb0, S 005df440, S 005e2d30 | the entry core.mainmenu.campaignback: core.mainmenu.back to PanelSinglePlayer; Esc |
 | `creditsText` | partial | src/Sadk.MainMenu/MenuScrollers.cs | S 005e2550, S 004cacb0, S 004ca8f0 | TextScroller: lines cr000.. from the text tables, styled by % and #, rising at scrollSpeed and faded over 100 px at the edges; [TODO] S 004b3ce0: whether the original clamps the fade factor (above 1 between the edges) is open; clamped |
 
 ### menufreegame.xml

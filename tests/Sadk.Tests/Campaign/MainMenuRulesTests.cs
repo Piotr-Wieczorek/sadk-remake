@@ -10,20 +10,65 @@ namespace Sadk.Tests.Campaign;
 public sealed class MainMenuRulesTests
 {
     [Fact]
-    public void BackGoesFromTheCampaignToSinglePlayerAndElseToTheMainPanel()
+    public void ThePanelsRowsAreTheirFirstRowAndSmallestStep()
     {
-        Assert.Equal(MainMenuRules.PanelSinglePlayer, MainMenuRules.BackFrom(MainMenuRules.PanelCampaign));
-        Assert.Equal(MainMenuRules.PanelMain, MainMenuRules.BackFrom(MainMenuRules.PanelSinglePlayer));
-        Assert.Equal(MainMenuRules.PanelMain, MainMenuRules.BackFrom(MainMenuRules.PanelMods));
+        // PanelMain: BtLobby and the hidden BtMultiplayer share row 130
+        Assert.Equal((50f, 80f), MainMenuRules.RowGeometry(new[] { 50f, 130f, 130f, 210f, 290f, 370f }));
+        // in any order
+        Assert.Equal((50f, 80f), MainMenuRules.RowGeometry(new[] { 370f, 130f, 50f, 210f }));
+        Assert.Null(MainMenuRules.RowGeometry(new[] { 50f }));
+        Assert.Null(MainMenuRules.RowGeometry(new[] { 50f, 50f }));
     }
 
     [Fact]
-    public void TheButtonKeysAreTheOriginals()
+    public void TheLastRowEndsAboveTheLimit()
     {
-        // keys 0..10 and 0x16 as OnInitLoadXml S 005e0bb0 registers them; BtMultiplayer is not among them
-        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0x16 }, MainMenuRules.Buttons.Select(b => b.Key));
-        Assert.DoesNotContain(MainMenuRules.Buttons, b => b.Name == "BtMultiplayer");
-        Assert.All(MainMenuRules.Buttons, b => Assert.Equal(b.Key switch { <= 4 => 0, <= 9 => 1, _ => 2 }, b.Panel));
+        // a 1080 screen: the logo (256 high, 50 above the bottom) starts at 774; a 60 high button ends above it on row 690
+        Assert.Equal(690f, MainMenuRules.LastRow(50, 80, 60, 1080 - 306));
+        // 768: the original's five rows exactly
+        Assert.Equal(370f, MainMenuRules.LastRow(50, 80, 60, 768 - 306));
+        // a button ending on the limit fits
+        Assert.Equal(370f, MainMenuRules.LastRow(50, 80, 60, 430));
+        // no room at all: the first row
+        Assert.Equal(50f, MainMenuRules.LastRow(50, 80, 60, 20));
+    }
+
+    [Fact]
+    public void TheLimitStartsBelowThePicturesTransparentRows()
+    {
+        // a picture drawn from row 58 of 256 (the banner's logo); the rows above are empty in every column
+        float Logo(int x, int y) => y >= 58 && x is > 20 and < 230 ? 1f : 0f;
+        Assert.Equal(58, MainMenuRules.TransparentRows(Logo, new Rect2I(0, 0, 256, 256)));
+        // a mapping below the empty rows starts drawing at once; an empty picture is empty to its bottom
+        Assert.Equal(0, MainMenuRules.TransparentRows(Logo, new Rect2I(0, 100, 256, 50)));
+        Assert.Equal(16, MainMenuRules.TransparentRows((_, _) => 0f, new Rect2I(0, 0, 8, 16)));
+        // one opaque pixel anywhere in a row ends the empty rows
+        Assert.Equal(3, MainMenuRules.TransparentRows((x, y) => x == 7 && y == 3 ? 0.01f : 0f, new Rect2I(0, 0, 8, 16)));
+        // the original's six rows fit above the logo's drawing at 768 (box top 462, drawing from 520)
+        Assert.Equal(450f, MainMenuRules.LastRow(50, 80, 60, 768 - 306 + 58));
+    }
+
+    [Fact]
+    public void TheEntriesOfAPanelAreInOrderThenAsAdded()
+    {
+        var added = new[]
+        {
+            new MenuItem("a", Order: 300), new MenuItem("b", Order: 100), new MenuItem("c", Order: 300), new MenuItem("d", Panel: "Other"),
+        };
+        Assert.Equal(new[] { "b", "a", "c" }, MainMenuRules.PanelEntries(added, MainMenuRules.PanelMain).Select(i => i.Id));
+        Assert.Equal(new[] { "d" }, MainMenuRules.PanelEntries(added, "Other").Select(i => i.Id));
+        // of two entries naming the same layout button on a panel the later added stands, at its own order
+        var takeover = new[] { new MenuItem("x", Button: "BtLoad", Order: 300), new MenuItem("y", Button: "BtLoad", Order: 50) };
+        Assert.Equal(new[] { "y" }, MainMenuRules.PanelEntries(takeover, MainMenuRules.PanelMain).Select(i => i.Id));
+    }
+
+    [Fact]
+    public void AnEntryWithoutAnIntentHasNone()
+    {
+        Assert.Null(new MenuItem("lobby", Button: "BtLobby").Intent);
+        var sp = new MenuItem("sp", Emit: "core.mainmenu.panel", Params: "id=PanelSinglePlayer").Intent!;
+        Assert.Equal(("core.mainmenu.panel", "PanelSinglePlayer"), (sp.Key, sp.String("id")));
+        Assert.Equal(MainMenuRules.PanelMain, new MenuItem("x").PanelId);
     }
 
     [Fact]
@@ -99,34 +144,36 @@ public sealed class MainMenuRulesTests
     }
 
     [Fact]
-    public void TheModsEntriesTakeTheExitButtonsRow()
+    public void ThePanelsEntriesStandInRowsWithTheLastOneBelowThem()
     {
-        var (rows, moved) = MainMenuRules.ExtraRows(370, 80, 1);
-        Assert.Equal(new[] { 370f }, rows);
-        Assert.Equal(450f, moved);
-        // the mods panel: the entries and its back button below them at the panels' spacing
-        var few = MainMenuRules.ModsPanel(2, 50, 80, 450);
-        Assert.Equal(new[] { 50f, 130f }, few.Entries);
-        Assert.Equal(210f, few.Back);
-        Assert.False(few.Scrolls);
-        // exactly as many as fit: the back button on the lowest row, nothing scrolls
-        var full = MainMenuRules.ModsPanel(5, 50, 80, 450);
-        Assert.Equal(450f, full.Back);
+        // the original's five: four rows and the last one below them
+        var five = MainMenuRules.Rows(5, 50, 80, 690);
+        Assert.Equal(new[] { 50f, 130f, 210f, 290f }, five.Entries);
+        Assert.Equal(370f, five.Last);
+        Assert.False(five.Scrolls);
+        // exactly as many as fit: the last one on the lowest row, nothing scrolls
+        var full = MainMenuRules.Rows(6, 50, 80, 450);
+        Assert.Equal(450f, full.Last);
         Assert.False(full.Scrolls);
+        // one entry is the last one
+        var one = MainMenuRules.Rows(1, 50, 80, 450);
+        Assert.Empty(one.Entries);
+        Assert.Equal(50f, one.Last);
+        Assert.Empty(MainMenuRules.Rows(0, 50, 80, 450).Entries);
     }
 
     [Fact]
-    public void TheModsEntriesThatDoNotFitScrollAboveTheBackButton()
+    public void TheEntriesThatDoNotFitScrollAboveTheLastOne()
     {
-        var many = MainMenuRules.ModsPanel(9, 50, 80, 450);
-        // the spacing stays the original's; the back button takes the lowest row and five entries show above it
+        var many = MainMenuRules.Rows(10, 50, 80, 450);
+        // the spacing stays the original's; the last one takes the lowest row and five entries show above it
         Assert.Equal(9, many.Entries.Length);
         Assert.Equal(50f + 8 * 80f, many.Entries[^1]);
-        Assert.Equal(450f, many.Back);
+        Assert.Equal(450f, many.Last);
         Assert.Equal(5, many.Visible);
         Assert.True(many.Scrolls);
         Assert.Equal(5, many.Positions);
         // a cramped panel still shows one entry
-        Assert.Equal(1, MainMenuRules.ModsPanel(3, 50, 80, 100).Visible);
+        Assert.Equal(1, MainMenuRules.Rows(4, 50, 80, 100).Visible);
     }
 }

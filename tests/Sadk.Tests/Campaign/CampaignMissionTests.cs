@@ -34,13 +34,7 @@ public sealed class CampaignMissionTests
             Assert.NotNull(loaded.Script);
             Assert.Equal($"script/{mission.FileName}.lua", loaded.Script!.Name);
             Assert.Equal(1, MatchSetups.ForMap(loaded, MatchKit.Registry).MapType);
-
-            var start = CampaignRules.StartIntent(mission, difficulty: 1, back: "core.mainmenu.main");
-            Assert.Equal("core.game.match", start.Key);
-            Assert.Equal(mission.FileName, start.String("map"));
-            Assert.Equal(1, start.Int("resources", -1));
-            Assert.True(start.Bool("loading"));
-            Assert.Equal("core.mainmenu.main", start.String("back"));
+            // the tile's click names this file to core.game.match (core.mainmenu.campaignmap, MainMenuIntentsTests)
         }
     }
 

@@ -2,7 +2,7 @@
 !core.mainmenu.mods	MODS
 !core.mainmenu.mods.tip	Switch mods on and off and set up their profiles.
 !core.mainmenu.extras	MODS & TOOLS
-!core.mainmenu.extras.tip	The entries mods add to the main menu, and the mods screen.
+!core.mainmenu.extras.tip	The mods screen, and the tools mods add to the main menu.
 !core.mainmenu.build	SAdK Remake – development build
 !core.mainmenu.menu	MAIN MENU
 !core.mainmenu.backdrop	3D menu background

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Core.Game.Rendering;
 using Core.Game.Rendering.Hud;
@@ -15,17 +16,23 @@ using Sadk.Presentation.Ui;
 namespace Core.MainMenu;
 
 /// <summary>
-/// The main menu screen (<c>nMenu::Main</c>, <c>menumain.xml</c>; frontend-screens.md §3.2–§3.8), built from its layout at every
-/// activation (<c>Activate</c> S 005deee0, <c>OnInitLoadXml</c> S 005e0bb0): the banner with the three panels <c>PanelMain</c>,
-/// <c>PanelSinglePlayer</c> and <c>PanelCampaign</c>, the hover help <c>ButtonDesc</c>, the mission box <c>CampaignDesc</c>, the
-/// legal lines and the credits. A node type of the mod's own (mods may define node types, decision 2026-10-15).
+/// The main menu screen (<c>nMenu::Main</c>, <c>menumain.xml</c>; frontend-screens.md §3.2–§3.8), built from its layout and
+/// the declared panels and entries (<see cref="MainMenuMod"/>) at every activation (<c>Activate</c> S 005deee0,
+/// <c>OnInitLoadXml</c> S 005e0bb0) and again when they change: the banner with the declared panels and their entries' buttons,
+/// the hover help <c>ButtonDesc</c>, the mission box <c>CampaignDesc</c>, the legal lines and the credits. A node type of the
+/// mod's own (mods may define node types, decision 2026-10-15).
+/// <para>
+/// The layout's panels (<c>Banner</c>'s children with <c>MainMenuButton</c>s) stand only when declared; their buttons are
+/// taken out and the declared entries put in (<see cref="ArrangePanels"/>), so the original's buttons are there because
+/// core.mainmenu's and core.game's <c>intents.xml</c> declare them, in the original's rows.
+/// </para>
 /// <para>
 /// The 3D village behind it (<see cref="MainMenuBackdrop"/>): the layout's <c>BG_3D</c> (<c>nMenu::Object::LoadFromXml</c>
 /// S 0060cb80) sets the flag <c>nMenu::System.worldActive</c> (<c>SetWorldActive</c> S 005d98f0), and while it is set (and the
 /// setting <see cref="MainMenuSettings.Backdrop"/> is on) the world is drawn under the menu; the writes of the flag the menu
-/// makes are <see cref="MainMenuRules.WorldWrite"/>, and <c>SwitchPanel</c> S 005df8b0 turns the camera to preset 0 or 1
-/// (<c>CLobbyCamera::SetPresetIndex</c>, S 004f54b0). With the setting off, or until the world is built, a plain colour
-/// (<see cref="MainMenuTheme.Background"/>) stands there.
+/// makes are <see cref="MainMenuRules.WorldWrite"/>, and <c>SwitchPanel</c> S 005df8b0 turns the camera to the shown panel's
+/// <see cref="MenuPanel.Preset"/> (<c>CLobbyCamera::SetPresetIndex</c>, S 004f54b0). With the setting off, or until the world
+/// is built, a plain colour (<see cref="MainMenuTheme.Background"/>) stands there.
 /// </para>
 /// <para>
 /// [TODO] S 004f5950 (<c>CLobby::ProcessModeTransition</c>, the online lobby's two writes) and S 005e9125 (the free-game panel's
@@ -43,51 +50,76 @@ public partial class MainMenuView : Control
     readonly MainMenuMod mod = null!;
     readonly ModContext ctx = null!;
     readonly IntentEmitter intents = null!;
-    readonly int startPanel;
+    string wanted = MainMenuRules.PanelMain;
 
     UiBuilder ui = null!;
     RenderContext rc = null!;
-    int panel = MainMenuRules.NoPanel;
+    string? panel;
     double loadTime;
     bool legalFading;
     float zoomInTime;
     string? campaignName;
     bool worldActive;
+    bool rebuildPending, everShown;
     MainMenuBackdrop? backdrop;
     Panel? back;
     bool lastSetting = true;
     int lastDetails = -1;
     int backdropFrames;
 
-    readonly Control?[] panels = new Control?[5];
-    readonly List<(int Panel, int Key, string Name, MainMenuButton Button)> buttons = new();
-    readonly List<(MenuItem Item, MainMenuButton Button)> extras = new();
-    MainMenuButton? modsButton, modsBack;
-    ModsPanelLayout? modsLayout;
-    Control? modsContent;
-    UiSliderEx? modsScroll;
-    float modsRowStep;
-    int modsTop;
+    readonly Dictionary<string, Control> panels = new(StringComparer.Ordinal);
+    readonly List<Entry> entries = new();
+    readonly List<PanelScroll> scrolls = new();
     Control? legalLines, buttonDesc, campaignDesc, blackarea, banner;
     CreditsScroller? credits;
     Requester? requester;
     UiMessageBox? messageBox;
 
+    /// <summary>
+    /// An entry's button on its panel.
+    /// </summary>
+    sealed record Entry(string Panel, MenuItem Item, MainMenuButton Button);
+
+    /// <summary>
+    /// What <see cref="ArrangePanels"/> put into the layout: per panel its node's name and its entries with their buttons' names,
+    /// and the rows of a panel whose entries scroll.
+    /// </summary>
+    sealed record Placed(string Id, string Node, List<(MenuItem Item, string Node)> Entries, PanelRows? Scroll);
+
+    /// <summary>
+    /// The scroll of a rows panel whose entries do not fit above its last one.
+    /// </summary>
+    sealed class PanelScroll(string id, PanelRows rows)
+    {
+        public string Id { get; } = id;
+        public PanelRows Rows { get; } = rows;
+        public List<MainMenuButton> Buttons { get; } = new();
+        public Control? Content { get; set; }
+        public UiSliderEx? Bar { get; set; }
+        public float Step { get; set; }
+        public int Top { get; set; }
+    }
+
     public MainMenuView() { }
 
-    public MainMenuView(MainMenuMod mod, ModContext ctx, IntentEmitter intents, int startPanel)
+    public MainMenuView(MainMenuMod mod, ModContext ctx, IntentEmitter intents, string startPanel)
     {
         this.mod = mod;
         this.ctx = ctx;
         this.intents = intents;
-        this.startPanel = startPanel;
+        wanted = startPanel;
         Name = "MainMenu";
     }
 
     /// <summary>
-    /// The panel shown (<see cref="MainMenuRules.PanelMain"/> …).
+    /// The id of the panel shown, or null before one is.
     /// </summary>
-    public int Panel => panel;
+    public string? ShownPanel => panel;
+
+    /// <summary>
+    /// The panels built, by id.
+    /// </summary>
+    public IReadOnlyDictionary<string, Control> PanelNodes => panels;
 
     /// <summary>
     /// The profile the menu reads and writes.
@@ -98,9 +130,8 @@ public partial class MainMenuView : Control
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
-        Build(startPanel, fade: true);
+        Build(wanted, fade: true);
         mod.Changed += Rebuild;
-        mod.ExitRequested += OpenExitRequester;
         GetViewport().SizeChanged += Rebuild;
         // Activate S 005deee0 ends with Cursor::SelectCursor(0)
         UiCursors.Select(UiCursors.Main);
@@ -112,7 +143,6 @@ public partial class MainMenuView : Control
     public void Detach()
     {
         mod.Changed -= Rebuild;
-        mod.ExitRequested -= OpenExitRequester;
         if (IsInsideTree()) GetViewport().SizeChanged -= Rebuild;
         // Main's destructor clears the flag; the world goes with the menu (a match starts)
         worldActive = MainMenuRules.WorldActiveAfter(MainMenuRules.WorldWrite.MenuDestroyed);
@@ -171,7 +201,7 @@ public partial class MainMenuView : Control
             backdrop = new MainMenuBackdrop { Details = ObjectDetails };
             AddChild(backdrop);
             MoveChild(backdrop, 0);
-            if (panel is not MainMenuRules.NoPanel && MainMenuRules.PresetOfPanel(panel) is { } p) backdrop.Preset = p;
+            if (panel is not null && PresetOf(panel) is { } p) backdrop.Preset = p;
             backdropFrames = 0;
         }
         backdrop.Shown = MainMenuRules.BackdropShown(worldActive, setting);
@@ -196,17 +226,18 @@ public partial class MainMenuView : Control
         }
     }
 
-    /// <summary>
-    /// Builds the menu again on the panel it shows (the entries changed, the window was resized).
-    /// </summary>
-    public void Rebuild()
-    {
-        if (!IsInsideTree()) return;
-        Build(panel is MainMenuRules.NoPanel ? startPanel : panel, fade: false);
-    }
+    // the camera preset a panel cuts to (SwitchPanel S 005df8b0: its MenuPanel.Preset), null for none
+    int? PresetOf(string id) => mod.Panel(id) is { Preset: >= 0 } p ? p.Preset : null;
 
-    void Build(int show, bool fade)
+    /// <summary>
+    /// Builds the menu again on the panel it shows, once in the next frame however often it is asked (the entries and panels
+    /// arrive one intent at a time, the window was resized).
+    /// </summary>
+    public void Rebuild() => rebuildPending = true;
+
+    void Build(string show, bool fade)
     {
+        rebuildPending = false;
         // the village outlives the menu's rebuilds (a resize, a mod's entry): it is made once
         foreach (var c in GetChildren())
         {
@@ -214,17 +245,12 @@ public partial class MainMenuView : Control
             RemoveChild(c);
             c.QueueFree();
         }
-        buttons.Clear();
-        extras.Clear();
-        modsButton = modsBack = null;
-        modsLayout = null;
-        modsContent = null;
-        modsScroll = null;
-        modsTop = 0;
-        Array.Clear(panels);
+        entries.Clear();
+        panels.Clear();
+        scrolls.Clear();
         requester = null;
         messageBox = null;
-        panel = MainMenuRules.NoPanel;
+        panel = null;
         CampaignClear();
 
         back = new Panel { Name = "Back", ThemeTypeVariation = MainMenuTheme.Background, MouseFilter = MouseFilterEnum.Ignore };
@@ -249,9 +275,9 @@ public partial class MainMenuView : Control
         }
         // LoadFromXml S 0060cb80: the flag becomes the layout's BG_3D
         WriteWorld(MainMenuRules.WorldWrite.LayoutLoaded, (string?)rootXml.Attribute("BG_3D"));
-        // a copy, as the mods' entries are added to it
+        // a copy, as the declared panels and entries replace the layout's
         var doc = new XDocument(original);
-        AddExtraEntries(doc.Root!);
+        var placed = ArrangePanels(doc.Root!, size);
         var root = ui.Templates.Element(doc.Root!);
         // root attributes (OnInitLoadXml S 005e0bb0): zoomInTime (+0x238), campaignName (+0x20c)
         zoomInTime = MainMenuRules.ParseFloat(root.Attr("zoomInTime"), 0f);
@@ -274,34 +300,23 @@ public partial class MainMenuView : Control
         AddChild(buildLine);
         buildLine.Position = new Vector2(16, 8);
 
-        for (int i = 0; i < panels.Length; i++)
-            panels[i] = MainMenuRules.PanelNames[i] is { Length: > 0 } panelName ? banner.FindChild(panelName, true, false) as Control : null;
-        foreach (var (p, key, name) in MainMenuRules.Buttons)
+        foreach (var p in placed)
         {
-            if (panels[p]?.FindChild(name, true, false) is not MainMenuButton b) continue;
-            buttons.Add((p, key, name, b));
-            int k = key;
-            b.Pressed += () => OnButton(k);
-        }
-        foreach (var (item, i) in mod.Items.Where(IsExtra).Select((item, i) => (item, i)))
-            if (banner.FindChild(ExtraName(i), true, false) is MainMenuButton b)
+            if (banner.FindChild(p.Node, true, false) is not Control control) continue;
+            panels[p.Id] = control;
+            var scroll = p.Scroll is { } rows ? new PanelScroll(p.Id, rows) : null;
+            foreach (var (item, node) in p.Entries)
             {
-                extras.Add((item, b));
-                var intent = item.Intent;
-                b.Pressed += () => Emit(intent);
+                if (control.FindChild(node, true, false) is not MainMenuButton b) continue;
+                entries.Add(new Entry(p.Id, item, b));
+                var it = item;
+                b.Pressed += () => Activate(it);
+                if (scroll is not null && scroll.Buttons.Count < scroll.Rows.Entries.Length) scroll.Buttons.Add(b);
             }
-        if (banner.FindChild(ModsButtonName, true, false) is MainMenuButton more)
-        {
-            modsButton = more;
-            more.Pressed += () => SwitchPanel(MainMenuRules.PanelMods);
+            if (scroll is not null) scrolls.Add(scroll);
         }
-        if (banner.FindChild(ModsBackName, true, false) is MainMenuButton modsBackButton)
-        {
-            modsBack = modsBackButton;
-            modsBackButton.Pressed += () => SwitchPanel(MainMenuRules.BackFrom(MainMenuRules.PanelMods));
-        }
-        BuildModsScroll(size);
-        RefreshButtons();
+        foreach (var s in scrolls) BuildScroll(s, size);
+        RefreshButtons(force: true);
         CampaignBuild(root, campaignName);
 
         // the requester (dialog slot 4) and the message box (slot 6) over the menu
@@ -318,9 +333,11 @@ public partial class MainMenuView : Control
 
         loadTime = Time.GetTicksMsec() / 1000.0;
         legalFading = false;
-        // OnInitLoadXml ends with the switch to panel 0 and, when zoomInTime is not 0, the banner's scale-in
-        // (nUi_AttachScaleInAnimation S 004c39b0: from scale 0 to 1 over zoomInTime; 0 in the install's layout)
-        SwitchPanel(show, fade);
+        // OnInitLoadXml ends with the switch to panel 0 (here the panel asked for, PanelMain when it is not declared) and, when
+        // zoomInTime is not 0, the banner's scale-in (nUi_AttachScaleInAnimation S 004c39b0: from scale 0 to 1 over zoomInTime;
+        // 0 in the install's layout)
+        var target = panels.ContainsKey(show) ? show : panels.ContainsKey(MainMenuRules.PanelMain) ? MainMenuRules.PanelMain : panels.Keys.FirstOrDefault();
+        if (target is not null) Show(target, fade);
         ApplyBackdrop();
         if (fade && zoomInTime > 0 && banner is not null)
         {
@@ -330,94 +347,179 @@ public partial class MainMenuView : Control
         }
     }
 
-    static string ExtraName(int i) => $"BtMod{i}";
+    static bool IsMenuButton(XElement e) => string.Equals((string?)e.Attribute("controltype"), "MainMenuButton", StringComparison.OrdinalIgnoreCase);
+
+    static float Row(XElement e) => UiLayout.Numbers((string?)e.Element("deployment")?.Attribute("pos")) is { Length: 2 } p ? p[1] : 0f;
+
+    static string F(float v) => v.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The names of the remake's own buttons: <c>PanelMain</c>'s button that opens <c>PanelMods</c>, and the back button there.
+    /// A node name of an id: letters, digits and <c>_</c> (Godot's node names take no <c>.</c>).
     /// </summary>
-    public const string ModsButtonName = "BtMods", ModsBackName = "BtModsBack";
-
-    // an entry without a layout button of the menu's (or naming one the layout lacks) gets a button of its own
-    bool IsExtra(MenuItem item) => item.Button is null || !MainMenuRules.Buttons.Any(b => b.Name == item.Button);
-
-    static XElement MenuButton(string name, float row, string text, string? tip = null, string? hotkey = null)
-    {
-        var e = new XElement(name, new XAttribute("template", "mainmenubutton"), new XAttribute("controltype", "MainMenuButton"),
-            new XElement("deployment", new XAttribute("pos", $"0 {row.ToString(System.Globalization.CultureInfo.InvariantCulture)}"),
-                new XAttribute("alignx", "center")),
-            new XElement("text", new XAttribute("content", text)));
-        if (tip is { Length: > 0 }) e.Add(new XElement("tip", new XAttribute("description", tip)));
-        if (hotkey is not null) e.SetAttributeValue("hotkey", hotkey);
-        return e;
-    }
+    static string NodeName(string prefix, string id) => prefix + new string(id.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray());
 
     /// <summary>
-    /// The mods' entries as buttons made from <c>mainmenubutton</c> like the original's. Up to
-    /// <see cref="MainMenuRules.InlineEntries"/> stand on <c>PanelMain</c> from <c>BtExitGame</c>'s row on, each a row lower (the
-    /// panel's spacing, <c>BtExitGame</c>'s row less <c>BtCredits</c>'), with <c>BtExitGame</c> below the last. With more, the
-    /// panel would run into the banner's logo: one button <c>BtMods</c> (<c>!core.mainmenu.extras</c>) takes that row and opens
-    /// the remake's fourth panel <c>PanelMods</c>, which lists them all, the original's way (<c>PanelSinglePlayer</c>'s rows and
-    /// its <c>BtBack</c> with Esc); entries that do not fit above the back button scroll (<see cref="BuildModsScroll"/>).
+    /// Puts the declared panels and their entries into the layout <paramref name="layout"/> (a copy of <c>menumain.xml</c>):
+    /// <list type="bullet">
+    /// <item>A layout panel (a child of <c>Banner</c> with <c>MainMenuButton</c>s) that no declaration names is taken out, the
+    /// others lose their buttons; a declared panel the layout lacks is made as <c>PanelSinglePlayer</c> is (a picture anchored at
+    /// the centre, hidden until switched to).</item>
+    /// <item>Each entry (<see cref="MainMenuRules.PanelEntries"/>) gets a copy of the layout button it names, else a button made
+    /// from <c>mainmenubutton</c>; its text, tip and hotkey replace the layout's when given.</item>
+    /// <item>On a rows panel the entries take the rows of <see cref="MainMenuRules.Rows"/> from the panel's first layout row at its
+    /// spacing (<c>PanelMain</c>'s for a panel without two rows of its own), down to the last row whose button ends above where
+    /// the panel's <see cref="MenuPanel.Limit"/> starts to draw (<see cref="DrawnTop"/>); on another panel an entry keeps its
+    /// layout button's place.</item>
+    /// </list>
     /// </summary>
-    void AddExtraEntries(XElement root)
+    List<Placed> ArrangePanels(XElement layout, Vector2 screen)
     {
-        var bannerXml = root.Element("Banner");
-        var panelMain = bannerXml?.Element("PanelMain");
-        var exit = panelMain?.Element("BtExitGame");
-        var before = panelMain?.Element("BtCredits");
-        if (bannerXml is null || panelMain is null || exit is null) return;
-        static float Row(XElement e) => UiLayout.Numbers((string?)e.Element("deployment")?.Attribute("pos")) is { Length: 2 } p ? p[1] : 0f;
-        float exitRow = Row(exit), spacing = before is null ? 80f : exitRow - Row(before);
-        var items = mod.Items.Where(IsExtra).ToList();
-        if (items.Count == 0) return;
-        if (items.Count <= MainMenuRules.InlineEntries)
+        var placed = new List<Placed>();
+        if (layout.Element("Banner") is not { } bannerXml) return placed;
+        var layoutPanels = bannerXml.Elements().Where(e => e.Elements().Any(IsMenuButton)).ToList();
+        // the layout's buttons and rows before anything is taken out
+        var layoutButtons = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        foreach (var b in layoutPanels.SelectMany(p => p.Elements().Where(IsMenuButton)))
+            layoutButtons.TryAdd(b.Name.LocalName, new XElement(b));
+        (float First, float Spacing)? RowsOf(XElement? p) => p is null ? null : MainMenuRules.RowGeometry(p.Elements().Where(IsMenuButton).Select(Row));
+        var mainRows = RowsOf(bannerXml.Element(MainMenuRules.PanelMain)) ?? (50f, 80f);
+        var ownRows = new Dictionary<string, (float First, float Spacing)?>(StringComparer.Ordinal);
+        foreach (var p in layoutPanels) ownRows.TryAdd(p.Name.LocalName, RowsOf(p));
+
+        var declared = mod.Panels.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var p in layoutPanels)
         {
-            var (rows, moved) = MainMenuRules.ExtraRows(exitRow, spacing, items.Count);
-            for (int i = 0; i < items.Count; i++) exit.AddBeforeSelf(MenuButton(ExtraName(i), rows[i], items[i].Text, items[i].Tip));
-            exit.Element("deployment")?.SetAttributeValue("pos", $"0 {moved.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-            return;
+            if (!declared.Contains(p.Name.LocalName)) { p.Remove(); continue; }
+            foreach (var b in p.Elements().Where(IsMenuButton).ToList()) b.Remove();
         }
-        var (one, movedExit) = MainMenuRules.ExtraRows(exitRow, spacing, 1);
-        exit.AddBeforeSelf(MenuButton(ModsButtonName, one[0], "!core.mainmenu.extras", "!core.mainmenu.extras.tip"));
-        exit.Element("deployment")?.SetAttributeValue("pos", $"0 {movedExit.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        // the fourth panel, made as PanelSinglePlayer is (a picture anchored at the centre, hidden until switched to)
-        var first = panelMain.Elements().Where(e => e.Attribute("controltype") is not null).Select(Row).DefaultIfEmpty(50f).Min();
-        var layout = MainMenuRules.ModsPanel(items.Count, first, spacing, movedExit);
-        modsLayout = layout;
-        var modsPanel = new XElement("PanelMods", new XAttribute("controltype", "picture"), new XAttribute("visible", "false"),
-            new XElement("deployment", new XAttribute("anchor", "center")));
-        for (int i = 0; i < items.Count; i++) modsPanel.Add(MenuButton(ExtraName(i), layout.Entries[i], items[i].Text, items[i].Tip));
-        modsPanel.Add(MenuButton(ModsBackName, layout.Back, "!BACK", hotkey: "27"));
-        panelMain.AddAfterSelf(modsPanel);
+
+        var bannerRect = ui.Templates.Element(bannerXml).Rect(screen, screen);
+        foreach (var decl in mod.Panels)
+        {
+            var element = layoutPanels.FirstOrDefault(p => p.Name.LocalName == decl.Id);
+            if (element is null)
+            {
+                element = new XElement(NodeName("Panel_", decl.Id), new XAttribute("controltype", "picture"), new XAttribute("visible", "false"),
+                    new XElement("deployment", new XAttribute("anchor", "center")));
+                bannerXml.Add(element);
+            }
+            var items = MainMenuRules.PanelEntries(mod.Added, decl.Id);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var buttons = new List<(MenuItem Item, XElement Element)>();
+            foreach (var item in items)
+            {
+                XElement e;
+                if (item.Button is { Length: > 0 } name && layoutButtons.TryGetValue(name, out var source))
+                {
+                    e = new XElement(source);
+                    // the layout's name, so the button is found by it, unless another entry of the panel has taken it
+                    if (!used.Add(name)) e.Name = NodeName("Entry_", item.Id);
+                }
+                else if (!decl.Rows)
+                {
+                    GD.PrintErr($"core.mainmenu: the entry {item.Id} names no button of {LayoutFile} on the panel {decl.Id}, which has no rows; not shown");
+                    continue;
+                }
+                else
+                {
+                    if (item.Button is { Length: > 0 } missing) GD.PrintErr($"core.mainmenu: the entry {item.Id} names {missing}, which {LayoutFile} lacks");
+                    e = new XElement(NodeName("Entry_", item.Id), new XAttribute("template", "mainmenubutton"), new XAttribute("controltype", "MainMenuButton"),
+                        new XElement("deployment", new XAttribute("pos", "0 0"), new XAttribute("alignx", "center")),
+                        new XElement("text", new XAttribute("content", "")));
+                }
+                if (item.Text is { } text) Child(e, "text").SetAttributeValue("content", text);
+                if (item.Tip is { } tip) Child(e, "tip").SetAttributeValue("description", tip);
+                if (item.Hotkey is { } hotkey) e.SetAttributeValue("hotkey", hotkey);
+                buttons.Add((item, e));
+            }
+
+            PanelRows? scroll = null;
+            if (decl.Rows && buttons.Count > 0)
+            {
+                var (first, spacing) = ownRows.GetValueOrDefault(decl.Id) ?? mainRows;
+                float height = ui.Templates.Element(buttons[^1].Element).Rect(bannerRect.Size, screen).Size.Y;
+                float limit = bannerRect.Size.Y;
+                if (decl.Limit is { Length: > 0 } limitName && bannerXml.Elements().FirstOrDefault(c => c.Name.LocalName == limitName) is { } limitElement)
+                    limit = DrawnTop(ui.Templates.Element(limitElement), bannerRect.Size, screen);
+                var rows = MainMenuRules.Rows(buttons.Count, first, spacing, MainMenuRules.LastRow(first, spacing, height, limit));
+                for (int i = 0; i < buttons.Count; i++)
+                {
+                    float row = i < rows.Entries.Length ? rows.Entries[i] : rows.Last;
+                    var deployment = Child(buttons[i].Element, "deployment");
+                    float x = UiLayout.Numbers((string?)deployment.Attribute("pos")) is { Length: 2 } pos ? pos[0] : 0f;
+                    deployment.SetAttributeValue("pos", $"{F(x)} {F(row)}");
+                }
+                if (rows.Scrolls) scroll = rows;
+            }
+            foreach (var (_, e) in buttons) element.Add(e);
+            placed.Add(new Placed(decl.Id, element.Name.LocalName, buttons.Select(b => (b.Item, b.Element.Name.LocalName)).ToList(), scroll));
+        }
+        return placed;
+    }
+
+    readonly Dictionary<(Texture2D, Rect2I), int> transparentRows = new();
+
+    /// <summary>
+    /// The top of what an element draws in its parent of <paramref name="parent"/>: its box's top, below the fully transparent
+    /// rows at the top of its picture (<see cref="MainMenuRules.TransparentRows"/>, read once per picture), scaled to the box;
+    /// the box's top when the picture cannot be read (a headless run).
+    /// </summary>
+    float DrawnTop(UiElement e, Vector2 parent, Vector2 screen)
+    {
+        var rect = e.Rect(parent, screen);
+        var shape = e.Child("shape");
+        if (rc.Texture(shape.Attr("texture")) is not { } texture || UiLayout.Numbers(shape.Attr("mapping")) is not { Length: 4 } m || m[3] <= 0)
+            return rect.Position.Y;
+        var mapping = new Rect2I((int)m[0], (int)m[1], (int)m[2], (int)m[3]);
+        if (!transparentRows.TryGetValue((texture, mapping), out int rows))
+        {
+            var image = texture.GetImage();
+            if (image is null || image.IsEmpty()) return rect.Position.Y;
+            if (image.IsCompressed()) image.Decompress();
+            var inside = mapping.Intersection(new Rect2I(Vector2I.Zero, image.GetSize()));
+            rows = MainMenuRules.TransparentRows((x, y) => image.GetPixel(x, y).A, inside) + (inside.Position.Y - mapping.Position.Y);
+            transparentRows[(texture, mapping)] = rows;
+        }
+        return rect.Position.Y + rows * rect.Size.Y / mapping.Size.Y;
+    }
+
+    // the child of the name, made when the element has none
+    static XElement Child(XElement e, string name)
+    {
+        if (e.Element(name) is { } c) return c;
+        c = new XElement(name);
+        e.Add(c);
+        return c;
     }
 
     /// <summary>
-    /// The scroll of <c>PanelMods</c> when its entries do not fit above its back button (<see cref="ModsPanelLayout.Scrolls"/>):
-    /// the entry buttons move into a clip as tall as the rows that fit, a scroll bar of the layouts' <c>ChatScrollbar</c> stands
-    /// at the clip's right, and the wheel over the clip scrolls a row a notch, as the options panel's pages do
-    /// [the remake's own].
+    /// The scroll of a rows panel whose entries do not fit above its last one (<see cref="PanelRows.Scrolls"/>): the entry buttons
+    /// above the last one move into a clip as tall as the rows that fit, a scroll bar of the layouts' <c>ChatScrollbar</c> stands
+    /// at the clip's right inside the banner's edge, and the wheel over the clip scrolls a row a notch, as the options panel's
+    /// pages do [the remake's own].
     /// </summary>
-    void BuildModsScroll(Vector2 size)
+    void BuildScroll(PanelScroll s, Vector2 size)
     {
-        if (modsLayout is not { Scrolls: true } layout || panels[MainMenuRules.PanelMods] is not { } modsPanel || extras.Count < 2) return;
-        var entries = extras.Select(x => x.Button).ToList();
-        float top = entries[0].Position.Y;
-        modsRowStep = entries[1].Position.Y - top;
-        float left = entries.Min(b => b.Position.X), right = entries.Max(b => b.Position.X + b.Size.X);
-        float height = (layout.Visible - 1) * modsRowStep + entries.Max(b => b.Size.Y);
+        if (!panels.TryGetValue(s.Id, out var panelNode) || s.Buttons.Count < 2) return;
+        var list = s.Buttons;
+        float top = list[0].Position.Y;
+        s.Step = list[1].Position.Y - top;
+        float left = list.Min(b => b.Position.X), right = list.Max(b => b.Position.X + b.Size.X);
+        float height = (s.Rows.Visible - 1) * s.Step + list.Max(b => b.Size.Y);
         var clip = new Control
         {
-            Name = "ModsClip", ClipContents = true, MouseFilter = MouseFilterEnum.Pass,
+            Name = "ScrollClip", ClipContents = true, MouseFilter = MouseFilterEnum.Pass,
             Position = new Vector2(left, top), Size = new Vector2(right - left, height),
         };
-        modsPanel.AddChild(clip);
-        modsContent = new Control { Name = "ModsContent", MouseFilter = MouseFilterEnum.Pass, Size = new Vector2(right - left, layout.Entries.Length * modsRowStep) };
-        clip.AddChild(modsContent);
-        foreach (var b in entries)
+        panelNode.AddChild(clip);
+        var content = new Control { Name = "ScrollContent", MouseFilter = MouseFilterEnum.Pass, Size = new Vector2(right - left, s.Rows.Entries.Length * s.Step) };
+        clip.AddChild(content);
+        s.Content = content;
+        foreach (var b in list)
         {
             var at = b.Position - new Vector2(left, top);
             b.GetParent().RemoveChild(b);
-            modsContent.AddChild(b);
+            content.AddChild(b);
             b.Position = at;
         }
         clip.GuiInput += input =>
@@ -425,84 +527,56 @@ public partial class MainMenuView : Control
             if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
             {
                 clip.AcceptEvent();
-                ScrollMods(modsTop + (wheel.ButtonIndex == MouseButton.WheelUp ? -1 : 1));
+                ScrollPanel(s, s.Top + (wheel.ButtonIndex == MouseButton.WheelUp ? -1 : 1));
             }
         };
         // inside the banner's right edge (the panel and its buttons are centred on the banner) [inferred]
-        float barX = (left + right) / 2 + (banner?.Size.X ?? right - left) / 2 - ModsScrollWidth - ModsScrollInset;
-        var e = new XElement("modsScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", "ChatScrollbar"),
+        float barX = (left + right) / 2 + (banner?.Size.X ?? right - left) / 2 - ScrollWidth - ScrollInset;
+        var e = new XElement("panelScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", "ChatScrollbar"),
             new XElement("deployment", new XAttribute("alignx", "none"), new XAttribute("aligny", "none"), new XAttribute("offset", "0 0"),
-                new XAttribute("pos", $"{barX.ToString(System.Globalization.CultureInfo.InvariantCulture)} {top.ToString(System.Globalization.CultureInfo.InvariantCulture)}"),
-                new XAttribute("size", $"{ModsScrollWidth} {height.ToString(System.Globalization.CultureInfo.InvariantCulture)}")));
-        if (ui.Templates.Template("ChatScrollbar") is not null && ui.Build(ui.Templates.Element(e), modsPanel, size) is UiSliderEx bar)
+                new XAttribute("pos", $"{F(barX)} {F(top)}"), new XAttribute("size", $"{ScrollWidth} {F(height)}")));
+        if (ui.Templates.Template("ChatScrollbar") is not null && ui.Build(ui.Templates.Element(e), panelNode, size) is UiSliderEx bar)
         {
-            modsScroll = bar;
-            bar.State.SetCount(layout.Positions);
-            bar.State.ValueChanged += v => ScrollMods(v, fromBar: true);
+            s.Bar = bar;
+            bar.State.SetCount(s.Rows.Positions);
+            bar.State.ValueChanged += v => ScrollPanel(s, v, fromBar: true);
         }
     }
 
     // the scroll bar's width (the layouts' ChatScrollbar is 19 wide) and its distance from the banner's right edge [the remake's own]
-    const int ModsScrollWidth = 19, ModsScrollInset = 16;
+    const int ScrollWidth = 19, ScrollInset = 16;
 
     /// <summary>
-    /// Shows <c>PanelMods</c>'s entries from <paramref name="first"/> on (clamped to the scroll positions).
+    /// Shows a scrolling panel's entries from <paramref name="first"/> on (clamped to the scroll positions).
     /// </summary>
-    void ScrollMods(int first, bool fromBar = false)
+    void ScrollPanel(PanelScroll s, int first, bool fromBar = false)
     {
-        if (modsLayout is not { Scrolls: true } layout || modsContent is null) return;
-        modsTop = Math.Clamp(first, 0, layout.Positions - 1);
-        modsContent.Position = new Vector2(0, -modsTop * modsRowStep);
-        if (!fromBar) modsScroll?.State.SetValue(modsTop, notify: false);
+        if (s.Content is null) return;
+        s.Top = Math.Clamp(first, 0, s.Rows.Positions - 1);
+        s.Content.Position = new Vector2(0, -s.Top * s.Step);
+        if (!fromBar) s.Bar?.State.SetValue(s.Top, notify: false);
     }
 
     /// <summary>
-    /// The buttons' states: <c>BtContinue</c> disabled and grey without a last save (S 005e1dfd); <c>BtLobby</c> disabled (no
-    /// lobby yet: [TODO] milestone 4, the multiplayer lobby; the original sets the lobby request, <c>System +0xb4</c>, S 005e27c0);
-    /// a button whose click is an entry's (<c>BtFreegame</c>, <c>BtLoad</c>) disabled while no entry takes it.
+    /// The buttons' states: an entry's button is enabled when it emits an intent and its condition holds
+    /// (<see cref="MainMenuConditions"/>), else disabled and grey (the original's <c>BtContinue</c> without a last save,
+    /// S 005e1dfd; <c>BtLobby</c>, which core.mainmenu declares without an intent until the multiplayer lobby exists:
+    /// [TODO] milestone 4, the original sets the lobby request, <c>System +0xb4</c>, S 005e27c0). Asked every frame, changed only
+    /// when a state changes.
     /// </summary>
-    void RefreshButtons()
+    void RefreshButtons(bool force = false)
     {
-        foreach (var (_, key, name, b) in buttons)
+        foreach (var e in entries)
         {
-            bool enabled = key switch
-            {
-                1 => false,
-                8 => Profile.LastSaveName.Length > 0,
-                6 or 7 => mod.ItemFor(name) is not null,
-                _ => true,
-            };
-            b.SetEnabled(enabled);
+            bool enabled = e.Item.Intent is not null && MainMenuConditions.Enables(e.Item.Enabled);
+            if (force || e.Button.Disabled == enabled) e.Button.SetEnabled(enabled);
         }
     }
 
-    /// <summary>
-    /// <c>HandleButtonClicks</c> S 005e27c0: a click of the button of <paramref name="key"/>. An entry that names the button takes
-    /// the click over; else the original's action.
-    /// </summary>
-    void OnButton(int key)
+    // an entry's click: its intent
+    void Activate(MenuItem item)
     {
-        var (_, _, name) = MainMenuRules.Buttons.First(b => b.Key == key);
-        if (mod.ItemFor(name) is { } item)
-        {
-            // key 6, "free game": the panel is made or shown and the flag set (S 005e2b6d; its BindWidgets, S 005e9125, sets it again)
-            if (key == 6) WriteWorld(MainMenuRules.WorldWrite.FreeGameOpened);
-            Emit(item.Intent);
-            return;
-        }
-        switch (key)
-        {
-            case 0: SwitchPanel(MainMenuRules.PanelSinglePlayer); break;
-            case 1: break;
-            // ShowOptionsPanel S 005de830 (the credits fade out)
-            case 2: Emit(Intent.Parse("engine.options")); break;
-            case 3: OpenCredits(); break;
-            case 4: OpenExitRequester(); break;
-            // Shutdown(false), StartUpNetwork(0): the network layer offline; then panel 2
-            case 5: SwitchPanel(MainMenuRules.PanelCampaign); break;
-            case 8: ContinueLastSavegame(); break;
-            case 9 or 10 or 0x16: SwitchPanel(MainMenuRules.BackFrom(panel)); break;
-        }
+        if (item.Intent is { } intent) Emit(intent);
     }
 
     // an entry's intent: the credits close first (as the original's options and free game close them)
@@ -529,10 +603,11 @@ public partial class MainMenuView : Control
     /// or the message box <c>!FILENOTFOUND</c> when neither exists. [TODO] S 005dfef0: the test <c>MapInfo +0x1f0 &lt; 2</c>
     /// (<c>!INVALID_SAVEGAME</c>) is left to the load, which refuses a file that is no save of the remake's.
     /// </summary>
-    void ContinueLastSavegame()
+    public void ContinueLastSavegame()
     {
         var name = Profile.LastSaveName;
-        var path = SaveGame.FileExtensions.Select(x => Path.Combine(CurrentMatch.SaveFolder, name + x)).FirstOrDefault(File.Exists);
+        var path = name.Length == 0 ? null
+            : SaveGame.FileExtensions.Select(x => Path.Combine(CurrentMatch.SaveFolder, name + x)).FirstOrDefault(File.Exists);
         if (path is null)
         {
             if (messageBox is not null)
@@ -551,24 +626,50 @@ public partial class MainMenuView : Control
     }
 
     /// <summary>
-    /// <c>SwitchPanel</c> S 005df8b0: the old panel faded out (0.4 s), the legal lines faded out (1.0 s) for a panel other than
-    /// 0, the hover help hidden; leaving the campaign panel forgets the hovered tile, hides <c>CampaignDesc</c>, snaps the
-    /// scroller and fades <c>blackarea</c> out (0.2 s), entering it fades <c>blackarea</c> in (0.2 s); the credits close; the new
-    /// panel fades in (0.4 s).
+    /// <c>GoBackPanel</c> S 005dfc00: the shown panel's <see cref="MenuPanel.Back"/> (core.mainmenu declares the original's:
+    /// <c>PanelCampaign</c> to <c>PanelSinglePlayer</c>, any other to <c>PanelMain</c>).
     /// </summary>
-    public void SwitchPanel(int to, bool fade = true)
+    public void GoBack()
+    {
+        if (panel is null) return;
+        SwitchPanel(mod.Panel(panel)?.Back is { Length: > 0 } to ? to : MainMenuRules.PanelMain);
+    }
+
+    /// <summary>
+    /// <c>SwitchPanel</c> S 005df8b0 to the declared panel <paramref name="to"/> (<see cref="Show"/>); the menu shows it again
+    /// after a rebuild.
+    /// </summary>
+    public void SwitchPanel(string to)
+    {
+        if (!panels.ContainsKey(to))
+        {
+            GD.PrintErr($"core.mainmenu: no panel {to} is declared (core.mainmenu.addmenupanel)");
+            return;
+        }
+        wanted = to;
+        Show(to, fade: true);
+    }
+
+    /// <summary>
+    /// <c>SwitchPanel</c> S 005df8b0: the old panel faded out (0.4 s), the legal lines faded out (1.0 s) for a panel other than
+    /// <c>PanelMain</c>, the hover help hidden; leaving the campaign panel forgets the hovered tile, hides <c>CampaignDesc</c>,
+    /// snaps the scroller and fades <c>blackarea</c> out (0.2 s), entering it fades <c>blackarea</c> in (0.2 s); the credits
+    /// close; the new panel fades in (0.4 s); the lobby camera cuts to its preset.
+    /// </summary>
+    void Show(string to, bool fade)
     {
         float t(float s) => fade ? s : 0f;
-        if (panel is >= 0 and < 5 && panels[panel] is { } old && to != panel) UiFader.Of(old).Out(t(0.4f));
+        if (panel is not null && to != panel && panels.TryGetValue(panel, out var old)) UiFader.Of(old).Out(t(0.4f));
         if (to != MainMenuRules.PanelMain) FadeLegalLines(1.0f);
         if (buttonDesc is not null) buttonDesc.Visible = false;
         if (panel == MainMenuRules.PanelCampaign && to != panel) CampaignLeave(t(0.2f));
         if (to == MainMenuRules.PanelCampaign && to != panel) CampaignEnter(t(0.2f));
         CloseCredits(t(0.2f));
-        if (panels[to] is { } shown) UiFader.Of(shown).In(t(0.4f), from: fade ? 0f : 1f);
+        if (panels.TryGetValue(to, out var shown)) UiFader.Of(shown).In(t(0.4f), from: fade ? 0f : 1f);
         panel = to;
-        // slot +8 of the lobby object (CLobby +0x80 → CLobbyCamera::SetPresetIndex S 004f54b0): panels 0 and 1 only, a cut
-        if (MainMenuRules.PresetOfPanel(to) is { } preset && backdrop is not null) backdrop.Preset = preset;
+        everShown = true;
+        // slot +8 of the lobby object (CLobby +0x80 → CLobbyCamera::SetPresetIndex S 004f54b0): a cut
+        if (PresetOf(to) is { } preset && backdrop is not null) backdrop.Preset = preset;
     }
 
     void FadeLegalLines(float seconds)
@@ -582,7 +683,7 @@ public partial class MainMenuView : Control
     /// <c>BtCredits</c> (S 005e27c0 key 3): the credits filled anew (<c>FillCreditsText</c> S 005e2550), faded in (0.2 s) in front,
     /// the credits music (menu track 4).
     /// </summary>
-    void OpenCredits()
+    public void OpenCredits()
     {
         if (credits is null) return;
         credits.Fill(ctx.Text);
@@ -601,11 +702,15 @@ public partial class MainMenuView : Control
 
     /// <summary>
     /// <c>Update</c> S 005e3810, while no requester is open: the legal lines fade out (5.0 s) 8 s after the load, then the campaign
-    /// hover and the hover help (the clicks come as the buttons' signals).
+    /// hover and the hover help (the clicks come as the buttons' signals); the buttons' states follow their conditions.
     /// </summary>
     public override void _Process(double delta)
     {
+        // the panel asked for (the one shown, unless the menu fell back while it was not declared yet); the fade-in of the first
+        // panel when the entries arrived after the menu's first build
+        if (rebuildPending && IsInsideTree()) Build(wanted, fade: !everShown);
         UpdateBackdrop();
+        RefreshButtons();
         if (requester is { Visible: true } || messageBox is { Visible: true }) return;
         if (Time.GetTicksMsec() / 1000.0 - loadTime >= 8.0) FadeLegalLines(5.0f);
         if (panel == MainMenuRules.PanelCampaign) UpdateCampaignMapHover();
@@ -613,25 +718,18 @@ public partial class MainMenuView : Control
     }
 
     /// <summary>
-    /// <c>UpdateButtonDescription</c> S 005dfc40: on panels 0 and 1 the first hovered button of the panel in key order (then the
-    /// mods' buttons), on the campaign panel the highest hovered difficulty button; with both its caption and its tip
-    /// description, <c>ButtonHeadline</c> shows the caption and <c>ButtonDesc</c> the description, the legal lines fade out
-    /// (1.0 s); else <c>ButtonDesc</c> is hidden.
+    /// <c>UpdateButtonDescription</c> S 005dfc40: the first hovered button of the shown panel in its entries' order, on the
+    /// campaign panel first the highest hovered difficulty button; with both its caption and its tip description,
+    /// <c>ButtonHeadline</c> shows the caption and <c>ButtonDesc</c> the description, the legal lines fade out (1.0 s); else
+    /// <c>ButtonDesc</c> is hidden.
     /// </summary>
     void UpdateButtonDescription()
     {
         if (buttonDesc is null) return;
-        (string Caption, string Description)? help = null;
-        if (panel is MainMenuRules.PanelMain or MainMenuRules.PanelSinglePlayer or MainMenuRules.PanelMods)
-        {
-            foreach (var (p, _, _, b) in buttons)
-                if (p == panel && b.IsHovered()) { help = (b.Caption, b.Description); break; }
-            // the remake's buttons after the original's
-            if (help is null)
-                foreach (var b in extras.Select(x => x.Button).Append(modsButton))
-                    if (b is not null && b.IsVisibleInTree() && b.IsHovered()) { help = (b.Caption, b.Description); break; }
-        }
-        else if (panel == MainMenuRules.PanelCampaign) help = DifficultyHelp();
+        (string Caption, string Description)? help = panel == MainMenuRules.PanelCampaign ? DifficultyHelp() : null;
+        if (help is null)
+            foreach (var e in entries)
+                if (e.Panel == panel && e.Button.IsVisibleInTree() && e.Button.IsHovered()) { help = (e.Button.Caption, e.Button.Description); break; }
         if (help is { Caption.Length: > 0, Description.Length: > 0 } h)
         {
             if (buttonDesc.FindChild("ButtonHeadline", true, false) is UiNode { Label: { } headline }) headline.Text = h.Caption;
@@ -662,7 +760,5 @@ public partial class MainMenuView : Control
             }
     }
 
-    IEnumerable<MainMenuButton> AllButtons() =>
-        buttons.Select(b => b.Button).Concat(extras.Select(x => x.Button)).Append(modsButton).Append(modsBack)
-            .Concat(tiles.OfType<MainMenuButton>()).OfType<MainMenuButton>();
+    IEnumerable<MainMenuButton> AllButtons() => entries.Select(e => e.Button).Concat(tiles.OfType<MainMenuButton>());
 }
