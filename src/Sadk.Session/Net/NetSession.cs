@@ -57,9 +57,65 @@ public enum SessionNoticeKind : byte
 }
 
 /// <summary>
-/// One notice of the session.
+/// One notice of the session: its kind, the log's text and the slot it concerns.
 /// </summary>
-public readonly record struct SessionNotice(SessionNoticeKind Kind, string Text, int Slot = -1);
+public readonly record struct SessionNotice(SessionNoticeKind Kind, string Text, int Slot = -1)
+{
+    /// <summary>
+    /// What the original's session manager hands its message sink for this notice, null for a notice the original only
+    /// logs or does not have (the remake's stall, error, loading and desync-system notices, a refused joiner).
+    /// </summary>
+    public SessionMessage? Message { get; init; }
+}
+
+/// <summary>
+/// The three calls of the original session manager's message sink (<c>NComm::IMessageCallbacks</c> at manager +0x3c4): the
+/// game screen in a match (<c>nMenu::Game::OnEnter</c> S 005eed00 registers its face Game+0x1c4), the lobby's world screen in
+/// the room.
+/// </summary>
+public enum SessionMessageChannel : byte
+{
+    /// <summary>Slot 0, <c>SendUINotification</c> S 0040e3d0: a player joined or left.</summary>
+    Notification,
+    /// <summary>Slot 1, <c>NotifyObservers_Slot1</c> S 0040e3a0: the checksum letters of <c>AdvanceNetTick</c> S 00411990.</summary>
+    SyncStatus,
+    /// <summary>Slot 2, <c>NotifyObservers_Slot2</c> S 0040e370: this peer was kicked (0x30010).</summary>
+    Kick,
+}
+
+/// <summary>
+/// A text for the message sink as the original builds it with a stringstream, kept as keys so each peer shows it in its own
+/// language: <see cref="Format"/> is a composite format whose <c>{0}</c> is the translation of <see cref="Key"/>
+/// (<c>Loc_TranslateString</c>) and whose <c>{1}</c>.. are the <see cref="Args"/>, each translated too when
+/// <see cref="TranslateArgs"/> is set.
+/// </summary>
+public sealed record SessionMessage(SessionMessageChannel Channel, string Key, string Format, IReadOnlyList<string> Args, bool TranslateArgs = false)
+{
+    /// <summary>The key of a join notice (S 0040e560 cases 0x30001 and 0x30003).</summary>
+    public const string PlayerJoinedKey = "!Player joined game";
+
+    /// <summary>The key of a leave notice (S 0040e560 cases 0x30003, 0x3000a, 0x3000f; <c>HandlePlayerLeft</c> S 00410720).</summary>
+    public const string PlayerLeftKey = "!Player left game";
+
+    /// <summary>The key of the kick notice (S 0040e560 case 0x30010).</summary>
+    public const string KickedKey = "!You were kicked!";
+
+    /// <summary>
+    /// <c>&lt;name&gt; &lt;tr(key)&gt;</c>, slot 0 (<see cref="PlayerJoinedKey"/>, <see cref="PlayerLeftKey"/>).
+    /// </summary>
+    public static SessionMessage PlayerNotice(string name, string key) => new(SessionMessageChannel.Notification, key, "{1} {0}", new[] { name });
+
+    /// <summary>
+    /// <c>tr(key)</c> alone, slot 1: <c>!DESYNC DETECTED</c>, <c>!RESYNC DETECTED</c>, <c>!NO SYNC START</c> (the checksum log's
+    /// report goes only to the original's log).
+    /// </summary>
+    public static SessionMessage SyncStatus(string key) => new(SessionMessageChannel.SyncStatus, key, "{0}", Array.Empty<string>());
+
+    /// <summary>
+    /// <c>tr(!You were kicked!) - tr(reason)</c>, slot 2.
+    /// </summary>
+    public static SessionMessage Kicked(string reason) => new(SessionMessageChannel.Kick, KickedKey, "{0} - {1}", new[] { reason }, TranslateArgs: true);
+}
 
 /// <summary>
 /// One system whose state hash differs between this peer and another.
@@ -190,6 +246,15 @@ public sealed record NetSessionOptions
     public int Tribe { get; init; }
 
     /// <summary>
+    /// A client's lookup of the session's map among its installed maps (<c>GameFile_FindMapByGuidAnyType</c> S 005ac2f0):
+    /// the name of the map whose header carries the GUID, null when none does (<see cref="MatchMaps.FindByGuid"/> over the
+    /// game's file system). A client runs it on every game information (0x30003, network-session.md §3.6 step 3): the
+    /// session's map name becomes the name found, and without one the client kicks itself with <c>!MAP NOT EXISTING</c>.
+    /// Null: the session has no maps to look in and keeps the host's map name (tests of the session alone).
+    /// </summary>
+    public Func<NetGuid, string?>? FindMap { get; init; }
+
+    /// <summary>
     /// Returns a copy configured for crossplay with the original SAdK client
     /// (<see cref="NetSession.OriginalProtocolVersion"/> = 34688, original wire events only).
     /// </summary>
@@ -263,13 +328,14 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// <summary>
     /// Opens a session as its host (<c>StartUpNetwork</c> S 0040a9a0 with a host role, then <c>ConnectAndJoin</c>
     /// S 0040ad60): the slots come from the host's match setup (its local human is the host's slot, its other humans open
-    /// slots for joiners, its computers AI slots), the match settings are the host's.
+    /// slots for joiners, its computers AI slots), the match settings are the host's. <paramref name="mapGuid"/> is the
+    /// GUID the setup's map carries in its header, by which the clients find the map (<see cref="NetSessionOptions.FindMap"/>).
     /// </summary>
-    public static NetSession Host(INetLink link, CommandRegistry commands, NetSessionOptions options, MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings)
+    public static NetSession Host(INetLink link, CommandRegistry commands, NetSessionOptions options, MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid = default)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
         var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
-        session.HostSession(setup, matchSettings);
+        session.HostSession(setup, matchSettings, mapGuid);
         return session;
     }
 
@@ -357,9 +423,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// </summary>
     public bool TryTakeNotice(out SessionNotice notice) => notices.TryDequeue(out notice);
 
-    void Notice(SessionNoticeKind kind, string text, int slot = -1)
+    void Notice(SessionNoticeKind kind, string text, int slot = -1, SessionMessage? message = null)
     {
-        var n = new SessionNotice(kind, text, slot);
+        var n = new SessionNotice(kind, text, slot) { Message = message };
         notices.Enqueue(n);
         lock (sync) history.Add(n);
     }

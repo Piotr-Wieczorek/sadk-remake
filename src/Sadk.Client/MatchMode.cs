@@ -13,6 +13,7 @@ using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Lobby;
+using Core.Game.Rendering.Messages;
 using Core.Game.Rendering.Objects;
 using Sadk.Formats.Settings;
 using Sadk.Session.Net;
@@ -805,14 +806,31 @@ public sealed partial class MatchView : Node3D
     // a network match's session, whose notices the view takes every frame
     NetSession? netSession;
 
+    // the notices for the message sink taken before the match's world stands, posted once it does
+    readonly List<SessionNotice> pendingLetters = new();
+
     /// <summary>
-    /// The session's notices of a network match (joins, leaves, a kick, a lost connection, the checksum letters) to the log.
-    /// [TODO] S 0040e3d0, S 0040e370: the original's game screen is the manager's message sink and shows them in the match.
+    /// The session's notices of a network match (joins, leaves, a kick, a lost connection, the checksum letters) to the log,
+    /// and those the original's session manager hands its message sink (<see cref="SessionNotice.Message"/>: S 0040e3d0,
+    /// S 0040e3a0, S 0040e370) as letters into the local player's message list (<see cref="SessionLetters"/>,
+    /// <c>nMenu::Game::ShowCommMessageAsLetter</c> S 005eb120). The original registers the game screen as the sink before it
+    /// builds the world and reads the local player only after it; the remake keeps a notice of the build until the world
+    /// stands.
     /// </summary>
     void TakeSessionNotices()
     {
         if (netSession is null) return;
-        while (netSession.TryTakeNotice(out var notice)) GD.Print($"core.game.match: session {notice.Kind}: {notice.Text}");
+        while (netSession.TryTakeNotice(out var notice))
+        {
+            GD.Print($"core.game.match: session {notice.Kind}: {notice.Text}");
+            if (notice.Message is not null) pendingLetters.Add(notice);
+        }
+        if (map is not null && pendingLetters.Count > 0)
+        {
+            foreach (var notice in pendingLetters)
+                if (SessionLetters.For(notice, seat.Slot) is { } letter) messages.Post(letter);
+            pendingLetters.Clear();
+        }
         // the log of a stall while it lasts (what the lockstep gate waits for), and the session's state once a minute
         sinceNetLog += PresentationClock.Current.RealDelta;
         var stall = netSession.Stall;

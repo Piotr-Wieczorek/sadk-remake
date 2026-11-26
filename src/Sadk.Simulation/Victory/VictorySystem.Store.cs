@@ -78,7 +78,13 @@ public sealed partial class VictorySystem : ISaveSection
     }
 
     /// <summary>
-    /// The full state hash only: the original hashes no victory state (players-victory.md §8).
+    /// The full state hash only: the original hashes no victory state (players-victory.md §8, <c>ComputeChecksum</c>
+    /// S 00784080). Left out while the match's local outcome writes the conditions (<see cref="LocalOutcome"/>, mode 5): then
+    /// they are per machine, and so is every later step that reads them.
     /// </summary>
-    public override void WriteState(ChecksumWriter w) => Conditions.WriteState(w);
+    public override void WriteState(ChecksumWriter w)
+    {
+        if ((LocalOutcome & LocalOutcomeWrites.Conditions) != 0) return;
+        Conditions.WriteState(w);
+    }
 }

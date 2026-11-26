@@ -555,7 +555,9 @@ as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions
 sets must match (`!CHECKSUM MISMATCH` otherwise). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
 once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
 listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
-ready. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client.
+ready. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client. A joiner (LAN and
+lobby) finds the room's map by the GUID in its header among its installed maps (`MatchMaps.FindByGuid`) on every game
+information and leaves with `!MAP NOT EXISTING` without it.
 
 ### A lobby match in the game (`core.game.lobby`)
 
@@ -569,7 +571,8 @@ games on one machine: start them a while apart (the resource cache race) with a 
 copy of the lobby stub, never against a public server: copy `lobby/sadk_lobby` to a scratch folder, give its `config.py`
 ports of their own and bind it to 127.0.0.1, and start it with `SADK_ADVERTISE_IP=127.0.0.1` and `SADK_STORE_PATH` in that
 folder. In a network match the match logs the session's notices, a stall while it lasts (what the lockstep waits for) and
-its state once a minute (`core.game.match: session ...`).
+its state once a minute (`core.game.match: session ...`); the joins, leaves, a kick and the checksum letters also stand in
+the message list as letters, as the original's game screen shows them.
 
 ### Tests
 

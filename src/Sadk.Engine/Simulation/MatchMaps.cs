@@ -43,6 +43,13 @@ public sealed record LoadedMap(MapRef Ref, S2mMap Map, bool HasScript)
 }
 
 /// <summary>
+/// An installed map package as a network session finds it by its GUID (<see cref="MatchMaps.FindByGuid"/>).
+/// </summary>
+/// <param name="Path">the package's logical path, what <see cref="MatchMaps.Load(VirtualFileSystem, Registry.Registry, string)"/> takes</param>
+/// <param name="Name">the map's name (the original's file name without the extension), what the session's map name becomes</param>
+public sealed record InstalledMap(string Path, string Name);
+
+/// <summary>
 /// Finds and reads the world part of a map package for a world (docs/remake/assets.md §7): the <c>world/&lt;name&gt;.s2m</c> of a
 /// <c>.sadkmap</c> in the file system, with the overlays mods lay over the package. The hash in the <see cref="MapRef"/> is
 /// the SHA-256 of exactly those bytes, so a mod's overlay that changes the world part changes the reference, and a replay
@@ -74,6 +81,50 @@ public static class MatchMaps
             Script = script,
             ScriptFiles = others,
         };
+    }
+
+    /// <summary>
+    /// The installed map whose header carries this GUID (the map's <c>MapInfo</c> UUID, the manifest's <c>id</c>), null when
+    /// none does: <c>GameFile_FindMapByGuidAnyType</c> S 005ac2f0, the map lookup of a network session (network-session.md
+    /// §3.6, match-setup-room.md §3.6). The original lists every map file of one map type after the other
+    /// (<c>GameFile_FindMapNameByGuid</c> S 005ab3d0: types 0, 1, 0x65, 2, 3, 100, 0x65, 0x66, 0x67, so the free-game
+    /// folder, the campaign folder, the tutorial folder, the player's documents folder), reads each one's <c>MapInfo</c>
+    /// and answers the first whose UUID equals the GUID, by its file name without the extension; the file's name plays no
+    /// part in the match. The remake reads the GUID from each package's manifest and takes the packages in the same
+    /// order of folders: <c>type="free"</c> (types 0 and 100), then <c>type="campaign"</c> (1, 0x65), then any other type (a
+    /// mod's packages; the documents folder's maps, types 3 and 0x67, are not converted). The conversion files a map of type
+    /// 2 (the tutorial folder) as free, so it comes before the campaign's here and after them in the original. Within one
+    /// type the packages come in the file system's order [inferred: the original takes its recursive file listing's order].
+    /// Both orders matter only for two installed maps of one GUID. An empty GUID finds nothing
+    /// [inferred: the original compares it like any other; no converted map carries one, the converter leaves the id empty
+    /// for a map without a UUID].
+    /// </summary>
+    public static InstalledMap? FindByGuid(VirtualFileSystem vfs, Guid guid)
+    {
+        if (guid == Guid.Empty) return null;
+        InstalledMap? campaign = null, other = null;
+        foreach (var entry in vfs.Enumerate(AssetKinds.Map))
+        {
+            try
+            {
+                using var package = MapPackage.Open(vfs, entry);
+                var root = package.Manifest.Root;
+                if (root is null || !Guid.TryParse((string?)root.Attribute("id"), out var id) || id != guid) continue;
+                var name = package.Name.Length > 0 ? package.Name : Path.GetFileNameWithoutExtension(entry.Path);
+                var found = new InstalledMap(entry.Path, name);
+                switch ((string?)root.Attribute("type"))
+                {
+                    case "free": return found;
+                    case "campaign": campaign ??= found; break;
+                    default: other ??= found; break;
+                }
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
+            {
+                // a broken package is no map of the session; the asset check reports it
+            }
+        }
+        return campaign ?? other;
     }
 
     /// <summary>

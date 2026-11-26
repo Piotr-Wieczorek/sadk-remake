@@ -48,7 +48,7 @@ public sealed partial class NetSession
         description.Slots[slot].ResetToOpen();
         BroadcastGameInfo();
         SendEvent(new UserLeftEvent(index, leave.SenderId, leave.Guid), leave.SenderId);
-        Notice(SessionNoticeKind.Left, $"{name} <!Player left game>", slot);
+        Notice(SessionNoticeKind.Left, $"{name} <!Player left game>", slot, SessionMessage.PlayerNotice(name, SessionMessage.PlayerLeftKey));
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ public sealed partial class NetSession
         var s = description.Slots[slot];
         if (!s.LeftNoticeShown)
         {
-            Notice(SessionNoticeKind.Left, $"{s.Name} <!Player left game>", slot);
+            Notice(SessionNoticeKind.Left, $"{s.Name} <!Player left game>", slot, SessionMessage.PlayerNotice(s.Name, SessionMessage.PlayerLeftKey));
             s.LeftNoticeShown = true;
         }
         if (!IsHost || description.FindSlotByGuid(guid) < 0) return;
@@ -174,7 +174,7 @@ public sealed partial class NetSession
     /// </summary>
     void HandleKick(KickUserEvent kick)
     {
-        Notice(SessionNoticeKind.Kicked, $"<!You were kicked!> - {kick.Reason}");
+        Notice(SessionNoticeKind.Kicked, $"<!You were kicked!> - {kick.Reason}", message: SessionMessage.Kicked(kick.Reason));
         if (InGame)
         {
             if (!leaveRequested)

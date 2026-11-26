@@ -1,3 +1,4 @@
+using Core.Game.Victory;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
@@ -94,7 +95,8 @@ public sealed partial class MapScriptSystem : ISaveSection
 
     /// <summary>
     /// The script-owned state for the full state hash, in the save's order (<c>GameScript_Store</c> S 005b0f30): the flag,
-    /// the path, the store in key order, the quest slots. The original's net checksum takes none of it.
+    /// the path, the store in key order, the quest slots, less what the victory condition's local outcome writes for this
+    /// machine's player alone (<see cref="VictorySystem.LocalOutcome"/>). The original's net checksum takes none of it.
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
@@ -106,6 +108,6 @@ public sealed partial class MapScriptSystem : ISaveSection
             w.String(key);
             w.Int32(value);
         }
-        Quests.WriteState(w);
+        Quests.WriteState(w, World.TryGetSystem<VictorySystem>(out var victory) ? victory.LocalOutcome : LocalOutcomeWrites.None);
     }
 }

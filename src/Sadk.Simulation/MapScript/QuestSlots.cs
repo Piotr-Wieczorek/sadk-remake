@@ -1,3 +1,4 @@
+using Core.Game.Victory;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
@@ -197,23 +198,28 @@ public sealed class QuestSlots
 
     /// <summary>
     /// The slots in the save's order (<c>Quest::Store</c> S 00536000): kind, id, finished, failed, marker, text, visible, start
-    /// tick, text tick.
+    /// tick, text tick; without the values <paramref name="perMachine"/> names, which the local outcome of the victory
+    /// condition writes for this machine's player alone.
     /// </summary>
-    public void WriteState(ChecksumWriter w)
+    public void WriteState(ChecksumWriter w, LocalOutcomeWrites perMachine = LocalOutcomeWrites.None)
     {
         w.Bool(Initialized);
         foreach (var s in slots)
         {
+            bool outcome = s.Index == 0 && (perMachine & LocalOutcomeWrites.VictoryQuest) != 0;
             w.Int32(s.Kind);
             w.String(s.Id);
-            w.Bool(s.Finished);
-            w.Bool(s.Failed);
+            if (!outcome)
+            {
+                w.Bool(s.Finished);
+                w.Bool(s.Failed);
+            }
             w.Int32(s.Marker.X);
             w.Int32(s.Marker.Y);
-            w.String(s.Text);
-            w.Bool(s.Visible);
+            if (!outcome) w.String(s.Text);
+            if (!outcome && (perMachine & LocalOutcomeWrites.QuestVisibility) == 0) w.Bool(s.Visible);
             w.Int32(s.StartTick);
-            w.Int32(s.TextChangedTick);
+            if (!outcome) w.Int32(s.TextChangedTick);
         }
     }
 }

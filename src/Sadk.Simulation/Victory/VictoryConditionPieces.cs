@@ -222,6 +222,37 @@ public sealed class VictoryConditionAttribute(string name) : NamedAttribute(name
 }
 
 /// <summary>
+/// What a victory condition's local outcome (<see cref="IVictoryCondition.UpdateLocalQuest"/>) writes. The original runs it
+/// for the player of its own machine (<c>PlayerTable::FindLocalPlayer</c> S 005bdda0 at the head of <c>VictoryCond_Update</c>
+/// S 00535d70), so in a network match each peer writes its own player's outcome there: two peers of one match hold different
+/// values, in the original as well. Its net checksum (<c>ComputeChecksum</c> S 00784080) covers none of them (neither the
+/// quest table nor the victory conditions are among its parts), and the remake's state hash leaves them out
+/// (<see cref="VictorySystem.LocalOutcome"/>), so the peers' hashes stay equal; the saves keep them, as the original's do.
+/// </summary>
+[ModApi]
+[Flags]
+public enum LocalOutcomeWrites
+{
+    None = 0,
+    /// <summary>
+    /// Quest slot 0's text, its text tick, its finished, failed and visible flags (every mode but 5: S 0053a9d0, S 0053a730,
+    /// S 0053a750).
+    /// </summary>
+    VictoryQuest = 1,
+    /// <summary>
+    /// Every quest slot's visible flag (mode 5: <c>Slots40_ClearFlagUnlessState2</c> S 00535fd0 after the local player's
+    /// victory, which only a peer whose player still plays declares).
+    /// </summary>
+    QuestVisibility = 2,
+    /// <summary>
+    /// The victory conditions' won, state and state tick of every slot (mode 5: <c>DeclareWinner</c> S 00535990 for the local
+    /// player writes its allies' won and its enemies' state, a failed main quest the local player's state 3). The victory
+    /// code reads them again every tick, so a peer's later victory steps follow its own values.
+    /// </summary>
+    Conditions = 4,
+}
+
+/// <summary>
 /// The base of the victory conditions, the steps every mode of the original shares: at tick 0 the win condition as quest 0
 /// (S 0053a8b0), out without a headquarters (S 00535b90), no progress, never reached, the victory quest's text and flags for the local player (S 0053a9d0, S 0053a730,
 /// S 0053a750). A condition over the one registered before it under its name (its constructor takes
@@ -279,6 +310,14 @@ public abstract class VictoryCondition : StackedPiece<VictoryCondition, IVictory
     /// No progress text and no progress events.
     /// </summary>
     public virtual bool ShowsProgress(in VictoryContext c) => Below?.ShowsProgress(c) ?? false;
+
+    /// <summary>
+    /// What <see cref="UpdateLocalQuest"/> writes for the local player only (<see cref="LocalOutcomeWrites"/>): quest 0, or what
+    /// the condition below writes. A condition that overrides <see cref="UpdateLocalQuest"/> with writes of its own says so
+    /// here, so the state hash leaves them out.
+    /// </summary>
+    public virtual LocalOutcomeWrites LocalOutcome => Below is null ? LocalOutcomeWrites.VictoryQuest
+        : (Below as VictoryCondition)?.LocalOutcome ?? LocalOutcomeWrites.None;
 
     /// <summary>
     /// The tail of S 00535d70 for the local player outside mode 5: quest 0's text is the local player's progress
@@ -534,6 +573,12 @@ public class ScenarioVictory : VictoryCondition
     /// S 00535d70: mode 5 sets no victory quest (the map script's quests are the conditions).
     /// </summary>
     public override void Begin(in VictoryContext c) => Below?.Begin(c);
+
+    /// <summary>
+    /// Mode 5's local outcome writes the victory conditions and the quests' visibility (<see cref="LocalOutcomeWrites"/>).
+    /// </summary>
+    public override LocalOutcomeWrites LocalOutcome => Below is null ? LocalOutcomeWrites.Conditions | LocalOutcomeWrites.QuestVisibility
+        : base.LocalOutcome;
 
     /// <summary>
     /// The mode-5 tail of S 00535d70, while the local player has not won and still plays: all main quests finished

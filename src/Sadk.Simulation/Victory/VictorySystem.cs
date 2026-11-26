@@ -142,6 +142,14 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     public VictoryContext Context => new(this, WinCondition);
 
     /// <summary>
+    /// What the match's local outcome writes for this machine's player alone (<see cref="LocalOutcomeWrites"/>): the condition's
+    /// <see cref="VictoryCondition.LocalOutcome"/>, nothing without a map script system (the outcome then does not run) or for a
+    /// condition that does not derive from <see cref="VictoryCondition"/>. The state hash leaves it out.
+    /// </summary>
+    public LocalOutcomeWrites LocalOutcome =>
+        World.TryGetSystem<MapScriptSystem>(out _) && Condition is VictoryCondition v ? v.LocalOutcome : LocalOutcomeWrites.None;
+
+    /// <summary>
     /// <c>VictoryCond_Update</c> S 00535d70 (read 2026-10-16), once per logic tick, last of the systems, with the steps of the
     /// match's <see cref="Condition"/>:
     /// <list type="number">
@@ -152,7 +160,9 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     /// <item><description>the lowest slot that plays, has not won and has reached the condition (<see cref="IsVictoryReached"/>)
     /// is declared the winner (<see cref="DeclareWinner"/>): at most one declaration per tick;</description></item>
     /// <item><description>the local player's outcome (<see cref="IVictoryCondition.UpdateLocalQuest"/>): in mode 5 the quest
-    /// test, in the others quest 0's text and flags.</description></item>
+    /// test, in the others quest 0's text and flags; the local player is the machine's own (<see cref="MapScriptSystem.LocalPlayer"/>,
+    /// <c>FindLocalPlayer</c> S 005bdda0), so what it writes differs per machine and stays out of the state hash
+    /// (<see cref="LocalOutcome"/>).</description></item>
     /// </list>
     /// </summary>
     public override void Update()

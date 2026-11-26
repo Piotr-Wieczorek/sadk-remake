@@ -65,6 +65,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
             config,
             maps,
             name => LoadMapAndPreview(rc, maps, name),
+            guid => MatchMaps.FindByGuid(rc.Vfs, guid),
             commands,
             remakeContentHash,
             originalBuildChecksum,
@@ -147,6 +148,7 @@ public sealed partial class LobbyOverlayView : Control
     LobbyServerConfig config = new("", LobbyServerConfig.DefaultPort);
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
+    readonly Func<Guid, InstalledMap?> findMap = _ => null;
     readonly CommandRegistry commands = new();
     readonly int remakeContentHash;
     readonly int originalBuildChecksum;
@@ -182,6 +184,7 @@ public sealed partial class LobbyOverlayView : Control
         LobbyServerConfig config,
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
+        Func<Guid, InstalledMap?> findMap,
         CommandRegistry commands,
         int remakeContentHash,
         int originalBuildChecksum,
@@ -193,6 +196,7 @@ public sealed partial class LobbyOverlayView : Control
         this.config = config;
         this.maps = maps;
         this.loadMap = loadMap;
+        this.findMap = findMap;
         this.commands = commands;
         this.remakeContentHash = remakeContentHash;
         this.originalBuildChecksum = originalBuildChecksum;
@@ -373,6 +377,7 @@ public sealed partial class LobbyOverlayView : Control
                 ContentHash = checksum,
                 Password = password,
                 AvatarId = (int)lobby.PermId,
+                FindMap = guid => findMap(guid.Value)?.Name,
             };
             AttachSession(NetSession.Join(link, commands, opts));
             OpenRoomView($"Connecting to '{game.Name}' ({game.Ip}:{game.Port})...");
@@ -645,9 +650,34 @@ public sealed partial class LobbyOverlayView : Control
         referee.RegisterGame(d.GameId, d.MapGuid.Value.ToByteArray(), d.MapName, mapSettings, d.RankedGame != 0, d.Wager, aiCount, avatars);
     }
 
+    /// <summary>
+    /// The match's map as <c>SetupGameDialog::SetupSession</c> S 004562d0 step 2 finds it on every peer (match-setup-room.md
+    /// §3.6): the installed map with the session's map GUID (<c>GameFile_FindMapByGuidAnyType</c> S 005ac2f0), its path for
+    /// <c>core.game.match</c>. A miss logs <c>Map not found</c>, a local name other than the session's logs
+    /// <c>Mapnamen unterschiedlich</c>, as the original logs them. Null without a map: the original goes on with an empty
+    /// map name, the remake starts no match without one and the room ends [inferred: the original's load of an empty name
+    /// fails; the 0x30003 lookup has kicked a client without the map before this point].
+    /// </summary>
+    internal static string? SessionMapPath(SessionDescription d, Func<Guid, InstalledMap?> findMap, string log)
+    {
+        if (findMap(d.MapGuid.Value) is not { } found)
+        {
+            GD.PrintErr($"{log}: Map not found: '{d.MapName}'");
+            return null;
+        }
+        if (!string.Equals(found.Name, d.MapName, StringComparison.Ordinal))
+            GD.Print($"{log}: Mapnamen unterschiedlich: '{found.Name}' != '{d.MapName}'");
+        return found.Path;
+    }
+
     void LaunchNetworkMatch()
     {
         if (matchLaunched || activeSession is null || networkMatch is null || intents is null) return;
+        if (SessionMapPath(activeSession.Description, findMap, "core.game.lobby") is not { } mapArg)
+        {
+            LeaveRoomToBrowser(Locale.Localize(NetSession.MapNotExisting), isError: true);
+            return;
+        }
         matchLaunched = true;
         var session = activeSession;
         var refClient = referee;
@@ -655,12 +685,6 @@ public sealed partial class LobbyOverlayView : Control
         SetupDialog.BindSession(null);
         activeSession = null;
         referee = null;
-
-        var desc = session.Description;
-        var mapEntry = maps.FirstOrDefault(m =>
-            string.Equals(m.Name, desc.MapName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(m.Path, desc.MapName, StringComparison.OrdinalIgnoreCase));
-        string mapArg = mapEntry?.Path ?? desc.MapName;
 
         networkMatch.Stage(session, refClient);
         CloseRequested?.Invoke();

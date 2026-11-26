@@ -155,13 +155,13 @@ public sealed class OutcomeTests
     }
 
     static Run Make(int players = 1, int[]? teams = null, int win = 0, uint landCells = 0, SlotKind kind = SlotKind.LocalHuman,
-        bool network = false)
+        bool network = false, int local = 0)
     {
         var world = new World(MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""), WinCondition = win, Network = network,
             Slots = Enumerable.Range(0, 8).Select(i => i < players
-                ? new MatchSlot(i == 0 ? SlotKind.LocalHuman : kind, 0x101, Colour: i, Team: teams?[i] ?? -1, Name: "p" + i)
+                ? new MatchSlot(i == local ? SlotKind.LocalHuman : kind, 0x101, Colour: i, Team: teams?[i] ?? -1, Name: "p" + i)
                 : new MatchSlot(Colour: i)).ToArray(),
         }, new WorldInputs(Shared.Value.Registry, Fixture(players, landCells)));
         world.TakeEvents();
@@ -393,6 +393,46 @@ public sealed class OutcomeTests
         Assert.Equal(2 * 1 + 3 * 1 + 4 * 2 + 1 * 1, run.Statistics.ComputeMilitaryStrengthPerPlayer()[0]);
         run.World.System<SettlerSystem>().CreateSettler(0, new MapPos(8, 8), run.Good("good_soldierHalberd2"), false);
         Assert.Equal(14 + 2, run.Statistics.ComputeMilitaryStrengthPerPlayer()[0]);
+    }
+
+    // the two machines of one network match: each with its own player as the local human, the other remote
+    static (Run A, Run B) TwoMachines(int win) =>
+        (Make(players: 2, win: win, kind: SlotKind.RemoteHuman, network: true, local: 0),
+         Make(players: 2, win: win, kind: SlotKind.RemoteHuman, network: true, local: 1));
+
+    [Fact]
+    public void TheLocalVictoryQuestDiffersPerMachineAndStaysOutOfTheStateHash()
+    {
+        // mode 1: quest 0 is each machine's own player's (VictoryCond_Update S 00535d70 with FindLocalPlayer S 005bdda0)
+        var (a, b) = TwoMachines(win: 1);
+        Assert.Equal(LocalOutcomeWrites.VictoryQuest, a.Victory.LocalOutcome);
+        a.TickUntil(40);
+        b.TickUntil(40);
+        a.Tick((new PlayerLeft(1), -1));
+        b.Tick((new PlayerLeft(1), -1));
+        a.Tick();
+        b.Tick();
+        var qa = a.World.System<MapScriptSystem>().Quests[0];
+        var qb = b.World.System<MapScriptSystem>().Quests[0];
+        // the winner's machine finishes the quest, the loser's fails it
+        Assert.Equal((true, false), (qa.Finished, qa.Failed));
+        Assert.Equal((false, true), (qb.Finished, qb.Failed));
+        Assert.Equal(a.World.ComputeChecksum(), b.World.ComputeChecksum());
+        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
+    }
+
+    [Fact]
+    public void ModeFivesLocalWinnerDiffersPerMachineAndStaysOutOfTheStateHash()
+    {
+        // mode 5 without main quests: each machine declares its own player the winner at the first tick (S 00535990)
+        var (a, b) = TwoMachines(win: 5);
+        Assert.Equal(LocalOutcomeWrites.Conditions | LocalOutcomeWrites.QuestVisibility, a.Victory.LocalOutcome);
+        a.Tick();
+        b.Tick();
+        Assert.Equal((true, false), (a.Victory.Conditions.Won[0], a.Victory.Conditions.Won[1]));
+        Assert.Equal((false, true), (b.Victory.Conditions.Won[0], b.Victory.Conditions.Won[1]));
+        Assert.Equal(a.World.ComputeChecksum(), b.World.ComputeChecksum());
+        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
     }
 
     [Fact]

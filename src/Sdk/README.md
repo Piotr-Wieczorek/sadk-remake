@@ -901,7 +901,10 @@ a condition may call itself, as the scenario does), the progress events (`ShowsP
 player's quest (`UpdateLocalQuest`). Derive from `VictoryCondition` (the steps every mode shares) or one of core.game's
 (`DestroyAllEnemiesVictory`, `ConquerVictory`, `CoinVictory`, `ScenarioVictory`, `EndlessVictory`); a condition under
 one of their names that takes `IVictoryCondition` in its constructor wraps it (see "Named pieces stack"). A condition
-keeps no state: what it counts goes into a system of your mod with `[Saved]` members. `VictoryContext` gives the world,
+keeps no state: what it counts goes into a system of your mod with `[Saved]` members. `UpdateLocalQuest` runs for the
+machine's own player, so in a network match each peer writes a different player's outcome: a condition whose
+`UpdateLocalQuest` writes anything says what in `LocalOutcome` (`LocalOutcomeWrites`: quest 0, the quests' visibility, the
+conditions), and the state hash leaves those values out, as the original's checksum does. `VictoryContext` gives the world,
 the player table, the victory state and the quest slots (`QuestSlots.SetQuest`, `SetText`, `Set`):
 
 ```csharp
@@ -1808,8 +1811,8 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
-  `IVictoryCondition`, `IVictoryConditionRule`, `ScenarioVictory`, `SideSumVictory`, `VictoryCondition`,
-  `VictoryConditionAttribute`, `VictoryConditionNames`, `VictoryConditionQuery`, `VictoryContext`,
+  `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
+  `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionNames`, `VictoryConditionQuery`, `VictoryContext`,
   `VictorySystem.Condition`, `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareWinner`,
   `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IPlaceBuildingRule`,

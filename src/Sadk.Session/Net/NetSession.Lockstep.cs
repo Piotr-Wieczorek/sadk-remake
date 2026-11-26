@@ -228,13 +228,13 @@ public sealed partial class NetSession
             bool share = false;
             if (was && !inSync)
             {
-                Notice(SessionNoticeKind.Desync, $"!DESYNC DETECTED at net tick {netTick}: {lastReport}");
+                Notice(SessionNoticeKind.Desync, $"!DESYNC DETECTED at net tick {netTick}: {lastReport}", message: SessionMessage.SyncStatus("!DESYNC DETECTED"));
                 share = true;
             }
-            else if (!was && inSync && netTick > 4) Notice(SessionNoticeKind.Resync, $"!RESYNC DETECTED at net tick {netTick}");
+            else if (!was && inSync && netTick > 4) Notice(SessionNoticeKind.Resync, $"!RESYNC DETECTED at net tick {netTick}", message: SessionMessage.SyncStatus("!RESYNC DETECTED"));
             if (netTick - baseTick == 5 && !inSync)
             {
-                Notice(SessionNoticeKind.NoSyncStart, $"!NO SYNC START: {lastReport}");
+                Notice(SessionNoticeKind.NoSyncStart, $"!NO SYNC START: {lastReport}", message: SessionMessage.SyncStatus("!NO SYNC START"));
                 share = true;
             }
             // the remake's addition (§9): the peers detect at the same boundary, so their state hashes compare here

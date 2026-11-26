@@ -14,7 +14,7 @@ public sealed partial class NetSession
     /// The host's <c>ConnectAndJoin</c> S 0040ad60: the description from the host's setup, state <c>SessionStarted</c>, the
     /// host joins through its own handler, then the description goes out.
     /// </summary>
-    void HostSession(MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings)
+    void HostSession(MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid)
     {
         lock (sync)
         {
@@ -61,6 +61,7 @@ public sealed partial class NetSession
             d.WinCondition = (sbyte)setup.WinCondition;
             d.FogOfWar = (sbyte)(setup.RevealMap ? 0 : 1);
             d.MapName = setup.Map?.Path ?? "";
+            d.MapGuid = mapGuid;
             uint seed = setup.GameSeed;
             while (seed == 0) seed = (uint)Random.Shared.Next();
             d.GameSeed = seed;
@@ -185,7 +186,7 @@ public sealed partial class NetSession
         slot.ConnectionType = (sbyte)join.ConnectionType;
         // [TODO] S 0040b5a0 RefreshSlots: the room's slot refresh is not needed while slots come from the setup
         BroadcastGameInfo();
-        Notice(SessionNoticeKind.Joined, $"{join.Name} <!Player joined game>", index);
+        Notice(SessionNoticeKind.Joined, $"{join.Name} <!Player joined game>", index, SessionMessage.PlayerNotice(join.Name, SessionMessage.PlayerJoinedKey));
     }
 
     void Refuse(UserInformationEvent join, string reason)
@@ -229,10 +230,9 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// 0x30003 (and the description of 0x30005, 0x30012): a client outside a running match notices who joined and left; the
-    /// description is replaced (<c>AssignGameData</c> S 00414290). [TODO] S 0040e560: the original then looks the map up by
-    /// its GUID and fetches it from the host or kicks itself with <c>!MAP NOT EXISTING</c>; the remake's world build loads
-    /// the setup's map by its path and content hash and fails there.
+    /// 0x30003 (and the description of 0x30005, 0x30012), case 0x30003 of <c>HandleEvent</c> S 0040e560 (network-session.md
+    /// §3.6): a client outside a running match notices who joined and left; the description is replaced
+    /// (<c>AssignGameData</c> S 00414290); then a client looks the session's map up by its GUID (<see cref="FindSessionMap"/>).
     /// </summary>
     void HandleGameInformation(GameInformationEvent info)
     {
@@ -246,14 +246,15 @@ public sealed partial class NetSession
                     var before = description.Slots[i];
                     var after = d.Slots[i];
                     if (before.Owner == after.Owner) continue;
-                    if (before.Owner.IsValid) Notice(SessionNoticeKind.Left, $"{before.Name} <!Player left game>", i);
-                    if (after.Owner.IsValid) Notice(SessionNoticeKind.Joined, $"{after.Name} <!Player joined game>", i);
+                    if (before.Owner.IsValid && !after.Owner.IsValid) Notice(SessionNoticeKind.Left, $"{before.Name} <!Player left game>", i, SessionMessage.PlayerNotice(before.Name, SessionMessage.PlayerLeftKey));
+                    else if (!before.Owner.IsValid && after.Owner.IsValid) Notice(SessionNoticeKind.Joined, $"{after.Name} <!Player joined game>", i, SessionMessage.PlayerNotice(after.Name, SessionMessage.PlayerJoinedKey));
                 }
             }
             if (!IsHost)
             {
                 description = d;
                 descriptionDirty = true;
+                FindSessionMap();
             }
             return;
         }
@@ -299,6 +300,37 @@ public sealed partial class NetSession
             Notice(SessionNoticeKind.Started, "the match runs");
         }
     }
+
+    /// <summary>
+    /// Step 3 of 0x30003 (S 0040e560), on a client at every game information, in a running match too: the map with the
+    /// session's GUID among the installed ones (<see cref="NetSessionOptions.FindMap"/>, <c>GameFile_FindMapByGuidAnyType</c>
+    /// S 005ac2f0). Found: the session's map name becomes the local one. Not found: with the description's
+    /// <c>fetchMapFromHost</c> set and map file type 3 the original asks the host for the map's <c>.s2m</c> and <c>.bmp</c>
+    /// (<c>RequestFileFromHost</c> S 004084d0, S2TFTP; no caller sets the flag in the original's build) and sets the map name to
+    /// the empty result of the lookup; [TODO] S 004084d0: the remake has no map download and only empties the name. Otherwise
+    /// the client kicks itself: a local <c>EventKickUser</c> with <c>!MAP NOT EXISTING</c> (<see cref="HandleKick"/>: the
+    /// notice, then outside a match the session ends, in one the player leaves).
+    /// </summary>
+    void FindSessionMap()
+    {
+        if (options.FindMap is not { } find) return;
+        if (find(description.MapGuid) is { } name)
+        {
+            description.MapName = name;
+            return;
+        }
+        if (description.FetchMapFromHost && description.MapFileType == 3)
+        {
+            description.MapName = "";
+            return;
+        }
+        HandleKick(new KickUserEvent(MapNotExisting) { SenderId = LocalId, SenderSlot = LocalSlotIndex });
+    }
+
+    /// <summary>
+    /// The reason a client kicks itself with when it has no map of the session's GUID (S 0040e560, case 0x30003).
+    /// </summary>
+    public const string MapNotExisting = "!MAP NOT EXISTING";
 
     /// <summary>
     /// The host starts the loading (<c>BroadcastStartLoading</c> S 0040fe50, state <c>SessionStarted</c>): every slot below

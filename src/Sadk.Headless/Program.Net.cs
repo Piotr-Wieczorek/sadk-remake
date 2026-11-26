@@ -64,6 +64,7 @@ static partial class Program
             Password = opts.GetValueOrDefault("password"),
             PingSeconds = SecondsOption(opts, "ping", 2.5),
             StallTimeoutSeconds = SecondsOption(opts, "stall-timeout", 30),
+            FindMap = guid => MatchMaps.FindByGuid(vfs, guid.Value)?.Name,
         };
         if (crossplay)
             options = options.AsCrossplay() with
@@ -101,7 +102,8 @@ static partial class Program
                 }
                 session = crossplay
                     ? HostCrossplayRoom(link, catalog.Commands, options, map, opts)
-                    : NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record);
+                    : NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record,
+                        map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty);
                 Console.WriteLine($"[host] session on {bindIp}:{boundPort}: {map.Ref.Path}, {session.Description.MaxPlayers} players, waiting for the human slots");
                 if (lan)
                 {
@@ -149,8 +151,17 @@ static partial class Program
         MatchSetup localSetup;
         if (session.Description.Setup is null)
         {
-            // the original's wire: the map by the session's name, the setup as SetupSession S 004562d0 fills it
-            map ??= MatchMaps.Load(vfs, set.Registry, session.Description.MapName);
+            // the original's wire: the map by the session's GUID, the setup as SetupSession S 004562d0 fills it
+            if (map is null)
+            {
+                if (MatchMaps.FindByGuid(vfs, session.Description.MapGuid.Value) is not { } found)
+                {
+                    Console.WriteLine($"[{tag}] error: Map not found: '{session.Description.MapName}'");
+                    session.Dispose();
+                    return 1;
+                }
+                map = MatchMaps.Load(vfs, set.Registry, found.Path);
+            }
             localSetup = session.BuildCrossplaySetup(map.Ref, tribe => NetSession.NationForTribe(set.Registry, tribe));
         }
         else

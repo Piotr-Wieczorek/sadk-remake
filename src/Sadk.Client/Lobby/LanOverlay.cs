@@ -75,6 +75,7 @@ public sealed class LanOverlay : Overlay<LanParams>
             ini,
             maps,
             name => LobbyOverlay.LoadMapAndPreview(rc, maps, name),
+            guid => MatchMaps.FindByGuid(rc.Vfs, guid),
             commands,
             contentHash,
             ctx.Settings,
@@ -108,6 +109,7 @@ public sealed partial class LanOverlayView : Control
     readonly NetworkIni ini = new();
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
+    readonly Func<Guid, InstalledMap?> findMap = _ => null;
     readonly CommandRegistry commands = new();
     readonly int contentHash;
     readonly ModSettings? settings;
@@ -138,6 +140,7 @@ public sealed partial class LanOverlayView : Control
         NetworkIni ini,
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
+        Func<Guid, InstalledMap?> findMap,
         CommandRegistry commands,
         int contentHash,
         ModSettings? settings,
@@ -148,6 +151,7 @@ public sealed partial class LanOverlayView : Control
         this.ini = ini;
         this.maps = maps;
         this.loadMap = loadMap;
+        this.findMap = findMap;
         this.commands = commands;
         this.contentHash = contentHash;
         this.settings = settings;
@@ -442,6 +446,7 @@ public sealed partial class LanOverlayView : Control
                 ProtocolVersion = NetSession.RemakeProtocolVersion,
                 ContentHash = contentHash,
                 Password = password,
+                FindMap = guid => findMap(guid.Value)?.Name,
             };
             AttachSession(NetSession.Join(link, commands, opts));
             pendingJoin = (host, port);
@@ -501,6 +506,11 @@ public sealed partial class LanOverlayView : Control
     void LaunchNetworkMatch()
     {
         if (matchLaunched || activeSession is null || networkMatch is null || intents is null) return;
+        if (LobbyOverlayView.SessionMapPath(activeSession.Description, findMap, "core.game.lan") is not { } mapArg)
+        {
+            LeaveRoomToList(Text(NetSession.MapNotExisting), isError: true);
+            return;
+        }
         matchLaunched = true;
         var session = activeSession;
         DetachSession();
@@ -508,12 +518,6 @@ public sealed partial class LanOverlayView : Control
         announcement = null;
         SetupDialog.BindSession(null);
         activeSession = null;
-
-        var desc = session.Description;
-        var mapEntry = maps.FirstOrDefault(m =>
-            string.Equals(m.Name, desc.MapName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(m.Path, desc.MapName, StringComparison.OrdinalIgnoreCase));
-        string mapArg = mapEntry?.Path ?? desc.MapName;
         GD.Print($"core.game.lan: the match starts on {mapArg}");
 
         networkMatch.Stage(session);
