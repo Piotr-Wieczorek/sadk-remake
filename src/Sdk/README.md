@@ -1828,10 +1828,33 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
 ## Rules that keep the game stable
 
 - Never ship the game's or another mod's dlls in your `bin\`; reference them (the SDK does).
-- Simulation code must not use Godot and must be deterministic: no `Random`, no clocks, no unordered iteration over
-  hash sets or dictionaries.
-- Mods are unloaded while the game runs ("Apply" in the mods screen). Keep nothing of yours in static fields of other
-  code, unsubscribe from other mods' and the engine's events in `OnUnload`, and leave node lifetimes to the game.
+- Simulation code (your systems, component states, `On<T>` handlers, commands, work behaviours) must not use Godot and
+  must give the same result on every machine, after every load and in every replay. A game rule is a pure function and
+  safe; the rest needs care. What breaks a match, usually only in multiplayer or after a load:
+  - `foreach` over a `Dictionary` or `HashSet` (or LINQ over one): the order follows the history of adds and removals,
+    and a dictionary loaded from a save iterates in key order. Use `SortedDictionary`/`SortedSet`, a list in id order,
+    or sort the keys first. Looking a key up is fine.
+  - `MathF.Sin`, `Cos`, `Atan2`, `Pow`, `Exp`, `Log` (and `Math`'s): the last bit can differ between Windows and Linux.
+    `Sqrt`, `Floor`, `Ceiling` and `Abs` are exact and fine.
+  - `new Random()`, `Random.Shared`, `Guid.NewGuid()`: use `World.Random`. No clocks (`DateTime.Now`, `Stopwatch`):
+    use `World.Tick`. No `Parallel`, `Task` or threads inside a tick.
+  - `GetHashCode()` of a string or an object as a key or an order (it differs per process); an unstable `Sort` with
+    ties (break them by id); the order of reflection results (sort by name).
+  - State outside `[Saved]` members: a field the engine does not save, a value captured in a handler's lambda, a static
+    field. It is lost on a load, and the match parts from the others.
+
+  Before you ship, run your mod through a save and load (`Sadk.Headless world --map=<map> --roundtrip=<tick>,<tick>
+  --ticks=<end> --enable=<your id>`) and through two processes (`Sadk.Headless host`/`join` with `--enable`): both
+  name the system that differs. The game's guards catch Godot in a simulation assembly and the wrong thread, not these.
+- Mods are unloaded while the game runs ("Apply" in the mods screen). The game undoes by itself what it found by
+  attribute (systems, commands, rules, named pieces, intents), your Harmony patches made through `ctx.Harmony`, your
+  `On<T>` subscriptions (they end with the match) and everything you handed to `ctx.Own`. The rest is yours:
+  - wrap every registration in `ctx.Own` where you make it: `ctx.Own(HudWidgets.Register(…))`. A registration whose
+    result you drop stays in the game for good;
+  - undo every `+=` on the engine's or another mod's events in `OnUnload`;
+  - keep nothing of yours in static fields of other code, connect no signal to a node you do not own, leave no thread
+    or timer running, and leave node lifetimes to the game.
+
   If something keeps your code alive, the mods screen says so and the game needs a restart.
 
 ## Testing

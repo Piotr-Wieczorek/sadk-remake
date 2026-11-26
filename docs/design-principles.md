@@ -29,7 +29,8 @@ corrected.
 5. **A mod can define it, react to it and act on it.** Decisions are named slots, moments are events, actions are
    `[ModApi]` operations, lists are data. No closed switch (§4).
 6. **The simulation is a function of the initial state and the command stream.** Commands go in; events and views
-   come out. It is deterministic, runs headless, has a thread of its own and uses no Godot (§5).
+   come out. It is deterministic, runs headless, has a thread of its own and uses no Godot (§5). §5.4 lists the habits
+   that break this, and which of them the guards do not catch.
 7. **State, save and checksum live together.** The transmitted checksum stays the original's while no simulation mod
    is loaded (§5.6).
 8. **The presentation follows the simulation and uses Godot first.** It changes nothing in the simulation and builds on
@@ -421,12 +422,44 @@ An operation opened to mods comes whole (`docs/development.md` "Code"):
 
 ### 4.10 Mods unload while the game runs
 
-A mod set is unloaded in the running process, followed by a leak check. So:
+A mod set is unloaded in the running process ("Apply" on the mods screen). Afterwards the engine collects garbage up to
+twenty times and names every mod whose load context is still alive (`ModSet.WaitForCollection`). That mod's code stays
+in memory, and the game needs a restart to load it again. One stray reference to one object of the mod is enough to
+cause this.
 
-- nothing of a mod lives in static fields of other code; its registrations are disposables owned by its context;
-- a mod unsubscribes from the engine's and other mods' events in `OnUnload`;
-- the host frees mod views (`Free`, not `QueueFree`) before unloading;
-- mods may define their own Godot node types; such a type unloads with its last object.
+**What the engine undoes by itself:**
+
+- everything found by attribute: systems, commands, rules, named pieces, components, and intents (modes, overlays,
+  handlers, listeners, routes). They are collected per mod set and dropped with it;
+- the registry entries, the settings and the Lua libraries (`ctx.ExtendLuaTable`), rebuilt for the next set;
+- the mod's Harmony patches made through `ctx.Harmony`, unpatched at unload;
+- `World.On` subscriptions, which live as long as the world and so end with the match;
+- the match's `MatchContext.Events` subscriptions, which belong to the match's context and end when the match closes;
+- every registration handed to `ctx.Own(…)`, disposed after `OnUnload`, the last one first.
+
+**What stays the mod's job:**
+
+- **Own every registration in the same expression that makes it.** This covers every static registry's `Register`
+  and `Extend` (`MapLayers`, `WorldLayers`, `HudWidgets`, `InfoBoxes`, `MatchParts`, `SelectionActions`, `UiTips`, …):
+
+  ```csharp
+  ctx.Own(MatchParts.Register("mymod.view", c => new MyView(c)));
+  ```
+
+  A registration whose `IDisposable` is dropped stays in the static registry for good and keeps the mod alive.
+- **Undo every C# event subscription** (`+=`) to the engine or another mod in `OnUnload` (`-=`), or wrap it in a
+  disposable and own it.
+- **Leave nothing in other code:** no Godot signal connected to a node the mod does not own, no object or delegate of
+  the mod in another type's static field, no thread, timer or task that outlives the mod.
+- **Leave node lifetimes to the game.** The host frees mod views (`Free`, not `QueueFree`) before unloading. Mods may
+  define their own Godot node types; such a type unloads with its last object.
+
+**For engine code that offers an extension point:** make the lifetime automatic wherever a scope exists. Scope a
+subscription to the world (`World.On`) or the match (`MatchContext`; a `MatchParts` install returns its own undo), or
+discover the extension by attribute, so the mod set's lifetime covers it. Where no scope exists, return an `IDisposable`
+and show `ctx.Own(…)` in the doc comment's example. A registration that returns nothing but keeps a delegate is a leak
+waiting for its first mod. [TODO]: nothing ties a static registration to its mod automatically. One not handed to
+`ctx.Own` is found only by the leak check, which names the mod, not the registration.
 
 ### 4.11 Lua's place
 
@@ -502,6 +535,44 @@ These apply to all simulation code: the engine's, core.game's and every simulati
 - **Queries have no side effects.** A query draws no random number, never lazily fills a cache the checksum covers, and
   uses scratch buffers of its own.
 - **Component and mod state is integers.**
+- **Everything a system remembers across ticks is saved.** Mark it `[Saved]` (or write it in a save section of your
+  own); nothing lives in a captured lambda or a static field.
+
+**The footguns.** A game rule is a pure function and hard to get wrong. The risk starts when code goes beyond that: a
+`SimSystem`, a `ComponentState`, a `World.On` handler, a command, a work behaviour. These are the habits that break
+lockstep there. Code written by an LLM reaches for them by reflex, so check every simulation diff for them, a mod's
+included:
+
+| Written as | Why it breaks lockstep | Write instead |
+|---|---|---|
+| `foreach` over a `Dictionary<,>` or `HashSet<>`, or LINQ over one (`.Keys`, `.Values`, `.First()`, `.Sum()`) | the order is not part of .NET's contract: it follows the history of adds and removals, not the keys. A dictionary rebuilt from a save (saves write dictionaries in key order) iterates differently from the one that was never saved, so a loaded match parts from the uninterrupted one. A float sum also depends on the order. Faithful code must iterate in the original's order anyway | `SortedDictionary<,>` or `SortedSet<>`, a `List<>` kept in id order, or the keys sorted by a total order before the loop. Lookups by key are fine; only the enumeration is the hazard |
+| `MathF.Sin`, `Cos`, `Tan`, `Atan2`, `Pow`, `Exp`, `Log`, and the same in `Math` | the results come from the platform's math library and can differ in the last bit between Windows and Linux, between processors and between runtime versions | integers where possible; an implementation of the simulation's own where a function is needed. Operations that IEEE makes exact (`Sqrt`, `Floor`, `Ceiling`, `Abs`) are fine |
+| `double` where the original computes in `float` | the rounding differs, and a value that is compared or truncated later lands on the other side | `float`, step by step as the original computes it (§2.2) |
+| `new Random()`, `Random.Shared`, `Guid.NewGuid()` | a different sequence on every machine, not saved, not reproduced after a load or in a replay | `World.Random`, the simulation's one generator, drawn in a fixed order |
+| `DateTime.Now`, `Stopwatch`, `Environment.TickCount`, frame time | the wall clock differs on every machine | `World.Tick` and the tick interval |
+| `Parallel.For`, `Task.Run`, threads, `async` inside a tick | completion order differs between runs | sequential code in the tick |
+| `GetHashCode()` of a string or object as a key, an order or a decision | a string's hash differs per process, an object's per instance | the registry key or the entity id; a stable hash (FNV-1a) where a hash is needed |
+| `List.Sort` or `Array.Sort` with a comparison that leaves ties | an unstable sort's order of equal elements is an implementation detail | a total order (tie-break by id), or the stable `OrderBy`; for faithful order, the original's sort (`CrtQsort`) |
+| reflection order (`GetTypes`, `GetMethods`, `GetProperties`) | not guaranteed by .NET | sort by full name, as the catalog does |
+| a field not marked `[Saved]`, state captured in a handler's lambda, a static field | lost on a load, or shared between worlds and between matches | a `[Saved]` member of the system or the component state |
+
+**What catches them and what does not.** The runtime guards were built for the boundary between simulation and
+presentation, not for these habits:
+
+| Check | Catches | Does not catch |
+|---|---|---|
+| the thread guard (`World.GuardThread`; debug builds, tests, `core.game.match?guard=true`) | the world touched from a thread that does not hold it | anything done on the right thread |
+| the random and id fences (`SimHostOptions.Fences`) | `SimRandom` draws and unique ids taken outside a tick or command | `System.Random`, iteration order, platform math |
+| `[Saved]` members | saved, loaded, checksummed and hashed with no code of the mod's; dictionaries and sets written in key order | what is not marked |
+| `Simulation/StateHashCoverageTests` | a field of core.game's main entities that the state hash misses | a mod's state, a new system's state |
+| `Sadk.Headless world --roundtrip=<tick>,<tick> --enable=<mod>` | state a load loses or changes: unsaved fields, an order a load rebuilds differently; it names the systems that differ | a divergence that every run on one machine shares |
+| `Sadk.Headless host` and `join` with `--enable=<mod>` | divergence between two processes; the per-system state hashes name the system | a divergence two processes on one platform share (platform math) |
+| a network match | the desync at the next net tick (`!DESYNC DETECTED`, naming the systems) | — but by then a player has found it |
+
+No static check looks for these hazards in simulation code yet [TODO]: `ModSet` refuses a simulation assembly that
+references Godot, but not one that iterates a `Dictionary`. Until one exists, new simulation code (a system, a component,
+a mod's simulation part) is shown deterministic by a save–reload round trip and a two-process run of a match that
+exercises it, before it merges or ships.
 
 ### 5.5 One thread holds the world
 
@@ -756,6 +827,11 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 - marks and status tags are honest;
 - new state has `Save`, `Load`, `WriteChecksum` (if the original hashes it) and `WriteState` in its Store file;
 - a faithful capture is identical, or the difference is an intended fix in a refined layer;
+- new simulation code (a system, component, handler or command, a mod's included) has none of §5.4's footguns, keeps
+  everything it remembers in `[Saved]` members, and stays in sync through a save–reload round trip and a two-process
+  run;
+- every registration of a mod is owned (`ctx.Own(…)`) or scoped to the world or match, and `OnUnload` undoes its
+  event subscriptions (§4.10);
 - no game data, special case or closed switch was added;
 - opened operations have `[ModApi]`, an XML doc comment, a test, an SDK guide entry and a friendly form;
 - the build is free of XML doc warnings;
