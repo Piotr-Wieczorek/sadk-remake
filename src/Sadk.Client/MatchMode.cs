@@ -481,9 +481,9 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
-    /// The map or save read and the world's build prepared (<c>load=</c>: all of it in the build, <see cref="LoadSave"/>; a
-    /// map: its package, setup, texts and script read here, the world made in the build); null when the map does not read
-    /// (reported).
+    /// The map or save read and the world's build prepared (a map: its package, setup, texts and script read here; a save
+    /// (<c>load=</c>, <see cref="ReadSave"/>): the file, and the texts and script of the package it was started from,
+    /// <see cref="MatchMaps.ForSave"/>; the world made in the build); null when the map does not read (reported).
     /// </summary>
     Func<(World World, LoadedMap Map)>? PrepareWorld(RenderContext rc, ModContext ctx, SimulationCatalog catalog, string? mapPath,
         MatchParams p, NetSession? netSession = null)
@@ -491,18 +491,21 @@ public sealed partial class MatchView : Node3D
         var registry = rc.Registry;
         try
         {
-            if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
-            var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath!);
-            MatchSetup setup;
+            // a save: its own world part under the package it was started from, whose texts and map script it runs with
+            // (GameFile_LoadMap S 005aa7b0: a save finds the script of the map it was started from)
+            var save = p.Load is { Length: > 0 } file ? ReadSave(registry, file) : null;
+            var loaded = save is not null ? MatchMaps.ForSave(rc.Vfs, save) : MatchMaps.Load(rc.Vfs, registry, mapPath!);
+            MatchSetup? setup = null;
             IReadOnlyList<(string Name, string Value)>? matchSettings = null;
-            if (netSession is not null)
+            // a new match's setup (a save brings its own, SaveGame.LoadSetup)
+            if (save is null && netSession is not null)
             {
                 setup = netSession.Description.Setup is not null
                     ? netSession.LocalSetup
                     : netSession.BuildCrossplaySetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
                 matchSettings = netSession.MatchSettings;
             }
-            else
+            else if (save is null)
             {
                 setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
                 setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
@@ -519,7 +522,8 @@ public sealed partial class MatchView : Node3D
             var script = ctx.MatchScripts is { } support
                 ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
                 : null;
-            return () => (new World(catalog, setup, new WorldInputs(registry, loaded.Map, script) { MatchSettings = matchSettings }), loaded);
+            if (save is not null) return () => (World.Load(catalog, registry, save, script), loaded);
+            return () => (new World(catalog, setup!, new WorldInputs(registry, loaded.Map, script) { MatchSettings = matchSettings }), loaded);
         }
         catch (Exception e) when (IsReadFailure(e))
         {

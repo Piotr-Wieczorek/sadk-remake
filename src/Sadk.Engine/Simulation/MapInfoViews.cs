@@ -18,6 +18,14 @@ public interface IMapInfoView
     /// The start position of each player slot, in slot order.
     /// </summary>
     IReadOnlyList<MapPos> StartPositions { get; }
+
+    /// <summary>
+    /// <c>MapInfo+0x1d0</c>: the type the match was started as (<see cref="MapTypes"/>), which a save keeps; the setup of a
+    /// loaded match says <see cref="MapTypes.Save"/> instead. The original's player lists, names and avatars ask this one
+    /// (<c>Player::IsShownInPlayerLists</c> S 005be7a0, <c>Player_GetDisplayName</c> S 00645da0, <c>Avatar::SetupForPlayer</c>
+    /// S 0060eac0), so a loaded campaign shows its players as the campaign did.
+    /// </summary>
+    int MapType { get; }
 }
 
 /// <summary>

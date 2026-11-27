@@ -137,6 +137,7 @@ public sealed partial class Building : MapEntity, IBuildingView
     IReadOnlyList<BuildingRequest> IBuildingView.Requests => Requests.All.Select(r => new BuildingRequest(r.Good, r.Package)).ToArray();
     IReadOnlyList<EntityId> IBuildingView.Workers => WorkerSlots;
     IReadOnlyList<EntityId> IBuildingView.DepotSettlers => DepotSettlers;
+    IReadOnlyList<EntityId> IBuildingView.HomeSettlers => HomeSettlers;
 
     public override EntityAdded Added(AddReason reason) =>
         new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);

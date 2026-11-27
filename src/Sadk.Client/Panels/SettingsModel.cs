@@ -111,6 +111,20 @@ public static class SettingsRules
     }
 
     /// <summary>
+    /// <c>GetSelectedGoodId</c> of the marked group button: none when no button is marked (the original's −1), 0 for a hidden
+    /// button (its good id). The remake's good ids are hashes of either sign, so "none" is kept out of their range.
+    /// </summary>
+    public static int? SelectedGood(IReadOnlyList<IArrangementGroupView> groups, int marked) =>
+        marked < 0 ? null : marked < groups.Count ? groups[marked].GroupId : 0;
+
+    /// <summary>
+    /// The player's first group of a good, the search of <c>ShowGoodDistribution</c> S 006413c0 and
+    /// <c>OnSliderValueChanged</c> S 006412f0 over all its groups; none for no good.
+    /// </summary>
+    public static IArrangementGroupView? GroupOf(IReadOnlyList<IArrangementGroupView> arrangement, int? good) =>
+        good is { } id ? arrangement.FirstOrDefault(g => g.GroupId == id) : null;
+
+    /// <summary>
     /// <c>GoodArrangementPanel::OnSliderValueChanged</c> S 006412f0: <c>0x2001F</c> with the selected group's good id, the
     /// slider's entry index and the value.
     /// </summary>
@@ -147,6 +161,12 @@ public static class DiplomacyRules
     /// The map types whose player names are text keys (<c>Player_GetDisplayName</c> S 00645da0: 1 and 0x65).
     /// </summary>
     public static bool NamesAreKeys(int mapType) => mapType is 1 or 0x65;
+
+    /// <summary>
+    /// The map type the player lists, names and avatars ask (<c>MapInfo+0x1d0</c>, <see cref="IMapInfoView.MapType"/>): the type
+    /// the match was started as, also after a load (whose setup says <see cref="MapTypes.Save"/>).
+    /// </summary>
+    public static int MapType(IWorldView world) => world.View<IMapInfoView>()?.MapType ?? world.Setup.MapType;
 
     /// <summary>
     /// <c>Player::IsShownInPlayerLists</c> S 005be7a0: false only for a player without a name on a map of type 1.

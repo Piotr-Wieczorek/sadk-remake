@@ -395,8 +395,9 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// requests that a package serves [known: <c>NeedGoods::CountRequestedByAssignment(needGoods, good, true)</c> S 0064e280,
     /// called from S 0064a150 with the store's <c>NeedGoods</c> (stock +0x44, S 00633b60), counts the requests of the good whose
     /// package reference +0x18/+0x1c is valid (high dword above −1)]; the arrow shows the collection flag. The tribe's special
-    /// good (the first cost of the second carrier, <c>GetSecondCarrierFirstCostGoodId</c>) counts the store's settlers of the
-    /// second carrier's type after its <c>+</c> instead.
+    /// good (the first cost of the second carrier, <c>GetSecondCarrierFirstCostGoodId</c>) counts the second carriers whose home
+    /// is the store (<see cref="IBuildingView.HomeSettlers"/>, <c>ReferencesSettler::CountByPropertyId</c> S 0053d840 over
+    /// <c>Building+0x108</c>) after its <c>+</c> instead.
     /// </summary>
     [ModApi]
     public IReadOnlyList<GoodSlot> List => list;
@@ -424,7 +425,8 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// The castle's soldier lists <c>soldiers0</c> (sword) and <c>soldiers1</c> (bow), one entry per level of the tribe
     /// (<c>SoldierLevelRange</c> ascending): the soldier good, its count in the store plus the castle's soldiers of that level and
     /// kind that are in it (<c>Soldiers::CountSoldiersOfLevelAndKind</c> S 00566380, fights ignored), and after a <c>+</c> the
-    /// settlers of that good the building references (<c>ReferencesSettler::CountByPropertyId</c>); empty when the tab is hidden.
+    /// settlers of that good whose home is the building, on their way to it (<see cref="IBuildingView.HomeSettlers"/>,
+    /// <c>ReferencesSettler::CountByPropertyId</c> S 0053d840); empty when the tab is hidden.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<GoodSlot>> DepotSoldiers => SoldiersTab ? soldiers : Array.Empty<IReadOnlyList<GoodSlot>>();
 
@@ -450,8 +452,9 @@ public sealed class DepotBoxPart : InfoBoxPart
                 if (requests[i].Good == good && requests[i].OnTheWay) extra++;
             if (good == special)
             {
+                // the second carriers whose home is the store (S 0053d840 over Building+0x108)
                 extra = 0;
-                foreach (var id in b.DepotSettlers)
+                foreach (var id in b.HomeSettlers)
                     if (world.TryGet<ISettlerView>(id, out var s) && s.Type == second) extra++;
             }
             list.Add(new GoodSlot(good, Amount: stock.GetValueOrDefault(good), Extra: extra));
@@ -488,7 +491,7 @@ public sealed class DepotBoxPart : InfoBoxPart
                             present++;
                 int referenced = 0;
                 if (good is not null)
-                    foreach (var id in b.DepotSettlers)
+                    foreach (var id in b.HomeSettlers)
                         if (world.TryGet<IEntityView>(id, out var e) && e.Type == good) referenced++;
                 entries.Add(new GoodSlot(good, Amount: (good is null ? 0 : stock.GetValueOrDefault(good)) + present, Extra: referenced));
             }

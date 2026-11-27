@@ -73,6 +73,29 @@ static partial class Program
     }
 
     /// <summary>
+    /// A map script's ticks one at a time, its events printed, and every cinematic it starts finished at once, as a
+    /// presentation that skips it would (lua.md §4.3: the command <c>core.game.cinematicfinished</c>). Returns the cinematics
+    /// finished.
+    /// </summary>
+    static int RunScriptTicks(Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, int ticks)
+    {
+        set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished);
+        int cinematics = 0;
+        for (int i = 0; i < ticks; i++)
+            foreach (var r in host.Step(1).Records)
+            {
+                var events = r.Events.ToArray();
+                PrintScriptEvents(r.Tick, events);
+                if (finished is not null && events.Any(e => e is Sadk.Engine.Simulation.ScriptUi { Function: "menu.startCinematic" }))
+                {
+                    host.Submit((Sadk.Engine.Simulation.IGameCommand)Activator.CreateInstance(finished.Type)!, force: true);
+                    cinematics++;
+                }
+            }
+        return cinematics;
+    }
+
+    /// <summary>
     /// The end of a map script's run: the store, the quest slots in use, the reports, the error count.
     /// </summary>
     static void PrintScriptSummary(Sadk.Engine.Simulation.World world, int cinematics, IReadOnlyList<string> log)

@@ -53,8 +53,9 @@ public sealed record MilitaryBoxContent
 
     /// <summary>
     /// The six company buttons <c>compStd0..2</c>, <c>compBow0..2</c>: per kind the soldier goods of the levels 0..max of the
-    /// tribe (<c>SoldierLevelRange</c> ascending), with the count in the building's store and, after a <c>+</c>, the settlers of
-    /// that good the building references; null for a button the tribe has no level for (hidden).
+    /// tribe (<c>SoldierLevelRange</c> ascending), with the count in the building's store and, after a <c>+</c>, the soldiers of
+    /// that good on their way to it (its home settlers, <see cref="IBuildingView.HomeSettlers"/>; <c>CountByPropertyId</c>
+    /// S 0053d840 over <c>Building+0x108</c>); null for a button the tribe has no level for (hidden).
     /// </summary>
     public IReadOnlyList<GoodSlot?> Company { get; init; } = Array.Empty<GoodSlot?>();
 
@@ -158,7 +159,9 @@ public static class InfoBoxMilitary
                 {
                     // the original's buttons follow each other in memory; a fourth level would write the next row's
                     if (i >= CompanyLevels || SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is not { } good) break;
-                    int referenced = b.DepotSettlers.Count(id => world.TryGet<IEntityView>(id, out var s) && s.Type == good);
+                    // ReferencesSettler::CountByPropertyId S 0053d840 over the home settlers (Building+0x108): the soldiers on
+                    // their way here
+                    int referenced = b.HomeSettlers.Count(id => world.TryGet<IEntityView>(id, out var s) && s.Type == good);
                     company[kind * CompanyLevels + i] = new GoodSlot(good, Amount: store.GetValueOrDefault(good), Extra: referenced);
                     arrows[kind * CompanyLevels + i] = flags.TryGetValue(good, out bool on) && on;
                     i++;

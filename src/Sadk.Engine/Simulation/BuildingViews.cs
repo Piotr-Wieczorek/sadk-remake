@@ -131,6 +131,13 @@ public interface IBuildingView : IEntityView
     /// The settlers linked to the depot (<c>Depot</c>'s settler references): those it sent out and those stored in it.
     /// </summary>
     IReadOnlyList<EntityId> DepotSettlers => Array.Empty<EntityId>();
+
+    /// <summary>
+    /// The settlers whose home is this store or barracks (<c>BuildingOrderingComp+0x04</c>, <c>Building+0x108</c>), in link
+    /// order: those an order sent here and on their way (<c>Settler_LinkDestinationReference</c> S 0053bf50). The info boxes'
+    /// "+N" of a soldier or a second carrier counts them by type (<c>ReferencesSettler::CountByPropertyId</c> S 0053d840).
+    /// </summary>
+    IReadOnlyList<EntityId> HomeSettlers => Array.Empty<EntityId>();
 }
 
 /// <summary>

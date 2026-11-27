@@ -408,18 +408,16 @@ public sealed partial class IngameSettingsPanel : Control
         FillPairs(SelectedGood);
     }
 
-    // the marked button's good id (GetSelectedGoodId): −1 when none is marked, 0 for a hidden button
-    int SelectedGood => selectedGroup < 0 ? -1 : selectedGroup < groups.Count ? groups[selectedGroup].GroupId : 0;
+    int? SelectedGood => SettingsRules.SelectedGood(groups, selectedGroup);
 
-    // the local player's first group of a good (the searches of S 006413c0 and S 006412f0 over all its groups)
-    IArrangementGroupView? GroupOf(int good) => good < 0 || Settings is not { } settings ? null : settings.ArrangementOf(local).FirstOrDefault(g => g.GroupId == good);
+    IArrangementGroupView? GroupOf(int? good) => Settings is { } settings ? SettingsRules.GroupOf(settings.ArrangementOf(local), good) : null;
 
     /// <summary>
     /// <c>ShowGoodDistribution</c> S 006413c0: the player's first group of the good (none: the pairs stay as they are), up to six
     /// unlocked entries of it, each the building's icon of the local tribe and its name as the tip, the slider set to the
     /// entry's weight without notifying and given the entry's index; the pairs after them hidden.
     /// </summary>
-    void FillPairs(int good)
+    void FillPairs(int? good)
     {
         if (GroupOf(good) is not { } group || host.World.Registry is not { } registry) return;
         var entries = SettingsRules.Unlocked(group, registry).ToList();
@@ -459,7 +457,7 @@ public sealed partial class IngameSettingsPanel : Control
         {
             var row = rows[i];
             var p = table.PlayerOf(i);
-            if (!DiplomacyRules.Shows(p, me, w.Setup.MapType))
+            if (!DiplomacyRules.Shows(p, me, DiplomacyRules.MapType(w)))
             {
                 Show(row.Empty, true);
                 Show(row.ShapeAlly, false);
@@ -474,7 +472,7 @@ public sealed partial class IngameSettingsPanel : Control
             Show(row.ShapeAlly, !enemy);
             if (row.Name?.Label is { } name)
             {
-                var (text, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);
+                var (text, isKey) = DiplomacyRules.DisplayName(p, local, DiplomacyRules.MapType(w), w.Setup.Network);
                 // the name is set untranslated (Text::SetText(…, false)); a key is translated first (Player_GetDisplayName)
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
                 name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;

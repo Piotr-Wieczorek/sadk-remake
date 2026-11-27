@@ -13,6 +13,7 @@ public sealed partial class MapSystem : IMapInfoView, IBuildingPlacementQueries
     string IMapInfoView.Name => Info.Name;
 
     IReadOnlyList<MapPos> IMapInfoView.StartPositions => Info.StartPositions;
+    int IMapInfoView.MapType => Info.MapType;
 
     bool IBuildingPlacementQueries.CanPlaceBuildingTypeAt(int player, BuildingDef type, MapPos cell) =>
         Query.CanPlaceBuildingTypeAt(type, cell, player);

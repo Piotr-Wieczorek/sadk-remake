@@ -13,11 +13,13 @@ static partial class Program
     /// world at the end. Prints the save, the build's warnings, the checksum and the state hash.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static int RunLoadedWorld(Sadk.Engine.Mods.ModSet set, string path, Dictionary<string, string> opts)
+    static int RunLoadedWorld(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, string path, Dictionary<string, string> opts)
     {
         var clock = Stopwatch.StartNew();
         var save = SaveGame.ReadFile(path, set.Registry);
-        var world = World.Load(set.Simulation!, set.Registry, save);
+        // the save's map script from the package it was started from (MatchMaps.ForSave), as the game loads it
+        var map = MatchMaps.ForSave(vfs, save);
+        var world = World.Load(set.Simulation!, set.Registry, save, set.MatchScripts is { } support ? map.ScriptSource(vfs, support) : null);
         long ms = clock.ElapsedMilliseconds;
         var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true });
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
@@ -32,7 +34,13 @@ static partial class Program
             Drive(host, world, commands.Where(c => c.Tick >= world.Tick).ToList(), Math.Max(world.Tick, commands.Count > 0 ? commands[^1].Tick + 1 : world.Tick), null);
         }
         int ticks = IntOption(opts, "ticks", 0);
-        if (ticks > 0) host.Step(ticks);
+        // a save with a map script: its build events (the quests as loaded, onLoaded's calls), then tick by tick as a map's run
+        if (world.View<IMapScriptView>() is { HasScript: true })
+        {
+            PrintScriptEvents(-1, built);
+            if (ticks > 0) PrintScriptSummary(world, RunScriptTicks(set, host, ticks), Array.Empty<string>());
+        }
+        else if (ticks > 0) host.Step(ticks);
         Console.WriteLine($"tick {world.Tick}: checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
         if (opts.ContainsKey("navy")) PrintNavy(world);
         if (opts.GetValueOrDefault("save") is { Length: > 0 } output)

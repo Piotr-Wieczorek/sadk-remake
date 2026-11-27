@@ -480,7 +480,9 @@ dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
 dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 --navy --game-folder=src/Sadk.Game
-    # a world from a save, run on; --navy prints the sea routes (harbours, owners, ends, ships) and the ships at the end
+    # a world from a save, run on; --navy prints the sea routes (harbours, owners, ends, ships) and the ships at the end;
+    # a save of a map with a script runs it again (MatchMaps.ForSave: the package the save was started from) and prints
+    # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
@@ -614,6 +616,13 @@ match started; their changes during the match are commands of the log). A load o
 settings rather than the profile's, and warns of each other part that differs from the running mod set's (of the match
 settings only names declared on one side). An older save (v3 and before) or log (format 7 and before) records no match
 settings: its match starts with each one's default.
+
+**A save's map script.** A load runs the map script again, as `GameFile_LoadMap` S 005aa7b0 does: `MatchMaps.ForSave` finds
+the package the save was started from (the setup's map, or `maps/<name>.sadkmap` for an original's save) and gives its script,
+script files and texts, with the save's own world part; `World.Load` with that script runs the top-level chunk before the
+logic part and `onLoaded` after it. A save whose package is not installed loads without a script, as the original does when
+the `.lua` is missing. The player lists, names and avatars ask the map info's type (`IMapInfoView.MapType`, `MapInfo+0x1d0`),
+which a save keeps, not the loaded setup's 110.
 
 **Saves of the original.** A save of the original (`.aav` without the remake's part) loads as any save: `core.game.match?load=<file>`,
 the load panel, headless `world --load=<file>`. Its ships come from the map part (`S2mReader.ReadShip`), the fields the

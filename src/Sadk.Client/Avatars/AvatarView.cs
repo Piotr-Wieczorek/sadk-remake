@@ -345,14 +345,15 @@ public static class AvatarNames
 
     /// <summary>
     /// <see cref="ForPlayer(int, bool, bool, string, int, string, int, out bool)"/> for slot <paramref name="slot"/> of a match:
-    /// the map type and network flag of its setup, the player's kind, tribe (<c>TribeProperty +4</c>, <see cref="TribeDef.Name"/>),
-    /// the slot's raw computer level (<c>MapInfo::GetPlayerAiLevelPtr</c>) and the player's name.
+    /// the map info's map type (<see cref="Panels.DiplomacyRules.MapType"/>), the setup's network flag, the player's kind,
+    /// tribe (<c>TribeProperty +4</c>, <see cref="TribeDef.Name"/>), the slot's raw computer level
+    /// (<c>MapInfo::GetPlayerAiLevelPtr</c>) and the player's name.
     /// </summary>
     public static string ForPlayer(IWorldView w, int slot, IPlayerView p, out bool slotAvatar)
     {
         string tribe = p.Tribe?.Definition is TribeDef t ? t.Name : "";
         int level = slot >= 0 && slot < w.Setup.Slots.Count ? w.Setup.Slots[slot].AiLevel : 0;
-        return ForPlayer(w.Setup.MapType, w.Setup.Network, p.Kind == SlotKind.Computer, tribe, level, p.Name, slot, out slotAvatar);
+        return ForPlayer(Panels.DiplomacyRules.MapType(w), w.Setup.Network, p.Kind == SlotKind.Computer, tribe, level, p.Name, slot, out slotAvatar);
     }
 
     /// <summary>

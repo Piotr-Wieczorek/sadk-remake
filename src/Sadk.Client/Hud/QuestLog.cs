@@ -150,6 +150,10 @@ public sealed partial class QuestLogPanel : Control
         // 1 from ChatScrollbar's SnapCount)
         // [TODO] S 005ea3b0: the description's scrolling by descslider (nothing moves it while it is disabled)
         if (e.Child("descslider") is { Exists: true } desc) ui.Build(desc, panel, panel.Size, "sliderex");
+        // QuestLog::LoadFromXml S 005ea3e0: the child named "Difficulty" + the local player's Player +0xec (FindObjectByName
+        // over the log's tree) shown; Difficulty0..3 are hidden by their template, a value without a child shows none
+        if (panel.FindChild($"Difficulty{difficulty.ToString(System.Globalization.CultureInfo.InvariantCulture)}", true, false) is Control shown)
+            shown.Visible = true;
         // QuestLog::LoadFromXml S 005ea3b0 ends with RebuildList (S 005ea4f1)
         Rebuild();
     }

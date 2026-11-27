@@ -28,10 +28,10 @@ public sealed class MapScriptTests
     /// </summary>
     sealed class Run
     {
-        public Run(World world)
+        public Run(World world, Func<World, SimHost>? host = null)
         {
             World = world;
-            Host = MatchKit.Host(world);
+            Host = (host ?? (w => MatchKit.Host(w)))(world);
             Events.AddRange(Host.Flush().Records.SelectMany(r => r.Events.ToArray()).Select(e => (-1, e)));
         }
 
@@ -438,6 +438,66 @@ public sealed class MapScriptTests
         Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
         Assert.Equal(a.Script.Data, b.Script.Data);
         Assert.True(a.Cinematics > 0);
+    }
+
+    /// <summary>
+    /// A campaign save loaded as the game loads it (<see cref="MatchMaps.ForSave"/>, <see cref="World.Load"/> with the package's
+    /// script) runs its map script again: <c>GameFile_LoadMap</c> S 005aa7b0 finds the script of the map the save was started
+    /// from, its top-level chunk runs, <c>onLoaded</c> rebuilds the quest machine from the saved slots and replays the tutorial
+    /// pages (lua-runtime.md §4.2, §7), and the match goes on as the run that was never saved. A load without the script left
+    /// a campaign stuck at its next quest (the maintainer's C01 play-test, 2026-11-27: no McDoyle cutscene, no olympic flame
+    /// after a quick load).
+    /// </summary>
+    [Fact]
+    public void ACampaignSaveLoadedAsTheGameDoesRunsItsScript()
+    {
+        if (!MatchKit.Available) return;
+        var (run, loaded) = SavedAndLoaded("C01", 30);
+        Assert.True(loaded.World.View<IMapScriptView>()!.HasScript);
+        Assert.Equal(run.Script.Quests.All.Select(q => (q.Id, q.Finished)), loaded.Script.Quests.All.Select(q => (q.Id, q.Finished)));
+        Assert.Contains(loaded.Of<ScriptUi>(), u => u.Function == "menu.addTutorialPage" && u.Text(0) == "tutorial_02");
+        int from = run.Checksums.Count;
+        run.Step(100);
+        loaded.Step(100);
+        Assert.Equal(run.Checksums.Skip(from), loaded.Checksums);
+        Assert.Equal(run.Script.Data, loaded.Script.Data);
+    }
+
+    /// <summary>
+    /// The loaded C01 goes on with its quests: the egyptians reach their place at tick 2169 in both runs, EgyptReachPlace
+    /// finishes and its follow-ups (C01_SQ02, ShowDialog2, the npcs tutorial) begin, with the same checksums.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void ALoadedCampaignGoesOnWithItsQuests()
+    {
+        if (!MatchKit.Available) return;
+        var (run, loaded) = SavedAndLoaded("C01", 2100);
+        int from = run.Checksums.Count, fromEvents = run.Events.Count;
+        run.Step(200);
+        loaded.Step(200);
+        Assert.Equal(run.Checksums.Skip(from), loaded.Checksums);
+        Assert.Equal(run.Script.Quests.All.Select(q => (q.Id, q.Finished)), loaded.Script.Quests.All.Select(q => (q.Id, q.Finished)));
+        static IEnumerable<(int, string, bool)> Quests(IEnumerable<(int Tick, SimEvent Event)> events) =>
+            events.Where(e => e.Tick >= 0 && e.Event is QuestChanged).Select(e => (e.Tick, ((QuestChanged)e.Event).Id, ((QuestChanged)e.Event).Finished));
+        Assert.Equal(Quests(run.Events.Skip(fromEvents)), Quests(loaded.Events));
+        Assert.Contains(Quests(loaded.Events), q => q is (> 2100, "EgyptReachPlace", true));
+        Assert.Equal("C01_SQ02", loaded.Script.Quests[5].Id);
+    }
+
+    // a campaign map run to a tick, saved, and the save loaded as the game loads it; both on the game's tick interval, so the
+    // computer players' clock goes on across the save (MatchKit.GameSpeedHost)
+    static (Run Run, Run Loaded) SavedAndLoaded(string mapName, int ticks)
+    {
+        var run = new Run(MatchKit.BuildScripted(MatchKit.Map(mapName)), MatchKit.GameSpeedHost);
+        run.Step(ticks);
+        var save = SaveGame.Parse(run.Host.Save(), MatchKit.Registry);
+        var map = MatchMaps.ForSave(MatchKit.Vfs, save);
+        Assert.Equal($"maps/{mapName}.sadkmap", map.Ref.Path);
+        Assert.True(map.HasScript);
+        var loaded = new Run(World.Load(MatchKit.Catalog(), MatchKit.Registry, save, map.ScriptSource(MatchKit.Vfs, MatchKit.ScriptSupport)),
+            MatchKit.GameSpeedHost);
+        return (run, loaded);
     }
 
     [Fact]

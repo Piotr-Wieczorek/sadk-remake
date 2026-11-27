@@ -67,6 +67,42 @@ public static class MatchMaps
                     ?? throw new FileNotFoundException($"no map package {map}");
         using var package = MapPackage.Open(vfs, entry);
         var bytes = WorldPart(package);
+        var (script, others) = Scripts(package);
+        return new LoadedMap(new MapRef(entry.Path, Hash(bytes)), Parse(bytes, registry), script is not null)
+        {
+            Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
+            Script = script,
+            ScriptFiles = others,
+        };
+    }
+
+    /// <summary>
+    /// The map a save shows and runs: the save's own world part (<see cref="SaveGame.Map"/>) under the package its setup names
+    /// (<see cref="SaveGame.LoadSetup"/>; one of the original's saves: <c>maps/&lt;name&gt;.sadkmap</c>), with that package's
+    /// type, map script and script files. <c>GameFile_LoadMap</c> S 005aa7b0 derives the script's path from the map's name and
+    /// type as the save stores them, so a save finds the script of the map it was started from, and its top-level chunk runs
+    /// before the logic part is read (lua-runtime.md §4.2 step 4). When no such package is installed the map has no script,
+    /// as the original sets the script path empty when the file does not exist (<c>Fs_FileExists</c>) and calls neither
+    /// callback. The package's world part is not read: the save carries its own.
+    /// </summary>
+    public static LoadedMap ForSave(VirtualFileSystem vfs, SaveGame save)
+    {
+        var map = save.LoadSetup.Map ?? new MapRef("maps/" + save.Map.Info.Name + ".sadkmap", "");
+        if ((vfs.Resolve(map.Path, AssetKinds.Map) ?? vfs.Resolve("maps/" + map.Path, AssetKinds.Map)) is not { } entry)
+            return new LoadedMap(map, save.Map, false);
+        using var package = MapPackage.Open(vfs, entry);
+        var (script, others) = Scripts(package);
+        return new LoadedMap(map, save.Map, script is not null)
+        {
+            Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
+            Script = script,
+            ScriptFiles = others,
+        };
+    }
+
+    // the package's map script (script/<name>.lua) and its other script files in path order
+    static (MapScriptFile? Script, List<MapScriptFile> Others) Scripts(MapPackage package)
+    {
         var scriptEntry = package.Files.Find($"script/{package.Name}.lua");
         var script = scriptEntry is null ? null : new MapScriptFile(scriptEntry.Path, package.Files.ReadAllBytes(scriptEntry));
         var others = package.Files.EnumerateFiles()
@@ -75,12 +111,7 @@ public static class MatchMaps
             .OrderBy(e => e.Path, StringComparer.Ordinal)
             .Select(e => new MapScriptFile(e.Path, package.Files.ReadAllBytes(e)))
             .ToList();
-        return new LoadedMap(new MapRef(entry.Path, Hash(bytes)), Parse(bytes, registry), script is not null)
-        {
-            Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
-            Script = script,
-            ScriptFiles = others,
-        };
+        return (script, others);
     }
 
     /// <summary>

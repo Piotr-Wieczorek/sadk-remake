@@ -91,6 +91,34 @@ public sealed class SettingsPanelTests
         Assert.True(DiplomacyRules.Shows(new FakePlayer(1), local, 0));
     }
 
+    /// <summary>
+    /// A loaded campaign lists its players as the campaign did: the lists, names and avatars ask the map info's type
+    /// (<c>MapInfo+0x1d0</c>, which the save keeps), not the loaded setup's 110. Before, a loaded C01 showed the nameless
+    /// Olympus player, "!Player" for Garibald and the Bavarian tribe avatar in his row (the maintainer's C01 play-test,
+    /// 2026-11-27).
+    /// </summary>
+    [Fact]
+    public void ALoadedCampaignKeepsItsPlayerListsNamesAndAvatars()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("C01");
+        var world = MatchKit.BuildScripted(map);
+        var save = SaveGame.Parse(MatchKit.Host(world).Save(), MatchKit.Registry);
+        var loaded = World.Load(MatchKit.Catalog(), MatchKit.Registry, save, map.ScriptSource(MatchKit.Vfs, MatchKit.ScriptSupport));
+        Assert.Equal(MapTypes.Save, loaded.Setup.MapType);
+        foreach (var w in new[] { world, loaded })
+        {
+            Assert.Equal(1, DiplomacyRules.MapType(w));
+            var table = w.View<IPlayersView>()!;
+            var garibald = table.PlayerOf(0);
+            Assert.Equal((garibald.Name, true), DiplomacyRules.DisplayName(garibald, 0, DiplomacyRules.MapType(w), false));
+            Assert.Equal(garibald.Name, Core.Game.Rendering.Avatars.AvatarNames.ForPlayer(w, 0, garibald, out _));
+            // the temple's player (slot 3) has no name: no row
+            Assert.Equal("", table.PlayerOf(3).Name);
+            Assert.False(DiplomacyRules.IsShownInPlayerLists(table.PlayerOf(3), DiplomacyRules.MapType(w)));
+        }
+    }
+
     [Fact]
     public void EnemiesAreOtherPlayersOfAnotherTeamOrOfNone()
     {

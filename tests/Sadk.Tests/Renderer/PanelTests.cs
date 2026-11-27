@@ -3,6 +3,7 @@ using Core.Game;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
 using Core.Game.Rendering.Selection;
+using Core.Game.Military;
 using Core.Game.Statistics;
 using Core.Game.Village;
 using Godot;
@@ -235,6 +236,30 @@ public sealed class PanelTests
         Assert.NotEqual(0.75f, first.Entries[index].Weight);
     }
 
+    /// <summary>
+    /// Every offered group is found again from its marked button, whatever the sign of its good id: C01's Bavarian groups
+    /// have hashed ids below 0 (the food group, the first one shown, among them), which the original's "none marked" −1
+    /// test turned away, so the pairs kept the layout's picture (the kilt sewing's) and no tip (the maintainer's C01
+    /// play-test, 2026-11-27).
+    /// </summary>
+    [Fact]
+    public void EveryDistributionGroupIsFoundFromItsButtonWhateverItsIdsSign()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.BuildScripted(MatchKit.Map("C01"));
+        var arrangement = world.View<IPlayerSettingsView>()!.ArrangementOf(0);
+        var groups = SettingsRules.Groups(arrangement, world.Registry!);
+        Assert.Contains(groups, g => g.GroupId < 0);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var group = SettingsRules.GroupOf(arrangement, SettingsRules.SelectedGood(groups, i));
+            Assert.Same(groups[i], group);
+            Assert.All(SettingsRules.Unlocked(group!, world.Registry!), e => Assert.NotNull(e.Building));
+        }
+        Assert.Null(SettingsRules.GroupOf(arrangement, SettingsRules.SelectedGood(groups, -1)));
+        Assert.Equal(0, SettingsRules.SelectedGood(groups, groups.Count));
+    }
+
     // ── box contents from the world ───────────────────────────────────────────────────────────────────────────────
 
     static (World World, MenuSelection Selection, List<IGameCommand> Sent)? Open()
@@ -274,6 +299,32 @@ public sealed class PanelTests
         Assert.NotEqual(before, castle.GoodFlags.FirstOrDefault(kv => kv.Key == good).Value);
         var after = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
         Assert.Equal(!before, after.Flags.TryGetValue(good, out var on) && on);
+    }
+
+    /// <summary>
+    /// The "+N" of a soldier button counts the soldiers whose home is the building, on their way to it (<c>Building+0x108</c>,
+    /// <c>ReferencesSettler::CountByPropertyId</c> S 0053d840, in <c>InfoBoxCasern::Update</c> S 0063b590 and
+    /// <c>InfoBoxDepot::Update</c> S 00633b60), not the carriers a store sent out (the maintainer's C01 play-test, 2026-11-27: a
+    /// barracks importing soldiers showed no "+N").
+    /// </summary>
+    [Fact]
+    public void ASoldierOnItsWayCountsAfterThePlusOfItsLevel()
+    {
+        if (Open() is not var (world, selection, _)) return;
+        Assert.True(selection.SelectAt(Castle));
+        Assert.True(world.TryGet<Building>(selection.Target.Id, out var castle));
+        var before = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
+        var good = before.DepotSoldiers[0][0].Good!;
+        int Plus(IReadOnlyList<GoodSlot?> slots) => slots.Where(e => e?.Good == good).Sum(e => e!.Value.Extra);
+        Assert.Equal(0, Plus(before.DepotSoldiers.SelectMany(l => l).Select(e => (GoodSlot?)e).ToList()));
+        // a soldier of the first level sent to the castle (Settler_LinkDestinationReference S 0053bf50)
+        var soldier = world.System<Core.Game.Settlers.SettlerSystem>().CreateSettler(0, castle.Entrance, good, false)!;
+        soldier.Home = castle.Id;
+        castle.HomeSettlers.Add(soldier.Id);
+        var after = BaseSelection.Read<DepotBoxPart>(world, selection.Kind, selection.Target);
+        Assert.Equal(1, Plus(after.DepotSoldiers.SelectMany(l => l).Select(e => (GoodSlot?)e).ToList()));
+        var casern = InfoBoxMilitary.Casern(world, castle, castle.Type!.Definition as BuildingDef);
+        Assert.Equal(1, Plus(casern.Company));
     }
 
     [Fact]

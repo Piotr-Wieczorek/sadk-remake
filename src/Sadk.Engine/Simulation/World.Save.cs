@@ -177,10 +177,18 @@ public sealed partial class World
     /// <summary>
     /// A world built from a save (save-format.md §3.8 with §3.4 and §3.6): the save's setup with the map type 110, the map part
     /// read as a map's (<see cref="WorldBuildPhase.LoadMap"/>), then the logic part, the extensions, the relinks, the post-load
-    /// phase with each section's <see cref="ISaveSection.PostLoad"/>; no new players, no <c>onStarted</c>.
+    /// phase with each section's <see cref="ISaveSection.PostLoad"/>; no new players, no <c>onStarted</c>. A save of a map with a
+    /// script needs <paramref name="script"/> (the package's, <see cref="MatchMaps.ForSave"/>): its top-level chunk runs again
+    /// before the logic part, then <c>onLoaded</c>; without it the loaded match runs no script at all (no quests, no cinematics).
     /// </summary>
-    public static World Load(SimulationCatalog catalog, Registry.Registry registry, SaveGame save) =>
-        new(catalog, save.LoadSetup, new WorldInputs(registry, save.Map) { Save = save });
+    public static World Load(SimulationCatalog catalog, Registry.Registry registry, SaveGame save, MapScriptSource? script) =>
+        new(catalog, save.LoadSetup, new WorldInputs(registry, save.Map, script) { Save = save });
+
+    /// <summary>
+    /// <see cref="Load(SimulationCatalog, Registry.Registry, SaveGame, MapScriptSource?)"/> without a map script: a save of a map
+    /// without one, or a load that leaves the script out on purpose.
+    /// </summary>
+    public static World Load(SimulationCatalog catalog, Registry.Registry registry, SaveGame save) => Load(catalog, registry, save, null);
 
     /// <summary>
     /// The mods of a loaded save's match set (<see cref="MatchIdentity.Mods"/>) that this mod set does not have, in the save's

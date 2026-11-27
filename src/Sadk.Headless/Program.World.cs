@@ -20,7 +20,7 @@ static partial class Program
         // the built-in base game (core.game) is always loaded; --enable adds mods
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
         if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
-        int code = load is not null ? RunLoadedWorld(loaded.Set, load, opts)
+        int code = load is not null ? RunLoadedWorld(loaded.Set, loaded.Vfs, load, opts)
             : opts.ContainsKey("roundtrip") ? RunRoundTrip(loaded.Set, loaded.Vfs, mapName, opts)
             : RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
         loaded.Set.Unload();
@@ -159,22 +159,7 @@ static partial class Program
             // a map script: tick by tick, its events printed, and every cinematic it starts finished at once, as a
             // presentation that skips it would (lua.md §4.3: the command core.game.cinematicfinished)
             clock.Restart();
-            set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished);
-            int cinematics = 0;
-            for (int i = 0; i < ticks; i++)
-            {
-                var step = host.Step(1);
-                foreach (var r in step.Records)
-                {
-                    var events = r.Events.ToArray();
-                    PrintScriptEvents(r.Tick, events);
-                    if (finished is not null && events.Any(e => e is Sadk.Engine.Simulation.ScriptUi { Function: "menu.startCinematic" }))
-                    {
-                        host.Submit((Sadk.Engine.Simulation.IGameCommand)Activator.CreateInstance(finished.Type)!, force: true);
-                        cinematics++;
-                    }
-                }
-            }
+            int cinematics = RunScriptTicks(set, host, ticks);
             long ms = clock.ElapsedMilliseconds;
             var log = host.FinishLog();
             Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");

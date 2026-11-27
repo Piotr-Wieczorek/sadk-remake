@@ -51,7 +51,9 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>OnXmlLoaded</c> S 006225d0: <c>contPlayerInfo</c> on page 0, and the six rows under it (<c>StatsPlayerInfo::ctor</c>
-    /// S 00645650 with the ids 0..5), each loaded from the shared <c>playerInfo</c> and then its own <c>playerInfo&lt;i&gt;</c>
+    /// S 00645650 with the ids 0..5: the avatar attached first, then <c>name</c>, <c>state</c>, <c>playerButton</c>,
+    /// <c>textEmpty</c>, so the button draws over the avatar), each loaded from the shared <c>playerInfo</c> and then its own
+    /// <c>playerInfo&lt;i&gt;</c>
     /// (<c>StatsPlayerInfo::LoadFromXml</c> S 006458a0: the picture, the members <c>name</c>, <c>state</c>, <c>playerButton</c>,
     /// <c>textEmpty</c>, the strings <c>textFriendly</c>, <c>textInWar</c>, the colours <c>colRed</c>, <c>colGreen</c>, and
     /// <c>avatar</c>).
@@ -65,16 +67,18 @@ public sealed partial class StatisticsPanel
             int id = i;
             var e = shared.Then(root.Child($"playerInfo{i}"));
             var c = ui.Build(e, cont, cont.Size, "picture");
+            // the children in the order StatsPlayerInfo::ctor S 00645650 attaches them, which is the order they are drawn: the
+            // avatar first (under everything), then name, state, playerButton and textEmpty over it
             var row = new PlayerRow
             {
                 Root = c,
-                Name = ui.Build(e.Child("name"), c, c.Size, "label") as UiNode,
-                State = ui.Build(e.Child("state"), c, c.Size, "label") as UiNode,
-                Empty = ui.Build(e.Child("textEmpty"), c, c.Size, "label") as UiNode,
-                Button = ui.Build(e.Child("playerButton"), c, c.Size, "button") as UiButton,
                 // the row's 3D in-game avatar (nMenu::Avatar: Garibald, heading 0, dist 14, elevation 10, clipping, offset 0 60),
                 // its name set per player by Avatar::SetupForPlayer S 0060eac0 (RefreshPlayerRows)
                 Avatar = ui.Build(e.Child("avatar"), c, c.Size, Avatars.AvatarView.Kind),
+                Name = ui.Build(e.Child("name"), c, c.Size, "label") as UiNode,
+                State = ui.Build(e.Child("state"), c, c.Size, "label") as UiNode,
+                Button = ui.Build(e.Child("playerButton"), c, c.Size, "button") as UiButton,
+                Empty = ui.Build(e.Child("textEmpty"), c, c.Size, "label") as UiNode,
                 TextFriendly = e.Attr("textFriendly") ?? "",
                 TextInWar = e.Attr("textInWar") ?? "",
                 ColRed = UiLayout.Colour(e.Attr("colRed")) ?? Colors.Red,
@@ -135,7 +139,7 @@ public sealed partial class StatisticsPanel
         {
             var row = playerRows[i];
             var p = table.PlayerOf(i);
-            bool shows = StatisticsRules.Shows(p, me, w.Setup.MapType);
+            bool shows = StatisticsRules.Shows(p, me, DiplomacyRules.MapType(w));
             Show(row.Empty, !shows);
             Show(row.Name, shows);
             Show(row.State, shows);
@@ -145,7 +149,7 @@ public sealed partial class StatisticsPanel
             if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(w, i, p, out _);
             if (row.Name?.Label is { } name)
             {
-                var (text, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);
+                var (text, isKey) = DiplomacyRules.DisplayName(p, local, DiplomacyRules.MapType(w), w.Setup.Network);
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
                 name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
                 var c = CurveColour(uiColours, colours.IndexOf(i));
@@ -245,7 +249,7 @@ public sealed partial class StatisticsPanel
         var shown = new List<int>();
         for (int i = 0; i < curves.Count; i++)
         {
-            bool show = graphEnabled[i] && StatisticsRules.Shows(table.PlayerOf(i), me, w.Setup.MapType);
+            bool show = graphEnabled[i] && StatisticsRules.Shows(table.PlayerOf(i), me, DiplomacyRules.MapType(w));
             curves[i].Visible = show;
             if (show) shown.Add(i);
         }
