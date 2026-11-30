@@ -142,7 +142,7 @@ public sealed class WorldBuild
 public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map = null, MapScriptSource? Script = null)
 {
     /// <summary>
-    /// A save to load: <see cref="Map"/> is then its map part, and the build reads its logic part (<see cref="World.Load"/>).
+    /// A save to load: <see cref="Map"/> is then its map part, and the build reads its logic part (<see cref="World.Load(SimulationCatalog, Registry.Registry, SaveGame, MapScriptSource)"/>).
     /// </summary>
     public SaveGame? Save { get; init; }
 

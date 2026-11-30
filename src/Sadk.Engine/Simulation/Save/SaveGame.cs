@@ -8,7 +8,7 @@ namespace Sadk.Engine.Simulation;
 
 /// <summary>
 /// A save file read into memory (save-format.md §2.5): the plaintext, its map part parsed with the map loader, where the logic
-/// part begins, and the remake's own part. A world is built from it with <see cref="World.Load"/>.
+/// part begins, and the remake's own part. A world is built from it with <see cref="World.Load(SimulationCatalog, Registry.Registry, SaveGame, MapScriptSource)"/>.
 /// <para>
 /// The layout of the plaintext is the original's up to the end of the logic part: <c>Game File Map</c> v1 with the map file's
 /// sections (§3.2), then <c>Game File Logic</c> v6 with the random generator and the subsystems' sections (§3.3). The original

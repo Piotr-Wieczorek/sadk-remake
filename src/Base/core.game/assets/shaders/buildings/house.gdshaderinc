@@ -9,7 +9,9 @@
 // Computed in gamma space and handed to Godot as linear: the diffuse and the colour map through ALBEDO, D and the
 // light-map term through DIFFUSE_LIGHT (their product is the original's). The bone and the placement are Godot's: the
 // mesh is bound to the type's skeleton with weight 1 on its first bone, so VERTEX is already in the building's model
-// space. Per building: the colour map offset of its variation slot (instance uniform). A wrapper includes, before this
+// space. Per building: the colour map offset of its variation slot, a copy of the type's material per slot shared by the
+// buildings in that slot (BuildingPart.WholeWith; not an instance uniform: Godot reserves 16 slots of its global buffer for
+// every instance that has one, renderer.md §7.4). A wrapper includes, before this
 // file, the cut it draws with (cut_none.gdshaderinc or cut_plane.gdshaderinc, which define house_cut_away()).
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
@@ -24,7 +26,7 @@ uniform sampler2D color_map : filter_linear, repeat_enable;
 // every shipped house has a light map; one without is drawn without (the original would keep the previous draw's)
 uniform bool has_light_map = false;
 uniform bool has_color_map = false;
-instance uniform float color_map_offset = 0.0;
+uniform float color_map_offset = 0.0;
 varying vec2 v_color_uv;
 varying vec3 v_world;
 varying float v_model_y;

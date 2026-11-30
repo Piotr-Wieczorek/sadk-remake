@@ -34,12 +34,38 @@ public sealed class BuildingPart
     /// The mesh's bounds in model space.
     /// </summary>
     public required Aabb Bounds { get; init; }
+
+    readonly Dictionary<float, Material[]> wholeBySlot = new();
+
+    /// <summary>
+    /// <see cref="Whole"/> with the colour-map offset of a variation slot: copies made once per offset and shared by every
+    /// building in that slot (the house shader's <c>color_map_offset</c> is a material uniform, renderer.md §7.4).
+    /// </summary>
+    public Material[] WholeWith(float colourOffset)
+    {
+        if (wholeBySlot.TryGetValue(colourOffset, out var set)) return set;
+        set = Whole.Select(m => WithOffset(m, colourOffset)).ToArray();
+        wholeBySlot[colourOffset] = set;
+        return set;
+    }
+
+    // a copy of a house material with the offset (a material of another shader stays shared)
+    static Material WithOffset(Material m, float colourOffset)
+    {
+        if (m is not ShaderMaterial shared) return m;
+        var copy = (ShaderMaterial)shared.Duplicate();
+        copy.SetShaderParameter("color_map_offset", colourOffset);
+        return copy;
+    }
 }
 
 /// <summary>
 /// A building type resolved for drawing (a visual descriptor, docs/remake/renderer.md §5, §13): its <c>buildings.xml</c>
 /// entry, skeleton, LOD parts, construction frame, ground decal, clips, fire points and flag bone. Built once per type and
-/// shared by every building of it; a building's own values (colour slot, cut, frame stage) are instance uniforms.
+/// shared by every building of it; a building's own values (colour slot, frame stage) pick shared copies of its materials
+/// (<see cref="BuildingPart.WholeWith"/>, <see cref="FrameAt"/>), a cut building draws with copies of its own while the cut
+/// lasts (<see cref="BuildingParts"/>): no instance uniforms, of which Godot reserves 16 slots of a global buffer per instance
+/// (renderer.md §7.4).
 /// </summary>
 public sealed class BuildingVisual
 {
@@ -65,6 +91,26 @@ public sealed class BuildingVisual
     /// The frame's subset count (<c>BuildingDesc +0xa4</c>).
     /// </summary>
     public int StageCount { get; init; }
+
+    readonly Dictionary<int, Material?> frameStages = new();
+
+    /// <summary>
+    /// The frame's material showing its first <paramref name="stage"/> subsets: a copy of the frame's material per stage,
+    /// shared by every frame of the type at that stage; null without a frame.
+    /// </summary>
+    public Material? FrameAt(int stage)
+    {
+        if (frameStages.TryGetValue(stage, out var m)) return m;
+        m = null;
+        if (Frame is { } f && f.GetSurfaceCount() > 0 && f.SurfaceGetMaterial(0) is ShaderMaterial shared)
+        {
+            var copy = (ShaderMaterial)shared.Duplicate();
+            copy.SetShaderParameter("stage", (float)stage);
+            m = copy;
+        }
+        frameStages[stage] = m;
+        return m;
+    }
 
     /// <summary>
     /// The ground decal: the <c>GROUND</c> mesh as triangles in model space (positions, texture coordinates and normals, three
@@ -158,6 +204,7 @@ public sealed class BuildingVisuals
     readonly Dictionary<string, Shader?> shaders = new(StringComparer.Ordinal);
     readonly Dictionary<int, ArrayMesh?> flagMeshes = new();
     readonly Dictionary<(int, float), Material?> flagMaterials = new();
+    readonly Dictionary<(int, float, Color), Material?> flagColours = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     readonly HashSet<float> unitScales = new();
 
@@ -256,6 +303,24 @@ public sealed class BuildingVisuals
             m = mat;
         }
         flagMaterials[(texture, unitScale)] = m;
+        return m;
+    }
+
+    /// <summary>
+    /// <see cref="FlagMaterial(int, float)"/> with the cloth in an owner's colour: a copy per colour, shared by the flags of
+    /// that colour (the shader's <c>flag_color</c> is a material uniform, renderer.md §7.4), or null.
+    /// </summary>
+    public Material? FlagMaterial(int texture, float unitScale, Color colour)
+    {
+        var key = (texture, unitScale, new Color(colour.R, colour.G, colour.B));
+        if (flagColours.TryGetValue(key, out var m)) return m;
+        if (FlagMaterial(texture, unitScale) is ShaderMaterial shared)
+        {
+            var copy = (ShaderMaterial)shared.Duplicate();
+            copy.SetShaderParameter("flag_color", new Vector3(colour.R, colour.G, colour.B));
+            m = copy;
+        }
+        flagColours[key] = m;
         return m;
     }
 

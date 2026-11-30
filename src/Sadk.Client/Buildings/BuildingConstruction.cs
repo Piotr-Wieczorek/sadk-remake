@@ -87,7 +87,7 @@ internal sealed class BuildingConstruction
             // S 006aabe0), both sides (D3DCULL_NONE); without it nothing of the house is drawn
             n.FrameDone = s.Frame;
             n.Built = s.Build;
-            SetStage(Frame, visual.StageCount, s.Frame, n);
+            SetStage(Frame, visual, s.Frame, n);
             float h = BuildingRules.CutHeight(visual.ModelHeight, BuildingRules.Interpolate(buildPrev, buildCur, now - buildWritten, tick));
             parts.Visible = clipped;
             parts.SetCut(clipped ? h : null, 1);
@@ -104,7 +104,7 @@ internal sealed class BuildingConstruction
             // and the target not at all
             n.FrameDone = up.Frame;
             n.Built = up.Build;
-            SetStage(TargetFrame, target.StageCount, up.Frame, n);
+            SetStage(TargetFrame, target, up.Frame, n);
             float h = BuildingRules.CutHeight(target.ModelHeight, BuildingRules.Interpolate(upPrev, upCur, now - upWritten, tick));
             parts.Visible = true;
             parts.SetCut(clipped ? h : null, -1);
@@ -171,12 +171,13 @@ internal sealed class BuildingConstruction
             if (mi is not null && GodotObject.IsInstanceValid(mi)) mi.CastShadow = c;
     }
 
-    static void SetStage(MeshInstance3D? frame, int stageCount, float done, BuildingNode n)
+    // the frame shows its first stages: the frame material's copy for that stage (BuildingVisual.FrameAt)
+    static void SetStage(MeshInstance3D? frame, BuildingVisual visual, float done, BuildingNode n)
     {
-        int stage = BuildingRules.Stage(stageCount, done);
+        int stage = BuildingRules.Stage(visual.StageCount, done);
         n.Stage = stage;
         if (frame is null) return;
         frame.Visible = stage > 0;
-        frame.SetInstanceShaderParameter("stage", (float)stage);
+        if (visual.FrameAt(stage) is { } m && frame.GetSurfaceOverrideMaterial(0) != m) frame.SetSurfaceOverrideMaterial(0, m);
     }
 }

@@ -111,6 +111,10 @@ public sealed class ParticleEffects
         m.SetShaderParameter("animated", setup.Animated);
         m.SetShaderParameter("billboard", setup.Billboard);
         m.SetShaderParameter("half_texel", setup.HalfTexel);
+        // the volume pass's box (VOLUME_MIN, VOLUME_EX, RenderAll S 004dfdc0): the setup's, its bottom above the emitter's
+        // height, which the process shader hands each particle (pass_volume.gdshader)
+        m.SetShaderParameter("volume_bounds_min_y", setup.BoundsMin.Y);
+        m.SetShaderParameter("volume_ex_y", MathF.Max(setup.BoundsMax.Y - setup.BoundsMin.Y, 0.001f));
         var quad = new QuadMesh { Size = Vector2.One, Material = m };
         string spelled = LogicalPath.FileName(LogicalPath.WithoutExtension(path));
         return new ParticleEffect { Name = spelled, Definition = def, Setup = setup, Quad = quad };

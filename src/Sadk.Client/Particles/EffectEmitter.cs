@@ -143,18 +143,6 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
     /// </summary>
     public static Basis RotationOf(Basis b) => MathF.Abs(b.Determinant()) > 1e-12f ? b.Orthonormalized() : Basis.Identity;
 
-    /// <summary>
-    /// Once in the tree: the volume pass's box at the emitter's place (VOLUME_MIN, VOLUME_EX, RenderAll S 004dfdc0, from the
-    /// setup's box instead of the frame's).
-    /// </summary>
-    public override void _EnterTree()
-    {
-        if (Setup is not { } s) return;
-        float y = GlobalPosition.Y;
-        SetInstanceShaderParameter("volume_min_y", y + s.BoundsMin.Y);
-        SetInstanceShaderParameter("volume_ex_y", MathF.Max(s.BoundsMax.Y - s.BoundsMin.Y, 0.001f));
-    }
-
     public override void _ExitTree()
     {
         var g = Gone;

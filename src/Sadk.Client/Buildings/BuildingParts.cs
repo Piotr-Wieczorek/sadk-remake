@@ -5,8 +5,10 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// The drawn parts of one building type on one building's node: the type's skeleton (bones at their rest pose, the
 /// clips' targets) with the LOD part mesh instances bound to it. A building has one set, and a second for its upgrade's
-/// target while one runs; both take the building's colour slot and cut through instance uniforms
-/// (<c>SetInstanceShaderParameter</c>), so the materials stay shared by every building of the type.
+/// target while one runs. Whole, they draw with the type's materials of the building's colour slot, shared by every building
+/// in it (<see cref="BuildingPart.WholeWith"/>); cut, with copies of the cut materials of their own while the cut lasts. No
+/// instance uniforms: Godot reserves 16 slots of its global shader buffer for every instance with one, and the
+/// compatibility renderer's buffer holds 4096 (renderer.md §7.4).
 /// </summary>
 sealed class BuildingParts
 {
@@ -19,6 +21,8 @@ sealed class BuildingParts
     float colourOffset;
     float? cut;
     float cutSide = 1;
+    // per LOD part the copies of its cut materials this building draws with while it is cut; null while it is whole
+    Material[]?[]? cutCopies;
 
     /// <param name="visual">the type</param>
     /// <param name="holder">the node the parts go under (the building's node, or its upgrade holder)</param>
@@ -152,29 +156,37 @@ sealed class BuildingParts
         }
     }
 
-    // the surfaces' materials (whole or cut) and the instance values their shaders read
+    // the surfaces' materials: the slot's shared ones while whole (a ruin's have no slot), the building's own copies while cut
     void Apply()
     {
+        if (!cut.HasValue) cutCopies = null;
         for (int i = 0; i < lods.Count; i++)
         {
             var part = Visual.Parts[i];
-            var set = cut.HasValue ? part.Cut : part.Whole;
+            var set = cut.HasValue ? CutSet(i) : Visual.Ruin ? part.Whole : part.WholeWith(colourOffset);
             for (int s = 0; s < set.Length && s < lods[i].Mesh.GetSurfaceCount(); s++) lods[i].SetSurfaceOverrideMaterial(s, set[s]);
         }
         SetUniforms();
     }
 
+    Material[] CutSet(int part)
+    {
+        cutCopies ??= new Material[]?[lods.Count];
+        return cutCopies[part] ??= Visual.Parts[part].Cut.Select(m => m is ShaderMaterial sm ? (Material)sm.Duplicate() : m).ToArray();
+    }
+
+    // the cut copies' values: the slot's colour-map offset, the plane and the side kept
     void SetUniforms()
     {
-        foreach (var mi in lods)
-        {
-            if (!Visual.Ruin) mi.SetInstanceShaderParameter("color_map_offset", colourOffset);
-            if (cut is { } h)
+        if (cut is not { } h || cutCopies is null) return;
+        foreach (var set in cutCopies)
+            foreach (var m in set ?? Array.Empty<Material>())
             {
-                mi.SetInstanceShaderParameter("cut_height", h);
-                mi.SetInstanceShaderParameter("cut_side", cutSide);
+                if (m is not ShaderMaterial sm) continue;
+                if (!Visual.Ruin) sm.SetShaderParameter("color_map_offset", colourOffset);
+                sm.SetShaderParameter("cut_height", h);
+                sm.SetShaderParameter("cut_side", cutSide);
             }
-        }
     }
 
     /// <summary>

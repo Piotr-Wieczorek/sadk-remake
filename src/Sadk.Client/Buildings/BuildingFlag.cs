@@ -12,6 +12,8 @@ internal sealed class BuildingFlag
 {
     Node3D? holder;
     MeshInstance3D? flag;
+    // the flag mesh's unit scale (visuals.FlagMesh), which its material takes
+    float unit = 1;
 
     /// <summary>
     /// Shows the flag of a state (null: none, hidden) on the building.
@@ -53,13 +55,12 @@ internal sealed class BuildingFlag
         holder.Visible = true;
         if (n.FlagMesh != meshIndex || n.FlagTexture != texIndex)
         {
-            var mesh = visuals.FlagMesh(meshIndex, out float unit);
-            flag!.Mesh = mesh;
-            flag.MaterialOverride = mesh is null ? null : visuals.FlagMaterial(texIndex, unit);
+            flag!.Mesh = visuals.FlagMesh(meshIndex, out unit);
             n.FlagMesh = meshIndex;
             n.FlagTexture = texIndex;
         }
-        flag!.SetInstanceShaderParameter("flag_color", new Vector3(colour.R, colour.G, colour.B));
+        // the owner's colour: the flag material's copy of that colour
+        flag!.MaterialOverride = flag.Mesh is null ? null : visuals.FlagMaterial(texIndex, unit, colour);
     }
 
     /// <summary>

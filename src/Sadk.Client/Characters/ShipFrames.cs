@@ -35,7 +35,8 @@ public interface IShipFrameTarget
 /// <c>ShipMgr::LoadFromXml</c> S 00698cb0), textured with the first texture of the file's first mesh (<c>frameTexture</c>,
 /// the same loader) and drawn with <c>characters/ship_frame.gdshader</c> (<c>ships.fx</c> pass <c>RenderFrame</c>). A frame
 /// stands where its ship stands, on the ship's world matrix (the yaw and the lift of the frozen swell); one
-/// <c>MeshInstance3D</c> per ship on the slipway, its stage an instance uniform.
+/// <c>MeshInstance3D</c> per ship on the slipway, its stage a copy of the frame's material per stage (<c>Look.At</c>, shared by the
+/// frames at that stage; no instance uniform, renderer.md §7.4).
 /// </summary>
 public sealed class ShipFrames : IShipFrameTarget
 {
@@ -51,7 +52,26 @@ public sealed class ShipFrames : IShipFrameTarget
         public required ArrayMesh Mesh;
         public required int Stages;
         public required float Scale;
+        readonly Dictionary<int, Material?> byStage = new();
+
+        // the frame's material showing its first stages: a copy per stage
+        public Material? At(int stage)
+        {
+            if (byStage.TryGetValue(stage, out var m)) return m;
+            m = null;
+            if (Mesh.SurfaceGetMaterial(0) is ShaderMaterial shared)
+            {
+                var copy = (ShaderMaterial)shared.Duplicate();
+                copy.SetShaderParameter("stage", (float)stage);
+                m = copy;
+            }
+            byStage[stage] = m;
+            return m;
+        }
     }
+
+    // the look each frame is drawn with
+    readonly Dictionary<long, Look> frameLooks = new();
 
     readonly CharacterLibrary library;
     readonly Node3D parent;
@@ -86,19 +106,21 @@ public sealed class ShipFrames : IShipFrameTarget
             // its negative), the model scale, the lift of the frozen swell
             Transform = new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Position + new Vector3(0, Lift(phase), 0)),
         };
-        node.SetInstanceShaderParameter("stage", 0f);
+        node.SetSurfaceOverrideMaterial(0, look.At(0));
         parent.AddChild(node);
         frames[id] = node;
+        frameLooks[id] = look;
         return look.Stages;
     }
 
     public void SetStage(long id, int stage)
     {
-        if (frames.TryGetValue(id, out var node)) node.SetInstanceShaderParameter("stage", (float)stage);
+        if (frames.TryGetValue(id, out var node) && frameLooks.TryGetValue(id, out var look)) node.SetSurfaceOverrideMaterial(0, look.At(stage));
     }
 
     public void Remove(long id)
     {
+        frameLooks.Remove(id);
         if (!frames.Remove(id, out var node)) return;
         node.GetParent()?.RemoveChild(node);
         node.QueueFree();

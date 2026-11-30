@@ -8,7 +8,8 @@ render_mode cull_back;
 //     pixel:   base = tex(uv0);  base.rgb = lerp(flagColor * 1.8, base.rgb, base.a)      alpha 0 = the owner's colour
 //              over = tex(uv1);  rgb = lerp(base.rgb, over.rgb, over.a) * D;  a = 1
 // The original's model and world z are Godot's negated (sadk/axes.gdshaderinc); its timer is the presentation clock
-// (sadk_time, renderer.md §7.3). The owner's colour is per building, an instance uniform.
+// (sadk_time, renderer.md §7.3). The owner's colour is per building: a copy of the material per colour
+// (BuildingVisuals.FlagMaterial).
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"
@@ -18,7 +19,7 @@ render_mode cull_back;
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 #include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 uniform sampler2D flag_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-instance uniform vec3 flag_color = vec3(1.0);
+uniform vec3 flag_color = vec3(1.0);
 varying vec3 v_world;
 
 void vertex() {

@@ -15,7 +15,8 @@ shader_type particles;
 // (Particle::Update S 004f16c0 draws them through R(q), §3.3), so a born particle neither follows a moving emitter (§3.5)
 // nor turns with a turning one. Positions are in Godot's axes; the definition's vectors are in the original's (z negated).
 // Outputs for the draw pass: TRANSFORM = the quad's axes times the size at the particle's position (zero for a hidden
-// particle), COLOR = the curved colour (unclamped; the draw pass clamps after the distance fade), CUSTOM.x = t.
+// particle), COLOR = the curved colour (unclamped; the draw pass clamps after the distance fade), CUSTOM.x = t,
+// CUSTOM.z = the emitter's height this frame (the volume pass's box).
 render_mode disable_velocity, disable_force;
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 
@@ -98,11 +99,13 @@ float pfx_curve(int type, vec4 a, vec2 b, int offset, float t) {
 vec3 pfx_godot(vec3 v) { return vec3(v.x, v.y, -v.z); }
 
 void start() {
-	CUSTOM = vec4(0.0);
+	CUSTOM = vec4(0.0, 0.0, EMISSION_TRANSFORM[3].y, 0.0);
 	TRANSFORM = mat4(vec4(0.0), vec4(0.0), vec4(0.0), vec4(EMISSION_TRANSFORM[3].xyz, 1.0));
 }
 
 void process() {
+	// the emitter's height for the volume pass's box (pass_volume.gdshader)
+	CUSTOM.z = EMISSION_TRANSFORM[3].y;
 	float elapsed = mod(sadk_time - start_time + 3600.0, 3600.0);
 	uint n = uint(int(INDEX) * pool / max(amount, 1));
 	// per particle, kept for its whole life: ttl (clamped at 0.1), the first delay (clamped at 0), the size
