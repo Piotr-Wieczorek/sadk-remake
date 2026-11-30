@@ -26,7 +26,9 @@ namespace Core.Game.Rendering.Terrain;
 /// <c>Terrain lod="Shape"</c> each block's bands reach as far as its shape needs (<see cref="TerrainLodScales"/>). Under the
 /// ground the plots claim (<see cref="MapData.FinestGround"/>) every refined detail keeps its finest level at every distance
 /// and does not blend, so a house stands on its levelled ground and its plot lies on the level it was laid on; the faithful
-/// look keeps the original's levels.
+/// look keeps the original's levels. The level each block is drawn at, with its blend, is a texture of one texel per block
+/// (global <c>sadk_terrain_levels</c>), which the layers laid on the ground read to lie on the level drawn under them
+/// (<see cref="GroundLevels"/>).
 /// </para>
 /// <para>
 /// All of it runs on Godot's <c>WorkerThreadPool</c> at low priority (<see cref="TerrainRebuilds"/>,
@@ -54,7 +56,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public const string EyeGlobal = "sadk_terrain_eye", MorphGlobal = "sadk_terrain_morph", DebugGlobal = "sadk_terrain_debug",
         NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on",
-        FineLevelsGlobal = "sadk_terrain_fine_levels";
+        FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels", LevelsOnGlobal = "sadk_terrain_levels_on";
 
     /// <summary>
     /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
@@ -104,6 +106,12 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     Pieces[] near = Array.Empty<Pieces>();
     // the shadow quality level the solid meshes cast by (ShadowCasters.Landscape)
     int shadowLevel = ShadowCasters.MaxLevel;
+    // the drawn level and blend of every block for the layers laid on the ground (GroundLevels.Texel, global LevelsGlobal): the
+    // levels the texture holds, its texels, and whether the blends changed since (a claim, a height change)
+    int[]? levelsUploaded, stitchUploaded;
+    float[]? levelTexels;
+    ImageTexture? levelTexture;
+    bool levelBlendsChanged;
     Counters counters;
     HeightCounters heightCounters;
 
@@ -221,8 +229,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         Records = mesher.Records;
         NoteUndrawn();
         chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ, groundDetail);
-        // object placement, picking and the camera stand on the drawn surface
+        // object placement, picking and the camera stand on the drawn surface; the layers laid on it follow its levels
         g.HeightMode = chain.Mode;
+        g.Lod = chain;
         // the blocks' own bands (renderer.md §10.3): with the setting Terrain lod="Shape" from the height their coarser levels
         // lose; under the plots' ground at every refined detail the finest level at every distance (the faithful look: the
         // original's levels)
@@ -279,6 +288,12 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         normals?.Clear();
         normals = null;
         RenderGlobals.Set(NormalOnGlobal, false);
+        RenderGlobals.Set(LevelsOnGlobal, false);
+        levelTexture?.Dispose();
+        levelTexture = null;
+        levelsUploaded = null;
+        stitchUploaded = null;
+        levelTexels = null;
         regions = Array.Empty<Pieces>();
         near = Array.Empty<Pieces>();
         Records = new Dictionary<int, TerrainRecord>();
@@ -329,6 +344,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         bool jumped = !sync && renderer.ViewJumped;
         long stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var b in rebuilds!.Step(eye, sync || jumped)) Apply(b);
+        UploadLevels();
         if (jumped)
             counters = counters with
             {
@@ -354,6 +370,44 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     bool failureReported;
 
     /// <summary>
+    /// The texture of the blocks' drawn levels (<see cref="GroundLevels.Texel"/>, global <see cref="LevelsGlobal"/>, one RGBA
+    /// float texel per block in rows), filled again in the frame a batch changes a block's level, so the layers laid on the
+    /// ground (the streets) move with the meshes put in place in that frame, and after the blends changed.
+    /// </summary>
+    void UploadLevels()
+    {
+        if (rebuilds is null || mesher is null || chain is null) return;
+        var shown = rebuilds.Shown;
+        var stitch = rebuilds.ShownStitch;
+        bool changed = levelBlendsChanged || levelsUploaded is null;
+        if (!changed)
+            for (int b = 0; b < shown.Count; b++)
+                if (shown[b] != levelsUploaded![b] || stitch[b] != stitchUploaded![b]) { changed = true; break; }
+        if (!changed) return;
+        levelBlendsChanged = false;
+        levelsUploaded ??= new int[shown.Count];
+        stitchUploaded ??= new int[shown.Count];
+        var texels = levelTexels ??= new float[4 * shown.Count];
+        for (int b = 0; b < shown.Count; b++)
+        {
+            levelsUploaded[b] = shown[b];
+            stitchUploaded[b] = stitch[b];
+            // a block not drawn yet (before the first batch) holds the last level
+            var t = GroundLevels.Texel(chain, mesher.Scales, b, shown[b] < 0 ? chain.Count - 1 : shown[b], stitch[b]);
+            texels[4 * b] = t.X; texels[4 * b + 1] = t.Y; texels[4 * b + 2] = t.Z; texels[4 * b + 3] = t.W;
+        }
+        var image = Image.CreateFromData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf,
+            MemoryMarshal.AsBytes(texels.AsSpan()).ToArray());
+        if (levelTexture is null)
+        {
+            levelTexture = ImageTexture.CreateFromImage(image);
+            RenderGlobals.Set(LevelsGlobal, levelTexture);
+            RenderGlobals.Set(LevelsOnGlobal, true);
+        }
+        else levelTexture.Update(image);
+    }
+
+    /// <summary>
     /// A plot's claim changed (<see cref="FinestGround"/>): the blocks under the new box keep the finest level, those under the
     /// old one let it go, and the blocks that blend differently now are rebuilt with the next batch.
     /// </summary>
@@ -363,7 +417,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var touched = new HashSet<int>();
         if (now is { } n) touched.UnionWith(scales.Keep(mesher.BlocksUnder(n), true));
         if (before is { } b) touched.UnionWith(scales.Keep(mesher.BlocksUnder(b), false));
-        if (touched.Count > 0) rebuilds.Changed(touched);
+        if (touched.Count == 0) return;
+        rebuilds.Changed(touched);
+        levelBlendsChanged = true;
     }
 
     /// <summary>
@@ -456,7 +512,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             changed++;
             var touched = mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1).ToList();
             // with Terrain lod="Shape" the blocks whose bands changed with the ground, and their neighbours, blend anew
-            if (mesher.Scales is { } scales) touched = touched.Union(scales.Update(touched)).ToList();
+            if (mesher.Scales is { } scales)
+            {
+                touched = touched.Union(scales.Update(touched)).ToList();
+                levelBlendsChanged = true;
+            }
             blocks += rebuilds.Changed(touched);
             normals?.Changed(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
         }

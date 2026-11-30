@@ -79,6 +79,30 @@ public sealed class LayoutToolkitTests
     }
 
     [Fact]
+    public void AStyleTwelveButtonShowsOnlyItsOwnMappingsNeverTheShapes()
+    {
+        var t = new UiTemplates(XDocument.Parse(Templates));
+        UiButtonMappings Of(string xml) => UiButtonMappings.Of(t.Element(XElement.Parse(xml)));
+
+        // Button::LoadFromXml S 004afed0 copies mapping into every state, UpdateMapping S 004af080 puts it over the shape's
+        var full = Of("""<b mapping="1 1 8 8" mapping_cursorover="2 2 8 8"><shape texture="ui_test" mapping="9 9 8 8" /></b>""");
+        Assert.Equal(new UiButtonMappings("1 1 8 8", "2 2 8 8", "1 1 8 8", "1 1 8 8", true), full);
+        // no mapping: every state without its own shows the zero rectangle (the quest log's rows), never the shape's
+        var row = Of("""<b mapping_cursorover="32 784 16 26" mapping_marked="353 937 382 26"><shape texture="ui_menus" mapping="10 10 11 11" /></b>""");
+        Assert.Equal(new UiButtonMappings(UiButtonMappings.Zero, "32 784 16 26", UiButtonMappings.Zero, "353 937 382 26", true), row);
+        // the original reads no mapping_pressed: the press shows mapping_cursoroverandpressed, else mapping
+        Assert.Equal("1 1 8 8", Of("""<b type="12" mapping="1 1 8 8" mapping_pressed="3 3 8 8" />""").Pressed);
+        Assert.Equal("4 4 8 8", Of("""<b mapping="1 1 8 8" mapping_cursoroverandpressed="4 4 8 8" />""").Pressed);
+        // a template's mapping counts as the button's own (the global button template carries one)
+        Assert.Equal("0 0 64 32", Of("""<b template="t_button"><shape mapping="5 5 5 5" /></b>""").Normal);
+        // a numbered style keeps the layout's pictures and its marked one only while idle
+        var numbered = Of("""<b type="3" mapping_cursorover="2 2 8 8"><shape texture="ui_test" mapping="9 9 8 8" /></b>""");
+        Assert.Equal(new UiButtonMappings("9 9 8 8", "2 2 8 8", "2 2 8 8", null, false), numbered);
+        // the zero rectangle is the texture's corner texel
+        Assert.Equal(new Rect2(0, 0, 1, 1), UiLayout.Region("ui_menus", UiButtonMappings.Zero)!.Region);
+    }
+
+    [Fact]
     public void TheLayoutPrimitivesReadTheAttributes()
     {
         Assert.Equal(new[] { 1f, 2.5f, 3f }, UiLayout.Numbers(" 1\t2.5 x\n3 "));

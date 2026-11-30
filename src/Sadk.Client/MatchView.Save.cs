@@ -6,7 +6,7 @@ public sealed partial class MatchView
 {
     /// <summary>
     /// <c>load=</c>: the save file read (save-format.md §3.8); a bare name is looked up in the save folder. The world is built
-    /// from it with <see cref="World.Load"/> and the map of <see cref="MatchMaps.ForSave"/>.
+    /// from it with <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/> and the map of <see cref="MatchMaps.ForSave"/>.
     /// </summary>
     static SaveGame ReadSave(Sadk.Engine.Registry.Registry registry, string path)
     {

@@ -37,8 +37,7 @@ varying float spec_mask;
 // refined settings' vertices blend toward the next coarser level's position and normal, which the CPU stored in CUSTOM0
 // and CUSTOM1, by their x, z distance from the point the levels are chosen from (CUSTOM0.w where the blend starts,
 // CUSTOM1.w where it is complete). Everything else (the surface, the stitching) is in the vertex buffers already.
-global uniform vec2 sadk_terrain_eye;
-global uniform bool sadk_terrain_morph;
+#include "lod_globals.gdshaderinc"
 global uniform bool sadk_terrain_debug;   // colour the levels (UV.x: the level)
 // The smooth surface's normals baked on the CPU (renderer.md §10.2), two bytes per texel (x and z; y follows), over the
 // map's x, z rectangle (x0, z0, width, depth): the light of every terrain detail but the faithful one reads them, so it

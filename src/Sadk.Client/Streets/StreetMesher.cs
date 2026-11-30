@@ -13,6 +13,13 @@ public sealed class StreetMeshData
     public List<Vector2> Uvs { get; } = new();
     public List<float> Tangents { get; } = new();
     public List<int> Indices { get; } = new();
+
+    /// <summary>
+    /// Per vertex the <see cref="Terrain.GroundLevels.Vertex.Floats"/> floats it carries to lie on the terrain's drawn level
+    /// (<c>CUSTOM0</c> to <c>CUSTOM3</c>; <see cref="Terrain.GroundLevels"/>), or none (<see cref="StreetLayer.FollowLevels"/>).
+    /// </summary>
+    public List<float> Levels { get; } = new();
+
     public bool IsEmpty => Indices.Count == 0;
 }
 

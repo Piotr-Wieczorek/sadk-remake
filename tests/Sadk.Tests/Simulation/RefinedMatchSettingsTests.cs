@@ -14,7 +14,7 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// Persistence and behavioral enforcement of the <c>SettingScope.Match</c> settings of the <c>refined</c> mod
 /// (<c>fieldBlessing</c>, <c>groupedGoods</c>, <c>longWaterStreets</c>, <c>waterStreetLength</c>, <c>pavedSplits</c>,
-/// <c>placeChecks</c>, <c>patternFlush</c>, <c>soldierPromotion</c>, <c>defenderBlocks</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load"/>, and
+/// <c>placeChecks</c>, <c>patternFlush</c>, <c>soldierPromotion</c>, <c>defenderBlocks</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/>, and
 /// <see cref="Replay.Run"/>.
 /// </summary>
 public sealed class RefinedMatchSettingsTests

@@ -367,11 +367,21 @@ public sealed class TerrainMesher
     // as the water's blocks, WaterMesher.BlockCount); with W = 4k + 1 its last column starts at the last vertex, x0 = x1 =
     // W - 1 with an overhang of 4, and TerrainCell::BuildPatches S 006b6840 walks x0 <= x < x1, so that cell has no patches
     // (the overhang only widens its box): the same triangles
+    /// <summary>
+    /// The terrain blocks of a map of <paramref name="width"/> × <paramref name="height"/> cells: <see cref="MapGeometry.BlockCells"/>
+    /// cell quads per block along each axis, the last ones holding what is left.
+    /// </summary>
+    public static (int Columns, int Rows) BlockCounts(int width, int height)
+    {
+        const int b = MapGeometry.BlockCells;
+        return (Math.Max(1, (width - 1 + b - 1) / b), Math.Max(1, (height - 1 + b - 1) / b));
+    }
+
     (BlockPatches[], TerrainBlockGrid) BuildPatches()
     {
         int W = m.Width, H = m.Height;
         const int b = MapGeometry.BlockCells;
-        int columns = Math.Max(1, (W - 1 + b - 1) / b), rows = Math.Max(1, (H - 1 + b - 1) / b);
+        var (columns, rows) = BlockCounts(W, H);
         var list = new BlockPatches[columns * rows];
         var centres = new Vector2[list.Length];
         var rects = new (Vector2, Vector2)[list.Length];

@@ -86,6 +86,19 @@ public sealed class MapGeometry
     public SurfaceMode HeightMode { get; set; } = SurfaceMode.Flat;
 
     /// <summary>
+    /// The levels of detail the terrain draws (set by the terrain layer with <see cref="HeightMode"/>; a new chain when the
+    /// terrain detail changes), null while no terrain is shown: what a layer laid on the ground carries to lie on the level
+    /// drawn under it (<see cref="GroundLevels"/>).
+    /// </summary>
+    public TerrainLodChain? Lod { get; set; }
+
+    /// <summary>
+    /// What a vertex laid on the drawn surface at Godot's <paramref name="x"/>, <paramref name="z"/> carries to lie on the
+    /// terrain's level there (<see cref="GroundLevels.At"/>). Thread-safe.
+    /// </summary>
+    public GroundLevels.Vertex LevelsAt(TerrainLodChain chain, float x, float z) => GroundLevels.At(Surface, chain, Map.Width, Map.Height, x, z);
+
+    /// <summary>
     /// The original's x of a vertex.
     /// </summary>
     public float D3DX(int vx, int vy) => vx * StepX + OriginX + ((vy & 1) != 0 ? StepX / 2 : 0);

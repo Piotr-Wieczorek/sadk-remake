@@ -7,7 +7,7 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// Saves of the original load as a world (save-format.md; the map part with its ships, <c>NNavy::Ship::Load</c> S 005bb0f0,
-/// then the logic part read to its last byte, <see cref="World.Load"/>), run on, and save and load again as the remake's own.
+/// then the logic part read to its last byte, <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/>), run on, and save and load again as the remake's own.
 /// The saves are the player's: every <c>*.aav</c> of the folder the variable <c>SADK_ORIGINAL_SAVES</c> names, or of
 /// <c>~/sadk_saves_original</c>; without such a folder the test returns at once.
 /// </summary>

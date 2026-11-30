@@ -213,8 +213,18 @@ public sealed class TerrainSurface
     {
         LevelTriangle(p, resolution, corners, weights);
         float h = 0;
-        for (int k = 0; k < 3; k++) h += weights[k] * At(corners[k], mode).Height;
+        for (int k = 0; k < 3; k++) h += weights[k] * Height(corners[k], mode);
         return h;
+    }
+
+    /// <summary>
+    /// The surface's height at a grid-space point (<see cref="At"/> without the normal).
+    /// </summary>
+    public float Height(Vector2 p, SurfaceMode mode)
+    {
+        Locate(p, out var ia, out var ib, out var ic, out float wa, out float wb, out float wc);
+        if (mode == SurfaceMode.Flat) return wa * Sample(ia.X, ia.Y) + wb * Sample(ib.X, ib.Y) + wc * Sample(ic.X, ic.Y);
+        return new Patch(this, ia, ib, ic).Height(wa, wb, wc);
     }
 
     /// <summary>

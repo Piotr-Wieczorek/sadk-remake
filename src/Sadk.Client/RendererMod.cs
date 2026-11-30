@@ -28,6 +28,9 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         Global(ctx, Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         Global(ctx, Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
+        // the blocks' drawn levels, which the layers laid on the ground follow (Terrain.GroundLevels)
+        Global(ctx, Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        Global(ctx, Terrain.TerrainLayer.LevelsOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
         Global(ctx, Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         Global(ctx, Terrain.GroundOcclusionLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));

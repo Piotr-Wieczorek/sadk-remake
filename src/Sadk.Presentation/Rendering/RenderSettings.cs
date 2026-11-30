@@ -184,12 +184,13 @@ public enum StreetCrossingMode
     /// <c>StreetSet::AttachFlagNodes</c> S 0069eeb0 registers a new node before any street is attached
     /// (<c>RegisterCrossing</c> S 006c3160 asks <c>HasUpgradedStreet</c> of an empty node). So after a load (whose
     /// <c>PostLoad</c> adds every street again) and where a flag splits a paved street, the crossings of paved streets are
-    /// plain. The default.
+    /// plain.
     /// </summary>
     Original,
 
     /// <summary>
-    /// A crossing is paved as soon as one of its streets is, also one made by an upgraded street (the remake's own).
+    /// A crossing is paved as soon as one of its streets is, also one made by an upgraded street and after a load (the remake's
+    /// own; the default: the maintainer's decision of 2026-11-30).
     /// </summary>
     Paved,
 }
@@ -589,11 +590,11 @@ public sealed class RenderSettings : SettingsSection
     public DecalClipMode DecalClip { get; set; } = DecalClipMode.Original;
 
     /// <summary>
-    /// When a crossing of paved streets is drawn paved: the original's way (only by an upgrade while it exists, so a loaded
-    /// match shows plain crossings) or as soon as one of its streets is paved.
+    /// When a crossing of paved streets is drawn paved: as soon as one of its streets is paved (the default), or the original's
+    /// way (only by an upgrade while it exists, so a loaded match shows plain crossings).
     /// </summary>
     [Setting("Streets", "crossings")]
-    public StreetCrossingMode StreetCrossings { get; set; } = StreetCrossingMode.Original;
+    public StreetCrossingMode StreetCrossings { get; set; } = StreetCrossingMode.Paved;
 
     /// <summary>
     /// The original's detail 0..1 (<c>S2CG::Settings +0x40</c>, its option <c>cDetail</c>): <c>ftol(detail)</c> is the map objects'

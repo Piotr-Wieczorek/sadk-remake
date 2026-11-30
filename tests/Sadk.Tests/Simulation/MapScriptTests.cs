@@ -441,7 +441,7 @@ public sealed class MapScriptTests
     }
 
     /// <summary>
-    /// A campaign save loaded as the game loads it (<see cref="MatchMaps.ForSave"/>, <see cref="World.Load"/> with the package's
+    /// A campaign save loaded as the game loads it (<see cref="MatchMaps.ForSave"/>, <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/> with the package's
     /// script) runs its map script again: <c>GameFile_LoadMap</c> S 005aa7b0 finds the script of the map the save was started
     /// from, its top-level chunk runs, <c>onLoaded</c> rebuilds the quest machine from the saved slots and replays the tutorial
     /// pages (lua-runtime.md §4.2, §7), and the match goes on as the run that was never saved. A load without the script left

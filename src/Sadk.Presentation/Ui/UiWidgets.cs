@@ -399,14 +399,18 @@ public sealed partial class UiNode : Control, IUiTipOwner
 }
 
 /// <summary>
-/// A button of a layout (<c>Button</c>, <c>PictureButton</c>, <c>RoundIngameButton</c>; ingame-ui.md §3.1.9): its pictures from
-/// <c>mapping</c>, <c>mapping_cursorover</c>, <c>mapping_cursoroverandpressed</c> (else <c>mapping_pressed</c>) and
-/// <c>mapping_marked</c> on the shape's texture, the <c>&lt;background&gt;</c> drawn over it (the icon), and its text centred.
-/// <see cref="Marked"/> shows the marked picture.
+/// A button of a layout (<c>Button</c>, <c>PictureButton</c>, <c>RoundIngameButton</c>; ingame-ui.md §3.1.9): its pictures per
+/// state on the shape's texture (<see cref="UiButtonMappings"/>: <c>mapping</c>, <c>mapping_cursorover</c>,
+/// <c>mapping_cursoroverandpressed</c>, <c>mapping_marked</c>), the <c>&lt;background&gt;</c> drawn over it (the icon), and its
+/// text centred. <see cref="Marked"/> shows the marked picture, for style 12 also while hovered or pressed.
 /// </summary>
 public partial class UiButton : TextureButton, IUiTipOwner
 {
     Texture2D? normal, marked;
+    // style 12: the marked picture wins over hover and press (Button::UpdateMapping S 004af080); the hover and pressed
+    // pictures it covers while marked
+    bool markedOverAll;
+    Texture2D? idleHover, idlePressed;
     bool isMarked;
 
     /// <summary>
@@ -441,12 +445,15 @@ public partial class UiButton : TextureButton, IUiTipOwner
         StretchMode = StretchModeEnum.Scale;
         FocusMode = FocusModeEnum.None;
         MouseFilter = MouseFilterEnum.Stop;
+        Style = e.Int("type", UiButtonMappings.DefaultStyle);
         var shapeTexture = e.Child("shape").Attr("texture");
-        normal = ui.Picture(shapeTexture, e.Attr("mapping") ?? e.Child("shape").Attr("mapping"));
+        var mappings = UiButtonMappings.Of(e);
+        normal = ui.Picture(shapeTexture, mappings.Normal);
         TextureNormal = normal;
-        TextureHover = ui.Picture(shapeTexture, e.Attr("mapping_cursorover")) ?? normal;
-        TexturePressed = ui.Picture(shapeTexture, e.Attr("mapping_cursoroverandpressed") ?? e.Attr("mapping_pressed")) ?? TextureHover;
-        marked = ui.Picture(shapeTexture, e.Attr("mapping_marked"));
+        TextureHover = ui.Picture(shapeTexture, mappings.Hover) ?? normal;
+        TexturePressed = ui.Picture(shapeTexture, mappings.Pressed) ?? TextureHover;
+        marked = ui.Picture(shapeTexture, mappings.Marked);
+        markedOverAll = mappings.MarkedOverAll;
         var background = e.Child("background");
         if (background.Exists)
         {
@@ -495,7 +502,6 @@ public partial class UiButton : TextureButton, IUiTipOwner
     /// </summary>
     void Caption(UiBuilder ui, UiElement e, UiText text)
     {
-        Style = e.Int("type", 12);
         var label = new Label { Name = "Text", Text = text.Content, MouseFilter = MouseFilterEnum.Ignore, Uppercase = text.Upper, Visible = Style != 6 };
         AddChild(label);
         Label = label;
@@ -552,15 +558,24 @@ public partial class UiButton : TextureButton, IUiTipOwner
     }
 
     /// <summary>
-    /// The marked picture is shown (a toggled button, the chosen tab).
+    /// The marked picture is shown (a toggled button, the chosen tab); for style 12 also while hovered or pressed
+    /// (<c>Button::UpdateMapping</c> S 004af080 asks <c>marked</c> first).
     /// </summary>
     public bool Marked
     {
         get => isMarked;
         set
         {
+            bool was = isMarked;
             isMarked = value;
             TextureNormal = value && marked is not null ? marked : normal;
+            if (!markedOverAll || was == value) return;
+            if (value)
+            {
+                (idleHover, idlePressed) = (TextureHover, TexturePressed);
+                TextureHover = TexturePressed = TextureNormal;
+            }
+            else (TextureHover, TexturePressed) = (idleHover, idlePressed);
         }
     }
 
@@ -569,11 +584,13 @@ public partial class UiButton : TextureButton, IUiTipOwner
     /// </summary>
     public void SetPictures(Texture2D? normalPicture, Texture2D? markedPicture)
     {
+        bool wasMarked = isMarked;
+        Marked = false;
         normal = normalPicture;
         marked = markedPicture;
         TextureHover = normalPicture;
         TexturePressed = markedPicture ?? normalPicture;
-        Marked = isMarked;
+        Marked = wasMarked;
     }
 }
 

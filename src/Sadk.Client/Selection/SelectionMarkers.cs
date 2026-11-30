@@ -172,17 +172,8 @@ public sealed partial class StreetPreviewNode : Node3D
             node.Mesh = null;
             return;
         }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = data.Positions.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
-        arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
-        var mesh = new ArrayMesh();
-        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, material);
-        node.Mesh = mesh;
+        // on the terrain's drawn level, as the built streets (StreetLayer.FollowLevels)
+        node.Mesh = StreetLayer.MeshOf(StreetLayer.FollowLevels(data, g, g.Lod), material);
     }
 
     // the street layer's shader with texture set 0, once per map; the tints from graphics.xml (white when it gives none)

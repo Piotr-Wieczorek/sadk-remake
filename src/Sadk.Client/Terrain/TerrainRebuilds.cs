@@ -137,6 +137,11 @@ public sealed class TerrainRebuilds
     public IReadOnlyList<int> Shown => shown;
 
     /// <summary>
+    /// The stitch bits each block is drawn with (<see cref="TerrainLodSelector.Stitch"/>), with <see cref="Shown"/>.
+    /// </summary>
+    public IReadOnlyList<int> ShownStitch => stitch;
+
+    /// <summary>
     /// The block levels kept on the CPU, and those being built.
     /// </summary>
     public IReadOnlyCollection<TerrainBlockMesh> Cached => cache.Values;

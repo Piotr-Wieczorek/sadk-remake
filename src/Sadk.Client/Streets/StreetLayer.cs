@@ -160,8 +160,10 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     StreetGfx? gfx;
     IStreetSource? source;
     IDisposable? connection;
-    // the terrain surface the meshes lie on (MapGeometry.HeightMode when they were built)
+    // the terrain surface the meshes lie on (MapGeometry.HeightMode when they were built) and the levels they follow
+    // (MapGeometry.Lod)
     Terrain.SurfaceMode heightMode;
+    Terrain.TerrainLodChain? lod;
 
     // the streets, crossings and door paths to lay again: gathered from the events of a frame's ticks, so each is laid once a
     // frame however many changes touched it, and laid on the workers (LayPending); the main thread only swaps the meshes in
@@ -238,6 +240,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var rc = renderer.Context;
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
+        lod = map.Geometry.Lod;
         crossings = renderer.Settings.StreetCrossings;
         Root = new Node3D { Name = "Streets" };
         renderer.AddChild(Root);
@@ -392,9 +395,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     }
 
     /// <summary>
-    /// The door paths follow their buildings' hidden state; another terrain surface (the terrain detail's
-    /// <see cref="MapGeometry.HeightMode"/>, which the terrain layer sets before this layer's turn) lays every street, crossing
-    /// and door path on it again; another crossing look (<see cref="RenderSettings.StreetCrossings"/>) draws each crossing whose
+    /// The door paths follow their buildings' hidden state; another terrain surface or chain of levels (the terrain detail's
+    /// <see cref="MapGeometry.HeightMode"/> and <see cref="MapGeometry.Lod"/>, which the terrain layer sets before this layer's
+    /// turn) lays every street, crossing and door path on it again; another crossing look (<see cref="RenderSettings.StreetCrossings"/>) draws each crossing whose
     /// kind it changes again: kind 1 when promoted, or with paved crossings when one of its streets is upgraded.
     /// </summary>
     public void ApplySettings()
@@ -417,9 +420,10 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             foreach (var r in streets.Values)
                 if (r.Buoys is { } buoys) buoys.CastShadow = cast;
         }
-        if (map is not null && map.Geometry.HeightMode != heightMode)
+        if (map is not null && (map.Geometry.HeightMode != heightMode || map.Geometry.Lod != lod))
         {
             heightMode = map.Geometry.HeightMode;
+            lod = map.Geometry.Lod;
             foreach (var r in streets.Values) Rebuild(r);
             foreach (var (cell, node) in nodes)
                 if (node.Streets.Count > 0) RebuildCrossing(cell, node);
@@ -573,11 +577,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         bool trimEnd = nodes.TryGetValue(path[^1], out var e) && e.Streets.Count > 1;
         var street = gfx!;
         var material = materials[spawn.Type == StreetType.Upgraded ? 1 : 0];
+        var chain = g.Lod;
         return new Lay(() =>
         {
             var points = path.Select(c => g.CellCenter(c)).ToArray();
             var normals = points.Select(p => StreetMesher.GroundNormal(p.X, p.Z, g.HeightAt)).ToArray();
-            return StreetMesher.Strip(new RouteSpline(points, normals), street.NumSegments, street.Width, street.TexStretch, trimStart, trimEnd, g.HeightAt);
+            return FollowLevels(StreetMesher.Strip(new RouteSpline(points, normals), street.NumSegments, street.Width, street.TexStretch,
+                trimStart, trimEnd, g.HeightAt), g, chain);
         }, data =>
         {
             if (!streets.TryGetValue(spawn.Id, out var shown) || shown != r) return;
@@ -641,8 +647,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         float radius = gfx!.CrossingRadius;
         int water = WaterDirections(cell, node);
         var material = materials[node.Kind1 ? 3 : 2];
+        var chain = g.Lod;
         // a land corner's normal: the plane normal of the terrain triangle under it (SampleHeightAndNormal S 00687e60)
-        return new Lay(() => StreetMesher.Crossing(centre, radius, g.HeightAt, water, StreetMesher.CrossingPieces, g.PlaneNormalAt), data =>
+        return new Lay(() => FollowLevels(StreetMesher.Crossing(centre, radius, g.HeightAt, water, StreetMesher.CrossingPieces, g.PlaneNormalAt), g, chain), data =>
         {
             if (!nodes.TryGetValue(cell, out var shown) || shown != node || node.Streets.Count == 0) return;
             node.Node = Place(node.Node, $"Crossing {cell}", data, material);
@@ -677,8 +684,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var street = gfx!;
         var from = g.CellCenter(d.Spawn.Flag);
         var to = g.CellCenter(d.Spawn.Anchor);
-        return new Lay(() => StreetMesher.Straight(from, to, StreetMesher.GroundNormal(from.X, from.Z, g.HeightAt),
-            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), street.Width, street.TexStretch, g.HeightAt, street.NumSegments), data =>
+        var chain = g.Lod;
+        return new Lay(() => FollowLevels(StreetMesher.Straight(from, to, StreetMesher.GroundNormal(from.X, from.Z, g.HeightAt),
+            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), street.Width, street.TexStretch, g.HeightAt, street.NumSegments), g, chain), data =>
         {
             bool shown = doors.TryGetValue(d.Spawn.Building, out var current) && current == d || leavingDoors.Contains(d) && !d.Gone;
             if (!shown) return;
@@ -734,16 +742,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             node?.QueueFree();
             return null;
         }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = data.Positions.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
-        arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
-        var mesh = new ArrayMesh();
-        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, material);
+        var mesh = MeshOf(data, material);
         if (node is null)
         {
             node = new MeshInstance3D { Name = name, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -751,5 +750,79 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         }
         node.Mesh = mesh;
         return node;
+    }
+
+    /// <summary>
+    /// Gives every vertex of a laid mesh what it carries to lie on the level of detail the terrain draws under it
+    /// (<see cref="Terrain.GroundLevels"/>, <see cref="StreetMeshData.Levels"/>); nothing without a chain (no terrain shown).
+    /// Thread-safe: a lay runs on a worker. Returns <paramref name="data"/>.
+    /// </summary>
+    public static StreetMeshData FollowLevels(StreetMeshData data, MapGeometry g, Terrain.TerrainLodChain? chain)
+    {
+        data.Levels.Clear();
+        if (chain is null) return data;
+        foreach (var p in data.Positions) g.LevelsAt(chain, p.X, p.Z).CopyTo(data.Levels);
+        return data;
+    }
+
+    /// <summary>
+    /// A street mesh for the street shader (streets/street.gdshader): its levels (<see cref="StreetMeshData.Levels"/>) in
+    /// <c>CUSTOM0</c> to <c>CUSTOM3</c>, its bounds grown by how far they move it.
+    /// </summary>
+    public static ArrayMesh MeshOf(StreetMeshData data, Material material)
+    {
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = data.Positions.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
+        arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
+        int n = data.Positions.Count;
+        const int floats = Terrain.GroundLevels.Vertex.Floats;
+        var flags = (Mesh.ArrayFormat)0;
+        float below = 0, above = 0;
+        if (n > 0 && data.Levels.Count == floats * n)
+        {
+            var custom = new float[4][];
+            for (int c = 0; c < 4; c++) custom[c] = new float[4 * n];
+            for (int i = 0; i < n; i++)
+            {
+                for (int c = 0; c < 4; c++)
+                    for (int k = 0; k < 4; k++)
+                        custom[c][4 * i + k] = data.Levels[floats * i + 4 * c + k];
+                // how far the vertex can move: the levels' offsets (0 to 3, then 4), the stitches of levels 0 and 1 added
+                float stitch0 = 0, stitch1 = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    stitch0 += MathF.Abs(data.Levels[floats * i + 8 + k]);
+                    stitch1 += MathF.Abs(data.Levels[floats * i + 12 + k]);
+                }
+                for (int k = 0; k < 5; k++)
+                {
+                    float o = data.Levels[floats * i + k], s = k == 0 ? stitch0 : k == 1 ? stitch1 : 0;
+                    below = MathF.Min(below, o - s);
+                    above = MathF.Max(above, o + s);
+                }
+            }
+            var types = new[] { Mesh.ArrayType.Custom0, Mesh.ArrayType.Custom1, Mesh.ArrayType.Custom2, Mesh.ArrayType.Custom3 };
+            var shifts = new[] { Mesh.ArrayFormat.FormatCustom0Shift, Mesh.ArrayFormat.FormatCustom1Shift, Mesh.ArrayFormat.FormatCustom2Shift,
+                Mesh.ArrayFormat.FormatCustom3Shift };
+            for (int c = 0; c < 4; c++)
+            {
+                arrays[(int)types[c]] = custom[c];
+                flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)shifts[c]);
+            }
+        }
+        var mesh = new ArrayMesh();
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
+        mesh.SurfaceSetMaterial(0, material);
+        // the vertex shader moves the vertices up and down by their offsets: the culling box holds every place they can take
+        if (below < 0 || above > 0)
+        {
+            var box = mesh.GetAabb();
+            mesh.CustomAabb = new Aabb(box.Position + new Vector3(0, below, 0), box.Size + new Vector3(0, above - below, 0));
+        }
+        return mesh;
     }
 }

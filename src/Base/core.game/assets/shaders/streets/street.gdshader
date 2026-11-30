@@ -8,6 +8,9 @@ shader_type spatial;
 // the remake's own 0.1: a full pull would cover what Godot draws before the transparent streets (the original draws the
 // streets first, S 0067eb20, without z write, so nothing later is covered). The mesh is built in world space (StreetMesher.cs); TANGENT is the
 // strip's side vector (u), the binormal runs along the street (v) [inferred: the normal map's channel convention].
+// The strip is laid on the drawn surface, and every vertex moves onto the level of detail the terrain draws under it
+// (terrain/lod.gdshaderinc, GroundLevels: CUSTOM0 to CUSTOM3), so a coarser level away from the eye does not cover it; the
+// original's near-plane pull hides that instead.
 render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
@@ -21,6 +24,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
 #include "vfs://shaders/overlay/markers.gdshaderinc"
 #include "vfs://shaders/buildings/plot_cover.gdshaderinc"
+#include "vfs://shaders/terrain/lod.gdshaderinc"
 // street_shader.fx samples u clamped and v wrapped (ADDRESS_MODE_U0/U1 Clamp, V0/V1 Wrap): the strip's two edges must not
 // blend with each other (their normals tilt opposite ways), so u is clamped by the sampler and v is wrapped by hand, with the
 // unwrapped derivatives so the mip level and the anisotropy stay the ones the wrap would give. Godot has no address mode per
@@ -38,6 +42,8 @@ varying vec3 v_t;
 varying vec3 v_b;
 
 void vertex() {
+	// onto the terrain's drawn level (the mesh is in world space: the model matrix only moves it)
+	VERTEX.y += sadk_ground_level_offset((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CUSTOM0, CUSTOM1, CUSTOM2, CUSTOM3);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_t = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);

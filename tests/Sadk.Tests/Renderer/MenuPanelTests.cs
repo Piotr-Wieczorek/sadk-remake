@@ -96,6 +96,12 @@ public sealed class MenuPanelTests
             var log = t.Element(game.Root!).Child("questlog");
             Assert.Equal(new Rect2(279, 14.5f + 3, 21, 74), log.Child("questlist").Child("slider").Rect(new Vector2(300, 103), Screen));
             Assert.Equal(new Rect2(319, 168 + 60, 21, 156), log.Child("descslider").Rect(new Vector2(370, 492), Screen));
+            // the quest rows and the chooser's entries have no mapping of their own: nothing shows until hovered or marked
+            // (S 004af080), not the opaque ui_menus 10 10 11 11 their shape names
+            var row = UiButtonMappings.Of(log.Child("questitemtemplate"));
+            Assert.Equal(new UiButtonMappings(UiButtonMappings.Zero, "32 784 16 26", UiButtonMappings.Zero, "353 937 382 26", true), row);
+            var entry = UiButtonMappings.Of(chooser.Child("entry"));
+            Assert.Equal((UiButtonMappings.Zero, "312 256 102 16"), (entry.Normal, entry.Hover));
             // the drop-downs' rows: 120 x 18 (the box is 124 wide; the rows stand at its x 0)
             Assert.Equal(new Vector2(120, 18), t.Element(game.Root!).Child("cbMenu").Child("item").Rect(Screen, Screen).Size);
         }
