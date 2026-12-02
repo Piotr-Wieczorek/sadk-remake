@@ -110,6 +110,31 @@ public sealed class BuildModeTests
         Assert.True(Core.Game.Rendering.Streets.StreetLayer.PassPriority + 6 <= Core.Game.Rendering.DrawOrder.MapMax);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(70)]   // C01 uses 70 patterns
+    [InlineData(114)]  // every pattern property of the base game
+    [InlineData(120)]
+    [InlineData(121)]
+    [InlineData(1000)]
+    public void EveryTerrainBlendLayerIsDrawnAfterTheSolidPatchesAndBeforeTheStreets(int count)
+    {
+        // Scene::RenderPasses S 0067eb20: the terrain, its blend layers in record order (RenderTransitionLayers S 006bbeb0),
+        // then the streets, which write no depth: a blend layer drawn after them covers them
+        int streets = Core.Game.Rendering.Streets.StreetLayer.PassPriority;
+        Assert.True(streets + 5 < 0);
+        int previous = int.MinValue;
+        for (int rank = 0; rank < count; rank++)
+        {
+            int p = Core.Game.Rendering.DrawOrder.BlendLayer(rank, count);
+            Assert.InRange(p, Core.Game.Rendering.DrawOrder.TerrainSolid + 1, streets - 1);
+            // the original's order: one priority each while they fit, in rank order when they share
+            if (count <= 120) Assert.True(p > previous);
+            else Assert.True(p >= previous);
+            previous = p;
+        }
+    }
+
     [Fact]
     public void CursorIconRectIsTakenFromTheProjectedCorners()
     {

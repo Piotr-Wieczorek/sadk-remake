@@ -75,18 +75,14 @@ internal sealed class TerrainMaterials
 
     /// <summary>
     /// The blend layers' render priorities in record order (<c>RenderTransitionLayers</c> S 006bbeb0 draws the records in
-    /// index order, rendering.md §3.3): the records the map uses, numbered in their order, so the priorities stay as dense as
-    /// the map's patterns however many pattern properties there are; the offset centres Godot's priority range, the top stays
-    /// below the build overlay and the particles (<see cref="DrawOrder"/>).
+    /// index order, rendering.md §3.3): the map's blend layers ranked in their records' order, so the priorities stay as
+    /// dense as the map's patterns however many pattern properties there are, all of them between the solid patches and the
+    /// streets (<see cref="DrawOrder.BlendLayer"/>).
     /// </summary>
     void OrderBlendLayers(IReadOnlyDictionary<int, TerrainRecord> records)
     {
-        int i = 0;
-        foreach (var (id, mm) in materials.OrderBy(kv => records[kv.Key].Order))
-        {
-            if (mm.Blend is { } blend) blend.RenderPriority = Math.Clamp(i - 64, -128, DrawOrder.MapMax);
-            i++;
-        }
+        var blends = materials.OrderBy(kv => records[kv.Key].Order).Select(kv => kv.Value.Blend).OfType<ShaderMaterial>().ToList();
+        for (int i = 0; i < blends.Count; i++) blends[i].RenderPriority = DrawOrder.BlendLayer(i, blends.Count);
     }
 
     // a pattern's two materials; the blend one is null when the pattern has no transition mask, and its blend patches are
@@ -124,7 +120,7 @@ internal sealed class TerrainMaterials
         var solid = Pass("solid");
         // a solid pass whose shader reads the screen (a screen-space reflection) is drawn in Godot's transparent pass;
         // the lowest priority keeps it before every blend layer there, as the original draws the solid patches first
-        solid.RenderPriority = (int)Material.RenderPriorityMin;
+        solid.RenderPriority = DrawOrder.TerrainSolid;
         var transitions = map.Settings.Transitions;
         var mask = def.Transition >= 0 && def.Transition < transitions.Count ? rc.Texture(transitions[def.Transition]) : null;
         ShaderMaterial? blend = null;

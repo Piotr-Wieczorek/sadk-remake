@@ -274,10 +274,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// <summary>
     /// The render priority of the first street pass, the kind-1 streets; the passes of <c>StreetRenderer::Render</c>
     /// S 006c3ab0 follow in its order: + 1 the kind-0 streets and the door paths, + 2 the kind-1 crossings, + 3 the kind-0
-    /// crossings, + 4 the previews of a street under construction (<c>RenderStreetUnderConstruction</c>), + 5 the buoys. All below Godot's
-    /// default 0, which the buildings' ground decals and the map objects keep.
+    /// crossings, + 4 the previews of a street under construction (<c>RenderStreetUnderConstruction</c>), + 5 the buoys. All after
+    /// the terrain's blend layers and below Godot's default 0, which the buildings' ground decals and the map objects keep
+    /// (<see cref="DrawOrder.Streets"/>).
     /// </summary>
-    public static int PassPriority => -7;
+    public static int PassPriority => DrawOrder.Streets;
 
     ShaderMaterial? Material(Sadk.Presentation.Rendering.RenderContext rc, Shader shader, string? texture, string? normal, int priority)
     {
