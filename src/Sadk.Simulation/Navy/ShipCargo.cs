@@ -3,6 +3,7 @@ using Core.Game.Net;
 using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Core.Game.Transport;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Navy;
@@ -12,6 +13,12 @@ namespace Core.Game.Navy;
 /// harbour flags, boarding and disembarking. Read 2026-10-16: S 005bd4e0, S 005bcea0, S 005bcfa0, S 005bcd10, S 005bd270,
 /// S 005bd3b0, S 005bd0f0, S 005bce30, S 005bb420, S 00651620, S 0064cd60, S 0064d0b0, NNet_FlagPackageStacks_IterNext
 /// S 0066cdd0.
+/// <para>
+/// The operations a mod's ferry or mission calls are marked (<c>navy.Cargo</c>; on a ship their friendly forms,
+/// <c>ship.UnloadStep()</c> and the others); <see cref="ReleaseAll"/> is the ship's destructor's and goes with
+/// <see cref="NavySystem.EraseShip"/>. [TODO] No event announces a passenger linked, boarded or put ashore, or a package
+/// loaded or unloaded (mod-surface.md P16); the presentation follows the settlers' motion samples.
+/// </para>
 /// </summary>
 public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
 {
@@ -19,12 +26,14 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
 
     internal Settler? SettlerOf(EntityId id) => Settlers?.ById(id);
 
-    internal static bool IsAboard(SettlerMovement m) => m.Ship >= 0 && !m.IsQueued && m.FlagWaitState == 4;
+    [ModApi]
+    public static bool IsAboard(SettlerMovement m) => m.Ship >= 0 && !m.IsQueued && m.FlagWaitState == 4;
 
     /// <summary>
     /// <c>NavyCargo::IsEmpty</c> S 005bcc60: no package and no settler aboard.
     /// </summary>
-    internal bool IsEmpty(Ship s)
+    [ModApi]
+    public bool IsEmpty(Ship s)
     {
         if (s.Packages.Count != 0) return false;
         foreach (var id in s.Settlers)
@@ -35,7 +44,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyCargo_IsFull</c> S 005bcc30: the package count reached <c>stockLimit</c>; settlers do not count.
     /// </summary>
-    internal bool IsFull(Ship s) => s.Packages.Count >= Config.StockLimit;
+    [ModApi]
+    public bool IsFull(Ship s) => s.Packages.Count >= Config.StockLimit;
 
     /// <summary>
     /// <c>Package::IsUntargetedOrAtPosition</c> S 00651620: the package has neither a building nor a ship target, or its next
@@ -59,7 +69,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <c>NavyHarbor_HasPendingCargoFor(flagA, flagB)</c> S 005bb420: a settler queued at flag A has flag B's cell as its next flag,
     /// or a package on A's stacks is routed (+0x25) with B's cell as its next waypoint.
     /// </summary>
-    internal bool HasPendingCargoFor(Flag a, Flag b)
+    [ModApi]
+    public bool HasPendingCargoFor(Flag a, Flag b)
     {
         foreach (var id in a.WaitingSettlers)
             if (SettlerOf(id) is { } settler && MapGrid.Of(settler.Movement.NextFlag) == b.Cell) return true;
@@ -72,7 +83,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyLink_LinkCargoSettler</c> S 0053c280: the settler joins the cargo's list and its movement's ship reference is set.
     /// </summary>
-    internal static void LinkCargoSettler(Ship s, Settler settler)
+    [ModApi]
+    public static void LinkCargoSettler(Ship s, Settler settler)
     {
         s.Settlers.Add(settler.Id);
         settler.Movement.Ship = s.Id.Value;
@@ -81,7 +93,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyLink_UnlinkCargoSettler</c> S 0053c2a0: out of the cargo's list, the movement's ship reference cleared.
     /// </summary>
-    internal static void UnlinkCargoSettler(Ship s, Settler settler)
+    [ModApi]
+    public static void UnlinkCargoSettler(Ship s, Settler settler)
     {
         s.Settlers.Remove(settler.Id);
         settler.Movement.Ship = -1;
@@ -91,7 +104,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <c>NavyCargo::AssignWaitingSettlers</c> S 005bd270: over a copy of the waiting list of the current harbour's flag, every
     /// settler whose next flag is the opposite harbour's cell and who has no ship yet is linked to this ship.
     /// </summary>
-    internal void AssignWaitingSettlers(Ship s)
+    [ModApi]
+    public void AssignWaitingSettlers(Ship s)
     {
         if (!TryHarbours(s, out var here, out var there) || Net?.FlagById(here.Flag) is not { } flag) return;
         foreach (var id in flag.WaitingSettlers.ToArray())
@@ -114,7 +128,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <c>NavyCargo::UnassignPendingSettlers</c> S 005bd3b0: over a copy, every linked settler that references this ship and is not
     /// aboard is unlinked.
     /// </summary>
-    internal void UnassignPendingSettlers(Ship s)
+    [ModApi]
+    public void UnassignPendingSettlers(Ship s)
     {
         foreach (var id in s.Settlers.ToArray())
             if (SettlerOf(id) is { } settler && settler.Movement.Ship == s.Id.Value && !IsAboard(settler.Movement))
@@ -148,7 +163,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// aboard. Else the first package aboard that is untargeted or bound for the current harbour's cell and that the harbour flag's
     /// stacks can take is handed to the flag (<see cref="TransportSystem.UnloadPackageFromCargo"/>) → true; none → false.
     /// </summary>
-    internal bool UnloadOnePackage(Ship s, bool throttled)
+    [ModApi]
+    public bool UnloadOnePackage(Ship s, bool throttled)
     {
         if (throttled && !Phase(s, 3)) return s.Packages.Count != 0;
         if (HarbourById(s.Movement.TargetHarbour) is not { } h || Transport is not { } t) return false;
@@ -169,7 +185,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// settler aboard that is homeless (state 3) or whose next flag is the current harbour's cell disembarks → true; else
     /// <see cref="UnloadOnePackage"/> (throttled).
     /// </summary>
-    internal bool UnloadStep(Ship s)
+    [ModApi]
+    public bool UnloadStep(Ship s)
     {
         if (!Phase(s, 3)) return s.Packages.Count != 0 || s.Settlers.Count != 0;
         var harbourCell = HarbourById(s.Movement.TargetHarbour)?.Cell ?? MapPos.None;
@@ -190,10 +207,15 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <c>NavyCargo::DisembarkOneSettler</c> S 005bcd10 (idle ships, the military mission): <c>(tick + id) % 5 != 0</c> → whether
     /// a settler is linked. Else the first settler aboard: its movement aborted, unlinked, disembarked → true; none → false.
     /// </summary>
-    internal bool DisembarkOneSettler(Ship s) => DisembarkOneSettler(s, out _);
+    [ModApi]
+    public bool DisembarkOneSettler(Ship s) => DisembarkOneSettler(s, out _);
 
-    // the same with the settler that left (the military mission's out parameter, S 005ba250 state 7)
-    internal bool DisembarkOneSettler(Ship s, out Settler? left)
+    /// <summary>
+    /// <see cref="DisembarkOneSettler(Ship)"/> with the settler that left (null when none did; the military mission's out
+    /// parameter, S 005ba250 state 7).
+    /// </summary>
+    [ModApi]
+    public bool DisembarkOneSettler(Ship s, out Settler? left)
     {
         left = null;
         if (!Phase(s, 5)) return s.Settlers.Count != 0;
@@ -216,7 +238,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// ship cell's ring (direction-4 neighbour, then one step in each of the directions 0..4), or nowhere new when none is
     /// walkable.
     /// </summary>
-    internal void DisembarkAt(Settler settler, Ship s)
+    [ModApi]
+    public void DisembarkAt(Settler settler, Ship s)
     {
         var m = settler.Movement;
         bool streetWalk = m.StreetMode == 1;
@@ -245,7 +268,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// the flag it waits at (<see cref="FlagQueue.UnlinkWaitingSettler"/>); then everything is stopped and the wait state is 4
     /// (aboard, <see cref="SettlerMovement.EnterShip"/>). The ship argument is not read: the cargo link was made before.
     /// </summary>
-    internal void EnterShip(Settler settler, bool unlinkFromFlag)
+    [ModApi]
+    public void EnterShip(Settler settler, bool unlinkFromFlag)
     {
         var m = settler.Movement;
         if (unlinkFromFlag)
@@ -266,7 +290,8 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// a routed package lying on the flag with the opposite harbour's cell as next waypoint is loaded, then one package unloaded;
     /// when that failed a pending unload is counted, otherwise the call ends; after the loop the pending unloads are made.
     /// </summary>
-    internal bool LoadAtHarbour(Ship s)
+    [ModApi]
+    public bool LoadAtHarbour(Ship s)
     {
         if (!Phase(s, 3)) return true;
         AssignWaitingSettlers(s);

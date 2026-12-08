@@ -81,9 +81,11 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
         && HasPlayerShip(r, player);
 
     /// <summary>
-    /// Both ends of the route belong to the player.
+    /// Both ends of the route belong to the player (the owner test of <see cref="IsStreetValidForPlayer"/> and
+    /// <see cref="UpdateSeaStreet"/>).
     /// </summary>
-    internal bool OwnsBothEnds(ShipRoute r, int player) =>
+    [ModApi]
+    public bool OwnsBothEnds(ShipRoute r, int player) =>
         HarbourById(r.HarbourA)?.Owner == player && HarbourById(r.HarbourB)?.Owner == player;
 
     /// <summary>
@@ -91,9 +93,10 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// attached to an end harbour: a street that exists and is no longer valid for its owner is removed; with no street, the first
     /// ship in the list whose owner owns both ends gets one: the navy's planner from harbour A's cell (type 3), extended to A's exit
     /// for this route, B's exit and B's cell, the path taken and built (<c>NNet::System::BuildStreet(player, path, 3)</c>), the street
-    /// and the route linked (<c>NavyLink_LinkStreetShipRoute</c>).
+    /// and the route linked (<c>NavyLink_LinkStreetShipRoute</c>). The street net announces a street it builds or removes.
     /// </summary>
-    internal void UpdateSeaStreet(ShipRoute r)
+    [ModApi]
+    public void UpdateSeaStreet(ShipRoute r)
     {
         if (Net is not { } net) return;
         if (r.Street.IsValid)
@@ -159,18 +162,25 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     }
 
     /// <summary>
-    /// <c>NavyLink_LinkMovementRoute</c> S 0053c3d0: <see cref="ShipNavigation.SetRoute"/>, then <see cref="AddRouteShip"/>.
+    /// <c>NavyLink_LinkMovementRoute</c> S 0053c3d0: <see cref="ShipNavigation.SetRoute"/>, then <see cref="AddRouteShip"/> (the
+    /// ship into the route's list; with no street the sea street is updated). [TODO] No event announces the ship's new route
+    /// (mod-surface.md P16).
     /// </summary>
-    internal void LinkMovementRoute(Ship s, ShipRoute r)
+    [ModApi]
+    public void LinkMovementRoute(Ship s, ShipRoute r)
     {
         Navigation.SetRoute(s, r);
         AddRouteShip(r, s);
     }
 
     /// <summary>
-    /// <c>NavyLink_UnlinkMovementRoute</c> S 0053c3f0: <see cref="ShipNavigation.ClearRoute"/>, then <see cref="RemoveRouteShip"/>.
+    /// <c>NavyLink_UnlinkMovementRoute</c> S 0053c3f0: <see cref="ShipNavigation.ClearRoute"/>, then <see cref="RemoveRouteShip"/>
+    /// (the ship out of the route's list; with a street the sea street is updated). The ship keeps its state; a ship whose
+    /// service ends with its route is <see cref="NavySystem.TakeOffRoute"/>. [TODO] No event announces the ship's lost route
+    /// (mod-surface.md P16).
     /// </summary>
-    internal void UnlinkMovementRoute(Ship s, ShipRoute r)
+    [ModApi]
+    public void UnlinkMovementRoute(Ship s, ShipRoute r)
     {
         Navigation.ClearRoute(s);
         RemoveRouteShip(r, s);

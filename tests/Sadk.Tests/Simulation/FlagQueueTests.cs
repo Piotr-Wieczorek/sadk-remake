@@ -114,6 +114,45 @@ public sealed class FlagQueueTests
         Assert.Empty(farFlag.WaitingSettlers);
     }
 
+    /// <summary>
+    /// The ship's marked cargo, route and service operations as a mod calls them (mod-surface.md N6, navalcombatfix's ferry):
+    /// a settler linked and boarded by hand stays aboard, is put ashore on the harbour cell; the ship taken off its route and put
+    /// back; its service ended.
+    /// </summary>
+    [Fact]
+    public void AModBoardsASettlerAndMovesTheShipOnAndOffItsRoute()
+    {
+        if (Open() is not { } run) return;
+        var (home, _, ship) = Ferry(run);
+        var npc = NewNpc(run, home.Cell);
+        run.Step(2);
+        Assert.True(ship.IsEmpty());
+        Assert.False(ship.IsFull());
+        ship.LinkPassenger(npc);
+        ship.Board(npc, unlinkFromFlag: false);
+        Assert.True(npc.Movement.IsAboard);
+        Assert.Equal(new[] { npc.Id }, ship.Settlers);
+        Assert.False(ship.IsEmpty());
+        run.Step(5);
+        Assert.True(npc.Movement.IsAboard);
+        ship.UnlinkPassenger(npc);
+        ship.Disembark(npc);
+        Assert.False(npc.Movement.IsAboard);
+        Assert.Equal(home.Cell, npc.Cell);
+        Assert.True(ship.IsEmpty());
+
+        var route = run.Navy.RouteById(Route)!;
+        ship.UnlinkRoute(route);
+        Assert.False(ship.Movement.Route.IsValid);
+        Assert.DoesNotContain(ship.Id, route.Ships);
+        ship.LinkRoute(route);
+        Assert.Equal(route.Id, ship.Movement.Route);
+        Assert.Contains(ship.Id, route.Ships);
+        ship.LeaveService();
+        Assert.Equal(ShipStates.SearchShipRoute, ship.State);
+        Assert.Equal(route.Id, ship.Movement.Route);
+    }
+
     [Fact]
     public void AParkingSpotIsTheDrawnCandidate()
     {

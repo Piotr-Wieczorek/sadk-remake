@@ -38,6 +38,16 @@ public sealed partial class SettlerSystem
     public ISettlerHomes? Homes { get; private set; }
 
     /// <summary>
+    /// What a settler going home does when it finds none, and after each stray walk: the named piece <c>settlers.noHome</c>
+    /// (<see cref="HomelessSettler"/>, a mod's class under the name), the base game's when no mod of the set registers it.
+    /// </summary>
+    [Sadk.Engine.ModApi]
+    public IHomelessSettler Homeless => homeless ??=
+        World.Named.TryGet<IHomelessSettler>(SettlerNames.NoHomeRegistry, SettlerNames.NoHome, out var h) ? h : HomelessSettler.Base;
+
+    IHomelessSettler? homeless;
+
+    /// <summary>
     /// The village's building flags and doors (<see cref="ISettlerBuildings"/>).
     /// </summary>
     public ISettlerBuildings? BuildingsOfVillage { get; private set; }

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
@@ -18,7 +19,10 @@ namespace Core.Game.Settlers;
 /// lives; any other settler tries again while <see cref="StrayRetries"/> &lt; 26 (raised by one), so it strays at most 27
 /// times; then the movie is finished</description></item>
 /// </list>
-/// When it finishes away from a building, the base update kills the settler (<see cref="Settler.UpdateBase"/>).
+/// When it finishes away from a building, the base update kills the settler (<see cref="Settler.UpdateBase"/>). The no-home
+/// branch is the named piece <c>settlers.noHome</c> (<see cref="HomelessSettler"/>): it is asked where <c>MoveToHome</c> cannot
+/// start (<see cref="IHomelessSettler.OnNoHome"/>, before the stray) and after each stray walk
+/// (<see cref="IHomelessSettler.AfterStray"/>, the retry decision above).
 /// </summary>
 public sealed partial class LeaveMap : MoviePackage
 {
@@ -38,9 +42,11 @@ public sealed partial class LeaveMap : MoviePackage
     }
 
     /// <summary>
-    /// <c>+0x3c</c>: the stray walks after the first.
+    /// <c>+0x3c</c>: the stray walks after the first, counted by the base game's <see cref="HomelessSettler.AfterStray"/>;
+    /// <see cref="Start"/> clears it. Saved with the movie; a homeless piece of a mod may count its own way.
     /// </summary>
-    public int StrayRetries { get; private set; }
+    [ModApi]
+    public int StrayRetries { get; set; }
 
     /// <summary>
     /// The stray sub-movie (its step is saved).
@@ -85,22 +91,9 @@ public sealed partial class LeaveMap : MoviePackage
                 return false;
             case MovieSteps.Stray:
                 if (!stray.Update()) return false;
-                if (settler is Soldier soldier)
-                {
-                    soldier.Damage(1);
-                    if (soldier.HitPoints > 0)
-                    {
-                        CurrentStep = MovieSteps.PackageSpecific;
-                        return false;
-                    }
-                }
-                else if (StrayRetries < 0x1a)
-                {
-                    StrayRetries++;
-                    CurrentStep = MovieSteps.PackageSpecific;
-                    return false;
-                }
-                return true;
+                if (!settler.System.Homeless.AfterStray(new NoHomeContext(settler.System, settler))) return true;
+                CurrentStep = MovieSteps.PackageSpecific;
+                return false;
         }
         return false;
     }
@@ -161,6 +154,11 @@ public sealed partial class LeaveMap : MoviePackage
 /// </list>
 /// <c>Update</c> (S 007775f0), when the movement is idle: finished if the building one step in direction 4 accepts the
 /// settler; else <c>Start</c> again, finished only when that fails.
+/// <para>
+/// Where <c>Start</c> cannot start, from either caller, the named piece <c>settlers.noHome</c> is asked
+/// (<see cref="IHomelessSettler.OnNoHome"/>); a settler it takes counts as started. The base game's piece takes none, so the
+/// original's result stands.
+/// </para>
 /// </summary>
 public sealed class MoveToHome : Movie
 {
@@ -169,7 +167,11 @@ public sealed class MoveToHome : Movie
     internal MoveToHome(Settler owner) : base(owner) => settler = owner;
 
     /// <inheritdoc/>
-    public override bool Start()
+    public override bool Start() =>
+        StartTowardsHome() || settler.System.Homeless.OnNoHome(new NoHomeContext(settler.System, settler));
+
+    // S 007776f0: the searches and the walk; false = no home to start for
+    bool StartTowardsHome()
     {
         var system = settler.System;
         int radius = system.Config.HomeSearchRadius;

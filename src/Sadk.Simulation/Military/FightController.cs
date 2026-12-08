@@ -116,10 +116,13 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::dtor</c> S 00571790: "fight removed", the watch removed, the target unlinked, the groups deleted; a side's
     /// remaining soldiers are unlinked (the soldier lists' destructors); then the ships, last first
-    /// (<see cref="IMilitaryNavy.FightDeleted"/>).
+    /// (<see cref="IMilitaryNavy.FightDeleted"/>). The remake's <see cref="FightEnded"/> (its target and outcome read as the
+    /// deletion begins, <see cref="OutcomeOf"/>) goes right before the fight's <see cref="EntityRemoved"/>.
     /// </summary>
     void DeleteFight(Fight f)
     {
+        var ended = new FightEnded(f.Id, f.AttackerPlayer, f.DefenderPlayer, BuildingById(f.Target)?.Id ?? EntityId.None, f.TargetCell,
+            OutcomeOf(f));
         List.Remove(f);
         Ai?.FightRemoved(f);
         if (BuildingById(f.Target) is { } b && b.Fight == f.Id) b.Fight = EntityId.None;
@@ -130,7 +133,23 @@ public sealed class FightController : MilitaryPart
                 if (SoldierById(id) is { } s && s.FightState.Fight == f) UnlinkFromFight(s, f);
         }
         Navy?.FightDeleted(f);
+        World.Emit(ended);
         World.Emit(new EntityRemoved(f.Id, EntityKind.Fight, null, f.AttackerPlayer, f.TargetCell, new FinePos(-1, -1), RemoveReason.Removed));
+    }
+
+    /// <summary>
+    /// How the fight would end if it ended now (<see cref="FightEnded"/>, which reports it at the deletion), from what
+    /// <c>Fight::GetPhase</c> S 005708a0 reads after its countdown test: no target that resolves →
+    /// <see cref="FightOutcome.NoTarget"/>; the target the attacker's → <see cref="FightOutcome.Won"/>; else the ending flag set →
+    /// <see cref="FightOutcome.Cancelled"/>, not set → <see cref="FightOutcome.Lost"/>. Reads only; a ship that carries the
+    /// fight's soldiers keeps the fight alive, so a sea mission may ask while its soldiers come back.
+    /// </summary>
+    [ModApi]
+    public FightOutcome OutcomeOf(Fight f)
+    {
+        if (BuildingById(f.Target) is not { } target) return FightOutcome.NoTarget;
+        if (target.Owner == f.AttackerPlayer) return FightOutcome.Won;
+        return f.Ending ? FightOutcome.Cancelled : FightOutcome.Lost;
     }
 
     /// <summary>
@@ -428,13 +447,13 @@ public sealed class FightController : MilitaryPart
 
     internal static void LinkMember(FightGroup g, Soldier s)
     {
-        g.Members.Add(s.Id);
+        g.MemberList.Add(s.Id);
         s.FightState.Group = g;
     }
 
     internal static void UnlinkMember(FightGroup g, Soldier s)
     {
-        g.Members.Remove(s.Id);
+        g.MemberList.Remove(s.Id);
         if (s.FightState.Group == g) s.FightState.Group = null;
     }
 
@@ -446,7 +465,7 @@ public sealed class FightController : MilitaryPart
         if (!GroupList.Remove(g)) return;
         foreach (var id in g.Members.ToArray())
             if (SoldierById(id) is { } m) UnlinkMember(g, m);
-        g.Members.Clear();
+        g.MemberList.Clear();
         if (SoldierById(g.Target) is { } t) t.FightState.TargetedBy.Remove(g);
         g.Fight.GroupsOf(g.Side).Remove(g);
     }

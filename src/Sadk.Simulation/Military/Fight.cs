@@ -5,8 +5,11 @@ namespace Core.Game.Military;
 
 /// <summary>
 /// <c>NMilitary::Fight</c> (0xd0, S 00570ae0; military.md §2.7): an attack on one building, with the two side lists
-/// (0 attackers, 1 defenders), their groups, the gathering positions and the end countdown.
+/// (0 attackers, 1 defenders), their groups, the gathering positions and the end countdown. Its state is read here and
+/// changed by the military (<see cref="FightController"/>); its end is announced by <see cref="FightEnded"/>, its outcome so far
+/// is <see cref="FightController.OutcomeOf"/>.
 /// </summary>
+[ModApi]
 public sealed partial class Fight : IFightView
 {
     internal Fight(EntityId id, int attacker, int startCountdown)
@@ -168,6 +171,7 @@ public sealed partial class Fight : IFightView
 /// <summary>
 /// <c>ai::military::FightSoldierList</c> (0x2c, S 00576710): a side's soldiers, its gathering slot and the counts by kind.
 /// </summary>
+[ModApi]
 public sealed partial class FightSoldierList
 {
     readonly int[] countByKind = new int[2], everAddedByKind = new int[2];
@@ -246,6 +250,7 @@ public sealed partial class FightSoldierList
 /// <summary>
 /// <c>ai::military::FightGroup</c> (0x78, S 00573420): soldiers of one side and one kind who fight the same enemy soldier.
 /// </summary>
+[ModApi]
 public sealed partial class FightGroup
 {
     internal FightGroup(EntityId id, Fight fight, int side, int kind, MapPos cell)
@@ -280,7 +285,12 @@ public sealed partial class FightGroup
     /// <summary>
     /// <c>+0x58</c>: the members in joining order.
     /// </summary>
-    public List<EntityId> Members { get; } = new();
+    public IReadOnlyList<EntityId> Members => MemberList;
+
+    /// <summary>
+    /// The members as the military changes and loads them.
+    /// </summary>
+    internal List<EntityId> MemberList { get; } = new();
 
     /// <summary>
     /// <c>+0x6c</c>.

@@ -216,7 +216,7 @@ public sealed partial class FightGroup
             return null;
         }
         var g = new FightGroup(id, fight, side, kind, cell) { Target = target };
-        g.Members.AddRange(members);
+        g.MemberList.AddRange(members);
         return g;
     }
 

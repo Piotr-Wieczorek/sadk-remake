@@ -247,6 +247,68 @@ public sealed class SettlerSystemTests
         Assert.Equal(SettlerStates.Dying, soldier.State);
     }
 
+    /// <summary>
+    /// The named piece <c>settlers.noHome</c> (<see cref="HomelessSettler"/>): a piece over core.game's that takes the soldiers
+    /// (<see cref="WaitingSoldiers"/>) is asked where <c>MoveToHome</c> cannot start, on every update of the soldier from its
+    /// first failed search on; the soldier it takes waits in the move-home step, unharmed and without a random draw, while the
+    /// worker it leaves to the piece below strays as in the original (<see cref="AHomelessSettlerStrays27TimesThenDiesWithTheSkeletonAt14AndIsRemovedAfter28"/>).
+    /// </summary>
+    [Fact]
+    public void AHomelessPieceThatTakesASoldierKeepsItWaitingAndIsAskedAgain()
+    {
+        var run = Make(null, typeof(WaitingSoldiers), typeof(HomelessLog));
+        var soldier = (Soldier)run.Settlers.CreateSettler(0, new MapPos(3, 3), run.Good("swordman"), false)!;
+        var worker = run.Settlers.CreateSettler(0, new MapPos(8, 8), run.Good("woodcutter"), false)!;
+        long draws = run.World.Random.Draws;
+        var asked = run.World.System<HomelessLog>().NoHome;
+        var workerStrays = new List<int>();
+        int previous = -1;
+        MapPos? waitsOn = null;
+        for (int i = 0; i < 100; i++)
+        {
+            run.Tick();
+            Assert.NotEqual(MovieSteps.Stray, soldier.LeaveMap.CurrentStep);
+            // once taken, the soldier stands where it was
+            if (asked.Any(a => a.Settler == soldier.Id)) Assert.Equal(waitsOn ??= soldier.Cell, soldier.Cell);
+            if (worker.LeaveMap.CurrentStep == MovieSteps.Stray && previous != MovieSteps.Stray) workerStrays.Add(run.World.Tick);
+            previous = worker.LeaveMap.CurrentStep;
+        }
+        Assert.Equal(SettlerStates.GoingHome, soldier.State);
+        Assert.Equal(MovieSteps.MoveHome, soldier.LeaveMap.CurrentStep);
+        Assert.Equal(3, soldier.HitPoints);
+        var soldierAsked = asked.Where(a => a.Settler == soldier.Id).Select(a => a.Tick).ToList();
+        Assert.NotEmpty(soldierAsked);
+        Assert.Equal(Enumerable.Range(soldierAsked[0], 100 - soldierAsked[0]), soldierAsked);
+        // the worker, asked once where each stray starts, is answered by core.game's piece: it strays every 19 ticks from tick 3
+        Assert.Equal(new[] { 3, 22, 41, 60, 79, 98 }, workerStrays);
+        Assert.Equal(workerStrays, asked.Where(a => a.Settler == worker.Id).Select(a => a.Tick));
+        Assert.Equal(workerStrays.Count, run.World.Random.Draws - draws); // the worker's stray directions only
+    }
+
+    /// <summary>
+    /// The named piece <c>settlers.noHome</c> decides after each stray walk whether the settler tries again: under
+    /// <see cref="HarmlessStrays"/> a soldier strays six times without losing a life point (the piece counts in the movie's
+    /// <see cref="LeaveMap.StrayRetries"/>), then <c>LeaveMap</c> ends and, with no home within two cells, the soldier dies.
+    /// </summary>
+    [Fact]
+    public void AHomelessPieceDecidesWhetherASettlerTriesAgainAfterAStray()
+    {
+        var run = Make(null, typeof(HarmlessStrays), typeof(HomelessLog));
+        var soldier = (Soldier)run.Settlers.CreateSettler(0, new MapPos(5, 5), run.Good("swordman"), false)!;
+        int strays = 0, previous = -1;
+        for (int i = 0; i < 400 && soldier.State != SettlerStates.Dying; i++)
+        {
+            run.Tick();
+            if (soldier.LeaveMap.CurrentStep == MovieSteps.Stray && previous != MovieSteps.Stray) strays++;
+            previous = soldier.LeaveMap.CurrentStep;
+        }
+        Assert.Equal(6, strays);
+        Assert.Equal(6, run.World.System<HomelessLog>().AfterStray);
+        Assert.Equal(5, soldier.LeaveMap.StrayRetries);
+        Assert.Equal(3, soldier.HitPoints);
+        Assert.Equal(SettlerStates.Dying, soldier.State);
+    }
+
     [Fact]
     public void ASettlerGoingHomeEntersAHomeWithinHexDistanceTwo()
     {

@@ -1,6 +1,7 @@
 using Core.Game.Net;
 using Core.Game.Village;
 using Sadk.Engine.Content;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map;
@@ -96,6 +97,7 @@ public sealed class GameQuery
     /// <c>HasNoTerritoryBuildingWithinRadius4</c> S 0052dc30: no in-map cell of the spiral of radius 4 is the anchor of a
     /// building (a site too) whose type has a territory range above 0 (the type's own value, +0x94).
     /// </summary>
+    [ModApi]
     public bool HasNoTerritoryBuildingWithinRadius4(MapPos cell)
     {
         foreach (var c in HexGrid.Spiral(cell, 4))
@@ -196,6 +198,7 @@ public sealed class GameQuery
     /// the type's placement rules (<see cref="PlacementRules.Allow"/>, mods.md §14.1, asked for <paramref name="player"/>), which
     /// no type of the original has.
     /// </summary>
+    [ModApi]
     public bool CanPlaceBuildingTypeAt(BuildingDef type, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false) =>
         CanPlaceBuildingAt(type.Size, cell, player, ignoreCentre, altPlayer, allowBorder) && PlacementRules.Allow(map.World, type, cell, player);
 
@@ -225,6 +228,7 @@ public sealed class GameQuery
     /// </list>
     /// The original reads the anchor's owner without a bounds test; an anchor outside the map fails here.
     /// </summary>
+    [ModApi]
     public bool CanPlaceBuildingAt(int size, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false)
     {
         if (!map.InMap(cell)) return false;
@@ -341,6 +345,11 @@ public sealed class GameQuery
 /// </summary>
 public static class Footprint
 {
+    /// <summary>
+    /// The cells of a building of the size mask <paramref name="size"/> (<see cref="BuildingDef.Size"/>) anchored on
+    /// <paramref name="anchor"/>, in the iterator's order.
+    /// </summary>
+    [ModApi]
     public static IEnumerable<MapPos> Cells(MapPos anchor, int size)
     {
         yield return anchor;

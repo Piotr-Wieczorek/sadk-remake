@@ -173,6 +173,15 @@ public sealed class TerritoryChangeTests
         Assert.True(lost.UnlessPending);
         Assert.True(lost.MatchKeyOnly);
         Assert.False(lost.Refresh);
+
+        // a mod that wrote the territory itself tells the losers the same way (mod-surface.md N6, navalcombatfix's takeover):
+        // one post per player who lost cells (the message store keeps player 1's pending one); without notify nobody is told
+        Span<bool> losers = stackalloc bool[8];
+        losers[1] = losers[2] = true;
+        map2.NotifyLostTerritory(losers, false, inside);
+        Assert.DoesNotContain(world2.TakeEvents(), e => e is MessagePosted);
+        map2.NotifyLostTerritory(losers, true, inside);
+        Assert.Equal(new[] { 1, 2 }, world2.TakeEvents().OfType<MessagePosted>().Select(m => m.Player));
     }
 
     [Fact]

@@ -103,9 +103,11 @@ public sealed partial class NavySystem
 
     /// <summary>
     /// The branch of <c>NNavy::Ship::Update</c> S 005bb500 for a ship without a route in a state that needs one: its pending
-    /// passengers unassigned, an active expedition released, an active mission finished, state 0 (searching a route).
+    /// passengers unassigned, an active expedition released, an active mission finished, state 0 (searching a route). The ship
+    /// keeps its route, if it has one (<see cref="TakeOffRoute"/> takes it off first).
     /// </summary>
-    internal void LeaveService(Ship s)
+    [ModApi]
+    public void LeaveService(Ship s)
     {
         Cargo.UnassignPendingSettlers(s);
         if (s.ExpeditionActive) Expeditions.ReleaseAndDeactivate(s);

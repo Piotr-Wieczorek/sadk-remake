@@ -2,6 +2,7 @@ using Core.Game.AI;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Navy;
@@ -18,9 +19,12 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// <c>Harbor::PlaceFlagAndRevealExitsForCellOwner</c> S 005b5670 (read 2026-10-16), every tick for every harbour (and after an
     /// expedition founds its building): only while the harbour has no flag; the owner of its cell in the territory grid, none on a
     /// border cell (bit 0x20); with an owner, a flag placed for it when no flag stands on the cell (<c>Logic_PlaceFlag</c>, which
-    /// links the harbour, <see cref="AttachFlag"/>), then radius 1 explored for the owner around every exit that has a route.
+    /// links the harbour, <see cref="AttachFlag"/>, which announces <see cref="HarbourLinked"/>), then radius 1 explored for the
+    /// owner around every exit that has a route. A mod that gives a harbour's land to a player calls it to hand the harbour over
+    /// at once rather than at the navy's next tick.
     /// </summary>
-    internal void PlaceFlagAndRevealExitsForCellOwner(Harbour h)
+    [ModApi]
+    public void PlaceFlagAndRevealExitsForCellOwner(Harbour h)
     {
         if (h.Flag.IsValid) return;
         var map = Map;

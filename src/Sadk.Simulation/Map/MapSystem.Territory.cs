@@ -1,5 +1,6 @@
 using Core.Game.Net;
 using Core.Game.Village;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map;
@@ -132,9 +133,11 @@ public sealed partial class MapSystem
     /// <c>TerritoryUpdater::Activate</c>'s source and by the sacrifices' full recomputation); for players 0..7 in order, each
     /// flagged player gets <see cref="LostTerritoryMessage"/> (type 1, an empty argument) at <paramref name="pos"/> unless a
     /// message of that type and key is already pending on the cell (<c>PlayerMessages_FindNearForPlayer(1, player, key, pos, 1)</c>
-    /// S 005c01b0: the argument not compared, the pending one not refreshed).
+    /// S 005c01b0: the argument not compared, the pending one not refreshed). <paramref name="lost"/> is indexed by player; a mod
+    /// that writes the territory itself (<see cref="SetTerritory"/>) tells the players who lost cells with it.
     /// </summary>
-    void NotifyLostTerritory(ReadOnlySpan<bool> lost, bool notify, MapPos pos)
+    [ModApi]
+    public void NotifyLostTerritory(ReadOnlySpan<bool> lost, bool notify, MapPos pos)
     {
         if (!notify) return;
         for (int p = 0; p < lost.Length; p++)

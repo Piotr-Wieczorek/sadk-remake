@@ -49,6 +49,56 @@ public sealed record SoldierFightLinkChanged(EntityId Soldier, EntityId Fight, b
 public sealed record FightChanged(EntityId Fight) : SimEvent;
 
 /// <summary>
+/// How a fight ended (<see cref="FightEnded"/>), read from its target and its ending flag as <c>Fight::GetPhase</c> S 005708a0
+/// reads them, at the fight's deletion.
+/// </summary>
+[ModApi]
+public enum FightOutcome
+{
+    /// <summary>
+    /// The target belongs to the attacker: captured (the phase <see cref="FightPhase.TargetCaptured"/>, or
+    /// <see cref="FightPhase.Ending"/> with the target the attacker's).
+    /// </summary>
+    Won = 0,
+
+    /// <summary>
+    /// The target stands, is not the attacker's and the fight was not called off: every attacker fell or left
+    /// (<see cref="FightPhase.Fighting"/>, or a fight that ended while it was still gathering).
+    /// </summary>
+    Lost = 1,
+
+    /// <summary>
+    /// The fight was called off while the target stood and was not the attacker's: its ending flag was set
+    /// (<c>Military_RequestCancel</c> S 00570900, the retreat command; a player's peace time, <c>Fight::Update</c> S 005715a0).
+    /// </summary>
+    Cancelled = 2,
+
+    /// <summary>
+    /// The target was gone (<see cref="FightPhase.NoTarget"/>, also with the ending flag set: <c>Fight::ReleaseTargetBuilding</c>
+    /// S 00571720 ends a fight whose target is removed while defenders stand). A target the attackers took down instead of
+    /// capturing it ends so too (a castle, in <c>FightEndTests</c>): the event's <see cref="FightEnded.TargetCell"/> and the
+    /// territory there tell the two apart.
+    /// </summary>
+    NoTarget = 3,
+}
+
+/// <summary>
+/// A fight ended: it was deleted because no soldier and no ship was left in it (<c>Fight::dtor</c> S 00571790, from the fights'
+/// pass of <c>NMilitary::System::Update</c> S 0056ffb0), right before its <see cref="EntityRemoved"/>. A remake event (the
+/// original's "fight removed" slot carries no outcome); sent for every fight, whether anyone listens or not.
+/// </summary>
+/// <param name="Fight">The fight.</param>
+/// <param name="Attacker">The attacking player.</param>
+/// <param name="Defender">The defending player (the target's owner when it was bound); −1 when no target was ever bound.</param>
+/// <param name="Target">The target building; none when it was gone. After a capture it is the attacker's building that replaced
+/// the defender's (a new entity on the same cell, which the fight targets from then on).</param>
+/// <param name="TargetCell">The target's cell when it was bound, (−1, −1) when never.</param>
+/// <param name="Outcome">How it ended.</param>
+[ModApi]
+public sealed record FightEnded(EntityId Fight, int Attacker, int Defender, EntityId Target, MapPos TargetCell, FightOutcome Outcome)
+    : SimEvent;
+
+/// <summary>
 /// A strike or a projectile hit a soldier (slot +0x30, S 00531e20): for a melee strike at the striker's figure position, for a
 /// projectile at the fine cell of its source.
 /// </summary>

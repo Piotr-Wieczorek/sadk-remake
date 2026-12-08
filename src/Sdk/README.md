@@ -600,6 +600,9 @@ the operation it names (the original's code path, cited in its description) and 
 | a depot | `depot.PullsIn(good)` | `VillageSystem.IsGoodFlagEnabled`: its flag for the good is on (`ToggleGoodFlag` switches it) |
 | a building | `b.Flag()` | `TransportSystem.EntranceFlagOf`: its entrance flag |
 | a ship | `ship.TakeOffRoute()`, `ship.SailTo(harbour)`, `ship.MoveTo(cell)`, `ship.ReturnToOwnHarbour()` | `NavySystem.TakeOffRoute`, `SailToHarbour` (S 005b97f0), `MoveToTile` (S 005b9920), `ReturnToOwnHarbour` (S 005bab60) |
+| a ship | `ship.LinkPassenger(s)`, `ship.Board(s)`, `ship.UnlinkPassenger(s)`, `ship.Disembark(s)`, `ship.DisembarkOne(out s)` | `ShipCargo.LinkCargoSettler` (S 0053c280), `EnterShip` (S 00657cd0), `UnlinkCargoSettler` (S 0053c2a0), `DisembarkAt` (S 00657d90), `DisembarkOneSettler` (S 005bcd10) |
+| a ship | `ship.IsEmpty()`, `ship.IsFull()`, `ship.LoadAtHarbour()`, `ship.UnloadStep()`, `ship.UnloadOnePackage(throttled)`, `ship.AssignWaitingPassengers()`, `ship.UnassignPendingPassengers()` | the cargo's tests and its harbour steps (`ShipCargo`, `NavyCargo` S 005bd4e0 and the others) |
+| a ship | `ship.LinkRoute(route)`, `ship.UnlinkRoute(route)`, `ship.LeaveService()` | `SeaRoutes.LinkMovementRoute` (S 0053c3d0), `UnlinkMovementRoute` (S 0053c3f0), `NavySystem.LeaveService` (S 005bb500) |
 | a sacrifice definition | `sacrifice.OfferTo(World, player)` | `SacrificeSystem.AddSacrificeOffer` (`menu.addSacrifice` S 005dac60) |
 | the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the named values of your effects |
 | the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
@@ -760,7 +763,7 @@ public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(belo
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
 (`[Ferry]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`, `[PackageChooser]`, `[ReturnDepot]`,
 `[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`, `[ProductionCycle]`, `[SettlerOrders]`,
-`[VictoryCondition]`, `[SettlerClass]`). Your class under a name core.game or another mod registers decides by its
+`[VictoryCondition]`, `[SettlerClass]`, `[NoHome]`). Your class under a name core.game or another mod registers decides by its
 public constructor how it stands to the one before it, as a rule does:
 
 - a constructor that takes the contract **wraps** it: your class gets that object and builds on it. Mods stack in load
@@ -783,7 +786,7 @@ public sealed class CountingRouter(INextHop below) : INextHop
 
 core.game's overridable base classes (`ShipFerry`, `StreetCarrier`, `FlagAdmission`, `NetNextHop`, `PackageChooser`,
 `ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`, `ProductionCycle`,
-`SettlerOrderService`, `VictoryCondition`) derive from
+`SettlerOrderService`, `VictoryCondition`, `HomelessSettler`) derive from
 `StackedPiece<TSelf, TContract>`: derive from one, take the contract in your constructor and pass it to the base, and
 override the steps you change. Every step you do not override runs the piece below; `base.Step(...)` in your override
 goes one piece down; and the base game's code at the bottom calls each step on the uppermost piece, so the steps every mod
@@ -914,6 +917,32 @@ public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)   // over th
 Its command docks a ship with `ship.TakeOffRoute()`, `ship.MoveTo(ship.Movement.Cell)` (an anchorage keeps a ship's
 condition without a route) and `new FerryContext(navy, ship).Enter(FleetFerry.Docked)`.
 
+A ferry or mission of your own moves its passengers and its route with the ship's operations (see "Friendly forms"):
+`ship.LinkPassenger(s)` makes a settler its passenger and `ship.Board(s)` takes it aboard; `ship.UnlinkPassenger(s)` and
+`ship.Disembark(s)` put it ashore at the ship's harbour; `ship.LinkRoute(route)` and `ship.UnlinkRoute(route)` put the
+ship on a route or take it off, its state unchanged; `ship.LeaveService()` ends what it was doing (passengers let go, an
+expedition or mission ended) and sends it back to state 0. The navy's parts hold the same operations (`navy.Cargo`,
+`navy.SeaRoutes`: `UpdateSeaStreet(route)` builds or removes a route's sea street as its ends' owners allow;
+`navy.HarbourLinks`: `PlaceFlagAndRevealExitsForCellOwner(harbour)` hands a harbour to the owner of its land at once).
+No event announces a passenger boarding or a route change; the settler's and the ship's state show them.
+
+**Settlers without a home** are the named piece `settlers.noHome` (`HomelessSettler`, `[NoHome]`). A settler going home
+that finds none (`MoveToHome` cannot start: no building in front of it, no home within reach) asks `OnNoHome(c)`;
+core.game's answers false and the settler strays a cell. Answer true and the settler stays where it is, in the move-home
+step, and is asked again on each of its updates until a home turns up or your piece puts it in another state (a soldier
+sent to a ship). After each stray walk `AfterStray(c)` decides whether it tries again: core.game's takes a soldier's
+life point (the soldier tries while it has one) and gives any other settler 27 tries (`c.Movie.StrayRetries`). The
+context gives the settler, its owner, cell, landmass and the harbours on its landmass nearest first
+(`c.NearestHarbours()`):
+
+```csharp
+[NoHome(SettlerNames.NoHome)]                         // tests/SimTestTypes/HomelessTestTypes.cs
+public sealed class WaitingSoldiers(IHomelessSettler below) : HomelessSettler(below)
+{
+    public override bool OnNoHome(in NoHomeContext c) => c.Soldier is not null || base.OnNoHome(c);
+}
+```
+
 ### Garrisons and combat
 
 How a military building keeps its garrison is a **garrison policy** (`Core.Game.Military.IGarrisonPolicy`), registered by
@@ -942,6 +971,13 @@ javelin thrower in the sword's table (`SoldierType="Sword" Reach="Ranged"`) serv
 shoots. The kind's index (`SoldierType`, `soldier.SoldierKind`) stays the soldier's place in the military table, its
 building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The test mod
 `tests/TestMods/ArcheryMod` is a watchtower upgrade that shoots at enemy carriers.
+
+A fight's end is the event `FightEnded(Fight, Attacker, Defender, Target, TargetCell, Outcome)`, sent right before the
+fight's `EntityRemoved`, for every fight: `Won` (the target is the attacker's: after a capture the attacker's building
+that replaced it), `Lost` (the target stands and the attackers fell or left), `Cancelled` (the fight was called off: a
+retreat, peace time) or `NoTarget` (the target was gone, a destroyed one or a castle the attackers took down). A running
+fight's outcome so far is `military.FightController.OutcomeOf(fight)`, and the fight itself (`Fight`: its sides and
+soldiers, its groups, its ships, its phase and target) can be read.
 
 ### Barracks
 
@@ -1863,24 +1899,31 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
   `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
   `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
-- `Core.Game.Map`: `MapSystem`
+- `Core.Game.Map`: `Footprint.Cells`, `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
+  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `DamageQuery`,
-  `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
-  `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
-  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityLayer`, `GroupSuperiorityQuery`,
-  `HitThresholdQuery`, `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IStrikeRule`,
-  `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeLayer`,
-  `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
+  `EnemyDistances.UpdateBuildingDistances`, `Fight`, `FightController.OutcomeOf`, `FightController.Rebind`,
+  `FightController.UnlinkFromFight`, `FightGroup`, `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`,
+  `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityLayer`,
+  `GroupSuperiorityQuery`, `HitThresholdQuery`, `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`,
+  `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`,
+  `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
   `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`,
   `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage`, `StrikeValueQuery`
 - `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
   `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
   `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
-- `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
-  `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
-  `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
-  `ShipFerry`, `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
+- `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`,
+  `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IRouteCapacityRule`, `IShipFerry`, `NavyNames`, `NavySystem`,
+  `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
+  `SeaRoutes.HasPlayerShip`, `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`,
+  `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`,
+  `ShipCargo.DisembarkAt`, `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`,
+  `ShipCargo.IsAboard`, `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`,
+  `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
+  `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
+  `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
 - `Core.Game.Net`: `Flag`, `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`,
   `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`,
   `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`,
@@ -1927,12 +1970,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
   `WorkerPauseEffect`
 - `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`,
-  `IBuilderFinishedRule`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`, `NamedSettler`, `Npc`, `Settler`,
-  `SettlerClassAttribute`, `SettlerExtensions`, `SettlerInit`, `SettlerStates`, `SettlerSystem`, `Soldier`, `StepSpeed`,
-  `StepSpeedLayer`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`,
-  `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`,
-  `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`,
-  `VillageWorkerJobs.TryStartCatapultAttack`
+  `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
+  `LeaveMap.StrayRetries`, `NamedSettler`, `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`,
+  `SettlerClassAttribute`, `SettlerExtensions`, `SettlerInit`, `SettlerNames`, `SettlerStates`, `SettlerSystem`,
+  `Soldier`, `StepSpeed`, `StepSpeedLayer`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`,
+  `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`,
+  `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`,
+  `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
   `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
 - `Core.Game.Statistics`: `StatisticCategory`, `StatisticCategorySampled`, `StatisticsSystem.Categories`
@@ -1994,31 +2038,32 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`, `ComponentText`,
   `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`,
   `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `FightChanged`,
-  `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`,
-  `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipLayer`,
-  `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`,
-  `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`,
-  `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`,
-  `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
-  `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`,
-  `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
-  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`,
-  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
-  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
-  `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`,
-  `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
-  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`,
-  `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
-  `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`,
-  `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`,
-  `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`,
-  `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`,
-  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
-  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
-  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
-  `WorldBuildEnd`, `WorldBuildPhase`
+  `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`,
+  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`,
+  `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
+  `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
+  `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
+  `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`,
+  `IMapInfoView`, `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
+  `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`,
+  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`,
+  `ISaveSection`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`,
+  `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`,
+  `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`,
+  `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
+  `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`,
+  `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`,
+  `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,
+  `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`,
+  `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`,
+  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
+  `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
+  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,

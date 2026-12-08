@@ -195,6 +195,41 @@ public sealed class FightEndTests(ITestOutputHelper output)
         output.WriteLine($"{variant}: first strike {firstStrike}, end {m.World.Tick}, fights {m.Military.Fights.Count}, target owner {m.Village.ById(guard1.Id)?.Owner}");
         foreach (var f in m.Military.Fights) output.WriteLine(Describe(m, f));
         Assert.Empty(m.Military.Fights);
+
+        // FightEnded (mod-surface.md N5): one for every deleted fight, right before its EntityRemoved
+        var ends = EndsOf(m);
+        foreach (var (tick, ended) in ends) output.WriteLine($"ended at {tick}: {ended}");
+        var end = Assert.Single(ends, e => e.Ended.Fight == fight.Id).Ended;
+        Assert.Equal(0, end.Attacker);
+        Assert.Equal(1, end.Defender);
+        Assert.Equal(guard1.Cell, end.TargetCell);
+        // a captured building is replaced by the attacker's (a new id on the same cell), which the fight then targets
+        var target = m.Village.Buildings.FirstOrDefault(b => b.Cell == guard1.Cell);
+        var outcome = variant switch
+        {
+            "retreat" => FightOutcome.Cancelled,
+            "defenderDestroys" => FightOutcome.NoTarget,
+            _ => target is null ? FightOutcome.NoTarget : target.Owner == 0 ? FightOutcome.Won : FightOutcome.Lost,
+        };
+        Assert.Equal(outcome, end.Outcome);
+        Assert.Equal(outcome == FightOutcome.NoTarget ? EntityId.None : target!.Id, end.Target);
+    }
+
+    // every FightEnded of the match, each checked to come right before the EntityRemoved of its fight
+    static List<(int Tick, FightEnded Ended)> EndsOf(Match m)
+    {
+        var ends = new List<(int, FightEnded)>();
+        for (int i = 0; i < m.Events.Count; i++)
+        {
+            if (m.Events[i].Event is EntityRemoved { Kind.Name: "fight" } removed)
+                Assert.True(i > 0 && m.Events[i - 1].Event is FightEnded before && before.Fight == removed.Id, $"no FightEnded before {removed}");
+            if (m.Events[i].Event is FightEnded ended)
+            {
+                Assert.True(i + 1 < m.Events.Count && m.Events[i + 1].Event is EntityRemoved r && r.Id == ended.Fight, $"no EntityRemoved after {ended}");
+                ends.Add((m.Events[i].Tick, ended));
+            }
+        }
+        return ends;
     }
 
     /// <summary>
@@ -320,5 +355,11 @@ public sealed class FightEndTests(ITestOutputHelper output)
         }
         output.WriteLine($"end at +{m.World.Tick - start}, fights {m.Military.Fights.Count}");
         Assert.Empty(m.Military.Fights);
+        var end = Assert.Single(EndsOf(m)).Ended;
+        output.WriteLine($"{end}, building on the target cell {m.Village.Buildings.FirstOrDefault(b => b.Cell == target.Cell)?.Owner}");
+        Assert.Equal(fight.Id, end.Fight);
+        Assert.Equal((0, 1), (end.Attacker, end.Defender));
+        var held = m.Village.Buildings.FirstOrDefault(b => b.Cell == target.Cell);
+        Assert.Equal(held is null ? FightOutcome.NoTarget : held.Owner == 0 ? FightOutcome.Won : FightOutcome.Lost, end.Outcome);
     }
 }
