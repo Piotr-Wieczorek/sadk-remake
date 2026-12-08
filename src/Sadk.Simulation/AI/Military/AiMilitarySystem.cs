@@ -756,7 +756,8 @@ public sealed partial class AiMilitarySystem
     /// two fractions are its third and fourth arguments, which the decompilation drops]: the attacker's <c>NAI::StrengthCounter</c>
     /// visited by <c>DispatchAttackers</c> with the attack fraction (<see cref="AttackDispatch.DispatchAttackers"/>, both connector
     /// slots counting, <see cref="CountBuilding"/>); a summed strength <c>(0 + s[0]) + s[1]</c> of 0 gives −1; else the defender's
-    /// counter (still holding the attacker as its player) visited by <c>DispatchDefenders</c> with the defence fraction, and
+    /// counter (still holding the attacker as its player) visited by <c>DispatchDefenders</c> with the defence fraction (both slots
+    /// counting), and
     /// <see cref="StrengthTally.RatioSquared"/>.
     /// </summary>
     public float EstimateStrengthRatio(Building target, int attacker, float attackFraction, float defenceFraction)
@@ -769,7 +770,8 @@ public sealed partial class AiMilitarySystem
         for (int kind = 0; kind < 2; kind++) sum = attackers.Strength[kind] + sum;
         if (sum == 0f) return -1f;
         var defenders = new StrengthTally();
-        military.AttackDispatch.DispatchDefenders(target, defenceFraction, (b, n) => CountBuilding(military, defenders, attacker, b, n));
+        military.AttackDispatch.DispatchDefenders(target, defenceFraction, (b, n) => CountBuilding(military, defenders, attacker, b, n),
+            (b, n) => CountBuilding(military, defenders, attacker, b, n));
         return StrengthRule.Ratio(new AiStrengthRatioQuery(attackers, defenders));
     }
 

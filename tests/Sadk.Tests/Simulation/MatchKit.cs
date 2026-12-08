@@ -104,6 +104,7 @@ static class MatchKit
     {
         ("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false"),
         ("placeChecks", "false"), ("patternFlush", "false"), ("soldierPromotion", "false"), ("defenderBlocks", "false"),
+        ("seaAttackShips", "false"),
     };
 
     /// <summary>

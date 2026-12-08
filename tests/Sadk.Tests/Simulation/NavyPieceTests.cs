@@ -179,7 +179,9 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         var ship = AnchoredShip(run);
         var military = run.World.System<MilitarySystem>();
         var fight = military.AttackDispatch.StartAttack(0, target, 1f);
-        Assert.Equal(ship.Id, run.Navy.PrepareSeaAttackShip(fight, castle0, target));
+        // the sea link's ship for one building of the fight, asked as StartAttack's dispatch asks it (S 00575510)
+        var dispatching = military.AttackDispatch.SeaContext(true) with { Dispatching = fight, MissionShipsReady = true };
+        Assert.Same(ship, military.SeaLink.PrepareShip(dispatching, castle0, target, military.SeaLink.FindSeaLink(dispatching, castle0, target)));
         var good = MatchKit.Registry.EntriesById(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Soldier });
         var soldier = (Soldier)run.World.System<SettlerSystem>().CreateSettler(0, home.Cell, good, false)!;
         soldier.State = MilitarySystem.States.InBuilding;

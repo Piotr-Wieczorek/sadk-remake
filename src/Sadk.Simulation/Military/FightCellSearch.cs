@@ -246,8 +246,9 @@ public sealed class FightCellSearch : MilitaryPart
     /// <summary>
     /// <c>Military_GetAttackOriginCell</c> S 00576d00: the attackers' homes on <c>F</c>'s continent, the nearest to <c>F</c> (strict);
     /// none → the first attacker's owner's nearest finished territory building from that soldier's cell; the landing harbour of
-    /// that owner at <c>F</c> for the target's owner (<see cref="IMilitaryNavy.FindNearestWithPlayerShipRoute"/>, the mission flag
-    /// set) wins unless the building's entrance (with no building the first soldier's cell) is at least as close to <c>F</c> and the
+    /// that owner at <c>F</c> for the target's owner
+    /// (<see cref="Navy.NavySystem.FindNearestWithPlayerShipRoute(MapPos, int, int, bool, ref int)"/>, the mission flag set; the
+    /// navy's own search, not the sea link's: the original passes 1 here, outside every dispatch) wins unless the building's entrance (with no building the first soldier's cell) is at least as close to <c>F</c> and the
     /// building stands on <c>F</c>'s continent; the building's entrance flag cell, else the first soldier's cell.
     /// [deviation: crash] S 00576d00: the original reads the first attacker unchecked (an empty list gives none here) and,
     /// with a harbour, no building and the soldier at least as close, the null building (here: the soldier's cell).
@@ -288,7 +289,7 @@ public sealed class FightCellSearch : MilitaryPart
         }
         int targetOwner = BuildingById(f.Target)?.Owner ?? f.DefenderPlayer;
         int status = 0;
-        var harbour = Navy?.FindNearestWithPlayerShipRoute(flag, first.Player, targetOwner, true, ref status) ?? MapPos.None;
+        var harbour = Military.NavySystem?.FindNearestWithPlayerShipRoute(flag, first.Player, targetOwner, true, ref status)?.Cell ?? MapPos.None;
         if (harbour.X >= 0)
         {
             var near = best is not null ? Garrisons.EntranceFlagCell(best.Id) : first.Cell;

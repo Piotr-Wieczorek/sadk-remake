@@ -14,7 +14,7 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// Persistence and behavioral enforcement of the <c>SettingScope.Match</c> settings of the <c>refined</c> mod
 /// (<c>fieldBlessing</c>, <c>groupedGoods</c>, <c>longWaterStreets</c>, <c>waterStreetLength</c>, <c>pavedSplits</c>,
-/// <c>placeChecks</c>, <c>patternFlush</c>, <c>soldierPromotion</c>, <c>defenderBlocks</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/>, and
+/// <c>placeChecks</c>, <c>patternFlush</c>, <c>soldierPromotion</c>, <c>defenderBlocks</c>, <c>seaAttackShips</c>) across <see cref="ModProfile"/>, <see cref="SaveGame"/>, <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/>, and
 /// <see cref="Replay.Run"/>.
 /// </summary>
 public sealed class RefinedMatchSettingsTests
@@ -64,7 +64,8 @@ public sealed class RefinedMatchSettingsTests
             ("placeChecks", "false"),
             ("patternFlush", "false"),
             ("soldierPromotion", "false"),
-            ("defenderBlocks", "false"));
+            ("defenderBlocks", "false"),
+            ("seaAttackShips", "false"));
         var opposite = CatalogFromProfile(
             ("fieldBlessing", "true"),
             ("groupedGoods", "true"),
@@ -74,7 +75,8 @@ public sealed class RefinedMatchSettingsTests
             ("placeChecks", "true"),
             ("patternFlush", "true"),
             ("soldierPromotion", "true"),
-            ("defenderBlocks", "true"));
+            ("defenderBlocks", "true"),
+            ("seaAttackShips", "true"));
 
         var world = MatchKit.Build(map, MatchKit.Setup(map), started);
         var host = MatchKit.GameSpeedHost(world);
@@ -89,6 +91,7 @@ public sealed class RefinedMatchSettingsTests
         Assert.False(world.MatchSettings.Get<bool>("refined.patternFlush"));
         Assert.False(world.MatchSettings.Get<bool>("refined.soldierPromotion"));
         Assert.False(world.MatchSettings.Get<bool>("refined.defenderBlocks"));
+        Assert.False(world.MatchSettings.Get<bool>("refined.seaAttackShips"));
         Assert.False(world.Rules.Layered);
 
         var saveBytes = host.Save();
@@ -104,6 +107,7 @@ public sealed class RefinedMatchSettingsTests
             ("refined.patternFlush", "false"),
             ("refined.soldierPromotion", "false"),
             ("refined.defenderBlocks", "false"),
+            ("refined.seaAttackShips", "false"),
         };
         foreach (var pair in expectedPairs)
             Assert.Contains(pair, save.Identity!.MatchSettings!);
@@ -118,6 +122,7 @@ public sealed class RefinedMatchSettingsTests
         Assert.False(loaded.MatchSettings.Get<bool>("refined.patternFlush"));
         Assert.False(loaded.MatchSettings.Get<bool>("refined.soldierPromotion"));
         Assert.False(loaded.MatchSettings.Get<bool>("refined.defenderBlocks"));
+        Assert.False(loaded.MatchSettings.Get<bool>("refined.seaAttackShips"));
         Assert.Equal(world.Rules.Fingerprint, loaded.Rules.Fingerprint);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("ran by the rules") || w.Contains("match settings"));
 

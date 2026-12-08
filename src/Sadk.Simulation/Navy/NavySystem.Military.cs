@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Military;
 using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
@@ -8,10 +9,11 @@ namespace Core.Game.Navy;
 
 /// <remarks>
 /// <para>
-/// The ship side of sea attacks (navy.md §2.9, §3.11; navy-and-military.md §5): the harbour finders the military asks
-/// (IMilitaryNavy), the ship choice of AttackConnector::SendSoldiersBySea and the soldiers' links to a ship; the mission's links and
-/// steps are in NavySystem.Mission.cs and the named piece navy.militaryMission (MilitaryMission). Read 2026-10-16: S 005b6090,
-/// S 005b48c0, S 005b5f50, S 005b65d0, S 005b4fe0, S 005b5e00, S 005b47d0, S 00575510, S 0053c070, S 0053c0a0.
+/// The ship side of sea attacks (navy.md §2.9, §3.11; navy-and-military.md §5): the harbour finders the sea link asks
+/// (<see cref="SeaLink"/>, which holds the ship choice of AttackConnector::SendSoldiersBySea) and the soldiers' links to a ship
+/// (IMilitaryNavy); the mission's links and steps are in NavySystem.Mission.cs and the named piece navy.militaryMission
+/// (MilitaryMission). Read 2026-10-16: S 005b6090, S 005b48c0, S 005b5f50, S 005b65d0, S 005b4fe0, S 005b5e00, S 005b47d0,
+/// S 00575510, S 0053c070, S 0053c0a0.
 /// </para>
 /// </remarks>
 public sealed partial class NavySystem : IMilitaryNavy
@@ -30,7 +32,15 @@ public sealed partial class NavySystem : IMilitaryNavy
     /// active, else status 3; no ship → 0 when an idle ship of the player is found for the exit
     /// (<see cref="FindNearestIdleShipAtHarbourExit"/>), else status 1. The last status wins; 2 = no route to the player.
     /// </summary>
-    public int EvaluateRouteToPlayer(Harbour h, int player, bool militaryActive)
+    public int EvaluateRouteToPlayer(Harbour h, int player, bool militaryActive) => EvaluateRouteToPlayer(h, player, militaryActive ? MissionActive : null);
+
+    /// <summary>
+    /// <see cref="EvaluateRouteToPlayer(Harbour, int, bool)"/> with the test of the player's ship on a route asked of
+    /// <paramref name="countsAsReady"/> (the sea link's <see cref="ISeaLink.CountsAsReady"/>): the original's
+    /// <c>militaryActive</c> is a test that the ship's mission is active, its absence one that never passes.
+    /// </summary>
+    [ModApi]
+    public int EvaluateRouteToPlayer(Harbour h, int player, Func<Ship, bool>? countsAsReady)
     {
         int status = 2;
         foreach (var e in h.Exits)
@@ -39,7 +49,7 @@ public sealed partial class NavySystem : IMilitaryNavy
             if (other.Owner == -1 || other.Owner != player) continue;
             if (HasPlayerShip(r, player))
             {
-                if (militaryActive && PlayerShipOn(r, player) is { MilitaryActive: true }) return 0;
+                if (countsAsReady is not null && PlayerShipOn(r, player) is { } ship && countsAsReady(ship)) return 0;
                 status = 3;
             }
             else
@@ -51,12 +61,23 @@ public sealed partial class NavySystem : IMilitaryNavy
         return status;
     }
 
+    // the original's militaryActive as a test of the ship on the route
+    static readonly Func<Ship, bool> MissionActive = s => s.MilitaryActive;
+
     /// <summary>
     /// <c>HarborList::FindNearestWithPlayerShipRoute</c> S 005b6090: of the harbours of <paramref name="harbourOwner"/> (list order)
     /// on the landmass of <paramref name="pos"/>, the nearest (strict) whose route evaluation for <paramref name="shipPlayer"/> is
     /// 0; <paramref name="status"/> receives every evaluation, so the last one stays.
     /// </summary>
-    public Harbour? FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status)
+    public Harbour? FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status) =>
+        FindNearestWithPlayerShipRoute(pos, shipPlayer, harbourOwner, militaryActive ? MissionActive : null, ref status);
+
+    /// <summary>
+    /// <see cref="FindNearestWithPlayerShipRoute(MapPos, int, int, bool, ref int)"/> with the route evaluations' test of the
+    /// player's ship asked of <paramref name="countsAsReady"/> (<see cref="EvaluateRouteToPlayer(Harbour, int, Func{Ship, bool})"/>).
+    /// </summary>
+    [ModApi]
+    public Harbour? FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, Func<Ship, bool>? countsAsReady, ref int status)
     {
         int body = ContinentOf(pos);
         Harbour? best = null;
@@ -64,7 +85,7 @@ public sealed partial class NavySystem : IMilitaryNavy
         foreach (var h in harbours)
         {
             if (h.Owner != harbourOwner || ContinentOf(h.Cell) != body) continue;
-            int st = EvaluateRouteToPlayer(h, shipPlayer, militaryActive);
+            int st = EvaluateRouteToPlayer(h, shipPlayer, countsAsReady);
             status = st;
             if (st != 0) continue;
             int d = HexGrid.Distance(h.Cell, pos);
@@ -117,7 +138,7 @@ public sealed partial class NavySystem : IMilitaryNavy
 
     /// <summary>
     /// <c>HarborList::FindOwnHarborConnectedToTargetHarbor</c> S 005b65d0: <c>H1</c> = the landing harbour at the target
-    /// (<see cref="FindNearestWithPlayerShipRoute"/>), then the player's harbour connected to it nearest to
+    /// (<see cref="FindNearestWithPlayerShipRoute(MapPos, int, int, bool, ref int)"/>), then the player's harbour connected to it nearest to
     /// <paramref name="from"/> within 25 (<see cref="FindNearestConnectedTo"/>).
     /// </summary>
     public Harbour? FindOwnHarbourConnectedToTargetHarbour(MapPos from, MapPos target, int player, int targetOwner, bool militaryActive)
@@ -128,13 +149,13 @@ public sealed partial class NavySystem : IMilitaryNavy
         return FindNearestConnectedTo(from, player, h1, ConnectedHarbourRange);
     }
 
-    MapPos IMilitaryNavy.FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status) =>
-        FindNearestWithPlayerShipRoute(pos, shipPlayer, harbourOwner, militaryActive, ref status)?.Cell ?? MapPos.None;
-
-    MapPos IMilitaryNavy.FindOwnHarbourConnectedToTargetHarbour(MapPos from, MapPos target, int player, int targetOwner, bool militaryActive) =>
-        FindOwnHarbourConnectedToTargetHarbour(from, target, player, targetOwner, militaryActive)?.Cell ?? MapPos.None;
-
-    /// <inheritdoc/>
+    /// <summary>
+    /// <c>HarborList::FindNearestWithEnemyRoute</c> S 005b5e00 with <c>Harbor::HasRouteToEnemyHarbor</c> S 005b47d0: the hex
+    /// distance from <paramref name="cell"/> to the nearest harbour of the player on its landmass with a route to an enemy's harbour
+    /// (<paramref name="filterDiplomacy"/>: not to a player the owner ignores); −1 when there is none. The sea link's term of the distance to the enemy
+    /// (<see cref="ISeaLink.SeaDistanceToEnemy"/>).
+    /// </summary>
+    [ModApi]
     public int NearestHarbourWithEnemyRoute(MapPos cell, int player, bool filterDiplomacy)
     {
         if (!PlayerTable.IsSlot(player)) return -1;
@@ -164,43 +185,6 @@ public sealed partial class NavySystem : IMilitaryNavy
             if (me.IsEnemyOf(Players[other.Owner]) && (!filterDiplomacy || !me.Military.IgnoresDistanceTo(other.Owner))) return true;
         }
         return false;
-    }
-
-    // ── The ship of a sea attack ───────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// The ship choice of <c>AttackConnector::SendSoldiersBySea(building, count)</c> S 00575510: <c>H2</c> = the building owner's
-    /// harbour connected to the target's landing harbour, <c>H1</c> = that landing harbour (both with the mission flag); <c>H1</c>
-    /// must have an exit to <c>H2</c> and lie closer to the target than its territory range + 1; the route is the one of
-    /// <c>H2</c>'s exit toward <c>H1</c>. When the attacker already has a ship on it (else the route's first ship), that ship serves
-    /// only while its mission is active and carries this fight; otherwise the attacker's nearest idle ship at the exit is linked to
-    /// the route and to the fight (which activates its mission). None = nobody goes by sea from this building.
-    /// </summary>
-    public EntityId PrepareSeaAttackShip(Fight fight, Building building, Building target)
-    {
-        if (FindOwnHarbourConnectedToTargetHarbour(building.Cell, target.Cell, building.Owner, target.Owner, true) is not { } h2) return EntityId.None;
-        int status = 0;
-        // [deviation: crash] S 00575510: the original reads H1 unchecked
-        if (FindNearestWithPlayerShipRoute(target.Cell, building.Owner, target.Owner, true, ref status) is not { } h1) return EntityId.None;
-        if (FindExitConnectedTo(h1, h2) is null) return EntityId.None;
-        if (HexGrid.Distance(h1.Cell, target.Cell) >= target.TerritoryRange + 1) return EntityId.None;
-        if (FindExitConnectedTo(h2, h1) is not { } exit || RouteById(exit.Route) is not { } route) return EntityId.None;
-        int attacker = fight.AttackerPlayer;
-        Ship? ship;
-        if (HasPlayerShip(route, attacker))
-        {
-            // NavyShipRoute::GetPlayerEntryOrFirst S 005b6ca0
-            ship = PlayerShipOn(route, attacker) ?? (route.Ships.Count > 0 ? ShipById(route.Ships[0]) : null);
-            if (ship is null || !ship.MilitaryActive || ship.MilitaryFight != fight.Id) return EntityId.None;
-        }
-        else
-        {
-            ship = FindNearestIdleShipAtHarbourExit(attacker, exit);
-            if (ship is null) return EntityId.None;
-            LinkMilitaryRoute(route, ship);
-            LinkMilitaryFight(fight, ship);
-        }
-        return ship.Id;
     }
 
     /// <inheritdoc/>

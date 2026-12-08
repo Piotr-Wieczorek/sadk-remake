@@ -8,3 +8,4 @@
 !refined.patternFlush	A map script's ground change updates the building places on every side of it
 !refined.soldierPromotion	A barracks' promotion only raises soldiers and never trains one at the coin's cost
 !refined.defenderBlocks	A strike is blocked by the defender's blocking chance, not the striker's
+!refined.seaAttackShips	An attack by sea counts only the ships that can carry it, not one busy with another fight

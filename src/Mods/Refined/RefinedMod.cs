@@ -4,15 +4,15 @@ namespace Refined;
 
 /// <summary>
 /// refined, the remake's fixes of the original's simulation bugs (docs/remake/mods.md §9.4, §14): a mod like any other, on the
-/// mods screen, off by default. Each fix is an implementation of one of the engine's game rules
-/// (<see cref="FieldBlessingOfEveryFarm"/>, <see cref="GroupsAdmitEveryNeed"/>, <see cref="WaterStreetsByLength"/>,
-/// <see cref="PavedHalvesStayPaved"/>, <see cref="PlaceOnlyWhatTheMenuOffers"/>, <see cref="PatternFlushBothWays"/>,
-/// <see cref="PromoteOnlySoldiers"/>, <see cref="DefenderBlocks"/>)
-/// that wraps core.game's (the original's) and is switched by a match setting of its own (<see cref="RefinedSettings"/>, in
-/// its section on the Game tab of the options), on by default. A fix switched off passes every call to the rule below
-/// it, so the match runs the original's rule code. The mod changes the simulation: it belongs to the match set, and a match
-/// with any fix on runs by other rules than the original (its checksum says so from the first net tick,
-/// <c>RuleSet.WriteChecksum</c>); with every fix off its checksums are the original's.
+/// mods screen, off by default. Each fix is a layer of one of the engine's game rules (<see cref="FieldBlessingOfEveryFarm"/>,
+/// <see cref="GroupsAdmitEveryNeed"/>, <see cref="WaterStreetsByLength"/>, <see cref="PavedHalvesStayPaved"/>,
+/// <see cref="PlaceOnlyWhatTheMenuOffers"/>, <see cref="PatternFlushBothWays"/>, <see cref="PromoteOnlySoldiers"/>,
+/// <see cref="DefenderBlocks"/>) or of one of core.game's named pieces (<see cref="SeaAttackShipsCarryTheirFight"/>) that wraps
+/// core.game's (the original's) and is switched by a match setting of its own (<see cref="RefinedSettings"/>, in its section on
+/// the Game tab of the options), on by default. A fix switched off is not in the match's stack, so the match runs the original's
+/// code. The mod changes the simulation: it belongs to the match set, and a match with any fix on runs by other rules than the
+/// original (its checksum says so from the first net tick, <c>RuleSet.WriteChecksum</c> and the named pieces' fingerprint);
+/// with every fix off its checksums are the original's.
 /// </summary>
 public sealed class RefinedMod : IMod
 {
@@ -72,6 +72,11 @@ public sealed class RefinedSettings : ISettingsStage
     /// </summary>
     public const string DefenderBlocks = "defenderBlocks";
 
+    /// <summary>
+    /// <see cref="SeaAttackShipsCarryTheirFight"/> on or off.
+    /// </summary>
+    public const string SeaAttackShips = "seaAttackShips";
+
     public void Declare(ModSettings settings)
     {
         // on the engine's game tab, after core.game's options (mods.md §6.2)
@@ -85,5 +90,6 @@ public sealed class RefinedSettings : ISettingsStage
         settings.Bool(PatternFlush, true, SettingScope.Match, "A map script's ground change updates the building places on every side of it");
         settings.Bool(SoldierPromotion, true, SettingScope.Match, "A barracks' promotion only raises soldiers and never trains one at the coin's cost");
         settings.Bool(DefenderBlocks, true, SettingScope.Match, "A strike is blocked by the defender's blocking chance, not the striker's");
+        settings.Bool(SeaAttackShips, true, SettingScope.Match, "An attack by sea counts only the ships that can carry it");
     }
 }

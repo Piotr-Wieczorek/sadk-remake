@@ -8,3 +8,4 @@
 !refined.patternFlush	Eine Bodenänderung durch das Kartenskript aktualisiert die Bauplätze auf allen Seiten
 !refined.soldierPromotion	Die Beförderung in der Kaserne hebt nur Soldaten an und bildet keinen auf Kosten der Münze aus
 !refined.defenderBlocks	Ein Schlag wird mit der Blockchance des Verteidigers abgewehrt, nicht mit der des Angreifers
+!refined.seaAttackShips	Ein Angriff über See zählt nur Schiffe, die ihn tragen können, keines mit einem anderen Kampf

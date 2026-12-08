@@ -73,9 +73,9 @@ public sealed class EnemyDistances : MilitaryPart
 
     /// <summary>
     /// <c>GameQueryHelper::MinDistanceToEnemyMilitaryBuilding</c> S 005337e0: from 1000, the smallest hex distance to an occupied
-    /// territory building of an enemy (with the flags, not of an ignored player); then a nearer own harbour with a route to an
-    /// enemy harbour on the cell's landmass replaces it (<see cref="IMilitaryNavy.NearestHarbourWithEnemyRoute"/>, with the same
-    /// filter flag).
+    /// territory building of an enemy (with the flags, not of an ignored player); then the sea link's term
+    /// (<see cref="ISeaLink.SeaDistanceToEnemy"/>, the original's: a nearer own harbour with a route to an enemy harbour on the
+    /// cell's landmass replaces it, S 005b5e00 with the same filter flag).
     /// </summary>
     public int MinDistanceToEnemyMilitaryBuilding(MapPos cell, int player, bool useIgnoreFlags)
     {
@@ -89,8 +89,7 @@ public sealed class EnemyDistances : MilitaryPart
             int d = HexGrid.Distance(cell, other.Cell);
             if (d < best) best = d;
         }
-        if (Navy?.NearestHarbourWithEnemyRoute(cell, player, useIgnoreFlags) is { } harbour and >= 0 && harbour < best) best = harbour;
-        return best;
+        return Military.SeaLink.SeaDistanceToEnemy(Military.AttackDispatch.SeaContext(false), cell, player, useIgnoreFlags, best);
     }
 
 }

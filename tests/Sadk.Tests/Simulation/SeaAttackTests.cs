@@ -68,6 +68,14 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
         return (run, home, far, castle0, target, ship);
     }
 
+    // the sea link's ship for one building of the fight, asked as StartAttack's dispatch asks it (SendSoldiersBySea S 00575510)
+    static EntityId PrepareShip(Run run, Fight fight, Building building, Building target)
+    {
+        var sea = run.Military.SeaLink;
+        var c = run.Military.AttackDispatch.SeaContext(true) with { Dispatching = fight, MissionShipsReady = true };
+        return sea.PrepareShip(c, building, target, sea.FindSeaLink(c, building, target))?.Id ?? EntityId.None;
+    }
+
     [Fact]
     public void TheHarbourFindersSeeTheLandingHarbour()
     {
@@ -99,7 +107,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
         var fight = run.Military.AttackDispatch.StartAttack(0, target, 1f);
         Assert.Empty(fight.Sides[0].Soldiers);
         // SendSoldiersBySea S 00575510: the idle ship is linked to the route and to the fight, which activates its mission
-        var chosen = navy.PrepareSeaAttackShip(fight, attacker, target);
+        var chosen = PrepareShip(run, fight, attacker, target);
         Assert.Equal(ship.Id, chosen);
         Assert.True(ship.MilitaryActive);
         Assert.Equal(0, ship.MilitaryState);
@@ -108,7 +116,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
         Assert.Equal(Route, ship.Movement.Route);
         Assert.Contains(ship.Id, navy.RouteById(Route)!.Ships);
         // a second building of the same attack takes the same ship (its mission carries this fight)
-        Assert.Equal(ship.Id, navy.PrepareSeaAttackShip(fight, attacker, target));
+        Assert.Equal(ship.Id, PrepareShip(run, fight, attacker, target));
         Assert.Single(fight.Ships);
 
         // one soldier of player 0 on the home harbour cell, linked to the mission, standing still (state 0xc without a home)
@@ -165,7 +173,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
     {
         if (Setup() is not var (run, _, _, attacker, target, ship)) return;
         var fight = run.Military.AttackDispatch.StartAttack(0, target, 1f);
-        Assert.Equal(ship.Id, run.Navy.PrepareSeaAttackShip(fight, attacker, target));
+        Assert.Equal(ship.Id, PrepareShip(run, fight, attacker, target));
         // Fight::dtor S 00571790 → NavyLink_UnlinkMilitaryFight S 0053c160 → Finish (the mission still active)
         ((IMilitaryNavy)run.Navy).FightDeleted(fight);
         Assert.Empty(fight.Ships);

@@ -1,5 +1,4 @@
 using Sadk.Engine;
-using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Settlers;
@@ -39,10 +38,23 @@ public sealed class AttackDispatch : MilitaryPart
     AStar? pathSearch;
 
     /// <summary>
-    /// <c>g_bSeaAttackDispatch</c> (S 0088a4cc): set while <see cref="StartAttack"/> dispatches the attackers; the harbour tests then
-    /// count a ship whose mission is active as ready.
+    /// The fight whose soldiers are being dispatched (<see cref="SeaLinkContext.Dispatching"/>): the attack's while
+    /// <see cref="StartAttack"/> dispatches its attackers, the fight's while its defenders are dispatched.
     /// </summary>
-    bool seaAttackDispatch;
+    Fight? dispatching;
+
+    /// <summary>
+    /// <c>g_bSeaAttackDispatch</c> (S 0088a4cc): set while <see cref="StartAttack"/> dispatches the attackers; the harbour tests then
+    /// count a ship whose mission is active as ready (<see cref="SeaLinkContext.MissionShipsReady"/>).
+    /// </summary>
+    bool missionShipsReady;
+
+    /// <summary>
+    /// The context the sea link (<see cref="MilitarySystem.SeaLink"/>) is asked in now, for a count with the path cache
+    /// <paramref name="persistent"/>: the fight being dispatched, if any, and whether a ship on an active mission counts as ready.
+    /// </summary>
+    [ModApi]
+    public SeaLinkContext SeaContext(bool persistent) => new(Military, Military.NavySystem, dispatching, persistent, missionShipsReady);
 
     /// <summary>
     /// The falloff of the reach (S 00574fe0): full up to 12 cells, 0 from 24.
@@ -50,20 +62,25 @@ public sealed class AttackDispatch : MilitaryPart
     public const int FalloffFull = 12, FalloffEnd = 24, FalloffBase = 36;
 
     /// <summary>
-    /// The sea branch of <see cref="IsTargetReachable"/>: the own harbour lies closer than 24 to the building
-    /// (<c>CMP EAX,0x18; JL</c> at S 00575dab).
+    /// The sea branch of <see cref="IsTargetReachable"/> (<see cref="ISeaLink.IsReachableBySea"/>): the own harbour lies closer
+    /// than 24 to the building (<c>CMP EAX,0x18; JL</c> at S 00575dab).
     /// </summary>
     public const int SeaReach = 24;
 
     /// <summary>
-    /// <c>falloff(a, b)</c> S 00574fe0: <c>d &gt;= 24</c> → 0, else <c>min(36 − d, 24) / 24</c> (f32).
+    /// <c>falloff(a, b)</c> S 00574fe0: <c>d &gt;= 24</c> → 0, else <c>min(36 − d, 24) / 24</c> (f32); core.game's
+    /// <c>military.attackReach</c> (<see cref="OriginalAttackReach"/>), which the counts ask (<see cref="MilitarySystem.AttackReach"/>).
     /// </summary>
     public static float Falloff(int distance) => distance >= FalloffEnd ? 0f : Math.Min(FalloffBase - distance, FalloffEnd) / (float)FalloffEnd;
 
     /// <summary>
-    /// <c>MilitaryAttack_GetCachedPathLength(from, to, persistent)</c> S 00575b70.
+    /// <c>MilitaryAttack_GetCachedPathLength(from, to, persistent)</c> S 00575b70: the steps of a free walk between the cells, from
+    /// the persistent cache (saved and in the checksum) or the transient one; a walk not cached at this tick is searched, which draws
+    /// from the world's random numbers (<c>AStar.BuildPath</c>) and fills the cache. So the simulation's order of these calls is
+    /// part of the match: ask it only where the original does, in its order.
     /// </summary>
-    int CachedPathLength(MapPos from, MapPos to, bool persistent)
+    [ModApi]
+    public int CachedPathLength(MapPos from, MapPos to, bool persistent)
     {
         int w = Map.Width;
         uint key = unchecked((uint)(from.Y * w - 1 + from.X) * 0x10000u + (uint)(to.Y * w - 1 + to.X));
@@ -82,91 +99,40 @@ public sealed class AttackDispatch : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Military_GetAttackReachFactor</c> S 00575320: on one landmass the falloff of the distance; on two (or with a falloff of 0)
-    /// the sea branch: the target's owner is an enemy, a landing harbour lies within the target's range
-    /// (<see cref="IsHarbourWithinBuildingRange"/>) and the building's player has a harbour connected to it
-    /// (<see cref="IMilitaryNavy.FindOwnHarbourConnectedToTargetHarbour"/>): the falloff of the distance from the building to that
-    /// harbour; else 0.
+    /// <c>Military_GetAttackReachFactor</c> S 00575320: on one landmass <c>military.attackReach</c> for the distance
+    /// (<see cref="OverlandReach"/>) when it is not 0; else (two landmasses, or 0) the sea link's reach
+    /// (<see cref="ISeaLink.Reach"/>: an enemy target, a landing in its range and an own harbour connected to it).
     /// </summary>
-    float Reach(Building b, Building target)
+    [ModApi]
+    public float Reach(in SeaLinkContext c, Building b, Building target)
     {
         var map = Map;
         if (map.InMap(b.Cell) && map.InMap(target.Cell) && map.ContinentAt(b.Cell) == map.ContinentAt(target.Cell))
         {
-            float f = Falloff(HexGrid.Distance(b.Cell, target.Cell));
+            float f = OverlandReach(b, target);
             if (f != 0f) return f;
         }
-        return SeaHarbour(b, target) is { X: >= 0 } h ? Falloff(HexGrid.Distance(b.Cell, h)) : 0f;
+        return Military.SeaLink.Reach(c, b, target);
     }
 
-    // the sea branch of the reach and the reachability: an enemy target, a landing harbour in its range, an own harbour connected
-    MapPos SeaHarbour(Building b, Building target)
-    {
-        if (Navy is not { } navy || !IsEnemy(b.Owner, target.Owner) || !IsHarbourWithinBuildingRange(target, b.Owner, null)) return MapPos.None;
-        return navy.FindOwnHarbourConnectedToTargetHarbour(b.Cell, target.Cell, b.Owner, target.Owner, seaAttackDispatch);
-    }
-
-    bool IsEnemy(int a, int b) => PlayerTable.IsSlot(a) && PlayerTable.IsSlot(b) && Players[a].IsEnemyOf(Players[b]);
+    /// <summary>
+    /// The overland reach of the building to the target: <c>military.attackReach</c> (<see cref="MilitarySystem.AttackReach"/>) for
+    /// their hex distance (<c>falloff(a, b)</c> S 00574fe0 in S 00575320 and S 00576250).
+    /// </summary>
+    [ModApi]
+    public float OverlandReach(Building b, Building target) =>
+        Military.AttackReach.Falloff(new AttackReachQuery(b.Owner, b.Id, target.Id, HexGrid.Distance(b.Cell, target.Cell), false));
 
     /// <summary>
     /// <c>Military_IsTargetReachable(target, building, persistent, allowSea)</c> S 00575cb0: the cached walk from the cell in front of
     /// the target to the cell in front of the building is shorter than twice their hex distance; else, with
-    /// <paramref name="allowSea"/>, the sea branch of the reach finds an own harbour closer than 24 to the building.
+    /// <paramref name="allowSea"/>, the sea link's test (<see cref="ISeaLink.IsReachableBySea"/>).
     /// </summary>
-    bool IsTargetReachable(Building target, Building b, bool persistent, bool allowSea)
+    bool IsTargetReachable(in SeaLinkContext c, Building target, Building b, bool allowSea)
     {
         int d = HexGrid.Distance(target.Cell, b.Cell);
-        if (CachedPathLength(HexGrid.Step(target.Cell, 1), HexGrid.Step(b.Cell, 1), persistent) < 2 * d) return true;
-        return allowSea && SeaHarbour(b, target) is { X: >= 0 } h && HexGrid.Distance(h, b.Cell) < SeaReach;
-    }
-
-    /// <summary>
-    /// <c>Military_IsHarborWithinBuildingRange(target, player, reason)</c> S 00574f70: the landing harbour of the player at the
-    /// target (<see cref="IMilitaryNavy.FindNearestWithPlayerShipRoute"/>, which also writes the reason) lies closer to it than its
-    /// territory range + 1; on failure the reason becomes 4 unless it is 3.
-    /// </summary>
-    bool IsHarbourWithinBuildingRange(Building target, int player, StrongBox<int>? reason)
-    {
-        int status = reason?.Value ?? 0;
-        var h = Navy?.FindNearestWithPlayerShipRoute(target.Cell, player, target.Owner, seaAttackDispatch, ref status) ?? MapPos.None;
-        if (reason is not null) reason.Value = status;
-        if (h.X >= 0 && HexGrid.Distance(h, target.Cell) < target.TerritoryRange + 1) return true;
-        if (reason is not null && reason.Value != 3) reason.Value = 4;
-        return false;
-    }
-
-    /// <summary>
-    /// <c>Military_IsEnemyTerritoryInRange(target, player)</c> S 00575850: the player owns a cell of the ring at the target's
-    /// territory range + 1 (from one step in direction 4 by that distance, then that many steps in each direction 0..5, tested after
-    /// every step), or its landing harbour at the target lies closer than that.
-    /// </summary>
-    bool IsEnemyTerritoryInRange(Building target, int player)
-    {
-        var map = Map;
-        int r = target.TerritoryRange + 1;
-        var c = target.Cell;
-        for (int i = 0; i < r; i++) c = HexGrid.Step(c, 4);
-        for (int dir = 0; dir < 6; dir++)
-            for (int step = 0; step < r; step++)
-            {
-                c = HexGrid.Step(c, dir);
-                if (map.InMap(c) && map.TerritoryAt(c) == player) return true;
-            }
-        int status = 0;
-        var h = Navy?.FindNearestWithPlayerShipRoute(target.Cell, player, target.Owner, seaAttackDispatch, ref status) ?? MapPos.None;
-        return h.X >= 0 && HexGrid.Distance(h, target.Cell) < target.TerritoryRange + 1;
-    }
-
-    /// <summary>
-    /// <c>Military_ShouldAttackBySea(building, target)</c> S 00576250: overland when the cached walk between the cells in front of
-    /// both is shorter than twice their hex distance and the reach is not above the overland falloff; by sea otherwise.
-    /// </summary>
-    bool ShouldAttackBySea(Building b, Building target)
-    {
-        int d = HexGrid.Distance(b.Cell, target.Cell);
-        if (CachedPathLength(HexGrid.Step(target.Cell, 1), HexGrid.Step(b.Cell, 1), true) < 2 * d
-            && Reach(b, target) <= Falloff(d)) return false;
-        return true;
+        if (CachedPathLength(HexGrid.Step(target.Cell, 1), HexGrid.Step(b.Cell, 1), c.Persistent) < 2 * d) return true;
+        return allowSea && Military.SeaLink.IsReachableBySea(c, target, b);
     }
 
     /// <summary>
@@ -184,11 +150,12 @@ public sealed class AttackDispatch : MilitaryPart
     internal float AvailableAttackers(Building target, Building b, bool persistent)
     {
         if (!CanProvideAttackers(b) || b.Fight.IsValid && b != target) return 0;
-        float reach = Reach(b, target);
+        var c = SeaContext(persistent);
+        float reach = Reach(c, b, target);
         if (reach <= 0f) return 0;
         float n = Garrisons.GarrisonOf(b).Count(Garrisons.IsAvailableInBuilding);
         int result = (int)(n * reach);
-        if (result > 0 && (b == target || IsTargetReachable(target, b, persistent, true))) return result;
+        if (result > 0 && (b == target || IsTargetReachable(c, target, b, true))) return result;
         return 0;
     }
 
@@ -233,23 +200,25 @@ public sealed class AttackDispatch : MilitaryPart
 
     /// <summary>
     /// <c>NMilitary::Attack::StartAttack(attacker, target, fraction)</c> S 00576500: the fight made and bound, the owner's defence
-    /// fraction copied into the target, the attackers dispatched with <c>g_bSeaAttackDispatch</c> set (<c>DispatchAttackers</c>
-    /// S 00576320: <see cref="ScaledAttackerCount"/> of the available soldiers and the fraction per territory building of the attacker in list order, by sea when
-    /// <see cref="ShouldAttackBySea"/>, else overland), <c>!You are under attack!</c> to the defender.
+    /// fraction copied into the target, the attackers dispatched with <c>g_bSeaAttackDispatch</c> set and the fight as the one being
+    /// dispatched (<see cref="SeaLinkContext"/>; <c>DispatchAttackers</c> S 00576320: <see cref="ScaledAttackerCount"/> of the
+    /// available soldiers and the fraction per territory building of the attacker in list order, by sea when
+    /// <see cref="ISeaLink.GoesBySea"/>, else overland), <c>!You are under attack!</c> to the defender.
     /// </summary>
     public Fight StartAttack(int attacker, Building target, float fraction)
     {
         var f = FightController.CreateFight(attacker);
         FightController.LinkFightToTarget(target, f);
         SetDefenceFraction(target, PlayerTable.IsSlot(target.Owner) ? Players[target.Owner].Military.DefenseFactor : 0.5f);
-        seaAttackDispatch = true;
+        var (wasDispatching, wasReady) = (dispatching, missionShipsReady);
+        (dispatching, missionShipsReady) = (f, true);
         try
         {
             DispatchAttackers(attacker, target, fraction, (b, n) => SendSoldiers(f, b, n), (b, n) => SendSoldiersBySea(f, b, target, n));
         }
         finally
         {
-            seaAttackDispatch = false;
+            (dispatching, missionShipsReady) = (wasDispatching, wasReady);
         }
         Village.PostMilitaryMessage(target.Owner, "!You are under attack!", target);
         return f;
@@ -267,7 +236,8 @@ public sealed class AttackDispatch : MilitaryPart
     /// <c>NMilitary::Attack::DispatchAttackers(connector, fraction)</c> S 00576320 [known: disassembly S 00576320..005763f9]: over the
     /// village's territory buildings in list order, each of the attacker's gets <see cref="ScaledAttackerCount"/> of its
     /// <c>GetAvailableAttackers(target, building, persistent = 1)</c> S 00575dc0 and the fraction; a count above 0 goes to the
-    /// connector's slot 1 (<paramref name="bySea"/>) when <see cref="ShouldAttackBySea"/>, else to slot 0
+    /// connector's slot 1 (<paramref name="bySea"/>) when the sea link says so (<see cref="ISeaLink.GoesBySea"/>,
+    /// <c>Military_ShouldAttackBySea</c> S 00576250), else to slot 0
     /// (<paramref name="overland"/>). The connector is the real <c>AttackConnector</c> of <see cref="StartAttack"/> or the computer
     /// player's <c>NAI::StrengthCounter</c> (vftable S 007ea5dc, both slots <c>CountBuilding</c> S 0059ec60) of its strength
     /// estimate <c>AiAttack_EstimateStrengthRatio</c> S 0059f290; the sea test runs for both (it fills the persistent path cache).
@@ -280,53 +250,79 @@ public sealed class AttackDispatch : MilitaryPart
             if (b.Owner != attacker) continue;
             int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
             if (n <= 0) continue;
-            if (ShouldAttackBySea(b, target)) bySea(b, n);
+            if (Military.SeaLink.GoesBySea(SeaContext(true), b, target)) bySea(b, n);
             else overland(b, n);
         }
     }
 
     /// <summary>
-    /// <c>AttackConnector::SendSoldiersBySea(building, count)</c> S 00575510: the navy picks the ship (and links an idle one to the
-    /// route and the fight, <see cref="IMilitaryNavy.PrepareSeaAttackShip"/>); none → nobody is sent; else
-    /// <c>SendSoldiersFromBuilding</c> with the ship, every soldier bound to the fight also linked to the ship's mission.
+    /// <c>AttackConnector::SendSoldiersBySea(building, count)</c> S 00575510: the sea link picks the ship (and links an idle one to
+    /// the route and the fight, <see cref="ISeaLink.PrepareShip"/>, handed the link <see cref="ISeaLink.FindSeaLink"/> finds for the
+    /// building); none → nobody is sent; else <c>SendSoldiersFromBuilding</c> with the ship, every soldier bound to the fight also
+    /// linked to the ship's mission.
     /// </summary>
     void SendSoldiersBySea(Fight f, Building b, Building target, int count)
     {
-        if (Navy is not { } navy) return;
-        var ship = navy.PrepareSeaAttackShip(f, b, target);
-        if (!ship.IsValid) return;
-        SendSoldiers(f, b, count, ship);
+        var sea = Military.SeaLink;
+        var c = SeaContext(true);
+        if (sea.PrepareShip(c, b, target, sea.FindSeaLink(c, b, target)) is not { } ship) return;
+        SendSoldiers(f, b, count, ship.Id);
     }
 
     /// <summary>
     /// <c>Attack::DispatchDefenders</c> S 00576400: the target's own garrison completely, every other territory building of the
-    /// defender <see cref="ScaledAttackerCount"/> of its available soldiers and the fraction, overland.
+    /// defender <see cref="ScaledAttackerCount"/> of its available soldiers and the fraction, overland (or by sea where the sea link
+    /// says so, <see cref="ISeaLink.DefendsBySea"/>; never in the original). The fight is the one being dispatched
+    /// (<see cref="SeaLinkContext.Dispatching"/>) while a ship on a mission does not count as ready (S 0088a4cc is 0).
     /// </summary>
     [ModApi]
     public void DispatchDefenders(Fight f, float fraction)
     {
         if (BuildingById(f.Target) is not { } target) return;
-        DispatchDefenders(target, fraction, (b, n) => SendSoldiers(f, b, n));
+        var (wasDispatching, wasReady) = (dispatching, missionShipsReady);
+        (dispatching, missionShipsReady) = (f, false);
+        try
+        {
+            DispatchDefenders(target, fraction, (b, n) => SendSoldiers(f, b, n), (b, n) => SendSoldiersBySea(f, b, target, n));
+        }
+        finally
+        {
+            (dispatching, missionShipsReady) = (wasDispatching, wasReady);
+        }
     }
+
+    /// <summary>
+    /// <see cref="DispatchDefenders(Building, float, Action{Building, int}, Action{Building, int})"/> with both slots
+    /// <paramref name="overland"/>.
+    /// </summary>
+    [ModApi]
+    public void DispatchDefenders(Building target, float fraction, Action<Building, int> overland) =>
+        DispatchDefenders(target, fraction, overland, overland);
 
     /// <summary>
     /// <c>Attack::DispatchDefenders(connector, fraction)</c> S 00576400 [known: disassembly S 00576483..005764d2]: over the village's
     /// territory buildings in list order, the target itself sends <c>0x7fffffff</c> (its whole garrison), every other building of
     /// the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building, persistent = 1)</c> and
-    /// the fraction when above 0, always through the connector's slot 0 (overland). The connector is the fight's
-    /// <c>AttackConnector</c> (<see cref="FightController.UpdateFight"/>) or the computer player's strength counter (S 0059f350).
+    /// the fraction when above 0, through the connector's slot 0 (<paramref name="overland"/>): the original sends every defender
+    /// overland. The remake asks the sea link for each building (<see cref="ISeaLink.DefendsBySea"/>, false in the original's) and
+    /// sends it through slot 1 (<paramref name="bySea"/>) when it says so. The connector is the fight's <c>AttackConnector</c>
+    /// (<see cref="FightController.UpdateFight"/>) or the computer player's strength counter (S 0059f350, both slots
+    /// <c>CountBuilding</c>).
     /// </summary>
     [ModApi]
-    public void DispatchDefenders(Building target, float fraction, Action<Building, int> overland)
+    public void DispatchDefenders(Building target, float fraction, Action<Building, int> overland, Action<Building, int> bySea)
     {
         int defender = target.Owner;
+        var sea = Military.SeaLink;
         foreach (var b in Village.TerritoryBuildings.ToArray())
         {
             if (b == target) overland(b, int.MaxValue);
             else if (b.Owner == defender)
             {
                 int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
-                if (n > 0) overland(b, n);
+                if (n <= 0) continue;
+                if (sea.DefendsBySea(SeaContext(true), b, target)) bySea(b, n);
+                else overland(b, n);
             }
         }
     }
@@ -464,10 +460,14 @@ public sealed class AttackDispatch : MilitaryPart
 
     /// <summary>
     /// <c>Attack::GetAttackAvailability</c> S 005759f0: 7 the attacker is in peace time; the target state 1 → 5, 2 → 1, 3 → 6,
-    /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="IsEnemyTerritoryInRange"/>) 0 when
+    /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="ISeaLink.IsInReach"/>) 0 when
     /// <c>Military_CountAttackersByKind</c> (S 00575fd0, scale 1.0, no availability test) counts a soldier of either kind, else 8;
-    /// otherwise the harbour test's reason (from 4): a harbour in range 1, reason 1 → 2, 3 → 4, 2 and 4 → 1, any other → 0. −1 for
-    /// an unknown target. [known] S 005759f0 (the count branch returns <c>(-(n != 0) &amp; ~7) + 8</c>); the menu calls it with
+    /// otherwise a landing in range (<see cref="ISeaLink.FindLanding"/>) 1, else the reason the sea link gives
+    /// (<see cref="ISeaLink.LandingFailure"/>) 1 → 2, 3 → 4, 2 and 4 → 1. −1 for an unknown target. The original's reason is the
+    /// status of the last harbour S 005b6090 evaluated, 3 or 4 after S 00574f70 (its table's "any other → 0" is not reached); the
+    /// remake's is the most telling one of the harbours in range (decision 15), and only this method reads it: every reader in the
+    /// simulation (<c>Military_IsAttackAvailable</c>, the availability test of the counts, the computer player) asks whether the
+    /// availability is 0. [known] S 005759f0 (the count branch returns <c>(-(n != 0) &amp; ~7) + 8</c>); the menu calls it with
     /// persistent = false (S 00623f50), and <c>Military_IsAttackAvailable</c> S 00575b50 is this == 0.
     /// </summary>
     public int Availability(int player, EntityId target) => BuildingById(target) is { } b ? Availability(player, b, false) : -1;
@@ -489,14 +489,17 @@ public sealed class AttackDispatch : MilitaryPart
             case AttackTargetStates.AlreadyTarget: return 3;
             case AttackTargetStates.PeaceTime: return 7;
         }
-        if (IsEnemyTerritoryInRange(b, player))
+        var sea = Military.SeaLink;
+        var c = SeaContext(persistent);
+        if (sea.IsInReach(c, b, player))
         {
             var (sword, bow) = CountAttackersByKind(b, player, 1f, persistent);
             return sword + bow != 0 ? 0 : 8;
         }
-        var reason = new StrongBox<int>(4);
-        if (IsHarbourWithinBuildingRange(b, player, reason)) return 1;
-        return reason.Value switch { 1 => 2, 3 => 4, 2 or 4 => 1, _ => 0 };
+        if (sea.FindLanding(c, b, player) is not null) return 1;
+        // S 005759f0's table; the reason is the sea link's (decision 15: the original's is the last harbour evaluated), and a code
+        // outside the table (none of the original's: its reason is 3 or 4 here) gives 1, never 0 [the remake's own]
+        return sea.LandingFailure(c, b, player) switch { 1 => 2, 3 => 4, _ => 1 };
     }
 
     /// <summary>

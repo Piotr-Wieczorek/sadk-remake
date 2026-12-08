@@ -243,7 +243,7 @@ public sealed class RuleLayerTests
     }
 
     // the stacks as master recorded them before the layers moved onto their layer classes (5dd7098; military.promotionOrder
-    // from 90ee462)
+    // from 90ee462, military.attackReach from the sea link)
     static readonly string[] ExpectedStacks =
     {
         "ai.attack=core.game:Core.Game.AI.Military.OriginalAiAttack>hill:Hill.CarefulAttackers",
@@ -253,6 +253,7 @@ public sealed class RuleLayerTests
         "chests.opened=core.game:Core.Game.Chests.OriginalChestOpened",
         "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished>builderprofession:BuilderProfession.BuilderBecomesWorker",
         "map.patternFlush=core.game:Core.Game.Entities.OriginalPatternFlush>refined:Refined.PatternFlushBothWays",
+        "military.attackReach=core.game:Core.Game.Military.OriginalAttackReach",
         "military.groupSuperiority=core.game:Core.Game.Military.OriginalGroupSuperiority>humanwave:HumanWaveMod.HumanWave",
         "military.promotionOrder=core.game:Core.Game.Military.Barracks.OriginalPromotionOrder>highestfirst:HighestFirst.HighestFirst",
         "military.soldierUpgrade=core.game:Core.Game.Military.Barracks.OriginalSoldierUpgrade>refined:Refined.PromoteOnlySoldiers",

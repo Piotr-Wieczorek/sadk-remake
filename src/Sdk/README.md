@@ -720,6 +720,10 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   S 00569970); refined's `PromoteOnlySoldiers` starts at 1;
 - `military.promotionOrder` (`IPromotionOrderRule`, base `OriginalPromotionOrder`): the order in which a try of the
   promotion looks at its levels (ascending in the original); it changes only the order (below, "Barracks");
+- `military.attackReach` (`IAttackReachRule`, base `OriginalAttackReach`): the share of a building's available soldiers it
+  can send against a target at a distance (1 up to 12 cells, 0 from 24 in the original, S 00574fe0), overland or by sea
+  (`AttackReachQuery.BySea`, with the sea link's harbours); every count of attackers and defenders asks it (below,
+  "Attacks across the water");
 - `village.placeBuilding` (`IPlaceBuildingRule`, base `OriginalPlaceBuilding`): whether a place command may place its type
   for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
   type (the original allows every type, S 00781980); refined's `PlaceOnlyWhatTheMenuOffers` allows only what the build menu
@@ -763,7 +767,7 @@ public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(belo
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
 (`[Ferry]`, `[MilitaryMission]`, `[Expedition]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`,
 `[PackageChooser]`, `[ReturnDepot]`, `[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`,
-`[ProductionCycle]`, `[SettlerOrders]`, `[VictoryCondition]`, `[SettlerClass]`, `[NoHome]`). Your class under a name
+`[ProductionCycle]`, `[SettlerOrders]`, `[VictoryCondition]`, `[SettlerClass]`, `[NoHome]`, `[SeaLink]`). Your class under a name
 core.game or another mod registers decides by its
 public constructor how it stands to the one before it, as a rule does:
 
@@ -787,7 +791,7 @@ public sealed class CountingRouter(INextHop below) : INextHop
 
 core.game's overridable base classes (`ShipFerry`, `MilitaryMission`, `ShipExpedition`, `StreetCarrier`, `FlagAdmission`,
 `NetNextHop`, `PackageChooser`, `ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`,
-`ProductionCycle`, `SettlerOrderService`, `VictoryCondition`, `HomelessSettler`) derive from
+`ProductionCycle`, `SettlerOrderService`, `VictoryCondition`, `HomelessSettler`, `SeaLink`) derive from
 `StackedPiece<TSelf, TContract>`: derive from one, take the contract in your constructor and pass it to the base, and
 override the steps you change. Every step you do not override runs the piece below; `base.Step(...)` in your override
 goes one piece down; and the base game's code at the bottom calls each step on the uppermost piece, so the steps every mod
@@ -996,6 +1000,67 @@ soldier's landmass (`navy.LinkMilitaryRoute(route, ship)`, which activates the m
 boards whoever comes, sails home (`ship.SailToOppositeRouteEnd()`, `c.Enter(MissionStates.LandReturning)`) and lands them
 there. A ship in state 0 takes an active mission up on its next still tick; `new FerryContext(navy, ship).Enter(...)` moves
 a busy ship there first.
+
+### Attacks across the water
+
+Every question of an attack or a defence about the water goes to the named piece `military.seaLink` (`Core.Game.Navy.SeaLink`,
+`[SeaLink]`, contract `ISeaLink`, `military.SeaLink`): the original's sea branches of the attack connector, one virtual
+step each. The overland reach, the walks and the soldiers' choice stay the dispatch's (`military.AttackDispatch`):
+
+- `NearestLanding` and `FindLanding`: the target owner's harbour on the target's landmass the player can land at (a route
+  from it ends at a harbour of the player with a ship ready, `CountsAsReady` for one on a route), and that one within the
+  target's territory range + 1; `LandingFailure` says why there is none (`SeaLink.Failures`: no ship, a busy ship, no
+  landing), which the attack button names;
+- `IsInReach`: whether the player can attack the target at all (its territory reaches the target's ring, or a landing);
+- `FindSeaLink`: one building's way across (`SeaLinkPair`: its own harbour, the landing, the exit and route, and the
+  distance the reach falls off over); `Reach` asks `military.attackReach` with it, `IsReachableBySea` decides whether the
+  building's soldiers count when no short walk leads there;
+- `GoesBySea` (the attackers of a building) and `DefendsBySea` (the defenders; never in the original): whether the dispatch
+  sends them through the sea slot;
+- `ShipFor` and `PrepareShip`: the ship that carries a building's soldiers, found, and taken for the fight being dispatched
+  (`ship.StartMission(route, fight)` for an idle one); null sends nobody;
+- `SeaDistanceToEnemy`: the harbours' term of a cell's distance to the enemy.
+
+Each step gets a `SeaLinkContext`: `Dispatching` is the fight whose soldiers are being sent (the attack's while
+`StartAttack` sends the attackers, the fight's while its defenders are sent) and null for every count outside a dispatch
+(the attack button, its slider, the computer players' estimates); `MissionShipsReady` is the original's switch that counts a
+ship already on a mission as ready (on only for the attackers' dispatch). A step asked outside a dispatch must not change
+the world, since the button and the estimates ask the same steps; only `PrepareShip` takes a ship. A step that walks
+(`AttackDispatch.CachedPathLength`) fills the path cache and may draw from the match's random numbers: call it where the
+original does, or the match leaves the original's step.
+
+`FindSeaLink` may return a pair of your own type (`SeaLinkPair` is a record to derive from) that carries what your
+`PrepareShip` needs: the ship you chose and how to take it. refined's `SeaAttackShipsCarryTheirFight` counts only a ship that
+can carry the fight (`src/Mods/Refined/RefinedSeaLink.cs`). A defence by sea overrides `DefendsBySea`, `FindSeaLink` (each
+building its own best pair of harbours, a landing on the target's landmass and a home on its own) and `PrepareShip`, and,
+since both ends of a defender's route are its own, a mission layer whose `LoadingEnd` and `LandingEnd` pick them by the
+target's landmass; the dispatch asks each building once, so nobody is sent twice:
+
+```csharp
+[SeaLink(MilitaryNames.SeaLink)]                       // abridged from tests/SimTestTypes/SeaLinkTestTypes.cs
+public sealed class DefendersBySea(ISeaLink below) : SeaLink(below)
+{
+    public override bool DefendsBySea(in SeaLinkContext c, Building b, Building target) =>
+        b.Owner == target.Owner && Continent(c, b.Cell) != Continent(c, target.Cell) || base.DefendsBySea(c, b, target);
+
+    public override SeaLinkPair? FindSeaLink(in SeaLinkContext c, Building b, Building target) =>
+        b.Owner == target.Owner ? BestDefencePair(c, b, target) : base.FindSeaLink(c, b, target);   // a DefencePair with its ship
+
+    public override Ship? PrepareShip(in SeaLinkContext c, Building b, Building target, SeaLinkPair? link)
+    {
+        if (link is not DefencePair p || c.Dispatching is not { } fight) return base.PrepareShip(c, b, target, link);
+        if (p.Kind == DefenceShip.StreetShip) { p.Ship.TakeOffRoute(); p.Ship.LeaveService(); }   // borrowed from its street
+        if (p.Kind != DefenceShip.OnRoute) p.Ship.StartMission(p.Route, fight);
+        p.Ship.SailTo(p.Home);                          // where its soldiers board
+        return p.Ship;
+    }
+}
+```
+
+`AttackDispatch.DispatchDefenders(target, fraction, overland, bySea)` counts or sends a defence with both slots
+(`SeaContext(persistent)` is the context it asks with), and `Reach`, `OverlandReach` and `CachedPathLength` are the
+dispatch's own measures. The navy's finders take the readiness as a predicate
+(`navy.FindNearestWithPlayerShipRoute(cell, player, owner, ship => …, ref status)`, `EvaluateRouteToPlayer`).
 
 ### Garrisons and combat
 
@@ -1956,15 +2021,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Map`: `Footprint.Cells`, `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
   `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
-- `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `DamageQuery`,
+- `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
+  `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
+  `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `DamageQuery`,
   `EnemyDistances.UpdateBuildingDistances`, `Fight`, `FightController.OutcomeOf`, `FightController.Rebind`,
   `FightController.UnlinkFromFight`, `FightGroup`, `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`,
   `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityLayer`,
-  `GroupSuperiorityQuery`, `HitThresholdQuery`, `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`,
-  `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`,
-  `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
-  `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`,
-  `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage`, `StrikeValueQuery`
+  `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackReachRule`, `IGarrisonPolicy`, `IGroupSuperiorityRule`,
+  `IMilitarySacrifices`, `ISeaLink`, `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`,
+  `MilitarySystem`, `OriginalAttackReach`, `Projectile`, `ProjectileOwner`, `SeaLinkAttribute`, `SeaLinkContext`,
+  `SeaLinkPair`, `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
+  `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
+  `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
+  `StrikeRules.TakeDamage`, `StrikeValueQuery`
 - `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
   `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
   `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
@@ -1972,7 +2041,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`, `FerryContext`,
   `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IMilitaryMission`,
   `IRouteCapacityRule`, `IShipExpedition`, `IShipFerry`, `MilitaryMission`, `MilitaryMissionAttribute`,
-  `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`,
+  `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaLink`,
   `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`,
   `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`,
   `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`, `ShipCargo.DisembarkAt`,

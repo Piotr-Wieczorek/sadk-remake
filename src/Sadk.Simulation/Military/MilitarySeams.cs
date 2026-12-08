@@ -1,4 +1,5 @@
 using Core.Game.AI;
+using Core.Game.Navy;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine;
@@ -58,41 +59,13 @@ public interface IMilitarySacrifices
 }
 
 /// <summary>
-/// The navy's side of the military (navy-and-military.md §2, §5): the harbour queries of the reach, the reachability, the
-/// availability and the origin cell, the ship of a sea attack and the soldiers' ship links. The navy implements it
-/// (Navy/NavySystem.Military.cs); without one every query finds no harbour and attacks go overland only.
+/// The navy's side of the military's links (navy-and-military.md §5): the soldiers' ship links, the harbour a soldier's ship
+/// heads for, and the fight's ships released when it is deleted. The navy implements it (Navy/NavySystem.Military.cs); without
+/// one nothing is linked. The questions of a sea attack (which harbour, which ship, how many soldiers) are the sea link's,
+/// <see cref="ISeaLink"/>.
 /// </summary>
 public interface IMilitaryNavy
 {
-    /// <summary>
-    /// <c>HarborList::FindNearestWithPlayerShipRoute(pos, shipPlayer, harbourOwner, militaryActive, status)</c> S 005b6090: of the
-    /// harbours of <paramref name="harbourOwner"/> on the landmass of <paramref name="pos"/> (list order), the nearest to it
-    /// (strict) whose <c>Harbor::EvaluateRouteToPlayer</c> S 005b48c0 for <paramref name="shipPlayer"/> is 0 (ready); its cell or
-    /// (−1, −1). <paramref name="status"/> is the last evaluation (unchanged when no harbour was evaluated).
-    /// </summary>
-    MapPos FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status) => MapPos.None;
-
-    /// <summary>
-    /// <c>HarborList::FindOwnHarborConnectedToTargetHarbor</c> S 005b65d0: the landing harbour <c>H1</c>
-    /// (<see cref="FindNearestWithPlayerShipRoute"/> at the target for the player), then the player's harbour on the landmass of
-    /// <paramref name="from"/> with an exit route to <c>H1</c>, nearest to <paramref name="from"/> and closer than 25
-    /// (<c>FindNearestConnectedTo</c> S 005b5f50); its cell or (−1, −1).
-    /// </summary>
-    MapPos FindOwnHarbourConnectedToTargetHarbour(MapPos from, MapPos target, int player, int targetOwner, bool militaryActive) => MapPos.None;
-
-    /// <summary>
-    /// <c>HarborList::FindNearestWithEnemyRoute(pos, player, filter)</c> S 005b5e00 with <c>Harbor::HasRouteToEnemyHarbor</c>
-    /// S 005b47d0: the player's harbour on the cell's landmass with a route to a harbour of an enemy (with
-    /// <paramref name="filterDiplomacy"/> not one the player ignores), nearest to the cell; its hex distance or −1.
-    /// </summary>
-    int NearestHarbourWithEnemyRoute(MapPos cell, int player, bool filterDiplomacy) => -1;
-
-    /// <summary>
-    /// The ship choice of <c>AttackConnector::SendSoldiersBySea</c> S 00575510 for one building: the ship that carries its soldiers
-    /// (linked to the route and the fight when it was idle), or none when the building sends nobody by sea.
-    /// </summary>
-    EntityId PrepareSeaAttackShip(Fight fight, Building building, Building target) => EntityId.None;
-
     /// <summary>
     /// <c>NavyLink_LinkMilitarySoldier</c> S 0053c070: the soldier's ship link set and the soldier appended to the mission's soldiers.
     /// </summary>
@@ -148,8 +121,30 @@ public sealed partial class MilitarySystem
     {
         Sacrifices = World.Systems.OfType<IMilitarySacrifices>().FirstOrDefault();
         Navy = World.Systems.OfType<IMilitaryNavy>().FirstOrDefault();
+        NavySystem = World.Systems.OfType<NavySystem>().FirstOrDefault();
         Ai = World.Systems.OfType<IMilitaryAi>().FirstOrDefault();
     }
+
+    /// <summary>
+    /// The world's navy, which the sea link asks (<see cref="SeaLinkContext.Navy"/>); null in a match without one.
+    /// </summary>
+    internal NavySystem? NavySystem { get; private set; }
+
+    /// <summary>
+    /// The match's sea link, <see cref="MilitaryNames.SeaLink"/> (the original's, <see cref="global::Core.Game.Navy.SeaLink"/>, when no mod of the set
+    /// registers one): how soldiers reach a target across the water.
+    /// </summary>
+    [ModApi]
+    public ISeaLink SeaLink => seaLink ??= World.Named.TryGet<ISeaLink>(MilitaryNames.SeaLinkRegistry, MilitaryNames.SeaLink, out var s)
+        ? s : global::Core.Game.Navy.SeaLink.Base;
+    ISeaLink? seaLink;
+
+    /// <summary>
+    /// The match's <c>military.attackReach</c> (<see cref="IAttackReachRule"/>; the original's without a rule set that holds it).
+    /// </summary>
+    [ModApi]
+    public IAttackReachRule AttackReach => attackReach ??= World.Rules.TryGet<IAttackReachRule>(out var r) ? r : OriginalAttackReach.Instance;
+    IAttackReachRule? attackReach;
 
     /// <summary>
     /// The sacrifices' seam (<see cref="IMilitarySacrifices"/>); null = neutral.
@@ -158,7 +153,7 @@ public sealed partial class MilitarySystem
     public IMilitarySacrifices? Sacrifices { get; private set; }
 
     /// <summary>
-    /// The navy's seam (<see cref="IMilitaryNavy"/>); null = no harbours.
+    /// The navy's seam (<see cref="IMilitaryNavy"/>); null = no ship links.
     /// </summary>
     internal IMilitaryNavy? Navy { get; private set; }
 
