@@ -150,7 +150,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// The ships' state machine, the named piece <c>navy.ferry</c> (<see cref="ShipFerry"/>, a mod's class under the name).
     /// </summary>
     [ModApi]
-    public IShipFerry Ferry => ferry ??= World.Catalog.Named.TryGet<IShipFerry>(NavyNames.FerryRegistry, NavyNames.Ferry, out var f)
+    public IShipFerry Ferry => ferry ??= World.Named.TryGet<IShipFerry>(NavyNames.FerryRegistry, NavyNames.Ferry, out var f)
         ? f : throw new InvalidOperationException($"no mod of the set registers the {NavyNames.Ferry}");
     IShipFerry? ferry;
 

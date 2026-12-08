@@ -192,7 +192,7 @@ public sealed partial class SettlerSystem : SimSystem
     ISettlerClass ClassNamed(string name)
     {
         if (classes.TryGetValue(name, out var c)) return c;
-        if (!World.Catalog.Named.TryGet<ISettlerClass>(SettlerClassNames.Registry, name, out c))
+        if (!World.Named.TryGet<ISettlerClass>(SettlerClassNames.Registry, name, out c))
             throw new InvalidOperationException($"the settler class {name} is registered by no mod of the set");
         return classes[name] = c;
     }

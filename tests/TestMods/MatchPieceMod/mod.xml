@@ -1,0 +1,10 @@
+<Mod id="matchpiece" version="1.0.0">
+  <Title>Route toll</Title>
+  <Description>A match setting switches a route toll on: every route a carrier is given pays the match's toll into a treasury. Chosen per match, recorded with the match, its saves and its command log.</Description>
+  <Dependencies>
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/MatchPieceMod.dll</Simulation>
+  </Assemblies>
+</Mod>

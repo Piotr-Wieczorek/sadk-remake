@@ -375,7 +375,15 @@ load order, optionally switched by a bool startup or match setting (`[Rule(Setti
 mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
 world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the match): a match with a switch off does not have
 its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
-rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
+rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum).
+Named pieces and systems take the same switches and parameters (`[Named(…, Setting = "…")]`, `[MatchSetting]` properties,
+`[SimSystem(…, Setting = "…")]`): a piece switched or parametrised by a match setting is in the catalog's recipe
+(`SimulationCatalog.Named`, with the profile's values, for the load's checks), and each world makes the stacks of the names
+it is under anew with its match settings (`World.Named`, `NamedImplementations.ForMatch`; simulation code asks
+`World.Named`); a match-switched system is placed in the tick with the others and made only by a world whose match has it
+on (`SystemType.Switch`). The match records the stacks with their values (`registry:name` and
+`owner:class[name=value]>…`, as a rule's layers) and the systems it made; the switched systems' ids enter its checksum, and
+the settings these read are not hashed by value (`tests/TestMods/MatchPieceMod`, `MatchPieceTests`). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
 remake-only), its fixes are switched in its group of the options panel (match settings: they apply to new matches, a
 running match keeps the values it started with, and so do its saves and logs). Unattended, the game's `--enable=refined`
@@ -514,7 +522,10 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   human slot is filled (`--wait`, 60 s).
 - `join` connects to the port. The host refuses it with the original's kick reasons: `!VERSION MISMATCH` (the protocol),
   `!CHECKSUM MISMATCH` (the content hash of the mod set, the registry and the rules: `--enable` and the mods must match),
-  `!PASSWORD_MISMATCH`, `!GAME FULL`. The match settings (`--setting`) are the host's.
+  `!PASSWORD_MISMATCH`, `!GAME FULL`. The match settings (`--setting`) are the host's: the content hash is taken of the mod
+  set's identity with every match setting at its declared default (`MatchIdentity.Of(catalog, registry)`), so the sides'
+  own values part nothing. A LAN room of the game carries the host's match settings to the joiners the same way
+  (`NetSession.HostRoom`, the description's remake part).
 - Each side runs `--ticks` ticks with its own `--commands` script (the `world` format; the commands are its player's and
   run two net ticks after they are submitted), prints the session's notices, then the sides exchange their per-system
   state hashes and print a summary. Exit code 0: in sync and equal; 3: a desync; 1: an error or a refusal.
@@ -609,12 +620,12 @@ original's mode, the original saves resaved section by section (the differences 
 `docs/known-bugs.md`), a 3000-tick round trip. Remake saves before `Remake Save` v5 carry those fields inline behind
 the records and load as well (`Tail` then returns the reader itself). The remake's part of a save (`Remake Save` v5,
 `SaveGame`) and a command log's header (format 8,
-`CommandLog`) record the match identity (`MatchIdentity` form 3): the registry checksum, the mods with their versions, the
-systems, the game rules' layers, the startup settings, the named implementations, the engine's version (`EngineInfo.Version`)
-and the match settings with their values (`World.MatchSettings`: a save's as they were when it was made, a log's as the
-match started; their changes during the match are commands of the log). A load or a replay takes the recorded match
-settings rather than the profile's, and warns of each other part that differs from the running mod set's (of the match
-settings only names declared on one side). An older save (v3 and before) or log (format 7 and before) records no match
+`CommandLog`) record the match identity (`MatchIdentity` form 3, `World.Identity`): the registry checksum, the mods with
+their versions, the systems the match made, the game rules' layers, the startup settings, the named implementations (each
+name's stack with its parameters' values, when a mod registered one), the engine's version (`EngineInfo.Version`) and the
+match settings with their values (`World.MatchSettings`: fixed for the match, as it started). A load or a replay takes the
+recorded match settings rather than the profile's, makes its rules, pieces and systems from them, and warns of each other
+part that differs from the running mod set's (of the match settings only names declared on one side). An older save (v3 and before) or log (format 7 and before) records no match
 settings: its match starts with each one's default.
 
 **A save's map script.** A load runs the map script again, as `GameFile_LoadMap` S 005aa7b0 does: `MatchMaps.ForSave` finds

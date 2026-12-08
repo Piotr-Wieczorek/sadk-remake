@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- mod-surface.md P17: a named piece and a system switched and parametrised per match, a route toll (Simulation/MatchPieceTests) -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

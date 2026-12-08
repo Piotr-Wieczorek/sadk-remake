@@ -333,7 +333,8 @@ public sealed partial class LanOverlayView : Control
             link = ListenOnHostPort(isPublic);
             var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = contentHash };
             int maxPlayers = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
-            var session = NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxPlayers);
+            var session = NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxPlayers,
+                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null);
             link = null;
             AttachSession(session);
             skipOwnJoin = true;

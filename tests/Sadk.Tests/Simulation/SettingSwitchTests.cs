@@ -68,7 +68,7 @@ public sealed class SettingSwitchTests
         Assert.IsType<SwitchedBelow>(below);
         Assert.Null(off.Record);                                                 // one mod registered all: nothing recorded
         NamedImplementations.Resolve(sources, errors);
-        Assert.Contains(errors.Texts(), e => e.Contains("m.on is no declared bool startup setting"));
+        Assert.Contains(errors.Texts(), e => e.Contains("m.on is no declared bool startup or match setting"));
     }
 
     [Fact]

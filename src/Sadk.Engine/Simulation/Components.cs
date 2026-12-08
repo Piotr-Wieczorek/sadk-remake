@@ -115,16 +115,16 @@ public abstract class ComponentState
 public static class ComponentTypes
 {
     /// <summary>
-    /// The registry of the component types in <see cref="SimulationCatalog.Named"/>.
+    /// The registry of the component types in <see cref="SimulationCatalog.Named"/> (a match's: <see cref="World.Named"/>).
     /// </summary>
     public const string Registry = "component";
 
     /// <summary>
-    /// The type a use names in the world's catalog, or null when no mod of the set registers it (the load refuses such a
+    /// The type a use names in the world's named implementations (<see cref="World.Named"/>), or null when no mod of the set registers it (the load refuses such a
     /// definition, <see cref="Check"/>).
     /// </summary>
     public static IComponentType? Of(World world, SlotUse use) =>
-        world.Catalog.Named.TryGet<IComponentType>(Registry, use.Use, out var type) ? type : null;
+        world.Named.TryGet<IComponentType>(Registry, use.Use, out var type) ? type : null;
 
     /// <summary>
     /// The load's check of every definition's components against a catalog: a component on a definition that is no building

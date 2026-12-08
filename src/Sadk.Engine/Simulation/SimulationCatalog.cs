@@ -51,7 +51,8 @@ public sealed class SimulationCatalog
 
     /// <summary>
     /// What runs a command of <paramref name="type"/> (<see cref="ICommandHandler"/>): the uppermost handler a mod registered
-    /// under the command's id, else the record's own (<see cref="CommandRecordHandler"/>).
+    /// under the command's id in <see cref="Named"/>, else the record's own (<see cref="CommandRecordHandler"/>). A world whose
+    /// handlers read match settings asks its own (<see cref="World.Named"/>).
     /// </summary>
     public ICommandHandler HandlerOf(CommandType type)
     {
@@ -64,7 +65,8 @@ public sealed class SimulationCatalog
     }
 
     /// <summary>
-    /// The systems in the order they run every tick.
+    /// The systems in the order they run every tick, those a match setting switches included (<see cref="SystemType.Switch"/>:
+    /// a world whose match has the switch off leaves them out, <see cref="World.Systems"/>).
     /// </summary>
     public IReadOnlyList<SystemType> Systems { get; }
 
@@ -76,7 +78,10 @@ public sealed class SimulationCatalog
 
     /// <summary>
     /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="NamedAttribute"/>; the placement rules,
-    /// <see cref="PlacementRules.Registry"/>, and core.game's work behaviours), one registry per named contract, filled from the sources in load order.
+    /// <see cref="PlacementRules.Registry"/>, and core.game's work behaviours), one registry per named contract, filled from the
+    /// sources in load order, its match-switched classes as the settings' current values decide. Which names exist is the same
+    /// in every match, so the load's checks of the definitions ask this set; a match runs by its own
+    /// (<see cref="World.Named"/>, <see cref="NamedImplementations.ForMatch"/>).
     /// </summary>
     public NamedImplementations Named { get; }
 
@@ -128,7 +133,8 @@ public sealed class SimulationCatalog
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
     /// which the switches of rules, named implementations and systems read (<see cref="RuleAttribute.Setting"/>,
     /// <see cref="NamedAttribute.Setting"/>, <see cref="SimSystemAttribute.Setting"/>) and the rules' and named
-    /// implementations' parameters (<see cref="StartupSettingAttribute"/>); a source without either needs none.
+    /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>); a source
+    /// without either needs none.
     /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>).
     /// </summary>
     public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null,
@@ -149,7 +155,12 @@ public sealed class SimulationCatalog
             {
                 if (t.GetCustomAttribute<SimSystemAttribute>() is not { } s) continue;
                 var where = t.FullName ?? t.Name;
-                if (s.Setting is { } setting && !SimulationSettings.SwitchedOn(setting, source.Owner, where, settings, diagnostics)) continue;
+                string? matchSwitch = null;
+                if (s.Setting is { } setting)
+                {
+                    if (!SimulationSettings.RuleSwitch(setting, source.Owner, where, settings, diagnostics, out var on, out matchSwitch)) continue;
+                    if (!on && matchSwitch is null) continue;
+                }
                 if (!typeof(SimSystem).IsAssignableFrom(t) || t.IsAbstract) diagnostics.Error(source.Owner, $"{where}: a [SimSystem] must be a concrete SimSystem");
                 else if (!s.Id.StartsWith(source.Owner + ".", StringComparison.Ordinal))
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
@@ -162,6 +173,7 @@ public sealed class SimulationCatalog
                     BuildOrders = t.GetCustomAttributes<BuildOrderAttribute>().ToList(),
                     Base = source.BuiltIn,
                     Replaces = s.Replaces,
+                    Switch = matchSwitch,
                 });
             }
         }
@@ -264,6 +276,11 @@ public sealed class SimulationCatalog
                 if (replacedBy.TryGetValue(replaced, out var first))
                 {
                     diagnostics.Error(s.Owner, $"the system {s.Id} replaces {replaced}, which {first} replaces already: replace {first} instead");
+                    return Array.Empty<SystemType>();
+                }
+                if (order[Position(replaced)].Switch is { } replacedSwitch)
+                {
+                    diagnostics.Error(s.Owner, $"the system {s.Id} replaces {replaced}, which the match setting {replacedSwitch} switches: replace a system every match has");
                     return Array.Empty<SystemType>();
                 }
                 replacedBy[replaced] = s.Id;

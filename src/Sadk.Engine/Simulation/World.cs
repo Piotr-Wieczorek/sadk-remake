@@ -93,8 +93,12 @@ public interface IWorldView
 public sealed partial class World : IWorldView
 {
     readonly SimSystem[] systems;
+    // the declarations of systems, in the same order: the catalog's that this match makes (SystemType.Switch)
+    readonly SystemType[] systemTypes;
     // per system whether its Update runs (false for a system another took the slot of, SimSystemAttribute.Replaces)
     readonly bool[] ticks;
+    // the match settings whose values enter the checksum through the rules', the pieces' and the switched systems' parts
+    readonly IReadOnlySet<string> matchBound;
 
     /// <summary>
     /// The systems that hold entities, in tick order: the ones <see cref="TryGet{TView}"/> and <see cref="Query"/> ask.
@@ -140,13 +144,20 @@ public sealed partial class World : IWorldView
         if (recorded is not null)
             foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
         Rules = catalog.Rules.ForMatch(MatchSettings);
+        Named = catalog.Named.ForMatch(MatchSettings);
+        matchBound = Rules.MatchBound.Concat(Named.MatchBound).Concat(catalog.Systems.Select(s => s.Switch).OfType<string>())
+            .ToHashSet(StringComparer.Ordinal);
         MapBatch = new MapUpdateBatch(this);
-        systems = catalog.Systems.Select(s => s.Create()).ToArray();
-        ticks = catalog.Systems.Select(s => s.ReplacedBy is null).ToArray();
+        // the systems this match makes (a match setting's switch leaves one out), in the catalog's order; one whose slot a
+        // system took ticks again when that system is left out
+        systemTypes = catalog.Systems.Where(s => s.RunsWith(MatchSettings)).ToArray();
+        var made = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        systems = systemTypes.Select(s => s.Create()).ToArray();
+        ticks = systemTypes.Select(s => s.ReplacedBy is null || !made.Contains(s.ReplacedBy)).ToArray();
         for (int i = 0; i < systems.Length; i++)
         {
-            systems[i].Attach(this, catalog.Systems[i].Id);
-            byId[catalog.Systems[i].Id] = systems[i];
+            systems[i].Attach(this, systemTypes[i].Id);
+            byId[systemTypes[i].Id] = systems[i];
         }
         providers = systems.OfType<IEntityProvider>().ToArray();
         inputMap = map;
@@ -174,12 +185,23 @@ public sealed partial class World : IWorldView
     public MatchSettings MatchSettings { get; }
 
     /// <summary>
-    /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of"/>: its catalog and its
-    /// registry, its rules' layers and its match settings as they are now).
+    /// The named implementations of the world's mod set (<see cref="SimulationCatalog.Named"/>), resolved before the match with
+    /// the world's <see cref="MatchSettings"/> (<see cref="NamedImplementations.ForMatch"/>: a match setting's switch puts a
+    /// class in its name's stack or leaves it out, a match setting's parameter is set). Simulation code asks this set, never the
+    /// catalog's (<c>World.Named.TryGet&lt;IProductionCycle&gt;(…)</c>), and keeps what it got for the match.
     /// </summary>
-    public MatchIdentity Identity => MatchIdentity.Of(Catalog, Registry) with
+    public NamedImplementations Named { get; }
+
+    /// <summary>
+    /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of(SimulationCatalog, Registry.Registry?)"/>:
+    /// its catalog and its registry, its systems, its rules' layers, its named implementations and its match settings as they
+    /// are now).
+    /// </summary>
+    public MatchIdentity Identity => MatchIdentity.OfSet(Catalog, Registry) with
     {
+        Systems = systemTypes.Select(s => (s.Id, s.Owner)).ToList(),
         Rules = Rules.Record,
+        Named = Named.Record,
         MatchSettings = MatchSettings.Record,
     };
 
@@ -451,9 +473,10 @@ public sealed partial class World : IWorldView
     {
         foreach (var type in Catalog.PhaseOrder(phase))
         {
-            PostLoadSection(byId[type.Id], phase);
-            byId[type.Id].Build(phase, build);
-            AfterPostLoadSection(byId[type.Id], phase);
+            if (!byId.TryGetValue(type.Id, out var system)) continue;   // switched off for this match
+            PostLoadSection(system, phase);
+            system.Build(phase, build);
+            AfterPostLoadSection(system, phase);
         }
     }
 
@@ -499,7 +522,7 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) through its handler
-    /// (<see cref="SimulationCatalog.HandlerOf"/>: a mod's, else the record's own) and emits <see cref="CommandResolved"/>, then
+    /// (<see cref="HandlerOf"/>: a mod's, else the record's own) and emits <see cref="CommandResolved"/>, then
     /// delivers the events it emitted to their handlers (<see cref="On{T}"/>), whether the command runs in a tick or in the gap
     /// before one. A refused command changes nothing.
     /// </summary>
@@ -508,12 +531,30 @@ public sealed partial class World : IWorldView
         CheckThread();
         var type = Catalog.Commands.Of(command);
         var ctx = new CommandContext(this, sender);
-        var handler = Catalog.HandlerOf(type);
+        var handler = HandlerOf(type);
         var result = handler.Validate(command, ctx);
         if (result.Accepted) handler.Execute(command, ctx);
         Emit(new CommandResolved(sender, type.Id, result));
         DeliverEvents();
         return result;
+    }
+
+    readonly Dictionary<Type, ICommandHandler> handlers = new();
+
+    /// <summary>
+    /// What runs a command of <paramref name="type"/> in this match: the catalog's answer (<see cref="SimulationCatalog.HandlerOf"/>)
+    /// while the match runs the catalog's named implementations, else the uppermost handler of the match's own
+    /// (<see cref="Named"/>) under the command's id, or the record's own (<see cref="CommandRecordHandler"/>).
+    /// </summary>
+    public ICommandHandler HandlerOf(CommandType type)
+    {
+        if (ReferenceEquals(Named, Catalog.Named)) return Catalog.HandlerOf(type);
+        lock (handlers)
+        {
+            if (!handlers.TryGetValue(type.Type, out var h))
+                handlers[type.Type] = h = Named.TryGet<ICommandHandler>(CommandHandlers.Registry, type.Id, out var registered) ? registered : CommandRecordHandler.Instance;
+            return h;
+        }
     }
 
     /// <summary>
@@ -534,9 +575,10 @@ public sealed partial class World : IWorldView
     /// (<see cref="ChecksumWriter"/>). It is pluggable (the maintainer, 2026-11-20): first the original's checksum,
     /// <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6): the random generator, the systems of the original's
     /// list in its order (<see cref="SimSystem.ChecksumOrder"/>) and the unique id counter; then what the simulation mods
-    /// register: the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match settings no rule
-    /// reads (<see cref="MatchSettings"/>), the named implementations when a mod added or replaced one
-    /// (<see cref="NamedImplementations.WriteChecksum"/>), every other system's <see cref="SimSystem.WriteChecksum"/> in tick
+    /// register: the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match settings no rule, piece
+    /// or system switch reads (<see cref="MatchSettings"/>), the named implementations when a mod added or replaced one or one
+    /// reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the systems a match setting switched
+    /// on, every other system's <see cref="SimSystem.WriteChecksum"/> in tick
     /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
     /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
     /// bookkeeping) is in <see cref="ComputeStateHash"/> only.
@@ -547,15 +589,28 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         foreach (var s in systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder)) s.WriteChecksum(w);
         Ids.WriteChecksum(w);
-        Rules.WriteChecksum(w);
-        MatchSettings.WriteChecksum(w, Rules.MatchBound);
-        Catalog.Named.WriteChecksum(w);
+        WriteMatchChecksum(w);
         foreach (var s in systems)
         {
             if (s.ChecksumOrder == int.MaxValue) s.WriteChecksum(w);
             if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
         }
         return w.Value;
+    }
+
+    /// <summary>
+    /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
+    /// (<see cref="RuleSet.WriteChecksum"/>), the match settings that no layer, piece or system switch reads, by their values
+    /// (<see cref="MatchSettings"/>), the named implementations' fingerprint (<see cref="NamedImplementations.WriteChecksum"/>),
+    /// then the id of every system a match setting switched on, in tick order. Nothing for the base game alone.
+    /// </summary>
+    void WriteMatchChecksum(ChecksumWriter w)
+    {
+        Rules.WriteChecksum(w);
+        MatchSettings.WriteChecksum(w, matchBound);
+        Named.WriteChecksum(w);
+        foreach (var type in systemTypes)
+            if (type.Switch is not null) w.String(type.Id);
     }
 
     /// <summary>
@@ -569,9 +624,7 @@ public sealed partial class World : IWorldView
         w.Int32(Tick);
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
-        Rules.WriteChecksum(w);
-        MatchSettings.WriteChecksum(w, Rules.MatchBound);
-        Catalog.Named.WriteChecksum(w);
+        WriteMatchChecksum(w);
         foreach (var s in systems)
         {
             s.WriteState(w);

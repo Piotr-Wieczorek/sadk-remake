@@ -35,10 +35,7 @@ static partial class Program
         catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
         var matchSettings = set.Simulation!.MatchSettings(defaults: true);
         matchSettings.Apply(log.Identity.MatchSettings ?? Array.Empty<(string, string)>());
-        var replayIdentity = Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry) with
-        {
-            Rules = set.Simulation!.Rules.ForMatch(matchSettings).Record,
-        };
+        var replayIdentity = Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry, matchSettings);
         foreach (var warning in log.Identity.Compare(replayIdentity, "the log"))
             Console.WriteLine($"warning: {warning}");
         Sadk.Engine.Simulation.WorldInputs? inputs = null;

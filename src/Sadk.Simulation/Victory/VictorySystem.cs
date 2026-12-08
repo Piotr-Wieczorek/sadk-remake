@@ -96,7 +96,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
             if (condition is null || conditionMode != mode)
             {
                 conditionName = ConditionRule.Condition(new VictoryConditionQuery(mode, World.Setup.Victory));
-                condition = World.Catalog.Named.TryGet<IVictoryCondition>(VictoryConditionNames.Registry, conditionName, out var named) ? named
+                condition = World.Named.TryGet<IVictoryCondition>(VictoryConditionNames.Registry, conditionName, out var named) ? named
                     : BaseConditions.GetValueOrDefault(conditionName) ?? BaseConditions[VictoryConditionNames.Endless];
                 conditionMode = mode;
             }

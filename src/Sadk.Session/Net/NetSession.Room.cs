@@ -12,7 +12,9 @@ public sealed partial class NetSession
     /// <summary>
     /// Opens a pre-game room as host without a pre-built <see cref="MatchSetup"/> (<c>ServerList::CreateGameServer</c>
     /// S 0046aaa0, <c>ConnectAndJoin</c> S 0040ad60): slot 0 is the host, slots <c>1..maxPlayers-1</c> are open, and the
-    /// remaining slots are cleared.
+    /// remaining slots are cleared. <paramref name="matchSettings"/> are the host's values of the mod set's match settings
+    /// (<see cref="World.MatchSettings"/>; the remake's part of the description, left off the wire in crossplay): every peer's
+    /// world takes them (<see cref="MatchSettings"/>); none, or an empty list, leaves the description as the original's.
     /// </summary>
     public static NetSession HostRoom(
         INetLink link,
@@ -25,11 +27,12 @@ public sealed partial class NetSession
         sbyte winCondition = 1,
         sbyte fogOfWar = 0,
         byte mapFileType = 0,
-        sbyte rankedGame = 0)
+        sbyte rankedGame = 0,
+        IReadOnlyList<(string Name, string Value)>? matchSettings = null)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
         var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
-        session.InitRoomHost(mapName, mapGuid, maxPlayers, startResources, winCondition, fogOfWar, mapFileType, rankedGame);
+        session.InitRoomHost(mapName, mapGuid, maxPlayers, startResources, winCondition, fogOfWar, mapFileType, rankedGame, matchSettings);
         return session;
     }
 
@@ -41,7 +44,8 @@ public sealed partial class NetSession
         sbyte winCondition,
         sbyte fogOfWar,
         byte mapFileType,
-        sbyte rankedGame)
+        sbyte rankedGame,
+        IReadOnlyList<(string Name, string Value)>? matchSettings)
     {
         lock (sync)
         {
@@ -60,6 +64,7 @@ public sealed partial class NetSession
                 MapFileType = mapFileType,
                 RankedGame = rankedGame,
                 PasswordMd5 = (byte[])passwordMd5.Clone(),
+                MatchSettings = matchSettings is { Count: > 0 } ? matchSettings.ToArray() : null,
             };
             for (int i = 0; i < SessionDescription.SlotCount; i++)
             {

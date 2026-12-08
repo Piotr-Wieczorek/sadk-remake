@@ -117,7 +117,7 @@ public sealed partial class TransportSystem : SimSystem
     public IReturnDepot ReturnDepot => returnDepot;
 
     T Named<T>(string registry, string name) where T : class =>
-        World.Catalog.Named.TryGet<T>(registry, name, out var implementation) ? implementation
+        World.Named.TryGet<T>(registry, name, out var implementation) ? implementation
             : throw new InvalidOperationException($"the transport asks for {name} in {registry}, which no mod of the set registers");
 
     /// <summary>

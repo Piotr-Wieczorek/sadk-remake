@@ -29,7 +29,7 @@ public sealed partial class AiPlayer
     TaskSchedule Schedule()
     {
         if (schedule is not null && ReferenceEquals(schedule.Profile, Profile)) return schedule;
-        var named = World.Catalog.Named;
+        var named = World.Named;
         var registry = named.Registry(AiTaskNames.Registry);
         var tasks = AiTaskNames.Base.Select(name => named.TryGet<IAiTask>(AiTaskNames.Registry, name, out var task) ? task : BaseTask(name)).ToArray();
         var after = AiTaskNames.Base.Select(_ => new List<(IAiTask, SlotUse)>()).ToArray();

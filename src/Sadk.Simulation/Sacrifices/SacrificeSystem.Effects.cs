@@ -109,7 +109,7 @@ public sealed partial class SacrificeSystem
     {
         if (resolvedEffects.TryGetValue(s.Definition, out var done)) return done;
         var def = s.Def;
-        var named = World.Catalog.Named;
+        var named = World.Named;
         var list = new ResolvedEffect[def.Effects.Count + def.NamedEffects.Count];
         for (int i = 0; i < def.Effects.Count; i++)
         {

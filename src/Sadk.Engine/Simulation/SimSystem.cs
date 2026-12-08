@@ -105,10 +105,21 @@ public sealed class SimSystemAttribute : Attribute
     public string? Replaces { get; set; }
 
     /// <summary>
-    /// A bool <see cref="Mods.SettingScope.Startup"/> setting (a name without a dot is the mod's own) that switches the system, as
-    /// <see cref="RuleAttribute.Setting"/> switches a rule: while it is false the system is not declared, as if the mod had
-    /// none (no tick, no state, not in the match's record of systems), so the other systems are placed relative to systems
-    /// that are always there.
+    /// A setting of type bool (a name without a dot is the mod's own) that switches the system, as
+    /// <see cref="RuleAttribute.Setting"/> switches a rule.
+    /// <para>
+    /// A <see cref="Mods.SettingScope.Startup"/> setting decides once, when the mod set's systems are collected: while it is
+    /// false the system is not declared, as if the mod had none (no tick, no state, not in the match's record of systems), so
+    /// the other systems are placed relative to systems that are always there.
+    /// </para>
+    /// <para>
+    /// A <see cref="Mods.SettingScope.Match"/> setting decides for each match, when its world is made (fixed for the match):
+    /// the system is declared and placed in the tick as any other, and a world whose match has it off does not make it (no
+    /// tick, no state, no save section, not in the match's record of systems; <see cref="World.TryGetSystem{T}"/> finds none),
+    /// while the other systems keep their order. A system it replaces ticks again in such a match. A system switched by a
+    /// match setting cannot be replaced (<see cref="Replaces"/>). The ids of the switched systems a match runs enter its
+    /// checksum, the setting's value does not (a match with every such system off checksums as one without the mod's systems).
+    /// </para>
     /// </summary>
     public string? Setting { get; set; }
 }
@@ -139,6 +150,18 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     /// run.
     /// </summary>
     public string? ReplacedBy { get; init; }
+
+    /// <summary>
+    /// The bool match setting that switches the system for each match (<see cref="SimSystemAttribute.Setting"/>), or null: a
+    /// world whose match has it off does not make the system.
+    /// </summary>
+    public string? Switch { get; init; }
+
+    /// <summary>
+    /// Whether a world with <paramref name="settings"/> makes the system: always without a <see cref="Switch"/>, else while the
+    /// switch is on.
+    /// </summary>
+    public bool RunsWith(MatchSettings settings) => Switch is null || settings.Get<bool>(Switch);
 
     internal SimSystem Create()
     {

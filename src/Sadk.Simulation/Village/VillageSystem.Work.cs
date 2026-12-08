@@ -8,7 +8,7 @@ namespace Core.Game.Village;
 /// <remarks>
 /// <para>
 /// The work behaviours of the building types (docs/remake/mods.md §14.1): each type's behaviour by name from the mod set's
-/// registry (SimulationCatalog.Named), resolved once per type, and the view of their properties for the presentation.
+/// registry (World.Named, the match's), resolved once per type, and the view of their properties for the presentation.
 /// </para>
 /// </remarks>
 public sealed partial class VillageSystem : IWorkBehaviourView
@@ -29,7 +29,7 @@ public sealed partial class VillageSystem : IWorkBehaviourView
     {
         if (works.TryGetValue(type, out var work)) return work;
         var name = WorkBehaviourNames.Of(type);
-        if (!World.Catalog.Named.TryGet<IWorkBehaviour>(WorkBehaviourNames.Registry, name, out work))
+        if (!World.Named.TryGet<IWorkBehaviour>(WorkBehaviourNames.Registry, name, out work))
             throw new InvalidOperationException($"the building {type.Name} runs the work behaviour {name}, which no mod of the set registers");
         works[type] = work;
         return work;
@@ -43,7 +43,7 @@ public sealed partial class VillageSystem : IWorkBehaviourView
     {
         if (World.Registry is not { } registry) return;
         var diagnostics = new Diagnostics();
-        WorkBehaviourNames.Check(registry, World.Catalog.Named, diagnostics);
+        WorkBehaviourNames.Check(registry, World.Named, diagnostics);
         if (diagnostics.HasErrors) throw new InvalidOperationException(diagnostics.Errors.First().ToString());
         foreach (var e in registry.Entries(BaseKinds.Building))
             if (e.Definition is BuildingDef d) WorkOf(d);

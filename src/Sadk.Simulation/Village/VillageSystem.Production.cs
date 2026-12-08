@@ -51,7 +51,7 @@ public sealed partial class VillageSystem
     /// original's; a mod's over it): every production call of the village goes through it.
     /// </summary>
     public IProductionCycle Production => production ??=
-        World.Catalog.Named.TryGet<IProductionCycle>(VillageNames.ProductionRegistry, VillageNames.Production, out var cycle) ? cycle
+        World.Named.TryGet<IProductionCycle>(VillageNames.ProductionRegistry, VillageNames.Production, out var cycle) ? cycle
             : throw new InvalidOperationException($"the village asks for {VillageNames.Production}, which no mod of the set registers");
 
     /// <summary>

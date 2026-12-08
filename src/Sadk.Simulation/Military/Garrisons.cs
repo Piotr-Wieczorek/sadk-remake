@@ -61,7 +61,7 @@ public sealed class Garrisons : MilitaryPart
     {
         if (policies.TryGetValue(type, out var known)) return known;
         var name = GarrisonPolicies.Of(type);
-        IGarrisonPolicy policy = World.Catalog.Named.TryGet<IGarrisonPolicy>(GarrisonPolicies.Registry, name, out var named) ? named
+        IGarrisonPolicy policy = World.Named.TryGet<IGarrisonPolicy>(GarrisonPolicies.Registry, name, out var named) ? named
             : name == GarrisonPolicies.Original ? GarrisonPolicy.Base
             : throw new InvalidOperationException($"the building {type.Name} runs the garrison policy {name}, which no mod of the set registers");
         policies[type] = policy;

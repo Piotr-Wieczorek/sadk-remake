@@ -98,7 +98,7 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
     protected override Job Plan(in WorkContext job)
     {
         var production = job.Building.Definition.Production;
-        return Read(production.Behaviour, production, job.Village.World.Registry!, job.Village.World.Catalog.Named, problems: null);
+        return Read(production.Behaviour, production, job.Village.World.Registry!, job.Village.World.Named, problems: null);
     }
 
     /// <summary>

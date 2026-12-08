@@ -585,7 +585,7 @@ public sealed class Job
 
     /// <summary>
     /// A step of a mod's kind (<see cref="IJobStepKind"/>) with <paramref name="parameters"/> (what a step list's element
-    /// gives it); a behaviour gets the kind of a name from the world's catalog (<c>World.Catalog.Named</c>, registry
+    /// gives it); a behaviour gets the kind of a name from the match's named implementations (<c>World.Named</c>, registry
     /// <see cref="JobStepKinds.Registry"/>).
     /// </summary>
     public Job Do(IJobStepKind kind, SlotUse? parameters = null)

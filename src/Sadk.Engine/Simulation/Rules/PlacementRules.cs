@@ -61,7 +61,7 @@ public sealed class PlacementRuleAttribute(string name) : NamedAttribute(name);
 public static class PlacementRules
 {
     /// <summary>
-    /// The registry of the placement rules in <see cref="SimulationCatalog.Named"/>.
+    /// The registry of the placement rules in <see cref="SimulationCatalog.Named"/> (a match's: <see cref="World.Named"/>).
     /// </summary>
     public const string Registry = "placement";
 
@@ -76,7 +76,7 @@ public static class PlacementRules
         if (uses.Count == 0) return true;
         foreach (var use in uses)
         {
-            if (!world.Catalog.Named.TryGet<IPlacementRule>(Registry, use.Use, out var rule))
+            if (!world.Named.TryGet<IPlacementRule>(Registry, use.Use, out var rule))
                 throw new InvalidOperationException($"{type}: no placement rule '{use.Use}' is registered");
             if (!rule.Allows(new PlacementSite(world, type, cell, player, use))) return false;
         }

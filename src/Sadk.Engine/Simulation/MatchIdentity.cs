@@ -4,8 +4,9 @@ namespace Sadk.Engine.Simulation;
 /// What a match ran with, as a save and a command log record it (docs/remake/mods.md §9.1, §10): the registry checksum
 /// (mods.md §6.5), the match set (the simulation mods in load order, id and version), the systems of the tick (id and owner),
 /// the game rules with their layers (<see cref="RuleSet.Record"/>), the startup settings with their values
-/// (<see cref="Mods.ModSettings.Startup"/>) and, when a mod added or replaced one, the named implementations
-/// (<see cref="NamedImplementations.Record"/>: the work behaviours), the engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>)
+/// (<see cref="Mods.ModSettings.Startup"/>) and, when a mod added or replaced one or one reads a match setting, the named
+/// implementations (<see cref="NamedImplementations.Record"/>: the work behaviours, the stacks of pieces with their parameters),
+/// the engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>)
 /// and the match settings with their values (<see cref="Simulation.MatchSettings.Record"/>: a save's as they were when it was
 /// made, a log's as the match started; a load or a replay takes them, the commands of the log change them). A load or replay compares it with the running mod set's (<see cref="Compare"/>) and
 /// warns of every part that differs: the match goes on by the running set's code and data, which differs from the recorded
@@ -34,7 +35,8 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Id, string Version)>? Mods { get; init; }
 
     /// <summary>
-    /// The systems of the tick in their order, as id and owner.
+    /// The systems of the tick in their order, as id and owner: those the match made (a system a match setting switched off
+    /// is not among them).
     /// </summary>
     public IReadOnlyList<(string Id, string Owner)>? Systems { get; init; }
 
@@ -49,8 +51,9 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Name, string Value)>? StartupSettings { get; init; }
 
     /// <summary>
-    /// The named implementations, <c>registry:name</c> and <c>owner:class</c> in name order (<see cref="NamedImplementations.Record"/>);
-    /// null when the base game alone registered them, or not recorded (form 1).
+    /// The named implementations, <c>registry:name</c> and each name's stack as <c>owner:class[name=value,…]</c> joined by
+    /// <c>&gt;</c>, bottom first, in name order (<see cref="NamedImplementations.Record"/>: the form of a rule's layers, the
+    /// values of startup and match settings alike); null when the base game alone registered them, or not recorded (form 1).
     /// </summary>
     public IReadOnlyList<(string Name, string Implementation)>? Named { get; init; }
 
@@ -66,20 +69,41 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Name, string Value)>? MatchSettings { get; init; }
 
     /// <summary>
-    /// The identity of a mod set's simulation: its catalog's match set, systems, rules, startup settings and named
-    /// implementations, the match settings with the values a new match takes, the registry's checksum and the engine's
-    /// version. A world's (<see cref="World.Identity"/>) has its own rules' layers and match settings.
+    /// The identity of a mod set's simulation, the same on every machine that loads the set whatever its profile says: a match
+    /// of the catalog with each match setting at its declared default (<see cref="Of(SimulationCatalog, Registry.Registry?, Simulation.MatchSettings)"/>).
+    /// The join gate hashes it with the match settings' values left out (<c>NetSession.ContentHash</c>): a joiner takes the
+    /// host's values, so what the profile of either holds does not part them. A world's (<see cref="World.Identity"/>) has its
+    /// own match's parts.
     /// </summary>
-    public static MatchIdentity Of(SimulationCatalog catalog, Registry.Registry? registry) => new()
+    public static MatchIdentity Of(SimulationCatalog catalog, Registry.Registry? registry) =>
+        Of(catalog, registry, catalog.MatchSettings(defaults: true));
+
+    /// <summary>
+    /// The identity of a match of the catalog that runs with <paramref name="settings"/>: the mod set's parts (the registry's
+    /// checksum, the match set, the startup settings, the engine's version), the systems that match makes, its rules' layers
+    /// (<see cref="RuleSet.ForMatch"/>), its named implementations (<see cref="NamedImplementations.ForMatch"/>) and the match
+    /// settings with their values, as <see cref="World.Identity"/> has them for a world made with them (a replay compares a
+    /// log with it before it makes the world).
+    /// </summary>
+    public static MatchIdentity Of(SimulationCatalog catalog, Registry.Registry? registry, MatchSettings settings) => OfSet(catalog, registry) with
+    {
+        Systems = catalog.Systems.Where(s => s.RunsWith(settings)).Select(s => (s.Id, s.Owner)).ToList(),
+        Rules = catalog.Rules.ForMatch(settings).Record,
+        Named = catalog.Named.ForMatch(settings).Record,
+        MatchSettings = settings.Record,
+    };
+
+    /// <summary>
+    /// The parts of the identity that are the mod set's in every match: the registry's checksum, the match set, the startup
+    /// settings and the engine's version; the match's parts (systems, rules, named implementations, match settings) are left
+    /// for the caller.
+    /// </summary>
+    internal static MatchIdentity OfSet(SimulationCatalog catalog, Registry.Registry? registry) => new()
     {
         RegistryChecksum = registry?.Checksum ?? "",
         Mods = catalog.MatchSet,
-        Systems = catalog.Systems.Select(s => (s.Id, s.Owner)).ToList(),
-        Rules = catalog.Rules.Record,
         StartupSettings = catalog.StartupSettings,
-        Named = catalog.Named.Record,
         EngineVersion = Sadk.Engine.Mods.EngineInfo.Version.ToString(),
-        MatchSettings = catalog.MatchSettings().Record,
     };
 
     /// <summary>

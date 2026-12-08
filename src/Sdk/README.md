@@ -630,8 +630,8 @@ Some decisions of the simulation are **game rules**: small interfaces with `[Gam
 and core.game implements as the original does (the original's addresses are in their descriptions). A mod changes one with
 a class marked `[Rule]` in its simulation assembly, without Harmony: a constructor that takes the rule's interface
 **wraps** the implementation below (call it, or not); a constructor without parameters **replaces** it. Mods stack in load
-order (name `core.game` among your dependencies, and any mod whose rule you build on). `Setting` names a bool startup
-setting of your mod that switches the implementation; while it is off, the rule is the one below.
+order (name `core.game` among your dependencies, and any mod whose rule you build on). `Setting` names a bool setting of
+your mod that switches the implementation; while it is off, the rule is the one below.
 
 **Build on the answer below.** Another mod may sit below yours (or above it), so a wrapper starts from what the rule below
 answers and changes only what it is about: double `below.Amount(q)`, not `q.Amount`; add a place to `below.Capacity(q)`;
@@ -670,7 +670,8 @@ A switch or a parameter may be a match setting instead (`SettingScope.Match`; a 
 `[MatchSetting("name")]`): each match decides with the value it starts with, and keeps it to its end. A match with the switch
 off does not have your layer (the implementation below runs, so one must exist); a change in the options applies to the next
 match. The match saves, logs and checksums the values (`World.MatchSettings`), so a load and a replay run as the match did.
-refined switches its fixes this way.
+refined switches its fixes this way. Named pieces and systems take match settings the same way ("Named pieces stack",
+"Settings").
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
@@ -780,6 +781,36 @@ public sealed class RefusingDepots(IReturnDepot below) : ReturnDepotChooser(belo
 A match records each name's stack bottom first (`core.game:Core.Game.Transport.ReturnDepotChooser>warehouseban:…`), as
 it records a rule's layers. A step a subclass of a base class adds (`DestroyShipsEffect.Sinks`) reaches the nearest piece
 of that subclass (`TopmostOf<T>()`, `NextBelowOf<T>()`), so a plain wrapper above it does not cut it off.
+
+**Switches and parameters, per match or per mod set.** As a rule's layer, a piece takes `Setting` (a bool setting that puts
+it in its name's stack or leaves it out) and setting properties (`[StartupSetting("name")]`, `[MatchSetting("name")]`). A
+startup setting decides once, when the mods load. A match setting decides for each match, with the value the match starts
+with (the options' for a new match, the host's for every peer of a network match, the recorded one for a load or a
+replay): the world makes the stacks of every name such a piece is under anew, with your piece in or out and its properties
+set, and runs by them to its end (`World.Named`; a change in the options applies to the next match). A match with your
+switch off has the piece below in your place, so something must be registered under the name before yours; with every such
+piece off, the match checksums as one without them. The match records each stack with its values
+(`core.game:Core.Game.Transport.NetNextHop>matchpiece:MatchPieceMod.TollRouter[tollCoins=4]`) in its saves and its command
+log. Ask for a piece through `World.Named`, never through the catalog (`World.Catalog.Named` holds the stacks of the
+options' current values, for the load's checks).
+
+```csharp
+[NextHop(TransportNames.NextHop, Setting = "toll")]    // tests/TestMods/MatchPieceMod; s.Bool("toll", false, SettingScope.Match)
+public sealed class TollRouter(INextHop below) : NetNextHop(below)
+{
+    [MatchSetting("tollCoins")] public int Coins { get; set; } = 1;     // s.Int("tollCoins", 2, 1, 9, SettingScope.Match)
+
+    public override MapPos NextHop(in NextHopContext hop)
+    {
+        if (hop.Purpose == NextHopPurpose.Route) hop.Transport.World.System<Treasury>().Collected += Coins;   // the state is the system's
+        return base.NextHop(hop);
+    }
+}
+```
+
+A piece keeps no state of a match: one object may serve several matches (every match of the mod set, when no match setting
+decides it), and a match may make a new one at any load. What a piece changes lives on the entity it acts on, behind
+operations, or in a system or component of your mod with `[Saved]` members, as `Treasury` above.
 
 ### Sacrifice effects
 
@@ -1487,20 +1518,33 @@ A mod declares its settings in a settings stage, which runs before the data stag
 added in `OnLoad` with `ctx.AddSettingsStage(...)`. A name without a dot becomes `<mod id>.<name>`. `Bool`, `Int`, `Float`
 and `String` declare a value; `Int` and `Float` with a minimum and a maximum are shown as a slider, `Choice` (a text that
 is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
-once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
-applies the next time the mods load) and `Match` (part of the match: a new match starts with the options' value, the
-match keeps it to its end and saves, logs and checksums it: `World.MatchSettings.Get<T>`; a change in the options applies to
-the next match). A setting is labelled by the text key `!<full name>` from your text
+once), `Startup` (read during the data stage and by game rules, named pieces and systems, part of the mod set, the host's
+values win; a change applies the next time the mods load) and `Match` (part of the match: a new match starts with the
+options' value, a network match with the host's, the match keeps it to its end and saves, logs and checksums it:
+`World.MatchSettings.Get<T>`; a change in the options applies to the next match). A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
 
-A startup setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
-(`[Rule(Setting = …)]`, which takes a bool match setting too, switched during the match), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
+A setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
+(`[Rule(Setting = …)]`), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
 decision: `[PlacementRule("vikings.onContinent", Setting = "continents")]`) and on a system
 (`[SimSystem("vikings.raids", …, Setting = "raids")]`). While it is false the piece is left out as if your mod had none:
-a name it replaces keeps the earlier mod's implementation, a switched-off system does not run, holds no state and is not in
-the match's record (so place your other systems relative to systems that are always there). A rule's or a named
-implementation's numbers come from startup settings with `[StartupSetting]` properties ("Game rules"). The base game uses
-none of these, so a match without your mod runs as the original.
+a name it replaces keeps the earlier mod's implementation, a switched-off system does not run, holds no state, saves no
+section and is not in the match's record. A rule's or a named implementation's numbers come from setting properties
+(`[StartupSetting]`, `[MatchSetting]`: "Game rules", "Named pieces stack"). The scope of the setting decides when:
+
+| | startup setting | match setting |
+|---|---|---|
+| decided | once, when the mods load | for each match, when its world is made, and kept to its end |
+| a switch off | the class is not in the mod set | the class is not in that match's stack; a system is not made in that match |
+| needs | nothing | something below a switched rule layer or piece (the match with it off runs that); a switched system cannot be replaced (`Replaces`), and a system it replaces ticks again in a match with it off |
+| other systems | place them relative to systems that are always there | keep their order in a match without it |
+| recorded | the startup settings and the layers, pieces and systems that are in | the match's layers, pieces (with their values) and systems, and the match settings, in the save and the log |
+| network | part of the mod set, which the join compares | the host's values go to every peer |
+
+The join of a network match compares the mod sets, not anyone's match options: two machines whose options hold other
+values of your match settings may play together, both with the host's. A match with every match-switched layer, piece and
+system of your mod off checksums as the original's (a match setting your code reads only through `World.MatchSettings.Get`
+enters the checksum by its value), and the base game uses none of these, so a match without your mod runs as the original.
 
 Where the options show them is yours to choose. The tabs are an open registry: the engine's `display` (window and graphics
 quality, effects, performance), `graphics` (landscape, objects, shadows, water), `audio`, `keys` (core.game's camera and
@@ -1511,7 +1555,7 @@ note. Sections stand in the order they are inserted (the engine's first, then th
 bindings come last). A section that names no tab, or one no loaded mod adds, goes onto a tab of your own under your mod's
 title, and so do settings declared before any `Section`. Every section is always shown; `Unlisted()` keeps the settings
 after it stored but out of the options. A match setting's control sets the value
-the next match starts with; opened in a match, it shows the match's value and sends a change as the match's command.
+the next match starts with (the match settings stand under a note that says so); a running match keeps its own.
 
 ```csharp
 public sealed class VikingsSettings : ISettingsStage               // ctx.AddSettingsStage(new VikingsSettings()) in OnLoad

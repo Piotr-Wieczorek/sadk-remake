@@ -244,7 +244,7 @@ public sealed partial class VillageSystem
     /// original's; a mod's over it): the order system's supplier search, its choice of order, the spawn and the link go through it.
     /// </summary>
     public ISettlerOrders OrderService => orderService ??=
-        World.Catalog.Named.TryGet<ISettlerOrders>(VillageNames.OrdersRegistry, VillageNames.Orders, out var service) ? service
+        World.Named.TryGet<ISettlerOrders>(VillageNames.OrdersRegistry, VillageNames.Orders, out var service) ? service
             : throw new InvalidOperationException($"the village asks for {VillageNames.Orders}, which no mod of the set registers");
 
     /// <summary>
