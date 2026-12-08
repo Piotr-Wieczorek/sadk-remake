@@ -28,6 +28,19 @@ public interface IRouteCapacityRule
 }
 
 /// <summary>
+/// The base of a layer of <c>navy.routeCapacity</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class RouteCapacityLayer(IRouteCapacityRule below) : StackedRule<IRouteCapacityRule>(below), IRouteCapacityRule
+{
+    /// <inheritdoc cref="IRouteCapacityRule.Capacity"/>
+    public virtual int Capacity(in RouteCapacityQuery q) => Below.Capacity(q);
+}
+
+/// <summary>
 /// The original's capacity: one ship per player and route (S 005b6d30, <c>!HasPlayerEntry</c> S 005b6bb0).
 /// </summary>
 [Rule]

@@ -2,7 +2,7 @@
   <Title>Accessibility demo: combat (round 1)</Title>
   <Description>Sets up the combat features of the first accessibility round for player 0 (a Bavarian god) against a Scots computer player on MP_2P_steinfjord, as a script mod on the supported surface: towers carry the territory to the enemy's border, an archery tower there shoots the enemy's settlers, the Doctrine of the Human Wave runs and the swordsmen attack. Each step posts a message at its place.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
     <Requires id="archery"/>
     <Requires id="humanwave"/>
   </Dependencies>

@@ -36,11 +36,11 @@ public sealed class FleetSettings : ISettingsStage
 /// docks: a ferry beyond them waits for a free one.
 /// </summary>
 [Rule]
-public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
+public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLayer(below)
 {
     [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
 
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, below.Capacity(q)) : below.Capacity(q);
+    public override int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, base.Capacity(q)) : base.Capacity(q);
 }
 
 /// <summary>

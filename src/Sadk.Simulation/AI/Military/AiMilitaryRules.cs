@@ -38,10 +38,9 @@ public readonly record struct AiAttackWeights(float ModeFactor, float OwnStrengt
 /// a pure function of its query: the draw stays with the attack execution, so a rule changes no random sequence.
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class Cautious(IAiAttackRule below) : IAiAttackRule
+/// public sealed class Cautious(IAiAttackRule below) : AiAttackLayer(below)
 /// {
-///     public bool TooWeak(in AiAttackQuery q) => q.Ratio < 1f || below.TooWeak(q);       // twice as strong at least
-///     public bool Attacks(in AiAttackQuery q, in AiAttackWeights w) => below.Attacks(q, w);
+///     public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 1f || base.TooWeak(q);   // twice as strong at least
 /// }
 /// ]]></code>
 /// </summary>
@@ -58,6 +57,22 @@ public interface IAiAttackRule
     /// The attack test of a candidate that is not too weak.
     /// </summary>
     bool Attacks(in AiAttackQuery query, in AiAttackWeights weights);
+}
+
+/// <summary>
+/// The base of a layer of <c>ai.attack</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class AiAttackLayer(IAiAttackRule below) : StackedRule<IAiAttackRule>(below), IAiAttackRule
+{
+    /// <inheritdoc cref="IAiAttackRule.TooWeak"/>
+    public virtual bool TooWeak(in AiAttackQuery query) => Below.TooWeak(query);
+
+    /// <inheritdoc cref="IAiAttackRule.Attacks"/>
+    public virtual bool Attacks(in AiAttackQuery query, in AiAttackWeights weights) => Below.Attacks(query, weights);
 }
 
 /// <summary>
@@ -108,10 +123,9 @@ public readonly record struct AiStrengthRatioQuery(StrengthTally Ours, StrengthT
 /// (<see cref="AiMilitarySystem.LiveStrengthRatio"/>).
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class VeteransCount(IAiStrengthRule below) : IAiStrengthRule
+/// public sealed class VeteransCount(IAiStrengthRule below) : AiStrengthLayer(below)
 /// {
-///     public float Soldier(in AiSoldierStrengthQuery q) => below.Soldier(q) * (q.Good.Health > 100 ? 1.5f : 1f);
-///     public float Ratio(in AiStrengthRatioQuery q) => below.Ratio(q);
+///     public override float Soldier(in AiSoldierStrengthQuery q) => base.Soldier(q) * (q.Good.Health > 100 ? 1.5f : 1f);
 /// }
 /// ]]></code>
 /// </summary>
@@ -128,6 +142,22 @@ public interface IAiStrengthRule
     /// Our side's strength over theirs (1000 when theirs is next to nothing).
     /// </summary>
     float Ratio(in AiStrengthRatioQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>ai.strength</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class AiStrengthLayer(IAiStrengthRule below) : StackedRule<IAiStrengthRule>(below), IAiStrengthRule
+{
+    /// <inheritdoc cref="IAiStrengthRule.Soldier"/>
+    public virtual float Soldier(in AiSoldierStrengthQuery query) => Below.Soldier(query);
+
+    /// <inheritdoc cref="IAiStrengthRule.Ratio"/>
+    public virtual float Ratio(in AiStrengthRatioQuery query) => Below.Ratio(query);
 }
 
 /// <summary>

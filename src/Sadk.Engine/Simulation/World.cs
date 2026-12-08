@@ -575,10 +575,10 @@ public sealed partial class World : IWorldView
     /// (<see cref="ChecksumWriter"/>). It is pluggable (the maintainer, 2026-11-20): first the original's checksum,
     /// <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6): the random generator, the systems of the original's
     /// list in its order (<see cref="SimSystem.ChecksumOrder"/>) and the unique id counter; then what the simulation mods
-    /// register: the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), the match settings no rule, piece
-    /// or system switch reads (<see cref="MatchSettings"/>), the named implementations when a mod added or replaced one or one
-    /// reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the systems a match setting switched
-    /// on, every other system's <see cref="SimSystem.WriteChecksum"/> in tick
+    /// register: the rule set when a mod layered a rule or a layer reads a match setting (<see cref="RuleSet.WriteChecksum"/>),
+    /// the match settings no rule, piece or system switch reads (<see cref="MatchSettings"/>), the named implementations when a
+    /// mod added or replaced one or one reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the
+    /// systems a match setting switched on, every other system's <see cref="SimSystem.WriteChecksum"/> in tick
     /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
     /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
     /// bookkeeping) is in <see cref="ComputeStateHash"/> only.

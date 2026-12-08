@@ -2,7 +2,7 @@
   <Title>Anti-stall</Title>
   <Description>Every flag holds one package beyond its stacks, and a carrier stuck before a full flag tries the street swap at once instead of every 200 ticks.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/AntiStallMod.dll</Simulation>

@@ -9,6 +9,13 @@ namespace Sadk.Engine;
 /// it (and change it with HarmonyX where it must), but unmarked code may change in any version without notice.
 /// </para>
 /// <para>
+/// A marked record grows without breaking the mods that build or read it (mod-surface.md §3.1 P3): the positional parameters
+/// of a marked query, event or context are frozen (no new one, none reordered or retyped); a new field is a
+/// <c>{ get; init; }</c> property whose default means "as the original", so <c>new Query(a, b)</c> and <c>q with { … }</c>
+/// keep compiling; a marked enum's values are only appended, their numbers fixed. A member to be removed carries
+/// <c>[Obsolete("…", DiagnosticId = "SADKnnnn")]</c> for one released version first (decision 8).
+/// </para>
+/// <para>
 /// The SDK's guide (<c>sdk/README.md</c>, "The supported surface") lists the marked types; the test
 /// <c>ModApiSurfaceTests</c> keeps that list and the marks equal.
 /// </para>
@@ -19,4 +26,10 @@ namespace Sadk.Engine;
                 AttributeTargets.Field | AttributeTargets.Event, Inherited = false)]
 public sealed class ModApiAttribute : Attribute
 {
+    /// <summary>
+    /// The version (<c>major.minor</c> of <see cref="Mods.EngineInfo.Version"/>) whose release first carried the mark. A mark
+    /// without it dates from 0.2, the first versioned release, so only marks added after 0.2 name it:
+    /// <c>[ModApi(Since = "0.3")]</c>. The guide's list shows it.
+    /// </summary>
+    public string? Since { get; init; }
 }

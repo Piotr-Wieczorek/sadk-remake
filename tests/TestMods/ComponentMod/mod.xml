@@ -1,6 +1,7 @@
 <Mod id="componentmod" version="1.0.0">
   <Title>Component test mod</Title>
   <Description>The acceptance of mods.md §14.2: the brewery's yeast stock, a component with its own state, its info box section and its command.</Description>
+  <Dependencies><Requires id="core.game" version="^0.2"/></Dependencies>
   <Assemblies>
     <Simulation>bin/ComponentMod.dll</Simulation>
   </Assemblies>

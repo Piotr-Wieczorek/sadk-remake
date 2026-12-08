@@ -107,6 +107,19 @@ public interface IChestOpenedRule
 }
 
 /// <summary>
+/// The base of a layer of <c>chests.opened</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class ChestOpenedLayer(IChestOpenedRule below) : StackedRule<IChestOpenedRule>(below), IChestOpenedRule
+{
+    /// <inheritdoc cref="IChestOpenedRule.Open"/>
+    public virtual void Open(in ChestOpenedQuery query) => Below.Open(query);
+}
+
+/// <summary>
 /// core.game's <c>chests.opened</c> (<see cref="IChestOpenedRule"/>), <c>NVillage::System::AddGoodsToPlayerStoreBuilding</c>
 /// S 005587c0: a chest with goods puts them into the output stock of the owner's headquarters (the first building of the
 /// village's depot list owned by the player whose type is a headquarters type, finished or not:

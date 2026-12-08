@@ -3,7 +3,7 @@
   <Description>A builder sent to a new building with a worker slot leaves the depot as that building's worker: the worker's tool is paid there, and he walks out and builds in the worker's look. When the building is finished he stays as its first worker instead of walking back to a depot; if he goes home instead, the tool comes back with him. Buildings without workers (the castle, depots, guard houses, towers, fortresses, the shipyards) and upgrades get a plain builder as before. The builder's tool pays for the new profession; a worker that needs no tool leaves the tool at the building's flag. Switched by its setting on the Options screen's Game tab. It changes the simulation: every player of a match needs it, and a match with it switched on no longer runs in step with the original game.</Description>
   <Dependencies>
     <!-- it wraps a rule of core.game, the base game built into the engine, which always loads first -->
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/BuilderProfession.dll</Simulation>

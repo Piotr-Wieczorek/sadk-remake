@@ -96,7 +96,7 @@ machine, without a window there unless it has a desktop.
   <Title>Vikings</Title>
   <Description>A fourth tribe.</Description>
   <Dependencies>
-    <Requires id="core.game" version="^0.1"/>   <!-- only to read or change the base game's entries -->
+    <Requires id="core.game" version="^0.2"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
     <Incompatible id="old.vikings"/>
   </Dependencies>
@@ -115,6 +115,11 @@ with the same `ModId` and `<ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>`; a 
 simulation project with `Private="false"`, and in the game both share one copy of the simulation assembly.
 
 Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
+
+Give every mod you build on a range, `core.game` and `core.mainmenu` too: they carry the game's version ("The supported surface" below),
+and `^0.2` refuses the first version that may break your mod, at load and with a message, instead of failing when the
+changed code first runs, perhaps in a match. `validate-mods` warns of a mod that names a built-in mod, or whose code uses
+one's assembly, without a range.
 
 ## Source mods
 
@@ -633,23 +638,38 @@ a class marked `[Rule]` in its simulation assembly, without Harmony: a construct
 order (name `core.game` among your dependencies, and any mod whose rule you build on). `Setting` names a bool setting of
 your mod that switches the implementation; while it is off, the rule is the one below.
 
-**Build on the answer below.** Another mod may sit below yours (or above it), so a wrapper starts from what the rule below
-answers and changes only what it is about: double `below.Amount(q)`, not `q.Amount`; add a place to `below.Capacity(q)`;
-take the larger of your value and below's where yours is a minimum; turn only the base answer you fix
-(`below.HalfType(q) == StreetType.Land`) into yours. A wrapper that answers some queries without asking below silences every
-mod beneath it for those queries, and a replacement silences them all, so replace only when your rule is meant to be the
-whole decision. Where the rule below must not see a part of the query, ask it with that part changed
-(`below.AllowsCell(q with { MaxDepth = int.MaxValue })`, refined's water streets of any depth). The shipped mods do so:
-`src/Mods/Refined/RefinedRules.cs`, `tests/TestMods/ScotsRoadsMod`.
+**Write a wrapper on the rule's layer class.** Every rule has one beside its interface, named after it without the `I` and
+the `Rule`: `ProductAmountLayer` for `IProductAmountRule`, `StrikeLayer` for `IStrikeRule` (`StackedRule<TRule>` is their
+base). Each member is virtual and asks the layer below; override the members you change, and `base.Member(q)` is the answer
+below:
 
 ```csharp
 [Rule(Setting = "richFisheries")]                       // declared in your settings stage, SettingScope.Startup
-public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
+public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
 {
-    public int Amount(in ProductAmountQuery q) =>
-        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? below.Amount(q) * 2 : below.Amount(q);
+    public override int Amount(in ProductAmountQuery q) =>
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? base.Amount(q) * 2 : base.Amount(q);
 }
 ```
+
+Why the class and not the interface: a rule grows. When a rule gains a member (a fuller answer to the same question, as a
+pick beside a first level), the interface gets it with a default body that answers from the old members, so a replacement
+written before keeps compiling and loading. But a wrapper that implements the interface itself gets that default too: it
+runs on your layer and never asks below, so a mod beneath yours that answers the new member is silenced, without a word.
+The layer class gets the new member as a virtual that asks below, so your wrapper passes it down without a rebuild. A
+member you do not override is never your concern: `DefenderBlocks` in refined overrides `HitThreshold` and leaves
+`StrikeValue` and `Damage` to the layer class. The game warns of a wrapper that leaves a member to the interface's
+default while a layer below answers it (`[mod] Class: leaves rule.Member to the interface's default; …`, in the log, on
+the mods screen after Apply and in `validate-mods`). A replacement (no layer below) implements the interface.
+
+**Build on the answer below.** Another mod may sit below yours (or above it), so a wrapper starts from what the rule below
+answers and changes only what it is about: double `base.Amount(q)`, not `q.Amount`; add a place to `base.Capacity(q)`;
+take the larger of your value and below's where yours is a minimum; turn only the base answer you fix
+(`base.HalfType(q) == StreetType.Land`) into yours. A wrapper that answers some queries without asking below silences every
+mod beneath it for those queries, and a replacement silences them all, so replace only when your rule is meant to be the
+whole decision. Where the rule below must not see a part of the query, ask it with that part changed
+(`base.AllowsCell(q with { MaxDepth = int.MaxValue })`, refined's water streets of any depth). The shipped mods do so:
+`src/Mods/Refined/RefinedRules.cs`, `tests/TestMods/ScotsRoadsMod`.
 
 A rule's parameters are startup settings too: a public property with `[StartupSetting("name")]` gets the setting's value
 when the mods load (it must be a declared startup setting of the property's type: `bool`, `int`, `float`, `double`,
@@ -657,12 +677,12 @@ when the mods load (it must be a declared startup setting of the property's type
 
 ```csharp
 [Rule(Setting = "richFisheries")]
-public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
+public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
 {
     [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;   // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
 
-    public int Amount(in ProductAmountQuery q) =>
-        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? below.Amount(q) * Factor : below.Amount(q);
+    public override int Amount(in ProductAmountQuery q) =>
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? base.Amount(q) * Factor : base.Amount(q);
 }
 ```
 
@@ -724,11 +744,11 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 
 ```csharp
 [Rule]                                                  // the Scots' streets are upgraded too (tests/TestMods/ScotsRoadsMod)
-public sealed class ScotsCarriersRun(IStepSpeedRule below) : IStepSpeedRule
+public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(below)
 {
-    public StepSpeed Step(in StepSpeedQuery q)
+    public override StepSpeed Step(in StepSpeedQuery q)
     {
-        var step = below.Step(q);                       // what the rules below make of the step
+        var step = base.Step(q);                        // what the rules below make of the step
         if (q.OwnStreet != StreetType.Upgraded || q.Tribe?.Entry?.Key != "scots") return step;
         return new StepSpeed(step.SlopeFactor / q.SlopeFactor, step.Speed * 1.2f);   // the slope's part taken out, a fifth faster
     }
@@ -875,11 +895,11 @@ it in an override of `UpdateState` and pass every other state to the base. The t
 ships off the routes and lets several ferries of a player serve one route (its startup setting `fleet.ferriesPerRoute`):
 
 ```csharp
-[Rule] public sealed class FerriesPerRoute(IRouteCapacityRule below) : IRouteCapacityRule
+[Rule] public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLayer(below)
 {
     [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
 
-    public int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, below.Capacity(q)) : below.Capacity(q);
+    public override int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, base.Capacity(q)) : base.Capacity(q);
 }
 
 [Ferry(NavyNames.Ferry)]
@@ -950,11 +970,11 @@ The test mod `tests/TestMods/HighestFirstMod` raises the highest soldier that ca
 
 ```csharp
 [Rule(Setting = "highestFirst")]                        // s.Bool("highestFirst", true, SettingScope.Match, "…")
-public sealed class HighestFirst(IPromotionOrderRule below) : IPromotionOrderRule
+public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
-    public IReadOnlyList<int> Levels(in PromotionOrderQuery query)
+    public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)
     {
-        var levels = below.Levels(query).ToArray();     // the order of the rules below
+        var levels = base.Levels(query).ToArray();      // the order of the rules below
         Array.Reverse(levels);
         return levels;
     }
@@ -982,9 +1002,9 @@ the player table, the victory state and the quest slots (`QuestSlots.SetQuest`, 
 
 ```csharp
 [Rule(Setting = "holdTheHill")]                         // tests/TestMods/HillMod
-public sealed class HillMatches(IVictoryConditionRule below) : IVictoryConditionRule
+public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
-    public string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? below.Condition(q) : "hill.hold";
+    public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : "hill.hold";
 }
 
 [VictoryCondition("hill.hold")]
@@ -1795,51 +1815,76 @@ Every type of the game is public, so your mod can reach anything (and change it 
 you can rely on across versions carries `[ModApi]` (`Sadk.Engine.ModApiAttribute`, shown on the declaration in your
 editor): a change to a marked type or member is a breaking change and is named in the release notes. A mark on a type
 covers its public members. Anything unmarked may change in any version without notice; if your mod needs it, ask for it
-to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
+to be marked.
+
+**Versions.** The engine, `core.game` and `core.mainmenu` share one version, the game's (`EngineInfo.Version`).
+It stays below 1.0 until multiplayer with mods is done, and while it does, a break of the marked surface raises the minor
+(0.2 → 0.3) and an addition only the patch (0.2.0 → 0.2.1). So `<Requires id="core.game" version="^0.2"/>` takes every
+version that only adds and refuses the first that may break your mod; when it comes, check the release notes, rebuild,
+and raise your range. From 1.0 on the major counts for breaks and the minor for additions, as usual.
+
+**Since.** A mark added after 0.2, the first versioned release, names its version, `[ModApi(Since = "0.3")]`, shown in
+your editor and in the list below as `(since 0.3)`. A mark without one dates from 0.2.
+
+**Records grow by properties.** A marked query, event or context keeps its positional parameters as they are: none is
+added, removed, reordered or retyped, so `new SoldierUpgradeQuery(…)` and `Deconstruct` in your code keep compiling. A
+new field comes as a `{ get; init; }` property whose default means "as the original" (an empty list, `false`, the
+original's value), which `q with { … }` and an object initializer set. A marked enum gains values only at its end, and
+its numbers never change. A rule gains a member only as a fuller answer to the same question, with a default body for
+replacements and a virtual on its layer class for wrappers (above, "Game rules"); a new question is a new rule.
+
+**Deprecation.** A marked member on its way out stays one released version with `[Obsolete("use …; removed in 0.4",
+DiagnosticId = "SADK0001")]`: your build warns with that id and the message names the replacement. Move to the
+replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0001</NoWarn>`) only while you do. The next
+release removes the member, which is a break, so it raises the minor.
+
+The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
 - `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
 - `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.TryUpgrade`, `AiPlayer.Want`, `AiTask`, `AiTaskAttribute`,
   `AiTaskContext`, `ComputerPlayerExtensions`, `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`,
   `ComputerPlayerSystem.ProducerRule`, `IAiTask`
-- `Core.Game.AI.Military`: `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
-  `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthRatioQuery`,
-  `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
-- `Core.Game.AI.Needs`: `AiGoodPriorityQuery`, `AiProducerQuery`, `IAiGoodPriorityRule`, `IAiProducerRule`
+- `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
+  `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthLayer`,
+  `AiStrengthRatioQuery`, `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
+- `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
+  `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
-- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
+- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
 - `Core.Game.Entities`: `Animal`, `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`,
   `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
   `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
-  `IPatternFlushRule`, `MapEntity`, `OriginalPatternFlush`, `PatternFlushQuery`, `ResourceSystem.AnimalById`,
-  `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`,
-  `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`,
-  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
-  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
-  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`,
-  `ResourceSystem.SpawnAnimalWalking`
+  `IPatternFlushRule`, `MapEntity`, `OriginalPatternFlush`, `PatternFlushLayer`, `PatternFlushQuery`,
+  `ResourceSystem.AnimalById`, `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`,
+  `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
+  `ResourceSystem.DepositById`, `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
+  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
+  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
+  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
 - `Core.Game.Map`: `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `DamageQuery`,
   `EnemyDistances.UpdateBuildingDistances`, `Fight.AddShip`, `Fight.RemoveLastShip`, `Fight.RemoveShip`,
   `FightController.Rebind`, `FightController.UnlinkFromFight`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`,
-  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityQuery`, `HitThresholdQuery`,
-  `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`,
-  `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
-  `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
-  `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
-  `StrikeRules.TakeDamage`, `StrikeValueQuery`
+  `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityLayer`, `GroupSuperiorityQuery`,
+  `HitThresholdQuery`, `IGarrisonPolicy`, `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IStrikeRule`,
+  `MilitaryComponent.EnemyDistanceA`, `MilitarySystem`, `Projectile`, `ProjectileOwner`, `SoldierTable`, `StrikeLayer`,
+  `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`, `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`,
+  `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`,
+  `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage`, `StrikeValueQuery`
 - `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
-  `OriginalSoldierUpgrade`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`, `SoldierUpgrade.LevelsTried`,
-  `SoldierUpgradeQuery`
+  `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
+  `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
 - `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
-  `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
+  `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
   `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
   `ShipFerry`, `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
 - `Core.Game.Net`: `Flag`, `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`,
-  `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitQuery`,
-  `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLengthQuery`
+  `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`,
+  `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`,
+  `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
   `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
@@ -1881,33 +1926,34 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`,
   `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
   `WorkerPauseEffect`
-- `Core.Game.Settlers`: `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`, `IBuilderFinishedRule`,
-  `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`, `NamedSettler`, `Npc`, `Settler`, `SettlerClassAttribute`,
-  `SettlerExtensions`, `SettlerInit`, `SettlerStates`, `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedQuery`,
-  `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`,
-  `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`,
-  `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
+- `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`,
+  `IBuilderFinishedRule`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`, `NamedSettler`, `Npc`, `Settler`,
+  `SettlerClassAttribute`, `SettlerExtensions`, `SettlerInit`, `SettlerStates`, `SettlerSystem`, `Soldier`, `StepSpeed`,
+  `StepSpeedLayer`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`,
+  `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`,
+  `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`,
+  `VillageWorkerJobs.TryStartCatapultAttack`
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
   `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
 - `Core.Game.Statistics`: `StatisticCategory`, `StatisticCategorySampled`, `StatisticsSystem.Categories`
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
-  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowQuery`, `ICarrierBehaviour`, `IFlagAdmission`,
-  `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`, `NextHopAttribute`,
-  `NextHopContext`, `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
-  `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`,
-  `TransportNames`, `TransportSystem`
+  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`, `ICarrierBehaviour`,
+  `IFlagAdmission`, `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`,
+  `NextHopAttribute`, `NextHopContext`, `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`,
+  `RefusedAtFlagContext`, `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`,
+  `StreetChoiceContext`, `TransportNames`, `TransportSystem`
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
   `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
-  `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionNames`, `VictoryConditionQuery`, `VictoryContext`,
-  `VictorySystem.Condition`, `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareWinner`,
-  `WinConditions`
+  `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
+  `VictoryConditionQuery`, `VictoryContext`, `VictorySystem.Condition`, `VictorySystem.ConditionName`,
+  `VictorySystem.Context`, `VictorySystem.DeclareWinner`, `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IPlaceBuildingRule`,
-  `IProductionCycle`, `ISettlerOrders`, `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingQuery`,
-  `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`,
-  `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`,
-  `VillageNames`, `VillageSystem`, `WareRequests`
+  `IProductionCycle`, `ISettlerOrders`, `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`,
+  `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
+  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
+  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`
@@ -1949,30 +1995,30 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`,
   `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `FightChanged`,
   `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`,
-  `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipQuery`, `HarbourLinked`,
-  `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`,
-  `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`,
-  `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
-  `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapScriptView`, `IMapView`,
-  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`,
-  `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`,
-  `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
-  `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
-  `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
-  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`,
-  `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`,
-  `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`,
-  `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`,
-  `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`,
-  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
-  `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
-  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`,
-  `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`,
-  `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
+  `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipLayer`,
+  `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`,
+  `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`,
+  `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`,
+  `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
+  `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`,
+  `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`,
+  `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`,
+  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
+  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
+  `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MatchSettingAttribute`,
+  `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
+  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
+  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`,
+  `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
+  `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`,
+  `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`,
+  `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`,
+  `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`,
+  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
+  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
+  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
+  `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,

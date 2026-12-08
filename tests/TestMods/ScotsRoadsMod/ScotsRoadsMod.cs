@@ -30,15 +30,15 @@ public static class ScotsRoads
 /// differently keeps its answers.
 /// </summary>
 [Rule]
-public sealed class ScotsUpgradeTheirStreets(IStreetUpgradeRule below) : IStreetUpgradeRule
+public sealed class ScotsUpgradeTheirStreets(IStreetUpgradeRule below) : StreetUpgradeLayer(below)
 {
-    public bool Upgrades(in StreetUpgradeQuery q) =>
-        below.Upgrades(q)
+    public override bool Upgrades(in StreetUpgradeQuery q) =>
+        base.Upgrades(q)
         || ScotsRoads.Concerns(q) && q.Type == StreetType.Land && q.AverageTraffic > StreetTraffic.UpgradeThreshold;
 
-    public StreetOrder Order(in StreetUpgradeQuery q)
+    public override StreetOrder Order(in StreetUpgradeQuery q)
     {
-        var order = below.Order(q);
+        var order = base.Order(q);
         if (order != StreetOrder.SecondCarrier || !ScotsRoads.Concerns(q)) return order;
         return !q.FirstCarrierValid && !q.HasOpenOrders ? StreetOrder.FirstCarrier : StreetOrder.None;
     }
@@ -50,11 +50,11 @@ public sealed class ScotsUpgradeTheirStreets(IStreetUpgradeRule below) : IStreet
 /// makes to the factor or the speed stays.
 /// </summary>
 [Rule]
-public sealed class ScotsCarriersRun(IStepSpeedRule below) : IStepSpeedRule
+public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(below)
 {
-    public StepSpeed Step(in StepSpeedQuery q)
+    public override StepSpeed Step(in StepSpeedQuery q)
     {
-        var step = below.Step(q);
+        var step = base.Step(q);
         if (q.OwnStreet != StreetType.Upgraded || !ScotsRoads.IsScots(q.Tribe)) return step;
         // the original's slope factor is 0.4 to 1.0, never 0 (SlopeRules.SpeedFactor)
         return new StepSpeed(step.SlopeFactor / q.SlopeFactor, step.Speed * ScotsRoads.SpeedFactor);

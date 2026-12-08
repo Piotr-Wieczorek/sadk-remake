@@ -24,12 +24,12 @@ namespace Refined;
 /// itself, is doubled once); every other slot is asked to the implementation below. Switch: <c>refined.fieldBlessing</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.FieldBlessing)]
-public sealed class FieldBlessingOfEveryFarm(IProductAmountRule below) : IProductAmountRule
+public sealed class FieldBlessingOfEveryFarm(IProductAmountRule below) : ProductAmountLayer(below)
 {
-    public int Amount(in ProductAmountQuery query) =>
+    public override int Amount(in ProductAmountQuery query) =>
         query.DoublingFlag > 0 && query.Type.Production.WorkingMode == BuildingWorkingMode.Farming
-            ? below.Amount(query with { DoublingFlag = 0 }) * 2
-            : below.Amount(query);
+            ? base.Amount(query with { DoublingFlag = 0 }) * 2
+            : base.Amount(query);
 }
 
 /// <summary>
@@ -43,10 +43,10 @@ public sealed class FieldBlessingOfEveryFarm(IProductAmountRule below) : IProduc
 /// Switch: <c>refined.groupedGoods</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.GroupedGoods)]
-public sealed class GroupsAdmitEveryNeed(IGroupMembershipRule below) : IGroupMembershipRule
+public sealed class GroupsAdmitEveryNeed(IGroupMembershipRule below) : GroupMembershipLayer(below)
 {
-    public float? Admit(in GroupMembershipQuery query) =>
-        below.Admit(query) ?? (query.BuildingType.Definition is BuildingDef type ? type.Production.ArrangementValue : null);
+    public override float? Admit(in GroupMembershipQuery query) =>
+        base.Admit(query) ?? (query.BuildingType.Definition is BuildingDef type ? type.Production.ArrangementValue : null);
 }
 
 /// <summary>
@@ -58,16 +58,16 @@ public sealed class GroupsAdmitEveryNeed(IGroupMembershipRule below) : IGroupMem
 /// a cell. Switch: <c>refined.longWaterStreets</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.LongWaterStreets)]
-public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetRule
+public sealed class WaterStreetsByLength(IWaterStreetRule below) : WaterStreetLayer(below)
 {
     /// <summary>
     /// The most water cells a water street crosses.
     /// </summary>
     [MatchSetting(RefinedSettings.WaterStreetLength)] public int MaxWaterCells { get; set; } = 12;
 
-    public bool AllowsCell(in WaterStreetCellQuery query) => below.AllowsCell(query with { MaxDepth = int.MaxValue });
+    public override bool AllowsCell(in WaterStreetCellQuery query) => base.AllowsCell(query with { MaxDepth = int.MaxValue });
 
-    public bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && below.AllowsLength(query);
+    public override bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && base.AllowsLength(query);
 }
 
 /// <summary>
@@ -78,11 +78,11 @@ public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetR
 /// Switch: <c>refined.pavedSplits</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.PavedSplits)]
-public sealed class PavedHalvesStayPaved(IStreetSplitRule below) : IStreetSplitRule
+public sealed class PavedHalvesStayPaved(IStreetSplitRule below) : StreetSplitLayer(below)
 {
-    public StreetType HalfType(in StreetSplitQuery query)
+    public override StreetType HalfType(in StreetSplitQuery query)
     {
-        var half = below.HalfType(query);
+        var half = base.HalfType(query);
         return query.Type == StreetType.Upgraded && half == StreetType.Land ? StreetType.Upgraded : half;
     }
 }
@@ -96,10 +96,10 @@ public sealed class PavedHalvesStayPaved(IStreetSplitRule below) : IStreetSplitR
 /// Switch: <c>refined.placeChecks</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.PlaceChecks)]
-public sealed class PlaceOnlyWhatTheMenuOffers(IPlaceBuildingRule below) : IPlaceBuildingRule
+public sealed class PlaceOnlyWhatTheMenuOffers(IPlaceBuildingRule below) : PlaceBuildingLayer(below)
 {
-    public bool Allows(in PlaceBuildingQuery query) =>
-        below.Allows(query) && !query.Locked && query.Building.Construction.ConstructionTime > 0 && query.Building.Size != 0
+    public override bool Allows(in PlaceBuildingQuery query) =>
+        base.Allows(query) && !query.Locked && query.Building.Construction.ConstructionTime > 0 && query.Building.Size != 0
         && OfTribe(query);
 
     static bool OfTribe(in PlaceBuildingQuery query)
@@ -118,10 +118,10 @@ public sealed class PlaceOnlyWhatTheMenuOffers(IPlaceBuildingRule below) : IPlac
 /// keep stale flags. The rectangle below is grown to the far corner + 4, within the map. Switch: <c>refined.patternFlush</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.PatternFlush)]
-public sealed class PatternFlushBothWays(IPatternFlushRule below) : IPatternFlushRule
+public sealed class PatternFlushBothWays(IPatternFlushRule below) : PatternFlushLayer(below)
 {
-    public GridRect ConstructionRect(in PatternFlushQuery query) =>
-        below.ConstructionRect(query).Include(Math.Clamp(query.Dirty.X1 + 4, 0, query.Width - 1), Math.Clamp(query.Dirty.Y1 + 4, 0, query.Height - 1));
+    public override GridRect ConstructionRect(in PatternFlushQuery query) =>
+        base.ConstructionRect(query).Include(Math.Clamp(query.Dirty.X1 + 4, 0, query.Width - 1), Math.Clamp(query.Dirty.Y1 + 4, 0, query.Height - 1));
 }
 
 /// <summary>
@@ -131,9 +131,9 @@ public sealed class PatternFlushBothWays(IPatternFlushRule below) : IPatternFlus
 /// implementation below gives is kept. Switch: <c>refined.soldierPromotion</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.SoldierPromotion)]
-public sealed class PromoteOnlySoldiers(ISoldierUpgradeRule below) : ISoldierUpgradeRule
+public sealed class PromoteOnlySoldiers(ISoldierUpgradeRule below) : SoldierUpgradeLayer(below)
 {
-    public int FirstLevel(in SoldierUpgradeQuery query) => Math.Max(1, below.FirstLevel(query));
+    public override int FirstLevel(in SoldierUpgradeQuery query) => Math.Max(1, base.FirstLevel(query));
 }
 
 /// <summary>
@@ -145,11 +145,7 @@ public sealed class PromoteOnlySoldiers(ISoldierUpgradeRule below) : ISoldierUpg
 /// Switch: <c>refined.defenderBlocks</c>.
 /// </summary>
 [Rule(Setting = RefinedSettings.DefenderBlocks)]
-public sealed class DefenderBlocks(IStrikeRule below) : IStrikeRule
+public sealed class DefenderBlocks(IStrikeRule below) : StrikeLayer(below)
 {
-    public int HitThreshold(in HitThresholdQuery query) => below.HitThreshold(query with { BlockingChance = query.OpponentBlockingChance });
-
-    public int StrikeValue(in StrikeValueQuery query) => below.StrikeValue(query);
-
-    public int Damage(in DamageQuery query) => below.Damage(query);
+    public override int HitThreshold(in HitThresholdQuery query) => base.HitThreshold(query with { BlockingChance = query.OpponentBlockingChance });
 }

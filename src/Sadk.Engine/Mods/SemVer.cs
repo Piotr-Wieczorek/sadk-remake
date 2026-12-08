@@ -120,6 +120,12 @@ public sealed class VersionRange
         }
     }
 
+    /// <summary>
+    /// The range holds every version: <c>*</c>, <c>x</c>, or an alternative without a bound (a dependency written without a
+    /// <c>version</c> is <see cref="Any"/>).
+    /// </summary>
+    public bool Unbounded => alternatives.Count == 0 || alternatives.Exists(conds => conds.Count == 0);
+
     public bool Contains(SemVer v) => alternatives.Count == 0 || alternatives.Any(conds => conds.All(c => c.Op switch
     {
         ">=" => v >= c.V, ">" => v > c.V, "<=" => v <= c.V, "<" => v < c.V, "=" => v.CompareTo(c.V) == 0,

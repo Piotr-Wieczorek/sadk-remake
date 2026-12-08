@@ -84,6 +84,22 @@ entity) is a member of core.game's `GameSystem`. Events stay plain records, sinc
 that hands a handler the entity resolves it from the event's id when the handler runs. The SDK guide's "Friendly forms"
 lists them.
 
+**Versions.** The game has one version, `SadkVersion` in `Directory.Build.props`: the engine's (`EngineInfo.Version`, stamped
+into Sadk.Engine as assembly metadata) and the built-in mods' (`src/Base/core.game/mod.xml`, `src/Base/core.mainmenu/mod.xml`
+carry it). It stays 0.x until milestone 4 and lockstep with mods are done (mod-surface.md §7, decision 4). In 0.x a break
+of the marked surface (`[ModApi]`: a removed or changed member, a new interface member without a default body, a new
+positional parameter of a marked record, a renumbered enum value) bumps the minor, an addition the patch; from 1.0 the
+major and the minor. A release that bumps the version changes `SadkVersion`, the two built-in manifests and the
+`<Requires id="core.game">`/`"core.mainmenu"` ranges of the repository's mods (`src/Mods`, `tests/TestMods`) when the
+minor moved; `Repository/VersionTests` names each one left behind. A mark added after 0.2 names its version
+(`[ModApi(Since = "0.3")]`). A marked member to be removed first carries `[Obsolete("use …; removed in 0.4",
+DiagnosticId = "SADKnnnn")]` (the next free number) for one released version (decision 8) and goes in the release after;
+`ModApiSurfaceTests` checks the id's form. Marked records grow by `{ get; init; }` properties whose default means "as the
+original", never by a positional parameter, and marked enums only at their end (P3); a rule grows by a member only as a
+fuller answer to its question, in three places: the interface with a default body over the old members, the rule's layer
+class as a virtual that asks below, and its `Original…` implementation explicitly (P2, `RuleLayerTests`). The SDK guide
+states the same for mod authors ("The supported surface").
+
 ## Game
 
 Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose

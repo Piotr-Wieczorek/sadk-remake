@@ -1,7 +1,7 @@
 <Mod id="firstperson" version="1.0.0">
   <Title>First person</Title>
   <Description>The acceptance of idea 10: walk the map in first person (F7): walk, jump, sprint, swim and dive on the terrain's heights; the fog of war keeps you out of unexplored land.</Description>
-  <Dependencies><Requires id="core.game"/></Dependencies>
+  <Dependencies><Requires id="core.game" version="^0.2"/></Dependencies>
   <Assemblies>
     <Client>bin/FirstPersonMod.Client.dll</Client>
   </Assemblies>

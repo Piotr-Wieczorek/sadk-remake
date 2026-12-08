@@ -13,10 +13,10 @@ namespace Sadk.Engine.Simulation;
 /// implementation as a match records it (<c>owner:class[name=value]</c>), so a save, a log and the checksum name them with it.
 /// <code><![CDATA[
 /// [Rule(Setting = "richFisheries")]
-/// public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
+/// public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
 /// {
 ///     [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;     // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
-///     public int Amount(in ProductAmountQuery q) => below.Amount(q) * Factor;
+///     public override int Amount(in ProductAmountQuery q) => base.Amount(q) * Factor;
 /// }
 /// ]]></code>
 /// </summary>
@@ -39,7 +39,7 @@ public sealed class StartupSettingAttribute(string name) : Attribute
 /// match's checksum and record name it (<c>owner:class[name=value]</c>), as a startup setting's is.
 /// <code><![CDATA[
 /// [Rule(Setting = "longWaterStreets")]          // a bool match setting: in or out of each match's rules
-/// public sealed class WaterStreetsByLength(IWaterStreetRule below) : IWaterStreetRule
+/// public sealed class WaterStreetsByLength(IWaterStreetRule below) : WaterStreetLayer(below)
 /// {
 ///     [MatchSetting("waterStreetLength")] public int MaxWaterCells { get; set; } = 12;
 ///     ...

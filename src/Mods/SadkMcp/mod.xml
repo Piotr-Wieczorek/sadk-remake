@@ -2,8 +2,8 @@
   <Title>MCP server for AI players</Title>
   <Description>An MCP server (Model Context Protocol) on this computer only (127.0.0.1), through which an AI agent plays a free game as the local player: it sees what the game screen shows (the explored map, the info boxes, the goods bar, the statistics, the messages, the quests) and acts through the game screen's controls. Its clock can hold the match while the agent thinks. Off by default: it opens a network port while it is on.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
-    <Requires id="core.mainmenu"/>
+    <Requires id="core.game" version="^0.2"/>
+    <Requires id="core.mainmenu" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Client>bin/SadkMcp.dll</Client>

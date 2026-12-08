@@ -1,7 +1,8 @@
 <!-- Built into the engine (src/Base): always loaded, never listed on the mods screen; its code is the game's own
      Sadk.Simulation and Sadk.Client, which the mod loader finds in the engine's load context and loads as a mod's. Mods
-     still require it by this id and override its rules by name. -->
-<Mod id="core.game" version="0.1.0">
+     still require it by this id (<Requires id="core.game" version="^0.2"/>) and override its rules by name. Its version is
+     the engine's, SadkVersion in Directory.Build.props (Repository/VersionTests keeps them equal). -->
+<Mod id="core.game" version="0.2.0">
   <Title>Die Siedler – Aufbruch der Kulturen</Title>
   <Description>The base game: its content from the player's installation (the registry built by the original's property scripts), and how it looks. Matches and their networking come here too.</Description>
   <Dependencies>

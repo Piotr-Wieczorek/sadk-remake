@@ -2,7 +2,7 @@
   <Title>Accessibility demo (round 1)</Title>
   <Description>Sets up the passive features of the first accessibility round for player 0 (a god) on MP_6P_ship_ahoi, as a script mod on the supported surface: a warehouse refusing planks, Scots streets upgraded, a guard house with garrison slots, the mineral alchemy sacrifice, two ferries on one route with one docked, a water street across deep water (refined); four demo actions on the store box, so its action menu grows past the original's four buttons (idea 4). Each step posts a message at its place.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
     <Requires id="warehouseban"/>
     <Requires id="scotsroads"/>
     <Requires id="antistall"/>

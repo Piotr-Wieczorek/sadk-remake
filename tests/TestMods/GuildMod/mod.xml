@@ -2,7 +2,7 @@
   <Title>The Bavarian guilds</Title>
   <Description>The guilds' workshops: a pretzel bakery without flour grinds corn itself, a sawmill's offcuts go out as wood every third plank, and the guild workshops get their settlers before the others.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/GuildMod.dll</Simulation>

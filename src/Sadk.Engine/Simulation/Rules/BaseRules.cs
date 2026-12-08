@@ -36,6 +36,19 @@ public interface IProductAmountRule
 }
 
 /// <summary>
+/// The base of a layer of <c>production.productAmount</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class ProductAmountLayer(IProductAmountRule below) : StackedRule<IProductAmountRule>(below), IProductAmountRule
+{
+    /// <inheritdoc cref="IProductAmountRule.Amount"/>
+    public virtual int Amount(in ProductAmountQuery query) => Below.Amount(query);
+}
+
+/// <summary>
 /// What <see cref="IGroupMembershipRule"/> is asked: a need at the served node whose building has no entry in the
 /// distribution group of the good it needs.
 /// </summary>
@@ -64,4 +77,17 @@ public interface IGroupMembershipRule
     /// <c>ArrangementBase::AddEntry</c> S 005c38a0), or null: it stays out.
     /// </summary>
     float? Admit(in GroupMembershipQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>transport.groupMembership</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class GroupMembershipLayer(IGroupMembershipRule below) : StackedRule<IGroupMembershipRule>(below), IGroupMembershipRule
+{
+    /// <inheritdoc cref="IGroupMembershipRule.Admit"/>
+    public virtual float? Admit(in GroupMembershipQuery query) => Below.Admit(query);
 }

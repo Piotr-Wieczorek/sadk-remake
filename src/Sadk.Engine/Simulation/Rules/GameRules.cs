@@ -27,12 +27,13 @@ public sealed class GameRuleAttribute(string name) : Attribute
 /// found, as systems and commands are, in the simulation assemblies of the engine and of every mod (<see cref="SimulationCatalog"/>).
 /// Its public constructor takes nothing, which <b>replaces</b> the implementation before it, or the rule's interface, which
 /// <b>wraps</b> it: the constructor gets the implementation the mods before it resolved to, to call or not. The mod load order
-/// decides the stacking (within a mod, the classes' full names).
+/// decides the stacking (within a mod, the classes' full names). A wrapper derives from the rule's layer class
+/// (<see cref="StackedRule{TRule}"/>), which passes every member it does not override down:
 /// <code><![CDATA[
 /// [Rule(Setting = "doubleEverything")]          // only while the mod's startup setting "doubleEverything" is true
-/// public sealed class Twice(IProductAmountRule previous) : IProductAmountRule
+/// public sealed class Twice(IProductAmountRule below) : ProductAmountLayer(below)
 /// {
-///     public int Amount(in ProductAmountQuery q) => previous.Amount(q) * 2;
+///     public override int Amount(in ProductAmountQuery q) => base.Amount(q) * 2;
 /// }
 /// ]]></code>
 /// </summary>
@@ -109,10 +110,11 @@ public sealed class ResolvedRule
 /// </para>
 /// <para>
 /// The rule set is part of what a match records: a save and a command log name every rule's layers, a replay or load warns
-/// when its own differ, and when any rule has more than one layer the fingerprint of its layers enters the world's
-/// checksum (<see cref="World.ComputeChecksum"/>), so peers of different rules part at the first net tick. A set whose
-/// every rule runs a single implementation (the base game, compatibility mode, or refined with every fix switched off)
-/// adds nothing, and its checksum stays the original's.
+/// when its own differ, and when any rule has more than one layer, or a layer of the match reads a match setting (a rule's
+/// only layer too), the fingerprint of the layers with their values enters the world's checksum
+/// (<see cref="World.ComputeChecksum"/>), so peers of different rules or values part at the first net tick. A set whose
+/// every rule runs a single implementation that reads no match setting (the base game, compatibility mode, or refined with
+/// every fix switched off) adds nothing, and its checksum stays the original's.
 /// </para>
 /// </summary>
 [ModApi]
@@ -169,9 +171,15 @@ public sealed class RuleSet
 
     /// <summary>
     /// The match settings that the layers read as switches or parameters (full names): they enter the checksum through
-    /// <see cref="Fingerprint"/>.
+    /// <see cref="Fingerprint"/> (<see cref="WriteChecksum"/>), not by their values (<see cref="MatchSettings"/>).
     /// </summary>
     public IReadOnlySet<string> MatchBound { get; }
+
+    /// <summary>
+    /// A layer of the chains reads a match setting (a switch that is on, or a parameter), so the values of the match are in
+    /// <see cref="Fingerprint"/>, and nowhere else in the checksum.
+    /// </summary>
+    bool matchBoundRuns;
 
     /// <summary>
     /// The set for a world with <paramref name="settings"/>: this one when no layer reads a match setting, else the rules
@@ -230,12 +238,13 @@ public sealed class RuleSet
         string.Join(";", record.OrderBy(r => r.Name, StringComparer.Ordinal).Select(r => $"{r.Name}={string.Join(">", r.Layers)}"));
 
     /// <summary>
-    /// The rule set's part of the world's checksum: the fingerprint of the layers when <see cref="Layered"/>, nothing
-    /// otherwise.
+    /// The rule set's part of the world's checksum: the fingerprint of the layers when <see cref="Layered"/> or when a layer
+    /// of the chains reads a match setting (whose value is left out of the match settings' own part, the world's
+    /// <see cref="MatchSettings.WriteChecksum"/>), nothing otherwise.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w)
     {
-        if (Layered) w.String(Fingerprint);
+        if (Layered || matchBoundRuns) w.String(Fingerprint);
     }
 
     /// <summary>
@@ -244,23 +253,28 @@ public sealed class RuleSet
     public static string? NameOf(Type contract) => contract.IsInterface ? contract.GetCustomAttribute<GameRuleAttribute>(false)?.Name : null;
 
     /// <summary>
-    /// Every rule's <see cref="ResolvedRule.Layers"/>, <see cref="Layered"/> and <see cref="Fingerprint"/> from the layers made.
+    /// Every rule's <see cref="ResolvedRule.Layers"/>, <see cref="Layered"/> and <see cref="Fingerprint"/> from the layers made,
+    /// and whether a layer of the chains reads a match setting (a layer under a replacement is out of its chain).
     /// </summary>
     void Describe()
     {
-        bool layered = false;
+        bool layered = false, bound = false;
         foreach (var rule in Rules)
         {
             var layers = new List<RuleLayer>();
+            bool ruleBound = false;
             foreach (var layer in built[rule.Name])
             {
-                if (layer.Spec.Replaces is not null) layers.Clear();
+                if (layer.Spec.Replaces is not null) { layers.Clear(); ruleBound = false; }
                 layers.Add(new RuleLayer(layer.Spec.Owner, (layer.Spec.Type.FullName ?? layer.Spec.Type.Name) + Suffix(layer)));
+                ruleBound |= layer.Spec.Switch is not null || layer.Spec.Parameters.Any(p => p.Scope == SettingScope.Match);
             }
             rule.Layers = layers;
             layered |= layers.Count > 1;
+            bound |= ruleBound;
         }
         Layered = layered;
+        matchBoundRuns = bound;
         Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
     }
 
@@ -357,6 +371,7 @@ public sealed class RuleSet
                     diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
                     continue;
                 }
+                if (wraps is not null) WarnOfSilencedDefaults(owner, t, contract, name, specs.GetValueOrDefault(name), diagnostics);
                 top[name] = next;
                 built[name] = layers;
                 (specs.TryGetValue(name, out var list) ? list : specs[name] = new List<LayerSpec>()).Add(spec);
@@ -364,5 +379,46 @@ public sealed class RuleSet
         var names = top.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList();
         return new RuleSet(names.Select(n => new Recipe(n, contracts[n], specs[n])).ToList(),
             names.Select(n => new ResolvedRule(n, contracts[n], top[n])).ToList(), built, values);
+    }
+
+    /// <summary>
+    /// Warns, as <paramref name="owner"/>'s, of each member of the rule <paramref name="name"/> that the wrapping layer
+    /// <paramref name="layer"/> leaves to the interface's default body while a layer below it (<paramref name="below"/>, the
+    /// rule's accepted layers bottom first, down to the nearest replacement) answers it: the default runs on this layer and never
+    /// asks below, so the answer below is silenced (a member added to a rule later, mod-surface.md §3.1 P2). A layer derived
+    /// from the rule's layer class (<see cref="StackedRule{TRule}"/>) answers every member by asking below and never warns.
+    /// The warning names the nearest such layer below; it holds whether a match switch takes either layer out.
+    /// </summary>
+    static void WarnOfSilencedDefaults(string owner, Type layer, Type contract, string name, IReadOnlyList<LayerSpec>? below,
+        Diagnostics diagnostics)
+    {
+        if (below is null) return;
+        foreach (var member in DefaultedMembers(layer, contract))
+            for (int i = below.Count - 1; i >= 0; i--)
+            {
+                var spec = below[i];
+                if (!DefaultedMembers(spec.Type, contract).Contains(member))
+                {
+                    diagnostics.Warning(owner,
+                        $"leaves {name}.{member.Name} to the interface's default; {spec.Owner}:{spec.Type.FullName} below answers it, " +
+                        $"which this layer silences: derive the layer from the rule's layer class, or answer {member.Name}",
+                        layer.FullName);
+                    break;
+                }
+                if (spec.Replaces is not null) break;
+            }
+    }
+
+    /// <summary>
+    /// The members of <paramref name="contract"/> for which <paramref name="implementation"/> runs the interface's default body
+    /// (its interface map leads to the interface itself).
+    /// </summary>
+    static List<MethodInfo> DefaultedMembers(Type implementation, Type contract)
+    {
+        var map = implementation.GetInterfaceMap(contract);
+        var defaulted = new List<MethodInfo>();
+        for (int i = 0; i < map.InterfaceMethods.Length; i++)
+            if (map.TargetMethods[i].DeclaringType == contract) defaulted.Add(map.InterfaceMethods[i]);
+        return defaulted;
     }
 }

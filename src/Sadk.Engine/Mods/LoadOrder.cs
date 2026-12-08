@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Sadk.Engine.Mods;
 
 /// <summary>
@@ -5,7 +7,17 @@ namespace Sadk.Engine.Mods;
 /// </summary>
 public static class EngineInfo
 {
-    public static readonly SemVer Version = new(1, 0, 0);
+    /// <summary>
+    /// The game's one version (mod-surface.md §7, decision 4): the engine's and the built-in mods' (<c>core.game</c>,
+    /// <c>core.mainmenu</c>, whose <c>mod.xml</c> carry the same), set as <c>SadkVersion</c> in the repository's
+    /// <c>Directory.Build.props</c> and stamped into this assembly at build. In 0.x a break of the marked surface
+    /// (<see cref="ModApiAttribute"/>) raises the minor, an addition the patch, so a mod's <c>^0.2</c> range refuses the
+    /// first version that may break it.
+    /// </summary>
+    public static readonly SemVer Version = SemVer.Parse(
+        typeof(EngineInfo).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "SadkVersion")?.Value
+        ?? throw new InvalidOperationException("Sadk.Engine was built without its SadkVersion (Directory.Build.props)"));
 }
 
 /// <summary>

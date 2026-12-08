@@ -3,7 +3,7 @@
   <Description>Development tool: every asset of the game's file system by kind, loaded and shown; and a check that loads every asset and every map package. Adds its entries to the main menu.</Description>
   <EnabledByDefault>true</EnabledByDefault>
   <Dependencies>
-    <Requires id="core.mainmenu"/>
+    <Requires id="core.mainmenu" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Client>bin/Tools.AssetBrowser.dll</Client>

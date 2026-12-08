@@ -18,9 +18,9 @@ public readonly record struct AiGoodPriorityQuery(int Player, TribeDef Tribe, Go
 /// a mod gives its own good a weight, or changes one by the state of its match through the query's player.
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class BannersMatter(IAiGoodPriorityRule below) : IAiGoodPriorityRule
+/// public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLayer(below)
 /// {
-///     public int Priority(in AiGoodPriorityQuery q) => q.Good.Key == "hill.banner" ? 40 : below.Priority(q);
+///     public override int Priority(in AiGoodPriorityQuery q) => q.Good.Key == "hill.banner" ? 40 : base.Priority(q);
 /// }
 /// ]]></code>
 /// </summary>
@@ -29,6 +29,19 @@ public readonly record struct AiGoodPriorityQuery(int Player, TribeDef Tribe, Go
 public interface IAiGoodPriorityRule
 {
     int Priority(in AiGoodPriorityQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>ai.goodPriority</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class AiGoodPriorityLayer(IAiGoodPriorityRule below) : StackedRule<IAiGoodPriorityRule>(below), IAiGoodPriorityRule
+{
+    /// <inheritdoc cref="IAiGoodPriorityRule.Priority"/>
+    public virtual int Priority(in AiGoodPriorityQuery query) => Below.Priority(query);
 }
 
 /// <summary>
@@ -63,10 +76,10 @@ public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Spe
 /// the good in its slot 0 or 1, so a mod's second producer of a good is never built unless a rule names it.
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class PreferMyMill(IAiProducerRule below) : IAiProducerRule
+/// public sealed class PreferMyMill(IAiProducerRule below) : AiProducerLayer(below)
 /// {
-///     public BuildingDef? Producer(in AiProducerQuery q) =>
-///         !q.Special && q.Good == Flour.Id ? MyMill : below.Producer(q);
+///     public override BuildingDef? Producer(in AiProducerQuery q) =>
+///         !q.Special && q.Good == Flour.Id ? MyMill : base.Producer(q);
 /// }
 /// ]]></code>
 /// </summary>
@@ -75,6 +88,19 @@ public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Spe
 public interface IAiProducerRule
 {
     BuildingDef? Producer(in AiProducerQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>ai.producer</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class AiProducerLayer(IAiProducerRule below) : StackedRule<IAiProducerRule>(below), IAiProducerRule
+{
+    /// <inheritdoc cref="IAiProducerRule.Producer"/>
+    public virtual BuildingDef? Producer(in AiProducerQuery query) => Below.Producer(query);
 }
 
 /// <summary>

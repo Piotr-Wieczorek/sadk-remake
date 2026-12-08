@@ -8,6 +8,10 @@
     <RootNamespace>Sadk.Engine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the game's version (SadkVersion, Directory.Build.props), read by EngineInfo.Version -->
+    <AssemblyMetadata Include="SadkVersion" Value="$(SadkVersion)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
     <!-- the Lua runtime: MoonSharp in a fork of our own (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../Sadk.Lua/Sadk.Lua.csproj" />

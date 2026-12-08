@@ -48,9 +48,9 @@ public sealed class HillSettings : ISettingsStage
 /// With the setting on, every match but a scenario is a match for the hill.
 /// </summary>
 [Rule(Setting = HillSettings.HoldTheHill)]
-public sealed class HillMatches(IVictoryConditionRule below) : IVictoryConditionRule
+public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
-    public string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? below.Condition(q) : HoldTheHill.Name;
+    public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : HoldTheHill.Name;
 }
 
 /// <summary>
@@ -158,11 +158,11 @@ public sealed class WantBanners : SimSystem
 /// The computer players weigh banners as they weigh planks (a priority of 100 where the good names none for the tribe).
 /// </summary>
 [Rule]
-public sealed class BannersMatter(IAiGoodPriorityRule below) : IAiGoodPriorityRule
+public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLayer(below)
 {
-    public int Priority(in AiGoodPriorityQuery q)
+    public override int Priority(in AiGoodPriorityQuery q)
     {
-        int p = below.Priority(q);
+        int p = base.Priority(q);
         return p <= 0 && q.Good.Entry?.Key == "hill.banner" ? 100 : p;
     }
 }
@@ -172,9 +172,7 @@ public sealed class BannersMatter(IAiGoodPriorityRule below) : IAiGoodPriorityRu
 /// below (a candidate is too weak below a ratio of 4, the squared ratio of twice the strength).
 /// </summary>
 [Rule]
-public sealed class CarefulAttackers(IAiAttackRule below) : IAiAttackRule
+public sealed class CarefulAttackers(IAiAttackRule below) : AiAttackLayer(below)
 {
-    public bool TooWeak(in AiAttackQuery q) => q.Ratio < 4f || below.TooWeak(q);
-
-    public bool Attacks(in AiAttackQuery q, in AiAttackWeights w) => below.Attacks(q, w);
+    public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 4f || base.TooWeak(q);
 }

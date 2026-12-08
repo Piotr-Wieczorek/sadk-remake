@@ -51,6 +51,22 @@ public interface IStreetUpgradeRule
 }
 
 /// <summary>
+/// The base of a layer of <c>net.streetUpgrade</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class StreetUpgradeLayer(IStreetUpgradeRule below) : StackedRule<IStreetUpgradeRule>(below), IStreetUpgradeRule
+{
+    /// <inheritdoc cref="IStreetUpgradeRule.Upgrades"/>
+    public virtual bool Upgrades(in StreetUpgradeQuery query) => Below.Upgrades(query);
+
+    /// <inheritdoc cref="IStreetUpgradeRule.Order"/>
+    public virtual StreetOrder Order(in StreetUpgradeQuery query) => Below.Order(query);
+}
+
+/// <summary>
 /// core.game's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>), the original's switch of S 00668e10.
 /// </summary>
 [ModApi]

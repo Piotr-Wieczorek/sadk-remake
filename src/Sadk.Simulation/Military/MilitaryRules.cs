@@ -19,9 +19,9 @@ public readonly record struct GroupSuperiorityQuery(int Player, int Standing, IS
 /// as 0. Asked only for sword soldiers in a group (a bow's multiplier is 1).
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class HumanWave(IGroupSuperiorityRule below) : IGroupSuperiorityRule
+/// public sealed class HumanWave(IGroupSuperiorityRule below) : GroupSuperiorityLayer(below)
 /// {
-///     public double Superiority(in GroupSuperiorityQuery q) => Doctrine.RunsFor(q) ? 0.5 : below.Superiority(q);
+///     public override double Superiority(in GroupSuperiorityQuery q) => Doctrine.RunsFor(q) ? 0.5 : base.Superiority(q);
 /// }
 /// ]]></code>
 /// </summary>
@@ -30,6 +30,19 @@ public readonly record struct GroupSuperiorityQuery(int Player, int Standing, IS
 public interface IGroupSuperiorityRule
 {
     double Superiority(in GroupSuperiorityQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>military.groupSuperiority</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class GroupSuperiorityLayer(IGroupSuperiorityRule below) : StackedRule<IGroupSuperiorityRule>(below), IGroupSuperiorityRule
+{
+    /// <inheritdoc cref="IGroupSuperiorityRule.Superiority"/>
+    public virtual double Superiority(in GroupSuperiorityQuery query) => Below.Superiority(query);
 }
 
 /// <summary>
@@ -82,11 +95,9 @@ public readonly record struct DamageQuery(int AttackerPlayer, int VictimPlayer, 
 /// alike). core.game's (<see cref="OriginalStrike"/>) is the original's; a wrapper builds on the answer below:
 /// <code><![CDATA[
 /// [Rule]
-/// public sealed class ShieldWall(IStrikeRule below) : IStrikeRule
+/// public sealed class ShieldWall(IStrikeRule below) : StrikeLayer(below)
 /// {
-///     public int HitThreshold(in HitThresholdQuery q) => below.HitThreshold(q);
-///     public int StrikeValue(in StrikeValueQuery q) => below.StrikeValue(q);
-///     public int Damage(in DamageQuery q) => Math.Max(1, below.Damage(q) - 2);   // two points less, never none
+///     public override int Damage(in DamageQuery q) => Math.Max(1, base.Damage(q) - 2);   // two points less, never none
 /// }
 /// ]]></code>
 /// </summary>
@@ -108,6 +119,25 @@ public interface IStrikeRule
     /// The life points a hit takes.
     /// </summary>
     int Damage(in DamageQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>military.strike</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class StrikeLayer(IStrikeRule below) : StackedRule<IStrikeRule>(below), IStrikeRule
+{
+    /// <inheritdoc cref="IStrikeRule.HitThreshold"/>
+    public virtual int HitThreshold(in HitThresholdQuery query) => Below.HitThreshold(query);
+
+    /// <inheritdoc cref="IStrikeRule.StrikeValue"/>
+    public virtual int StrikeValue(in StrikeValueQuery query) => Below.StrikeValue(query);
+
+    /// <inheritdoc cref="IStrikeRule.Damage"/>
+    public virtual int Damage(in DamageQuery query) => Below.Damage(query);
 }
 
 /// <summary>

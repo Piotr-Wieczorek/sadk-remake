@@ -48,6 +48,19 @@ public interface IPromotionOrderRule
 }
 
 /// <summary>
+/// The base of a layer of <c>military.promotionOrder</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class PromotionOrderLayer(IPromotionOrderRule below) : StackedRule<IPromotionOrderRule>(below), IPromotionOrderRule
+{
+    /// <inheritdoc cref="IPromotionOrderRule.Levels"/>
+    public virtual IReadOnlyList<int> Levels(in PromotionOrderQuery query) => Below.Levels(query);
+}
+
+/// <summary>
 /// core.game's <c>military.promotionOrder</c>, the original's: the levels <c>FirstLevel .. TopLevel</c> ascending, as
 /// <c>VillageSoldierUpgrade_Finish</c> S 00569970 scans them; empty when the range is.
 /// </summary>

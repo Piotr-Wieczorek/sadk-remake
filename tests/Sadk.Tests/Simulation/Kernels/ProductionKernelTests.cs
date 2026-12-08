@@ -117,9 +117,9 @@ public class ProductionKernelTests
     }
 
     // a mod's rule below refined: one unit more of every product
-    sealed class OneMore(IProductAmountRule below) : IProductAmountRule
+    sealed class OneMore(IProductAmountRule below) : ProductAmountLayer(below)
     {
-        public int Amount(in ProductAmountQuery query) => below.Amount(query) + 1;
+        public override int Amount(in ProductAmountQuery query) => base.Amount(query) + 1;
     }
 
     // an Egyptian farm as the data has it (farmClay: egyptCorn, working mode 2), its amount 3 to tell the numbers apart

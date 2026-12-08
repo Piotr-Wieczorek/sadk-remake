@@ -107,11 +107,11 @@ public sealed class BuilderSentAsWorker : GameSystem
 /// enters a depot.
 /// </summary>
 [Rule(Setting = BuilderProfessionSettings.Switch)]
-public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : IBuilderFinishedRule
+public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : BuilderFinishedLayer(below)
 {
-    public void Finish(in BuilderFinishedQuery query)
+    public override void Finish(in BuilderFinishedQuery query)
     {
-        if (query.Site.Upgrade.Active || !Convert(query.Site, query.Builder, query.Village)) below.Finish(query);
+        if (query.Site.Upgrade.Active || !Convert(query.Site, query.Builder, query.Village)) base.Finish(query);
     }
 
     /// <summary>

@@ -9,9 +9,9 @@ namespace AntiStallMod;
 /// carrier before a full flag can put his package down and take the next one.
 /// </summary>
 [Rule]
-public sealed class OneOverflowPlace(IFlagOverflowRule below) : IFlagOverflowRule
+public sealed class OneOverflowPlace(IFlagOverflowRule below) : FlagOverflowLayer(below)
 {
-    public int Capacity(in FlagOverflowQuery query) => below.Capacity(query) + 1;
+    public override int Capacity(in FlagOverflowQuery query) => base.Capacity(query) + 1;
 }
 
 /// <summary>

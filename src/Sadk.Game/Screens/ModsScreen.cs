@@ -96,6 +96,8 @@ public partial class ModsScreen : VBoxContainer
         {
             lines.Add(Locale.Format("!engine.mods.loaded", string.Join(", ", GameMods.Current!.Mods.Select(m => m.Source.Manifest.ToString()))));
             lines.AddRange(GameMods.Current.PatchReport);
+            // a rule layer that silences the one below it (RuleSet.Resolve)
+            lines.AddRange(GameMods.Current.Simulation?.Diagnostics.Warnings.Select(w => $"[color=orange]{w}[/color]") ?? Enumerable.Empty<string>());
         }
         status.Text = string.Join("\n", lines);
     }

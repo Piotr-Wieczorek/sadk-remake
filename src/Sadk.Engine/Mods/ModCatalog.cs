@@ -43,8 +43,9 @@ public sealed class ModSource
 
     /// <summary>
     /// A built-in mod from its folder (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, laid out as a mod's folder). The manifest
-    /// is the folder's <c>mod.xml</c>, so the id and version a match, a replay or a save records stay those of the mod the
-    /// base game was before it moved into the engine; its <c>&lt;Assemblies&gt;</c> name the game's own assemblies, which the
+    /// is the folder's <c>mod.xml</c>, so the id a match, a replay or a save records stays that of the mod the base game was
+    /// before it moved into the engine, and its version is the engine's (<see cref="EngineInfo.Version"/>, the repository's
+    /// <c>SadkVersion</c>, which the file carries); its <c>&lt;Assemblies&gt;</c> name the game's own assemblies, which the
     /// loader finds in the engine's load context and then treats as a mod's: entry points, the Godot check, intents and
     /// systems (mods.md §11a). A host without client code (the headless runner) loads the mod without its client
     /// assemblies, as every mod's.

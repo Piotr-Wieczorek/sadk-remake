@@ -77,9 +77,9 @@ public readonly record struct VictoryConditionQuery(int Mode, string? Chosen = n
 /// setting, and leaves the numbers it does not take to the rule below:
 /// <code><![CDATA[
 /// [Rule(Setting = "holdTheHill")]
-/// public sealed class HillMatches(IVictoryConditionRule below) : IVictoryConditionRule
+/// public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 /// {
-///     public string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? below.Condition(q) : "hill.hold";
+///     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : "hill.hold";
 /// }
 /// ]]></code>
 /// </summary>
@@ -88,6 +88,19 @@ public readonly record struct VictoryConditionQuery(int Mode, string? Chosen = n
 public interface IVictoryConditionRule
 {
     string Condition(in VictoryConditionQuery query);
+}
+
+/// <summary>
+/// The base of a layer of <c>victory.condition</c> (<see cref="StackedRule{TRule}"/>): every member
+/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
+/// <c>base.Member(query)</c> is the answer below.
+/// </summary>
+/// <param name="below">the implementation below this layer</param>
+[ModApi]
+public abstract class VictoryConditionLayer(IVictoryConditionRule below) : StackedRule<IVictoryConditionRule>(below), IVictoryConditionRule
+{
+    /// <inheritdoc cref="IVictoryConditionRule.Condition"/>
+    public virtual string Condition(in VictoryConditionQuery query) => Below.Condition(query);
 }
 
 /// <summary>

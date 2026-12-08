@@ -35,11 +35,11 @@ public sealed class HighestFirstSettings : ISettingsStage
 /// highest one the output stock can pay for, so the highest soldier that can rise rises.
 /// </summary>
 [Rule(Setting = HighestFirstSettings.Switch)]
-public sealed class HighestFirst(IPromotionOrderRule below) : IPromotionOrderRule
+public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
-    public IReadOnlyList<int> Levels(in PromotionOrderQuery query)
+    public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)
     {
-        var levels = below.Levels(query).ToArray();   // the order of the rules below
+        var levels = base.Levels(query).ToArray();   // the order of the rules below
         Array.Reverse(levels);
         return levels;
     }

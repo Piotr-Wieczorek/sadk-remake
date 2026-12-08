@@ -45,6 +45,7 @@ static partial class Program
         foreach (var kind in set.Registry.Kinds) Console.WriteLine($"registry {kind.Name,-15} {kind.Entries.Count,4} entries");
         foreach (var w in set.Registry.Warnings.Where(Shown(opts)).Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
+        foreach (var w in Sadk.Engine.Mods.BuiltInRanges.Missing(set.Mods).Where(Shown(opts))) Console.WriteLine($"warning: {w}");
         foreach (var rule in set.Simulation!.Rules.Rules) Console.WriteLine($"rule {rule}");
         foreach (var line in set.Intents!.Describe()) Console.WriteLine($"intents: {line}");
         foreach (var c in set.Simulation!.Commands.Types) Console.WriteLine($"command {c} [{c.Owner}]");

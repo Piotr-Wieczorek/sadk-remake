@@ -2,7 +2,7 @@
   <Title>Route toll</Title>
   <Description>A match setting switches a route toll on: every route a carrier is given pays the match's toll into a treasury. Chosen per match, recorded with the match, its saves and its command log.</Description>
   <Dependencies>
-    <Requires id="core.game"/>
+    <Requires id="core.game" version="^0.2"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/MatchPieceMod.dll</Simulation>

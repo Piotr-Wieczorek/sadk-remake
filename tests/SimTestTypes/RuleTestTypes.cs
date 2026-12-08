@@ -95,14 +95,12 @@ public sealed class AnswerSwitchSettings : ISettingsStage
 /// moving opponent is as likely as against a standing one (the moving penalty taken out of the answer below).
 /// </summary>
 [Rule]
-public sealed class HeavyBlows(Core.Game.Military.IStrikeRule below) : Core.Game.Military.IStrikeRule
+public sealed class HeavyBlows(Core.Game.Military.IStrikeRule below) : Core.Game.Military.StrikeLayer(below)
 {
-    public int HitThreshold(in Core.Game.Military.HitThresholdQuery q) =>
-        below.HitThreshold(q) - (q.OpponentMoving ? Core.Game.Military.StrikeRules.MovingPenalty : 0);
+    public override int HitThreshold(in Core.Game.Military.HitThresholdQuery q) =>
+        base.HitThreshold(q) - (q.OpponentMoving ? Core.Game.Military.StrikeRules.MovingPenalty : 0);
 
-    public int StrikeValue(in Core.Game.Military.StrikeValueQuery q) => below.StrikeValue(q);
-
-    public int Damage(in Core.Game.Military.DamageQuery q) => 2 * below.Damage(q);
+    public override int Damage(in Core.Game.Military.DamageQuery q) => 2 * base.Damage(q);
 }
 
 /// <summary>
@@ -137,4 +135,105 @@ public sealed class AnswerMatchTimes(IAnswerRule below) : IAnswerRule
 public sealed class AnswerMatchReplaced : IAnswerRule
 {
     public int Answer(int x) => 42;
+}
+
+/// <summary>
+/// A test rule that grew a member with a default body (docs/remake/mod-surface.md §3.1 P2): <see cref="More"/> came after
+/// <see cref="Base"/>, and its default answers from the old member.
+/// </summary>
+[GameRule("test.grown")]
+public interface IGrownRule
+{
+    int Base(int x);
+
+    /// <summary>
+    /// The member added later: by default the base answer plus 100.
+    /// </summary>
+    int More(int x) => Base(x) + 100;
+}
+
+/// <summary>
+/// The test rule's layer class, as the engine and core.game give every rule one: every member asks the layer below.
+/// </summary>
+public abstract class GrownLayer(IGrownRule below) : StackedRule<IGrownRule>(below), IGrownRule
+{
+    public virtual int Base(int x) => Below.Base(x);
+
+    public virtual int More(int x) => Below.More(x);
+}
+
+/// <summary>
+/// The base implementation, which answers the new member itself.
+/// </summary>
+[Rule]
+public sealed class GrownOriginal : IGrownRule
+{
+    public int Base(int x) => x;
+
+    public int More(int x) => x + 1000;
+}
+
+/// <summary>
+/// A base implementation from before the new member: it leaves it to the default.
+/// </summary>
+[Rule]
+public sealed class GrownBeforeMore : IGrownRule
+{
+    public int Base(int x) => x;
+}
+
+/// <summary>
+/// A wrapper written against the interface before the new member: the default runs on it and silences the layers below.
+/// </summary>
+[Rule]
+public sealed class GrownDirect(IGrownRule below) : IGrownRule
+{
+    public int Base(int x) => below.Base(x) + 1;
+}
+
+/// <summary>
+/// The same wrapper on the layer class: the new member reaches the layers below.
+/// </summary>
+[Rule]
+public sealed class GrownLayered(IGrownRule below) : GrownLayer(below)
+{
+    public override int Base(int x) => base.Base(x) + 1;
+}
+
+/// <summary>
+/// A replacement that leaves the new member to the default: it ends the chain, so it silences nothing.
+/// </summary>
+[Rule]
+public sealed class GrownReplaced : IGrownRule
+{
+    public int Base(int x) => 7;
+}
+
+/// <summary>
+/// A rule that one layer answers alone, with a parameter of each match (<see cref="TollPerMatch"/>): its value must enter the
+/// match's checksum and identity although no mod layers the rule (RuleMatchChecksumTests).
+/// </summary>
+[GameRule("test.toll")]
+public interface ITollRule
+{
+    int Toll(int routes);
+}
+
+/// <summary>
+/// <c>test.toll</c>'s only implementation: a toll per route, a match setting (<see cref="RuleTollSettings"/>).
+/// </summary>
+[Rule]
+public sealed class TollPerMatch : ITollRule
+{
+    [MatchSetting("coins")] public int Coins { get; set; } = 2;
+
+    public int Toll(int routes) => routes * Coins;
+}
+
+/// <summary>
+/// The match setting of <see cref="TollPerMatch"/>.
+/// </summary>
+public sealed class RuleTollSettings : ISettingsStage
+{
+    public void Declare(ModSettings settings) => settings.Int("coins", 2, 1, 9, SettingScope.Match);
 }
