@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Navy;
@@ -13,6 +14,7 @@ namespace Core.Game.Navy;
 /// not found makes the command do nothing (S 00781ad0, S 00781b70, S 00781c10).
 /// </para>
 /// </remarks>
+[ModApi]
 [GameCommand("core.game.assignship", Original = 0x2001A)]
 public sealed record AssignShipToRoute(long Route, int Player) : IGameCommand
 {
@@ -31,6 +33,7 @@ public sealed record AssignShipToRoute(long Route, int Player) : IGameCommand
 /// <c>0x2001B</c> (<c>HandleAbortShipRouteJob</c> S 00781b70): when the player has an active expedition on the route, it turns back
 /// (<see cref="Expeditions.AbortPlayerExpedition"/>).
 /// </summary>
+[ModApi]
 [GameCommand("core.game.abortexpedition", Original = 0x2001B)]
 public sealed record AbortExpedition(long Route, int Player) : IGameCommand
 {
@@ -49,6 +52,7 @@ public sealed record AbortExpedition(long Route, int Player) : IGameCommand
 /// <c>0x2001C</c> (S 00781c10): when the player's expedition on the route waits for orders, it founds the colony
 /// (<see cref="Expeditions.OrderPlayerExpeditionFoundColony"/>).
 /// </summary>
+[ModApi]
 [GameCommand("core.game.foundcolony", Original = 0x2001C)]
 public sealed record FoundColony(long Route, int Player) : IGameCommand
 {

@@ -155,6 +155,15 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     IShipFerry? ferry;
 
     /// <summary>
+    /// The ships' expeditions, the named piece <c>navy.expedition</c> (<see cref="ShipExpedition"/>, a mod's class under the
+    /// name); their operations are <see cref="Expeditions"/>'s.
+    /// </summary>
+    [ModApi]
+    public IShipExpedition Expedition => expedition ??= World.Named.TryGet<IShipExpedition>(NavyNames.ExpeditionRegistry, NavyNames.Expedition, out var e)
+        ? e : throw new InvalidOperationException($"no mod of the set registers the {NavyNames.Expedition}");
+    IShipExpedition? expedition;
+
+    /// <summary>
     /// The systems beside the navy it asks, each the first of the world's systems that is one (null: none), taken once at the
     /// set-up, when every system of the world exists.
     /// </summary>
@@ -294,8 +303,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <inheritdoc cref="Shipyards.ShipMovieForLoad"/>
     internal ConstructShip ShipMovieForLoad(Constructor builder) => Shipyards.ShipMovieForLoad(builder);
 
-    // ── The sea attacks' calls into the parts (NavySystem.Military.cs) ────────────────────────────────────────────────
-    // They go when the mission becomes a part of its own (S 005ba250 and the NavyLink_*Military* functions).
+    // ── The mission's calls into the parts (NavySystem.Mission.cs: the NavyLink_*Military* functions and S 005b9f30) ─────
 
     void AddRouteShip(ShipRoute r, Ship s) => SeaRoutes.AddRouteShip(r, s);
 
@@ -304,14 +312,6 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     void SetRoute(Ship s, ShipRoute r) => Navigation.SetRoute(s, r);
 
     void ClearRoute(Ship s) => Navigation.ClearRoute(s);
-
-    bool MoveToHarbour(Ship s, Harbour h) => Navigation.MoveToHarbour(s, h);
-
-    void SailToOppositeRouteEnd(Ship s) => Navigation.SailToOppositeRouteEnd(s);
-
-    bool UnloadStep(Ship s) => Cargo.UnloadStep(s);
-
-    bool DisembarkOneSettler(Ship s, out Settler? left) => Cargo.DisembarkOneSettler(s, out left);
 
     void EnterShip(Settler settler, bool unlinkFromFlag) => Cargo.EnterShip(settler, unlinkFromFlag);
 

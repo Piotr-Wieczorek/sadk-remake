@@ -1,3 +1,4 @@
+using Core.Game.Military;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
@@ -39,4 +40,34 @@ public sealed partial class Ship
     /// </summary>
     [ModApi]
     public void ReturnToOwnHarbour() => OwnNavy.ReturnToOwnHarbour(this);
+
+    /// <summary>
+    /// <see cref="NavySystem.SailToOppositeRouteEnd"/>: to the other end of its route.
+    /// </summary>
+    [ModApi]
+    public void SailToOppositeRouteEnd() => OwnNavy.SailToOppositeRouteEnd(this);
+
+    /// <summary>
+    /// <see cref="NavySystem.StartMission"/>: a military mission on the route, for the fight when one is given.
+    /// </summary>
+    [ModApi]
+    public void StartMission(ShipRoute route, Fight? fight) => OwnNavy.StartMission(this, route, fight);
+
+    /// <summary>
+    /// <see cref="NavySystem.FinishMilitary"/>: its mission ended, its fight, soldiers and route let go.
+    /// </summary>
+    [ModApi]
+    public void FinishMission() => OwnNavy.FinishMilitary(this);
+
+    /// <summary>
+    /// <see cref="NavySystem.BoardMilitarySoldiers"/>: the mission's soldiers at its harbour board; true when all are aboard.
+    /// </summary>
+    [ModApi]
+    public bool BoardMissionSoldiers(bool returning) => OwnNavy.BoardMilitarySoldiers(this, returning);
+
+    /// <summary>
+    /// <see cref="NavySystem.AllMilitarySoldiersLeftFight"/>: every soldier of its mission has left its fight.
+    /// </summary>
+    [ModApi]
+    public bool AllMissionSoldiersLeftFight() => OwnNavy.AllMilitarySoldiersLeftFight(this);
 }

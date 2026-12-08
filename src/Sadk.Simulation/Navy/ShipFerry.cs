@@ -18,6 +18,26 @@ public static class NavyNames
     /// The ships' state machine, <c>NNavy::Ship::Update</c> S 005bb500 (<see cref="ShipFerry"/>).
     /// </summary>
     public const string Ferry = "navy.ferry";
+
+    /// <summary>
+    /// The registry of the ships' military missions (<see cref="IMilitaryMission"/>).
+    /// </summary>
+    public const string MilitaryMissionRegistry = "militaryMission";
+
+    /// <summary>
+    /// The ships' military mission, <c>NNavy::Military::Update</c> S 005ba250 (<see cref="Navy.MilitaryMission"/>).
+    /// </summary>
+    public const string MilitaryMission = "navy.militaryMission";
+
+    /// <summary>
+    /// The registry of the ships' expeditions (<see cref="IShipExpedition"/>).
+    /// </summary>
+    public const string ExpeditionRegistry = "shipExpedition";
+
+    /// <summary>
+    /// The ships' expedition, <c>NNavy::Expedition::Update</c> S 005b8ac0 (<see cref="ShipExpedition"/>).
+    /// </summary>
+    public const string Expedition = "navy.expedition";
 }
 
 /// <summary>
@@ -298,7 +318,8 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
     }
 
     /// <summary>
-    /// State 4: the expedition's step; done → waiting (1) on a route, else searching (0).
+    /// State 4: the expedition's step (the named piece <c>navy.expedition</c>, <see cref="NavySystem.Expedition"/>); done →
+    /// waiting (1) on a route, else searching (0).
     /// </summary>
     protected virtual void OnExpedition(in FerryContext c)
     {
@@ -308,11 +329,12 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
             return;
         }
         var s = c.Ship;
-        if (c.Navy.Expeditions.Update(s)) s.State = s.Movement.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
+        if (c.Navy.Expedition.Update(new ExpeditionContext(c.Navy, s))) s.State = s.Movement.Route.IsValid ? ShipStates.WaitForPassengers : ShipStates.SearchShipRoute;
     }
 
     /// <summary>
-    /// State 5: the sea attack's step; done → searching (0) and back to the nearest own route.
+    /// State 5: the mission's step (the named piece <c>navy.militaryMission</c>, <see cref="NavySystem.Mission"/>); done →
+    /// searching (0) and back to the nearest own route.
     /// </summary>
     protected virtual void OnMilitaryMission(in FerryContext c)
     {
@@ -322,7 +344,7 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
             return;
         }
         var s = c.Ship;
-        if (c.Navy.UpdateMilitary(s))
+        if (c.Navy.Mission.Update(new MissionContext(c.Navy, s)))
         {
             s.State = ShipStates.SearchShipRoute;
             c.Navy.ReturnToOwnHarbour(s);

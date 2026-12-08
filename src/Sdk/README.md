@@ -761,9 +761,10 @@ public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(belo
 ### Named pieces stack
 
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
-(`[Ferry]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`, `[PackageChooser]`, `[ReturnDepot]`,
-`[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`, `[ProductionCycle]`, `[SettlerOrders]`,
-`[VictoryCondition]`, `[SettlerClass]`, `[NoHome]`). Your class under a name core.game or another mod registers decides by its
+(`[Ferry]`, `[MilitaryMission]`, `[Expedition]`, `[CarrierBehaviour]`, `[FlagAdmission]`, `[NextHop]`,
+`[PackageChooser]`, `[ReturnDepot]`, `[SacrificeEffect]`, `[GarrisonPolicy]`, `[PlacementRule]`, `[WorkBehaviour]`,
+`[ProductionCycle]`, `[SettlerOrders]`, `[VictoryCondition]`, `[SettlerClass]`, `[NoHome]`). Your class under a name
+core.game or another mod registers decides by its
 public constructor how it stands to the one before it, as a rule does:
 
 - a constructor that takes the contract **wraps** it: your class gets that object and builds on it. Mods stack in load
@@ -784,9 +785,9 @@ public sealed class CountingRouter(INextHop below) : INextHop
 }
 ```
 
-core.game's overridable base classes (`ShipFerry`, `StreetCarrier`, `FlagAdmission`, `NetNextHop`, `PackageChooser`,
-`ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`, `ProductionCycle`,
-`SettlerOrderService`, `VictoryCondition`, `HomelessSettler`) derive from
+core.game's overridable base classes (`ShipFerry`, `MilitaryMission`, `ShipExpedition`, `StreetCarrier`, `FlagAdmission`,
+`NetNextHop`, `PackageChooser`, `ReturnDepotChooser`, `NamedSacrificeEffect` and `DestroyShipsEffect`, `GarrisonPolicy`,
+`ProductionCycle`, `SettlerOrderService`, `VictoryCondition`, `HomelessSettler`) derive from
 `StackedPiece<TSelf, TContract>`: derive from one, take the contract in your constructor and pass it to the base, and
 override the steps you change. Every step you do not override runs the piece below; `base.Step(...)` in your override
 goes one piece down; and the base game's code at the bottom calls each step on the uppermost piece, so the steps every mod
@@ -942,6 +943,59 @@ public sealed class WaitingSoldiers(IHomelessSettler below) : HomelessSettler(be
     public override bool OnNoHome(in NoHomeContext c) => c.Soldier is not null || base.OnNoHome(c);
 }
 ```
+
+### Sea missions and expeditions
+
+A ship in state 5 runs its **military mission**, the named piece `navy.militaryMission` (`MilitaryMission`,
+`[MilitaryMission]`, `navy.Mission`): the original's `NNavy::Military::Update` with one handler per mission state
+(`MissionStates`: `OnSailToOwnEnd`, `OnUnload`, `OnBoardAttackers`, `OnSailToDefender`, `OnLandAttackers`,
+`OnBoardReturning`, `OnSailBack`, `OnLandReturning`) and the two route ends it sails to, `LoadingEnd` (where the attackers
+board: the end the ship's player owns) and `LandingEnd` (where they land: the end the fight's defender owns). A handler
+answers true when the mission is over: the ferry then sends the ship home. A ship in state 4 runs its **expedition**, the
+named piece `navy.expedition` (`ShipExpedition`, `[Expedition]`, `navy.Expedition`): `NNavy::Expedition::Update` with one
+handler per state (`ExpeditionStates`), `ArrivalAt` (state 4: wait for orders, captured, or no room, `ExpeditionArrival`),
+`ReturnsOnOwnRoute` (whether a state turns back when both route ends are the player's), `FoundColony(c, pos)` with
+`PlaceColonyBuilding`, `BuildingType` and `FindBuildingPosition(navy, harbour, type, player)`. Without a ship,
+`navy.Expeditions.FindBuildingPosition(harbour, type, player)` asks the same piece, so "is there room for a colony here"
+answers as the expedition does.
+
+States of your own are numbered from `MilitaryMission.FirstModState` and `ShipExpedition.FirstModState` (0x100): enter one
+with `MissionContext.Enter` or `ExpeditionContext.Enter` (from a step, or from your command with `new MissionContext(navy,
+ship)`), handle it in an override of `UpdateState` and pass every other state to the base. The state is the ship's own
+number and is saved with it (four bytes, as the original's), so a ship in your state loads in it; what the state needs to
+remember (a wait's start, a lent ship's street) lives in a system of your mod.
+
+```csharp
+[MilitaryMission(NavyNames.MilitaryMission)]
+public sealed class PickupMission(IMilitaryMission below) : MilitaryMission(below)
+{
+    public const int Pickup = FirstModState;
+
+    protected override bool UpdateState(in MissionContext c, int state)
+    {
+        if (state != Pickup) return base.UpdateState(c, state);
+        if (c.Ship.BoardMissionSoldiers(true)) { c.Ship.SailToOppositeRouteEnd(); c.Enter(MissionStates.LandReturning); }
+        return false;
+    }
+}
+```
+
+The operations the states use are open too: `ship.StartMission(route, fight)` (the route and fight links, which activate the
+mission in state 0), `ship.FinishMission()`, `ship.BoardMissionSoldiers(returning)`, `ship.AllMissionSoldiersLeftFight()`,
+`ship.SailToOppositeRouteEnd()`, `ship.SailTo(harbour)` and `soldier.BoardMission(ship)` (the soldier walks to the ship's
+harbour and waits to board); `navy.LinkMilitaryRoute`, `LinkMilitaryFight`, `ActivateMilitary`, `EndHarbourOwnedBy`. The
+expedition's are `navy.Expeditions`: `AssignNearestIdleShip`, `ChooseStartHarbour`, `GatherCargo`, `ReleaseUnitsAndOrders`,
+`ReleaseAndDeactivate`, `Finish`, `ExpeditionBuilding(player)`, `ExpeditionMessage`, and the route commands
+`AssignShipToRoute`, `AbortExpedition` and `FoundColony`.
+
+A piece or a system of yours starts a mission from outside the mission's steps in the original's order: a homeless
+soldier's piece (`settlers.noHome`, above) that sends it home by sea puts an idle ship on the route of a harbour on the
+soldier's landmass (`navy.LinkMilitaryRoute(route, ship)`, which activates the mission in state 0), sends it there
+(`ship.SailTo(landing)`, which makes that harbour the ship's), enters its own waiting state
+(`new MissionContext(navy, ship).Enter(Pickup)`) and sends the soldier (`soldier.BoardMission(ship)`); its mission
+boards whoever comes, sails home (`ship.SailToOppositeRouteEnd()`, `c.Enter(MissionStates.LandReturning)`) and lands them
+there. A ship in state 0 takes an active mission up on its next still tick; `new FerryContext(navy, ship).Enter(...)` moves
+a busy ship there first.
 
 ### Garrisons and combat
 
@@ -1914,15 +1968,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
   `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
   `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
-- `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`,
-  `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IRouteCapacityRule`, `IShipFerry`, `NavyNames`, `NavySystem`,
-  `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
-  `SeaRoutes.HasPlayerShip`, `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`,
-  `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`,
-  `ShipCargo.DisembarkAt`, `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`,
-  `ShipCargo.IsAboard`, `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`,
-  `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
-  `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
+- `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `DockingPosition`, `ExpeditionArrival`,
+  `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`, `FerryContext`,
+  `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IMilitaryMission`,
+  `IRouteCapacityRule`, `IShipExpedition`, `IShipFerry`, `MilitaryMission`, `MilitaryMissionAttribute`,
+  `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`,
+  `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`,
+  `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`,
+  `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`, `ShipCargo.DisembarkAt`,
+  `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`, `ShipCargo.IsAboard`,
+  `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`, `ShipCargo.LoadAtHarbour`,
+  `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`, `ShipCargo.UnloadOnePackage`,
+  `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
   `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
 - `Core.Game.Net`: `Flag`, `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`,
   `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`,

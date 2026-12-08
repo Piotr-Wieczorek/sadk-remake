@@ -28,7 +28,7 @@ namespace Sadk.Tests.Simulation;
 /// decides from the world's state at a tick, so both captures issue the same commands as long as the simulation agrees.
 /// </para>
 /// </summary>
-public static class FaithfulCapture
+public static partial class FaithfulCapture
 {
     /// <summary>
     /// The environment variable naming the folder the captures are written to.

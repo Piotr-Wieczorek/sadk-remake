@@ -194,7 +194,9 @@ public sealed partial class Ship : MapEntity, IShipView
     public bool ExpeditionActive { get; internal set; }
 
     /// <summary>
-    /// <c>Expedition +0x4c</c>: <c>EExpeditionState</c> 0, 2..8.
+    /// <c>Expedition +0x4c</c>: <c>EExpeditionState</c> 0, 2..8 (<see cref="ExpeditionStates"/>, a mod's from
+    /// <see cref="ShipExpedition.FirstModState"/>), set by <see cref="ExpeditionContext.Enter"/> and the expedition's operations
+    /// (<see cref="Expeditions.AssignNearestIdleShip"/>).
     /// </summary>
     public int ExpeditionState { get; internal set; }
 
@@ -242,7 +244,8 @@ public sealed partial class Ship : MapEntity, IShipView
     public bool MilitaryActive { get; internal set; }
 
     /// <summary>
-    /// <c>Military +0x40</c>: the mission state (<see cref="NavySystem.MilitaryStates"/>).
+    /// <c>Military +0x40</c>: the mission state (<see cref="MissionStates"/>, a mod's from <see cref="MilitaryMission.FirstModState"/>), set by
+    /// <see cref="MissionContext.Enter"/> and the mission's operations (<see cref="NavySystem.ActivateMilitary"/>).
     /// </summary>
     public int MilitaryState { get; internal set; }
 

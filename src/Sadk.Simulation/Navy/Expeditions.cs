@@ -4,6 +4,7 @@ using Core.Game.Settlers;
 using Core.Game.Transport;
 using Core.Game.Village;
 using Core.Game.Village.Orders;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -11,8 +12,10 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Navy;
 
 /// <summary>
-/// <c>EExpeditionState</c> (<c>Expedition +0x4c</c>; value 1 is not used).
+/// <c>EExpeditionState</c> (<c>Expedition +0x4c</c>; value 1 is not used): the states of <c>NNavy::Expedition::Update</c>
+/// S 005b8ac0 (<see cref="ShipExpedition"/>). A mod's states start at <see cref="ShipExpedition.FirstModState"/>.
 /// </summary>
+[ModApi]
 public static class ExpeditionStates
 {
     // the states of NNavy::Expedition::Update S 005b8ac0 (navy.md §3.10)
@@ -23,10 +26,13 @@ public static class ExpeditionStates
 /// <summary>
 /// Expeditions (<c>NNavy::Expedition</c>, navy.md §2.8, §3.10; navy-and-military.md §6) with the route commands that start, abort
 /// and order them (<c>NavyShipRouteBackRef</c>): a ship assigned to a route toward a harbour the player does not own collects a
-/// soldier and the building materials, sails, waits for the order and founds a colony. Read 2026-10-16: S 005b8ac0, S 005b8470,
+/// soldier and the building materials, sails, waits for the order and founds a colony. The state machine is the named piece
+/// <c>navy.expedition</c> (<see cref="ShipExpedition"/>); this part holds the operations its states call (the loading steps, the
+/// return, the finish) and the route commands' operations. Read 2026-10-16: S 005b8ac0, S 005b8470,
 /// S 005b7e50, S 005b7b80, S 005b7c30, S 005b7d00, S 005b8370, S 005b8ab0, S 0053c010, S 005ba970, S 005ba720, S 005ba780,
 /// S 005ba800, S 005ba870, S 005ba8f0, S 005baa50, S 0055a820, S 0053bfb0, S 0053bfe0, S 00600e90.
 /// </summary>
+[ModApi]
 public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
 {
     /// <summary>
@@ -158,96 +164,21 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     public int GetFoundColonyBlockReason(ShipRoute r, int player) =>
         !HasActivePlayerExpedition(r, player) ? 1 : !IsPlayerExpeditionWaitingForOrders(r, player) ? 2 : 0;
 
-    // ── Expedition::Update ─────────────────────────────────────────────────────────────────────────────────────────
-
-    // player messages of the expedition (kind 6, the ship's name key, its cell)
-    void ExpeditionMessage(Ship s, string key, bool refresh = false) =>
-        World.Emit(new MessagePosted(s.Owner, key, NavySystem.ShipMessageType, s.Cell) { Args = new[] { Navy.ShipNameKey(s) }, Refresh = refresh });
+    // ── The steps of the expedition's states (ShipExpedition) ──────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>NNavy::Expedition::Update</c> S 005b8ac0 (navy.md §3.10), on still ticks in ship state 4; true when the expedition is
-    /// over. Nothing while inactive or not lying still. Unless returning (7, 8): both route ends the player's → 7. Then 0 sail to
-    /// the start harbour → 2; 2 unload, idle → 3; 3 gather, ready → sail to the other end → 4; 4 explore radius 10 around the
-    /// target, unowned → <c>!Ship waiting for Orders</c> → 5, owned → <c>!Harbor is already captured!</c> → 7; 5 wait, captured
-    /// → 7; 6 owned → 5 (no message), else found the colony, no position → <c>!No Valid Position for Building found!</c> → 7;
-    /// 7 release units and orders, sail to the start harbour → 8; 8 unload, idle → <see cref="Finish"/>.
+    /// A player message of the expedition (<c>Expedition::Update</c> S 005b8ac0, <c>Expedition::GatherCargo</c> S 005b8470): the
+    /// navy's kind (<see cref="NavySystem.ShipMessageType"/>), the ship's name key as its argument, at the ship's cell;
+    /// <paramref name="refresh"/> refreshes a message of the same key instead of adding one.
     /// </summary>
-    internal bool Update(Ship s)
-    {
-        var m = s.Movement;
-        if (!s.ExpeditionActive || !m.LyingStill) return false;
-        var r = RouteById(m.Route);
-        if (s.ExpeditionState is not (ExpeditionStates.Return or ExpeditionStates.WaitReturnIdle) && r is not null && SeaRoutes.OwnsBothEnds(r, s.Owner))
-            s.ExpeditionState = ExpeditionStates.Return;
-        switch (s.ExpeditionState)
-        {
-            case ExpeditionStates.SailToStart:
-                // [deviation: crash] S 005b8ac0: the original sails to ChooseStartHarbor's result unchecked; with no own end the
-                // ship stays
-                if (ChooseStartHarbour(s) is { } start) Navigation.MoveToHarbour(s, start);
-                s.ExpeditionState = ExpeditionStates.WaitStartIdle;
-                return false;
-            case ExpeditionStates.WaitStartIdle:
-                if (!Cargo.UnloadStep(s)) s.ExpeditionState = ExpeditionStates.GatherCargo;
-                return false;
-            case ExpeditionStates.GatherCargo:
-                if (GatherCargo(s))
-                {
-                    Navigation.SailToOppositeRouteEnd(s);
-                    s.ExpeditionState = ExpeditionStates.SailToTarget;
-                }
-                return false;
-            case ExpeditionStates.SailToTarget:
-            {
-                if (HarbourById(m.TargetHarbour) is not { } target) return false;
-                Map.ExploreArea(target.Cell, ArrivalExploreRadius, s.Owner);
-                if (target.Owner == -1)
-                {
-                    ExpeditionMessage(s, "!Ship waiting for Orders");
-                    s.ExpeditionState = ExpeditionStates.WaitingForOrders;
-                }
-                else
-                {
-                    ExpeditionMessage(s, "!Harbor is already captured!");
-                    s.ExpeditionState = ExpeditionStates.Return;
-                }
-                return false;
-            }
-            case ExpeditionStates.WaitingForOrders:
-                if (HarbourById(m.TargetHarbour) is { Owner: not -1 })
-                {
-                    ExpeditionMessage(s, "!Harbor is already captured!");
-                    s.ExpeditionState = ExpeditionStates.Return;
-                }
-                return false;
-            case ExpeditionStates.FoundColony:
-                if (HarbourById(m.TargetHarbour) is { Owner: not -1 })
-                {
-                    s.ExpeditionState = ExpeditionStates.WaitingForOrders;
-                    return false;
-                }
-                if (FoundColony(s)) return true;
-                ExpeditionMessage(s, "!No Valid Position for Building found!");
-                s.ExpeditionState = ExpeditionStates.Return;
-                return false;
-            case ExpeditionStates.Return:
-                ReleaseUnitsAndOrders(s);
-                if (ChooseStartHarbour(s) is { } home) Navigation.MoveToHarbour(s, home);
-                s.ExpeditionState = ExpeditionStates.WaitReturnIdle;
-                return false;
-            case ExpeditionStates.WaitReturnIdle:
-                if (Cargo.UnloadStep(s)) return false;
-                Finish(s);
-                return true;
-        }
-        return false;
-    }
+    public void ExpeditionMessage(Ship s, string key, bool refresh = false) =>
+        World.Emit(new MessagePosted(s.Owner, key, NavySystem.ShipMessageType, s.Cell) { Args = new[] { Navy.ShipNameKey(s) }, Refresh = refresh });
 
     /// <summary>
     /// <c>Expedition::ChooseStartHarbor</c> S 005b7b80: the route end the player owns (A checked first); with both owned, the end
     /// whose exit is nearer to the ship, B on ties. Null when the player owns neither (the original's unchecked null).
     /// </summary>
-    Harbour? ChooseStartHarbour(Ship s)
+    public Harbour? ChooseStartHarbour(Ship s)
     {
         if (RouteById(s.Movement.Route) is not { } r || HarbourById(r.HarbourA) is not { } a || HarbourById(r.HarbourB) is not { } b) return null;
         if (!SeaRoutes.OwnsBothEnds(r, s.Owner)) return a.Owner == s.Owner ? a : b.Owner == s.Owner ? b : null;
@@ -262,7 +193,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// both ends are now the player's, straight back on the route (<see cref="SeaRoutes.LinkMovementRoute"/>) with its docking position at
     /// the harbour it was at reserved again.
     /// </summary>
-    void Finish(Ship s)
+    public void Finish(Ship s)
     {
         var h = HarbourById(s.Movement.TargetHarbour);
         if (RouteById(s.Movement.Route) is not { } r)
@@ -280,7 +211,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// <c>Expedition::ReleaseUnitsAndOrders</c> S 005b8370: every open order removed from the order system (the first until none is
     /// left), every unit unlinked (<c>Settler_UnlinkShip</c>), the goods requests cleared (<c>NeedGoods::ClearAll</c>).
     /// </summary>
-    void ReleaseUnitsAndOrders(Ship s)
+    public void ReleaseUnitsAndOrders(Ship s)
     {
         while (s.ExpeditionOrders.Count > 0)
         {
@@ -299,7 +230,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Expedition::ReleaseAndDeactivate</c> S 005b8ab0: <see cref="ReleaseUnitsAndOrders"/>, inactive.
     /// </summary>
-    internal void ReleaseAndDeactivate(Ship s)
+    public void ReleaseAndDeactivate(Ship s)
     {
         ReleaseUnitsAndOrders(s);
         s.ExpeditionActive = false;
@@ -307,13 +238,17 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
 
     // ── Gathering the cargo ────────────────────────────────────────────────────────────────────────────────────────
 
-    // ShipConfig::GetExpeditionBuilding S 00555510 for the ship owner's tribe (fatal in the original without an entry)
-    RegistryEntry? ExpeditionBuildingOf(Ship s) =>
-        PlayerTable.IsSlot(s.Owner) && Players[s.Owner].Tribe is { } tribe
+    /// <summary>
+    /// <c>ShipConfig::GetExpeditionBuilding</c> S 00555510 for the player's tribe: the building an expedition founds its colony
+    /// with; null for no slot, no tribe or no entry (fatal in the original). The expedition asks it through its piece
+    /// (<see cref="ShipExpedition.BuildingType"/>).
+    /// </summary>
+    public RegistryEntry? ExpeditionBuilding(int player) =>
+        PlayerTable.IsSlot(player) && Players[player].Tribe is { } tribe
         && Config.ExpeditionBuilding.TryGetValue(Ref<TribeDef>.To(tribe), out var b) ? b.Entry : null;
 
     // frameCost ++ cost (GoodAmountList_AddList S 00552bb0: a good already listed gets the amount added, a new one is appended)
-    static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)
+    internal static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)
     {
         var list = new List<(RegistryEntry Good, int Count)>();
         foreach (var part in new[] { d.Construction.FrameCost, d.Construction.Cost })
@@ -329,7 +264,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
 
     // GoodAmountList::RemoveAmount S 005525b0: the first entry of the good loses the amount; at exactly 0 the last entry is
     // copied over it and the list shrinks; no entry, nothing
-    static void RemoveAmount(List<(RegistryEntry Good, int Count)> list, RegistryEntry good, int amount)
+    internal static void RemoveAmount(List<(RegistryEntry Good, int Count)> list, RegistryEntry good, int amount)
     {
         int i = list.FindIndex(x => ReferenceEquals(x.Good, good));
         if (i < 0) return;
@@ -357,9 +292,10 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// Then the materials: <c>frameCost ++ cost</c> of the expedition building less one per package aboard; while anything is
     /// missing the ship is not ready: the open requests are subtracted too; nothing left to request → every package on the
     /// harbour flag that is routed, lies on the flag and targets this ship is loaded and its request cancelled; else requests for
-    /// the rest (<c>NeedGoods::AddRequests</c>, in list order).
+    /// the rest (<c>NeedGoods::AddRequests</c>, in list order). The building is the expedition piece's
+    /// (<see cref="ShipExpedition.BuildingType"/>).
     /// </summary>
-    bool GatherCargo(Ship s)
+    public bool GatherCargo(Ship s)
     {
         bool ready = false;
         var village = Village;
@@ -405,7 +341,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
                 }
         }
         else ready = true;
-        if (ExpeditionBuildingOf(s)?.Definition is not BuildingDef type || Transport is not { } transport) return ready;
+        if (Navy.Expedition.BuildingType(new ExpeditionContext(Navy, s))?.Definition is not BuildingDef type || Transport is not { } transport) return ready;
         var missing = BuildingCost(type);
         foreach (var id in s.Packages)
             if (Cargo.PackageOf(id) is { } p) RemoveAmount(missing, p.Good, 1);
@@ -437,103 +373,23 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     // ── Founding the colony ────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Expedition::FindBuildingPosition</c> S 005b7e50 (navy-and-military.md §6): hex rings 1 .. <c>territoryRange − 1</c> around
-    /// the target harbour (<c>MapRingIterator_Next</c> S 00600e90: each ring starts one step in direction 4 and walks the directions
-    /// 0..5; the harbour cell itself is not tested); the first cell on the harbour's landmass whose entrance (one step in
-    /// direction 1) is more than one cell from the harbour and where the expedition building may stand for nobody with the player
-    /// as the alternative owner, borders allowed (<c>GameQuery::CanPlaceBuildingAt</c>). None: (−1, −1).
+    /// <c>Expedition::FindBuildingPosition</c> S 005b7e50 for the ship: the position of its expedition building
+    /// (<see cref="ShipExpedition.BuildingType"/>) at the harbour it lies at or sails to, for its player, through the expedition
+    /// piece (<see cref="ShipExpedition.FindBuildingPosition"/>); (−1, −1) without a harbour or a building.
     /// </summary>
     public MapPos FindBuildingPosition(Ship s)
     {
-        if (HarbourById(s.Movement.TargetHarbour) is not { } h || ExpeditionBuildingOf(s)?.Definition is not BuildingDef type) return MapPos.None;
-        // the original's (uint)(range - 1) loops forever for a range of 0; no ring is walked then
-        int max = type.Military.TerritoryRange - 1;
-        if (max < 1) return MapPos.None;
-        int region = Map.InMap(h.Cell) ? Map.ContinentAt(h.Cell) : -1;
-        int ring = 0, dir = 6, step = 0;
-        var cur = h.Cell;
-        while (Next())
-        {
-            if (Map.InMap(cur) && Map.ContinentAt(cur) == region && HexGrid.Distance(HexGrid.Step(cur, 1), h.Cell) > 1
-                && Map.Query.CanPlaceBuildingTypeAt(type, cur, -1, false, s.Owner, true))
-                return cur;
-        }
-        return MapPos.None;
-
-        bool Next()
-        {
-            if (dir > 5)
-            {
-                cur = HexGrid.Step(cur, 4);
-                ring++;
-                dir = 0;
-                step = 0;
-            }
-            if (ring > max) return false;
-            cur = HexGrid.Step(cur, dir);
-            if (++step >= ring)
-            {
-                dir++;
-                step = 0;
-            }
-            return true;
-        }
+        var c = new ExpeditionContext(Navy, s);
+        if (c.Target is not { } h || Navy.Expedition.BuildingType(c)?.Definition is not BuildingDef type) return MapPos.None;
+        return Navy.Expedition.FindBuildingPosition(Navy, h, type, s.Owner);
     }
 
     /// <summary>
-    /// Expedition state 6, founding (navy.md §3.10), in this order: the building position (<see cref="FindBuildingPosition"/>;
-    /// none → false); the expedition building (<see cref="VillageSystem.PlaceExpeditionBuilding"/>); the harbour's flag for its
-    /// cell's owner (<see cref="HarbourLinks.PlaceFlagAndRevealExitsForCellOwner"/>); a street from the harbour cell to the building's entrance
-    /// flag (the navy's planner, type 0); <c>Distances::UpdateBuilding</c>; each unit unlinked from the ship and, while the building
-    /// wants a garrison, made its soldier, unlinked from the cargo and disembarked; each package aboard whose good the building
-    /// still needs (<c>frameCost ++ cost</c>) discarded; <see cref="Finish"/>. True when founded.
+    /// <c>Expedition::FindBuildingPosition</c> S 005b7e50 without a ship: where <paramref name="player"/>'s building of the type
+    /// would stand at the harbour, through the expedition piece (<see cref="ShipExpedition.FindBuildingPosition"/>, so a mod's
+    /// search answers here too); (−1, −1) when nowhere. "Is there room for a colony" is this with
+    /// <see cref="ExpeditionBuilding"/>.
     /// </summary>
-    bool FoundColony(Ship s)
-    {
-        var pos = FindBuildingPosition(s);
-        if (pos.X == -1) return false;
-        if (ExpeditionBuildingOf(s) is not { } typeEntry || Village is not { } village) return false;
-        var b = village.PlaceExpeditionBuilding(s.Owner, pos, typeEntry);
-        if (b is null) return false;
-        if (HarbourById(s.Movement.TargetHarbour) is { } h)
-        {
-            HarbourLinks.PlaceFlagAndRevealExitsForCellOwner(h);
-            if (Net is { } net && net.FlagById(b.EntranceFlag) is { } entrance)
-            {
-                var planner = SeaRoutes.PlannerFor(net, s.Owner);
-                planner.BuildStreet(h.Cell, StreetType.Land);
-                planner.ExtendTo(entrance.Cell);
-                var path = planner.TakePath();
-                net.BuildStreet(s.Owner, path, StreetType.Land);
-            }
-        }
-        var military = World.TryGetSystem<MilitarySystem>(out var ms) ? ms : null;
-        military?.EnemyDistances.UpdateBuildingDistances(b);
-        foreach (var id in s.ExpeditionUnits.ToArray())
-        {
-            if (Cargo.SettlerOf(id) is not { } unit)
-            {
-                s.ExpeditionUnits.Remove(id);
-                continue;
-            }
-            UnlinkShipUnit(unit, s);
-            if (military is not null && military.Garrisons.WantedGarrison(b) != 0 && unit is Soldier soldier)
-            {
-                military.Garrisons.LinkSoldier(b, soldier);
-                ShipCargo.UnlinkCargoSettler(s, unit);
-                Cargo.DisembarkAt(unit, s);
-            }
-        }
-        var cost = BuildingCost(b.Definition);
-        foreach (var id in s.Packages.ToArray())
-        {
-            if (Cargo.PackageOf(id) is not { } p) continue;
-            int i = cost.FindIndex(x => ReferenceEquals(x.Good, p.Good) && x.Count > 0);
-            if (i < 0) continue;
-            RemoveAmount(cost, p.Good, 1);
-            Transport!.DiscardCargoPackage(s, p);
-        }
-        Finish(s);
-        return true;
-    }
+    public MapPos FindBuildingPosition(Harbour harbour, BuildingDef type, int player) =>
+        Navy.Expedition.FindBuildingPosition(Navy, harbour, type, player);
 }
