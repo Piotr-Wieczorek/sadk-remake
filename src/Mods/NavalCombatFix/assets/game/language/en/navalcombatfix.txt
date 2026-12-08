@@ -1,0 +1,17 @@
+// navalcombatfix's texts (key TAB text): the labels of its settings on the Options screen's Game tab
+!navalcombatfix.attackersBySea	Attackers gather through their own harbours and cross the water
+!navalcombatfix.defendersBySea	Defenders cross the water with their own ships
+!navalcombatfix.attackFromOwnLanding	An own harbour within a target's range makes it attackable
+!navalcombatfix.validRetreatHarbors	Harbours where ships pick up stranded soldiers
+!navalcombatfix.validRetreatHarbors.Own	None (the game's rule)
+!navalcombatfix.validRetreatHarbors.Neutral	Own and neutral harbours
+!navalcombatfix.validRetreatHarbors.Friendly	Own, neutral and allied harbours
+!navalcombatfix.validRetreatHarbors.All	Every harbour
+!navalcombatfix.proximityOverOwnRoutes	Own sea routes count for the distance to the enemy
+!navalcombatfix.neutralLandings	Neutral harbours without room for a colony are landings
+!navalcombatfix.crossingDistance	Cells a sea crossing counts as
+!navalcombatfix.pickupTimeout	Ticks a ship waits for soldiers
+!navalcombatfix.landingReach	Cells a landing may lie beyond a target's range (0: the game's rule)
+!navalcombatfix.shipLostOnDefeat	A lost fight by sea sinks its ship
+!navalcombatfix.harborMustHaveGarrison	A harbour without a street to a military building can be taken over
+!navalcombatfix.borrowStreetShips	A fight may borrow the ship of another sea street

@@ -1,0 +1,17 @@
+// Texte von navalcombatfix (Schlüssel TAB Text): die Beschriftungen seiner Einstellungen im Reiter Spiel der Optionen
+!navalcombatfix.attackersBySea	Angreifer sammeln sich über die eigenen Häfen und setzen über das Wasser
+!navalcombatfix.defendersBySea	Verteidiger setzen mit den eigenen Schiffen über das Wasser
+!navalcombatfix.attackFromOwnLanding	Ein eigener Hafen in Reichweite eines Ziels macht es angreifbar
+!navalcombatfix.validRetreatHarbors	Häfen, an denen Schiffe gestrandete Soldaten abholen
+!navalcombatfix.validRetreatHarbors.Own	Keine (die Regel des Spiels)
+!navalcombatfix.validRetreatHarbors.Neutral	Eigene und neutrale Häfen
+!navalcombatfix.validRetreatHarbors.Friendly	Eigene, neutrale und verbündete Häfen
+!navalcombatfix.validRetreatHarbors.All	Alle Häfen
+!navalcombatfix.proximityOverOwnRoutes	Eigene Seerouten zählen für den Abstand zum Feind
+!navalcombatfix.neutralLandings	Neutrale Häfen ohne Platz für eine Kolonie sind Landeplätze
+!navalcombatfix.crossingDistance	Felder, als die eine Überfahrt zählt
+!navalcombatfix.pickupTimeout	Ticks, die ein Schiff auf Soldaten wartet
+!navalcombatfix.landingReach	Felder, die ein Landeplatz über die Reichweite eines Ziels hinaus liegen darf (0: die Regel des Spiels)
+!navalcombatfix.shipLostOnDefeat	Ein verlorener Kampf über See versenkt sein Schiff
+!navalcombatfix.harborMustHaveGarrison	Ein Hafen ohne Straße zu einem Militärgebäude kann übernommen werden
+!navalcombatfix.borrowStreetShips	Ein Kampf darf das Schiff einer anderen Seestraße ausleihen

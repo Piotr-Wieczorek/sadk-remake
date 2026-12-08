@@ -28,6 +28,11 @@ static class SimKit
     /// </summary>
     public static SimulationSource BuilderProfession => new("builderprofession", new[] { typeof(global::BuilderProfession.BuilderProfessionMod).Assembly });
 
+    /// <summary>
+    /// The navalcombatfix mod's simulation assembly (src/Mods/NavalCombatFix/Simulation).
+    /// </summary>
+    public static SimulationSource NavalCombatFix => new("navalcombatfix", new[] { typeof(global::NavalCombatFix.NavalCombatFixMod).Assembly });
+
     public static SimulationSource Test => SimulationSource.Of("test", typeof(Note), typeof(Recorder), typeof(Wide), typeof(Later));
 
     public static SimulationCatalog Catalog(params SimulationSource[] sources)

@@ -1,0 +1,10 @@
+<!-- navalcombatfix: the failure texts of the sea route's "Prepare naval invasion" button (Client/InvasionButton.cs), beside the
+     game's own under the action panel's actionfailurecodes (<Name>_<code>, the code an InvasionBlock) -->
+<Patch file="game/ui/layout/menuingame.xml">
+  <Add xpath="/menuingame/selection/actionbuttonpanel/btAction4/actionfailurecodes">
+    <navalcombatfix.prepareInvasion_1 tag="!navalcombatfix_invasionFailure_NoNeutralHarbour"/>
+    <navalcombatfix.prepareInvasion_2 tag="!navalcombatfix_invasionFailure_NotScouted"/>
+    <navalcombatfix.prepareInvasion_3 tag="!navalcombatfix_invasionFailure_ColonyFits"/>
+    <navalcombatfix.prepareInvasion_4 tag="!navalcombatfix_invasionFailure_NoShip"/>
+  </Add>
+</Patch>

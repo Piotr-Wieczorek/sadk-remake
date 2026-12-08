@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- navalcombatfix's client half (with Godot): the sea route's invasion action. It reads the simulation half's views and
+       sends its commands; the simulation half never references it. -->
+  <PropertyGroup>
+    <ModId>navalcombatfix</ModId>
+    <RootNamespace>NavalCombatFix.Client</RootNamespace>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../Simulation/NavalCombatFix.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

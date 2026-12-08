@@ -1,0 +1,12 @@
+// Texte der Seeinvasion von navalcombatfix (Schlüssel TAB Text): die Schaltfläche "Seeinvasion vorbereiten" der Seeroute, ihre Fehlertexte und die Meldungen der Invasion
+!navalcombatfix.prepareInvasion	Seeinvasion vorbereiten
+!navalcombatfix_invasionFailure_NoNeutralHarbour	Seeinvasion: nur von einem eigenen Hafen zu einem freien
+!navalcombatfix_invasionFailure_NotScouted	Seeinvasion: zuerst eine Expedition dorthin schicken
+!navalcombatfix_invasionFailure_ColonyFits	Seeinvasion: dort ist Platz für eine Kolonie, gründe sie mit einer Expedition
+!navalcombatfix_invasionFailure_NoShip	Seeinvasion: kein freies Schiff für diese Route, oder schon eines darauf
+!navalcombatfix_invasion_ready	Seeinvasion bereit: das Schiff wartet auf einen Angriff
+!navalcombatfix_invasion_won	Seeinvasion gewonnen: Kolonie gegründet
+!navalcombatfix_invasion_lost	Seeinvasion verloren: das Schiff kehrt heim
+!navalcombatfix_invasion_lost_sunk	Seeinvasion verloren: das Schiff ist gesunken
+!navalcombatfix_invasion_cancelled	Seeinvasion abgebrochen: das Schiff kehrt heim
+!navalcombatfix_hq_lost	Dein Hauptquartier wurde geschleift, um einer feindlichen Kolonie an deinem unbewachten Hafen Platz zu machen. Beschwer dich beim Kartenmacher, der einen Hafen direkt daneben gesetzt hat.

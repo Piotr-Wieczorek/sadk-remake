@@ -1,0 +1,3 @@
+// navalcombatfix's combat texts (key TAB text): the event-log messages of its ships, shown with the ship's name
+!navalcombatfix_attack_lost_sunk	Attack by sea lost: the ship sank
+!navalcombatfix_defence_lost_sunk	Defence lost with the harbour: the ship sank

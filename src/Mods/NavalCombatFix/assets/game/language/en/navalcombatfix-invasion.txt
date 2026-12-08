@@ -1,0 +1,12 @@
+// navalcombatfix's naval invasion texts (key TAB text): the sea route's "Prepare naval invasion" button, its failure texts and the invasion's messages
+!navalcombatfix.prepareInvasion	Prepare naval invasion
+!navalcombatfix_invasionFailure_NoNeutralHarbour	Naval invasion: only from one of your harbours to a free one
+!navalcombatfix_invasionFailure_NotScouted	Naval invasion: send an expedition there first
+!navalcombatfix_invasionFailure_ColonyFits	Naval invasion: there is room for a colony, found one with an expedition
+!navalcombatfix_invasionFailure_NoShip	Naval invasion: no idle ship for this route, or one already on it
+!navalcombatfix_invasion_ready	Naval invasion ready: the ship waits for an attack
+!navalcombatfix_invasion_won	Naval invasion won: colony founded
+!navalcombatfix_invasion_lost	Naval invasion lost: the ship returns home
+!navalcombatfix_invasion_lost_sunk	Naval invasion lost: the ship sank
+!navalcombatfix_invasion_cancelled	Naval invasion called off: the ship returns home
+!navalcombatfix_hq_lost	Your headquarters was razed to make room for an enemy colony at your unguarded harbour. Blame the map maker for putting a harbour right next to it.

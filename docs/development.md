@@ -418,6 +418,21 @@ dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_
     --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=refined --ticks=1000
 ```
 
+The `navalcombatfix` mod (`src/Mods/NavalCombatFix`, "Naval combat fix") is the maintainer's mod for the original game
+(sadk-resurrected `mods/navalcombatfix`, its rules in `docs/navy-and-military.md` §7) on the marked surface, without
+Harmony: a simulation half (`Simulation/`, no Godot) and a client half (`Client/`, the sea route's "Prepare naval invasion"
+button) under one `mod.xml`. Its combat half (`Simulation/Combat/`) stacks on `military.seaLink` (`OwnHarbourSeaLink`:
+own-harbour links for attackers and defenders, own and neutral landings, the route's, an idle or another street's ship, the
+waiting invasion ship; the enemy distance over own routes), `navy.militaryMission` (`NavalMission`: own-route ends, the
+defence's wait, the pickup state, the sinking of a lost fight's ship), `navy.ferry` (`NavalFerry`: a lent ship goes back to
+its street) and `settlers.noHome` (`RetreatByShip`: stranded soldiers picked up by ship), its state in the saved system
+`navalcombatfix.combat` (`CombatBook`). Its invasion half (`Simulation/Invasion/`) stacks on `navy.expedition`
+(`InvasionExpedition`: scouting, the invasion's states `InvasionStates`, the takeover of an unguarded harbour through
+`HarbourTakeover`), with the command `navalcombatfix.prepareinvasion` and the saved system `navalcombatfix.invasion`. The
+twelve keys of the original's `navalcombatfix.ini` are its match settings with the ini's defaults (`NavalSettings`); a key
+switched off passes that case to core.game. The tests are in `tests/Sadk.Tests/Mods/NavalCombatFix` (`SimKit.NavalCombatFix`);
+`--enable=navalcombatfix` switches it on for a run.
+
 Every load stage reports its problems as `Diagnostic`s (owner, severity, source, message; `ModSet.Diagnostics`); `validate-mods --mod=<id>`
 prints only the problems of that mod.
 

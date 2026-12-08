@@ -50,6 +50,8 @@
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
     <!-- the refined mod's rules and settings (src/Mods/Refined), tested against core.game's -->
     <ProjectReference Include="../../src/Mods/Refined/Refined.csproj" />
+    <!-- navalcombatfix's simulation half (src/Mods/NavalCombatFix), tested against core.game's -->
+    <ProjectReference Include="../../src/Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" />
     <!-- the builderprofession mod (src/Mods/BuilderProfession): a settler's profession changed in place, against core.game -->
     <ProjectReference Include="../../src/Mods/BuilderProfession/BuilderProfession.csproj" />
     <!-- the logistics test mods of the accessibility pass, loaded into matches from their assemblies (Simulation/LogisticsModTests) -->

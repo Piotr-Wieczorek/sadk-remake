@@ -19,6 +19,8 @@
     <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder, never
          referenced by its code -->
     <ProjectReference Include="../Mods/Refined/Refined.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/NavalCombatFix/Client/NavalCombatFix.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/BuilderProfession/BuilderProfession.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />

@@ -1,0 +1,3 @@
+// Kampftexte von navalcombatfix (Schlüssel TAB Text): die Meldungen seiner Schiffe im Ereignisprotokoll, mit dem Namen des Schiffs
+!navalcombatfix_attack_lost_sunk	Angriff über See verloren: das Schiff ist gesunken
+!navalcombatfix_defence_lost_sunk	Verteidigung samt Hafen verloren: das Schiff ist gesunken
