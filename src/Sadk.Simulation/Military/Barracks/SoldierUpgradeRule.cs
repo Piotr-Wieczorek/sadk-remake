@@ -11,7 +11,8 @@ public readonly record struct SoldierUpgradeQuery(int Player, int Kind);
 
 /// <summary>
 /// <c>military.soldierUpgrade</c>: the lowest level a barracks' promotion may make (<c>VillageSoldierUpgrade_Finish</c> S 00569970,
-/// military.md §3.4): the promotion makes the first level from this one up whose soldier good the output stock can pay for. A level
+/// military.md §3.4): the promotion makes the first level from this one up, in the order <c>military.promotionOrder</c> gives
+/// (<see cref="IPromotionOrderRule"/>; the original's ascending), whose soldier good the output stock can pay for. A level
 /// above 0 costs the soldier one level below and the promotion's coin; level 0 costs a weapon and a drink. core.game's
 /// (<see cref="OriginalSoldierUpgrade"/>) is the original's.
 /// </summary>

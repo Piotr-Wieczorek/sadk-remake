@@ -1,4 +1,5 @@
 using Core.Game.Military.Barracks;
+using Sadk.Engine;
 
 namespace Core.Game.Village;
 
@@ -22,4 +23,18 @@ public sealed partial class Building
     /// choice of work, command 0x2000a, the first-occupancy latch, the hit-point rebalancing and the mine search ask this.
     /// </summary>
     public bool ProductionEnabled => Definition.Military.Casern && Training is { } t ? t.IsAnyEnabled : Production.Enabled;
+
+    /// <summary>
+    /// <see cref="VillageSystem.SetTrainingSlot"/> (<c>SoldierTraining::SetSlotEnabled</c> S 00566db0): a training slot switched
+    /// on or off, 0 the sword, 1 the bow.
+    /// </summary>
+    [ModApi]
+    public void SetTrainingSlot(int slot, bool enabled) => Village.SetTrainingSlot(this, slot, enabled);
+
+    /// <summary>
+    /// <see cref="VillageSystem.SetTrainingUpgrade"/> (<c>SoldierTraining::SetUpgradeEnabled</c> S 00566dd0): the promotion
+    /// switched on or off.
+    /// </summary>
+    [ModApi]
+    public void SetTrainingUpgrade(bool enabled) => Village.SetTrainingUpgrade(this, enabled);
 }

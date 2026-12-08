@@ -599,6 +599,8 @@ the operation it names (the original's code path, cited in its description) and 
 | the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the named values of your effects |
 | the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
 | a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
+| a building | `b.SetTrainingSlot(slot, on)`, `b.SetTrainingUpgrade(on)` | `VillageSystem.SetTrainingSlot` (S 00566db0), `SetTrainingUpgrade` (S 00566dd0): a part of its soldier training switched, the requests following |
+| a building's training | `b.Training.SetSlotGood(slot, good)` | `SoldierTraining.SetSlotGood` (`SetGoodIdAndEnable` S 00569c70): the slot trains another soldier good |
 | a settler | `s.Kill()` | the dying path (the skeleton doodad, erased as died); false when it is dying already (`s.IsDying`) |
 | a building | `b.OutputOf(good)`, `b.InputOf(good)` | the units in its output (a store's stock, a workshop's products) or input stock |
 | a building | `b.AddOutput(good, n)`, `b.TakeOutput(good, n)`, `b.AddInput`, `b.TakeInput` | `VillageSystem.AddToStock`, `TakeFromStock` (`Stock::AddEntry` S 00539e10, `RemoveEntry` S 0053a2f0), announced |
@@ -692,6 +694,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 - `military.soldierUpgrade` (`ISoldierUpgradeRule`, base `OriginalSoldierUpgrade`): the lowest level a barracks' promotion
   may make (0 in the original, so a weapon and a drink in its output stock become a new soldier and the coin stays there,
   S 00569970); refined's `PromoteOnlySoldiers` starts at 1;
+- `military.promotionOrder` (`IPromotionOrderRule`, base `OriginalPromotionOrder`): the order in which a try of the
+  promotion looks at its levels (ascending in the original); it changes only the order (below, "Barracks");
 - `village.placeBuilding` (`IPlaceBuildingRule`, base `OriginalPlaceBuilding`): whether a place command may place its type
   for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
   type (the original allows every type, S 00781980); refined's `PlaceOnlyWhatTheMenuOffers` allows only what the build menu
@@ -887,6 +891,44 @@ javelin thrower in the sword's table (`SoldierType="Sword" Reach="Ranged"`) serv
 shoots. The kind's index (`SoldierType`, `soldier.SoldierKind`) stays the soldier's place in the military table, its
 building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The test mod
 `tests/TestMods/ArcheryMod` is a watchtower upgrade that shoots at enemy carriers.
+
+### Barracks
+
+Every building has a soldier training (`b.Training`, `Core.Game.Military.Barracks.SoldierTraining`); a `casern` type's
+worker runs it. Its two slots train the tribe's level-0 sword and bow from their goods' costs (a weapon and a drink), and
+its promotion raises a soldier in the output stock by one level for a coin.
+
+- **Switch the parts** with `b.SetTrainingSlot(slot, on)` (0 the sword, 1 the bow) and `b.SetTrainingUpgrade(on)`, as the
+  barracks panel's buttons do: the requests and the stocks follow, and `TrainingChanged` and `BuildingStockChanged`
+  announce it.
+- **Train another good** with `b.Training.SetSlotGood(slot, good)`: the slot trains that soldier good from its costs, is
+  switched on, orders the new costs and stops ordering the old ones no part needs. The original gives a slot its good only
+  when the building is placed; `TrainingChanged` announces the change.
+- **React** with `On<SoldierTrained>` (a slot put a soldier into the output stock, S 00569d10) and `On<SoldierPromoted>`
+  (the promotion made one; `From` is the soldier that rose, none for a level-0 soldier made from a weapon and a drink,
+  S 00569970). Both are sent for every soldier, whether anyone listens or not.
+- **Change the promotion** with two rules. `military.soldierUpgrade` gives the lowest level a try may make;
+  `military.promotionOrder` gives the order in which the try looks at the levels `FirstLevel .. TopLevel` of its kind,
+  and the first level the output stock can pay for is made (the original looks from the lowest up, so the lowest
+  soldier that can rise rises). The order rule changes only the order: levels outside the range and repeats are passed
+  over, and the levels the answer leaves out are tried after it, ascending (`SoldierUpgrade.LevelsTried`). So the
+  promotion's start and finish always agree on whether there is a soldier to raise. To keep a level out, raise the first
+  level.
+
+The test mod `tests/TestMods/HighestFirstMod` raises the highest soldier that can rise first, chosen per match:
+
+```csharp
+[Rule(Setting = "highestFirst")]                        // s.Bool("highestFirst", true, SettingScope.Match, "…")
+public sealed class HighestFirst(IPromotionOrderRule below) : IPromotionOrderRule
+{
+    public IReadOnlyList<int> Levels(in PromotionOrderQuery query)
+    {
+        var levels = below.Levels(query).ToArray();     // the order of the rules below
+        Array.Reverse(levels);
+        return levels;
+    }
+}
+```
 
 ### Victory conditions
 
@@ -1744,7 +1786,9 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
   `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
   `StrikeRules.TakeDamage`, `StrikeValueQuery`
-- `Core.Game.Military.Barracks`: `ISoldierUpgradeRule`, `OriginalSoldierUpgrade`, `SoldierUpgradeQuery`
+- `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
+  `OriginalSoldierUpgrade`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`, `SoldierUpgrade.LevelsTried`,
+  `SoldierUpgradeQuery`
 - `Core.Game.Navy`: `DockingPosition`, `FerryAttribute`, `FerryContext`, `Harbour`, `HarbourExit`, `IRouteCapacityRule`,
   `IShipFerry`, `NavyNames`, `NavySystem`, `RouteCapacityQuery`, `SeaRoutes.CanPlayerAssignShip`,
   `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`, `SeaRoutes.PlayerShipOn`, `Ship`, `ShipCompleted`,
@@ -1879,11 +1923,12 @@ to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps 
   `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`,
   `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
   `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`,
-  `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
-  `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
-  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
-  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
-  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+  `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`,
+  `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,

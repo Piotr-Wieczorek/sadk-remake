@@ -1,5 +1,6 @@
 using Core.Game.MapScript;
 using Core.Game.Logic;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -68,14 +69,43 @@ public sealed class SoldierUpgrade
         Enabled && input.HasAll(Cost) && HasUpgradableSoldier(config, tribe, output, locks);
 
     /// <summary>
+    /// The target levels one try of the promotion looks at, in its order (<c>VillageSoldierUpgrade_Finish</c> S 00569970 over
+    /// <c>military.promotionOrder</c>): <paramref name="rule"/> is asked once, then its answer's levels that lie in
+    /// <c>FirstLevel .. TopLevel</c> of <paramref name="query"/> come in the answer's order, each once, followed by every level of
+    /// that range the answer left out, ascending. The rule thus changes only the order: the levels tried are always the whole
+    /// range, as in the original, whose scan is the range ascending (<see cref="OriginalPromotionOrder"/>). A null answer counts
+    /// as an empty one. Empty when the range is. Draws no random number and takes no id.
+    /// </summary>
+    [ModApi]
+    public static IReadOnlyList<int> LevelsTried(IPromotionOrderRule rule, in PromotionOrderQuery query)
+    {
+        var answer = rule.Levels(query) ?? Array.Empty<int>();
+        int first = query.FirstLevel, top = query.TopLevel;
+        if (top < first) return Array.Empty<int>();
+        var levels = new int[top - first + 1];
+        var taken = new bool[levels.Length];
+        int n = 0;
+        for (int i = 0; i < answer.Count; i++)
+            if (answer[i] >= first && answer[i] <= top && !taken[answer[i] - first])
+            {
+                taken[answer[i] - first] = true;
+                levels[n++] = answer[i];
+            }
+        for (int level = first; level <= top; level++)
+            if (!taken[level - first]) levels[n++] = level;
+        return levels;
+    }
+
+    /// <summary>
     /// <c>VillageSoldierUpgrade_Finish</c> S 00569970, read 2026-10-16:
     /// <list type="number">
     /// <item><description>the cost (the coin) moves from the input to the output stock (<c>Stock::TransferList</c>: what is
     /// there);</description></item>
-    /// <item><description>up to two tries while the promotion is due: the kind flips (<c>(kind + 1) mod 2</c>), then for the
-    /// levels from the first one <paramref name="rule"/> gives for <paramref name="owner"/> and the kind
-    /// (<c>military.soldierUpgrade</c>; the original's <b>0</b>) .. max of that kind the first soldier good whose cost the output
-    /// stock can pay
+    /// <item><description>up to two tries while the promotion is due: the kind flips (<c>(kind + 1) mod 2</c>), then of the
+    /// target levels from the first one <paramref name="rule"/> gives for <paramref name="owner"/> and the kind
+    /// (<c>military.soldierUpgrade</c>; the original's <b>0</b>) .. max of that kind, in the order <paramref name="order"/> gives
+    /// (<c>military.promotionOrder</c>, <see cref="LevelsTried"/>; the original's ascending), the first soldier good whose cost
+    /// the output stock can pay
     /// (<c>SettlerSpawn::CanAffordGoodCost</c> S 00564320, an empty cost list always) is made there
     /// (<c>ExchangeCostForGood</c> S 00564340: the cost removed, one unit added), the cost is requested again, the statistics
     /// count the new soldier and the promotion is done;</description></item>
@@ -86,25 +116,33 @@ public sealed class SoldierUpgrade
     /// is made here and the coin stays in the output stock ([original-bug] S 00569970, military.md §3.4: core.game's
     /// <see cref="OriginalSoldierUpgrade"/>; the Refined mod starts at level 1). A level the data skips (a gap below
     /// <c>max</c>) is passed over ([deviation: crash] S 00569970: the original reads it unchecked).
+    /// <para>
+    /// Returns the soldier made and the soldier good its cost held (<see cref="SoldierIn"/>; none for a level made without a
+    /// soldier), for <see cref="SoldierPromoted"/>; null when the promotion made none.
+    /// </para>
     /// </summary>
-    internal void Finish(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output, Village.Kernels.IWareRequests requests,
-        Action<RegistryEntry> produced, ISoldierUpgradeRule rule, int owner)
+    internal (RegistryEntry? From, RegistryEntry To)? Finish(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output,
+        Village.Kernels.IWareRequests requests, Action<RegistryEntry> produced, ISoldierUpgradeRule rule, IPromotionOrderRule order, int owner)
     {
         input.TransferList(output, Cost);
+        (RegistryEntry? From, RegistryEntry To)? made = null;
         for (int tries = 0; ; )
         {
-            if (!Active) return;
+            if (!Active) return made;
             SoldierType = (SoldierType + 1) % 2;
             int max = tribe is null ? -1 : SoldierTable.GetMaxSoldierLevel(config, tribe, SoldierType);
-            for (int level = Math.Max(0, rule.FirstLevel(new SoldierUpgradeQuery(owner, SoldierType))); level <= max; level++)
+            int first = Math.Max(0, rule.FirstLevel(new SoldierUpgradeQuery(owner, SoldierType)));
+            foreach (int level in LevelsTried(order, new PromotionOrderQuery(owner, SoldierType, first, max)))
             {
                 if (SoldierTable.GetSoldier(config, tribe!, SoldierType, level)?.Entry is not { Definition: GoodDef def } soldier) continue;
                 if (!output.CanAffordCost(def.Costs)) continue;
+                var from = SoldierIn(config, tribe!, def.Costs);
                 output.ExchangeCostForGood(soldier, def.Costs);
                 foreach (var entry in Cost)
                     if (GoodLists.GoodOf(entry) is { } good)
                         for (int i = 0; i < entry.Amount; i++) requests.AddRequest(good);
                 produced(soldier);
+                made = (from, soldier);
                 Active = false;
                 break;
             }
@@ -115,9 +153,22 @@ public sealed class SoldierUpgrade
                     if (Enabled) output.TransferList(input, Cost);
                     Active = false;
                 }
-                return;
+                return made;
             }
         }
+    }
+
+    /// <summary>
+    /// The soldier good a cost list holds: its first entry whose good is a soldier of <paramref name="tribe"/>
+    /// (<see cref="SoldierTable.FindSoldierLevel"/>), or null (a level-0 soldier's weapon and drink). In the base data a level
+    /// above 0 costs the soldier one level below and the coin, so this is the soldier that rose. A read for
+    /// <see cref="SoldierPromoted"/>, not a step of the original.
+    /// </summary>
+    static RegistryEntry? SoldierIn(MilitaryConfigDef config, RegistryEntry tribe, IReadOnlyList<GoodAmount> cost)
+    {
+        foreach (var entry in cost)
+            if (GoodLists.GoodOf(entry) is { } good && SoldierTable.FindSoldierLevel(config, tribe, good) >= 0) return good;
+        return null;
     }
 
     /// <summary>

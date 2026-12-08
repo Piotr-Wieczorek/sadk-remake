@@ -142,7 +142,7 @@ public sealed class RefinedFixesTests
         Assert.True(training.Upgrade.Active);
         ISoldierUpgradeRule rule = refined ? new Refined.PromoteOnlySoldiers(new OriginalSoldierUpgrade()) : new OriginalSoldierUpgrade();
         var made = new List<RegistryEntry>();
-        training.Finish(tribe, rule, made.Add);
+        training.Finish(tribe, rule, new OriginalPromotionOrder(), made.Add);
 
         if (refined)
         {

@@ -2,6 +2,7 @@ using Core.Game.Logic;
 using Core.Game.MapScript;
 using Core.Game.Village;
 using Core.Game.Village.Kernels;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -113,18 +114,62 @@ public sealed partial class SoldierTraining
 
     /// <summary>
     /// <c>VillageSoldierTraining_Finish</c> S 00566990 (from <c>OnProductionFinished</c> S 00565f80): every running slot
-    /// finishes (<see cref="TrainingSlot.Finish"/>), in slot order; a due promotion finishes
-    /// (<see cref="SoldierUpgrade.Finish"/>, from the first level <paramref name="upgrade"/> gives); the cycle stops.
+    /// finishes (<see cref="TrainingSlot.Finish"/>), in slot order, each soldier trained announced (<see cref="SoldierTrained"/>);
+    /// a due promotion finishes (<see cref="SoldierUpgrade.Finish"/>, from the first level <paramref name="upgrade"/> gives, in
+    /// the order <paramref name="order"/> gives), the soldier it made announced (<see cref="SoldierPromoted"/>); the cycle stops.
     /// <paramref name="produced"/> receives each soldier good made, for the owner's statistics.
     /// </summary>
-    public void Finish(RegistryEntry? ownerTribe, ISoldierUpgradeRule upgrade, Action<RegistryEntry> produced)
+    public void Finish(RegistryEntry? ownerTribe, ISoldierUpgradeRule upgrade, IPromotionOrderRule order, Action<RegistryEntry> produced)
     {
         foreach (var slot in slots)
-            if (slot.Running) slot.Finish(building.OutputStock, produced);
-        if (Upgrade.Active)
-            Upgrade.Finish(config, ownerTribe, building.InputStock, building.OutputStock, building.Requests, produced, upgrade, building.Owner);
+            if (slot.Running && slot.Finish(building.OutputStock, produced) is { } trained)
+                Emit(new SoldierTrained(building.Id, building.Owner, trained));
+        if (Upgrade.Active
+            && Upgrade.Finish(config, ownerTribe, building.InputStock, building.OutputStock, building.Requests, produced, upgrade, order,
+                building.Owner) is { } promoted)
+            Emit(new SoldierPromoted(building.Id, building.Owner, promoted.From, promoted.To));
         Running = false;
     }
+
+    /// <summary>
+    /// A training slot given the soldier good it trains and switched on (<c>SoldierTrainingSlot::SetGoodIdAndEnable</c>
+    /// S 00569c70), then the requests resynchronised (<see cref="UpdateInputRequests"/>, S 00566ba0), announced with
+    /// <see cref="TrainingChanged"/> and <see cref="BuildingStockChanged"/> as the switches are
+    /// (<see cref="VillageSystem.SetTrainingSlot"/>). A slot without a good (null) never starts.
+    /// <para>
+    /// A remake addition built from the original's steps: the original gives a slot its good only when the training is made
+    /// (<c>SoldierTraining::ctor</c> S 00566740: the owner tribe's level-0 soldier of the slot's kind). Two steps are the
+    /// remake's own, since the original never meets the case: a good of the old cost list that no part requires any more is
+    /// treated as a switched-off part's (its requests cancelled, its units moved from the input to the output stock, as
+    /// <see cref="UpdateInputRequests"/> does for those), and a cycle of the slot that runs finishes with the new good.
+    /// </para>
+    /// </summary>
+    /// <param name="slot">The slot: 0 trains the sword, 1 the bow.</param>
+    /// <param name="good">A good of the registry's good kind, or null.</param>
+    [ModApi]
+    public void SetSlotGood(int slot, RegistryEntry? good)
+    {
+        if ((uint)slot >= (uint)slots.Length) throw new ArgumentOutOfRangeException(nameof(slot), slot, "a training slot is 0 or 1");
+        if (good is not null && good.Definition is not GoodDef)
+            throw new ArgumentException($"{good.Kind.Name}:{good.Key} is not a good", nameof(good));
+        var oldCosts = slots[slot].Costs;
+        slots[slot].Good = good;
+        slots[slot].Enabled = true;
+        UpdateInputRequests();
+        foreach (var entry in oldCosts)
+        {
+            if (GoodLists.GoodOf(entry) is not { } old || RequiredGoods.HasGood(old)) continue;
+            building.Requests.CancelAll(old);
+            building.InputStock.TransferEntry(building.OutputStock, old, building.InputStock.GetCount(old));
+        }
+        Emit(new TrainingChanged(building.Id));
+        Emit(new BuildingStockChanged(building.Id));
+    }
+
+    /// <summary>
+    /// An event of the training, emitted to its building's world (none for a building outside a village).
+    /// </summary>
+    void Emit(SimEvent e) => building.Village?.World.Emit(e);
 
     /// <summary>
     /// <c>SoldierTraining::SetSlotEnabled</c> S 00566db0: the slot switched, then <see cref="UpdateInputRequests"/>. The original

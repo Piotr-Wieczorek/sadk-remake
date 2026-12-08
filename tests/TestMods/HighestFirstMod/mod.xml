@@ -1,0 +1,10 @@
+<Mod id="highestfirst" version="1.0.0">
+  <Title>Highest first</Title>
+  <Description>With the match setting "highestFirst" a barracks' promotion raises its highest soldier that can rise first, not its lowest.</Description>
+  <Dependencies>
+    <Requires id="core.game"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/HighestFirstMod.dll</Simulation>
+  </Assemblies>
+</Mod>

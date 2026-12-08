@@ -59,15 +59,18 @@ public sealed class TrainingSlot
     /// <summary>
     /// <c>VillageSoldierTrainingSlot_Finish</c> S 00569d10: one unit of the soldier good into the output stock
     /// (<c>Stock::AddOne</c>), the owner's statistics told (<c>Statistics::AddGoodAmount(owner, good, 1)</c>), the slot stops.
+    /// Returns the good trained (for <see cref="SoldierTrained"/>), null for a slot without a good.
     /// </summary>
-    internal void Finish(Stock output, Action<RegistryEntry> produced)
+    internal RegistryEntry? Finish(Stock output, Action<RegistryEntry> produced)
     {
-        if (Good is { } good)
+        var trained = Good;
+        if (trained is not null)
         {
-            output.AddOne(good);
-            produced(good);
+            output.AddOne(trained);
+            produced(trained);
         }
         Running = false;
+        return trained;
     }
 
     /// <summary>

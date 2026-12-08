@@ -67,14 +67,14 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The casern branch of <c>Production::OnProductionFinished</c> S 00565f80: the production event of the productivity
     /// statistic (<c>RegisterProductionEvent</c>), the training finishes (<see cref="SoldierTraining.Finish"/>: each soldier made
-    /// counted in the owner's statistics), the cycle ends.
+    /// counted in the owner's statistics and announced), the cycle ends.
     /// </summary>
     [ModApi]
     public void FinishTraining(Building b)
     {
         var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
         statistics?.Productivity.RegisterEvent(Unique(b));
-        b.Training?.Finish(OwnerTribe(b), SoldierUpgradeRule, good => statistics?.AddGoodAmount(b.Owner, good, 1));
+        b.Training?.Finish(OwnerTribe(b), SoldierUpgradeRule, PromotionOrderRule, good => statistics?.AddGoodAmount(b.Owner, good, 1));
         b.Production.CycleRunning = false;
     }
 
@@ -85,6 +85,14 @@ public sealed partial class VillageSystem
     /// </summary>
     public ISoldierUpgradeRule SoldierUpgradeRule =>
         soldierUpgradeRule ??= World.Rules.TryGet<ISoldierUpgradeRule>(out var r) ? r : new OriginalSoldierUpgrade();
+
+    IPromotionOrderRule? promotionOrderRule;
+
+    /// <summary>
+    /// The match's <c>military.promotionOrder</c> (<see cref="IPromotionOrderRule"/>).
+    /// </summary>
+    public IPromotionOrderRule PromotionOrderRule =>
+        promotionOrderRule ??= World.Rules.TryGet<IPromotionOrderRule>(out var r) ? r : new OriginalPromotionOrder();
 
     /// <summary>
     /// The casern branch of <c>Production::RequestAllInputs</c> S 00565a70: after the mine test and the test for a product in
@@ -113,9 +121,16 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// A training slot set on or off (<see cref="SoldierTraining.SetSlotEnabled"/>, S 00566db0), as the computer player's soldier
-    /// creation does it, with the events of the command.
+    /// A training slot of the building switched on or off: <c>SoldierTraining::SetSlotEnabled</c> S 00566db0 (the switch, then
+    /// <see cref="SoldierTraining.UpdateInputRequests"/> S 00566ba0: the requests and the stocks follow), announced with the
+    /// command's events (<see cref="TrainingChanged"/>, <see cref="BuildingStockChanged"/>). The computer player's soldier
+    /// creation sets the switches this way; command 0x20018 toggles one (<see cref="ToggleTrainingSlot"/>). Nothing for a
+    /// building without a training. The friendly form is <see cref="Building.SetTrainingSlot"/>.
     /// </summary>
+    /// <param name="b">The building.</param>
+    /// <param name="slot">The slot: 0 trains the sword, 1 the bow; another index throws (the original indexes it unchecked).</param>
+    /// <param name="enabled">On or off.</param>
+    [ModApi]
     public void SetTrainingSlot(Building b, int slot, bool enabled)
     {
         if (b.Training is not { } t) return;
@@ -125,9 +140,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// The promotion's switch set (<see cref="SoldierTraining.SetUpgradeEnabled"/>, S 00566dd0), as the computer player's
-    /// soldier creation does it, with the events of the command.
+    /// The building's promotion switched on or off: <c>SoldierTraining::SetUpgradeEnabled</c> S 00566dd0 (the switch, then
+    /// <see cref="SoldierTraining.UpdateInputRequests"/> S 00566ba0), announced with the command's events
+    /// (<see cref="TrainingChanged"/>, <see cref="BuildingStockChanged"/>). The computer player's soldier creation sets the switch
+    /// this way; command 0x20019 toggles it (<see cref="ToggleTrainingUpgrade"/>). Nothing for a building without a training. The
+    /// friendly form is <see cref="Building.SetTrainingUpgrade"/>.
     /// </summary>
+    /// <param name="b">The building.</param>
+    /// <param name="enabled">On or off.</param>
+    [ModApi]
     public void SetTrainingUpgrade(Building b, bool enabled)
     {
         if (b.Training is not { } t) return;

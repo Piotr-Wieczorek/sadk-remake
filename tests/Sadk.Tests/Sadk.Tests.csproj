@@ -57,6 +57,8 @@
     <ProjectReference Include="../TestMods/WarehouseBanMod/Client/WarehouseBanMod.Client.csproj" />
     <ProjectReference Include="../TestMods/ScotsRoadsMod/ScotsRoadsMod.csproj" />
     <ProjectReference Include="../TestMods/AntiStallMod/AntiStallMod.csproj" />
+    <!-- the promotion order's test mod of the mod-surface plan, round 1 (Simulation/PromotionOrderTests) -->
+    <ProjectReference Include="../TestMods/HighestFirstMod/HighestFirstMod.csproj" />
     <!-- the village test mod of the accessibility pass, round 2 (Simulation/GuildModTests) -->
     <ProjectReference Include="../TestMods/GuildMod/GuildMod.csproj" />
     <!-- the first-person test mod's movement rules (Renderer/FirstPersonTests) -->
