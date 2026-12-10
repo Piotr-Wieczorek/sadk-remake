@@ -1,13 +1,17 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Session.Net;
 
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// The match identity (<see cref="MatchIdentity"/>; docs/remake/mods.md §10, §14 item 7): a save and a command log record the
-/// registry checksum, the mods with their versions, the systems, the rules and the startup settings; a load or replay with a
-/// mod set that differs warns of each part that differs; the formats before it are still read.
+/// registry checksum, the mods with their versions, the systems, the rules and the startup settings, and from form 4 on the mods'
+/// content hashes and the patches on simulation code (mod-surface.md §3.2 P8), written only when there are any; a load or replay
+/// with a mod set that differs warns of each part that differs; the formats before it are still read. A world's patches and a
+/// mod set's content hashes are in <c>PatchIdentityTests</c>.
 /// </summary>
 public sealed class MatchIdentityTests
 {
@@ -80,6 +84,141 @@ public sealed class MatchIdentityTests
         Assert.Null(read.Mods);
         Assert.Null(read.StartupSettings);
         Assert.NotNull(read.Rules);
+    }
+
+    /// <summary>
+    /// An identity as a world of today writes it: every part of form 3.
+    /// </summary>
+    static MatchIdentity Current => Sample with
+    {
+        Named = new[] { ("work:work.mining", "core.game:Core.Game.Mining") },
+        EngineVersion = "0.2.0",
+        MatchSettings = new[] { ("refined.fieldBlessing", "True") },
+    };
+
+    static readonly (string, string, string)[] Patched = { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "prefix") };
+
+    static byte[] Bytes(MatchIdentity identity)
+    {
+        var w = new SimBinaryWriter();
+        identity.Write(w);
+        return w.ToArray();
+    }
+
+    /// <summary>
+    /// The identity in form 3 as it was written before form 4 existed: the form, the registry checksum, the mods, the systems,
+    /// the rules, the startup settings, the named implementations, the engine's version, the match settings.
+    /// </summary>
+    static byte[] Form3(MatchIdentity id)
+    {
+        var w = new SimBinaryWriter();
+        void Pairs(IReadOnlyList<(string, string)>? pairs)
+        {
+            if (pairs is null) { w.VarUInt(0); return; }
+            w.VarUInt((ulong)pairs.Count + 1);
+            foreach (var (a, b) in pairs) { w.String(a); w.String(b); }
+        }
+        w.VarUInt(3);
+        w.String(id.RegistryChecksum);
+        Pairs(id.Mods);
+        Pairs(id.Systems);
+        w.VarUInt((ulong)id.Rules!.Count + 1);
+        foreach (var (name, layers) in id.Rules)
+        {
+            w.String(name);
+            w.VarUInt((ulong)layers.Count);
+            foreach (var l in layers) { w.String(l.Owner); w.String(l.Implementation); }
+        }
+        Pairs(id.StartupSettings);
+        Pairs(id.Named);
+        w.String(id.EngineVersion);
+        Pairs(id.MatchSettings);
+        return w.ToArray();
+    }
+
+    [Fact]
+    public void WithoutPatchesOrContentHashesTheIdentityKeepsItsBytes()
+    {
+        var form3 = Form3(Current);
+        // the join hash of today: the identity's bytes with the match settings' values left out
+        var blank = Current with { MatchSettings = Current.MatchSettings!.Select(m => (m.Name, "")).ToList() };
+        int joinHash = BitConverter.ToInt32(SHA256.HashData(Form3(blank)), 0);
+        foreach (var none in new[]
+                 {
+                     Current,
+                     Current with { Patches = Array.Empty<(string, string, string)>(), ContentHashes = Array.Empty<(string, string)>() },
+                 })
+        {
+            Assert.Equal(form3, Bytes(none));
+            Assert.Equal(joinHash, NetSession.ContentHash(none));
+        }
+        // the parts are null when not written, and a world without patches records none (MatchIdentity.PatchesOf)
+        var back = MatchIdentity.Read(new SimBinaryReader(form3));
+        Assert.Null(back.Patches);
+        Assert.Null(back.ContentHashes);
+        Assert.Null(MatchIdentity.PatchesOf(Array.Empty<Sadk.Engine.Mods.ModPatch>()));
+    }
+
+    [Fact]
+    public void PatchesAndContentHashesWriteForm4AfterTheForm3Parts()
+    {
+        var modded = Current with
+        {
+            ContentHashes = new[] { ("refined", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0") },
+            Patches = Patched.Append(("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "postfix")).ToList(),
+        };
+        var bytes = Bytes(modded);
+        var form3 = Form3(Current);
+        Assert.Equal(4, bytes[0]);
+        Assert.Equal(form3[1..], bytes[1..form3.Length]);               // the parts of form 3 as they were, the new ones after
+        var r = new SimBinaryReader(bytes);
+        var back = MatchIdentity.Read(r);
+        Assert.True(r.AtEnd);
+        Assert.Equal(modded.ContentHashes, back.ContentHashes!);
+        Assert.Equal(modded.Patches, back.Patches!);
+        Assert.Empty(back.Compare(modded, "the save"));
+
+        // either part alone is form 4; the other then reads as not recorded
+        var onlyPatches = MatchIdentity.Read(new SimBinaryReader(Bytes(Current with { Patches = Patched })));
+        Assert.Equal(Patched, onlyPatches.Patches!);
+        Assert.Null(onlyPatches.ContentHashes);
+        var onlyHashes = MatchIdentity.Read(new SimBinaryReader(Bytes(Current with { ContentHashes = modded.ContentHashes })));
+        Assert.Equal(modded.ContentHashes, onlyHashes.ContentHashes!);
+        Assert.Null(onlyHashes.Patches);
+    }
+
+    [Fact]
+    public void ALoadWarnsOfOtherPatchesAndOtherFiles()
+    {
+        var patched = Current with { Patches = Patched };
+        Assert.Equal(new[] { "the save ran with the simulation patches promo: prefix Sadk.Simulation.Military.SoldierUpgrade.Finish(); this mod set's are none" },
+            patched.Compare(Current, "the save"));
+        // a file without the part (the base game, or one of before form 4) ran without patches
+        Assert.Equal(new[] { "the log ran with the simulation patches none; this mod set's are promo: prefix Sadk.Simulation.Military.SoldierUpgrade.Finish()" },
+            Current.Compare(patched, "the log"));
+        Assert.Single(patched.Compare(Current with { Patches = new[] { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "postfix") } }, "the save"));
+        Assert.Empty(patched.Compare(patched with { }, "the save"));
+
+        // a mod's content hash is compared where both record one
+        var a = Current with { ContentHashes = new[] { ("refined", new string('a', 64)) } };
+        var b = Current with { ContentHashes = new[] { ("refined", new string('b', 64)) } };
+        Assert.Equal(new[] { "the save ran with other files of the mod refined (aaaaaaaaaaaaaaaa…); this mod set's are bbbbbbbbbbbbbbbb…" },
+            a.Compare(b, "the save"));
+        Assert.Empty(Current.Compare(b, "the save"));
+        Assert.Empty(a.Compare(Current with { ContentHashes = new[] { ("other", new string('b', 64)) } }, "the save"));
+    }
+
+    [Fact]
+    public void TheJoinHashTakesPatchesAndContentHashes()
+    {
+        int none = NetSession.ContentHash(Current);
+        int patched = NetSession.ContentHash(Current with { Patches = Patched });
+        Assert.NotEqual(none, patched);
+        Assert.NotEqual(patched, NetSession.ContentHash(Current with { Patches = new[] { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "postfix") } }));
+        Assert.NotEqual(patched, NetSession.ContentHash(Current with { Patches = new[] { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "other", "prefix") } }));
+        int hashed = NetSession.ContentHash(Current with { ContentHashes = new[] { ("refined", new string('a', 64)) } });
+        Assert.NotEqual(none, hashed);
+        Assert.NotEqual(hashed, NetSession.ContentHash(Current with { ContentHashes = new[] { ("refined", new string('b', 64)) } }));
     }
 
     static SimulationCatalog Catalog(IReadOnlyList<(string, string)> matchSet, params (string Name, string Value)[] settings)

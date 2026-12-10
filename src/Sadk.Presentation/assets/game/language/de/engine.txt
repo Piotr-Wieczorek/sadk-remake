@@ -252,6 +252,8 @@
 !engine.mods.ModOrigin.Received	für eine Partie empfangen
 !engine.mods.ModOrigin.Development	Entwicklungsordner
 !engine.mods.simulation	verändert die Simulation
+!engine.mods.patches	Harmony-Patches: {0}, davon {1} auf Simulationscode
+!engine.mods.patchsimmod	patcht Simulationscode ohne Simulationsteil und zählt deshalb als Simulations-Mod
 !engine.mods.ondefault	standardmäßig eingeschaltet
 !engine.mods.lingering	bis zum Neustart noch im Speicher: {0}
 !engine.mods.notunloaded	ließen sich nicht entladen, ein Neustart entfernt sie: {0}

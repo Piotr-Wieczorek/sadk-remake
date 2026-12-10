@@ -20,9 +20,27 @@ static partial class Program
         // the built-in base game (core.game) is always loaded; --enable adds mods
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
         if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
-        int code = load is not null ? RunLoadedWorld(loaded.Set, loaded.Vfs, load, opts)
-            : opts.ContainsKey("roundtrip") ? RunRoundTrip(loaded.Set, loaded.Vfs, mapName, opts)
-            : RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
+        int code;
+        try
+        {
+            code = load is not null ? RunLoadedWorld(loaded.Set, loaded.Vfs, load, opts)
+                : opts.ContainsKey("roundtrip") ? RunRoundTrip(loaded.Set, loaded.Vfs, mapName, opts)
+                : RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
+        }
+        catch (Exception e)
+        {
+            // a simulation that throws names the mods whose patches may have caused it (mod-surface.md §3.2 P10); the failure
+            // itself goes on as before
+            try
+            {
+                foreach (var line in loaded.Set.Blame(e).Lines) Console.Error.WriteLine(line);
+            }
+            catch (Exception x)
+            {
+                Console.Error.WriteLine($"the patchers of the failure could not be named: {x.Message}");
+            }
+            throw;
+        }
         loaded.Set.Unload();
         loaded.Vfs.Dispose();
         return code;

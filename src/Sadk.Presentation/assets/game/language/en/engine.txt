@@ -252,6 +252,8 @@
 !engine.mods.ModOrigin.Received	received for a match
 !engine.mods.ModOrigin.Development	development folder
 !engine.mods.simulation	changes the simulation
+!engine.mods.patches	Harmony patches: {0}, {1} of them on simulation code
+!engine.mods.patchsimmod	patches simulation code without a simulation part, so it counts as a simulation mod
 !engine.mods.ondefault	on by default
 !engine.mods.lingering	still in memory until a restart: {0}
 !engine.mods.notunloaded	could not be unloaded, a restart removes them: {0}

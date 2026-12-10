@@ -26,9 +26,10 @@ public sealed class SimulationCatalog
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, Diagnostics diagnostics,
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
-        IReadOnlyList<string> extendedBy, Mods.ModSettings? settings)
+        IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes)
     {
         this.settings = settings;
+        ContentHashes = contentHashes;
         ExtendedBy = extendedBy;
         Commands = commands;
         Systems = systems;
@@ -92,10 +93,32 @@ public sealed class SimulationCatalog
     public IReadOnlyList<(string Id, string Version)> MatchSet { get; }
 
     /// <summary>
+    /// The content hash of each mod of the match set that is not built in (docs/remake/mods.md §9.1, <c>ModSource.ContentHashOf</c>
+    /// over the files the mod set loaded; for a mod that patches simulation code its client code too), in load order, as id and
+    /// hash; empty for the base game alone and for a catalog built without a mod set. The match identity
+    /// records it (<see cref="MatchIdentity.ContentHashes"/>), so the join refuses a peer whose mod of the same id and version
+    /// has other files.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Hash)> ContentHashes { get; }
+
+    /// <summary>
+    /// Where <see cref="SimulationPatches"/> reads the set's patches: the mod set's survey (<c>ModSet.SimulationPatches</c>),
+    /// set when the set builds the catalog and cleared when it unloads; null for a catalog built without a mod set.
+    /// </summary>
+    public Func<IReadOnlyList<Mods.ModPatch>>? PatchSource { get; internal set; }
+
+    /// <summary>
+    /// The Harmony patches on simulation code that the set's mods hold now (mod-surface.md §3.2 P7, P8), taken again on each
+    /// call, so a world made after a mod patched more takes those too; empty without a mod set or without such a patch.
+    /// </summary>
+    public IReadOnlyList<Mods.ModPatch> SimulationPatches() => PatchSource?.Invoke() ?? Array.Empty<Mods.ModPatch>();
+
+    /// <summary>
     /// The mods of the match set that are not built in (<see cref="SimulationSource.BuiltIn"/>), in load order: a match of
     /// such a mod set runs a simulation the original's does not, and its saves are the remake's extended ones
     /// (<see cref="SaveGame.ExtendedFileExtension"/>). Empty for the base game alone and for mods that change only the
-    /// presentation.
+    /// presentation. A mod whose client code patches simulation code is in the match set (<c>ModSet.MatchSet</c>), so here too;
+    /// a patch made after the load is the world's (<see cref="SaveGame.FileExtensionFor(World)"/>).
     /// </summary>
     public IReadOnlyList<string> ExtendedBy { get; }
 
@@ -135,10 +158,11 @@ public sealed class SimulationCatalog
     /// <see cref="NamedAttribute.Setting"/>, <see cref="SimSystemAttribute.Setting"/>) and the rules' and named
     /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>); a source
     /// without either needs none.
-    /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>).
+    /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>), <paramref name="contentHashes"/> the
+    /// content hashes of its mods that are not built in (<see cref="ContentHashes"/>).
     /// </summary>
     public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null,
-        IReadOnlyList<(string Id, string Version)>? matchSet = null)
+        IReadOnlyList<(string Id, string Version)>? matchSet = null, IReadOnlyList<(string Id, string Hash)>? contentHashes = null)
     {
         var diagnostics = new Diagnostics();
         var commands = new CommandRegistry();
@@ -188,7 +212,8 @@ public sealed class SimulationCatalog
         var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
-            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings);
+            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
+            contentHashes ?? Array.Empty<(string, string)>());
     }
 
     /// <summary>

@@ -1964,6 +1964,59 @@ chosen it reads slightly differently at mid distance. Additive effects (glows, s
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
 
+### Harmony patches
+
+Every patch your mod makes through Harmony is reported: one line per patch in the log, and so in `Sadk.Headless
+validate-mods` (which prints the load's log; it loads no client code, so a client assembly's patches show in the game's
+log only):
+
+```
+harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
+harmony left: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
+harmony right: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
+harmony warning: 2 transpilers on Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() (left, right)
+```
+
+The line names the mod (the one whose code holds the patch method), the kind of patch, the patched method and where it
+stands. Two transpilers on one method are a warning: each rewrites the code as it finds it. On the mods screen a loaded
+mod that patches has a badge (how many patches, how many of them on simulation code) and the list of its patches under
+it. A patch made after the load, in a match, is caught when the match's world is made and logged with `(patched later)`;
+one taken back, with `(patch removed)`.
+
+**Surface.** `marked`: the method carries `[ModApi]` (directly, through its type, or as the override or implementation
+of a marked member): it stays as it is across versions (below, "The supported surface"). `unmarked`: public but not
+marked, it may change in any version. `non-public`: internal, private or protected, it may change at any time. A patch on
+an unmarked or non-public method is a request for a seam: ask for a rule, a named piece, an event or a mark.
+
+**Simulation or presentation.** A patched method counts as presentation code only when it is in Godot, in an assembly
+that references Godot, or in a mod's client assembly. Everything else, the engine, the base game's simulation, .NET and
+the libraries included, counts as simulation code: a patch wrongly counted as simulation only costs a line in the match's
+identity, one wrongly counted as presentation would let two players' matches part.
+
+**A client-only mod that patches simulation code counts as a simulation mod.** It is marked on the mods screen and in
+the report (`harmony <id>: patches simulation code without a simulation assembly, so it counts as a simulation mod`),
+not refused. Patches on simulation code enter the match's identity and the join hash, so peers whose simulation patches
+differ refuse each other.
+
+**Patch simulation code in `OnLoad`** (or your client entry's `OnLoad`), with `ctx.Harmony` or a Harmony instance of your
+own: the load takes your mod into the match set and hashes its code (its client code too when it patches simulation
+code), and a headless host, which loads no client code, refuses a peer whose client assembly patches the simulation. A
+patch made later still enters the match's identity by its target, kind and owner, but not by your code, and is logged
+with a warning; a world made while your patch is being made may or may not see it. Your patches are taken back when your
+mod unloads, from your own Harmony instances too.
+
+**When the simulation throws**, the log, the match's report on the screen and the headless runner name the mods whose
+patched methods or patch code are on the exception's stack, then every patch of the set on simulation code:
+
+```
+patched code on the failure's stack: promo (Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks))
+the mod set's patches on simulation code (1):
+  harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
+```
+
+A failure with no patched method on its stack still lists the set's simulation patches; a set without patches adds
+nothing. Your own screen gets the same from `ctx.PatchersOf(exception)`.
+
 ## The supported surface
 
 Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
@@ -2224,6 +2277,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   Before you ship, run your mod through a save and load (`Sadk.Headless world --map=<map> --roundtrip=<tick>,<tick>
   --ticks=<end> --enable=<your id>`) and through two processes (`Sadk.Headless host`/`join` with `--enable`): both
   name the system that differs. The game's guards catch Godot in a simulation assembly and the wrong thread, not these.
+- What your mod changes in the simulation is part of every match it plays in. The match identity, which saves and replays
+  record and the join compares, names your mod with its version and the hash of its files that reach the simulation
+  (`mod.xml`, `data/`, `defs/`, `scripts/`, your simulation code), and every Harmony patch on simulation code (the patched
+  method, your mod's id, the kind of patch); a patch made later, while a match is set up, is taken when the match's world
+  is made, and enters its checksum too. Two players whose mods have the same id and version but other files, or patch
+  other simulation code, cannot join each other, and a save or replay continued with other patches warns. A mod whose client
+  code patches simulation code (anything outside Godot, the assemblies that use it and the mods' client assemblies) is a
+  simulation mod: every player needs it, its client code counts in its hash, and its saves are `.aavx`. Patch presentation
+  code only, or nothing, if your client mod should stay optional for the others.
 - Mods are unloaded while the game runs ("Apply" in the mods screen). The game undoes by itself what it found by
   attribute (systems, commands, rules, named pieces, intents), your Harmony patches made through `ctx.Harmony`, your
   `On<T>` subscriptions (they end with the match) and everything you handed to `ctx.Own`. The rest is yours:

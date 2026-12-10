@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using Sadk.Engine.Mods;
 using Sadk.Presentation.Rendering;
 using Sadk.Session;
 
@@ -17,7 +18,8 @@ namespace Sadk.Presentation.Simulation;
 /// still run at once, and the session hangs after 2 s of real time and drops them, as the original's does
 /// (logic-core.md §3.2). It runs in <c>_Process</c>, not in the physics step: a stall or a pause must not make physics
 /// frames that Godot would interpolate across (godot-capabilities.md §6). When it leaves the tree the time scale goes back
-/// to 1. A simulation that throws stops: the driver keeps the exception (<see cref="Failure"/>) and advances no further.
+/// to 1. A simulation that throws stops: the driver keeps the exception (<see cref="Failure"/>), logs it with the mods whose
+/// patches may have caused it (<see cref="FailureBlame"/>) and advances no further.
 /// </para>
 /// <para>
 /// With a host that runs its ticks on a thread of its own (sim-boundary.md §4.3, <see cref="SimHost.StartThread"/>) it hands
@@ -67,8 +69,35 @@ public sealed partial class SimDriver : Node
     {
         Failure = e;
         GD.PrintErr($"the simulation stopped at tick {host.Clock.Tick}: {e}");
+        FailureBlame = BlameOf(e);
+        foreach (var line in FailureBlame.Lines) GD.PrintErr(line);
         Failed?.Invoke(e);
     }
+
+    // the patchers of a failure; a failure to name them is logged, never thrown over the simulation's own
+    PatchBlame BlameOf(Exception e)
+    {
+        if (Patchers is not { } patchers) return PatchBlame.None;
+        try { return patchers(e); }
+        catch (Exception x)
+        {
+            GD.PrintErr($"the patchers of the failure could not be named: {x.Message}");
+            return PatchBlame.None;
+        }
+    }
+
+    /// <summary>
+    /// What names the patchers of a failure (mod-surface.md §3.2 P10): the mod set's, through a mod's context
+    /// (<see cref="ModContext.PatchersOf"/>); none: no patcher is named.
+    /// </summary>
+    public Func<Exception, PatchBlame>? Patchers { get; set; }
+
+    /// <summary>
+    /// The patchers of <see cref="Failure"/> (<see cref="Patchers"/>), logged after it: the mods whose patched methods are on
+    /// its stack and every patch of the set on simulation code; <see cref="PatchBlame.None"/> before a failure or without
+    /// patches.
+    /// </summary>
+    public PatchBlame FailureBlame { get; private set; } = PatchBlame.None;
 
     /// <summary>
     /// The host it advances; none: the driver idles.

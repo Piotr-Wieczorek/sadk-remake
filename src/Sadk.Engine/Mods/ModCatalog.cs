@@ -67,7 +67,9 @@ public sealed class ModSource
     /// <summary>
     /// Whether the mod changes the simulation, read from its contents (mods.md §2, <see cref="ChangesSimulationIn"/>). Every
     /// player of a match needs such a mod; the registry checksum (mods.md §6.5) catches what this misses. The files are
-    /// looked at once, on the first question.
+    /// looked at once, on the first question. Harmony patches are not in it: they are known only once the mod's code ran, so a
+    /// mod whose client code patches simulation code is a simulation mod of the loaded set (<see cref="ModSet.MatchSet"/>), not
+    /// of this view before the load.
     /// </summary>
     public bool ChangesSimulation => changesSimulation ??= ReadChangesSimulation();
 
@@ -124,13 +126,15 @@ public sealed class ModSource
     /// <c>defs/</c>, <c>scripts/</c>, the simulation assemblies, the sources of the simulation parts
     /// (<see cref="SourceCompiler.FilesOf"/>) and the libraries in <c>bin/</c> that simulation code may load (not a declared
     /// client assembly, nor a stale build of a source part). Client code and assets are left out: peers may differ in them.
+    /// With <paramref name="clientCode"/> (a mod whose client code patches simulation code, mod-surface.md §3.2 P8) the client
+    /// assemblies and the sources of the client parts are in it too.
     /// A source mod's hash is that of its sources: its build is deterministic (<see cref="SourceCompiler"/>), so the same
     /// sources run the same code everywhere, and the cached build in the user data is no file of the mod.
     /// </summary>
-    public static string ContentHashOf(ModManifest manifest, VfsLayer files)
+    public static string ContentHashOf(ModManifest manifest, VfsLayer files, bool clientCode = false)
     {
         var parts = manifest.SimulationSources.Concat(manifest.ClientSources).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var client = manifest.ClientAssemblies.Select(LogicalPath.Key).ToHashSet(StringComparer.Ordinal);
+        var client = clientCode ? new HashSet<string>(StringComparer.Ordinal) : manifest.ClientAssemblies.Select(LogicalPath.Key).ToHashSet(StringComparer.Ordinal);
         var keys = new SortedSet<string>(StringComparer.Ordinal) { "mod.xml" };
         foreach (var e in files.Entries)
             if (e.Key.StartsWith("data/", StringComparison.Ordinal) || e.Key.StartsWith("defs/", StringComparison.Ordinal)
@@ -141,6 +145,12 @@ public sealed class ModSource
         foreach (var a in manifest.SimulationAssemblies) keys.Add(LogicalPath.Key(a));
         foreach (var part in manifest.SimulationSources)
             foreach (var e in SourceCompiler.FilesOf(manifest, files, part)) keys.Add(e.Key);
+        if (clientCode)
+        {
+            foreach (var a in manifest.ClientAssemblies) keys.Add(LogicalPath.Key(a));
+            foreach (var part in manifest.ClientSources)
+                foreach (var e in SourceCompiler.FilesOf(manifest, files, part)) keys.Add(e.Key);
+        }
         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         foreach (var key in keys)
         {

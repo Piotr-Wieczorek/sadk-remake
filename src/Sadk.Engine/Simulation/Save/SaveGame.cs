@@ -39,7 +39,7 @@ public sealed class SaveGame
 
     /// <summary>
     /// The extension of the original's saves (its map type 110, <c>.aav</c>; save-format.md §2.6), and of the remake's when
-    /// no mod changes the simulation (<see cref="FileExtensionFor"/>).
+    /// no mod changes the simulation (<see cref="FileExtensionFor(World)"/>).
     /// </summary>
     public const string FileExtension = ".aav";
 
@@ -62,6 +62,14 @@ public sealed class SaveGame
     /// </summary>
     public static string FileExtensionFor(SimulationCatalog catalog) =>
         catalog.ExtendedBy.Count > 0 ? ExtendedFileExtension : FileExtension;
+
+    /// <summary>
+    /// The extension a save of <paramref name="world"/> is written with: its catalog's (<see cref="FileExtensionFor(SimulationCatalog)"/>),
+    /// or <see cref="ExtendedFileExtension"/> when the world runs with a patch on simulation code (<see cref="World.SimulationPatches"/>:
+    /// one a mod made after the load is not in the catalog's match set).
+    /// </summary>
+    public static string FileExtensionFor(World world) =>
+        world.SimulationPatches.Count > 0 ? ExtendedFileExtension : FileExtensionFor(world.Catalog);
 
     /// <summary>
     /// Whether the path names a save by its extension (either).

@@ -552,7 +552,9 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   computers on every side (`MP_4P_icicles --slots=human,remote,computer,computer`). It starts the loading when every
   human slot is filled (`--wait`, 60 s).
 - `join` connects to the port. The host refuses it with the original's kick reasons: `!VERSION MISMATCH` (the protocol),
-  `!CHECKSUM MISMATCH` (the content hash of the mod set, the registry and the rules: `--enable` and the mods must match),
+  `!CHECKSUM MISMATCH` (the content hash of the mod set's identity: the registry, the mods with their versions and, for mods
+  that are not built in, their files' hashes, the rules and the Harmony patches on simulation code: `--enable` and the mods
+  must match),
   `!PASSWORD_MISMATCH`, `!GAME FULL`. The match settings (`--setting`) are the host's: the content hash is taken of the mod
   set's identity with every match setting at its declared default (`MatchIdentity.Of(catalog, registry)`), so the sides'
   own values part nothing. A LAN room of the game carries the host's match settings to the joiners the same way
@@ -651,13 +653,19 @@ original's mode, the original saves resaved section by section (the differences 
 `docs/known-bugs.md`), a 3000-tick round trip. Remake saves before `Remake Save` v5 carry those fields inline behind
 the records and load as well (`Tail` then returns the reader itself). The remake's part of a save (`Remake Save` v5,
 `SaveGame`) and a command log's header (format 8,
-`CommandLog`) record the match identity (`MatchIdentity` form 3, `World.Identity`): the registry checksum, the mods with
+`CommandLog`) record the match identity (`MatchIdentity`, `World.Identity`): the registry checksum, the mods with
 their versions, the systems the match made, the game rules' layers, the startup settings, the named implementations (each
 name's stack with its parameters' values, when a mod registered one), the engine's version (`EngineInfo.Version`) and the
-match settings with their values (`World.MatchSettings`: fixed for the match, as it started). A load or a replay takes the
+match settings with their values (`World.MatchSettings`: fixed for the match, as it started): form 3. Form 4 adds the
+content hash of each mod of the match set that is not built in (`SimulationCatalog.ContentHashes`, `ModSource.ContentHashOf`) and the
+Harmony patches on simulation code (target, owner, kind: `World.SimulationPatches`, taken when the world is made, so a patch
+made after the load is in it; they also enter the world's checksum); it is written only when one of them has an entry, so
+the base game alone writes form 3 with the bytes it always had. A mod whose client code patches simulation code is in the
+match set (`ModSet.MatchSet`), its client code in its content hash, and its saves are `.aavx`. A load or a replay takes the
 recorded match settings rather than the profile's, makes its rules, pieces and systems from them, and warns of each other
-part that differs from the running mod set's (of the match settings only names declared on one side). An older save (v3 and before) or log (format 7 and before) records no match
-settings: its match starts with each one's default.
+part that differs from the running mod set's (of the match settings only names declared on one side; a missing patch part
+counts as none). An older save (v3 and before) or log (format 7 and before) records no match settings: its match starts
+with each one's default.
 
 **A save's map script.** A load runs the map script again, as `GameFile_LoadMap` S 005aa7b0 does: `MatchMaps.ForSave` finds
 the package the save was started from (the setup's map, or `maps/<name>.sadkmap` for an original's save) and gives its script,

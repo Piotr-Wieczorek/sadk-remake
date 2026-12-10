@@ -58,11 +58,42 @@ public sealed class ModSetTests : IDisposable
         Assert.Empty(errors);
         var set = ModSet.Load(kit.Host(new VirtualFileSystem(), loaders), order);
         Assert.Equal(42, PatchTarget.Value());
-        Assert.Contains(set.PatchReport, l => l.Contains("PatchTarget.Value") && l.Contains("patcher postfix"));
+        Assert.Contains("harmony patcher: postfix Sadk.TestTargets.PatchTarget.Value() [unmarked, simulation]", set.PatchReport);
+        // the survey (mod-surface.md §3.2 P7): the owner is the mod whose code holds the postfix; a test target is outside the
+        // presentation's assemblies, so simulation code, and the catalog takes it again for a world
+        var patch = Assert.Single(set.Patches);
+        Assert.Equal(new ModPatch("Sadk.TestTargets.PatchTarget.Value()", "patcher", PatchKind.Postfix, ApiSurfaceKind.Unmarked, Simulation: true), patch);
+        Assert.Equal(set.Patches, set.Simulation!.SimulationPatches());
         Assert.Equal(3, set.Settings.Get<int>("patcher.strength"));
         Assert.Equal("from patchmod", loaders.Get(AssetKinds.TextTable, ".txt")!.Decode(null!));
         Assert.True(NamedTarget.Values.TryGet("value", out var value));
         Assert.Equal(42, value());
+        return set;
+    }
+
+    [Fact]
+    public void APatchMadeWithTheModsOwnHarmonyGoesWithIt()
+    {
+        kit.CodeMod("patcher", "PatchMod");
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var set = LoadAndPatchWithOwnHarmony(loaders);
+        var result = set.Unload();
+        Assert.Equal(2, FailTarget.Run(1));   // the postfix that the mod's own Harmony instance made is gone too
+        Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+    }
+
+    // a Harmony instance of the mod's own (not ctx.Harmony) patches with the mod's code; the survey names the mod
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    ModSet LoadAndPatchWithOwnHarmony(AssetLoaders loaders)
+    {
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "patcher" });
+        Assert.Empty(errors);
+        var set = ModSet.Load(kit.Host(new VirtualFileSystem(), loaders), order);
+        var postfix = set.Mods.Single().Code.Single().GetType("PatchMod.Entry")!.GetMethod("Postfix")!;
+        new HarmonyLib.Harmony("patcher.own").Patch(typeof(FailTarget).GetMethod(nameof(FailTarget.Run))!, postfix: new HarmonyLib.HarmonyMethod(postfix));
+        Assert.Equal(42, FailTarget.Run(1));
+        Assert.Contains(set.SurveyPatches(), p => p is { Owner: "patcher", Kind: PatchKind.Postfix, Target: "Sadk.TestTargets.FailTarget.Run(int)" });
         return set;
     }
 

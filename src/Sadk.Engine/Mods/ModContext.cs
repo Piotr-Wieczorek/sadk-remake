@@ -87,6 +87,17 @@ public sealed class ModContext
     /// </summary>
     public Sadk.Engine.Simulation.MatchScriptSupport? MatchScripts { get; internal set; }
 
+    /// <summary>
+    /// The patchers of a simulation failure (mod-surface.md §3.2 P10, <c>ModSet.Blame</c>): the mods whose patched methods
+    /// or patch code are on the exception's stack, and every patch of the mod set on simulation code. What a match shows and
+    /// logs when its simulation stops; <see cref="PatchBlame.None"/> before the set's entry points ran and after it
+    /// is unloaded.
+    /// </summary>
+    public PatchBlame PatchersOf(Exception failure) => PatchSet?.Blame(failure) ?? PatchBlame.None;
+
+    // the set whose patches PatchersOf reads, from its first survey of the patches on (ModSet.Patches.cs)
+    internal ModSet? PatchSet;
+
     internal readonly List<IDataStage> DataStages = new();
     internal readonly List<ISettingsStage> SettingsStages = new();
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();

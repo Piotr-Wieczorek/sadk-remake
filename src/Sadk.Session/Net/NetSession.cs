@@ -433,7 +433,10 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// <summary>
     /// The second join gate's value: a hash of everything that can change simulation results — the registry's checksum, the
     /// simulation mods and their versions, the systems, the rules' layers, the named implementations, the startup settings,
-    /// the engine version and the names of the match settings (their values come from the host).
+    /// the engine version, the names of the match settings (their values come from the host), and, when there are any, the
+    /// content hashes of the mods that are not built in and the Harmony patches on simulation code
+    /// (<see cref="MatchIdentity.ContentHashes"/>, <see cref="MatchIdentity.Patches"/>). It hashes the identity's bytes, so the
+    /// base game alone, which records neither, hashes as before those parts existed.
     /// </summary>
     public static int ContentHash(MatchIdentity identity)
     {

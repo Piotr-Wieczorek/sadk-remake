@@ -25,6 +25,7 @@
 !core.game.buildinggallery.rebuild	Neu bauen
 !core.game.match.back	← Zurück
 !core.game.match.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.match.simfailed	Die Simulation ist bei Tick {0} stehen geblieben.
 !core.game.match.title	Simulation (Partie)
 !core.game.match.victory	Sieg! Eure Seite hat die Partie gewonnen.
 !core.game.match.defeat	Niederlage. Eine andere Seite hat die Partie gewonnen.

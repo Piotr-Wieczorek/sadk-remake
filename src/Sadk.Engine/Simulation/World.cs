@@ -145,6 +145,9 @@ public sealed partial class World : IWorldView
             foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
         Rules = catalog.Rules.ForMatch(MatchSettings);
         Named = catalog.Named.ForMatch(MatchSettings);
+        // the set's patches on simulation code now: those its mods made after the load too (mod-surface.md §3.2 P8)
+        SimulationPatches = catalog.SimulationPatches();
+        patchFingerprint = string.Join(";", SimulationPatches.Select(p => $"{p.Target}={p.Owner}:{Mods.ModPatch.KindName(p.Kind)}"));
         matchBound = Rules.MatchBound.Concat(Named.MatchBound).Concat(catalog.Systems.Select(s => s.Switch).OfType<string>())
             .ToHashSet(StringComparer.Ordinal);
         MapBatch = new MapUpdateBatch(this);
@@ -193,9 +196,21 @@ public sealed partial class World : IWorldView
     public NamedImplementations Named { get; }
 
     /// <summary>
+    /// The Harmony patches on simulation code the world runs with (mod-surface.md §3.2 P8): the mod set's when the world was
+    /// made (<see cref="SimulationCatalog.SimulationPatches"/>, which surveys them again, so a patch a mod made after the load is
+    /// here too), in the order of target, owner and kind; empty for the base game. A world loaded from a save takes the running
+    /// set's, as it takes its rules, and the load warns when the save's differ (<see cref="MatchIdentity.Compare"/>). They are in
+    /// the identity (<see cref="MatchIdentity.Patches"/>) and the checksum.
+    /// </summary>
+    public IReadOnlyList<Mods.ModPatch> SimulationPatches { get; }
+
+    // SimulationPatches as one line, target=owner:kind joined by ';' (the form of the rules' fingerprint): the checksum's part
+    readonly string patchFingerprint;
+
+    /// <summary>
     /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of(SimulationCatalog, Registry.Registry?)"/>:
-    /// its catalog and its registry, its systems, its rules' layers, its named implementations and its match settings as they
-    /// are now).
+    /// its catalog and its registry, its systems, its rules' layers, its named implementations, its match settings as they
+    /// are now and its patches on simulation code).
     /// </summary>
     public MatchIdentity Identity => MatchIdentity.OfSet(Catalog, Registry) with
     {
@@ -203,6 +218,7 @@ public sealed partial class World : IWorldView
         Rules = Rules.Record,
         Named = Named.Record,
         MatchSettings = MatchSettings.Record,
+        Patches = MatchIdentity.PatchesOf(SimulationPatches),
     };
 
     /// <summary>
@@ -578,7 +594,8 @@ public sealed partial class World : IWorldView
     /// register: the rule set when a mod layered a rule or a layer reads a match setting (<see cref="RuleSet.WriteChecksum"/>),
     /// the match settings no rule, piece or system switch reads (<see cref="MatchSettings"/>), the named implementations when a
     /// mod added or replaced one or one reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the
-    /// systems a match setting switched on, every other system's <see cref="SimSystem.WriteChecksum"/> in tick
+    /// systems a match setting switched on, the patches on simulation code when there are any (<see cref="SimulationPatches"/>),
+    /// every other system's <see cref="SimSystem.WriteChecksum"/> in tick
     /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
     /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
     /// bookkeeping) is in <see cref="ComputeStateHash"/> only.
@@ -602,7 +619,9 @@ public sealed partial class World : IWorldView
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
     /// (<see cref="RuleSet.WriteChecksum"/>), the match settings that no layer, piece or system switch reads, by their values
     /// (<see cref="MatchSettings"/>), the named implementations' fingerprint (<see cref="NamedImplementations.WriteChecksum"/>),
-    /// then the id of every system a match setting switched on, in tick order. Nothing for the base game alone.
+    /// the id of every system a match setting switched on, in tick order, then the fingerprint of the patches on simulation code
+    /// (<see cref="SimulationPatches"/>, <c>target=owner:kind</c> joined by <c>;</c>) when there are any. Nothing for the base
+    /// game alone.
     /// </summary>
     void WriteMatchChecksum(ChecksumWriter w)
     {
@@ -611,6 +630,7 @@ public sealed partial class World : IWorldView
         Named.WriteChecksum(w);
         foreach (var type in systemTypes)
             if (type.Switch is not null) w.String(type.Id);
+        if (SimulationPatches.Count > 0) w.String(patchFingerprint);
     }
 
     /// <summary>

@@ -72,7 +72,7 @@ public sealed partial class CurrentMatch
     /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
     /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260; the autosave's and the quick
     /// save's), or under the default name without one; with the local player's message list (<see cref="MessageArchive"/>, §7).
-    /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor"/>);
+    /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor(Sadk.Engine.Simulation.World)"/>);
     /// the name's file under the other extension is removed.
     /// <para>
     /// The busy cursor shows while the file is written (<see cref="Sadk.Presentation.Ui.UiCursors.BusyWhile"/>, S 005aa260).
@@ -89,9 +89,9 @@ public sealed partial class CurrentMatch
         try
         {
             var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
-            // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy), .aav otherwise; the name's
-            // file under the other extension goes, so a name stands for one save
-            var extension = SaveGame.FileExtensionFor(host.World.Catalog);
+            // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy, World.SimulationPatches), .aav
+            // otherwise; the name's file under the other extension goes, so a name stands for one save
+            var extension = SaveGame.FileExtensionFor(host.World);
             var path = Path.Combine(SaveFolder, name + extension);
             host.SaveFile(path, MessageArchive.Target);
             foreach (var other in SaveGame.FileExtensions)

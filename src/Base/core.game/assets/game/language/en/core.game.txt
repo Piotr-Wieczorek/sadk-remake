@@ -25,6 +25,7 @@
 !core.game.buildinggallery.rebuild	Rebuild
 !core.game.match.back	← Back
 !core.game.match.nomap	The file system holds no map package.
+!core.game.match.simfailed	The simulation stopped at tick {0}.
 !core.game.match.title	Simulation (match)
 !core.game.match.victory	Victory! Your side has won the match.
 !core.game.match.defeat	Defeat. Another side has won the match.

@@ -149,7 +149,7 @@ public sealed record UnloadResult(IReadOnlyList<string> StillLoaded)
 /// registration has an owner, Harmony patches are removed by owner, and the unload checks that each context was
 /// collected.
 /// </summary>
-public sealed class ModSet : IModObjects
+public sealed partial class ModSet : IModObjects
 {
     readonly ModHost host;
     List<LoadedMod> mods = new();
@@ -169,12 +169,41 @@ public sealed class ModSet : IModObjects
     public SimulationCatalog? Simulation { get; private set; }
 
     /// <summary>
-    /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation
-    /// (<see cref="LoadedMod.ChangesSimulation"/>) in load order, as id and version; what a command log records and a replay
-    /// loads again. The content hashes of §9.1 come with the transfer of mods.
+    /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation in load order, as id and version;
+    /// what a command log records and a replay loads again. A mod is in it when its files say so
+    /// (<see cref="LoadedMod.ChangesSimulation"/>) or when its code holds a Harmony patch on simulation code as of the last
+    /// survey (<see cref="Patches"/>, mod-surface.md §7 decision 6: a mod with only client code that patches the simulation is a
+    /// simulation mod). The survey runs after the entry points, before the simulation's catalog is built, which takes the match
+    /// set then.
     /// </summary>
     public IReadOnlyList<(string Id, string Version)> MatchSet =>
-        mods.Where(m => m.ChangesSimulation).Select(m => (m.Id, m.Source.Manifest.Version.ToString())).ToList();
+        mods.Where(InMatchSet).Select(m => (m.Id, m.Source.Manifest.Version.ToString())).ToList();
+
+    bool InMatchSet(LoadedMod m) => m.ChangesSimulation || PatchesSimulation(m);
+
+    bool PatchesSimulation(LoadedMod m) => Patches.Any(p => p.Simulation && p.Owner == m.Id);
+
+    /// <summary>
+    /// The content hash of each mod of the match set that is not built in (docs/remake/mods.md §9.1,
+    /// <see cref="SimulationCatalog.ContentHashes"/>), in load order, as id and hash, read from the files this load opened
+    /// (<see cref="ModSource.ContentHashOf"/>): the files that reach the simulation, and for a mod that patches simulation code
+    /// its client code too, since its patches may sit there. The built-in mods are the engine's own code and data, which the
+    /// engine's version and the registry checksum name.
+    /// </summary>
+    /// A file that cannot be read is a load error of its mod.
+    IReadOnlyList<(string Id, string Hash)> ReadContentHashes(Diagnostics diagnostics)
+    {
+        var hashes = new List<(string, string)>();
+        foreach (var m in mods.Where(m => m.Source.Origin != ModOrigin.BuiltIn && InMatchSet(m)))
+        {
+            try { hashes.Add((m.Id, ModSource.ContentHashOf(m.Source.Manifest, m.Files, clientCode: PatchesSimulation(m)))); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                diagnostics.Error(m.Id, $"cannot read its files for the content hash: {e.Message}");
+            }
+        }
+        return hashes;
+    }
 
     /// <summary>
     /// The owner of what the engine itself defines in the registry: the record kinds and the singleton blocks.
@@ -199,7 +228,6 @@ public sealed class ModSet : IModObjects
     public MatchScriptSupport? MatchScripts { get; private set; }
     public ModSettings Settings { get; private set; } = new();
     public PresentationDocuments? Documents { get; private set; }
-    public IReadOnlyList<string> PatchReport { get; private set; } = Array.Empty<string>();
     public bool IsLoaded { get; private set; }
 
     /// <summary>
@@ -267,8 +295,7 @@ public sealed class ModSet : IModObjects
         if (diagnostics.HasErrors) return;
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
         if (diagnostics.HasErrors) return;
-        PatchReport = MakePatchReport();
-        foreach (var line in PatchReport) host.Log(line);
+        SurveyPatches(first: true);
         foreach (var m in mods)
         {
             foreach (var (context, library) in m.Context.LuaLibraries) LuaLibraries.Add(context, library);
@@ -322,7 +349,8 @@ public sealed class ModSet : IModObjects
                         || t.IsDefined(typeof(ComponentTypeAttribute), false))
                         diagnostics.Error(m.Id, $"{t.FullName} is client code ({asm.GetName().Name}); game commands, systems, placement rules and component types belong in a simulation assembly");
         var matchSet = MatchSet;
-        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode, BuiltIn: m.Source.Origin == ModOrigin.BuiltIn)), Settings, matchSet);
+        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode, BuiltIn: m.Source.Origin == ModOrigin.BuiltIn)), Settings, matchSet,
+            ReadContentHashes(diagnostics));
         diagnostics.AddRange(catalog.Diagnostics);
         // a rule layer that silences the one below (RuleSet.Resolve), in the log, validate-mods and the mods screen
         foreach (var w in catalog.Diagnostics.Warnings) host.Log($"simulation: warning: {w}");
@@ -341,6 +369,8 @@ public sealed class ModSet : IModObjects
         AiTaskNames.Check(Registry, catalog.Named, diagnostics);
         // every good's settler class registered by some mod of the set (mods.md §14.4)
         SettlerClassNames.Check(Registry, catalog.Named, diagnostics);
+        // a world takes the set's simulation patches again when it is made, so a patch made after the load is caught (P7, P8)
+        catalog.PatchSource = SimulationPatches;
         Simulation = catalog;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)
@@ -660,27 +690,6 @@ public sealed class ModSet : IModObjects
     }
 
     /// <summary>
-    /// Every patched method with the mods that patch it and the kinds of patch (mods.md §7.3); two transpilers on one
-    /// method are a warning.
-    /// </summary>
-    static IReadOnlyList<string> MakePatchReport()
-    {
-        var lines = new List<string>();
-        foreach (var method in Harmony.GetAllPatchedMethods().OrderBy(m => $"{m.DeclaringType?.FullName}.{m.Name}", StringComparer.Ordinal))
-        {
-            var info = Harmony.GetPatchInfo(method);
-            if (info is null) continue;
-            string Kinds(IEnumerable<Patch> ps, string kind) => string.Join(", ", ps.Select(p => $"{p.owner} {kind}"));
-            var parts = new[] { Kinds(info.Prefixes, "prefix"), Kinds(info.Postfixes, "postfix"), Kinds(info.Transpilers, "transpiler"), Kinds(info.Finalizers, "finalizer") }
-                .Where(s => s.Length > 0);
-            lines.Add($"patched {method.DeclaringType?.FullName}.{method.Name}: {string.Join("; ", parts)}");
-            if (info.Transpilers.Count > 1)
-                lines.Add($"warning: {info.Transpilers.Count} transpilers on {method.DeclaringType?.FullName}.{method.Name} ({string.Join(", ", info.Transpilers.Select(t => t.owner))})");
-        }
-        return lines;
-    }
-
-    /// <summary>
     /// Takes the whole set back, in reverse order: entry points' <c>OnUnload</c>, the registrations each mod handed over
     /// (<see cref="ModContext.Own{T}"/>, last first) and the ones recorded with it, Harmony patches, layers,
     /// registry and caches; then unloads every mod's code and checks that it is gone (WeakReference after GC). Mods
@@ -710,8 +719,13 @@ public sealed class ModSet : IModObjects
             }
             m.Context.Owned.Clear();
             m.Objects.Clear();
-            m.Code.Clear();
-            m.SimulationCode.Clear();
+            TryLog(m, () => UnpatchOwnCode(m), "unpatch its own Harmony instances");
+            // a survey (a world made on another thread, a failure's blame) reads the lists under the same lock
+            lock (patchLock)
+            {
+                m.Code.Clear();
+                m.SimulationCode.Clear();
+            }
             m.Context.Simulation = null;
             m.Context.MatchScripts = null;
             m.Entries.Clear();
@@ -729,18 +743,19 @@ public sealed class ModSet : IModObjects
                 contexts.Add((m.Id, new WeakReference(alc)));
                 alc.Unload();
             }
-        mods = new List<LoadedMod>();
+        lock (patchLock) mods = new List<LoadedMod>();
         propertiesLibrary?.Detach();
         propertiesLibrary = null;
         Properties = null;
         Registry = new Registry.Registry();
+        if (Simulation is { } catalog) catalog.PatchSource = null;
         Simulation = null;
         MatchScripts = null;
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();
         Documents = null;
         Intents = null;
-        PatchReport = Array.Empty<string>();
+        ClearPatches();
         IsLoaded = false;
         return contexts;
     }

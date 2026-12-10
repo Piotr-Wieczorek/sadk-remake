@@ -3,7 +3,7 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The save files' names (<see cref="SaveGame.FileExtensionFor"/>): <c>.aav</c> for a match of the base game or of mods that
+/// The save files' names (<see cref="SaveGame.FileExtensionFor(SimulationCatalog)"/>): <c>.aav</c> for a match of the base game or of mods that
 /// change only the presentation, the remake's extended <c>.aavx</c> when a mod of the match set changes the simulation
 /// (<see cref="SimulationCatalog.ExtendedBy"/>); both keyed as a <c>.aav</c> (<see cref="SaveGame.ContainerName"/>), so a save
 /// can be renamed; a save found by its name under either extension.

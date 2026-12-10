@@ -46,6 +46,8 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
         var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx));
         match.Begin(host);
         session = new MatchSession(host, match, Intents, p.Ticks, p.Log);
+        // a simulation that throws names the mods whose patches may have caused it (mod-surface.md §3.2 P10)
+        session.Driver.Patchers = ctx.PatchersOf;
         view = new SimDebugView(session, match, Intents, p);
         // the overlay owns the session; it lives under the panel, the overlay's one node
         view.AddChild(session);

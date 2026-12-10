@@ -377,6 +377,9 @@ public sealed partial class MatchView : Node3D
         // the match's tick driver; its records feed the map objects (the build's record comes first)
         installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { FlushMapChanges, Sample }, showDebug, out var session));
         session.Finished += ok => Finished?.Invoke(ok);
+        // a simulation that throws names the mods whose patches may have caused it, in the log and on the screen (P10)
+        session.Driver.Patchers = ctx.PatchersOf;
+        session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
         yield return LoadStages.Finalizing;
         // the build menu, the placement clicks and the info-map overlay
         installs.Add(MatchInstallers.Build(c, session, feeds, out var build));
@@ -785,8 +788,32 @@ public sealed partial class MatchView : Node3D
         foreach (var w in world.BuildWarnings.Take(10)) summary.Add($"  warning: {w}");
     }
 
+    // the simulation's failure as the report shows it from then on (ShowFailure); null while it runs
+    string? failure;
+
+    /// <summary>
+    /// The simulation stopped (<see cref="Sadk.Presentation.Simulation.SimDriver.Failed"/>): the report's box shows why, as
+    /// it does for a map that does not read (<see cref="Fail"/>), with the mods whose patches may have caused it
+    /// (mod-surface.md §3.2 P10, <see cref="Sadk.Presentation.Simulation.SimDriver.FailureBlame"/>). The remake's own box:
+    /// the original's simulation does not throw, it crashes.
+    /// </summary>
+    void ShowFailure(int tick, Exception e, PatchBlame blame)
+    {
+        var lines = new List<string> { Sadk.Engine.Text.Locale.Format("!core.game.match.simfailed", tick), $"{e.GetType().Name}: {e.Message}" };
+        lines.AddRange(blame.Lines);
+        failure = string.Join("\n", lines);
+        report.Text = failure;
+        showDebug = true;
+        report.Visible = true;
+    }
+
     void ShowReport()
     {
+        if (failure is not null)
+        {
+            report.Text = failure;
+            return;
+        }
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
         lines.Add(feeds.Report());

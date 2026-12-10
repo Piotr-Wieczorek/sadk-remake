@@ -10,6 +10,23 @@ public static class PatchTarget
 }
 
 /// <summary>
+/// The method whose prefix throws in <c>BlameMod</c>: a simulation failure through patched code, which the failure's report
+/// names (mod-surface.md §3.2 P10, <c>PatchBlameTests</c>).
+/// </summary>
+public static class FailTarget
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Run(int value) => value + 1;
+
+    /// <summary>
+    /// Throws in its own body for 0; <c>BlameMod</c> patches it with a prefix that does not throw, so only Harmony's
+    /// replacement of the method is on the failure's stack.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Share(int parts) => 100 / parts;
+}
+
+/// <summary>
 /// A static event a badly written mod subscribes to and never leaves: the unload check must name that mod.
 /// </summary>
 public static class EngineEvents

@@ -119,7 +119,7 @@ public sealed class SourceModTests : IDisposable
     {
         var set = ModSet.Load(Host(), Order("patcher"));
         Assert.Equal(42, PatchTarget.Value());
-        Assert.Contains(set.PatchReport, l => l.Contains("PatchTarget.Value") && l.Contains("patcher postfix"));
+        Assert.Contains("harmony patcher: postfix Sadk.TestTargets.PatchTarget.Value() [unmarked, simulation]", set.PatchReport);
         Assert.Equal(3, set.Settings.Get<int>("patcher.strength"));
         var code = Assert.Single(set.Mods.Single(m => m.Id == "patcher").Code);
         Assert.Equal("PatchMod", code.GetName().Name);
