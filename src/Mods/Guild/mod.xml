@@ -1,0 +1,11 @@
+<Mod id="guild" version="1.0.0">
+  <Title>The Bavarian guilds</Title>
+  <Description>The Bavarian guild workshops: a pretzel bakery without flour bakes with corn instead and keeps two units of corn in stock for it; a sawmill's offcuts make one wood for every third plank; and the pretzel bakeries and sawmills get their builders and workers before the other buildings. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the production and order rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/GuildMod.dll</Simulation>
+  </Assemblies>
+</Mod>

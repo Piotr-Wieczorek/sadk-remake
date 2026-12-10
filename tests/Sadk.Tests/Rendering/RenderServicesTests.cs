@@ -167,7 +167,7 @@ public sealed class RenderServicesTests
     [Fact]
     public void TheInterfaceReadsTheLayersThroughTheirServices() =>
         Assert.Empty(Hits(["src/Sadk.Client/Selection", "src/Sadk.Client/Hud", "src/Sadk.Client/BuildMode", "src/Sadk.Client/Minimap",
-            "tests/TestMods/FirstPersonMod"], new Regex(@"\.Layer<", RegexOptions.CultureInvariant), []));
+            "src/Mods/FirstPerson"], new Regex(@"\.Layer<", RegexOptions.CultureInvariant), []));
 
     /// <summary>
     /// The layers hold the effects and movies they start as the service's handles (<see cref="IEffectHandle"/>,

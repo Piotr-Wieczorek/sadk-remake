@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- garrisonslots' client part (with Godot): the military box by slot, an extension of core.game's box. It reads the
+       simulation part's component and sends its commands; the simulation part never references it. -->
+  <PropertyGroup>
+    <ModId>garrisonslots</ModId>
+    <RootNamespace>GarrisonSlotsMod</RootNamespace>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../GarrisonSlotsMod.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

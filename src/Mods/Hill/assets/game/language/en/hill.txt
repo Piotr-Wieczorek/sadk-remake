@@ -1,0 +1,10 @@
+// the hill's texts (key TAB text, as the original's tables): the quest, the banner and its weaver, and on the Options screen the section and the labels of its settings
+HILL_QUEST	Hold the hill
+hill.banner	Banner
+hill.bannerWeaver	Banner Weaver
+!hill	Hold the Hill
+!hill.holdTheHill	A match is won by holding the hill
+!hill.hillTicks	The ticks the hill must be held without a break
+!hill.hillRadius	The hill's radius in cells
+!hill.hillX	The hill's column (-1: the map's middle)
+!hill.hillY	The hill's row (-1: the map's middle)

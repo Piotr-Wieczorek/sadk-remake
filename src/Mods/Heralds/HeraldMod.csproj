@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- heralds: a profession of its own, a settler class named by its good (defs/heralds.xml) with its state machine and
+       [Saved] state, and the command that hires one. Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>heralds</ModId>
+    <RootNamespace>Heralds</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's settler kernel and operations, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

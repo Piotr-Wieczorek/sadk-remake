@@ -24,7 +24,7 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
 
 ```
 +-----------------------------------------------------------------+------------------+
-| Toolbar: File  Generate  Edit                                   |                  |
+| Toolbar: File  Generate  Edit  View  Tools  Move to  Help       |                  |
 +-----------------------------------------------------------------+     Minimap      |
 | Icons (a bar of tool icons; can also stand vertically)          |   (resizable)    |
 +----------------+------------------------------------------------+------------------+
@@ -67,27 +67,6 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
 | the four maps opened last | |
 | Exit editor | back to the main menu |
 
-**View** (each entry a check box)
-
-| Entry | Shows |
-|---|---|
-| Toolbar, Status bar, Object list | the screen's bars and the left panel (§2) |
-| Start positions | the players' start positions |
-| Ambient sounds | the ambient sound sources and their ranges |
-| Blocked heights | the cells too steep to build or walk on |
-| Resources | the ground resources (ore, coal, stone, gold, water, fish) |
-| Building spots | where a building of each size may stand |
-| Minimap | the minimap (§2) |
-| Logical grid | the grid of the simulation's cells |
-| Detailed grid | the finer grid of the terrain's vertices |
-| Deposits, Doodads, Animals | these objects on the map (to see the ground under them) |
-| Ghost object (add mode) | the object about to be placed, at the cursor |
-| Fog | the map's fog (`world/environment.xml`) |
-
-Several overlays have an original counterpart in the original's editor overlay and info map (map-editor-devtools.md
-§3.12; the build-place icons, `buildicons.gdshader`); [TODO] which grids "logical" and "detailed" mean exactly (the
-simulation's hex cells and the terrain's vertex lattice, or two zoom levels of one grid).
-
 **Generate**
 
 | Entry | |
@@ -107,6 +86,45 @@ simulation's hex cells and the terrain's vertex lattice, or two zoom levels of o
 | Replace objects | every object of one type replaced by another (trees, doodads, animals), on the whole map or a selection |
 | Logical editor | [TODO] see §8 |
 | Use pre-made logical editor preset | [TODO] see §8 |
+
+**View** (each entry a check box)
+
+| Entry | Shows |
+|---|---|
+| Toolbar, Status bar, Object list | the screen's bars and the left panel (§2) |
+| Start positions | the players' start positions |
+| Ambient sounds | the ambient sound sources and their ranges |
+| Blocked heights | the cells too steep to build or walk on |
+| Resources | the ground resources (ore, coal, stone, gold, water, fish) |
+| Building spots | where a building of each size may stand |
+| Minimap | the minimap (§2) |
+| Logical grid | the grid of everything the cells carry: ground patterns (textures), resources, deposits, buildings, … |
+| Detailed grid | the grid of the heights and the doodads |
+| Deposits, Doodads, Animals | these objects on the map (to see the ground under them) |
+| Ghost object (add mode) | the object about to be placed, at the cursor |
+| Fog | the map's fog (`world/environment.xml`) |
+
+Several overlays have an original counterpart in the original's editor overlay and info map (map-editor-devtools.md
+§3.12; the build-place icons, `buildicons.gdshader`).
+
+**Tools**
+
+| Entry | |
+|---|---|
+| Check map | the map's checks: the original's "Validate Map" (map-editor-devtools.md §2.3, tool 7) and the remake's own (every start position usable, …), with the problems listed and each one shown on the map |
+| Game speed | 0.1, 0.25, 0.5, 1 (standard), 2, 5, 10: how fast the world runs in the editor (animals, water, ambient life) |
+| Mesh settings | Logical or Detailed: the grid the tools work on and snap to (see the View menu's grids) |
+| Hardware cursor | the system's mouse pointer instead of the game's drawn one |
+| Statistics | the map's figures: objects by kind, resources and deposits, per player's start area |
+
+**Move to**
+
+| Entry | |
+|---|---|
+| Centre of map | the view to the map's centre |
+| Player 1, Player 2, … | the view to that player's start position, one entry per player of the map |
+
+**Help**: Help.
 
 ## 4. Editing modes and tools [draft]
 

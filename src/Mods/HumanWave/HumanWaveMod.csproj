@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- humanwave (the Doctrine of the Human Wave): a sacrifice in data (defs/humanwave.xml) whose effect is a rule layer over
+       military.groupSuperiority. Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>humanwave</ModId>
+    <RootNamespace>HumanWaveMod</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's rule contracts, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- alchemy (the Blessing of Mineral Alchemy): a sacrifice per tribe in data (defs/alchemy.xml) and its effect, named in
+       the definition. Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>alchemy</ModId>
+    <RootNamespace>Alchemy</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's sacrifice contracts, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- guild (the Bavarian guilds): two production chains changed (village.production) and the guild workshops served first
+       (village.orders), its ledger in [Saved] members. Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>guild</ModId>
+    <RootNamespace>GuildMod</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's contracts and operations, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

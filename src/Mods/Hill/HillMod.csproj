@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- hill (Hold the Hill): a victory condition switched by a startup setting, a building for the computer players to want
+       (defs/hill.xml), a map-script function and a statistics category. Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>hill</ModId>
+    <RootNamespace>Hill</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's contracts and operations, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- antistall (anti-stall): one overflow place more at every flag (transport.flagOverflow), the street swap at every refusal
+       at a full flag (the street carrier's behaviour) and a router's account (transport.nextHop). Simulation only, without
+       Godot. -->
+  <PropertyGroup>
+    <ModId>antistall</ModId>
+    <RootNamespace>AntiStallMod</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's contracts and operations, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

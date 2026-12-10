@@ -1,8 +1,0 @@
-<Mod id="hill" version="1.0.0">
-  <Title>Hold the Hill</Title>
-  <Description>The acceptance of round 2's computer players, map scripts, statistics and victory: with the setting "holdTheHill" a match is won by the player who holds the hill (more than half of the cells around the map's middle) for a stretch of ticks; the computer players build a banner weaver and want its banners; the map scripts read the hill through logic.hill_getHeldTicks; a statistics category counts the hold.</Description>
-  <Dependencies><Requires id="core.game" version="^0.3"/></Dependencies>
-  <Assemblies>
-    <Simulation>bin/HillMod.dll</Simulation>
-  </Assemblies>
-</Mod>

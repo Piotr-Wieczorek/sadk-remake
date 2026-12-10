@@ -1,0 +1,10 @@
+// Texte der Ich-Perspektive-Mod (Schlüssel TAB Text): ihre Tasten im Tasten-Reiter
+!firstperson.toggle	Ich-Perspektive ein oder aus
+!firstperson.forward	Vorwärts gehen
+!firstperson.back	Rückwärts gehen
+!firstperson.left	Nach links gehen
+!firstperson.right	Nach rechts gehen
+!firstperson.jump	Springen (im Wasser und im Flug aufsteigen)
+!firstperson.sprint	Rennen
+!firstperson.dive	Tauchen (im Flug sinken)
+!firstperson.fly	Fliegen oder landen

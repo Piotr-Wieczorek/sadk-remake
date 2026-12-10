@@ -1,0 +1,11 @@
+<Mod id="highestfirst" version="1.0.0">
+  <Title>Highest first</Title>
+  <Description>A barracks promotes its highest soldier that can rise first, instead of its lowest. Switched by its setting on the Options screen's Game tab; a match keeps the value it started with. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the barracks rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/HighestFirstMod.dll</Simulation>
+  </Assemblies>
+</Mod>

@@ -1,0 +1,3 @@
+// highestfirst's texts (key TAB text, as the original's tables): its section and the label of its setting on the Options screen
+!highestfirst	Highest first
+!highestfirst.highestFirst	A barracks promotes its highest soldier first

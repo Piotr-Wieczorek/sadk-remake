@@ -1,0 +1,12 @@
+<Mod id="garrisonslots" version="1.0.0">
+  <Title>Garrison slots by level</Title>
+  <Description>A military building's places are slots: a slot holds four soldiers of the first level, two of the second or one of a higher level. Click a slot in the building's box to choose its level from a ring; a slot set by hand glows green and keeps its level, Auto fills it as the game does, with the strongest soldiers there are. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the garrison rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/GarrisonSlotsMod.dll</Simulation>
+    <Client>bin/GarrisonSlotsMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

@@ -1,8 +1,0 @@
-<Mod id="alchemy" version="1.0.0">
-  <Title>Blessing of mineral alchemy</Title>
-  <Description>The maintainer's idea 5 (accessibility pass): a sacrifice per tribe whose effect, named in its definition, restores the ground resources of the owner's territory to the map's own amounts.</Description>
-  <Dependencies><Requires id="core.game" version="^0.3"/></Dependencies>
-  <Assemblies>
-    <Simulation>bin/AlchemyMod.dll</Simulation>
-  </Assemblies>
-</Mod>

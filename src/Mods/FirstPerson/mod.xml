@@ -1,0 +1,11 @@
+<Mod id="firstperson" version="1.0.0">
+  <Title>First person</Title>
+  <Description>Walk your land yourself: F7 takes you down to the ground in view, where you walk, jump, sprint, swim, dive and fly over the land, looking around with the mouse; F7 or Esc brings the usual view back. Land the fog of war still hides stays closed. Its keys are on the Options screen's Keys tab. It changes nothing in the simulation.</Description>
+  <Dependencies>
+    <!-- it uses the match screen of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Client>bin/FirstPersonMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

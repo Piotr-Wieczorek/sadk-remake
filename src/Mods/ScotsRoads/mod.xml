@@ -1,0 +1,11 @@
+<Mod id="scotsroads" version="1.0.0">
+  <Title>Scottish roads</Title>
+  <Description>The Scots have no second carrier, so their busy streets are never upgraded. With this mod a busy street of the Scots is upgraded as the other tribes' streets are, and its one carrier runs a fifth faster there and keeps his speed on slopes. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the street and movement rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/ScotsRoadsMod.dll</Simulation>
+  </Assemblies>
+</Mod>

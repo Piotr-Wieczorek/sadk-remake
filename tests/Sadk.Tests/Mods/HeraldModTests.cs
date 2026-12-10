@@ -10,7 +10,7 @@ using Sadk.Tests.Simulation;
 namespace Sadk.Tests.Mods;
 
 /// <summary>
-/// A profession of a mod's own (accessibility pass, settler classes by name): the test mod <c>tests/TestMods/HeraldMod</c>,
+/// A profession of a mod's own (accessibility pass, settler classes by name): the mod <c>src/Mods/Heralds</c>,
 /// loaded as a player's mod after core.game, defines the herald's good in XML, which names the mod's settler class; its command
 /// hires one at player 0's castle. The herald leaves the castle, walks to the flags of his owner's buildings and calls at
 /// them by his own state machine; a save in the middle of his round loads him as a herald with his saved state, and the loaded

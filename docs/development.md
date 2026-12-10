@@ -19,7 +19,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
 | `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
 | `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/` (`src/Sdk/README.md` "Mods that already exist" says what each does): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `ScotsRoads`, `WarehouseBan`, each off until ticked on the Mods screen (a release ships those of the accessibility rounds as source mods, `tools/export-game.sh`); `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), on by default; `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
 | `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
@@ -41,6 +41,13 @@ concrete type over an interface nothing plugs into, no constant array per call, 
 does it, one lookup instead of two, ...) into warnings for the repository's own code (the vendored `src/Sadk.Lua` keeps
 upstream's; the tests leave out CA1859 and CA1861), and the build stays free of those too: a hit is fixed, or suppressed in
 place with its reason where the interface is the point (the presentation's views of the world).
+
+**Start-up speed.** .NET first compiles a method quickly (tier 0) and recompiles it optimized once it is called often,
+but by default only after 100 ms without a new first compilation. A match keeps compiling new methods for minutes
+(computer players, settlers, generics), so the simulation used to run on tier-0 code meanwhile: C01's first 6,000 ticks
+took 5 s instead of 2 s. The game and the headless runner set `System.Runtime.TieredCompilation.CallCountingDelayMs` to
+0 (a `RuntimeHostConfigurationOption` in their project files, written to their `runtimeconfig.json`), which promotes a
+method as soon as it is called often. ReadyToRun (precompiled code) measured slower than this (4.3 s) and is not used.
 
 Comments cite the original as `S <address>` and mark what differs from it with one greppable vocabulary:
 

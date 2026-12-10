@@ -1,0 +1,12 @@
+<Mod id="archery" version="1.0.0">
+  <Title>Archery tower</Title>
+  <Description>Each tribe's watchtower can be upgraded to an archery tower, which shoots at enemy settlers in its range, carriers first, and rests after every kill. Its numbers (a settler's life, the hit chance at the edge of the range, the rest after a kill, the extra range) are set on the Options screen's Game tab. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- its tower copies the watchtowers of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/ArcheryMod.dll</Simulation>
+    <Client>bin/ArcheryMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

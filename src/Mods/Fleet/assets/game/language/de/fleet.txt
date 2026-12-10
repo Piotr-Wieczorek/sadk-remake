@@ -1,0 +1,5 @@
+// Texte von fleet (Schlüssel TAB Text): die Knöpfe des Schiffs, sein Abschnitt und die Beschriftung seiner Einstellung in den Optionen
+!fleet	Flotte
+!fleet.dock	Schiff vor Anker legen: es verlässt seine Route und ankert, wo es gerade ist
+!fleet.undock	Anker lichten: zurück auf die Schiffsrouten
+!fleet.ferriesPerRoute	Schiffe eines Spielers, die eine Schiffsroute befahren

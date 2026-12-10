@@ -1,0 +1,12 @@
+<Mod id="fleet" version="1.0.0">
+  <Title>Fleet</Title>
+  <Description>Several of a player's ships serve one sea route (two by default, set on the Options screen's Game tab) and share the harbour's docks. A ship can be docked: the Dock button in its box anchors it where it lies, off the routes, and the Undock button sends it back; a docked ship is safe from the sacrifice that sinks ships. The sea route's box shows each of your ships on the route. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the ship rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/FleetMod.dll</Simulation>
+    <Client>bin/FleetMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

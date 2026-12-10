@@ -13,8 +13,8 @@ using Sadk.Tests.Simulation;
 namespace Sadk.Tests.Mods;
 
 /// <summary>
-/// The maintainer's idea 5, the Blessing of mineral alchemy (accessibility pass, sacrifice effects by name): the test mod
-/// <c>tests/TestMods/AlchemyMod</c>, loaded as a player's mod after core.game, defines three sacrifices in XML (one per tribe)
+/// The maintainer's idea 5, the Blessing of mineral alchemy (accessibility pass, sacrifice effects by name): the mod
+/// <c>src/Mods/Alchemy</c>, loaded as a player's mod after core.game, defines three sacrifices in XML (one per tribe)
 /// whose effect is named (<c>alchemy.restoreDeposits</c>), offers them to the tribes by data, and restores the ground
 /// resources of the owner's territory to the map's own amounts, which its system recorded when the match started. A god
 /// player 0 (a Bavarian) is offered the sacrifice, depletes resource cells inside and outside its territory, runs the

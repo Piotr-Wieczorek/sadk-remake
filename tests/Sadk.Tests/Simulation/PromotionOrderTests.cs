@@ -12,7 +12,7 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// The barracks' surface of the mod-surface plan, round 1 (mod-surface.md §4.1 M1–M3): the rule <c>military.promotionOrder</c>
-/// over <c>VillageSoldierUpgrade_Finish</c> S 00569970 with the test mod <c>tests/TestMods/HighestFirstMod</c>, the training
+/// over <c>VillageSoldierUpgrade_Finish</c> S 00569970 with the mod <c>src/Mods/HighestFirst</c>, the training
 /// operations (<c>SetGoodIdAndEnable</c> S 00569c70, the switches S 00566db0 / S 00566dd0) and the events
 /// <see cref="SoldierTrained"/> (S 00569d10) and <see cref="SoldierPromoted"/> (S 00569970). The barracks is player 0's castle
 /// on MP_2P_steinfjord with a training made anew (<see cref="VillageSystem.CreateTraining"/>: every part on), so its stocks

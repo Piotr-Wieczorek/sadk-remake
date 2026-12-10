@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- fleet: the simulation part, without Godot. Several ferries per sea route (navy.routeCapacity, a startup setting) and a
+       ship docked off the routes (its own ship state). -->
+  <PropertyGroup>
+    <ModId>fleet</ModId>
+    <RootNamespace>Fleet</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- the client part is its own assembly (Client/, with Godot) -->
+    <Compile Remove="Client/**" />
+    <None Remove="Client/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- core.game's contracts and operations, built against core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Mod id="hill" version="1.0.0">
+  <Title>Hold the Hill</Title>
+  <Description>A victory condition: with its setting switched on (the Options screen's Game tab), a free game is won by the player who holds the hill (more than half of its cells) for a stretch of time without a break. The hill lies at the map's middle; its place, size and time are set on the same tab. A quest shows the hill, and the statistics count how long each player held it. The Bavarians get a banner weaver, which the computer players build for its banners, and the computer players attack only with twice the defenders' strength. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the victory rules and computer players of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/HillMod.dll</Simulation>
+  </Assemblies>
+</Mod>

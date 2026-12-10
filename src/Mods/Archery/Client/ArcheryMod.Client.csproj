@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- archery's client part (with Godot): the archery tower's military flag. The simulation part never references it. -->
+  <PropertyGroup>
+    <ModId>archery</ModId>
+    <RootNamespace>Archery.Client</RootNamespace>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../ArcheryMod.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

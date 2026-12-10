@@ -21,7 +21,6 @@
     <!-- the test commands and systems: apart, so a catalog that takes in an assembly takes in only them -->
     <ProjectReference Include="../SimTestTypes/SimTestTypes.csproj" />
     <!-- test mods: built, then copied into testmods/<name>/bin, where the tests load them like player mods -->
-    <ProjectReference Include="../../src/Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/PatchMod/PatchMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/BlameMod/BlameMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/LeakyMod/LeakyMod.csproj" ReferenceOutputAssembly="false" />
@@ -34,18 +33,21 @@
     <ProjectReference Include="../TestMods/SelectionMod/SelectionMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/HudMod/HudMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/ArcheryMod/ArcheryMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/HumanWaveMod/HumanWaveMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitKindMod/TraitKindMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitUserMod/TraitUserMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/AlchemyMod/AlchemyMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/HillMod/HillMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/HeraldMod/HeraldMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/FleetMod/FleetMod.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../TestMods/FleetMod/Client/FleetMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <!-- the game's mods (src/Mods) the tests load the same way, from testmods/<name>/bin, or from the game's mods/ folder
+         (salzfeld) -->
+    <ProjectReference Include="../../src/Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Alchemy/AlchemyMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Archery/ArcheryMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Fleet/FleetMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Heralds/HeraldMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/HumanWave/HumanWaveMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Archery/Client/ArcheryMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/Fleet/Client/FleetMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
@@ -53,21 +55,21 @@
     <ProjectReference Include="../../src/Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" />
     <!-- the builderprofession mod (src/Mods/BuilderProfession): a settler's profession changed in place, against core.game -->
     <ProjectReference Include="../../src/Mods/BuilderProfession/BuilderProfession.csproj" />
-    <!-- the logistics test mods of the accessibility pass, loaded into matches from their assemblies (Simulation/LogisticsModTests) -->
-    <ProjectReference Include="../TestMods/WarehouseBanMod/WarehouseBanMod.csproj" />
-    <ProjectReference Include="../TestMods/WarehouseBanMod/Client/WarehouseBanMod.Client.csproj" />
-    <ProjectReference Include="../TestMods/ScotsRoadsMod/ScotsRoadsMod.csproj" />
-    <ProjectReference Include="../TestMods/AntiStallMod/AntiStallMod.csproj" />
-    <!-- the promotion order's test mod of the mod-surface plan, round 1 (Simulation/PromotionOrderTests) -->
-    <ProjectReference Include="../TestMods/HighestFirstMod/HighestFirstMod.csproj" />
+    <!-- the logistics mods (warehouseban, scotsroads, antistall), loaded into matches from their assemblies (Simulation/LogisticsModTests) -->
+    <ProjectReference Include="../../src/Mods/WarehouseBan/WarehouseBanMod.csproj" />
+    <ProjectReference Include="../../src/Mods/WarehouseBan/Client/WarehouseBanMod.Client.csproj" />
+    <ProjectReference Include="../../src/Mods/ScotsRoads/ScotsRoadsMod.csproj" />
+    <ProjectReference Include="../../src/Mods/AntiStall/AntiStallMod.csproj" />
+    <!-- highestfirst, the promotion order's layer (Simulation/PromotionOrderTests) -->
+    <ProjectReference Include="../../src/Mods/HighestFirst/HighestFirstMod.csproj" />
     <!-- a mod of match-switched rule layers over core.game's, for the tests of rule stacks, match settings and identities -->
     <ProjectReference Include="../TestMods/RuleLayersMod/RuleLayersMod.csproj" />
     <!-- a named piece and a system switched and parametrised per match (Simulation/MatchPieceTests) -->
     <ProjectReference Include="../TestMods/MatchPieceMod/MatchPieceMod.csproj" />
-    <!-- the village test mod of the accessibility pass, round 2 (Simulation/GuildModTests) -->
-    <ProjectReference Include="../TestMods/GuildMod/GuildMod.csproj" />
-    <!-- the first-person test mod's movement rules (Renderer/FirstPersonTests) -->
-    <ProjectReference Include="../TestMods/FirstPersonMod/Client/FirstPersonMod.Client.csproj" />
+    <!-- guild, the village's production and orders (Simulation/GuildModTests) -->
+    <ProjectReference Include="../../src/Mods/Guild/GuildMod.csproj" />
+    <!-- firstperson's movement rules (Renderer/FirstPersonTests) -->
+    <ProjectReference Include="../../src/Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" />
     <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
     <!-- core.mainmenu: the tests use its rules (MainMenuRules), which are plain C# -->
@@ -78,7 +80,7 @@
     <ProjectReference Include="../../src/Mods/SadkMcp/SadkMcp.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/HillMod/HillMod.csproj;../TestMods/HeraldMod/HeraldMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../TestMods/FleetMod/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
@@ -99,19 +101,19 @@
     <!-- a code mod's data (its assembly goes to testmods/ComponentMod/bin with the other test mods') -->
     <None Include="../TestMods/ComponentMod/mod.xml" LinkBase="testmods/ComponentMod" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TestMods/ComponentMod/defs/**" LinkBase="testmods/ComponentMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/AlchemyMod/mod.xml" LinkBase="testmods/AlchemyMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/AlchemyMod/defs/**" LinkBase="testmods/AlchemyMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HillMod/mod.xml" LinkBase="testmods/HillMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HillMod/defs/**" LinkBase="testmods/HillMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HeraldMod/mod.xml" LinkBase="testmods/HeraldMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HeraldMod/defs/**" LinkBase="testmods/HeraldMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/FleetMod/mod.xml" LinkBase="testmods/FleetMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/GarrisonSlotsMod/mod.xml" LinkBase="testmods/GarrisonSlotsMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/GarrisonSlotsMod/defs/**" LinkBase="testmods/GarrisonSlotsMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/ArcheryMod/mod.xml" LinkBase="testmods/ArcheryMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/ArcheryMod/defs/**" LinkBase="testmods/ArcheryMod/defs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HumanWaveMod/mod.xml" LinkBase="testmods/HumanWaveMod" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../TestMods/HumanWaveMod/defs/**" LinkBase="testmods/HumanWaveMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Alchemy/mod.xml" LinkBase="testmods/AlchemyMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Alchemy/defs/**" LinkBase="testmods/AlchemyMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Hill/mod.xml" LinkBase="testmods/HillMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Hill/defs/**" LinkBase="testmods/HillMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Heralds/mod.xml" LinkBase="testmods/HeraldMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Heralds/defs/**" LinkBase="testmods/HeraldMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Fleet/mod.xml" LinkBase="testmods/FleetMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/GarrisonSlots/mod.xml" LinkBase="testmods/GarrisonSlotsMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/GarrisonSlots/defs/**" LinkBase="testmods/GarrisonSlotsMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Archery/mod.xml" LinkBase="testmods/ArcheryMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/Archery/defs/**" LinkBase="testmods/ArcheryMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/HumanWave/mod.xml" LinkBase="testmods/HumanWaveMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Mods/HumanWave/defs/**" LinkBase="testmods/HumanWaveMod/defs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

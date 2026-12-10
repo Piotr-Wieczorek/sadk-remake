@@ -20,9 +20,9 @@ namespace Sadk.Tests.Mods;
 /// <summary>
 /// The military's acceptance mods (the accessibility pass, round 1), each loaded as a player's mod after core.game on the
 /// converted installation and played in a match on MP_2P_ladybird_isle (player 0 a Bavarian with god mode's instant build):
-/// the archery tower (idea 1, <c>tests/TestMods/ArcheryMod</c>: a building's shot kills an enemy carrier through the dying
-/// path), the garrison slots (idea 7, <c>tests/TestMods/GarrisonSlotsMod</c>: a garrison policy named by the types and a
-/// component), the Doctrine of the Human Wave (idea 13, <c>tests/TestMods/HumanWaveMod</c>: the group superiority as a rule
+/// the archery tower (idea 1, <c>src/Mods/Archery</c>: a building's shot kills an enemy carrier through the dying
+/// path), the garrison slots (idea 7, <c>src/Mods/GarrisonSlots</c>: a garrison policy named by the types and a
+/// component), the Doctrine of the Human Wave (idea 13, <c>src/Mods/HumanWave</c>: the group superiority as a rule
 /// that knows the striker's owner). Each uses only <c>[ModApi]</c> members and no Harmony. Skipped without a conversion.
 /// </summary>
 [Collection("harmony")]
@@ -400,7 +400,7 @@ public sealed class MilitaryModTests : IDisposable
     }
 
     /// <summary>
-    /// The slots' client part (<c>tests/TestMods/GarrisonSlotsMod/Client</c>), an extension of core.game's military box: the
+    /// The slots' client part (<c>src/Mods/GarrisonSlots/Client</c>), an extension of core.game's military box: the
     /// settler list shows one button per slot, a slot's places its soldiers, orders and empty places; the ring's choice sends
     /// the slot's command, after which the slot shows its four places, set by hand. Taken away with the mod.
     /// </summary>

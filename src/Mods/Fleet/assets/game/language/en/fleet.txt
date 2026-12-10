@@ -1,0 +1,5 @@
+// fleet's texts (key TAB text, as the original's tables): the ship's buttons, its section and the label of its setting on the Options screen
+!fleet	Fleet
+!fleet.dock	Dock the ship: off its route, anchored where it lies
+!fleet.undock	Undock the ship: back to the sea routes
+!fleet.ferriesPerRoute	Ships of a player that serve one sea route

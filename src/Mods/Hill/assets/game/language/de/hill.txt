@@ -1,0 +1,10 @@
+// die Texte des Hügels (Schlüssel TAB Text, wie die Tabellen des Originals): die Aufgabe, das Banner und seine Weberei, und in den Optionen der Abschnitt und die Beschriftungen seiner Einstellungen
+HILL_QUEST	Halte den Hügel
+hill.banner	Banner
+hill.bannerWeaver	Bannerweberei
+!hill	Halte den Hügel
+!hill.holdTheHill	Wer den Hügel hält, gewinnt das Spiel
+!hill.hillTicks	Ticks, die der Hügel ohne Unterbrechung gehalten werden muss
+!hill.hillRadius	Radius des Hügels in Feldern
+!hill.hillX	Spalte des Hügels (-1: die Kartenmitte)
+!hill.hillY	Zeile des Hügels (-1: die Kartenmitte)

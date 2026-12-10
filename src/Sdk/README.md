@@ -42,35 +42,32 @@ and each is written on the supported surface. The game ships these (`mods\`; the
 
 | Folder | id | What it does |
 |---|---|---|
+| `Alchemy` | `alchemy` | a sacrifice that refills the deposits of its owner's territory |
+| `AntiStall` | `antistall` | every flag holds one package beyond its places, and a carrier stuck before a full flag tries the street swap at once |
+| `Archery` | `archery` | the watchtower upgrades to an archery tower that shoots enemy settlers in range |
 | `BuilderProfession` | `builderprofession` | a finished building's builder becomes its first worker instead of walking home |
+| `FirstPerson` | `firstperson` | walk the map in first person (F7) |
+| `Fleet` | `fleet` | several ferries per sea route sharing the docks, a ship docked off the routes |
+| `GarrisonSlots` | `garrisonslots` | a military building's places as slots by soldier level, a slot set by hand keeps its level |
+| `Guild` | `guild` | the Bavarian guilds: a bakery that bakes with corn when it has no flour, sawmill offcuts as wood, the guild workshops' workers first |
+| `Heralds` | `heralds` | a profession of its own: a herald walks from building to building (no button: other mods hire one) |
+| `HighestFirst` | `highestfirst` | a barracks promotes its highest soldier first |
+| `Hill` | `hill` | the victory condition "Hold the Hill" |
+| `HumanWave` | `humanwave` | a sacrifice: the owner's sword groups lose less to the group dampening |
 | `NavalCombatFix` | `navalcombatfix` | soldiers cross the water through their own harbours; ships pick up stranded soldiers; the naval invasion and the harbour takeover |
 | `Salzfeld` | `salzfeld` | the Bavarians' salt works by the shore |
+| `ScotsRoads` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
+| `WarehouseBan` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
 | `SadkMcp` | `sadk-mcp` | an MCP server through which an AI agent plays a free game |
 | `Tools.AssetBrowser`, `Tools.MapViewer` | `tools.assetbrowser`, `tools.mapviewer` | the asset browser and the map viewer |
 
-The source repository's `tests/TestMods/` holds more, written to prove the mod surface and complete as gameplay mods
-(not shipped; to play one, copy its folder to `src/Mods/` and import `../Mod.props` as above):
-
-| Folder | id | What it does |
-|---|---|---|
-| `WarehouseBanMod` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
-| `AntiStallMod` | `antistall` | every flag holds one package beyond its stacks, and a carrier stuck before a full flag tries the street swap at once |
-| `ScotsRoadsMod` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
-| `FleetMod` | `fleet` | several ferries per sea route sharing the docks, a ship docked off the routes |
-| `GarrisonSlotsMod` | `garrisonslots` | a military building's slots by soldier level, a slot set by hand keeps its level |
-| `HighestFirstMod` | `highestfirst` | a barracks' promotion raises its highest soldier first |
-| `HumanWaveMod` | `humanwave` | a sacrifice: the owner's sword groups lose less to the group dampening |
-| `AlchemyMod` | `alchemy` | a sacrifice that restores the ground resources of its owner's territory |
-| `ArcheryMod` | `archery` | the watchtower upgrades to an archery tower that shoots enemy settlers in range |
-| `GuildMod` | `guild` | the Bavarian guilds: a bakery that grinds its own corn, sawmill offcuts as wood, workers first |
-| `HeraldMod` | `heralds` | a profession of its own: a herald walks from building to building |
-| `HillMod` | `hill` | the victory condition "Hold the Hill" |
-| `FirstPersonMod` | `firstperson` | walk the map in first person (F7) |
-
-`ComponentMod` (a building component with its own state, info box section and command), `XmlDefsMod` (a data-only mod:
-a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match settings), `MatchPieceMod` (a named piece
-switched per match), `DemoMod` and `CombatDemoMod` (scripted demonstrations) show one technique each; the rest of the
-folder are fixtures of the tests.
+Each is off until you tick it on the Mods screen (the two tools are on by default). The gameplay mods ship as source mods
+(below: plain `.cs` files in `mods\<id>\src\`), so you can read their code and change it without a build; the tools,
+`navalcombatfix`, `builderprofession`, `salzfeld` and `sadk-mcp` ship built. The source repository's
+`tests/TestMods/` shows one technique each: `ComponentMod` (a building component with its own state, info box section and
+command), `XmlDefsMod` (a data-only mod: a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match
+settings), `MatchPieceMod` (a named piece switched per match), `DemoMod` and `CombatDemoMod` (scripted demonstrations of
+the shipped mods above); the rest of the folder are fixtures of the tests.
 
 ## The project file
 
@@ -93,6 +90,11 @@ folder are fixtures of the tests.
   types complete in the editor and are checked by the build; in the game your code uses the copies those mods loaded;
 - Godot's source generator, so you can write your own node types;
 - after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\` and your dll copied into `mods\<id>\`.
+
+One build runs everywhere the game runs: your dll is .NET code (IL) for any processor, so the same `mods\<id>\` works on
+Windows and Linux. Only a native library makes a mod platform-specific: a C or C++ library (`.dll`, `.so`) or a NuGet
+package that brings one runs only on the system it was built for. Keep mods to managed code; if you need a native
+library, ship it for every platform and say so in your description.
 
 Properties you may set before the import:
 
@@ -749,7 +751,7 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 
 - `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
   original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
-  reads `q.Sacrifices.RunningOf(q.Player)` (the test mod `tests/TestMods/HumanWaveMod`);
+  reads `q.Sacrifices.RunningOf(q.Player)` (the mod `src/Mods/HumanWave`);
 - `military.strike` (`IStrikeRule`, core.game's `CoreGameStrike`): a soldier's strike in numbers. `HitThreshold` decides
   whether it hits (below a draw `% 100`; core.game takes the defender's blocking chance, +50 against a moving opponent, a
   bow's hit-chance factor; the query carries both chances, the original took the striker's own, S 007798d0), `StrikeValue` what a sword's hit deals (the base
@@ -789,7 +791,7 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   package registered there on its carrier's way counts as on the flag, as one on a stack does (admitted, let go).
 
 ```csharp
-[Rule]                                                  // the Scots' streets are upgraded too (tests/TestMods/ScotsRoadsMod)
+[Rule]                                                  // the Scots' streets are upgraded too (src/Mods/ScotsRoads)
 public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(below)
 {
     public override StepSpeed Step(in StepSpeedQuery q)
@@ -817,7 +819,7 @@ public constructor how it stands to the one before it, as a rule does:
 The simplest wrapper implements the contract and asks the piece below:
 
 ```csharp
-[NextHop(TransportNames.NextHop)]                       // tests/TestMods/AntiStallMod
+[NextHop(TransportNames.NextHop)]                       // src/Mods/AntiStall
 public sealed class CountingRouter(INextHop below) : INextHop
 {
     public MapPos NextHop(in NextHopContext hop)
@@ -837,7 +839,7 @@ goes one piece down; and the base game's code at the bottom calls each step on t
 overrides all take part, as hooks where each calls the next:
 
 ```csharp
-[ReturnDepot(TransportNames.ReturnDepot)]               // tests/TestMods/WarehouseBanMod
+[ReturnDepot(TransportNames.ReturnDepot)]               // src/Mods/WarehouseBan
 public sealed class RefusingDepots(IReturnDepot below) : ReturnDepotChooser(below)
 {
     protected override bool Accepts(in ReturnDepotContext c, Building depot) =>
@@ -884,8 +886,8 @@ operations, or in a system or component of your mod with `[Saved]` members, as `
 What a sacrifice does is its **effects**, each code registered by name. The original's effect table
 (`SacrificeDef.Effects`, `sf_addEffect`) names its effects by type, and core.game registers every type under a name
 (`sacrifice.soldierDamage`, `sacrifice.expandTerritory`, `sacrifice.functionDestroyShips`, ...: `SacrificeEffectNames.Of`);
-a definition names more in `NamedEffects`, with the parameters the effect reads. The shipped test mod
-`tests/TestMods/AlchemyMod` is a whole sacrifice in data and one class:
+a definition names more in `NamedEffects`, with the parameters the effect reads. The mod
+`src/Mods/Alchemy` is a whole sacrifice in data and one class:
 
 ```xml
 <Sacrifice key="alchemy.mineralBav" Name="mineralAlchemy" IconTexture="ui_buffs" IconRegion="92 224 40 40"
@@ -938,7 +940,7 @@ with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, 
 `OnExpedition`, `OnMilitaryMission`), `NeedsRoute` (whether a ship without a route in a state leaves its service) and
 `FindDock` (which docking position of a harbour exit a ship reserves; the original gives a second ship of the same
 player none). States of your own are numbered from `ShipFerry.FirstModState`: enter one with `FerryContext.Enter`, handle
-it in an override of `UpdateState` and pass every other state to the base. The test mod `tests/TestMods/FleetMod` docks
+it in an override of `UpdateState` and pass every other state to the base. The mod `src/Mods/Fleet` docks
 ships off the routes and lets several ferries of a player serve one route (its startup setting `fleet.ferriesPerRoute`):
 
 ```csharp
@@ -1115,7 +1117,7 @@ them (the orders, the exchanges, the links, the cooldowns). A policy keeps no st
 component on it (`b.Component<T>(name)`), set by the `ComponentAction` command. `Garrisons.PolicyOf(b)` gives a building's
 policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. A policy under a name another mod
 registers (`garrison.original` for every building that names none) wraps it when its constructor takes `IGarrisonPolicy`
-(see "Named pieces stack"). The test mod `tests/TestMods/GarrisonSlotsMod` keeps slots by soldier level.
+(see "Named pieces stack"). The mod `src/Mods/GarrisonSlots` keeps slots by soldier level.
 
 A building shoots with `b.ShootAt(settler, damage, type)` (`MilitarySystem.ShootAt`): a projectile with the bow's flight
 time from the building; it lands as every projectile does, a soldier takes the damage (`StrikeRules.TakeDamage`, its
@@ -1128,8 +1130,8 @@ sword at close quarters). Every rule of a soldier's own fighting asks it (`soldi
 chance, the sword group's superiority, the gathering cell, the first contact that opens fire, the melee approach), so a
 javelin thrower in the sword's table (`SoldierType="Sword" Reach="Ranged"`) serves in the sword garrisons and levels and
 shoots. The kind's index (`SoldierType`, `soldier.SoldierKind`) stays the soldier's place in the military table, its
-building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The test mod
-`tests/TestMods/ArcheryMod` is a watchtower upgrade that shoots at enemy carriers.
+building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The mod
+`src/Mods/Archery` is a watchtower upgrade that shoots at enemy carriers.
 
 A fight's end is the event `FightEnded(Fight, Attacker, Defender, Target, TargetCell, Outcome)`, sent right before the
 fight's `EntityRemoved`, for every fight: `Won` (the target is the attacker's: after a capture the attacker's building
@@ -1161,7 +1163,7 @@ its promotion raises a soldier in the output stock by one level for a coin.
   promotion's start and finish always agree on whether there is a soldier to raise. To keep a level out, raise the first
   level.
 
-The test mod `tests/TestMods/HighestFirstMod` raises the highest soldier that can rise first, chosen per match:
+The mod `src/Mods/HighestFirst` raises the highest soldier that can rise first, chosen per match:
 
 ```csharp
 [Rule(Setting = "highestFirst")]                        // s.Bool("highestFirst", true, SettingScope.Match, "…")
@@ -1196,7 +1198,7 @@ conditions), and the state hash leaves those values out, as the original's check
 the player table, the victory state and the quest slots (`QuestSlots.SetQuest`, `SetText`, `Set`):
 
 ```csharp
-[Rule(Setting = "holdTheHill")]                         // tests/TestMods/HillMod
+[Rule(Setting = "holdTheHill")]                         // src/Mods/Hill
 public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : "hill.hold";
@@ -1232,7 +1234,7 @@ factor and both players' strengths) and `ai.strength` (`IAiStrengthRule`: one so
 sides). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
 the player wants it: `World.ComputerPlayer(i)` (null without a computer player in the slot) and `ai.Want(good)`, a need as
 the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
-scripts' `logic.ai_disable`. The test mod `tests/TestMods/HillMod` makes the computer players build its banner weaver.
+scripts' `logic.ai_disable`. The mod `src/Mods/Hill` makes the computer players build its banner weaver.
 
 What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
 core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
@@ -1491,7 +1493,7 @@ that takes the contract to wrap the piece before it (see "Named pieces stack"):
   them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
   between two.
 
-The test mod `tests/TestMods/GuildMod` changes two production chains and the order rules, its state in `[Saved]` members of
+The mod `src/Mods/Guild` changes two production chains and the order rules, its state in `[Saved]` members of
 its system:
 
 ```csharp
@@ -1565,8 +1567,8 @@ What the pieces call is the transport's marked surface (`TransportSystem`): `Sen
 depot's stock out with a carrier (it ends at the depot the return-depot choice gives it), `NearestConnectedDepot(flag,
 kind, accepts)`, `ReturnDepotOf`, `TryStreetSwap`, `ComputeNextHop`, `NextHopOf`, `LinkCarried` and the package and flag
 operations; the street net's (`StreetNetSystem`): `FindStreet`, `FindFlagAt`, `GetFlagPathCost`, `BuildStreet`,
-`LinkCarrier`. The test mods `WarehouseBanMod` (a depot refuses a good) and `AntiStallMod` (an overflow place, the sooner
-swap, a router's account) in tests/TestMods use them.
+`LinkCarrier`. The mods `src/Mods/WarehouseBan` (a depot refuses a good) and `src/Mods/AntiStall` (an overflow place, the
+sooner swap, a router's account) use them.
 
 ```csharp
 [FlagAdmission(TransportNames.FlagAdmission)]                       // planks never lie on a street's own flags
@@ -1590,7 +1592,7 @@ made of the base class of its `SettlerType`, as the original makes them (`settle
 list the settler is in (`Npc` for a figure of its own: the village orders a tribe's workers, builders, carriers and soldiers
 as their base classes). The class is registered with `[SettlerClass("name")]` and makes the settler; the settler derives
 from `NamedSettler`, which gives it the whole base of a walking figure (leaving the building it was made in, going home,
-dying) and asks your `UpdateState(state)` every tick it is active. The shipped test mod `tests/TestMods/HeraldMod` is a
+dying) and asks your `UpdateState(state)` every tick it is active. The mod `src/Mods/Heralds` is a
 herald who walks from flag to flag of his owner's buildings and calls at each:
 
 ```csharp
@@ -1799,7 +1801,7 @@ Which buildings carry a military flag and what it shows is the original's rule (
 or the headquarters: `BuildingRules.HasMilitaryFlag`, S 0055fd00) unless a mod's provider says otherwise:
 `BuildingFlags.Register(IMilitaryFlagProvider)` in your client part's `OnLoad`, asked before the original and the last
 loaded first. `HasFlag(type)` claims a building type, `FlagOf(world, building)` gives its `MilitaryFlagState` each frame
-(null leaves it to the next provider). The test mod `tests/TestMods/ArcheryMod` gives its archery tower, which holds no
+(null leaves it to the next provider). The mod `src/Mods/Archery` gives its archery tower, which holds no
 soldiers, the bow flag:
 
 ```csharp
@@ -1836,7 +1838,7 @@ ctx.Own(SelectionActions.Add(new SelectionAction("mymod.refill")
 An action added to a box (`SelectionActions.Add(action, boxes...)`, or `AddToBox` for one registered already) takes the
 button after the box's own. The panel has the original's four buttons; with more actions its half circle grows (the
 buttons evenly over the layout's arc, its radius as large as their distance needs), so a fifth action is shown, not
-dropped; hotkeys 1..4 and 5..0 press the first ten. `tests/TestMods/FleetMod/Client` adds a dock button to the ship and
+dropped; hotkeys 1..4 and 5..0 press the first ten. `src/Mods/Fleet/Client` adds a dock button to the ship and
 sea-route boxes and extends the route box (`ShipBoxPart.ShowShip`) with a choice of every ship on the route.
 
 A box's part (`InfoBoxPart`) reads its content from the world's views in `Update` every frame into its own fields and
@@ -1873,8 +1875,8 @@ sealed class Marks : InfoBoxExtension
 
 A choice among a few values opened at a control is a `UiRadialMenu` (`Sadk.Presentation.Ui`): a ring of round
 buttons in the theme's look (the variation `RadialMenuButton`; `GroupFrame` and `MarkedGlow` draw a line around
-controls that belong together and a glow around a value set by hand). `tests/TestMods/WarehouseBanMod/Client` (a third
-state of the store's flags) and `tests/TestMods/GarrisonSlotsMod/Client` (the military box by slot, with a ring of
+controls that belong together and a glow around a value set by hand). `src/Mods/WarehouseBan/Client` (a third
+state of the store's flags) and `src/Mods/GarrisonSlots/Client` (the military box by slot, with a ring of
 levels) are complete examples.
 
 ### HUD widgets
@@ -1922,7 +1924,7 @@ screen is shared through handles you dispose to give back what you took:
 | `UiCursors.Select(3)` | the mouse pointer's picture: an index of `ui/layout/cursors.xml` (`Sadk.Presentation.Ui`; the original's 0 main, 1 busy, 2 over an own object, 3 the house, which its code never selects); bring your own pictures by patching that file in your mod's layer; `UiCursors.BusyWhile()` shows the clock around slow work |
 | `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
 
-The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The test mod `tests/TestMods/FirstPersonMod`
+The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The mod `src/Mods/FirstPerson`
 walks the map in first person on these alone: its view node (`ProcessPriority = WorldRenderer.CameraProcessPriority`)
 takes the camera, hides the HUD, captures the pointer and moves on the map's heights (`c.Geometry.HeightAt`, `WaterY`,
 `CellAt`), kept out of what the fog of war hides (`c.Renderer.Services.Get<IFogOfWar>().ShowsCell`):

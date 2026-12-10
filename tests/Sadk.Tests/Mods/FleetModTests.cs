@@ -14,8 +14,8 @@ using Sadk.Tests.Simulation;
 namespace Sadk.Tests.Mods;
 
 /// <summary>
-/// The maintainer's idea 3, several ships per route and a dock action (accessibility pass): the test mod
-/// <c>tests/TestMods/FleetMod</c>, loaded as a player's mod after core.game, raises <c>navy.routeCapacity</c> to two ferries,
+/// The maintainer's idea 3, several ships per route and a dock action (accessibility pass): the mod
+/// <c>src/Mods/Fleet</c>, loaded as a player's mod after core.game, raises <c>navy.routeCapacity</c> to two ferries,
 /// derives the ships' state machine <c>navy.ferry</c> (a docked state off the routes, docks shared by one player's ships),
 /// adds the command <c>fleet.dock</c> and replaces the sink sacrifice's effect so docked ships are spared. On
 /// MP_6P_ship_ahoi player 0 holds both ends of a route: two new ships both take it up (the base game: one), a docked ship
@@ -121,7 +121,7 @@ public sealed class FleetModTests : IDisposable
     }
 
     /// <summary>
-    /// The fleet's client part (<c>tests/TestMods/FleetMod/Client</c>) on core.game's opened surface: the sea route's box of
+    /// The fleet's client part (<c>src/Mods/Fleet/Client</c>) on core.game's opened surface: the sea route's box of
     /// both ships (the clicked one first, the other chosen in the box), the dock button on the route box's fourth button that
     /// docks the ship the box shows, and on the docked ship's own box the undock button. Taken away with its registration.
     /// </summary>

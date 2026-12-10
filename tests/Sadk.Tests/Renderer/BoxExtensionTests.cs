@@ -12,7 +12,7 @@ namespace Sadk.Tests.Renderer;
 /// The base game's boxes opened to mods (mods.md §14.4 item 17): a mod's extension of a box by name
 /// (<see cref="InfoBoxes.Extend"/>) changes what the store box shows and what its click does without copying it; the store box
 /// without one keeps the original's click (<c>InfoBoxDepot::OnChildClicked</c> S 00632e40). The refusing warehouse's client part
-/// (<c>tests/TestMods/WarehouseBanMod/Client</c>): off → pulled in → refused → off, a refused ware marked "not available". The
+/// (<c>src/Mods/WarehouseBan/Client</c>): off → pulled in → refused → off, a refused ware marked "not available". The
 /// ring of choices' geometry (<see cref="UiRadialMenu"/>). The world cases need the converted installation (MP_2P_steinfjord:
 /// the local castle at (46, 56)).
 /// </summary>

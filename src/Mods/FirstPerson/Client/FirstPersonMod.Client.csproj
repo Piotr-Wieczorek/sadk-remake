@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- firstperson (first person): a client mod only, with Godot and its source generators (the mod's own node type). Its
+       keys on the keys tab and its view in every match, on the opened surface; it changes nothing in the simulation. -->
+  <PropertyGroup>
+    <ModId>firstperson</ModId>
+    <RootNamespace>FirstPersonMod</RootNamespace>
+    <!-- mod.xml and assets/ sit one folder up -->
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

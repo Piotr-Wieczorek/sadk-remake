@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- fleet's client part (with Godot): the ship's dock / undock button and the sea route's box with each of the player's
+       ships on the route. It reads the simulation part's views and sends its commands; the simulation part never references
+       it. -->
+  <PropertyGroup>
+    <ModId>fleet</ModId>
+    <RootNamespace>Fleet</RootNamespace>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../FleetMod.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

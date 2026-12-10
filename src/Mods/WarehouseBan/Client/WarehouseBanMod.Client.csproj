@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- warehouseban's client part (with Godot): the depot box's ware buttons with a third state, refused. It reads the
+       simulation part's view and sends its command; the simulation part never references it. -->
+  <PropertyGroup>
+    <ModId>warehouseban</ModId>
+    <RootNamespace>WarehouseBanMod</RootNamespace>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../WarehouseBanMod.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

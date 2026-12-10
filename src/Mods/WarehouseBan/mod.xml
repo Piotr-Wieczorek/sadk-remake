@@ -1,0 +1,12 @@
+<Mod id="warehouseban" version="1.0.0">
+  <Title>Warehouses refuse goods</Title>
+  <Description>The castle and every warehouse can refuse a good. A click on a good in the building's box moves it on to its next state: pulled in, as in the game, then refused, then neither. A refused good is shown as not available there: no free good of that kind is carried to the building any more, and its stock of it goes out, one unit at a time, to the nearest warehouse that takes it. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it adds to the transport rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/WarehouseBanMod.dll</Simulation>
+    <Client>bin/WarehouseBanMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

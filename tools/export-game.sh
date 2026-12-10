@@ -7,8 +7,9 @@
 # among them, about 10.2 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
-# mounted above the installation, below every mod), mods/ (navalcombatfix, builderprofession, salzfeld, tools.assetbrowser, tools.mapviewer, sadk-mcp, built with the export;
-# the accessibility pass's idea mods and their demo as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
+# mounted above the installation, below every mod), mods/ (the mods of src/Mods, src/Sdk/README.md "Mods that already
+# exist": the tools and the maintainer's ports built with the export, the gameplay mods and their two demonstrations of
+# tests/TestMods as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
 # generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
 # checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
@@ -25,8 +26,12 @@ generators=${GENERATORS:-$packages/godot.sourcegenerators/4.7.2/analyzers/dotnet
 out=${1:?usage: export-game.sh <output folder> windows|linux [windows|linux]}
 shift
 [ $# -gt 0 ] || { echo "name windows and/or linux" >&2; exit 2; }
-# the mods shipped as sources (tests/TestMods; they are not built with the export)
-source_mods="WarehouseBanMod ScotsRoadsMod AntiStallMod FleetMod AlchemyMod GarrisonSlotsMod ArcheryMod HumanWaveMod DemoMod CombatDemoMod FirstPersonMod GuildMod HillMod HeraldMod"
+# the mods shipped as sources, plain .cs files the game compiles when they load, to be read and changed ("for ease of use
+# and for learning", the maintainer, 2026-10-28): the gameplay mods of src/Mods (the game's own build compiles them too,
+# for runs from the repository; their built copies are replaced here) and the scripted demonstrations of them in tests/TestMods
+source_mods="src/Mods/WarehouseBan src/Mods/AntiStall src/Mods/ScotsRoads src/Mods/Fleet src/Mods/Guild src/Mods/Heralds
+  src/Mods/GarrisonSlots src/Mods/HighestFirst src/Mods/HumanWave src/Mods/Archery src/Mods/Alchemy src/Mods/Hill
+  src/Mods/FirstPerson tests/TestMods/DemoMod tests/TestMods/CombatDemoMod"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
@@ -71,9 +76,8 @@ for platform in "$@"; do
   rm -f "$target/base/.gdignore"
   mkdir -p "$target/mods" "$target/sdk/analyzers"
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
-  # the accessibility pass's idea mods and their demo as source mods: plain .cs files the game compiles when they load,
-  # to be read and changed (the maintainer, 2026-10-28; tools/source-mod.sh)
-  for mod in $source_mods; do "$repo/tools/source-mod.sh" "$repo/tests/TestMods/$mod" "$target/mods" > /dev/null; done
+  # the source mods (above; tools/source-mod.sh replaces a built copy of the same id)
+  for mod in $source_mods; do "$repo/tools/source-mod.sh" "$repo/$mod" "$target/mods" > /dev/null; done
   cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"

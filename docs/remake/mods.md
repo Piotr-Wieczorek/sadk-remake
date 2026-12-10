@@ -116,7 +116,7 @@ editor tooling. Machine-written files (conversion records, caches) are JSON.
 
 | Source | Location | Notes |
 |---|---|---|
-| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (`tools.assetbrowser`, `tools.mapviewer`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
+| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (sadk-remake `src/Mods`: the gameplay mods, `sadk-mcp`, `tools.assetbrowser`, `tools.mapviewer`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
 | received from peers | `<game folder>/mods/received/<id>-<version>-<hash>/` | kept apart from the player's own; used only for matches that need them; pruned by age |
 | development | folders given with `--mod-dir=<folder>[;<folder>]` | for working on a mod without copying it; wins over a player mod of the same id |
 
@@ -1339,7 +1339,7 @@ definition, an implementation registered by name, the base game's code moved as 
   class of its `SettlerType`); `ISettlerClass`/`[SettlerClass]`, core.game's six as `settler.*` (the creators of
   S 00656500, the leave rule of S 005ae160, the class destructors S 0065afb0, S 0065a4e0, S 0065e600); a save reads a
   settler back by its profession's class; `NamedSettler` is a mod's base (its own states from 0x100, `[Saved]` state,
-  `WalkTo`/`Act`/`GoHome`). Test mod `HeraldMod`.
+  `WalkTo`/`Act`/`GoHome`). The mod `src/Mods/Heralds` uses them.
 - **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SacrificeEffect]`,
   `NamedSacrificeEffect` with `Fire`, `Modify`, `Started`, `Ended`); core.game registers the original's effect types under
   names (`sacrifice.soldierDamage`, … `SacrificeEffectNames`, S 00660960, S 00660500, S 00663560, S 006630b0,
@@ -1349,7 +1349,7 @@ definition, an implementation registered by name, the base game's code moved as 
   `Begin`, `IsEliminated`, `UpdateProgress`, `IsReached`, `Progress`, `ShowsProgress`, `UpdateLocalQuest`; S 00535d70 and its
   callees, the scenario's S 0052da20, S 0052da60, S 00535fd0); the original's modes are `victory.endless`,
   `victory.destroyAllEnemies`, `victory.conquer`, `victory.coin`, `victory.scenario`, and the rule `victory.condition` names
-  a match's condition from its win condition number. Test mod `HillMod` (hold the hill). The lobby offers the conditions a
+  a match's condition from its win condition number. The mod `src/Mods/Hill` (hold the hill). The lobby offers the conditions a
   mod set adds after the original's four (`[VictoryCondition(name, Title = …)]`) and names the choice in the set-up
   (`MatchSetup.Victory`, `VictoryConditionQuery.Chosen`; the base rule runs it unless a map script sets the scenario mode)
   [implemented, sadk-remake e284c54].
@@ -1393,7 +1393,7 @@ definition, an implementation registered by name, the base game's code moved as 
   (`transport.nextHop`, `transport.flagAdmission`, `carrier.street`). The seams it needs exist [implemented, sadk-remake
   5778b7d]: `NextHopContext.Purpose` (a route or a probe), `IFlagAdmission.CanDrop`, the rule `transport.flagOverflow`
   (an overflow place beyond the six stacks, 0 in the original), the carrier's retry and swap at a refused flag as
-  `StreetCarrier` virtuals (step 0x14 of S 0077a2f0); the test mod `AntiStallMod` uses them.
+  `StreetCarrier` virtuals (step 0x14 of S 0077a2f0); the mod `src/Mods/AntiStall` uses them.
 - **The accessibility pass** (the maintainer, 2026-10-28: "a wide, sweeping change to the codebase once more to make
   things far more accessible"). Its goal is the reason the base game is a built-in mod: the engine's surface so open
   that any mod can change any other thing. Its measure: **core.game uses only what any mod can use.** Wherever the base
@@ -1434,46 +1434,46 @@ definition, an implementation registered by name, the base game's code moved as 
     The military-flag provider (`BuildingFlags.Register`), the info-box parts (`InfoBoxes.Extend` with stacking
     extensions, the store and military boxes, `UiGoodButton.SetIndicator`) and the ring widget (`UiRadialMenu`) are
     implemented [sadk-remake 7305fa7]: the garrison slots by group with a ring of levels, the warehouse's refusal and
-    the archery tower's bow flag are their test mods' client parts.
+    the archery tower's bow flag are the client parts of the mods `GarrisonSlots`, `WarehouseBan` and `Archery` (`src/Mods`).
   The radial action menu (4) is implemented [sadk-remake b25d6fe]: up to four buttons the original's panel (`btAction1..4`,
   the strip by `LayoutVisibleButtons` S 005f0df0 and its jump table S 005f0ef0, `PositionAtCursor` S 005f0880), more
   buttons on the half circle the four span (190.3°, 63.4° apart; `ActionPanelRules.Arc`) over a generated background
   (`ActionPanelArcBackground`), keys 5–0 for actions 5–10; a mod adds an action to a selection kind with
-  `SelectionActions.Add` (its availability and command like the base game's). FleetMod's client part docks and undocks
+  `SelectionActions.Add` (its availability and command like the base game's). The fleet mod's client part (`src/Mods/Fleet/Client`) docks and undocks
   a ship by it and lists every ship of a sea route in the route box (`ShipBoxContent.Ships`); a sacrifice definition
   names its own icon (`SacrificeDef.IconTexture`, `IconRegion`, `SacrificeIcons.Of`) for the mods' sacrifices.
   The seams of 10 and 11 are implemented [sadk-remake b25d6fe]: `MatchView.TakeCamera(owner)` (the match camera steps
   aside until the handle is disposed), `MatchView.HideHud(reason)`, one owner of the mouse pointer
   (`CursorMode.Request(reason, Hidden|Captured)`, the camera's look-around through it), the marked `MatchContext`
-  (`World`, `Renderer`, `Geometry` with heights and water, `Local`) and `InputActions` for a mod's keys; the test mod
-  `FirstPersonMod` (F7: walk, jump, sprint, swim and dive, the fog of war keeping you out) uses only them.
+  (`World`, `Renderer`, `Geometry` with heights and water, `Local`) and `InputActions` for a mod's keys; the mod
+  `src/Mods/FirstPerson` (F7: walk, jump, sprint, swim and dive, the fog of war keeping you out) uses only them.
   The HUD toggle (11) is a base-game feature (F10, `core.game.hud.toggle`, the original's hidden "Hide UI" developer
   switch S 005ed700): through `HideHud` and the pointer owner it hides the panels and the mouse pointer, which the
   original's `ui.Hide UI` leaves shown (S 00491660 does not draw it).
   Steps 1 and 2 (the audit tool `Sadk.Headless audit` and the friendly foundation) are in sadk-remake 31ae102.
   **Round 1** [implemented, sadk-remake 5778b7d] covers transport and streets, military, navy, sacrifices and the map, each
-  idea a test mod in `tests/TestMods` that builds without Harmony on the `[ModApi]` surface, the regression capture identical
+  idea a mod in `src/Mods` that builds without Harmony on the `[ModApi]` surface, the regression capture identical
   (the six capture sessions' checksums, state hashes and save sections):
   - transport and streets: `transport.returnDepot` (`ReturnDepotChooser`, virtual `Accepts`; S 00557ef0), `SendOut`
     (`depot.SendOut(good)`), the good flags (`depot.PullsIn`), the overflow and carrier seams above, the rules
     `net.streetUpgrade` (S 00668e10), `movement.stepSpeed` (S 00773a40, S 00773ec0) and `net.waterStreet` (S 0052e550,
     the length asked by the street planner, S 00663bf0).
-    Test mods `WarehouseBanMod` (2), `ScotsRoadsMod` (6), `AntiStallMod` (8); 9 in core.game;
+    Mods `WarehouseBan` (2), `ScotsRoads` (6), `AntiStall` (8); 9 in core.game;
   - military: the garrison policy `IGarrisonPolicy` named by `MilitarySection.Garrison` (capacity, wanted size, orders,
     surplus, fits and exchange, promotion, conquest, the computer players' threat), `military.groupSuperiority`,
-    `MilitarySystem.ShootAt` (`b.ShootAt`), a non-soldier settler killed through the dying path (`Settler.Kill`). Test
-    mods `ArcheryMod` (1), `GarrisonSlotsMod` (7), `HumanWaveMod` (13);
+    `MilitarySystem.ShootAt` (`b.ShootAt`), a non-soldier settler killed through the dying path (`Settler.Kill`). Mods
+    `Archery` (1), `GarrisonSlots` (7), `HumanWave` (13);
   - navy, sacrifices and map: the rule `navy.routeCapacity` (S 005b6d30), the ship state machine as the named piece
     `navy.ferry` (S 005bb500), `ship.TakeOffRoute`, `SailTo`, `MoveTo`, `ReturnToOwnHarbour`, the event `ShipCompleted`,
     the sacrifice effects by name (above; the sink sacrifice's `Sinks` replaces the planned `sacrifice.sinksShip`),
-    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Test mods `FleetMod` (3), `AlchemyMod` (5).
+    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5).
   A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
   implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
   areas: the remaining fixed decisions (the supplier search S 00557da0, the stack and swap tests, the catapults, the fight
   cell search, the coast and expedition queries), setters of packages, flags, fights and ships, and the systems' own
   cross-system calls turned into events.
   **Round 2** [implemented, sadk-remake 6f69bbb] covers the village, the settlers and the simulation core, the computer
-  players, map scripts, statistics and victory, each area with its test mod, the regression capture identical (the capture's
+  players, map scripts, statistics and victory, each area with a mod that proves it, the regression capture identical (the capture's
   checksums, state hashes and save sections; a reloaded save's whole bytes differ by the rules its remake part lists):
   - a mod's state: `[Saved]` members of its system or a `SavedComponentState` are saved by name in the save's extension
     part, loaded (an older or newer version of the state still loads) and in the checksum and state hash (`SavedFields`);
@@ -1484,7 +1484,7 @@ definition, an implementation registered by name, the base game's code moved as 
     `Select` S 00569430 / S 00569290, `Spawn` S 005624f0, `Deliver` S 00561e20; the loop S 005626c0 stays the village's);
     the events `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderServed`, `SettlerOrderRemoved`; the operations other
     systems called privately opened (construction, territory, damage and healing, stock in and out, orders, settler spawns,
-    messages) with friendly forms on the building. Test mod `GuildMod`. The step list's vocabulary is open: a mod's
+    messages) with friendly forms on the building. The mod `src/Mods/Guild`. The step list's vocabulary is open: a mod's
     `[JobStepKind]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
     `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]. Left: the
     store's settler acceptance, occupancy, the stock-keeping and decay ticks;

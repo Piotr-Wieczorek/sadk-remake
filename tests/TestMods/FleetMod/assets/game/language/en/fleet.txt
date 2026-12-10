@@ -1,3 +1,0 @@
-// fleet's texts (key TAB text, as the original's tables)
-!fleet.dock	Dock the ship: off its route, anchored where it lies
-!fleet.undock	Undock the ship: back to the sea routes

@@ -6,7 +6,7 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Tests.Renderer;
 
 /// <summary>
-/// The first-person test mod's movement rules (<see cref="Walker"/>) on a map's geometry (<see cref="MapWalkWorld"/>), and the
+/// The movement rules of the first-person mod (<c>src/Mods/FirstPerson</c>, <see cref="Walker"/>) on a map's geometry (<see cref="MapWalkWorld"/>), and the
 /// mouse pointer's owner (<see cref="CursorRequests"/>) the mod and the HUD toggle share.
 /// </summary>
 public sealed class FirstPersonTests

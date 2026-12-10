@@ -54,7 +54,7 @@ can extend are listed there too.
 | `src/Sadk.Presentation/` | the Godot side the base game and mods share: loaders, settings, audio, layout UI, rendering |
 | `src/Sadk.Session/`, `src/Sadk.Net/` | the match without Godot (tick driver, command logs, replays, lockstep), the network transport and the lobby |
 | `src/Sadk.Game/` | the Godot executable |
-| `src/Mods/` | the mods that ship with the game |
+| `src/Mods/` | the mods that ship with the game ([`src/Sdk/README.md`](src/Sdk/README.md) "Mods that already exist"): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld`, `ScotsRoads`, `WarehouseBan` and `SadkMcp`, each off until ticked on the Mods screen; the tools `Tools.AssetBrowser` and `Tools.MapViewer`, on by default |
 | `src/Sdk/` | the mod SDK |
 | `src/Sadk.Formats/`, `src/Sadk.Convert/`, `src/Sadk.Lua/` | readers of the original's files, the first-start conversion, the Lua runtime (a fork of MoonSharp) |
 | `src/Sadk.Headless/`, `src/Sadk.Audit/`, `src/Sadk.Viewer/` | the command line, the audit of the mod surface, the model viewer |

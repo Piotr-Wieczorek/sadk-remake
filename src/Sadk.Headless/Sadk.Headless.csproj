@@ -9,6 +9,13 @@
     <RootNamespace>Sadk.Headless</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Methods are promoted from quick (tier-0) to optimized code as soon as they are called often, not only after a
+         100 ms pause in new compilations: a match keeps compiling new methods for minutes (computer players, settlers,
+         generics), and the pause kept the simulation on tier-0 code meanwhile (C01's first 6,000 ticks: 5 s, with this
+         2 s; docs/development.md "Start-up speed") -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />

@@ -11,8 +11,8 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The village of the accessibility pass, round 2 (docs/remake/mods.md §14.4), as a mod writes it: the test mod
-/// <c>tests/TestMods/GuildMod</c>, loaded with core.game from its assembly, changes two production chains through the named
+/// The village of the accessibility pass, round 2 (docs/remake/mods.md §14.4), as a mod writes it: the mod
+/// <c>src/Mods/Guild</c>, loaded with core.game from its assembly, changes two production chains through the named
 /// piece <c>village.production</c> (a pretzel bakery without flour bakes with corn; a sawmill's every third plank brings a
 /// wood) and the order rules through <c>village.orders</c> (a guild workshop's settler is served first), its state in
 /// <c>[Saved]</c> members. The mod uses only the marked surface. Skipped without a conversion.

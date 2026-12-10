@@ -187,7 +187,7 @@ public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLaye
 A rule and not a piece: its input is read only (nothing in the loop changes the output stock before the pick:
 `SettlerSpawn::CanAffordGoodCost` S 00564320 only forwards to the stock read S 00539b90 [known]), and rules take match
 settings today, so a match chooses "highest first" in the lobby as it chooses core.game's match settings; pieces take them only with
-P17. With only core.game the base answers the original's order and a match records no layer. Proof: a regression capture of a barracks-heavy run and a test mod `HighestFirstMod`. Not opened until a mod asks: a filter both tests ask (idea 7, R1),
+P17. With only core.game the base answers the original's order and a match records no layer. Proof: a regression capture of a barracks-heavy run and the mod `src/Mods/HighestFirst`. Not opened until a mod asks: a filter both tests ask (idea 7, R1),
 the kind order of `Finish`'s two tries (S 00569970, +0x08), the slot order (S 00566920), the promotion's cost (S 00569ba0)
 and the make cost (`gp_addCost`, S 00564320, S 00564340); a piece `training.original` (a policy per building type) comes
 when a mod needs the world or the order of effects.
@@ -210,7 +210,7 @@ The other military surfaces:
 | M13 | rules `military.attackReach` [implemented, sadk-remake 3d6a419: `IAttackReachRule`, `AttackReachQuery` with `BySea`, `HomeHarbour`, `LandingHarbour`, `AttackReachLayer`] (`Falloff`, S 00574fe0/S 00575320; the sea fields from N1), `military.attackTarget` (S 0055fd90, obvious next), `military.proximityZone` (19 / 24, S 0055fbb0, obvious next) | the compares and the f32 division | idea 5, navalcombatfix | S each |
 | M14 | data: the exe's military constants as nullable overrides in one section per config def (`ReleaseCooldown` 10, `UpkeepPeriod` 20, `FlagSoldierCap` 10, `SwordCap` 6, falloff 12/24/36, `MovingPenalty` 50, …), null = the exe's value at its address | empty in the base data | ideas 2, 5, 6 | M |
 | M15 | data: the level count per soldier kind from `Levels.Count` (today the const 5, `SoldierTable.cs:26`) | 5 in the base data | idea 1 (optional sixth level) | M |
-| M16 | marks: `MilitaryComponent.Garrison`, `StrikeRules`, `IMilitarySettingsView`, `SoldierFightState`'s reads | — | the shipped test mods | S |
+| M16 | marks: `MilitaryComponent.Garrison`, `StrikeRules`, `IMilitarySettingsView`, `SoldierFightState`'s reads | — | the shipped mods (`src/Mods`) | S |
 
 ### 4.2 Navy and navalcombatfix
 
@@ -416,7 +416,7 @@ idea mods lands with one of them, built as its test mod, or waits.
 
 | round | content | size |
 |---|---|---|
-| 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with `HighestFirstMod`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
+| 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with the mod `HighestFirst`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
 | 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and the piece-based fixes need | about 2 days |
 | 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, the "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419; in core.game's base, always on, 1ff850e]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
 | 3. Lockstep with mods | P7, P8, P10 (patch report, patches and content hashes in the identity, failure text) [implemented, sadk-remake 3a3d690]; P9 dropped with crossplay (2026-12-10) | about 4 days |

@@ -1,0 +1,11 @@
+<Mod id="antistall" version="1.0.0">
+  <Title>Anti-stall</Title>
+  <Description>Fewer jams on busy streets: every flag holds one package more than it has places for, so a carrier can still set his package down at a full flag, and a carrier held up by a full flag swaps streets with the next street's carrier at once, handing the package on, instead of waiting for the game's next try. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- it stacks on the transport rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/AntiStallMod.dll</Simulation>
+  </Assemblies>
+</Mod>

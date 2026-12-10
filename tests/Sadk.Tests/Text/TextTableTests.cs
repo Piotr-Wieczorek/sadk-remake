@@ -1,3 +1,4 @@
+using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Settings;
@@ -9,20 +10,40 @@ namespace Sadk.Tests.Text;
 /// <summary>
 /// The remake's own text tables against the code that uses them (docs/remake/assets.md §8). Each owner (the engine and
 /// the shipped mods) keeps its keys under its own prefix in <c>game/language/&lt;lang&gt;/&lt;owner&gt;.txt</c>; every key
-/// the code or the XML names is in every shipped language of its owner, every key of a table is used, the languages of an
-/// owner hold the same keys, and no table repeats the original's keys (<c>!SETTINGS</c>, <c>!EXIT</c>), which come from
-/// the installation's tables.
+/// the code or the XML names, and every label of a shipped mod's settings, is in every shipped language of its owner,
+/// every key of a table is used, the languages of an owner hold the same keys, and no table repeats the original's keys
+/// (<c>!SETTINGS</c>, <c>!EXIT</c>), which come from the installation's tables.
 /// </summary>
 public sealed partial class TextTableTests
 {
-    static readonly (string Prefix, string Tables)[] Owners =
+    /// <summary>
+    /// The shipped gameplay mods with a table of their own
+    /// (<c>src/Mods/&lt;folder&gt;/assets/game/language/&lt;lang&gt;/&lt;id&gt;.txt</c>: <c>!&lt;id&gt;</c>, the heading of its
+    /// options section, and <c>!&lt;id&gt;.&lt;name&gt;</c>) and the simulation assembly whose settings stages declare the
+    /// settings the options panel labels from it (as the tests build it, in <c>testmods/&lt;assembly&gt;/bin</c>; null for a
+    /// mod without one).
+    /// </summary>
+    static readonly (string Id, string Folder, string? Assembly)[] Mods =
     {
+        ("alchemy", "Alchemy", "AlchemyMod"),
+        ("archery", "Archery", "ArcheryMod"),
+        ("firstperson", "FirstPerson", null),
+        ("fleet", "Fleet", "FleetMod"),
+        ("garrisonslots", "GarrisonSlots", "GarrisonSlotsMod"),
+        ("highestfirst", "HighestFirst", "HighestFirstMod"),
+        ("hill", "Hill", "HillMod"),
+        ("humanwave", "HumanWave", "HumanWaveMod"),
+    };
+
+    static readonly (string Prefix, string Tables)[] Owners =
+    [
         ("!engine.", "src/Sadk.Presentation/assets/game/language/{0}/engine.txt"),
         ("!core.game.", "src/Base/core.game/assets/game/language/{0}/core.game.txt"),
         ("!core.mainmenu.", "src/Base/core.mainmenu/assets/game/language/{0}/core.mainmenu.txt"),
         ("!tools.assetbrowser.", "src/Mods/Tools.AssetBrowser/assets/game/language/{0}/tools.assetbrowser.txt"),
         ("!tools.mapviewer.", "src/Mods/Tools.MapViewer/assets/game/language/{0}/tools.mapviewer.txt"),
-    };
+        .. Mods.Select(m => ("!" + m.Id, $"src/Mods/{m.Folder}/assets/game/language/{{0}}/{m.Id}.txt")),
+    ];
 
     static readonly string[] Languages = { "en", "de" };
 
@@ -35,9 +56,11 @@ public sealed partial class TextTableTests
     [GeneratedRegex("\\$\"(![a-z][a-z.]*\\.[A-Za-z0-9_.]*)\\{")]
     private static partial Regex InterpolatedPrefix();
 
-    // an input action's name ("core.game.pause", the start of $"core.game.action{button}"), whose label is !<name>
-    [GeneratedRegex("\\$?\"((?:engine|core\\.[a-z]+)\\.[a-z][a-z0-9_.]*)[\"{]")]
-    private static partial Regex ActionName();
+    // an input action's name ("core.game.pause", the start of $"core.game.action{button}"; a shipped mod's "firstperson.toggle",
+    // "fleet.dock"), whose label is !<name>
+    static readonly Regex ActionName = new(
+        $"\\$?\"((?:engine|core\\.[a-z]+|{string.Join('|', Mods.Select(m => Regex.Escape(m.Id)))})\\.[a-z][a-z0-9_.]*)[\"{{]",
+        RegexOptions.CultureInvariant);
 
     [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
     private static partial Regex XmlComment();
@@ -50,8 +73,13 @@ public sealed partial class TextTableTests
     }
 
     static Dictionary<string, HashSet<string>> Table(string root, string tables) =>
-        Languages.ToDictionary(l => l, l => File.ReadAllLines(Path.Combine(root, string.Format(tables, l)))
-            .Where(line => line.StartsWith('!')).Select(line => line.Split('\t')[0]).ToHashSet(StringComparer.Ordinal));
+        Languages.ToDictionary(l => l, l => Keys(root, tables, l).Where(k => k.StartsWith('!')).ToHashSet(StringComparer.Ordinal));
+
+    // every key of a table: the ones the code names (!…) and the ones definitions name (a sacrifice's or a building's Name)
+    static HashSet<string> Keys(string root, string tables, string language) =>
+        File.ReadAllLines(Path.Combine(root, string.Format(tables, language)))
+            .Where(line => line.Length > 0 && !line.StartsWith("//", StringComparison.Ordinal)).Select(line => line.Split('\t')[0])
+            .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The keys the sources name: string literals, and the fixed starts of interpolated keys (<c>$"!engine.mods.ModOrigin.{origin}"</c>).
@@ -81,7 +109,7 @@ public sealed partial class TextTableTests
                 foreach (Match m in Literal().Matches(text)) literals.Add(m.Groups[1].Value);
                 foreach (Match m in InterpolatedPrefix().Matches(text)) prefixes.Add(m.Groups[1].Value);
                 if (file.EndsWith(".cs", StringComparison.Ordinal))
-                    foreach (Match m in ActionName().Matches(text))
+                    foreach (Match m in ActionName.Matches(text))
                         if (m.Value.EndsWith('{')) prefixes.Add("!" + m.Groups[1].Value);
                         else actions.Add("!" + m.Groups[1].Value);
             }
@@ -114,6 +142,38 @@ public sealed partial class TextTableTests
             keys.Add("!" + d.Name);
             if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
         }
+        keys.UnionWith(ModSettingKeys());
+        return keys;
+    }
+
+    /// <summary>
+    /// The keys the options panel shows for the settings of the shipped mods in <see cref="Mods"/>: each setting's label
+    /// (<c>!&lt;id&gt;.&lt;name&gt;</c>), its choices' labels, and the heading of a section titled by a key. Each must be in its
+    /// mod's table.
+    /// </summary>
+    static HashSet<string> ModSettingKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var context = new AssemblyLoadContext("text-tables", isCollectible: true);
+        try
+        {
+            var settings = new ModSettings();
+            foreach (var (id, _, name) in Mods)
+            {
+                if (name is null) continue;
+                var code = context.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll"));
+                foreach (var stage in code.GetTypes()
+                             .Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
+                    settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
+            }
+            foreach (var d in settings.Declarations)
+            {
+                keys.Add("!" + d.Name);
+                if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
+            }
+            keys.UnionWith(settings.Sections.Select(s => s.TitleKey).OfType<string>().Where(k => k.StartsWith('!')));
+        }
+        finally { context.Unload(); }
         return keys;
     }
 
@@ -128,11 +188,13 @@ public sealed partial class TextTableTests
             .Select(t => t.GetCustomAttributes(typeof(SettingsSectionAttribute), false).Cast<SettingsSectionAttribute>().Single().TextPrefix));
         // keys built from values: one per value
         var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}");
+        // and the shipped mods' setting labels and section headings, which the options panel shows
+        var named = literals.Concat(built).Concat(ModSettingKeys()).ToList();
         var missing = new List<string>();
         foreach (var (prefix, tables) in Owners)
         {
             var table = Table(root, tables);
-            foreach (var key in literals.Concat(built).Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+            foreach (var key in named.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
                 foreach (var lang in Languages)
                     if (!table[lang].Contains(key)) missing.Add($"{lang}: {key}");
         }
@@ -162,11 +224,13 @@ public sealed partial class TextTableTests
         var root = Root();
         foreach (var (prefix, tables) in Owners)
         {
-            var table = Table(root, tables);
-            Assert.Empty(table["en"].Except(table["de"]).Select(k => $"only en: {k}"));
-            Assert.Empty(table["de"].Except(table["en"]).Select(k => $"only de: {k}"));
+            // every key, the ones the definitions name too
+            var en = Keys(root, tables, "en");
+            var de = Keys(root, tables, "de");
+            Assert.Empty(en.Except(de).Select(k => $"{tables}: only en: {k}"));
+            Assert.Empty(de.Except(en).Select(k => $"{tables}: only de: {k}"));
             // the original's keys come from the installation's tables, never from ours
-            Assert.DoesNotContain(table["en"], k => !k.StartsWith(prefix, StringComparison.Ordinal));
+            Assert.DoesNotContain(Table(root, tables)["en"], k => !k.StartsWith(prefix, StringComparison.Ordinal));
         }
     }
 }

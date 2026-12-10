@@ -1,0 +1,3 @@
+// Texte von highestfirst (Schlüssel TAB Text): sein Abschnitt und die Beschriftung seiner Einstellung in den Optionen
+!highestfirst	Höchste Stufe zuerst
+!highestfirst.highestFirst	Die Kaserne befördert zuerst den Soldaten der höchsten Stufe

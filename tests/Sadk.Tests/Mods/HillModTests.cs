@@ -17,7 +17,7 @@ using Sadk.Tests.Simulation;
 namespace Sadk.Tests.Mods;
 
 /// <summary>
-/// The acceptance mod of round 2's computer players, map scripts, statistics and victory (<c>tests/TestMods/HillMod</c>), loaded
+/// The acceptance mod of round 2's computer players, map scripts, statistics and victory (<c>src/Mods/Hill</c>), loaded
 /// as a player's mod after core.game on the converted installation and played on MP_2P_ladybird_isle with its computer player
 /// in slot 1 (a Bavarian): the victory condition <c>hill.hold</c> chosen by the rule <c>victory.condition</c>, its progress in
 /// <c>[Saved]</c> state through a save and a load, a statistics category, a map-script function in core.game's <c>logic</c>

@@ -11,6 +11,13 @@
     <RootNamespace>Sadk.Game</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Methods are promoted from quick (tier-0) to optimized code as soon as they are called often, not only after a
+         100 ms pause in new compilations: a match keeps compiling new methods for minutes (computer players, settlers,
+         generics), and the pause kept the simulation on tier-0 code meanwhile (C01's first 6,000 ticks: 5 s, with this
+         2 s; docs/development.md "Start-up speed") -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <!-- the base game, part of the engine: core.game's simulation and renderer and core.mainmenu, loaded as built-in
@@ -24,6 +31,23 @@
     <ProjectReference Include="../Mods/NavalCombatFix/Client/NavalCombatFix.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/BuilderProfession/BuilderProfession.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/WarehouseBan/WarehouseBanMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/WarehouseBan/Client/WarehouseBanMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/AntiStall/AntiStallMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/ScotsRoads/ScotsRoadsMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Fleet/FleetMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Fleet/Client/FleetMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Guild/GuildMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Heralds/HeraldMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/GarrisonSlots/GarrisonSlotsMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/HighestFirst/HighestFirstMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/HumanWave/HumanWaveMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Archery/ArcheryMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Archery/Client/ArcheryMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Alchemy/AlchemyMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.MapViewer/Tools.MapViewer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/SadkMcp/SadkMcp.csproj" ReferenceOutputAssembly="false" />

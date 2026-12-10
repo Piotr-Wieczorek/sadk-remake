@@ -1,0 +1,11 @@
+<Mod id="humanwave" version="1.0.0">
+  <Title>Doctrine of the Human Wave</Title>
+  <Description>A new sacrifice at every tribe's temple, paid in tools, bread and fish: while it runs, your swordsmen fighting together lose less of their strength to the crowd, so three of them strike twice as hard as one. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies>
+    <!-- its sacrifice stacks on the fight rules of core.game, the base game built into the engine, which always loads first -->
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/HumanWaveMod.dll</Simulation>
+  </Assemblies>
+</Mod>

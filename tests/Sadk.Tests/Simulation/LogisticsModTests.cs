@@ -13,7 +13,7 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// The logistics ideas of the accessibility pass (docs/remake/mods.md §14.4) as mods write them, each loaded with core.game
-/// from its assembly (tests/TestMods): a warehouse that refuses a good (<c>transport.returnDepot</c>,
+/// from its assembly (src/Mods): a warehouse that refuses a good (<c>transport.returnDepot</c>,
 /// <see cref="TransportSystem.SendOut"/>), the Scots' street upgrade (<c>net.streetUpgrade</c>, <c>movement.stepSpeed</c>),
 /// the anti-stall overflow place and the router's account (<c>transport.flagOverflow</c>, <see cref="NextHopPurpose"/>), and
 /// core.game's water streets limited by their length (<c>net.waterStreet</c>, a match setting). The mods use only the marked surface.
