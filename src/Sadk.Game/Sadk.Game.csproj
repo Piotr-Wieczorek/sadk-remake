@@ -30,9 +30,12 @@
   </ItemGroup>
   <!-- and the ones without code (salzfeld): their folders copied into the mods/ folder -->
   <Import Project="../Mods/DataMods.targets" />
-  <!-- the finished builds (tools/export-game.sh) carry the SDK's example sources: never part of the game's own code -->
+  <!-- never part of the game's own code: the finished builds (tools/export-game.sh), which carry the SDK's example sources,
+       and the game folder's mods/, where built mods land and where a source mod's .cs files, or a mod project someone
+       keeps there, would otherwise compile into the game (with the project's obj/: "duplicate attribute" errors) -->
   <ItemGroup>
     <Compile Remove="release/**" />
+    <Compile Remove="mods/**" />
   </ItemGroup>
 
   <!-- the engine's own assets (shared shader includes, skies, the engine's text tables; Sadk.Presentation/assets) into the

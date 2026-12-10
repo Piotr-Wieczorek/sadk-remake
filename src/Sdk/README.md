@@ -30,6 +30,48 @@ a building in XML with its worker's job as a step list, a presentation patch and
 5. Start the game, open "Mods", tick your mod, "Apply". The mods screen loads and unloads mods while the game runs,
    so after the next build "Apply" again picks up the new version.
 
+Keep your project out of the game's `mods\` folder: the build copies the finished mod there. In the remake's source
+repository, put it under `src/Mods/<Name>/` and import `../Mod.props` there (as `src/Mods/BuilderProfession` does): it
+builds into `src/Sadk.Game/mods/<id>/`.
+
+## Mods that already exist
+
+Before you write a mod, look whether one already does it, or most of it: extending one is quicker than starting again,
+and each is written on the supported surface. The game ships these (`mods\`; their sources in the source repository's
+`src/Mods/`):
+
+| Folder | id | What it does |
+|---|---|---|
+| `BuilderProfession` | `builderprofession` | a finished building's builder becomes its first worker instead of walking home |
+| `NavalCombatFix` | `navalcombatfix` | soldiers cross the water through their own harbours; ships pick up stranded soldiers; the naval invasion and the harbour takeover |
+| `Salzfeld` | `salzfeld` | the Bavarians' salt works by the shore |
+| `SadkMcp` | `sadk-mcp` | an MCP server through which an AI agent plays a free game |
+| `Tools.AssetBrowser`, `Tools.MapViewer` | `tools.assetbrowser`, `tools.mapviewer` | the asset browser and the map viewer |
+
+The source repository's `tests/TestMods/` holds more, written to prove the mod surface and complete as gameplay mods
+(not shipped; to play one, copy its folder to `src/Mods/` and import `../Mod.props` as above):
+
+| Folder | id | What it does |
+|---|---|---|
+| `WarehouseBanMod` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
+| `AntiStallMod` | `antistall` | every flag holds one package beyond its stacks, and a carrier stuck before a full flag tries the street swap at once |
+| `ScotsRoadsMod` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
+| `FleetMod` | `fleet` | several ferries per sea route sharing the docks, a ship docked off the routes |
+| `GarrisonSlotsMod` | `garrisonslots` | a military building's slots by soldier level, a slot set by hand keeps its level |
+| `HighestFirstMod` | `highestfirst` | a barracks' promotion raises its highest soldier first |
+| `HumanWaveMod` | `humanwave` | a sacrifice: the owner's sword groups lose less to the group dampening |
+| `AlchemyMod` | `alchemy` | a sacrifice that restores the ground resources of its owner's territory |
+| `ArcheryMod` | `archery` | the watchtower upgrades to an archery tower that shoots enemy settlers in range |
+| `GuildMod` | `guild` | the Bavarian guilds: a bakery that grinds its own corn, sawmill offcuts as wood, workers first |
+| `HeraldMod` | `heralds` | a profession of its own: a herald walks from building to building |
+| `HillMod` | `hill` | the victory condition "Hold the Hill" |
+| `FirstPersonMod` | `firstperson` | walk the map in first person (F7) |
+
+`ComponentMod` (a building component with its own state, info box section and command), `XmlDefsMod` (a data-only mod:
+a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match settings), `MatchPieceMod` (a named piece
+switched per match), `DemoMod` and `CombatDemoMod` (scripted demonstrations) show one technique each; the rest of the
+folder are fixtures of the tests.
+
 ## The project file
 
 ```xml
