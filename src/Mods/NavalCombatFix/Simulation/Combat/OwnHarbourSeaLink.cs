@@ -217,8 +217,9 @@ public sealed class OwnHarbourSeaLink(ISeaLink below) : SeaLink(below)
         });
 
     /// <summary>
-    /// The ship an own link carries (its choice of <see cref="RouteShip"/>), else the layer below's. So a layer above that asks
-    /// for a link's ship (refined's <c>seaAttackShips</c>) sees the own link's ship and keeps the link.
+    /// The ship an own link carries (its choice of <see cref="RouteShip"/>), else the layer below's. So core.game's
+    /// <see cref="SeaLink.FindSeaLink"/>, which keeps a link only with a ship, and any layer that asks for a link's ship see the
+    /// own link's ship.
     /// </summary>
     public override Ship? ShipFor(in SeaLinkContext c, SeaLinkPair link, int player) =>
         link is OwnSeaLinkPair own ? own.Ship : base.ShipFor(c, link, player);

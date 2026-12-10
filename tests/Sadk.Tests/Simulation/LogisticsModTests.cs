@@ -16,7 +16,7 @@ namespace Sadk.Tests.Simulation;
 /// from its assembly (tests/TestMods): a warehouse that refuses a good (<c>transport.returnDepot</c>,
 /// <see cref="TransportSystem.SendOut"/>), the Scots' street upgrade (<c>net.streetUpgrade</c>, <c>movement.stepSpeed</c>),
 /// the anti-stall overflow place and the router's account (<c>transport.flagOverflow</c>, <see cref="NextHopPurpose"/>), and
-/// refined's water streets limited by their length (<c>net.waterStreet</c>). The mods use only the marked surface.
+/// core.game's water streets limited by their length (<c>net.waterStreet</c>, a match setting). The mods use only the marked surface.
 /// </summary>
 public sealed class LogisticsModTests(ITestOutputHelper output)
 {
@@ -138,7 +138,7 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.Equal(StreetOrder.FirstCarrier, upgrade.Order(busy with { Type = StreetType.Upgraded, FirstCarrierValid = false }));
         Assert.Equal(StreetOrder.None, upgrade.Order(busy with { Type = StreetType.Upgraded }));
         // the original's: a tribe without a second carrier never upgrades
-        Assert.False(new OriginalStreetUpgrade().Upgrades(busy));
+        Assert.False(new CoreGameStreetUpgrade().Upgrades(busy));
         Assert.False(upgrade.Upgrades(busy with { Tribe = bavarians }));
 
         // the kernel with the mod's rule: the 6001st update upgrades the Scots street, and it orders a first carrier
@@ -247,14 +247,14 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.False(flag.Stacks.HasOverflowRoom);
     }
 
-    // ── idea 9: refined's water streets limited by their length ─────────────────────────────────────────────────────────
+    // ── idea 9: core.game's water streets limited by their length ───────────────────────────────────────────────────────
 
     /// <summary>
-    /// core.game crosses shallow water of any length; refined crosses any depth up to <c>refined.waterStreetLength</c> water
-    /// cells, and its switch gives the original's rule back.
+    /// core.game crosses shallow water of any length; with its match setting <c>core.game.longWaterStreets</c> it crosses any
+    /// depth up to <c>core.game.waterStreetLength</c> water cells, and off (its default) the original's rule runs.
     /// </summary>
     [Fact]
-    public void RefinedWaterStreetsCrossDeepWaterUpToTheirLength()
+    public void LongWaterStreetsCrossDeepWaterUpToTheirLength()
     {
         var core = MatchKit.Catalog().Rules.Get<IWaterStreetRule>();
         var cell = new WaterStreetCellQuery(0, new MapPos(10, 10), 150, 100);
@@ -263,15 +263,16 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.False(core.AllowsCell(cell with { Depth = 0 }));
         Assert.True(core.AllowsLength(new WaterStreetLengthQuery(0, 500)));
 
-        var refined = MatchKit.RefinedCatalog().Rules.Get<IWaterStreetRule>();
-        Assert.True(refined.AllowsCell(cell));
-        Assert.False(refined.AllowsCell(cell with { Depth = 0 }));
-        Assert.True(refined.AllowsLength(new WaterStreetLengthQuery(0, 12)));
-        Assert.False(refined.AllowsLength(new WaterStreetLengthQuery(0, 13)));
-        var shorter = MatchKit.RefinedCatalog(("waterStreetLength", "5")).Rules.Get<IWaterStreetRule>();
+        var longStreets = MatchKit.CoreGameCatalog(("longWaterStreets", "true")).Rules.Get<IWaterStreetRule>();
+        Assert.IsType<WaterStreetsByLength>(longStreets);
+        Assert.True(longStreets.AllowsCell(cell));
+        Assert.False(longStreets.AllowsCell(cell with { Depth = 0 }));
+        Assert.True(longStreets.AllowsLength(new WaterStreetLengthQuery(0, 12)));
+        Assert.False(longStreets.AllowsLength(new WaterStreetLengthQuery(0, 13)));
+        var shorter = MatchKit.CoreGameCatalog(("longWaterStreets", "true"), ("waterStreetLength", "5")).Rules.Get<IWaterStreetRule>();
         Assert.False(shorter.AllowsLength(new WaterStreetLengthQuery(0, 6)));
         // switched off, the layer is not in the match's rules: the original's rule runs
-        var off = MatchKit.RefinedCatalog(("longWaterStreets", "false")).Rules;
+        var off = MatchKit.CoreGameCatalog().Rules;
         Assert.Equal(new[] { "core.game:Core.Game.Net.OriginalWaterStreet" }, off.Find("net.waterStreet")!.Layers.Select(l => l.ToString()));
         Assert.Equal(new OriginalWaterStreet().AllowsCell(cell), off.Get<IWaterStreetRule>().AllowsCell(cell));
         Assert.Equal(new OriginalWaterStreet().AllowsLength(new WaterStreetLengthQuery(0, 13)), off.Get<IWaterStreetRule>().AllowsLength(new WaterStreetLengthQuery(0, 13)));

@@ -65,7 +65,10 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
             }
         }
         if (cell.IsNone) return null;
-        Assert.True(world.Execute(new PlaceBuilding(type.OriginalId!.Value, cell.X, cell.Y), 0).Accepted);
+        // the olympic flame (construction time -1) is no type of the build menu, so core.game's place command refuses it
+        // (village.placeBuilding): it is placed as a map script places it
+        if (def.Construction.ConstructionTime > 0) Assert.True(world.Execute(new PlaceBuilding(type.OriginalId!.Value, cell.X, cell.Y), 0).Accepted);
+        else village.PlaceBuilding(world.System<PlayerTable>()[0], type, cell);
         var site = village.BuildingAt(cell)!;
         Assert.False(site.UnderConstruction);
         Assert.NotNull(net.BuildStreet(0, new[] { castleFlag.Cell }.Concat(path).ToList(), StreetType.Land));
@@ -86,7 +89,7 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
             // the most of each cost good the stock held: a building that starts its sacrifice by itself (the flame) uses them up
             foreach (var g in costGoods) delivered[g.Key] = Math.Max(delivered[g.Key], site.InputStock.GetCount(g));
         }
-        // the groups after the run: the refined mod's rule adds the building to the groups of the goods it needed
+        // the groups after the run: core.game's rule adds the building to the groups of the goods it needed
         var costs = new Dictionary<string, (int, bool, bool)>();
         foreach (var cost in ((SacrificeDef)sacrifice.Definition).Costs)
         {
@@ -101,50 +104,23 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
         return (delivered, costs, started);
     }
 
-    // the olympic flame (construction time -1) is no type of the build menu: these tests place it by command, which refined's
-    // refined.placeChecks refuses (Refined.PlaceOnlyWhatTheMenuOffers), so the refined matches here run without that fix
-    static readonly (string Name, string Value) PlacesTheFlame = ("placeChecks", "false");
-
     /// <summary>
-    /// A temple (<c>sacrificeClay</c>) is an entry of every distribution group a sacrifice needs and receives all its costs; an
-    /// olympic flame is an entry only of its own product's groups, so its <c>milk</c> (group <c>milk</c>: bakery, dairy, temple)
-    /// never arrives while its ungrouped <c>tool</c> and its <c>goat</c> do. The original's rule (S 00652b70, S 005c1370), core.game's
-    /// <c>transport.groupMembership</c>; the same with the refined mod's fix switched off (<c>refined.groupedGoods</c>).
+    /// core.game's <c>transport.groupMembership</c> (<c>CoreGameGroupMembership</c>): a building that needs a grouped good becomes
+    /// an entry of its group when its need meets the group's selection, so the olympic flame receives its <c>milk</c> (group
+    /// <c>milk</c>: bakery, dairy, temple), every cost arrives and the flame starts the sacrifice; the temple
+    /// (<c>sacrificeClay</c>), an entry of every group its sacrifice needs, gets all its costs. In the original the flame is an
+    /// entry only of its own product's groups (S 00652b70, S 005c1370), so its <c>milk</c> never arrives.
     /// </summary>
     [Heavy]
     [Fact]
-    public void ATempleReceivesGroupedGoodsAndAnOlympicFlameDoesNot()
+    public void ATempleAndAnOlympicFlameReceiveTheirGroupedGoods()
     {
         if (Deliver("sacrificeClay", "sacrifice_nilfloodEgypt", 8000) is not { } temple) return;
         Assert.All(temple.Costs, c => Assert.True(!c.Value.Grouped || c.Value.Entry, $"{c.Key}: the temple is no entry of its group"));
         Assert.All(temple.Costs, c => Assert.Equal(c.Value.Needed, temple.Delivered[c.Key]));
         var flame = Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000)!.Value;
-        Assert.Equal((12, true, false), flame.Costs["milk"]);
-        Assert.Equal(0, flame.Delivered["milk"]);
-        Assert.Equal(4, flame.Delivered["tool"]);
-        Assert.Equal(6, flame.Delivered["goat"]);
-        Assert.False(flame.Started);
-        var off = Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, MatchKit.RefinedCatalog(("groupedGoods", "false"), PlacesTheFlame))!.Value;
-        Assert.Equal((12, true, false), off.Costs["milk"]);
-        Assert.Equal(0, off.Delivered["milk"]);
-        Assert.False(off.Started);
-    }
-
-    /// <summary>
-    /// The refined mod (<c>Refined.GroupsAdmitEveryNeed</c>): a building that needs a grouped good becomes an entry of its group
-    /// when its need meets the group's selection, so the olympic flame receives its <c>milk</c> as well, every cost arrives and
-    /// the flame starts the sacrifice; the temple, already an entry of every group, gets all its costs as before.
-    /// </summary>
-    [Heavy]
-    [Fact]
-    public void TheRefinedModGivesAnOlympicFlameItsGroupedGoods()
-    {
-        var refined = MatchKit.Available ? MatchKit.RefinedCatalog(PlacesTheFlame) : null;
-        if (Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, refined) is not { } flame) return;
         Assert.Equal((12, true, true), flame.Costs["milk"]);
         Assert.All(flame.Costs, c => Assert.Equal(c.Value.Needed, flame.Delivered[c.Key]));
         Assert.True(flame.Started, "the flame starts the sacrifice once its costs are in");
-        var temple = Deliver("sacrificeClay", "sacrifice_nilfloodEgypt", 8000, refined)!.Value;
-        Assert.All(temple.Costs, c => Assert.Equal(c.Value.Needed, temple.Delivered[c.Key]));
     }
 }

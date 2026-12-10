@@ -55,9 +55,8 @@ public sealed class StrikeRules : MilitaryPart
         int duration = !s.IsRanged ? attackTime : (int)(attackTime * (double)(Sacrifices?.ArcherAttackSpeedFactor(s.Player) ?? 1f));
         var opponent = SoldierById(s.FightState.Opponent);
         bool moving = opponent is not null && opponent.Movement.IsBusy;
-        // [original-bug] S 007798d0: the threshold is the striker's own gp_setBlockingChance (soldier data +0x98), so it acts
-        // as the striker's miss chance and grows with its level, instead of the defender's chance to block; the query carries
-        // the opponent's, which the Refined mod's rule takes
+        // the query carries both chances; core.game's rule takes the opponent's (CoreGameStrike: [original-bug] S 007798d0, the
+        // original takes the striker's own gp_setBlockingChance, soldier data +0x98)
         int threshold = HitThresholdOf(new HitThresholdQuery(s.Player, good?.BlockingChance ?? 0, opponent?.SoldierGood?.BlockingChance ?? 0,
             moving, s.IsRanged, Sacrifices?.ArcherHitChanceFactor(s.Player) ?? 1f));
         int roll = (int)(World.Random.Next() % 100);
@@ -141,7 +140,7 @@ public sealed class StrikeRules : MilitaryPart
     /// <summary>
     /// The world's <c>military.strike</c> rule (<see cref="IStrikeRule"/>).
     /// </summary>
-    public IStrikeRule StrikeRule => strikeRule ??= World.Rules.TryGet<IStrikeRule>(out var r) ? r : OriginalStrike.Instance;
+    public IStrikeRule StrikeRule => strikeRule ??= World.Rules.TryGet<IStrikeRule>(out var r) ? r : CoreGameStrike.Instance;
 
     /// <summary>
     /// The hit threshold of a strike by the world's <c>military.strike</c> rule: it hits when the threshold is below a draw

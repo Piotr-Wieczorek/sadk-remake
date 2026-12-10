@@ -2,7 +2,7 @@
   <Title>A warehouse refuses a good</Title>
   <Description>A depot can forbid a good: no free good goes there, and its stock of the good is carried to the nearest depot that takes it.</Description>
   <Dependencies>
-    <Requires id="core.game" version="^0.2"/>
+    <Requires id="core.game" version="^0.3"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/WarehouseBanMod.dll</Simulation>

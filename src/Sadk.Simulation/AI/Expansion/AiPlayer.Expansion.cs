@@ -136,8 +136,8 @@ public sealed partial class AiPlayer
     /// <c>EnsureContinentId</c>).
     /// <para>
     /// [original-bug] S 005830d0: the conquered continents are rebuilt before the cells read their new continents, so the set
-    /// holds the cells' old ids until its next periodic rebuild (every 1323 AI ticks, <see cref="UpdateConquered"/>). Faithful
-    /// mode keeps the order; the Refined mod does not fix it yet.
+    /// holds the cells' old ids until its next periodic rebuild (every 1323 AI ticks, <see cref="UpdateConquered"/>). The remake
+    /// keeps the order: a fix candidate.
     /// </para>
     /// <para>
     /// [deviation: crash] S 005830d0: a start cell outside the map gives −1, as at activation (the original indexes the grid

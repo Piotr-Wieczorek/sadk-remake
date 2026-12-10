@@ -10,7 +10,7 @@ namespace Sadk.Tests.Simulation;
 public sealed class SystemReplacementTests
 {
     static SimulationCatalog Catalog(params (string Owner, Type Type)[] mods) =>
-        SimulationCatalog.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => SimulationSource.Of(m.Owner, m.Type))));
+        SimKit.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => SimulationSource.Of(m.Owner, m.Type))));
 
     [Fact]
     public void AReplacementTakesTheSlotAndTheReplacedSystemKeepsItsState()

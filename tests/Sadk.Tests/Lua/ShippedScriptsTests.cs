@@ -147,8 +147,6 @@ public sealed class ShippedScriptsTests
             Assert.Contains("for i, _ in next, t do", tools);
             Assert.Equal(install.Read("game/scripts/menu.cfg"), File.ReadAllBytes(Path.Combine(ctx.DataRoot, "game/scripts/menu.cfg.orig")));
             Assert.Equal(install.Read("game/scripts/menu.cfg"), File.ReadAllBytes(Path.Combine(ctx.DataRoot, "game/scripts/menu.cfg")));
-            // every script of game/scripts enters the build checksum
-            Assert.Equal(jobs.Count(j => CompatRecord.Applies(j.Sources[0])), ctx.CompatCrcs.Count);
         }
         finally
         {

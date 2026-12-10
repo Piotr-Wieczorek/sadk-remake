@@ -22,12 +22,12 @@ public sealed class SaveChainTests
     };
 
     [Fact]
-    public void ModContentHashDiffersBetweenBaseAndRefinedCatalog()
+    public void ModContentHashDiffersBetweenBaseAndModdedCatalog()
     {
         if (!MatchKit.Available) return;
         int baseHash = NetSession.ContentHash(MatchIdentity.Of(MatchKit.Catalog(), MatchKit.Registry));
-        int refinedHash = NetSession.ContentHash(MatchIdentity.Of(MatchKit.RefinedCatalog(), MatchKit.Registry));
-        Assert.NotEqual(baseHash, refinedHash);
+        int moddedHash = NetSession.ContentHash(MatchIdentity.Of(MatchKit.RuleLayersCatalog(), MatchKit.Registry));
+        Assert.NotEqual(baseHash, moddedHash);
     }
 
     [Heavy]

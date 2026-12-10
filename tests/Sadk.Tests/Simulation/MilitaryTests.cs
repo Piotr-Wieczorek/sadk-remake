@@ -86,8 +86,8 @@ public sealed class MilitaryTests(ITestOutputHelper output)
     [Fact]
     public void TheStrikeIsAGameRuleAModBuildsOn()
     {
-        var original = OriginalStrike.Instance;
-        Assert.Equal(StrikeRules.HitThreshold(2, true, false, 1f), original.HitThreshold(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
+        var original = CoreGameStrike.Instance;
+        Assert.Equal(StrikeRules.HitThreshold(30, true, false, 1f), original.HitThreshold(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
         Assert.Equal(StrikeRules.StrikeValue(10, 0.8f), original.StrikeValue(new StrikeValueQuery(0, 10, 0.8f, false, 2)));
         Assert.Equal(5, original.Damage(new DamageQuery(0, 1, 10, 5)));
         Assert.Equal(1, original.Damage(new DamageQuery(0, 1, 3, 5)));
@@ -97,7 +97,7 @@ public sealed class MilitaryTests(ITestOutputHelper output)
         var strike = world.System<MilitarySystem>().StrikeRules;
         Assert.IsType<SimTestTypes.HeavyBlows>(strike.StrikeRule);
         Assert.Equal(10, strike.DamageOf(new DamageQuery(0, 1, 10, 5)));
-        Assert.Equal(2, strike.HitThresholdOf(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
+        Assert.Equal(30, strike.HitThresholdOf(new HitThresholdQuery(0, 2, 30, true, false, 1f)));
         Assert.Equal(8, strike.StrikeValueOf(new StrikeValueQuery(0, 10, 0.8f, false, 2)));
     }
 

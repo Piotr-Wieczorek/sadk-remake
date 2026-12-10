@@ -212,7 +212,8 @@ public static class ProductionRules
     /// <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50: the <c>{good, amount}</c> of product slot
     /// <paramref name="slot"/> (0 or 1, <c>BuildingProperty::GetGoods</c> S 00552f30) of a building of <paramref name="type"/>
     /// owned by <paramref name="player"/>, the amount as the match's rule <c>production.productAmount</c> gives it
-    /// (<see cref="IProductAmountRule"/>; core.game's: the original's corn doubling, <see cref="Rules.OriginalProductAmount"/>)
+    /// (<see cref="IProductAmountRule"/>; core.game's: a farm's product and corn doubled while the blessing of the fields runs,
+    /// <see cref="Rules.CoreGameProductAmount"/>)
     /// with the owner's sacrifice flag 12 (<paramref name="doublingFlag"/>). Null for an empty slot.
     /// </summary>
     public static (RegistryEntry Good, int Amount)? ProductOutput(BuildingDef type, int slot, int player, int doublingFlag,

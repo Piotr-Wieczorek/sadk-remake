@@ -2,7 +2,7 @@
   <Title>Scottish roads</Title>
   <Description>A busy street of the Scots is upgraded too: its one carrier runs a fifth faster and does not slow down on slopes.</Description>
   <Dependencies>
-    <Requires id="core.game" version="^0.2"/>
+    <Requires id="core.game" version="^0.3"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/ScotsRoadsMod.dll</Simulation>

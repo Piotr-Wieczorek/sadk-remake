@@ -168,7 +168,7 @@ public sealed class SalzfeldTests
 
     [Heavy]
     [Fact]
-    public void ThePlaceCommandAcceptsASiteNearWaterAndRefusesOneFarFromIt()
+    public void TheCoastalWorksIsNotOnTheMenuAndItsRulesWantASiteNearWater()
     {
         if (Load("salzfeld") is not { } set) return;
         try
@@ -178,10 +178,13 @@ public sealed class SalzfeldTests
             var d = entry.As<BuildingDef>();
             var (far, _) = Site(world, d, nearWater: false);
             var (near, _) = Site(world, d, nearWater: true);
-            Assert.False(world.Execute(new PlaceBuilding(entry.Id, far.X, far.Y), 0).Accepted);
-            Assert.Null(world.System<VillageSystem>().BuildingAt(far));
-            Assert.True(world.Execute(new PlaceBuilding(entry.Id, near.X, near.Y), 0).Accepted);
-            Assert.Equal(entry, world.System<VillageSystem>().BuildingAt(near)!.Definition.Entry);
+            // the mod turns a landlocked works into the coastal one (ChooseSaltWorks): the build menu does not offer the coastal
+            // one, so a command for it is refused anywhere
+            Assert.False(world.Execute(new PlaceBuilding(entry.Id, near.X, near.Y), 0).Accepted);
+            Assert.Null(world.System<VillageSystem>().BuildingAt(near));
+            // its placement rules take a site near water and refuse one far from it
+            Assert.True(d.RulesAllowAt(world, near, 0));
+            Assert.False(d.RulesAllowAt(world, far, 0));
         }
         finally { set.Unload(); }
     }
@@ -291,9 +294,11 @@ public sealed class SalzfeldTests
             var world = Match(set);
             var entry = set.Registry.Get("building", Key);
             var (cell, street) = Site(world, entry.As<BuildingDef>(), nearWater: true);
-            Assert.True(world.Execute(new PlaceBuilding(entry.Id, cell.X, cell.Y), 0).Accepted);
+            // the build menu offers the landlocked works; placed near water, the mod turns it into the coastal one at once
+            Assert.True(world.Execute(new PlaceBuilding(set.Registry.Get("building", LandlockedKey).Id, cell.X, cell.Y), 0).Accepted);
             Assert.NotNull(world.System<StreetNetSystem>().BuildStreet(0, street, StreetType.Land));
             var b = world.System<VillageSystem>().BuildingAt(cell)!;
+            Assert.Equal(entry, b.Definition.Entry);
             return new Cycle { World = world, Host = MatchKit.Host(world), Building = b };
         }
 
@@ -381,9 +386,12 @@ public sealed class SalzfeldTests
     static string SaltWorkSource([CallerFilePath] string here = "") =>
         Path.Combine(Path.GetDirectoryName(here)!, "SalzfeldSource", "SaltWork.cs");
 
+    static string ShippedSource([CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Mods", "Salzfeld", "Salzfeld.cs"));
+
     /// <summary>
-    /// The Salzfeld as a source mod (mods.md §7.5) with the job as code: the shipped package, <c>SaltWork.cs</c> under
-    /// <c>src/</c>, the manifest naming that folder as simulation sources and the definition naming
+    /// The Salzfeld as a source mod (mods.md §7.5) with the job as code: the shipped package, <c>SaltWork.cs</c> and the
+    /// shipped <c>Salzfeld.cs</c> under <c>src/</c>, the manifest naming that folder as simulation sources and the definition naming
     /// <c>salzfeld.saltWork</c> with its ticks in place of the step list. The game compiles it, and its worker runs the same
     /// cycle; the set unloads and its code is collected.
     /// </summary>
@@ -406,6 +414,8 @@ public sealed class SalzfeldTests
             }
             Directory.CreateDirectory(Path.Combine(mod, "src"));
             File.Copy(SaltWorkSource(), Path.Combine(mod, "src", "SaltWork.cs"));
+            // the shipped mod's own code too: its system turns a landlocked works placed near water into the coastal one
+            File.Copy(ShippedSource(), Path.Combine(mod, "src", "Salzfeld.cs"));
             var manifest = File.ReadAllText(Path.Combine(mod, "mod.xml"));
             var assemblies = new Regex("<Assemblies>.*?</Assemblies>", RegexOptions.Singleline);
             Assert.Matches(assemblies, manifest);

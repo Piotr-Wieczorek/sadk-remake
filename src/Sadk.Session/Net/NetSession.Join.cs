@@ -102,36 +102,6 @@ public sealed partial class NetSession
     };
 
     /// <summary>
-    /// Known original SAdK build checksums (<c>GameData_ComputeBuildChecksum</c> S 005ab800, XOR of header CRCs over
-    /// the 171 <c>[data]\scripts\**\*.lua</c> and <c>[data]\settings\**\*.xml</c> files; identical for <c>SADK.exe</c>
-    /// and <c>SADK_laa.exe</c> because the executable itself is not hashed):
-    /// <list type="bullet">
-    /// <item><see cref="OriginalDrmFreeBuildChecksum"/> (<c>0x555bfa51</c>): 2014 DRM-free / reference installation.</item>
-    /// <item><see cref="OriginalRetailBuildChecksum"/> (<c>0x4ca0800e</c>): unmodified 2008 retail DVD (<c>de-retail-9212</c>; differs only in visual <c>daytimes.xml</c>).</item>
-    /// </list>
-    /// </summary>
-    public const int OriginalDrmFreeBuildChecksum = 0x555bfa51;
-    public const int OriginalRetailBuildChecksum = 0x4ca0800e;
-
-    /// <summary>
-    /// Returns the ordered distinct list of compatible original SAdK build checksums for crossplay: the mounted
-    /// installation's own checksum first (when non-zero), followed by the known 2014 DRM-free (<c>0x555bfa51</c>) and
-    /// retail DVD (<c>0x4ca0800e</c>) checksums (which differ only in visual <c>daytimes.xml</c>).
-    /// </summary>
-    public static int[] BuildCrossplayChecksums(int installedChecksum)
-    {
-        var list = new List<int>(3);
-        if (installedChecksum != 0) list.Add(installedChecksum);
-        if (!list.Contains(OriginalDrmFreeBuildChecksum)) list.Add(OriginalDrmFreeBuildChecksum);
-        if (!list.Contains(OriginalRetailBuildChecksum)) list.Add(OriginalRetailBuildChecksum);
-        return list.ToArray();
-    }
-
-    bool IsAcceptedContentHash(int hash) =>
-        hash == options.ContentHash ||
-        (options.AcceptedContentHashes is { Count: > 0 } extra && extra.Contains(hash));
-
-    /// <summary>
     /// The host's 0x30001 (<c>HandleEvent</c> S 0040e560): the gates in the original's order — protocol version, content
     /// hash, password — then the slot (<c>AssignSlotToJoiningUser</c> S 0040bb60: the slot the GUID owned, else the first
     /// open one; none: <c>!GAME FULL</c>), the description to everyone, the notice. A refusal is a kick with the reason
@@ -141,7 +111,7 @@ public sealed partial class NetSession
     {
         bool local = join.SenderId == NetIds.Host;
         if (join.BuildVersion != options.ProtocolVersion) { Refuse(join, "!VERSION MISMATCH"); return; }
-        if (!IsAcceptedContentHash(join.BuildChecksum)) { Refuse(join, "!CHECKSUM MISMATCH"); return; }
+        if (join.BuildChecksum != options.ContentHash) { Refuse(join, "!CHECKSUM MISMATCH"); return; }
         // the host's own join compares its own digest (the original resets the session's to zero before it, §3.5)
         if (!local && !join.PasswordMd5.AsSpan().SequenceEqual(description.PasswordMd5)) { Refuse(join, "!PASSWORD_MISMATCH"); return; }
         int index = -1;
@@ -200,20 +170,12 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// Prepares a copy of <see cref="description"/> for wire broadcast: refreshes <see cref="SessionDescription.SettingsCrc"/>
-    /// and, in crossplay mode (<see cref="IsCrossplay"/>), strips the remake-only <see cref="SessionDescription.Setup"/> and
-    /// <see cref="SessionDescription.MatchSettings"/> so <see cref="GameInformationEvent"/> uses the original class tag
-    /// <c>0x66660101</c>.
+    /// The copy of <see cref="description"/> a game information carries: with a fresh <see cref="SessionDescription.SettingsCrc"/>.
     /// </summary>
-    SessionDescription PrepareWireDescription()
+    SessionDescription WireDescription()
     {
         var copy = description.Copy();
         copy.UpdateSettingsCrc();
-        if (IsCrossplay)
-        {
-            copy.Setup = null;
-            copy.MatchSettings = null;
-        }
         return copy;
     }
 
@@ -223,7 +185,7 @@ public sealed partial class NetSession
     void BroadcastGameInfo()
     {
         if (!IsHost || state < NetSessionState.SessionStarted) return;
-        var copy = PrepareWireDescription();
+        var copy = WireDescription();
         description.SettingsCrc = copy.SettingsCrc;
         descriptionDirty = true;
         BroadcastEvent(new GameInformationEvent(NetEventIds.GameInformation, copy) { SenderSlot = 0 });
@@ -261,16 +223,7 @@ public sealed partial class NetSession
         if (info.Type == NetEventIds.StartLoading)
         {
             // 0x30012: the description, the humans whose checksums are expected, the loading flag (+0x3cc)
-            if (IsHost && IsCrossplay)
-            {
-                // Keep the host's own MatchSetup/MatchSettings locally while applying the wire slots/seed/crc.
-                var localSetup = description.Setup;
-                var localSettings = description.MatchSettings;
-                description = d;
-                description.Setup = localSetup;
-                description.MatchSettings = localSettings;
-            }
-            else description = d;
+            description = d;
             descriptionDirty = true;
             connectedHumans = description.CountConnectedHumans();
             loadingRequested = true;
@@ -282,21 +235,13 @@ public sealed partial class NetSession
             // 0x30005: a second one in a running match changes nothing in the remake ([inferred] the original restarts its
             // outgoing package with net tick 0, §3.8)
             if (state != NetSessionState.GameStarting) return;
-            if (IsHost && IsCrossplay)
-            {
-                var localSetup = description.Setup;
-                var localSettings = description.MatchSettings;
-                description = d;
-                description.Setup = localSetup;
-                description.MatchSettings = localSettings;
-            }
-            else description = d;
+            description = d;
             descriptionDirty = true;
             connectedHumans = description.CountConnectedHumans();
             BeginGameRunning();
             SendEventUserChecksum(0, startChecksum);
             // the remake's: the state hashes of the worlds as built, the baseline of later reports
-            if (!IsCrossplay && StateHashes is { } hashes) ShareHashes(StateHashKind.Build, 0, hashes());
+            if (StateHashes is { } hashes) ShareHashes(StateHashKind.Build, 0, hashes());
             Notice(SessionNoticeKind.Started, "the match runs");
         }
     }
@@ -346,7 +291,7 @@ public sealed partial class NetSession
                 if (!description.Slots[i].IsFilled) return false;
             link.CloseSession();
             description.AssignRandomPlayerIndicesAndTeams();
-            var copy = PrepareWireDescription();
+            var copy = WireDescription();
             description.SettingsCrc = copy.SettingsCrc;
             BroadcastEvent(new GameInformationEvent(NetEventIds.StartLoading, copy));
             return true;
@@ -354,9 +299,9 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// The setup of a match whose session carries no remake block (a crossplay room, the original's wire): the original's
-    /// <c>SetupGameDialog::SetupSession</c> S 004562d0, which every peer runs on the <c>StartLoading</c> description
-    /// (match-setup-room.md §3.6). Map type 0 whatever the map is; start resources, win condition and fog of war from the
+    /// The setup of a match whose session carries no match setup (<see cref="SessionDescription.Setup"/> null: a room opened
+    /// with <see cref="HostRoom"/>, the online lobby's and the LAN's): the original's <c>SetupGameDialog::SetupSession</c>
+    /// S 004562d0, which every peer runs on the <c>StartLoading</c> description (match-setup-room.md §3.6). Map type 0 whatever the map is; start resources, win condition and fog of war from the
     /// session; no random start positions (the setup has none to turn off). Then the six slots in slot order, each written
     /// into the seat of its start position (a slot without one at or above the player count into the seat of its slot
     /// index), so a later slot overwrites an earlier one of the same seat: the colour, the controller (open and closed:
@@ -368,7 +313,7 @@ public sealed partial class NetSession
     /// </summary>
     /// <param name="map">the local map of the session's map</param>
     /// <param name="nationForTribe">the nation of a room tribe index (<see cref="NationForTribe"/> over the registry)</param>
-    public MatchSetup BuildCrossplaySetup(MapRef map, Func<sbyte, int> nationForTribe)
+    public MatchSetup BuildRoomSetup(MapRef map, Func<sbyte, int> nationForTribe)
     {
         lock (sync)
         {
@@ -478,7 +423,7 @@ public sealed partial class NetSession
     /// </summary>
     void BroadcastStartGame()
     {
-        var copy = PrepareWireDescription();
+        var copy = WireDescription();
         description.SettingsCrc = copy.SettingsCrc;
         BroadcastEvent(new GameInformationEvent(NetEventIds.StartGame, copy));
     }

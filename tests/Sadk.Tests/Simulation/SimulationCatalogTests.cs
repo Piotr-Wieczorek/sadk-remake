@@ -85,7 +85,7 @@ public sealed class SimulationCatalogTests
     [Fact]
     public void CommandIdsAndOriginalIdsAreUniqueAndFieldsMustBeWritable()
     {
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("b", typeof(Once), typeof(Twice), typeof(MySpeed), typeof(Loose), typeof(NoCommand)) });
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("b", typeof(Once), typeof(Twice), typeof(MySpeed), typeof(Loose), typeof(NoCommand)) });
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("b.twice a second time"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("0x20023") && e.Contains("core.game.speed"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("b.object") && e.Contains("Anything"));

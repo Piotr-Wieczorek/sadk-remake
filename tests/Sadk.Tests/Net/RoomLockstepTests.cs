@@ -13,11 +13,11 @@ using SimTestTypes;
 namespace Sadk.Tests.Net;
 
 /// <summary>
-/// A crossplay match on the original's wire between two remakes over TinCat (the room, the setup each peer builds from the
-/// session as the original's <c>SetupSession</c> S 004562d0 does, the lockstep with commands in the original's event form),
-/// and the transport's guards against what a peer sends.
+/// A room's match between two remakes over TinCat (the room, the setup each peer builds from the session as the original's
+/// <c>SetupSession</c> S 004562d0 does, the lockstep with commands in the original's event form and in the remake's), and
+/// the transport's guards against what a peer sends.
 /// </summary>
-public sealed class CrossplayStabilityTests
+public sealed class RoomLockstepTests
 {
     static readonly SimulationCatalog TestCatalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test);
 
@@ -33,14 +33,14 @@ public sealed class CrossplayStabilityTests
     }
 
     [Fact]
-    public void CrossplayRoomOverTinCatRunsInLockstepAndRefusesRemakeOnlyCommands()
+    public void ARoomOverTinCatRunsInLockstepWithCommandsOfBothForms()
     {
         using var hostLink = TinCatLink.Listen(IPAddress.Loopback, 0);
-        var hostOpts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), PingSeconds = null }.AsCrossplay();
+        var hostOpts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), PingSeconds = null };
         using var host = NetSession.HostRoom(hostLink, TestCatalog.Commands, hostOpts, "test", NetGuid.New(), maxPlayers: 2);
         // the joiner's connection comes about in the background (the game's join does not wait in its frame)
         using var clientLink = TinCatLink.ConnectInBackground("127.0.0.1", hostLink.Port, TimeSpan.FromSeconds(5));
-        var clientOpts = new NetSessionOptions { Name = "join", Guid = NetGuid.New(), PingSeconds = null }.AsCrossplay();
+        var clientOpts = new NetSessionOptions { Name = "join", Guid = NetGuid.New(), PingSeconds = null };
         using var client = NetSession.Join(clientLink, TestCatalog.Commands, clientOpts);
         var sessions = new[] { host, client };
 
@@ -55,7 +55,7 @@ public sealed class CrossplayStabilityTests
         {
             var s = sessions[i];
             // a world without a map takes its players from Players; the seats are the session's start positions
-            var setup = s.BuildCrossplaySetup(new MapRef("test", ""), t => t) with { Map = null, Players = new[] { 0, 1 } };
+            var setup = s.BuildRoomSetup(new MapRef("test", ""), t => t) with { Map = null, Players = new[] { 0, 1 } };
             Assert.Equal(MapTypes.FreeGame, setup.MapType);
             Assert.True(setup.Network);
             Assert.Equal(i == 0 ? SlotKind.LocalHuman : SlotKind.RemoteHuman, setup.Slots[0].Kind);
@@ -65,46 +65,45 @@ public sealed class CrossplayStabilityTests
         }
         PumpUntil(() => sessions.All(s => s.State == NetSessionState.GameRunning), sessions);
 
-        bool refused = false;
+        bool submitted = false;
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (worlds.Any(w => w.Tick < 120) && DateTime.UtcNow < deadline)
         {
             for (int i = 0; i < 2; i++)
             {
                 if (worlds[i].Tick >= 120) continue;
-                if (i == 1 && worlds[i].Tick == 10 && !refused)
+                if (i == 1 && worlds[i].Tick == 10 && !submitted)
                 {
-                    // a command without the original's event form would stop an original peer's package: refused
-                    var note = hosts[i].Submit(new Note(7));
-                    Assert.False(note.Queued);
+                    // a command without the original's event form travels in the remake's
+                    Assert.True(hosts[i].Submit(new Note(7)).Queued);
                     // one with it travels in that form
                     Assert.True(hosts[i].Submit(new SetDefenseFactor(0.25f)).Queued);
-                    refused = true;
+                    submitted = true;
                 }
                 hosts[i].Step(1);
             }
             Thread.Sleep(1);
         }
-        Assert.True(refused);
+        Assert.True(submitted);
         Assert.All(worlds, w => Assert.Equal(120, w.Tick));
         Assert.Equal(hosts[0].Log.Checksums, hosts[1].Log.Checksums);
         Assert.Equal(worlds[0].ComputeStateHash(), worlds[1].ComputeStateHash());
         Assert.All(sessions, s => Assert.True(s.InSync, s.ChecksumReport));
-        Assert.Contains(hosts[0].Log.Commands, c => c.Command is SetDefenseFactor && c.Sender == 1);
-        Assert.DoesNotContain(hosts[0].Log.Commands, c => c.Command is Note);
+        Assert.All(hosts, h => Assert.Contains(h.Log.Commands, c => c.Command is SetDefenseFactor && c.Sender == 1));
+        Assert.All(hosts, h => Assert.Contains(h.Log.Commands, c => c.Command is Note && c.Sender == 1));
     }
 
     [Fact]
     public void TheSetupIsFilledSlotBySlotIntoTheSeatsOfTheirStartPositions()
     {
         var hub = new LoopbackHub();
-        var opts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), Tribe = 2 }.AsCrossplay();
+        var opts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), Tribe = 2 };
         using var host = NetSession.HostRoom(hub.Host(), TestCatalog.Commands, opts, "map", NetGuid.Empty, maxPlayers: 3);
         // slot 1 an AI at start position 2; slot 2 closed, also at start position 2: the later slot takes the seat
         Assert.True(host.SetSlotSetup(1, SlotKindNet.Ai, tribe: 1, team: 1, colour: 3, playerIndex: 2));
         Assert.True(host.SetSlotSetup(2, SlotKindNet.Closed, tribe: -1, team: -1, colour: -1, playerIndex: 2));
 
-        var setup = host.BuildCrossplaySetup(new MapRef("maps/map", "h"), t => t < 0 ? -1 : 100 + t);
+        var setup = host.BuildRoomSetup(new MapRef("maps/map", "h"), t => t < 0 ? -1 : 100 + t);
 
         Assert.Equal(MapTypes.FreeGame, setup.MapType);
         Assert.Equal(SlotKind.LocalHuman, setup.Slots[0].Kind);

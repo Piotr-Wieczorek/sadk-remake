@@ -4,8 +4,8 @@ namespace Sadk.Tests.Repository;
 
 /// <summary>
 /// The status tags of the code comments (docs/development.md "Code"): an omission of the original's behaviour is a
-/// <c>[TODO] S address</c>, never prose alone; a crash guard is a <c>[deviation: crash]</c>; "refined" names only the
-/// Refined mod's rule path. The scan reads whole-line comments (<c>//</c>, <c>///</c>); a block is a run of such lines.
+/// <c>[TODO] S address</c>, never prose alone; a crash guard is a <c>[deviation: crash]</c>, not one of the wordings it
+/// replaced. The scan reads whole-line comments (<c>//</c>, <c>///</c>); a block is a run of such lines.
 /// </summary>
 public class StatusTagTests
 {
@@ -34,7 +34,7 @@ public class StatusTagTests
     /// <summary>
     /// The crash-guard wordings the vocabulary replaced.
     /// </summary>
-    static readonly Regex RefinedMisuse = new(
+    static readonly Regex OldCrashGuardWording = new(
         @"refined deviation|\[refined:|deviations? \(refined",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -83,18 +83,17 @@ public class StatusTagTests
     }
 
     [Fact]
-    public void RefinedNamesOnlyTheRefinedMod()
+    public void ACrashGuardIsADeviationMark()
     {
         var root = Repo();
-        var refined = Path.Combine(root, "src", "Mods", "Refined") + Path.DirectorySeparatorChar;
         var found = new List<string>();
-        foreach (var file in Sources(root, "src").Where(f => !f.StartsWith(refined, StringComparison.Ordinal)))
+        foreach (var file in Sources(root, "src"))
             foreach (var block in CommentBlocks(file))
                 foreach (var (line, text) in block)
-                    if (RefinedMisuse.Match(text) is { Success: true } m)
+                    if (OldCrashGuardWording.Match(text) is { Success: true } m)
                         found.Add($"{Path.GetRelativePath(root, file)}:{line}: \"{m.Value}\"");
         Assert.True(found.Count == 0,
-            "a crash guard is a [deviation: crash] S address; \"refined\" is the Refined mod's rule path only:\n" + string.Join("\n", found));
+            "a crash guard is a [deviation: crash] S address:\n" + string.Join("\n", found));
     }
 
     /// <summary>

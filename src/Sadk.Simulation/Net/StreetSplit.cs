@@ -13,7 +13,7 @@ public readonly record struct StreetSplitQuery(int Player, StreetType Type, floa
 /// <summary>
 /// <c>net.streetSplit</c>: the type both halves of a street get when a flag placed on it splits it (<c>NNet::System::PlaceFlag</c>
 /// S 00666900, streets-transport.md §3.1). The halves start with fresh traffic whatever the type. The base game's
-/// (<see cref="OriginalStreetSplit"/>) makes both land streets, so an upgraded street loses its upgrade.
+/// (<see cref="CoreGameStreetSplit"/>) keeps a paved street's halves paved and makes every other street's land streets.
 /// </summary>
 [ModApi]
 [GameRule("net.streetSplit")]
@@ -39,13 +39,28 @@ public abstract class StreetSplitLayer(IStreetSplitRule below) : StackedRule<ISt
 }
 
 /// <summary>
-/// core.game's <c>net.streetSplit</c>: the original's <c>BuildStreet(player, path, 0)</c> for both halves (S 00666900 passes a
-/// literal type 0), land streets whatever the street was.
+/// core.game's <c>net.streetSplit</c>: both halves of a paved (upgraded) street are paved streets, the halves of any other
+/// street land streets (<c>BuildStreet(player, path, type)</c> for both halves, S 00666900). The halves still start with fresh
+/// traffic.
+/// <para>
+/// [original-bug] S 00666900: <c>NNet::System::PlaceFlag</c> passes a literal type 0 for both halves, so a busy street loses its
+/// upgrade for at least one measuring period (6001 ticks) by a flag the player puts on it. The remake keeps it paved.
+/// </para>
 /// </summary>
-[ModApi]
+[ModApi(Since = "0.3")]
 [Rule]
-public class OriginalStreetSplit : IStreetSplitRule
+public class CoreGameStreetSplit : IStreetSplitRule
 {
     /// <inheritdoc/>
-    public virtual StreetType HalfType(in StreetSplitQuery query) => StreetType.Land;
+    public virtual StreetType HalfType(in StreetSplitQuery query) => query.Type == StreetType.Upgraded ? StreetType.Upgraded : StreetType.Land;
+}
+
+/// <summary>
+/// The former name of <see cref="CoreGameStreetSplit"/>, from when core.game's <c>net.streetSplit</c> was the original's. It
+/// registers no rule of its own.
+/// </summary>
+[ModApi]
+[Obsolete("renamed CoreGameStreetSplit, core.game's net.streetSplit (it keeps a paved street's halves paved); removed in 0.4", DiagnosticId = "SADK0002")]
+public class OriginalStreetSplit : CoreGameStreetSplit
+{
 }

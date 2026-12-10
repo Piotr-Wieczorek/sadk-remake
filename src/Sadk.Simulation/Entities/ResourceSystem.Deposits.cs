@@ -221,7 +221,7 @@ public sealed partial class ResourceSystem
     /// <c>logic.map_exchangePatternType</c> S 005b00e0): x outer, y inner over the inclusive rectangle, every cell of pattern
     /// <paramref name="from"/> gets <paramref name="to"/> deferred (<see cref="SetCellPatternDeferred"/>, S 006744af pushes 1);
     /// then <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half: one pattern announcement for the unexpanded dirty
-    /// rectangle (<c>NotifyCellRectChanged</c> S 00677d20), the rectangle grown by its own corners moved by −4 on both axes
+    /// rectangle (<c>NotifyCellRectChanged</c> S 00677d20), the rectangle grown by 4 cells on every side
     /// (<see cref="PatternFlushRect"/>, asked of <c>map.patternFlush</c>: <see cref="PatternFlush"/>), the construction flags of
     /// exactly that rectangle recomputed at once
     /// (<c>ConstructionMap::RecomputeRect</c> S 00675880, whatever the map-update batch's nesting), the rectangle reset. No
@@ -250,22 +250,25 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// The match's <c>map.patternFlush</c> (<see cref="IPatternFlushRule"/>).
     /// </summary>
-    public IPatternFlushRule PatternFlush => patternFlush ??= World.Rules.TryGet<IPatternFlushRule>(out var r) ? r : new OriginalPatternFlush();
+    public IPatternFlushRule PatternFlush => patternFlush ??= World.Rules.TryGet<IPatternFlushRule>(out var r) ? r : new CoreGamePatternFlush();
 
     /// <summary>
-    /// The construction rectangle of <c>MapModifier_FlushDirtyRects</c> S 006730e0 for a cell dirty rectangle (disassembly
-    /// S 006732c4..00673327): all four bounds minus 4 (<c>SUB EAX/ECX/EBP/EBX, 4</c>), each clamped to the map, and the two
-    /// corners (min − 4) and (max − 4) added to the rectangle (<c>ExpandToPoint</c>). The result is
-    /// <c>[minX − 4 .. maxX] × [minY − 4 .. maxY]</c> clamped: the original never reaches the four cells beyond the maximum
-    /// (presumably meant as + 4). [original-bug] S 006730e0: kept as core.game's <c>map.patternFlush</c>
-    /// (<see cref="OriginalPatternFlush"/>), it changes simulation state; the Refined mod grows the rectangle both ways.
+    /// The construction rectangle of <c>MapModifier_FlushDirtyRects</c> S 006730e0 for a cell dirty rectangle: the corners
+    /// (min − 4) and (max + 4), each clamped to the map, added to the rectangle (<c>ExpandToPoint</c>), so
+    /// <c>[minX − 4 .. maxX + 4] × [minY − 4 .. maxY + 4]</c> clamped (core.game's <c>map.patternFlush</c>,
+    /// <see cref="CoreGamePatternFlush"/>).
+    /// <para>
+    /// [original-bug] S 006730e0: the original moves all four bounds by −4 (<c>SUB EAX/ECX/EBP/EBX, 4</c>, disassembly
+    /// S 006732c4..00673327), so its rectangle is <c>[minX − 4 .. maxX] × [minY − 4 .. maxY]</c> and never reaches the four cells
+    /// beyond the maximum (+ 4 is meant for the far corner). The remake grows it on every side.
+    /// </para>
     /// </summary>
     public static GridRect PatternFlushRect(GridRect dirty, int width, int height)
     {
         if (dirty.IsEmpty) return dirty;
         int Cx(int v) => Math.Min(Math.Max(v, 0), width - 1);
         int Cy(int v) => Math.Min(Math.Max(v, 0), height - 1);
-        return dirty.Include(Cx(dirty.X0 - 4), Cy(dirty.Y0 - 4)).Include(Cx(dirty.X1 - 4), Cy(dirty.Y1 - 4));
+        return dirty.Include(Cx(dirty.X0 - 4), Cy(dirty.Y0 - 4)).Include(Cx(dirty.X1 + 4), Cy(dirty.Y1 + 4));
     }
 
     /// <summary>

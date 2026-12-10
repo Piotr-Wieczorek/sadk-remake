@@ -16,9 +16,9 @@ namespace Sadk.Tests.Simulation;
 /// The sea link <c>military.seaLink</c> (<see cref="ISeaLink"/>, mod-surface.md N1) and the rule <c>military.attackReach</c> on
 /// MP_6P_ship_ahoi, with the setup of <see cref="SeaAttackTests"/>: player 0 (a god) has two guard houses by its harbour (36, 71)
 /// and an idle ship off it, player 1 the harbour (45, 55) across the route and a castle 6 cells from it. core.game's link
-/// answers as the original's code did; a mod's layer over each step is asked and its answer used (<see cref="ProbeSeaLink"/>);
-/// the attack button's failure text names the most telling reason (decision 15); refined's fix counts only a ship that can carry
-/// the fight (decision 14).
+/// answers as the original's code did (but for decision 14, below); a mod's layer over each step is asked and its answer used (<see cref="ProbeSeaLink"/>);
+/// the attack button's failure text names the most telling reason (decision 15); core.game counts only a ship that can carry
+/// the fight (decision 14, the original's bug fixed).
 /// </summary>
 public sealed class SeaLinkTests(ITestOutputHelper output)
 {
@@ -75,7 +75,7 @@ public sealed class SeaLinkTests(ITestOutputHelper output)
         var target = village.PlaceBuilding(world.System<PlayerTable>()[1], castle1.Type!, cell);
         Building Guard(int max, int min)
         {
-            var entry = world.Registry!.Get(BaseKinds.Building, "guardHouse");
+            var entry = MatchKit.GuardHouseOf(world, 0);
             foreach (var c in Enumerable.Range(0, max + 1).SelectMany(d => d == 0 ? new[] { home.Cell } : HexGrid.Ring(home.Cell, d)))
             {
                 if (HexGrid.Distance(c, home.Cell) < min || !map.Query.CanPlaceBuildingTypeAt((BuildingDef)entry.Definition!, c, 0)) continue;
@@ -237,17 +237,20 @@ public sealed class SeaLinkTests(ITestOutputHelper output)
         d.DispatchDefenders(sea.Guard, 1f, (_, _) => { }, (b, _) => defenders.Add(b));
         Assert.Empty(defenders);
 
-        // the ship busy with another fight: not ready outside a dispatch, unless the layer says so
+        // the ship busy with another fight: not ready outside a dispatch, unless the layer says so and names it as the ship that
+        // carries the attack (core.game keeps a sea link only with a ship that can carry it, decision 14)
         var ship = sea.Ship!;
         var castle1 = sea.World.System<VillageSystem>().Buildings.First(b => b.Owner == 1 && b != sea.Target);
         var other = d.StartAttack(0, castle1, 1f);
         Assert.Empty(other.Sides[0].Soldiers);
         sea.Navy.StartMission(ship, sea.Navy.RouteById(Route)!, other);
         Assert.Equal(8, Availability());
-        With(() => Assert.Equal(0, Availability()), ("CountsAsReady", true));
-        // the attack takes the ship the layer names although it carries the other fight
+        With(() => Assert.Equal(8, Availability()), ("CountsAsReady", true));
+        With(() => Assert.Equal(0, Availability()), ("CountsAsReady", true), ("ShipFor", ship));
+        // the attack takes the ship the layer names although it carries the other fight (core.game's CountsAsReady counts a busy
+        // ship only for its own fight, so the layer answers that step too)
         Fight? fight = null;
-        With(() => fight = d.StartAttack(0, sea.Target, 1f), ("ShipFor", ship));
+        With(() => fight = d.StartAttack(0, sea.Target, 1f), ("CountsAsReady", true), ("ShipFor", ship));
         Assert.NotEmpty(fight!.Sides[0].Soldiers);
         Assert.All(fight.Sides[0].Soldiers, id => Assert.Equal(ship.Id, sea.Military.SoldierById(id)!.Ship));
     }
@@ -264,24 +267,22 @@ public sealed class SeaLinkTests(ITestOutputHelper output)
         probe.Answers["PrepareShip"] = null;
         var fight = sea.Dispatch.StartAttack(0, sea.Target, 1f);
         Assert.True(probe.Asked["PrepareShip"] > 0);
-        Assert.False(probe.Asked.ContainsKey("ShipFor"));
+        // ShipFor is asked by core.game's FindSeaLink (a link counts only with a ship), but PrepareShip's answer decides
         Assert.Empty(fight.Sides[0].Soldiers);
         Assert.Empty(fight.Ships);
         Assert.False(sea.Ship!.MilitaryActive);
     }
 
     /// <summary>
-    /// Decision 14, refined's fix: while an attack dispatches, the player's ship on the route counts as ready only when it carries
-    /// that attack, and a building counts by sea only when its route's ship can carry the fight. With the fix off the stack is
-    /// core.game's and the original's count stands.
+    /// Decision 14, core.game's fix of the original's bug S 005b48c0 / S 00575510: while an attack dispatches, the player's ship
+    /// on the route counts as ready only when it carries that attack, and a building counts by sea only when its route's ship
+    /// can carry the fight (the original counted the busy ship for any attack and then sent nobody with it).
     /// </summary>
     [Fact]
-    public void RefinedCountsOnlyAShipThatCanCarryTheFight()
+    public void OnlyAShipThatCanCarryTheFightCounts()
     {
-        // refined with this fix alone
-        var only = MatchKit.RefinedFixesOff.Where(f => f.Name != "seaAttackShips").ToArray();
-        if (Setup(MatchKit.RefinedCatalog(only)) is not { } sea) return;
-        Assert.IsType<Refined.SeaAttackShipsCarryTheirFight>(sea.Link);
+        if (Setup(MatchKit.Catalog()) is not { } sea) return;
+        Assert.IsType<SeaLink>(sea.Link);
         var ship = sea.Ship!;
         var first = sea.Dispatch.StartAttack(0, sea.Target, 1f);
         Assert.Equal(new[] { ship.Id }, first.Ships);
@@ -293,20 +294,6 @@ public sealed class SeaLinkTests(ITestOutputHelper output)
         Assert.Same(sea.Far, sea.Link.FindLanding(sea.Dispatching(first), sea.Target, 0));
         Assert.Null(sea.Link.FindLanding(sea.Dispatching(second), sea.Target, 0));
         Assert.Null(sea.Link.FindSeaLink(sea.Dispatching(second), sea.Guard2, sea.Target));
-
-        // the fix off: core.game's link, which counts the busy ship as ready for any attack
-        if (Setup(MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff)) is not { } original) return;
-        Assert.IsType<SeaLink>(original.Link);
-        var originalShip = original.Ship!;
-        var a = original.Dispatch.StartAttack(0, original.Target, 1f);
-        var castle = original.World.System<VillageSystem>().Buildings.First(b => b.Owner == 1 && b != original.Target);
-        var b2 = original.Dispatch.StartAttack(0, castle, 1f);
-        Assert.Equal(new[] { originalShip.Id }, a.Ships);
-        Assert.True(original.Link.CountsAsReady(original.Dispatching(b2), originalShip));
-        Assert.Same(original.Far, original.Link.FindLanding(original.Dispatching(b2), original.Target, 0));
-        Assert.NotNull(original.Link.FindSeaLink(original.Dispatching(b2), original.Guard2, original.Target));
-        // the ship it counts cannot carry the second attack: the original sends nobody with it
-        Assert.Null(original.Link.ShipFor(original.Dispatching(b2), original.Link.FindSeaLink(original.Dispatching(b2), original.Guard2, original.Target)!, 0));
     }
 
     [Fact]
@@ -355,12 +342,12 @@ public sealed class SeaLinkTests(ITestOutputHelper output)
         var navy = world.System<NavySystem>();
         var map = world.System<MapSystem>();
         var village = world.System<VillageSystem>();
-        var entry = world.Registry!.Get(BaseKinds.Building, "guardHouse");
         var attacked = navy.HarbourById(Attacked)!;
         foreach (var h in new[] { attacked, navy.HarbourById(North)!, navy.HarbourById(South)! }) map.AddTerritorySource(h.Cell, 8, 1, true);
         Step(1);
         Building Place(int player, MapPos around, int from, int to, Building? apart = null)
         {
+            var entry = MatchKit.GuardHouseOf(world, player);
             int continent = map.ContinentAt(around);
             foreach (var c in Enumerable.Range(from, to - from + 1).SelectMany(d => HexGrid.Ring(around, d)))
             {

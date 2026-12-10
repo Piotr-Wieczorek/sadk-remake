@@ -21,9 +21,9 @@ corrected.
 
 1. **The original is the reference.** Read its whole code path before writing a line, then port it completely or name
    each omission (§2.1, §2.3).
-2. **Results bind, not steps.** Faithful mode reproduces every value that feeds the simulation state, bit for bit.
-   How the code gets there is free (§2.2).
-3. **Modding comes first**, after faithful-mode lockstep and before everything else (§1.2).
+2. **The original's rules, without its bugs.** Port the rule as read; fix the original's bugs instead of preserving
+   them, and note what the original did. How the code gets there is free (§2.2, §2.5).
+3. **Modding comes first**, after lockstep between remakes and before everything else (§1.2).
 4. **The engine owns mechanisms and vocabulary; the base game is content plus the original's behaviours**, registered
    through the extension points any mod uses. core.game uses only what any mod can use (§3).
 5. **A mod can define it, react to it and act on it.** Decisions are named slots, moments are events, actions are
@@ -31,8 +31,7 @@ corrected.
 6. **The simulation is a function of the initial state and the command stream.** Commands go in; events and views
    come out. It is deterministic, runs headless, has a thread of its own and uses no Godot (§5). §5.4 lists the habits
    that break this, and which of them the guards do not catch.
-7. **State, save and checksum live together.** The transmitted checksum stays the original's while no simulation mod
-   is loaded (§5.6).
+7. **State, save and checksum live together** (§5.6).
 8. **The presentation follows the simulation and uses Godot first.** It changes nothing in the simulation and builds on
    Godot's nodes, servers and features before writing its own (§6.1, §6.2).
 9. **No game data in code, no special case for one type or name.** Values come from the conversion; needs are data
@@ -50,11 +49,10 @@ corrected.
 ### 1.1 The goal
 
 This is a remake of *Die Siedler: Aufbruch der Kulturen* in Godot 4.7.2 .NET and C#. It ships no original data: on
-its first start it converts the player's own installation into open formats. It has two modes:
-
-- **Faithful** (compatibility) reproduces the original's simulation exactly, including the bugs and quirks that change
-  state, so it can stay in lockstep with an original client (crossplay).
-- **Refined** (the `Refined` mod, chosen per match) fixes those bugs in code.
+its first start it converts the player's own installation into open formats. It is meant to be **strictly better than
+the original** (the maintainer, 2026-12-10): the original defines the game (its rules, data and look), the remake keeps
+them and fixes the original's bugs and limits instead of reproducing them. It plays with other remakes, not with the
+original client.
 
 Modding is the top priority. The game should be as open as possible for SAdK mods. It is not a base for other games,
 so an abstraction is built when a real mod needs it, not for a hypothetical second game.
@@ -65,16 +63,16 @@ Apply them in this order:
 
 1. **Never traded:** reading the original before porting, complete ports (or named omissions), honest status. Not for
    speed, not for token budgets, not for a deadline.
-2. **Faithful-mode lockstep:** the results faithful mode must reproduce (§2.2).
+2. **Lockstep between remakes:** every machine computes the same results from the same commands (§5).
 3. **Modding:** where ease of modding competes with anything but (2), modding wins.
 4. **The original's look and feel** as the default, with the better variant as a setting (§6.6).
 5. **Everything else:** performance budgets, convenience, code size.
 
 Two consequences are easy to miss:
 
-- A bug of the original that harms the player and touches no simulation state is fixed outright, without a setting
-  (§2.5).
-- Being faithful never excuses a closed design. The original's code is the base implementation behind an open seam
+- A bug of the original is fixed, in the simulation as outside it, without a setting; a change of taste that is not a
+  bug becomes a setting (§2.5).
+- Following the original never excuses a closed design. The original's code is the base implementation behind an open seam
   (§4.4).
 
 ---
@@ -99,29 +97,23 @@ Then write it whole.
   what "looks about right".
 - **A port that finds the spec wrong corrects the spec** in sadk-resurrected, in the same piece of work.
 
-### 2.2 Results bind, not steps
+### 2.2 The rules bind, not the steps
 
-Faithful means that at the end of every tick the simulation state yields the checksum the original's yields, that the
-saves match, and that the state outside the checksum which influences later ticks matches too. It does not mean
-performing the same operations: C# is not 2005 MSVC.
-
-**Bit-identical** in faithful mode:
-
-- random draws and their order;
-- tie-breaks and iteration orders. `CrtQsort` ports the original's C runtime `qsort` step by step, so entries that
-  compare equal end in the original's order;
-- float results. The original runs the x87 at 24-bit precision, which C# `float` arithmetic reproduces; `X87Single`
-  covers the case where it does not (a `double` constant as an operand);
-- unique ids and their counter;
-- what a load restores.
+A port reproduces the original's rules: what a building needs and makes, how far a settler walks, who wins a fight,
+what a load restores. Where the original has a bug, the port fixes it (§2.5). Bit-identity with the original client is
+not a goal (the remake plays only with remakes), but the ported code keeps what it already reproduces: random
+draws and their order, the original's tie-breaks (`CrtQsort` ports the C runtime's `qsort`), single-precision float
+results as the x87 computed them (`X87Single`), unique ids and their counter. They are how the game plays, the
+regression capture guards them (§8), and changing one needs a reason, not a habit. Determinism between remakes is not
+optional (§5).
 
 **Free:** structure, function boundaries, algorithms, containers, events in place of callbacks, threads, and where
 seams go. Choose what reads best and opens best to mods. The original's address is the reference for *what* happens,
 not a recipe for *how*. For the presentation, the result on screen counts: a UI trick of the original is reproduced
 in its result, done the way Godot does it best, not transcribed from the pseudocode.
 
-The proof is a measurement (§8): per-tick checksums, state hashes, byte-equal saves, reload round trips, and
-captures of faithful runs before and after a change.
+The proof is a measurement (§8): per-tick checksums, state hashes, byte-equal saves, reload round trips, and the
+regression capture before and after a change, whose every difference is a named, intended change.
 
 ### 2.3 Complete ports
 
@@ -142,29 +134,28 @@ Code cites the original as `S <address>` and marks every difference with one voc
 | Mark | Means |
 |---|---|
 | `[TODO] S <address>` | original behaviour not ported yet |
-| `[deviation: crash] S <address>` | a guard where the original would crash or read out of bounds. It runs in both modes, since a crashed original cannot stay in lockstep anyway. The comment says what the original does and what the remake does instead |
-| `[original-bug] S <address>` | a bug faithful mode keeps on purpose. The comment says whether Refined fixes it, does not yet, or whether that is an open decision |
-| "refined" | names only code in the Refined mod's rule path (`src/Mods/Refined`) |
+| `[deviation: crash] S <address>` | a guard where the original would crash or read out of bounds. The comment says what the original does and what the remake does instead |
+| `[original-bug] S <address>` | a bug of the original. The comment says what the original did and that the remake fixes it; a bug the remake still reproduces says so and is a fix candidate (`docs/known-bugs.md`) |
 
 `Repository/StatusTagTests` enforces this: prose about an omission ("stub", "not built", "not yet here") needs a
 `[TODO]` in the same comment block.
 
-### 2.5 Faithful, refined, and bugs that only hurt
+### 2.5 The original's bugs are fixed
 
-- **A state-changing bug stays in faithful mode**, marked `[original-bug]`.
-- **The fix is a refined layer.** It is a rule in the Refined mod that wraps core.game's implementation and changes only
-  the case the original gets wrong. The faithful branch is the original's code, unchanged, and it runs whenever the
-  layer is off. Example: `FieldBlessingOfEveryFarm` (`src/Mods/Refined/RefinedRules.cs`) wraps
-  `production.productAmount`, while core.game's `OriginalProductAmount` (`src/Sadk.Simulation/Rules/OriginalRules.cs`)
-  keeps the literal-`corn` comparison at S 00661c6f.
+- **A bug of the original is fixed in the base game**, in the simulation as outside it, with no setting and no branch
+  that keeps the original's behaviour. The port reads the original's code as always (§2.1), writes the rule, and fixes
+  the bug in core.game's implementation; the doc comment notes what the original did as `[original-bug] S <address>`.
+  Example: the blessing of the fields (`production.productAmount`) doubles every farm's harvest; the original compared
+  the product with the literal `corn` (S 00661c6f) and left the Egyptians' fields out.
+- **A change of taste is a setting, not a fix.** What is not a bug but a design the remake can do differently (a longer
+  water street, a balance change) is a match setting of core.game or a mod, off by default, so the original's game
+  stays the default.
 - **No data patch and no new binding to work around a bug.** Every modder would have to repeat a fix made in data; a
   fix made in the mechanism holds for all of them.
-- **Match settings are fixed per match.** Refined's switches, and every match-scope setting, are taken when a match
-  starts and recorded in its saves, command logs and identity. They are never toggled while a match runs.
-- **A bug that only hurts is fixed outright.** This covers bugs outside the simulation (UI, menus, files) that harm the
-  player, such as a save panel that can delete a save after "overwrite? yes". The fix is noted with the address, and
-  no setting is added.
-- **Where the original looks worse**, its look stays the default and the better variant becomes a setting (§6.6).
+- **Match settings are fixed per match.** They are taken when a match starts and recorded in its saves, command logs
+  and identity, and never toggled while a match runs.
+- **Where the original looks worse**, its look stays the default and the better variant becomes a setting (§6.6). The
+  look is not the simulation: a faithful look is a choice of the player, a bug in the rules is not.
 
 ### 2.6 Honest status
 
@@ -177,8 +168,8 @@ The tags are used in docs, code comments and commit messages alike:
 | `[inferred]` | concluded, not read |
 | `[TODO]` | missing |
 
-A tag is never upgraded by repetition. When asked whether something is faithful, answer with a measurement, not with
-reassurance.
+A tag is never upgraded by repetition. When asked whether something matches the original, answer with a measurement or
+a read code path, not with reassurance.
 
 ---
 
@@ -218,8 +209,8 @@ Make something generic only where that is cheap now and expensive to add later; 
 it.
 
 Three things are never abstracted: the hex grid, the tick (10 per second at speed 1) and the number model (single
-precision). Faithful mode rests on them, and a degree of freedom there is a way to break lockstep. A mod that changes
-them breaks compatibility and takes responsibility for that.
+precision). The game's rules rest on them, and a degree of freedom there is a way to break lockstep. A mod that changes
+them takes responsibility for that.
 
 ### 3.4 Assemblies and their directions
 
@@ -353,8 +344,8 @@ The slot forms:
   views such as `IProductionView`. Systems and UI ask for a capability; inheritance is the exception.
 
 A match records its rule layers and named registrations only when something beyond the base game is in play. A set
-whose every slot runs the base game's implementation records nothing, so faithful mode's saves and checksums stay the
-original's.
+whose every slot runs the base game's implementation records nothing, so the base game's saves and checksums stay as
+they are.
 
 ### 4.4 No closed dispatch
 
@@ -362,11 +353,11 @@ Every `switch` or if-chain on a type, mode, kind or name is a candidate seam. It
 or it stays and the reason is written beside it.
 
 - **The original's code becomes the base implementation**, registered under its name. The original's twelve working
-  modes are the registered behaviours `work.foresting` … `work.scholar` (`WorkBehaviourNames`). Faithful mode keeps the
+  modes are the registered behaviours `work.foresting` … `work.scholar` (`WorkBehaviourNames`). The base game keeps the
   original's code and order, and a mod can add a thirteenth.
 - **The same holds for UI.** When porting a screen, its per-element actions become intents declared in the built-in
   mod's `intents.xml`, with the original's set as the default declarations; the code owns only the mechanism. A port of
-  the original's button handler as a C# switch over button keys is faithful and still closed to mods.
+  the original's button handler as a C# switch over button keys follows the original and is still closed to mods.
 
 ### 4.5 Every moment is an event
 
@@ -494,8 +485,8 @@ Lua systems and no Lua forms of extension points.
 ### 5.1 A function of the initial state and the command stream
 
 The simulation reads no frame time, wall time, local player identity, camera, selection, language or window state. It
-runs the same with or without a presentation attached, which is what headless tests, replays and the checksum
-comparison against the original rely on (sim-boundary.md §2).
+runs the same with or without a presentation attached, which is what headless tests, replays, the regression capture
+and lockstep between remakes rely on (sim-boundary.md §2).
 
 There is no "local player" inside the simulation. It addresses players by index, and each presentation decides what
 concerns its own player. Text is a key (a computer player's name is `<tribe>_AI_<level>_<slot>`), so the simulation
@@ -553,14 +544,14 @@ included:
 
 | Written as | Why it breaks lockstep | Write instead |
 |---|---|---|
-| `foreach` over a `Dictionary<,>` or `HashSet<>`, or LINQ over one (`.Keys`, `.Values`, `.First()`, `.Sum()`) | the order is not part of .NET's contract: it follows the history of adds and removals, not the keys. A dictionary rebuilt from a save (saves write dictionaries in key order) iterates differently from the one that was never saved, so a loaded match parts from the uninterrupted one. A float sum also depends on the order. Faithful code must iterate in the original's order anyway | `SortedDictionary<,>` or `SortedSet<>`, a `List<>` kept in id order, or the keys sorted by a total order before the loop. Lookups by key are fine; only the enumeration is the hazard |
+| `foreach` over a `Dictionary<,>` or `HashSet<>`, or LINQ over one (`.Keys`, `.Values`, `.First()`, `.Sum()`) | the order is not part of .NET's contract: it follows the history of adds and removals, not the keys. A dictionary rebuilt from a save (saves write dictionaries in key order) iterates differently from the one that was never saved, so a loaded match parts from the uninterrupted one. A float sum also depends on the order. Ported code iterates in the original's order anyway | `SortedDictionary<,>` or `SortedSet<>`, a `List<>` kept in id order, or the keys sorted by a total order before the loop. Lookups by key are fine; only the enumeration is the hazard |
 | `MathF.Sin`, `Cos`, `Tan`, `Atan2`, `Pow`, `Exp`, `Log`, and the same in `Math` | the results come from the platform's math library and can differ in the last bit between Windows and Linux, between processors and between runtime versions | integers where possible; an implementation of the simulation's own where a function is needed. Operations that IEEE makes exact (`Sqrt`, `Floor`, `Ceiling`, `Abs`) are fine |
 | `double` where the original computes in `float` | the rounding differs, and a value that is compared or truncated later lands on the other side | `float`, step by step as the original computes it (§2.2) |
 | `new Random()`, `Random.Shared`, `Guid.NewGuid()` | a different sequence on every machine, not saved, not reproduced after a load or in a replay | `World.Random`, the simulation's one generator, drawn in a fixed order |
 | `DateTime.Now`, `Stopwatch`, `Environment.TickCount`, frame time | the wall clock differs on every machine | `World.Tick` and the tick interval |
 | `Parallel.For`, `Task.Run`, threads, `async` inside a tick | completion order differs between runs | sequential code in the tick |
 | `GetHashCode()` of a string or object as a key, an order or a decision | a string's hash differs per process, an object's per instance | the registry key or the entity id; a stable hash (FNV-1a) where a hash is needed |
-| `List.Sort` or `Array.Sort` with a comparison that leaves ties | an unstable sort's order of equal elements is an implementation detail | a total order (tie-break by id), or the stable `OrderBy`; for faithful order, the original's sort (`CrtQsort`) |
+| `List.Sort` or `Array.Sort` with a comparison that leaves ties | an unstable sort's order of equal elements is an implementation detail | a total order (tie-break by id), or the stable `OrderBy`; for the original's order, its sort (`CrtQsort`) |
 | reflection order (`GetTypes`, `GetMethods`, `GetProperties`) | not guaranteed by .NET | sort by full name, as the catalog does |
 | a field not marked `[Saved]`, state captured in a handler's lambda, a static field | lost on a load, or shared between worlds and between matches | a `[Saved]` member of the system or the component state |
 
@@ -584,7 +575,7 @@ exercises it, before it merges or ships.
 
 ### 5.5 One thread holds the world
 
-The simulation runs on a thread of its own, in faithful mode too. Determinism rests on the order of work *within* the
+The simulation runs on a thread of its own. Determinism rests on the order of work *within* the
 simulation, not on which frame a tick falls into. The world belongs to one thread at a time and changes hands only
 between ticks: the main thread holds it from `FramePostDraw` to `FramePreDraw`, and the simulation thread holds it
 while Godot draws (sim-boundary.md §4.3). Therefore:
@@ -605,15 +596,15 @@ while Godot draws (sim-boundary.md §4.3). Therefore:
 
   | Form | Holds |
   |---|---|
-  | `Save`, `Load` | the original's save layout, or the remake's extension record |
-  | `WriteChecksum` | the original's lockstep checksum order |
+  | `Save`, `Load` | the original's save layout (so the original's saves load), or the remake's extension record |
+  | `WriteChecksum` | the lockstep checksum, in the order of the original's (S 00784080) |
   | `WriteState` | the remake's state hash: what the checksum leaves out |
 
-- **A new field touches all four:** `Save` + `Load` + `WriteChecksum` (if the original checksums it) + `WriteState`,
+- **A new field touches all four:** `Save` + `Load` + `WriteChecksum` (if the checksum covers it) + `WriteState`,
   all in that file. `Simulation/StateHashCoverageTests` catches a mutable field the state hash misses.
-- **The transmitted checksum is pluggable.** core.game contributes exactly the original's records, in the order of
+- **The transmitted checksum is pluggable.** core.game contributes its records in the order of the original's
   `ComputeChecksum` S 00784080 (`SimSystem.ChecksumOrder`), and simulation mods register theirs after it. The remake's
-  own bookkeeping goes to `WriteState` only. Without simulation mods, the checksum is the original's byte for byte.
+  own bookkeeping goes to `WriteState` only.
 - **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
   everything it saves is checked between peers.
 - **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.
@@ -777,8 +768,9 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 
 ## 8. Proof
 
-- **Faithful behaviour is proven by measurement:** per-tick checksums, state hashes, byte-equal saves and reload round
-  trips. A refactor of the simulation leaves a faithful capture identical.
+- **Behaviour is proven by measurement:** per-tick checksums, state hashes, byte-equal saves and reload round trips.
+  The regression capture (`docs/development.md`) runs fixed sessions before and after a change: a refactor leaves it
+  identical, and every difference a change makes is named (which fix, which sessions, from which tick).
 - **Tests encode the original's behaviour as read in the binary**, not what the author believes it to be. A test that
   only restates the implementation proves nothing.
 - **A modding feature's proof is a test mod** that builds without Harmony.
@@ -833,8 +825,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 
 - ported code has a completeness table, and every omission is a `[TODO] S <address>`;
 - marks and status tags are honest;
-- new state has `Save`, `Load`, `WriteChecksum` (if the original hashes it) and `WriteState` in its Store file;
-- a faithful capture is identical, or the difference is an intended fix in a refined layer;
+- new state has `Save`, `Load`, `WriteChecksum` (if the checksum covers it) and `WriteState` in its Store file;
+- the regression capture is identical, or each difference is a named, intended change;
 - new simulation code (a system, component, handler or command, a mod's included) has none of §5.4's footguns, keeps
   everything it remembers in `[Saved]` members, and stays in sync through a save–reload round trip and a two-process
   run;
@@ -853,8 +845,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 | Term | Means |
 |---|---|
 | `S <address>` | a function or instruction of the original executable (`/sadk_noav.exe` in Ghidra; static addresses equal runtime ones) |
-| faithful mode | the compatibility mode: the original's simulation results exactly, its state-changing bugs included |
-| refined | the `Refined` mod: fixes as rule layers, chosen per match |
+| regression capture | fixed sessions of the base game whose per-tick checksums, state hashes and saves are compared before and after a change |
+| faithful look | the original's look as the default of a render setting (§6.6); the simulation has no faithful mode |
 | core.game, core.mainmenu | the base game's built-in mods: always loaded and first, still overridable by name |
 | data stage | the load stage in which mods define and change registry entries (definitions, updates, final fixes) |
 | freeze | the end of the data stage: the registry becomes read-only and is checksummed |

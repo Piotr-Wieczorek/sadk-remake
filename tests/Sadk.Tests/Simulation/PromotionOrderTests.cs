@@ -29,25 +29,18 @@ public sealed class PromotionOrderTests
     }
 
     /// <summary>
-    /// The simulation of core.game with the HighestFirst mod (its switch as given) and, when <paramref name="refinedPromotion"/>
-    /// is set, the refined mod with only its promotion fix, on or off.
+    /// The simulation of core.game with the HighestFirst mod (its switch as given).
     /// </summary>
-    static SimulationCatalog Catalog(bool highestFirst, bool? refinedPromotion = null)
+    static SimulationCatalog Catalog(bool highestFirst)
     {
         var values = new ModSettings();
         var sources = new List<SimulationSource> { SimKit.CoreGame };
         var settings = new List<(string, string)>();
-        if (refinedPromotion is { } refined)
-        {
-            values.Declare("refined", new Refined.RefinedSettings());
-            sources.Add(SimKit.Refined);
-            settings.AddRange(MatchKit.RefinedFixesOff.Select(s => ($"refined.{s.Name}", s.Name == Refined.RefinedSettings.SoldierPromotion ? (refined ? "true" : "false") : s.Value)));
-        }
         values.Declare("highestfirst", new HighestFirst.HighestFirstSettings());
         sources.Add(new SimulationSource("highestfirst", new[] { typeof(HighestFirst.HighestFirstMod).Assembly }));
         settings.Add(($"highestfirst.{HighestFirst.HighestFirstSettings.Switch}", highestFirst ? "true" : "false"));
         values.SetValues(settings);
-        var c = SimulationCatalog.Build(sources, values);
+        var c = SimKit.Build(sources, values);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
@@ -187,19 +180,17 @@ public sealed class PromotionOrderTests
     }
 
     /// <summary>
-    /// A bow at level 0 and a sword's weapon and drink in the output stock, the coin in the input stock. The original's search
-    /// starts at level 0, so under HighestFirst too (the top level down to 0) the sword's try makes a level-0 sword from the weapon and
-    /// the drink ([original-bug] S 00569970). Refined's <c>PromoteOnlySoldiers</c> starts at level 1, which the reversed order
-    /// keeps: the sword's try finds nothing, the bow's raises the bow to level 1, and no sword is made.
+    /// A bow at level 0 and a sword's weapon and drink in the output stock, the coin in the input stock. core.game's promotion
+    /// starts at level 1 (<see cref="CoreGameSoldierUpgrade"/>), which the reversed order keeps: the sword's try finds nothing,
+    /// the bow's raises the bow to level 1, and no sword is made (the original's search starts at level 0, so there the sword's
+    /// try made a level-0 sword from the weapon and the drink, [original-bug] S 00569970).
     /// </summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void RefinedPromotionStillHoldsUnderHighestFirst(bool refined)
+    [Fact]
+    public void ThePromotionFromLevelOneHoldsUnderHighestFirst()
     {
-        if (Castle(Catalog(highestFirst: true, refinedPromotion: refined)) is not { } b) return;
+        if (Castle(Catalog(highestFirst: true)) is not { } b) return;
         Assert.IsType<HighestFirst.HighestFirst>(b.Village.PromotionOrderRule);
-        Assert.IsType(refined ? typeof(Refined.PromoteOnlySoldiers) : typeof(OriginalSoldierUpgrade), b.Village.SoldierUpgradeRule);
+        Assert.IsType<CoreGameSoldierUpgrade>(b.Village.SoldierUpgradeRule);
         var sword0Costs = ((GoodDef)b.Soldier(0, 0).Definition!).Costs;
         b.Castle.InputStock.AddOne(b.Coin);
         b.Castle.OutputStock.AddOne(b.Soldier(1, 0));
@@ -207,27 +198,18 @@ public sealed class PromotionOrderTests
 
         var promoted = Assert.Single(Cycle(b).OfType<SoldierPromoted>());
 
-        if (refined)
-        {
-            Assert.Equal(new SoldierPromoted(b.Castle.Id, 0, b.Soldier(1, 0), b.Soldier(1, 1)), promoted);
-            Assert.Equal(0, b.Output(b.Soldier(0, 0)));
-            Assert.True(b.Castle.OutputStock.HasAll(sword0Costs));
-            Assert.Equal(0, b.Output(b.Coin));
-        }
-        else
-        {
-            Assert.Equal(new SoldierPromoted(b.Castle.Id, 0, null, b.Soldier(0, 0)), promoted);
-            Assert.Equal(1, b.Output(b.Soldier(0, 0)));
-            Assert.Equal(1, b.Output(b.Soldier(1, 0)));
-            Assert.Equal(1, b.Output(b.Coin));
-        }
+        Assert.Equal(new SoldierPromoted(b.Castle.Id, 0, b.Soldier(1, 0), b.Soldier(1, 1)), promoted);
+        Assert.Equal(0, b.Output(b.Soldier(0, 0)));
+        Assert.True(b.Castle.OutputStock.HasAll(sword0Costs));
+        Assert.Equal(0, b.Output(b.Coin));
     }
 
     /// <summary>
-    /// core.game's rules give the original's results over the stocks a barracks meets: for every set of sword levels (0 up to
-    /// the tribe's top) in the output stock, with and without a sword's weapon and drink there, and a bow at level 0 or not,
-    /// the soldier made is the one the original's scan picks: the kinds 0 then 1, each from level 0 up to its highest, the
-    /// first level whose cost the stock (with the coin moved in) pays. Where nothing can rise the promotion never becomes due.
+    /// core.game's rules over the stocks a barracks meets: for every set of sword levels (0 up to the tribe's top) in the output
+    /// stock, with and without a sword's weapon and drink there, and a bow at level 0 or not, the soldier made is the one the
+    /// original's scan picks from level 1 (core.game's first level; the original's from 0, [original-bug] S 00569970): the kinds
+    /// 0 then 1, each from level 1 up to its highest, the first level whose cost the stock (with the coin moved in) pays. Where
+    /// nothing can rise the promotion never becomes due.
     /// </summary>
     [Fact]
     public void TheBaseRulesPickWhatTheOriginalsScanPicks()
@@ -250,12 +232,12 @@ public sealed class PromotionOrderTests
             b.World.TakeEvents();
             bool canStart = b.Castle.Training!.Upgrade.CanStart(config, b.Tribe, b.Castle.InputStock, b.Castle.OutputStock, default);
 
-            // the original's scan, over a copy of the output stock with the coin moved in
+            // the original's scan from level 1, over a copy of the output stock with the coin moved in
             var stock = b.Castle.OutputStock.CopyEntries();
             stock.AddOne(b.Coin);
             RegistryEntry? expected = null;
             for (int kind = 0; kind < 2 && expected is null; kind++)
-                for (int level = 0; level <= SoldierTable.GetMaxSoldierLevel(config, b.Tribe, kind) && expected is null; level++)
+                for (int level = 1; level <= SoldierTable.GetMaxSoldierLevel(config, b.Tribe, kind) && expected is null; level++)
                     if (SoldierTable.GetSoldier(config, b.Tribe, kind, level)?.Entry is { Definition: GoodDef def } soldier && stock.CanAffordCost(def.Costs))
                         expected = soldier;
 

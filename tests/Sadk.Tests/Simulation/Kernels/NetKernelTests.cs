@@ -110,7 +110,7 @@ public class NetKernelTests
     }
 
     static StreetOrder Up(StreetTraffic t, bool second, bool first, bool secondValid, bool open, out bool upgraded) =>
-        t.Update(10, new OriginalStreetUpgrade(), new StreetUpgradeQuery(0, null, t.Type, t.AvgTraffic, second ? Oxen : null, first, secondValid, open),
+        t.Update(10, new CoreGameStreetUpgrade(), new StreetUpgradeQuery(0, null, t.Type, t.AvgTraffic, second ? Oxen : null, first, secondValid, open),
             out upgraded);
 
     [Fact]
@@ -131,8 +131,10 @@ public class NetKernelTests
         Assert.Equal(135f, t.AvgTraffic);                    // (0 + 10 · 27) · 0.5
         Assert.Equal(StreetType.Upgraded, t.Type);
         Assert.Equal((0, 0), (t.TickCounter, t.TrafficCount));
-        // an upgraded street orders its second carrier, never a first one
-        Assert.Equal(StreetOrder.SecondCarrier, Up(t, true, false, false, false, out _));
+        // an upgraded street orders its first carrier when that slot is empty ([original-bug] S 00668e10: the original orders
+        // only the second), else its second
+        Assert.Equal(StreetOrder.FirstCarrier, Up(t, true, false, false, false, out _));
+        Assert.Equal(StreetOrder.SecondCarrier, Up(t, true, true, false, false, out _));
         Assert.Equal(StreetOrder.None, Up(t, true, false, false, true, out _));
     }
 

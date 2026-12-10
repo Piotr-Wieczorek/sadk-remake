@@ -19,9 +19,10 @@ static class SimKit
     public static SimulationSource CoreGame => new("core.game", new[] { typeof(PlayerTable).Assembly }, BuiltIn: true);
 
     /// <summary>
-    /// The refined mod's simulation assembly (src/Mods/Refined).
+    /// The test mod rulelayers' simulation assembly (tests/TestMods/RuleLayersMod): two layers over core.game's rules, each
+    /// switched by a match setting.
     /// </summary>
-    public static SimulationSource Refined => new("refined", new[] { typeof(global::Refined.RefinedMod).Assembly });
+    public static SimulationSource RuleLayers => new("rulelayers", new[] { typeof(global::RuleLayers.RuleLayersMod).Assembly });
 
     /// <summary>
     /// The builderprofession mod's simulation assembly (src/Mods/BuilderProfession).
@@ -37,9 +38,31 @@ static class SimKit
 
     public static SimulationCatalog Catalog(params SimulationSource[] sources)
     {
-        var c = SimulationCatalog.Build(sources);
+        var c = Build(sources);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
+    }
+
+    /// <summary>
+    /// <paramref name="settings"/> (new ones when null) with core.game's settings declared as its mod declares them when it
+    /// loads (<see cref="CoreGameMod.OnLoad"/>: <see cref="CoreGameMatchSettings"/>); already declared, they stay as they are.
+    /// </summary>
+    public static Sadk.Engine.Mods.ModSettings CoreGameSettings(Sadk.Engine.Mods.ModSettings? settings = null)
+    {
+        settings ??= new Sadk.Engine.Mods.ModSettings();
+        if (!settings.Has($"core.game.{CoreGameMatchSettings.LongWaterStreets}")) settings.Declare("core.game", new CoreGameMatchSettings());
+        return settings;
+    }
+
+    /// <summary>
+    /// <see cref="SimulationCatalog.Build"/> as a mod set builds it: a set with core.game has core.game's settings declared
+    /// (<see cref="CoreGameSettings"/>; its rule switches need them), added to <paramref name="settings"/>.
+    /// </summary>
+    public static SimulationCatalog Build(IEnumerable<SimulationSource> sources, Sadk.Engine.Mods.ModSettings? settings = null,
+        IReadOnlyList<(string Id, string Version)>? matchSet = null, IReadOnlyList<(string Id, string Hash)>? contentHashes = null)
+    {
+        var list = sources.ToList();
+        return SimulationCatalog.Build(list, list.Any(s => s.Owner == "core.game") ? CoreGameSettings(settings) : settings, matchSet, contentHashes);
     }
 
     static readonly Lazy<SimulationCatalog> CoreGameCatalog = new(() => Catalog(CoreGame));

@@ -113,8 +113,8 @@ public sealed class ResolvedRule
 /// when its own differ, and when any rule has more than one layer, or a layer of the match reads a match setting (a rule's
 /// only layer too), the fingerprint of the layers with their values enters the world's checksum
 /// (<see cref="World.ComputeChecksum"/>), so peers of different rules or values part at the first net tick. A set whose
-/// every rule runs a single implementation that reads no match setting (the base game, compatibility mode, or refined with
-/// every fix switched off) adds nothing, and its checksum stays the original's.
+/// every rule runs a single implementation that reads no match setting (the base game with its match settings off) adds
+/// nothing to the checksum.
 /// </para>
 /// </summary>
 [ModApi]

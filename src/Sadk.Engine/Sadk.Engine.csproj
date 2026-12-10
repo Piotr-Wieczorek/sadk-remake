@@ -20,6 +20,8 @@
     <!-- the one Harmony of the game, shared with every mod; HarmonyX because Lib.Harmony 2 keeps unloaded mods
          alive (tested 2026-10-15) -->
     <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <!-- the checksum's CRC-32 with carry-less multiplication (SIMD) where the CPU has it (ChecksumWriter) -->
+    <PackageReference Include="System.IO.Hashing" Version="10.0.16" />
     <!-- Roslyn, for source mods (docs/remake/mods.md §7.5): the game compiles a mod's .cs files at start-up. 4.12 is the
          newest line that ships a net8.0 build; it speaks C# 13, of which source mods use C# 12 like the SDK's net8.0
          projects. About 9.5 MB in the export's data_ folder (Microsoft.CodeAnalysis 3.0 MB, .CSharp 6.6 MB; English

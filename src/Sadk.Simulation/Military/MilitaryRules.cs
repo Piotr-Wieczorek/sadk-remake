@@ -92,7 +92,8 @@ public readonly record struct DamageQuery(int AttackerPlayer, int VictimPlayer, 
 /// strike hits (it hits when the threshold is below a draw <c>% 100</c>, <c>NMovie::Fight::Start</c> S 007798d0),
 /// <see cref="StrikeValue"/> what a sword's hit deals (<c>Fight::ComputeSoldierStrikeValue</c> S 005721a0), <see cref="Damage"/>
 /// what a hit takes from the victim's life points (<c>Soldier::TakeDamage</c> S 00659260, a sword's hit and a projectile's
-/// alike). core.game's (<see cref="OriginalStrike"/>) is the original's; a wrapper builds on the answer below:
+/// alike). core.game's (<see cref="CoreGameStrike"/>) measures the hit against the defender's blocking chance; a wrapper
+/// builds on the answer below:
 /// <code><![CDATA[
 /// [Rule]
 /// public sealed class ShieldWall(IStrikeRule below) : StrikeLayer(below)
@@ -141,21 +142,25 @@ public abstract class StrikeLayer(IStrikeRule below) : StackedRule<IStrikeRule>(
 }
 
 /// <summary>
-/// core.game's <c>military.strike</c> (<see cref="IStrikeRule"/>), the original's: the striker's own blocking chance, +50
-/// against a moving opponent, a bow's <c>threshold − trunc(factor × 100) + 100</c> (S 007798d0; [original-bug]: the
-/// striker's chance, not the opponent's, see <see cref="StrikeRules.StartStrike"/>; the Refined mod takes the opponent's);
-/// <c>trunc(f32(base × m) + 0.99)</c>
-/// (S 005721a0); <c>max(1, value − armour)</c> (S 00659260).
+/// core.game's <c>military.strike</c> (<see cref="IStrikeRule"/>): the hit threshold is the defender's blocking chance
+/// (<c>gp_setBlockingChance</c> of the opponent's soldier good), +50 against a moving opponent, a bow's
+/// <c>threshold − trunc(factor × 100) + 100</c> (S 007798d0), so a higher-level defender blocks more often;
+/// <c>trunc(f32(base × m) + 0.99)</c> (S 005721a0); <c>max(1, value − armour)</c> (S 00659260).
+/// <para>
+/// [original-bug] S 007798d0: <c>NMovie::Fight::Start</c> takes the striker's own blocking chance (soldier data +0x98), so it
+/// acts as the striker's miss chance and grows with the striker's level (military.md §3.7). The remake takes the defender's.
+/// </para>
 /// </summary>
 [Rule]
-public sealed class OriginalStrike : IStrikeRule
+public sealed class CoreGameStrike : IStrikeRule
 {
     /// <summary>
     /// The one object the formulas fall back on without a world (tests).
     /// </summary>
-    public static OriginalStrike Instance { get; } = new();
+    public static CoreGameStrike Instance { get; } = new();
 
-    public int HitThreshold(in HitThresholdQuery q) => StrikeRules.HitThreshold(q.BlockingChance, q.OpponentMoving, q.Ranged, q.ArcherHitChanceFactor);
+    public int HitThreshold(in HitThresholdQuery q) =>
+        StrikeRules.HitThreshold(q.OpponentBlockingChance, q.OpponentMoving, q.Ranged, q.ArcherHitChanceFactor);
 
     public int StrikeValue(in StrikeValueQuery q) => StrikeRules.StrikeValue(q.BaseValue, q.Multiplier);
 

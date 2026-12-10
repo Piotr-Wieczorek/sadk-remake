@@ -15,7 +15,8 @@ The rules that are most costly to miss:
 - **The original is the reference.** Read its whole code path (Ghidra, `/sadk_noav.exe`; never `/SADK.exe`) and the
   specification in sadk-resurrected `docs/sim/` before porting, then port it completely or mark each omission
   `[TODO] S <address>`. No behaviour "by feel".
-- **Faithful mode reproduces results bit for bit**; modding comes right after it, before everything else.
+- **The original's rules, without its bugs**: port the rule as read, fix the original's bugs in core.game with an
+  `[original-bug] S <address>` note; lockstep between remakes comes first, modding right after it.
 - **Simulation code is deterministic and Godot-free**: no `Dictionary`/`HashSet` iteration, no `MathF.Sin` and
   similar, no `System.Random`, no clocks, no threads in a tick, everything remembered in `[Saved]` members
   (design principles §5.4).

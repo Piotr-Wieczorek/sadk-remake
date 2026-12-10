@@ -14,7 +14,7 @@ public readonly record struct SoldierUpgradeQuery(int Player, int Kind);
 /// military.md §3.4): the promotion makes the first level from this one up, in the order <c>military.promotionOrder</c> gives
 /// (<see cref="IPromotionOrderRule"/>; the original's ascending), whose soldier good the output stock can pay for. A level
 /// above 0 costs the soldier one level below and the promotion's coin; level 0 costs a weapon and a drink. core.game's
-/// (<see cref="OriginalSoldierUpgrade"/>) is the original's.
+/// (<see cref="CoreGameSoldierUpgrade"/>) starts at level 1, so a promotion only raises a soldier.
 /// </summary>
 [ModApi]
 [GameRule("military.soldierUpgrade")]
@@ -40,14 +40,27 @@ public abstract class SoldierUpgradeLayer(ISoldierUpgradeRule below) : StackedRu
 }
 
 /// <summary>
-/// core.game's <c>military.soldierUpgrade</c>, the original's: the search starts at level 0, so with a weapon and a drink in the
-/// <b>output</b> stock a promotion makes a level-0 soldier from them and its coin stays in the output stock ([original-bug]
-/// S 00569970; the Refined mod's <c>Refined.PromoteOnlySoldiers</c> starts at level 1).
+/// core.game's <c>military.soldierUpgrade</c>: the search starts at level 1, so a promotion only raises a soldier.
+/// <para>
+/// [original-bug] S 00569970: <c>VillageSoldierUpgrade_Finish</c> starts the search at level 0, whose cost is a weapon and a
+/// drink: with those in the <b>output</b> stock a promotion makes a new level-0 soldier from them and its coin stays behind in
+/// the output stock. The remake starts at level 1.
+/// </para>
 /// </summary>
-[ModApi]
+[ModApi(Since = "0.3")]
 [Rule]
-public class OriginalSoldierUpgrade : ISoldierUpgradeRule
+public class CoreGameSoldierUpgrade : ISoldierUpgradeRule
 {
     /// <inheritdoc/>
-    public virtual int FirstLevel(in SoldierUpgradeQuery query) => 0;
+    public virtual int FirstLevel(in SoldierUpgradeQuery query) => 1;
+}
+
+/// <summary>
+/// The former name of <see cref="CoreGameSoldierUpgrade"/>, from when core.game's <c>military.soldierUpgrade</c> was the
+/// original's. It registers no rule of its own.
+/// </summary>
+[ModApi]
+[Obsolete("renamed CoreGameSoldierUpgrade, core.game's military.soldierUpgrade (it starts at level 1); removed in 0.4", DiagnosticId = "SADK0002")]
+public class OriginalSoldierUpgrade : CoreGameSoldierUpgrade
+{
 }

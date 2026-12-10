@@ -9,11 +9,22 @@ namespace Core.Game.Navy;
 /// <summary>
 /// The base game's sea link, <see cref="MilitaryNames.SeaLink"/> (<see cref="ISeaLink"/>): the original's sea attack
 /// (navy-and-military.md §3, §5). The landing is the target owner's harbour nearest to the target whose route to the player has
-/// a ship ready (<c>HarborList::FindNearestWithPlayerShipRoute</c> S 005b6090) and lies closer than the target's territory range
-/// + 1 (S 00574f70); the building boards at its owner's harbour connected to it, nearest within 25 cells (S 005b65d0); its reach
+/// a ship ready (<c>HarborList::FindNearestWithPlayerShipRoute</c> S 005b6090; a ship of the player's on an active mission counts
+/// only for the fight it carries, <see cref="CountsAsReady"/>) and lies closer than the target's territory range + 1
+/// (S 00574f70); the building boards at its owner's harbour connected to it, nearest within 25 cells (S 005b65d0); its reach
 /// is <c>military.attackReach</c> for the distance from the building to that harbour (S 00575320); it goes by sea when no short
 /// walk leads to the target or the sea reach is the larger (S 00576250); the ship is the attacker's on the route when its
-/// mission carries the fight, else an idle one at the exit, which is then linked (S 00575510). Defenders never go by sea.
+/// mission carries the fight, else an idle one at the exit, which is then linked (S 00575510), and a building counts by sea
+/// only when that ship exists (<see cref="FindSeaLink"/>). Defenders never go by sea.
+/// <para>
+/// [original-bug] S 005b48c0, S 00575510: during an attack's dispatch (<c>g_bSeaAttackDispatch</c> S 0088a4cc)
+/// <c>Harbor::EvaluateRouteToPlayer</c> counts the player's ship on a route as ready whenever its mission is active, whatever
+/// fight it carries, but <c>AttackConnector::SendSoldiersBySea</c> then sends soldiers only with a ship that carries this
+/// fight. So a building whose nearest landing's route has the player's ship busy with another fight is chosen to go by sea and
+/// sends nobody, although another landing with a free ship would have taken its soldiers, and the attack's count and the
+/// soldiers sent differ (navy-and-military.md §5.2, mod-surface.md decision 14). The remake counts a busy ship only for its
+/// own fight and a link only with a ship that can carry the attack.
+/// </para>
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name (<see cref="SeaLinkAttribute"/>); a class
 /// that wraps the link before it (a constructor taking <see cref="ISeaLink"/>, <see cref="StackedPiece{TSelf, TContract}"/>)
@@ -85,8 +96,9 @@ public class SeaLink : StackedPiece<SeaLink, ISeaLink>, ISeaLink
     public virtual bool CountsAsReady(in SeaLinkContext c, Ship ship)
     {
         if (Below is { } below) return below.CountsAsReady(c, ship);
-        // S 005b48c0: with militaryActive, the player's ship on the route is ready when its mission is active
-        return c.MissionShipsReady && ship.MilitaryActive;
+        // S 005b48c0: with militaryActive, the player's ship on the route is ready when its mission is active; while an attack
+        // dispatches, only for the fight it carries (the original's [original-bug]: any fight, see the class)
+        return c.MissionShipsReady && ship.MilitaryActive && (c.Dispatching is not { } fight || ship.MilitaryFight == fight.Id);
     }
 
     /// <summary>
@@ -185,7 +197,10 @@ public class SeaLink : StackedPiece<SeaLink, ISeaLink>, ISeaLink
         if (Top.FindLanding(c, target, building.Owner) is not { } landing) return null;
         if (navy.FindNearestConnectedTo(building.Cell, building.Owner, landing, NavySystem.ConnectedHarbourRange) is not { } home) return null;
         if (navy.FindExitConnectedTo(home, landing) is not { } exit || navy.RouteById(exit.Route) is not { } route) return null;
-        return new SeaLinkPair(home, landing, exit, route, HexGrid.Distance(building.Cell, home.Cell));
+        var link = new SeaLinkPair(home, landing, exit, route, HexGrid.Distance(building.Cell, home.Cell));
+        // a link counts only with a ship that can carry the attack (ShipFor, S 00575510's choice; the original's [original-bug]:
+        // it counts the link without one, see the class)
+        return Top.ShipFor(c, link, building.Owner) is not null ? link : null;
     }
 
     /// <inheritdoc/>

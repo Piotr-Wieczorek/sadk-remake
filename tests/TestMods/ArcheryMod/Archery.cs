@@ -16,8 +16,9 @@ namespace ArcheryMod;
 /// owner's damage bonus applied as the soldier's would be). The range is the same for every tribe: the bow range of the
 /// <c>rangeOf</c> tribe's bow soldier of that level (the Bavarian crossbowman: 7 cells at level 1) plus
 /// <see cref="RangeBonus"/>, since the archers stand high up; without <c>rangeOf</c> the owner's tribe's bow soldier's.
-/// An arrow hits by the original's bow roll (<see cref="StrikeRules.HitThreshold"/>:
-/// the bow's blocking chance, +50 against a moving target, the owner's archer sacrifice) and then by the distance: the
+/// An arrow hits by core.game's bow roll (<see cref="StrikeRules.HitThreshold"/>:
+/// the target's blocking chance, none for a settler that is no soldier, +50 against a moving target, the owner's archer
+/// sacrifice) and then by the distance: the
 /// chance falls from full next to the tower to <see cref="FarHitPercent"/> % of it at the range's edge. A settler that is
 /// no soldier has <see cref="SettlerLife"/> life points here (the mod's <see cref="Wounds"/>; the original gives it none),
 /// a soldier takes the damage as from a bowman. After a kill the tower rests <see cref="RestAfterKill"/> ticks. The tower

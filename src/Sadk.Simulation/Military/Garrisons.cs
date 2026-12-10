@@ -421,8 +421,8 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// <c>Soldier::IsPairedSettlerTypeEqualSoldierType</c> S 00658df0: a paired soldier, no order building, and the paired
     /// soldier's <b>settler type</b> (<c>GoodProperty+0x7c</c>, 3 for every soldier) equal to this soldier's <b>soldier kind</b>
-    /// (<c>+0x80</c>, 0 or 1): never true with the shipped data. [original-bug] S 00658df0: kept as the original compares it;
-    /// whether the Refined mod compares the soldier types instead is an open decision (military.md §3.3, spec Q3).
+    /// (<c>+0x80</c>, 0 or 1): never true with the shipped data. [original-bug] S 00658df0: kept as the original compares it, a
+    /// fix candidate; whether the remake compares the soldier types instead is an open decision (military.md §3.3, spec Q3).
     /// </summary>
     bool IsPairedSettlerTypeEqualSoldierType(Soldier s) =>
         SoldierById(s.PairedSoldier) is { } paired && !s.OrderBuilding.IsValid && (int)paired.SettlerType == s.SoldierKind;

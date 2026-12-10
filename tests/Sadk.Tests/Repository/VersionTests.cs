@@ -95,9 +95,9 @@ public sealed class VersionTests
         }
         var core = Mod("""<Mod id="core.game" version="0.2.0"><Assemblies><Simulation>Sadk.Simulation.dll</Simulation></Assemblies></Mod>""");
         var unranged = Mod("""<Mod id="a" version="1.0.0"><Dependencies><Requires id="core.game"/></Dependencies></Mod>""");
-        var referencing = Mod("""<Mod id="b" version="1.0.0"/>""", typeof(global::Refined.RefinedMod).Assembly);
+        var referencing = Mod("""<Mod id="b" version="1.0.0"/>""", typeof(global::HighestFirst.HighestFirstMod).Assembly);
         var ranged = Mod("""<Mod id="c" version="1.0.0"><Dependencies><Requires id="core.game" version="^0.2"/></Dependencies></Mod>""",
-            typeof(global::Refined.RefinedMod).Assembly);
+            typeof(global::HighestFirst.HighestFirstMod).Assembly);
         var apart = Mod("""<Mod id="d" version="1.0.0"/>""");
         var warnings = BuiltInRanges.Missing(new[] { core, unranged, referencing, ranged, apart }).Texts();
         Assert.Equal(2, warnings.Count);

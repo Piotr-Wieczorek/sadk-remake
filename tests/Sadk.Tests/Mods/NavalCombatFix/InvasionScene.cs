@@ -62,7 +62,7 @@ sealed class InvasionScene
     {
         var values = NavalCombatFixModTests.Declared();
         values.SetValues(settings.Select(s => ($"navalcombatfix.{s.Name}", s.Value)));
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, values);
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, values);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
@@ -148,7 +148,7 @@ sealed class InvasionScene
     /// </summary>
     public Building GuardHouseByHome()
     {
-        var entry = World.Registry!.Get(BaseKinds.Building, "guardHouse");
+        var entry = MatchKit.GuardHouseOf(World, 0);
         var type = (BuildingDef)entry.Definition!;
         int continent = Map.ContinentAt(Home.Cell);
         var garrisons = Military.Garrisons;

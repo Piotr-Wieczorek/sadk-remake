@@ -28,8 +28,8 @@ namespace Sadk.Headless;
 ///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///       [--setting=<name>=<value>;...]
 ///     builds the world of a free game on a map package with the mod set (the built-in core.game and the mods --enable names,
-///     e.g. --enable=refined for the remake's fixes of the original's simulation bugs; --setting gives the mods' settings
-///     values as the profile would, --setting=refined.fieldBlessing=false): the
+///     e.g. --enable=builderprofession; --setting gives the mods' settings values as the profile would,
+///     --setting=core.game.longWaterStreets=true): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
@@ -107,6 +107,7 @@ static partial class Program
 
     static int Usage()
     {
+        Console.Error.WriteLine($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
         Console.Error.WriteLine("usage: Sadk.Headless convert|check [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>] [--accept-differences]");
         Console.Error.WriteLine("       Sadk.Headless verify [--install=<game folder>] [--out=<folder>] [--game-folder=<folder>]");
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");

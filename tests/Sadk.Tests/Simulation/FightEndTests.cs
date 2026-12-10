@@ -337,7 +337,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
         var cell = far.Cell;
         for (int i = 0; i < 6; i++) cell = HexGrid.Step(cell, 3);
         var target = m.Village.PlaceBuilding(m.World.System<PlayerTable>()[1], castle1.Type!, cell);
-        var guard = m.Place(0, "guardHouse", Around(home.Cell, 8), c => HexGrid.Distance(c, home.Cell) >= 3)!;
+        var guard = m.Place(0, MatchKit.GuardHouseOf(m.World, 0).Key, Around(home.Cell, 8), c => HexGrid.Distance(c, home.Cell) >= 3)!;
         Assert.NotNull(guard);
         Assert.True(m.Connect(0, guard, net.FlagById(castle0.EntranceFlag)!.Cell));
         var ship = navy.CreateShip(0, home.Exits[0].Cell);

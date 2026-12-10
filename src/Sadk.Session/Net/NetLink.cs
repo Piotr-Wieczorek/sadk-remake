@@ -75,8 +75,8 @@ public readonly record struct NetLinkEvent(NetLinkEventKind Kind, uint From, Net
 /// The network under the session (the original's <c>INetworkHandler</c>, network-session.md §3.1): a star, the host in the
 /// middle, the clients connected to it. It moves byte messages on the three channels of <see cref="NetChannel"/> and
 /// reports connections; it knows nothing of events, packages or slots, so the session runs unchanged over another link
-/// (the in-process <see cref="LoopbackHub"/>, plain sockets <see cref="TcpLink"/>, and later a TinCat-framed link for crossplay
-/// with the original).
+/// (the in-process <see cref="LoopbackHub"/>, plain sockets <see cref="TcpLink"/>, the original's TinCat framing
+/// <see cref="TinCatLink"/>).
 /// <para>
 /// Every member may be called from any thread: the session sends from the simulation thread at a net tick boundary and from
 /// the main thread in its frame. Received messages and connection changes queue up until <see cref="TryReceive"/> takes them

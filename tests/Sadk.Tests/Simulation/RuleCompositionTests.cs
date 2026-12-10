@@ -9,8 +9,9 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The shipped mods' game rules build on the rule below them (src/Sdk/README.md "Game rules"): each is put over a stand-in for
-/// a mod loaded before it, whose change must survive, and over core.game's rule, where it answers as before.
+/// The game rules' layers build on the rule below them (src/Sdk/README.md "Game rules"): each is put over a stand-in for a mod
+/// loaded before it, whose change must survive, and over core.game's rule, where it answers as before. Last, core.game's
+/// fixed rules answer as the remake's fixes say.
 /// </summary>
 public class RuleCompositionTests
 {
@@ -35,7 +36,7 @@ public class RuleCompositionTests
         var lostCarrier = busy with { Type = StreetType.Upgraded, FirstCarrierValid = false };
         Assert.Equal(StreetOrder.None, over.Order(lostCarrier));                            // the mod below orders nobody
 
-        IStreetUpgradeRule overCore = new ScotsRoadsMod.ScotsUpgradeTheirStreets(new OriginalStreetUpgrade());
+        IStreetUpgradeRule overCore = new ScotsRoadsMod.ScotsUpgradeTheirStreets(new CoreGameStreetUpgrade());
         Assert.False(overCore.Upgrades(busy));
         Assert.True(overCore.Upgrades(busy with { AverageTraffic = 131f }));
         Assert.Equal(StreetOrder.FirstCarrier, overCore.Order(lostCarrier));               // in place of a second carrier
@@ -85,44 +86,29 @@ public class RuleCompositionTests
     }
 
     [Fact]
-    public void RefinedWaterStreetsKeepTheCellTestsOfTheRuleBelow()
+    public void CoreGamesWaterStreetsByLengthKeepTheCellTestsOfTheRuleBelow()
     {
-        var refined = new Refined.WaterStreetsByLength(new Reserve());
+        var byLength = new WaterStreetsByLength(new Reserve());
         var deep = new WaterStreetCellQuery(0, new MapPos(11, 10), 150, 100);
-        Assert.True(refined.AllowsCell(deep));
-        Assert.False(refined.AllowsCell(deep with { Cell = new MapPos(10, 10) }));
-        Assert.False(refined.AllowsCell(deep with { Depth = 0 }));
-    }
-
-    // a mod below: a split paved street gives water halves (any type other than land)
-    sealed class WaterHalves : IStreetSplitRule
-    {
-        public StreetType HalfType(in StreetSplitQuery query) => StreetType.Water;
+        Assert.True(byLength.AllowsCell(deep));
+        Assert.False(byLength.AllowsCell(deep with { Cell = new MapPos(10, 10) }));
+        Assert.False(byLength.AllowsCell(deep with { Depth = 0 }));
     }
 
     [Fact]
-    public void RefinedPavedSplitsTurnOnlyTheLandHalfPaved()
+    public void CoreGamesStreetSplitKeepsOnlyAPavedStreetPaved()
     {
         var paved = new StreetSplitQuery(0, StreetType.Upgraded, 150f);
-        Assert.Equal(StreetType.Water, new Refined.PavedHalvesStayPaved(new WaterHalves()).HalfType(paved));
-        Assert.Equal(StreetType.Upgraded, new Refined.PavedHalvesStayPaved(new OriginalStreetSplit()).HalfType(paved));
-        Assert.Equal(StreetType.Land, new Refined.PavedHalvesStayPaved(new OriginalStreetSplit()).HalfType(paved with { Type = StreetType.Land }));
-    }
-
-    // a mod below: every building gets a weight of 0.5 in every group
-    sealed class HalfWeight : IGroupMembershipRule
-    {
-        public float? Admit(in GroupMembershipQuery query) => 0.5f;
+        Assert.Equal(StreetType.Upgraded, new CoreGameStreetSplit().HalfType(paved));
+        Assert.Equal(StreetType.Land, new CoreGameStreetSplit().HalfType(paved with { Type = StreetType.Land }));
     }
 
     [Fact]
-    public void RefinedGroupsTakeTheWeightOfTheRuleBelowFirst()
+    public void CoreGamesGroupsAdmitEveryNeedWithTheTypesWeight()
     {
         if (!MatchKit.Available) return;
         var building = MatchKit.Registry.Get("building", "guardHouseBav");
         var q = new GroupMembershipQuery(0, MatchKit.Registry.Get("good", "milk"), building, false);
-        Assert.Equal(0.5f, new Refined.GroupsAdmitEveryNeed(new HalfWeight()).Admit(q));
-        Assert.Equal(((BuildingDef)building.Definition!).Production.ArrangementValue,
-            new Refined.GroupsAdmitEveryNeed(new Core.Game.Rules.OriginalGroupMembership()).Admit(q));
+        Assert.Equal(((BuildingDef)building.Definition!).Production.ArrangementValue, new Core.Game.Rules.CoreGameGroupMembership().Admit(q));
     }
 }

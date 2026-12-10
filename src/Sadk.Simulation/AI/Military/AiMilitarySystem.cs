@@ -124,7 +124,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>MilitarySystem::SumOwnGridValue3x3(k, p)</c> S 00584d80: the player's own military map, <c>value[k]</c> over the 3 x 3
     /// cells around <c>p</c> inside the grid (dx outer, dy inner), weight 0.5, except 1.0 at offset (+1, +1)
-    /// ([original-bug] S 00584d80: the original's quirk, §3.11; the Refined mod does not change it).
+    /// ([original-bug] S 00584d80: the original's quirk, §3.11, which the remake keeps: a fix candidate).
     /// </summary>
     public float SumOwnGridValue3x3(int k, GridPos p)
     {

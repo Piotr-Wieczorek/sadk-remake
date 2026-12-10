@@ -26,8 +26,6 @@ public sealed class ConversionContext
     /// </summary>
     public Sadk.Formats.Install.BareNameIndex Names { get; }
 
-    readonly ConcurrentDictionary<string, uint> compat = new(StringComparer.Ordinal);
-
     public ConversionContext(Installation install, string outputRoot, ConversionReport report)
     {
         Install = install;
@@ -37,17 +35,9 @@ public sealed class ConversionContext
     }
 
     /// <summary>
-    /// The plain bytes of a source file. The container's plain CRC of every script and settings file is kept for
-    /// the compatibility checksum (assets.md §4.2).
+    /// The plain bytes of a source file.
     /// </summary>
-    public byte[] Read(string path)
-    {
-        var bytes = Install.Read(path, out var crc);
-        if (crc is { } c && CompatRecord.Applies(path)) compat[path] = c;
-        return bytes;
-    }
-
-    public IReadOnlyDictionary<string, uint> CompatCrcs => compat;
+    public byte[] Read(string path) => Install.Read(path);
 
     readonly ConcurrentDictionary<string, Lazy<object>> shared = new();
 
@@ -95,7 +85,9 @@ public sealed class ConversionContext
 }
 
 /// <summary>
-/// Which files enter the original's build checksum, whose CRCs the remake must keep (assets.md §4.2).
+/// The files that decide simulation results: the scripts and the settings, the files the original's build checksum covers
+/// (<c>GameData_ComputeBuildChecksum</c> S 005ab800). The install check names a difference in one of them as a simulation
+/// difference (<see cref="InstallVerification"/>).
 /// </summary>
 public static class CompatRecord
 {

@@ -1,7 +1,7 @@
 <Mod id="humanwave" version="1.0.0">
   <Title>Doctrine of the Human Wave</Title>
   <Description>The acceptance of idea 13: while the sacrifice runs, its owner's sword groups lose less to the group dampening (superiority 0.5).</Description>
-  <Dependencies><Requires id="core.game" version="^0.2"/></Dependencies>
+  <Dependencies><Requires id="core.game" version="^0.3"/></Dependencies>
   <Assemblies>
     <Simulation>bin/HumanWaveMod.dll</Simulation>
   </Assemblies>

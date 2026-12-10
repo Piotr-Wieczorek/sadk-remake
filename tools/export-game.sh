@@ -7,7 +7,7 @@
 # among them, about 9.5 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
-# mounted above the installation, below every mod), mods/ (refined, navalcombatfix, builderprofession, salzfeld, tools.assetbrowser, tools.mapviewer, sadk-mcp, built with the export;
+# mounted above the installation, below every mod), mods/ (navalcombatfix, builderprofession, salzfeld, tools.assetbrowser, tools.mapviewer, sadk-mcp, built with the export;
 # the accessibility pass's idea mods and their demo as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
 # generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
 # checks the SDK as an editor sees it (tools/check-sdk.sh).
@@ -61,8 +61,9 @@ for platform in "$@"; do
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"
   for mod in "$game"/mods/*/; do rm -rf "$target/mods/$(basename "$mod")"; done
-  # the base game was a pair of mods before it moved into the engine (2026-10-22): an older export's copies go
-  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu"
+  # the base game was a pair of mods before it moved into the engine (2026-10-22), and refined a shipped mod until its fixes
+  # became core.game's (0.3): an older export's copies go
+  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu" "$target/mods/refined"
   cp -r "$stage"/* "$target/"
   cp -r "$game/engine" "$target/"
   rm -f "$target/engine/.gdignore"   # only the editor's project needs it

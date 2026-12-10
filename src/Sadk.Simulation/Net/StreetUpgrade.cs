@@ -27,9 +27,9 @@ public readonly record struct StreetUpgradeQuery(int Player, TribeDef? Tribe, St
 /// <summary>
 /// <c>net.streetUpgrade</c>: when a busy street is upgraded and which carrier a street orders (<c>NNet::Street::Update</c>
 /// S 00668e10, streets-transport.md §3.7; the kernel <see cref="StreetTraffic.Update"/> asks it). The base game's (core.game,
-/// <see cref="OriginalStreetUpgrade"/>): a land street of a tribe with a second carrier becomes upgraded when the average
+/// <see cref="CoreGameStreetUpgrade"/>): a land street of a tribe with a second carrier becomes upgraded when the average
 /// traffic is above 130 at the end of a measuring period; a land or water street orders a first carrier, an upgraded street
-/// only a second carrier, a sea street nobody. A mod upgrades the streets of a tribe without a second carrier (whose upgraded
+/// a first carrier when its first slot is empty and else a second one, a sea street nobody. A mod upgrades the streets of a tribe without a second carrier (whose upgraded
 /// street then orders a first carrier) or changes the threshold, and reads the upgraded type in
 /// <c>movement.stepSpeed</c> (<see cref="Settlers.IStepSpeedRule"/>).
 /// </summary>
@@ -67,11 +67,12 @@ public abstract class StreetUpgradeLayer(IStreetUpgradeRule below) : StackedRule
 }
 
 /// <summary>
-/// core.game's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>), the original's switch of S 00668e10.
+/// core.game's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>), the original's switch of S 00668e10 with its
+/// bug fixed (<see cref="Order"/>).
 /// </summary>
-[ModApi]
+[ModApi(Since = "0.3")]
 [Rule]
-public class OriginalStreetUpgrade : IStreetUpgradeRule
+public class CoreGameStreetUpgrade : IStreetUpgradeRule
 {
     /// <summary>
     /// A land street of a tribe with a second carrier whose average is above <see cref="StreetTraffic.UpgradeThreshold"/>.
@@ -80,15 +81,32 @@ public class OriginalStreetUpgrade : IStreetUpgradeRule
         q.SecondCarrier is not null && q.Type == StreetType.Land && q.AverageTraffic > StreetTraffic.UpgradeThreshold;
 
     /// <summary>
-    /// A land or water street whose first slot is empty asks for a first carrier; an upgraded street whose second slot is empty
-    /// asks for a second carrier (it never orders a first carrier again: [original-bug] S 00668e10, an upgraded street whose
-    /// first carrier is gone stays with its second one; refined does not change it); a sea street orders nobody; nothing
-    /// while an order is open.
+    /// A land or water street whose first slot is empty asks for a first carrier; an upgraded street asks for a first carrier
+    /// when its first slot is empty, else for a second carrier when its second slot is empty; a sea street orders nobody;
+    /// nothing while an order is open.
+    /// <para>
+    /// [original-bug] S 00668e10: the original's upgraded street orders only a second carrier, so one whose first carrier is
+    /// gone never gets one again and moves goods only with its second, or with none while that one is still on its way. A paved
+    /// street split by a flag (<see cref="CoreGameStreetSplit"/>: both halves paved, the old first carrier on one of them)
+    /// would leave the other half so. The remake orders the first carrier.
+    /// </para>
     /// </summary>
     public virtual StreetOrder Order(in StreetUpgradeQuery q)
     {
-        if (q.Type is StreetType.Land or StreetType.Water) return !q.FirstCarrierValid && !q.HasOpenOrders ? StreetOrder.FirstCarrier : StreetOrder.None;
-        if (q.Type == StreetType.Upgraded) return !q.SecondCarrierValid && !q.HasOpenOrders ? StreetOrder.SecondCarrier : StreetOrder.None;
+        if (q.HasOpenOrders) return StreetOrder.None;
+        if (q.Type is StreetType.Land or StreetType.Water) return !q.FirstCarrierValid ? StreetOrder.FirstCarrier : StreetOrder.None;
+        if (q.Type == StreetType.Upgraded)
+            return !q.FirstCarrierValid ? StreetOrder.FirstCarrier : !q.SecondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
         return StreetOrder.None;
     }
+}
+
+/// <summary>
+/// The former name of <see cref="CoreGameStreetUpgrade"/>, from when core.game's <c>net.streetUpgrade</c> was the original's.
+/// It registers no rule of its own.
+/// </summary>
+[ModApi]
+[Obsolete("renamed CoreGameStreetUpgrade, core.game's net.streetUpgrade (an upgraded street without its first carrier orders one); removed in 0.4", DiagnosticId = "SADK0002")]
+public class OriginalStreetUpgrade : CoreGameStreetUpgrade
+{
 }

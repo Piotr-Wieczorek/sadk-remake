@@ -24,7 +24,8 @@ namespace Demo;
 /// <item><description>a guard house whose garrison is kept in slots by level, two set by hand (garrisonslots);</description></item>
 /// <item><description>a temple ordering the mineral alchemy, the territory's deposits emptied first (alchemy);</description></item>
 /// <item><description>two ferries on one sea route, one docked later (fleet);</description></item>
-/// <item><description>a water street across water deeper than the original allows (refined).</description></item>
+/// <item><description>a water street across water deeper than the original allows (with core.game's match setting
+/// <c>core.game.longWaterStreets</c> on).</description></item>
 /// </list>
 /// </summary>
 [SimSystem("demo.showcase", After = "core.game.village")]
@@ -233,9 +234,15 @@ public sealed class Showcase : GameSystem
         if (streets.Count > 0) Say($"Demo: {streets.Count} busy Scots streets end their measuring period: upgraded, carriers run faster", streets[0].Path[0]);
     }
 
-    // ── idea 9: water streets by length (refined) ──────────────────────────────────────────────────────────────────────
+    // ── idea 9: water streets by length (core.game.longWaterStreets) ───────────────────────────────────────────────────
     void WaterStreet(Building castle)
     {
+        // across deep water only with core.game's match setting on (it is off by default, as in the original)
+        if (!(World.MatchSettings.Has("core.game.longWaterStreets") && World.MatchSettings.Get<bool>("core.game.longWaterStreets")))
+        {
+            Say("Demo: a water street across deep water needs the match setting core.game.longWaterStreets", castle.Cell);
+            return;
+        }
         var map = World.System<MapSystem>();
         var net = World.System<StreetNetSystem>();
         (MapPos From, MapPos To, int Deep)? best = null;
@@ -307,7 +314,7 @@ public sealed class Showcase : GameSystem
         World.Execute(new ExtendStreet(b.To.X, b.To.Y), Me);
         var built = waterStreet = net.Streets(Me).LastOrDefault(s => s.StreetType == StreetType.Water);
         Say(built is { Path.Count: > 2 }
-            ? $"Demo: a water street of {built.Path.Count} cells, {b.Deep} of them deeper than the original allows (refined.waterStreetLength)"
+            ? $"Demo: a water street of {built.Path.Count} cells, {b.Deep} of them deeper than the original allows (core.game.waterStreetLength)"
             : $"Demo: the water street from ({b.From.X}, {b.From.Y}) to ({b.To.X}, {b.To.Y}) was not built ({built?.Path.Count ?? 0} cells)", b.From);
     }
 

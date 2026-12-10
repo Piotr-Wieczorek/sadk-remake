@@ -103,7 +103,7 @@ public sealed class SoldierUpgrade
     /// there);</description></item>
     /// <item><description>up to two tries while the promotion is due: the kind flips (<c>(kind + 1) mod 2</c>), then of the
     /// target levels from the first one <paramref name="rule"/> gives for <paramref name="owner"/> and the kind
-    /// (<c>military.soldierUpgrade</c>; the original's <b>0</b>) .. max of that kind, in the order <paramref name="order"/> gives
+    /// (<c>military.soldierUpgrade</c>; core.game's <b>1</b>) .. max of that kind, in the order <paramref name="order"/> gives
     /// (<c>military.promotionOrder</c>, <see cref="LevelsTried"/>; the original's ascending), the first soldier good whose cost
     /// the output stock can pay
     /// (<c>SettlerSpawn::CanAffordGoodCost</c> S 00564320, an empty cost list always) is made there
@@ -112,9 +112,9 @@ public sealed class SoldierUpgrade
     /// <item><description>still due after two tries: when switched on, the cost goes back from the output to the input stock;
     /// the promotion is no longer due.</description></item>
     /// </list>
-    /// The loop starts at level 0, whose cost is weapon and drink, so with those in the <b>output</b> stock a level-0 soldier
-    /// is made here and the coin stays in the output stock ([original-bug] S 00569970, military.md §3.4: core.game's
-    /// <see cref="OriginalSoldierUpgrade"/>; the Refined mod starts at level 1). A level the data skips (a gap below
+    /// [original-bug] S 00569970 (military.md §3.4): the original's loop starts at level 0, whose cost is weapon and drink, so
+    /// with those in the <b>output</b> stock it makes a level-0 soldier and the coin stays in the output stock; core.game's
+    /// <see cref="CoreGameSoldierUpgrade"/> starts at level 1, so a promotion only raises a soldier. A level the data skips (a gap below
     /// <c>max</c>) is passed over ([deviation: crash] S 00569970: the original reads it unchecked).
     /// <para>
     /// Returns the soldier made and the soldier good its cost held (<see cref="SoldierIn"/>; none for a level made without a

@@ -115,8 +115,8 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// The match's rule <c>production.productAmount</c> (<see cref="IProductAmountRule"/>, docs/remake/mods.md §14), taken from
-    /// the world's rule set once: how many units a product slot yields (core.game's: the original's corn doubling,
-    /// <see cref="Rules.OriginalProductAmount"/>).
+    /// the world's rule set once: how many units a product slot yields (core.game's: a farm's product and corn doubled while the
+    /// blessing of the fields runs, <see cref="Rules.CoreGameProductAmount"/>).
     /// </summary>
     public IProductAmountRule ProductAmount => productAmount ??= World.Rules.Get<IProductAmountRule>();
 

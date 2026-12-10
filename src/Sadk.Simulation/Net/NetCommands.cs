@@ -42,8 +42,8 @@ public sealed record CreateFlag(int X, int Y) : IGameCommand
 /// <summary>
 /// <c>0x20005 GE_Flag_Destroy</c> (<c>EventInt64</c>: flag id; S 007813d0): the flag of any player with this id, when its
 /// remove block reason is 0 (<see cref="StreetNetSystem.RemoveBlockReason"/>), is removed with its streets and its building
-/// (<see cref="StreetNetSystem.RemoveFlag"/>). [original-bug] S 007813d0: the original checks no owner; whether the Refined mod
-/// checks it is an open decision.
+/// (<see cref="StreetNetSystem.RemoveFlag"/>). [original-bug] S 007813d0: the original checks no owner, which the remake
+/// keeps: a fix candidate (whether to check it is an open decision).
 /// </summary>
 [GameCommand("core.game.removeflag", Original = 0x20005)]
 public sealed record RemoveFlag(long Flag) : IGameCommand
@@ -130,7 +130,7 @@ public sealed record ExtendStreet(int X, int Y) : IGameCommand
 /// <summary>
 /// <c>0x20009 GE_Street_Destroy</c> (<c>EventInt64</c>: street id; <c>HandleRemoveStreet</c> S 00781290): the street of any
 /// player with this id is removed (<see cref="StreetNetSystem.RemoveStreet"/>). Refused when there is none. [original-bug]
-/// S 00781290: the original checks no owner; whether the Refined mod checks it is an open decision.
+/// S 00781290: the original checks no owner, which the remake keeps: a fix candidate (whether to check it is an open decision).
 /// </summary>
 [GameCommand("core.game.removestreet", Original = 0x20009)]
 public sealed record RemoveStreet(long Street) : IGameCommand

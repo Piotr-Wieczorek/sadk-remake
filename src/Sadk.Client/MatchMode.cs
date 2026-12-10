@@ -41,7 +41,8 @@ namespace Core.Game.Rendering;
 /// the debug command <see cref="DebugSpawnSettlers"/> after the first tick; the settlers are drawn by the character layer
 /// (<see cref="Characters.SettlerFeed"/>). <c>place</c> (debug) places a construction site for the local player after the first
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
-/// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
+/// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>, a type the local player's build menu offers (the command's
+/// <c>village.placeBuilding</c> refuses others); its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
 /// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the match is built, a frame at a
 /// time with the original's stages (<see cref="LoadStages"/>), as the free-game panel's start does; without it the same load runs to
@@ -505,7 +506,7 @@ public sealed partial class MatchView : Node3D
             {
                 setup = netSession.Description.Setup is not null
                     ? netSession.LocalSetup
-                    : netSession.BuildCrossplaySetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
+                    : netSession.BuildRoomSetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
                 matchSettings = netSession.MatchSettings;
             }
             else if (save is null)

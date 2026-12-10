@@ -37,7 +37,7 @@ public sealed class MatchPieceTests
         var values = new ModSettings();
         values.Declare("matchpiece", new TollSettings());
         values.SetValues(profile.Select(s => ($"matchpiece.{s.Name}", s.Value)));
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, Toll }, values,
+        var c = SimKit.Build(new[] { SimKit.CoreGame, Toll }, values,
             new[] { ("core.game", EngineInfo.Version.ToString()), ("matchpiece", "1.0.0") });
         Assert.Empty(c.Diagnostics.Errors);
         return c;
@@ -123,7 +123,7 @@ public sealed class MatchPieceTests
         var errors = new Diagnostics();
         NamedImplementations.Resolve(Sources(("m", new[] { typeof(MatchSwitchedAlone) })), errors, PieceSettings());
         Assert.Contains(errors.Texts(), e => e.Contains("switched by the match setting m.on, but nothing is registered under test.alone"));
-        var catalog = SimulationCatalog.Build(new[]
+        var catalog = SimKit.Build(new[]
         {
             SimulationSource.Of("test", typeof(LoudSystem)), SimulationSource.Of("m", typeof(QuietSystem), typeof(ReplacesQuiet)),
         }, PieceSettings());
@@ -208,7 +208,8 @@ public sealed class MatchPieceTests
         static int Hash(SimulationCatalog c) => NetSession.ContentHash(MatchIdentity.Of(c, null));
         Assert.Equal(Hash(TollCatalog()), Hash(TollCatalog(("toll", "true"), ("tollCoins", "4"))));
         Assert.NotEqual(Hash(SimKit.Catalog(SimKit.CoreGame)), Hash(TollCatalog()));
-        Assert.Equal(Hash(MatchKit.RefinedCatalog()), Hash(MatchKit.RefinedCatalog(("waterStreetLength", "7"), ("fieldBlessing", "false"))));
+        Assert.Equal(Hash(MatchKit.RuleLayersCatalog()), Hash(MatchKit.RuleLayersCatalog(("streetLength", "7"), ("doubleHarvest", "false"))));
+        Assert.Equal(Hash(MatchKit.CoreGameCatalog()), Hash(MatchKit.CoreGameCatalog(("longWaterStreets", "true"), ("waterStreetLength", "7"))));
 
         var catalog = TollCatalog();
         var four = Mapless(catalog, Values(true, 4)).Identity;

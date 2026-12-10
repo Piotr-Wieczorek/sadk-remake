@@ -15,7 +15,9 @@ namespace Sadk.Game.Screens;
 /// process and loads the ticked one (decision 2026-10-15); "Back" starts again (<c>engine.start</c>, which ends in the
 /// game's own shell when no mod enters a mode). A loaded mod that holds Harmony patches has a badge (how many, how many on
 /// simulation code) and the list of its patches under it, and a client-only mod that patches simulation code says that it
-/// counts as a simulation mod (mod-surface.md §3.2 P7, §7 decision 6; <see cref="ModSet.PatchSummaries"/>). It holds no
+/// counts as a simulation mod (mod-surface.md §3.2 P7, §7 decision 6; <see cref="ModSet.PatchSummaries"/>). The status under
+/// the list names the catalog's problems, the enabled mods the load left out because they are not installed
+/// (<see cref="GameMods.Warnings"/>) and the mods still in memory; after "Apply", the load's outcome. It holds no
 /// object of a mod, only manifests and names, so it never keeps a mod's code alive.
 /// </summary>
 public partial class ModsScreen : VBoxContainer
@@ -76,6 +78,8 @@ public partial class ModsScreen : VBoxContainer
         AddChild(status);
         var lines = new List<string>();
         foreach (var p in GameMods.Catalog.Problems.Where(p => !boxes.ContainsKey(p.Owner))) lines.Add($"[color=orange]{Escape(p.ToString())}[/color]");
+        // the loaded set's left-out mods (an enabled mod that is not installed, GameMods.Warnings): never a row of the list
+        lines.AddRange(GameMods.Warnings.Select(w => $"[color=orange]{Escape(w.ToString())}[/color]"));
         if (GameMods.Lingering.Count > 0) lines.Add($"[color=orange]{Locale.Format("!engine.mods.lingering", string.Join(", ", GameMods.Lingering))}[/color]");
         status.Text = string.Join("\n", lines);
     }
@@ -108,6 +112,7 @@ public partial class ModsScreen : VBoxContainer
         else
         {
             lines.Add(Locale.Format("!engine.mods.loaded", string.Join(", ", GameMods.Current!.Mods.Select(m => m.Source.Manifest.ToString()))));
+            lines.AddRange(GameMods.Warnings.Select(w => $"[color=orange]{Escape(w.ToString())}[/color]"));
             // the patches are listed under their mods; two transpilers on one method concern two mods
             lines.AddRange(ModPatchReport.Warnings(GameMods.Current.Patches).Select(w => $"[color=orange]{Escape(w)}[/color]"));
             // a rule layer that silences the one below it (RuleSet.Resolve)

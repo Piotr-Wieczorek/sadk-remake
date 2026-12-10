@@ -16,7 +16,7 @@
        the minor, an addition the patch (docs/development.md "Versions"). It is not the assemblies' own version: mods built
        against the engine reference that, and it stays. -->
   <PropertyGroup>
-    <SadkVersion>0.2.0</SadkVersion>
+    <SadkVersion>0.3.0</SadkVersion>
   </PropertyGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.

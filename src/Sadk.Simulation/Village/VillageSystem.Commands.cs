@@ -11,9 +11,9 @@ public sealed partial class VillageSystem
     /// <c>nGame::System::HandlePlaceBuilding</c> S 00781980 (read 2026-10-16): the sender's player entry, then
     /// <c>CanPlaceBuildingTypeAt(type, cell, player)</c> (no <c>ignoreCentre</c>, no second player, no border allowance); a
     /// failure is silent. Whether the sender may place the type at all is asked of <c>village.placeBuilding</c>
-    /// (<see cref="PlaceRule"/>) first: core.game's, like the original, checks neither the type's lock for the player, nor the
-    /// tribe, nor the construction time (the build menu filters those, village-buildings.md §3.1), so a castle type placed by
-    /// command completes at once ([original-bug] S 00781980; the Refined mod checks all three). Where the original would read
+    /// (<see cref="PlaceRule"/>) first: core.game's allows only what the build menu offers the sender (the type's lock for the
+    /// player, the tribe, the construction time and the size, village-buildings.md §3.1; the original checks none of them, so a
+    /// castle type placed by command completes at once: [original-bug] S 00781980, fixed). Where the original would read
     /// outside its tables (a sender that is no slot, a type id the registry lacks) the command is refused
     /// ([deviation: crash] S 00781980).
     /// </summary>
@@ -38,7 +38,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The match's <c>village.placeBuilding</c> (<see cref="IPlaceBuildingRule"/>).
     /// </summary>
-    public IPlaceBuildingRule PlaceRule => placeRule ??= World.Rules.TryGet<IPlaceBuildingRule>(out var r) ? r : new OriginalPlaceBuilding();
+    public IPlaceBuildingRule PlaceRule => placeRule ??= World.Rules.TryGet<IPlaceBuildingRule>(out var r) ? r : new CoreGamePlaceBuilding();
 
     internal void ExecutePlace(PlaceBuilding command, CommandContext ctx)
     {

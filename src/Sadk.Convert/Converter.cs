@@ -117,9 +117,6 @@ public static class Converter
         record.PatchLevel = install.Identity.PatchLevel;
         record.Language = install.Identity.Language;
         record.KindVersions = new Dictionary<string, int>(JobKinds.Versions);
-        foreach (var (path, crc) in ctx.CompatCrcs) record.CompatCrcs[path] = crc;
-        foreach (var path in record.CompatCrcs.Keys.Where(p => install.Get(p) is null).ToList()) record.CompatCrcs.Remove(path);
-        CheckBuildChecksum(install, record, report);
         record.Sources = HashSources(install, record.Sources);
         var verification = InstallVerification.Run(install, record.Sources.ToDictionary(s => s.Path, s => s.Sha256, StringComparer.Ordinal));
         record.Verification = verification;
@@ -172,24 +169,6 @@ public static class Converter
         if (record?.Verification is null) return;
         record.AcceptedDifferences = record.Verification.DifferenceHash;
         record.Save(outputRoot);
-    }
-
-    /// <summary>
-    /// The original's build checksum over the kept CRCs (<c>GameData_ComputeBuildChecksum</c> S 005ab800, data-loading.md
-    /// §3): the XOR of the plain CRC of every <c>scripts/**/*.lua</c> and <c>settings/**/*.xml</c>. The reference installation's
-    /// 171 files give 0x555bfa51; a known build with another value means a file differs from the retail data.
-    /// </summary>
-    public const uint KnownBuildChecksum = 0x555bfa51;
-
-    public static uint BuildChecksum(ConversionRecord record) => record.CompatCrcs.Values.Aggregate(0u, (a, c) => a ^ c);
-
-    static void CheckBuildChecksum(Installation install, ConversionRecord record, ConversionReport report)
-    {
-        uint sum = BuildChecksum(record);
-        string line = $"{record.CompatCrcs.Count} files, checksum 0x{sum:x8}";
-        if (install.Identity.IsKnown && sum != KnownBuildChecksum)
-            report.Add("compatibility: build checksum differs from the retail data", $"{line}, retail 0x{KnownBuildChecksum:x8}: compatibility-mode matches with original clients will fail");
-        else report.Add("compatibility: build checksum", line);
     }
 
     /// <summary>

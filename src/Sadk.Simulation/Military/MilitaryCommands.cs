@@ -13,8 +13,8 @@ namespace Core.Game.Military;
 /// <remarks>
 /// <para>
 /// The military's commands (game-commands.md §3.4, military.md §5). Like the original's executors they check no owner: an
-/// attack on an own or allied building is started ([original-bug]; whether the Refined mod refuses non-enemies is an open
-/// decision, spec Q5). Where the original would index outside its tables the command is refused ([deviation: crash], each
+/// attack on an own or allied building is started ([original-bug], a fix candidate; whether the remake refuses non-enemies is
+/// an open decision, spec Q5). Where the original would index outside its tables the command is refused ([deviation: crash], each
 /// command cites its executor).
 /// </para>
 /// </remarks>

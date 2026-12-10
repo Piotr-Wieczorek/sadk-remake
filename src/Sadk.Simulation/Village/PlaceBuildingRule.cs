@@ -17,7 +17,7 @@ public readonly record struct PlaceBuildingQuery(int Player, RegistryEntry Type,
 /// <summary>
 /// <c>village.placeBuilding</c>: whether a place command (0x20002, <c>nGame::System::HandlePlaceBuilding</c> S 00781980) may place
 /// its type for its sender at all, asked before the site check (<c>CanPlaceBuildingTypeAt</c>); a refusal is silent, as a failed
-/// site check is. core.game's (<see cref="OriginalPlaceBuilding"/>) allows every type.
+/// site check is. core.game's (<see cref="CoreGamePlaceBuilding"/>) allows what the build menu offers the sender.
 /// </summary>
 [ModApi]
 [GameRule("village.placeBuilding")]
@@ -43,15 +43,41 @@ public abstract class PlaceBuildingLayer(IPlaceBuildingRule below) : StackedRule
 }
 
 /// <summary>
-/// core.game's <c>village.placeBuilding</c>, the original's: <c>HandlePlaceBuilding</c> S 00781980 tests neither the type's lock
-/// for the player, nor the tribe, nor the construction time (only the build menu filters those, ingame-ui.md §3.8.10), so every
-/// type is allowed and a castle type placed by command completes at once ([original-bug] S 00781980; the Refined mod's
-/// <c>Refined.PlaceOnlyWhatTheMenuOffers</c> fixes it).
+/// core.game's <c>village.placeBuilding</c>: a place command may place only a type the build menu offers its sender
+/// (<c>RebuildBuildingButtons</c> S 00634db0, ingame-ui.md §3.8.10): one of the sender's tribe (<c>tp_addBuilding</c>), with a
+/// construction time above 0 and a size mask, not locked for the sender by the map script (<c>menu.lockBuilding</c>).
+/// <para>
+/// [original-bug] S 00781980: <c>HandlePlaceBuilding</c> tests none of the three (only the build menu filters them), so a
+/// command can place another tribe's building, a locked one, or a castle type, which completes at once. The remake refuses
+/// them.
+/// </para>
 /// </summary>
-[ModApi]
+[ModApi(Since = "0.3")]
 [Rule]
-public class OriginalPlaceBuilding : IPlaceBuildingRule
+public class CoreGamePlaceBuilding : IPlaceBuildingRule
 {
     /// <inheritdoc/>
-    public virtual bool Allows(in PlaceBuildingQuery query) => true;
+    public virtual bool Allows(in PlaceBuildingQuery query) =>
+        !query.Locked && query.Building.Construction.ConstructionTime > 0 && query.Building.Size != 0 && OfTribe(query);
+
+    /// <summary>
+    /// The type is one of the sender's tribe's buildings (<c>tp_addBuilding</c>); never for a sender without a tribe.
+    /// </summary>
+    protected static bool OfTribe(in PlaceBuildingQuery query)
+    {
+        if (query.Tribe is null) return false;
+        foreach (var r in query.Tribe.Buildings)
+            if (r.Entry?.Id == query.Type.Id) return true;
+        return false;
+    }
+}
+
+/// <summary>
+/// The former name of <see cref="CoreGamePlaceBuilding"/>, from when core.game's <c>village.placeBuilding</c> was the original's.
+/// It registers no rule of its own.
+/// </summary>
+[ModApi]
+[Obsolete("renamed CoreGamePlaceBuilding, core.game's village.placeBuilding (it allows only what the build menu offers); removed in 0.4", DiagnosticId = "SADK0002")]
+public class OriginalPlaceBuilding : CoreGamePlaceBuilding
+{
 }

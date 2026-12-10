@@ -85,7 +85,8 @@ static partial class Program
         var catalog = Sadk.Engine.Mods.ModCatalog.Scan(BuiltIns(gameFolder), Path.Combine(gameFolder, "mods"), dev);
         foreach (var p in catalog.Problems.Where(Shown(opts))) Console.WriteLine($"catalog: {p}");
         var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled(catalog));
-        foreach (var e in errors.Where(Shown(opts))) Console.WriteLine($"error: {e}");
+        foreach (var e in errors.Where(Shown(opts)))
+            Console.WriteLine($"{(e.Severity == Sadk.Engine.DiagnosticSeverity.Warning ? "warning" : "error")}: {e}");
         return errors.HasErrors ? null : order;
     }
 
@@ -123,7 +124,7 @@ static partial class Program
 
     /// <summary>
     /// The mods' setting values of <c>--setting=&lt;name&gt;=&lt;value&gt;;…</c> (mods.md §6.2), as the game's profile hands them to the
-    /// mod set: <c>--setting=refined.fieldBlessing=false</c>.
+    /// mod set: <c>--setting=core.game.longWaterStreets=true</c>.
     /// </summary>
     static IReadOnlyList<(string Name, string Value)> SettingValues(Dictionary<string, string> opts) =>
         (opts.GetValueOrDefault("setting") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)

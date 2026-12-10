@@ -49,8 +49,6 @@
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
-    <!-- the refined mod's rules and settings (src/Mods/Refined), tested against core.game's -->
-    <ProjectReference Include="../../src/Mods/Refined/Refined.csproj" />
     <!-- navalcombatfix's simulation half (src/Mods/NavalCombatFix), tested against core.game's -->
     <ProjectReference Include="../../src/Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" />
     <!-- the builderprofession mod (src/Mods/BuilderProfession): a settler's profession changed in place, against core.game -->
@@ -62,6 +60,8 @@
     <ProjectReference Include="../TestMods/AntiStallMod/AntiStallMod.csproj" />
     <!-- the promotion order's test mod of the mod-surface plan, round 1 (Simulation/PromotionOrderTests) -->
     <ProjectReference Include="../TestMods/HighestFirstMod/HighestFirstMod.csproj" />
+    <!-- a mod of match-switched rule layers over core.game's, for the tests of rule stacks, match settings and identities -->
+    <ProjectReference Include="../TestMods/RuleLayersMod/RuleLayersMod.csproj" />
     <!-- a named piece and a system switched and parametrised per match (Simulation/MatchPieceTests) -->
     <ProjectReference Include="../TestMods/MatchPieceMod/MatchPieceMod.csproj" />
     <!-- the village test mod of the accessibility pass, round 2 (Simulation/GuildModTests) -->
@@ -78,7 +78,7 @@
     <ProjectReference Include="../../src/Mods/SadkMcp/SadkMcp.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/HillMod/HillMod.csproj;../TestMods/HeraldMod/HeraldMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../TestMods/FleetMod/Client/FleetMod.Client.csproj;../../src/Mods/Refined/Refined.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/GarrisonSlotsMod/GarrisonSlotsMod.csproj;../TestMods/GarrisonSlotsMod/Client/GarrisonSlotsMod.Client.csproj;../TestMods/ArcheryMod/Client/ArcheryMod.Client.csproj;../TestMods/ArcheryMod/ArcheryMod.csproj;../TestMods/HumanWaveMod/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/AlchemyMod/AlchemyMod.csproj;../TestMods/HillMod/HillMod.csproj;../TestMods/HeraldMod/HeraldMod.csproj;../TestMods/FleetMod/FleetMod.csproj;../TestMods/FleetMod/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

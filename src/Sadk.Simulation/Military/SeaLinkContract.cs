@@ -35,7 +35,8 @@ public static class MilitaryNames
 /// persistent one (saved, in the checksum) for the dispatches and the computer player, the transient one for the menu.</param>
 /// <param name="MissionShipsReady">The original's <c>g_bSeaAttackDispatch</c> S 0088a4cc: set only while
 /// <see cref="AttackDispatch.StartAttack"/> dispatches the attackers (S 00576500), and passed as 1 by <c>SendSoldiersBySea</c>
-/// S 00575510; a ship of the player on a route counts as ready when its mission is active (<see cref="ISeaLink.CountsAsReady"/>).
+/// S 00575510; a ship of the player on a route counts as ready when its mission is active, and while a fight is dispatched
+/// only when it carries that fight (<see cref="ISeaLink.CountsAsReady"/>).
 /// Off for the defenders' dispatch and every count outside a dispatch.</param>
 [ModApi]
 public readonly record struct SeaLinkContext(MilitarySystem Military, NavySystem? Navy, Fight? Dispatching, bool Persistent, bool MissionShipsReady);
@@ -74,7 +75,8 @@ public interface ISeaLink
 {
     /// <summary>
     /// Whether the player's ship on a route to the landing harbour counts as ready for the landing although it is not idle
-    /// (<c>Harbor::EvaluateRouteToPlayer</c> S 005b48c0 with <c>militaryActive</c>, S 0088a4cc).
+    /// (<c>Harbor::EvaluateRouteToPlayer</c> S 005b48c0 with <c>militaryActive</c>, S 0088a4cc): core.game's counts a ship on an
+    /// active mission, while a fight is dispatched only one that carries it.
     /// </summary>
     bool CountsAsReady(in SeaLinkContext c, Ship ship);
 
@@ -110,7 +112,8 @@ public interface ISeaLink
     /// The way across the water for the building's soldiers to the target (the sea branch of
     /// <c>Military_GetAttackReachFactor</c> S 00575320 with <c>FindOwnHarborConnectedToTargetHarbor</c> S 005b65d0): the target's
     /// owner is an enemy of the building's, the landing in reach (<see cref="FindLanding"/>) and the building owner's harbour
-    /// connected to it, nearest to the building within 25 cells. Null when there is none.
+    /// connected to it, nearest to the building within 25 cells; core.game's keeps it only when a ship can carry the soldiers
+    /// over it (<see cref="ShipFor"/>). Null when there is none.
     /// </summary>
     SeaLinkPair? FindSeaLink(in SeaLinkContext c, Building building, Building target);
 

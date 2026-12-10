@@ -52,7 +52,7 @@ public sealed class CommandHandlerTests
     [Fact]
     public void AHandlerOfACommandNoModDeclaresIsALoadError()
     {
-        var catalog = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.HandlesNothing)) });
+        var catalog = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.HandlesNothing)) });
         Assert.Contains(catalog.Diagnostics.Errors.Texts(), e => e.StartsWith("[test]") && e.Contains("test.nosuchcommand"));
     }
 }

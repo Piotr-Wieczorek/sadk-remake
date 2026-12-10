@@ -51,8 +51,8 @@ public static class WinConditions
 /// player).
 /// <para>
 /// [original-bug] S 00535d70 (players-victory.md §9), kept: unused slots are eliminated on the first tick (and raise
-/// <see cref="PlayerDefeated"/>), and an ally eliminated before the declaration shares the win. Whether the Refined mod
-/// changes either is an open decision.
+/// <see cref="PlayerDefeated"/>), and an ally eliminated before the declaration shares the win. Both are fix candidates;
+/// whether the remake changes either is an open decision.
 /// </para>
 /// </summary>
 [SimSystem("core.game.victory", After = "core.game.chests")]

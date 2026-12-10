@@ -85,9 +85,9 @@ Most visible first: what every player sees in every session, then every match, t
 6. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-7. **The lobby** (32 files, scope: lobby): the remake builds the login, the game list, the game password and the pre-game
-    room with its map and password dialogs (`src/Sadk.Client/Lobby/`); the account and avatar screens, the 3D village, the
-    mail, friends, shop, hall of fame and the mini games are missing.
+7. **The lobby** (32 files, scope: lobby): the remake builds the login, the game list (the remakes' rooms only), the game
+    password and the pre-game room with its map and password dialogs (`src/Sadk.Client/Lobby/`); the account and avatar
+    screens, the 3D village, the mail, friends, shop, hall of fame and the mini games are missing.
 8. **Not shown by decision** (the maintainer, 2026-10-19: the options show every setting once): `menuoptions.xml`'s
     graphics combo boxes whose values the remake's finer controls show (`cDisplayMode`, `cGroundDetail`, `cShadowQuality`,
     `cShadowDetail`, `cMirrorStrength`, `cMirrorQuality`, `cObjectDetails`), the options that do nothing yet (`cDetail`,
@@ -346,7 +346,7 @@ and their addresses. Gaps that run through many elements:
   `barShadows`, `barWater`; the ambience and voice sliders and the mute switch in `audioBase`; on the keys tab core.game's
   camera style and zoom in `barInput`, then `barKeys..` (key bindings, `Options/KeyBindingBox.cs` in the combo boxes' frame,
   a group for the engine's camera keys and one per mod); on the game tab `barInterface` (language, font, cursor),
-  core.mainmenu's `barMenu`, core.game's pause band in `barGame`, `barRefined` after it; a tab button beyond the template's eight further
+  core.mainmenu's `barMenu`, core.game's pause band and match settings in `barGame`; a tab button beyond the template's eight further
   along its row; a page's scroll bar (template `ChatScrollbar`) when its groups do not fit (placements on the original's row grid, the
   columns 150 apart on the 940 page instead of 160, the remake's own).
 - `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`).

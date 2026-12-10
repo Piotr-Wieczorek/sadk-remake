@@ -16,7 +16,7 @@ public sealed class RuleMatchChecksumTests
     {
         var values = new ModSettings();
         values.Declare("t", new RuleTollSettings());
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("t", typeof(ITollRule), typeof(TollPerMatch)) },
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("t", typeof(ITollRule), typeof(TollPerMatch)) },
             values, new[] { ("core.game", EngineInfo.Version.ToString()), ("t", "1.0.0") });
         Assert.Empty(c.Diagnostics.Errors);
         return c;
@@ -56,9 +56,10 @@ public sealed class RuleMatchChecksumTests
         Assert.True(RulesPart(three) > 0);
         Assert.Equal(three.ComputeChecksum(), Mapless(catalog, 3).ComputeChecksum());
 
-        // the base game: no layer reads a match setting, no rule is layered, the rules add nothing
+        // the base game: its only layer that reads match settings (core.game.longWaterStreets) is off by default, no rule is
+        // layered, the rules add nothing
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
-        Assert.Empty(original.Rules.MatchBound);
+        Assert.Equal(new[] { "core.game.longWaterStreets", "core.game.waterStreetLength" }, original.Rules.MatchBound.Order(StringComparer.Ordinal));
         Assert.Equal(0, RulesPart(original));
     }
 }

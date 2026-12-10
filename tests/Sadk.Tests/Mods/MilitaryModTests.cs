@@ -64,8 +64,10 @@ public sealed class MilitaryModTests : IDisposable
         return world;
     }
 
-    // a building of the type for player 0 near its castle, with a street to the castle's flag when one is asked for
-    static Building Place(World world, RegistryEntry type, bool street)
+    // a building of the type for player 0 near its castle, with a street to the castle's flag when one is asked for; by the
+    // place command, or (byMenu false: a type play reaches by an upgrade, which the command refuses as the build menu does
+    // not offer it) as map scripts place buildings
+    static Building Place(World world, RegistryEntry type, bool street, bool byMenu = true)
     {
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -77,7 +79,8 @@ public sealed class MilitaryModTests : IDisposable
             if (HexGrid.Distance(c, castle.Cell) < 4 || !q.CanPlaceBuildingTypeAt(type.As<BuildingDef>(), c, 0)) continue;
             var path = new List<MapPos>();
             if (street && (!((IStreetNetQueries)net).PreviewStreet(0, StreetType.Land, new[] { castleFlag }, HexGrid.Step(c, 1), path) || path.Count < 2)) continue;
-            Assert.True(world.Execute(new PlaceBuilding(type.Id, c.X, c.Y), 0).Accepted);
+            if (byMenu) Assert.True(world.Execute(new PlaceBuilding(type.Id, c.X, c.Y), 0).Accepted);
+            else village.PlaceBuilding(world.System<PlayerTable>()[0], type, c);
             if (street) Assert.NotNull(net.BuildStreet(0, new[] { castleFlag }.Concat(path).ToList(), StreetType.Land));
             return village.BuildingAt(c)!;
         }
@@ -104,7 +107,7 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal("archery.towerScots", set.Registry.Get("building", "watchTower").As<BuildingDef>().Military.Upgrade?.Entry?.Key);
 
         var world = Match(set);
-        var b = Place(world, tower, false);
+        var b = Place(world, tower, false, byMenu: false);
         Assert.True(b.Finished);
         // an enemy carrier three cells away
         var carrierGood = set.Registry.Entries(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Carrier });
@@ -154,7 +157,7 @@ public sealed class MilitaryModTests : IDisposable
         foreach (int distance in new[] { 9, 10 })
         {
             var world = Match(set);
-            var b = Place(world, set.Registry.Get("building", "archery.towerBav"), false);
+            var b = Place(world, set.Registry.Get("building", "archery.towerBav"), false, byMenu: false);
             var carrierGood = set.Registry.Entries(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Carrier });
             var map = world.System<MapSystem>();
             var cell = HexGrid.Spiral(b.Cell, distance + 1).First(c => HexGrid.Distance(c, b.Cell) == distance && map.InMap(c)

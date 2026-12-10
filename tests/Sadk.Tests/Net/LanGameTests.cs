@@ -81,7 +81,7 @@ public sealed class LanGameTests
         using var refusing = TinCatLink.Listen(IPAddress.Loopback, 0, new Sadk.Net.Transport.TinCatPeerOptions { AcceptRemote = _ => false });
         using var refused = TinCatLink.ConnectInBackground("127.0.0.1", refusing.Port, TimeSpan.FromSeconds(3));
         Until(() => Drain(refused).Contains(NetLinkEventKind.Disconnected), () => { Drain(refusing); });
-        Assert.Empty(refusing.Users.Where(u => u != NetIds.Host));
+        Assert.DoesNotContain(refusing.Users, u => u != NetIds.Host);
 
         using var accepting = TinCatLink.Listen(IPAddress.Loopback, 0, new Sadk.Net.Transport.TinCatPeerOptions { AcceptRemote = ep => LanNetworks.IsLocal(ep.Address) });
         using var accepted = TinCatLink.ConnectInBackground("127.0.0.1", accepting.Port, TimeSpan.FromSeconds(3));

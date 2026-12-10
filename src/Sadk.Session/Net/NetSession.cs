@@ -173,24 +173,17 @@ public sealed record NetSessionOptions
     public NetGuid Guid { get; init; } = NetGuid.New();
 
     /// <summary>
-    /// The first join gate: the protocol version (the original's build version, 34688 = 0x8780, global S 008793c0). The
-    /// remake's sessions speak <see cref="NetSession.RemakeProtocolVersion"/>.
+    /// The first join gate: the protocol version (the original's field is its build version, 34688 = 0x8780, global
+    /// S 008793c0). The remake's sessions speak <see cref="NetSession.RemakeProtocolVersion"/>.
     /// </summary>
     public int ProtocolVersion { get; init; } = NetSession.RemakeProtocolVersion;
 
     /// <summary>
-    /// The second join gate: the hash of what can change simulation results (the original's build checksum over its scripts
-    /// and settings, S 0041f240); <see cref="NetSession.ContentHash"/>.
+    /// The second join gate: the hash of what can change simulation results and the lockstep build,
+    /// <see cref="NetSession.ContentHash(MatchIdentity)"/> (in the original's field, its build checksum over its scripts and
+    /// settings, S 0041f240).
     /// </summary>
     public int ContentHash { get; init; }
-
-    /// <summary>
-    /// Optional additional content hashes accepted by the host alongside <see cref="ContentHash"/> (e.g. a crossplay
-    /// host accepting both the 2014 DRM-free build checksum <see cref="NetSession.OriginalDrmFreeBuildChecksum"/> and
-    /// the unmodified retail DVD checksum <see cref="NetSession.OriginalRetailBuildChecksum"/>, which differ only in
-    /// visual <c>daytimes.xml</c>). Null or empty accepts only <see cref="ContentHash"/>.
-    /// </summary>
-    public IReadOnlyCollection<int>? AcceptedContentHashes { get; init; }
 
     /// <summary>
     /// The third join gate: the host's password, or the one a joiner types (MD5, no salt; none: 16 zero bytes).
@@ -253,12 +246,6 @@ public sealed record NetSessionOptions
     /// Null: the session has no maps to look in and keeps the host's map name (tests of the session alone).
     /// </summary>
     public Func<NetGuid, string?>? FindMap { get; init; }
-
-    /// <summary>
-    /// Returns a copy configured for crossplay with the original SAdK client
-    /// (<see cref="NetSession.OriginalProtocolVersion"/> = 34688, original wire events only).
-    /// </summary>
-    public NetSessionOptions AsCrossplay() => this with { ProtocolVersion = NetSession.OriginalProtocolVersion };
 }
 
 /// <summary>
@@ -279,19 +266,12 @@ public sealed record NetSessionOptions
 public sealed partial class NetSession : ICommandTransport, IDisposable
 {
     /// <summary>
-    /// The remake's own protocol version (the first join gate), in the remake's <c>0x5adc</c> range of ids beside the
-    /// original's 34688: a session on the remake's wire (the remake block of the game information, the state hashes,
-    /// commands without an original form).
+    /// The remake's protocol version (the first join gate), in the remake's <c>0x5adc</c> range of ids: the session's wire
+    /// is the remake's (the remake block of the game information, the state hashes, commands without an original form). The
+    /// original's build version (<c>NComm_GetBuildVersion</c> S 0041f230, 34688) differs, so an original client is refused
+    /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes.
     /// </summary>
     public const int RemakeProtocolVersion = 0x5adc0001;
-
-    /// <summary>
-    /// The original SAdK protocol version (<c>NComm_GetBuildVersion</c> S 0041f230, global S 008793c0 = <c>0x8780</c> = 34688).
-    /// When <see cref="NetSessionOptions.ProtocolVersion"/> equals this value, the session runs in crossplay mode:
-    /// <see cref="GameInformationEvent"/> uses the original class tag <c>0x66660101</c> (no remake block) and remake-only
-    /// events such as <see cref="StateHashesEvent"/> are not sent over the wire.
-    /// </summary>
-    public const int OriginalProtocolVersion = 34688;
 
     readonly object sync = new();
     readonly INetLink link;
@@ -351,11 +331,6 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
 
     public NetRole Role { get; }
     public bool IsHost => Role == NetRole.Host;
-    /// <summary>
-    /// True when the session speaks the original SAdK wire protocol (<see cref="OriginalProtocolVersion"/> = 34688) for
-    /// crossplay: original <c>0x66660101</c> game information (no remake tail) and no remake-only <c>0x3f001</c> events.
-    /// </summary>
-    public bool IsCrossplay => options.ProtocolVersion == OriginalProtocolVersion;
     public INetLink Link => link;
     public NetSessionOptions Options => options;
 
@@ -435,15 +410,21 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// simulation mods and their versions, the systems, the rules' layers, the named implementations, the startup settings,
     /// the engine version, the names of the match settings (their values come from the host), and, when there are any, the
     /// content hashes of the mods that are not built in and the Harmony patches on simulation code
-    /// (<see cref="MatchIdentity.ContentHashes"/>, <see cref="MatchIdentity.Patches"/>). It hashes the identity's bytes, so the
-    /// base game alone, which records neither, hashes as before those parts existed.
+    /// (<see cref="MatchIdentity.ContentHashes"/>, <see cref="MatchIdentity.Patches"/>), and the lockstep build
+    /// (<see cref="LockstepBuild.Id"/>): two builds of one version whose simulation code differs do not join.
     /// </summary>
-    public static int ContentHash(MatchIdentity identity)
+    public static int ContentHash(MatchIdentity identity) => ContentHash(identity, LockstepBuild.Id);
+
+    /// <summary>
+    /// <see cref="ContentHash(MatchIdentity)"/> for a given lockstep build: a SHA-256 over the identity's bytes with the
+    /// match settings' values left out, followed by the build id's UTF-8 bytes.
+    /// </summary>
+    public static int ContentHash(MatchIdentity identity, string build)
     {
         var blank = identity with { MatchSettings = identity.MatchSettings?.Select(s => (s.Name, "")).ToList() };
         var w = new SimBinaryWriter();
         blank.Write(w);
-        var hash = SHA256.HashData(w.Written);
+        var hash = SHA256.HashData([.. w.Written, .. System.Text.Encoding.UTF8.GetBytes(build)]);
         return BitConverter.ToInt32(hash, 0);
     }
 

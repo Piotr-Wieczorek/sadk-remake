@@ -132,37 +132,18 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// core.game's rule <c>production.productAmount</c> as the original: a harvest of the Bavarians' farm (<c>corn</c> 2) puts down 2
-    /// units, 4 under <c>sacrifice_nilflood</c>; the Egyptians' farm (<c>egyptCorn</c> 1) puts down 1 with or without
-    /// <c>sacrifice_nilfloodEgypt</c>, since the original doubles only the literal <c>corn</c> (S 00661c50).
+    /// core.game's <c>production.productAmount</c> (<c>CoreGameProductAmount</c>): the blessing doubles every farm's product, so
+    /// the Bavarians' doubles <c>corn</c> and the Egyptians' doubles <c>egyptCorn</c>; without a blessing nothing changes. The
+    /// original doubles only the literal <c>corn</c> (S 00661c6f), so the Egyptians' blessing changed nothing there.
     /// </summary>
     [Heavy]
     [Fact]
-    public void TheOriginalRuleDoublesOnlyCorn()
+    public void TheBlessingDoublesEachTribesGrain()
     {
         if (Farm("bavarians", null, 3) is not { } bavarians) return;
         Assert.Equal(new[] { 2, 2, 2 }, bavarians.PerHarvest);
         Assert.Equal(new[] { 4, 4, 4 }, Farm("bavarians", "sacrifice_nilflood", 3)!.PerHarvest);
         Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", null, 3)!.PerHarvest);
-        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3)!.PerHarvest);
-    }
-
-    /// <summary>
-    /// The refined mod (<c>{core.game, refined}</c>, its rule <c>Refined.FieldBlessingOfEveryFarm</c>): the blessing doubles every
-    /// farm's product, so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles <c>egyptCorn</c>; without a
-    /// blessing nothing changes. With its setting <c>refined.fieldBlessing</c> off the rule is the original's again.
-    /// </summary>
-    [Heavy]
-    [Fact]
-    public void TheRefinedModDoublesEachTribesGrain()
-    {
-        var refined = MatchKit.Available ? MatchKit.RefinedCatalog() : null;
-        if (Farm("bavarians", "sacrifice_nilflood", 3, refined) is not { } bavarians) return;
-        Assert.Equal(new[] { 4, 4, 4 }, bavarians.PerHarvest);
-        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", null, 3, refined)!.PerHarvest);
-        Assert.Equal(new[] { 2, 2, 2 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, refined)!.PerHarvest);
-        var off = MatchKit.RefinedCatalog(("fieldBlessing", "false"));
-        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, off)!.PerHarvest);
-        Assert.Equal(new[] { 4, 4, 4 }, Farm("bavarians", "sacrifice_nilflood", 3, off)!.PerHarvest);
+        Assert.Equal(new[] { 2, 2, 2 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3)!.PerHarvest);
     }
 }

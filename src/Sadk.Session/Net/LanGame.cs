@@ -8,7 +8,7 @@ namespace Sadk.Session.Net;
 /// <summary>
 /// A host's LAN announcement of its room: the transport's <c>BC_*</c> methods as the original's LAN host (role 2) would run
 /// them over a <see cref="NetSession"/> (lan-and-transport.md §3.1–§3.3). Nothing in the original starts them (no screen offers
-/// a LAN game); the remake's LAN games do, with the original's wire and rules:
+/// a LAN game); the remake's LAN games between remakes do, with the original's announcement record and transport:
 /// <list type="bullet">
 /// <item><description><c>BC_Start</c> S 0041aa90 (host): the own record (<see cref="InfoOf"/>) and the UDP socket on
 /// <c>broadcastPort + 1</c>, which answers each query unicast (<see cref="TinCatLanAnnouncer"/>, <c>TinCatBCast_ServerPoll</c>

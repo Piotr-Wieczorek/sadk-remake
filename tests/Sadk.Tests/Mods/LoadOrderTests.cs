@@ -53,12 +53,28 @@ public sealed class LoadOrderTests : IDisposable
     {
         Assert.Empty(LoadOrder.Resolve(kit.Catalog(), Array.Empty<string>()).Order);
         kit.Mod("core.game");
-        kit.Mod("refined", extra: Deps("<Requires id=\"core.game\"/>"));
+        kit.Mod("layers", extra: Deps("<Requires id=\"core.game\"/>"));
         kit.Mod("aaa");
-        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "aaa", "refined", "core.game" });
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "aaa", "layers", "core.game" });
         Assert.Empty(errors);
-        // refined is ordered as any other mod: after what it requires, else by its id
-        Assert.Equal(new[] { "aaa", "core.game", "refined" }, order.Select(m => m.Id));
+        // a mod that wraps core.game's rules is ordered as any other: after what it requires, else by its id
+        Assert.Equal(new[] { "aaa", "core.game", "layers" }, order.Select(m => m.Id));
+    }
+
+    /// <summary>
+    /// A profile that names a mod no longer installed (removed, or retired as <c>refined</c> was) still loads the others: the
+    /// missing mod is a warning and is left out. A mod that requires it stays an error.
+    /// </summary>
+    [Fact]
+    public void AnEnabledModThatIsNotInstalledIsAWarning()
+    {
+        kit.Mod("kept");
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "kept", "refined" });
+        Assert.False(errors.HasErrors);
+        Assert.Contains(errors.Warnings, w => w.Owner == "refined" && w.Message.Contains("not installed"));
+        Assert.Equal(new[] { "kept" }, order.Select(m => m.Id));
+        kit.Mod("needy", extra: Deps("<Requires id=\"refined\"/>"));
+        Assert.True(LoadOrder.Resolve(kit.Catalog(), new[] { "needy", "refined" }).Errors.HasErrors);
     }
 
     [Fact]

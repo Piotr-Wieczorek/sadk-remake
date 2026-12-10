@@ -12,4 +12,6 @@
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../Sadk.Net/Sadk.Net.csproj" />
   </ItemGroup>
+  <!-- the lockstep build id (LockstepBuild.Id) -->
+  <Import Project="LockstepBuild.targets" />
 </Project>

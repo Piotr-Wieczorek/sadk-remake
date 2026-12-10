@@ -182,7 +182,7 @@ public sealed class TcpLockstepTests
             ? NetSession.ContentHash(MatchIdentity.Of(MatchKit.Catalog(), MatchKit.Registry))
             : 0x11223344;
         int wrongHash = MatchKit.Available
-            ? NetSession.ContentHash(MatchIdentity.Of(MatchKit.RefinedCatalog(), MatchKit.Registry))
+            ? NetSession.ContentHash(MatchIdentity.Of(MatchKit.RuleLayersCatalog(), MatchKit.Registry))
             : 0x55667788;
         Assert.NotEqual(contentHash, wrongHash);
 

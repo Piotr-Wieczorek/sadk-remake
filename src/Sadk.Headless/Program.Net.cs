@@ -23,6 +23,7 @@ static partial class Program
     /// </summary>
     static int NetCommand(Dictionary<string, string> opts, bool hosting)
     {
+        Console.WriteLine($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
         var mapName = opts.GetValueOrDefault("map") is { Length: > 0 } m ? m
             : hosting ? throw new InvalidOperationException("--map=<name> needed") : "";
         var (_, output) = Locate(opts);
@@ -46,13 +47,10 @@ static partial class Program
         var catalog = set.Simulation!;
         int port = IntOption(opts, "port", 5479);
         string hostAddr = opts.GetValueOrDefault("host") is { Length: > 0 } h ? h : "127.0.0.1";
-        // --crossplay: the original's wire (protocol 34688, no remake block, the original's build checksum), over TinCat, the
-        // world built from the session as the original's SetupSession builds it (a remake standing in for an original peer)
-        bool crossplay = opts.ContainsKey("crossplay");
         // --lan: the LAN game (lan-and-transport.md §3.2, §3.3) over TinCat: the host announces its session on the network.ini
         // broadcast port, the joiner searches the network and joins the first game it finds (--game=<name>: the one of that name)
         bool lan = opts.ContainsKey("lan");
-        bool useTinCat = crossplay || lan || string.Equals(opts.GetValueOrDefault("transport"), "tincat", StringComparison.OrdinalIgnoreCase);
+        bool useTinCat = lan || string.Equals(opts.GetValueOrDefault("transport"), "tincat", StringComparison.OrdinalIgnoreCase);
         var ini = vfs.Find(NetworkIni.FileName) is { } iniEntry ? NetworkIni.Parse(vfs.ReadAllBytes(iniEntry)) : new NetworkIni();
         LanAnnouncement? announcement = null;
         double wait = SecondsOption(opts, "wait", 60) ?? 60;
@@ -66,12 +64,6 @@ static partial class Program
             StallTimeoutSeconds = SecondsOption(opts, "stall-timeout", 30),
             FindMap = guid => MatchMaps.FindByGuid(vfs, guid.Value)?.Name,
         };
-        if (crossplay)
-            options = options.AsCrossplay() with
-            {
-                // both sides are remakes here: the reference installation's checksum stands for the original's
-                ContentHash = NetSession.OriginalDrmFreeBuildChecksum,
-            };
         Console.WriteLine($"[{tag}] transport {(useTinCat ? "tincat" : "tcp")}, content hash {options.ContentHash:x8}, protocol {options.ProtocolVersion:x8}");
 
         LoadedMap? map = null;
@@ -100,10 +92,8 @@ static partial class Program
                     link = tcp;
                     boundPort = tcp.Port;
                 }
-                session = crossplay
-                    ? HostCrossplayRoom(link, catalog.Commands, options, map, opts)
-                    : NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record,
-                        map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty);
+                session = NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record,
+                    map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty);
                 Console.WriteLine($"[host] session on {bindIp}:{boundPort}: {map.Ref.Path}, {session.Description.MaxPlayers} players, waiting for the human slots");
                 if (lan)
                 {
@@ -151,7 +141,7 @@ static partial class Program
         MatchSetup localSetup;
         if (session.Description.Setup is null)
         {
-            // the original's wire: the map by the session's GUID, the setup as SetupSession S 004562d0 fills it
+            // a room (the game's LAN or lobby host): the map by the session's GUID, the setup as SetupSession S 004562d0 fills it
             if (map is null)
             {
                 if (MatchMaps.FindByGuid(vfs, session.Description.MapGuid.Value) is not { } found)
@@ -162,7 +152,7 @@ static partial class Program
                 }
                 map = MatchMaps.Load(vfs, set.Registry, found.Path);
             }
-            localSetup = session.BuildCrossplaySetup(map.Ref, tribe => NetSession.NationForTribe(set.Registry, tribe));
+            localSetup = session.BuildRoomSetup(map.Ref, tribe => NetSession.NationForTribe(set.Registry, tribe));
         }
         else
         {
@@ -225,8 +215,7 @@ static partial class Program
 
         // the end: the sides compare their state hashes at the same tick
         session.ShareStateHashes(world.Tick, world.ComputeStateHashes());
-        // the original's wire carries no state hashes: there the checksums alone judge the run
-        int peers = session.IsCrossplay ? 0 : Math.Max(0, session.ExpectedChecksums - 1);
+        int peers = Math.Max(0, session.ExpectedChecksums - 1);
         var deadline = Stopwatch.StartNew();
         IReadOnlyList<DesyncReport> compared = Array.Empty<DesyncReport>();
         bool desync = session.Notices.Any(n => n.Kind == SessionNoticeKind.Desync);
@@ -296,36 +285,6 @@ static partial class Program
             Thread.Sleep(10);
         }
         throw new TimeoutException($"no LAN game{(game is { Length: > 0 } ? $" named '{game}'" : "")} answered within {wait} s");
-    }
-
-    /// <summary>
-    /// The host's room on the original's wire (<c>--crossplay</c>): <see cref="NetSession.HostRoom"/> on the map's name and
-    /// GUID with as many slots as the map has start positions (at most six); <c>--slots</c> names the slots after the
-    /// host's, in order: <c>remote</c> (open for a joiner, the default), <c>computer</c> (an AI) or <c>closed</c>.
-    /// </summary>
-    static NetSession HostCrossplayRoom(INetLink link, CommandRegistry commands, NetSessionOptions options, LoadedMap map, Dictionary<string, string> opts)
-    {
-        var guid = map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty;
-        int players = Math.Clamp(map.Map.Info.StartPositions.Count, 1, SessionDescription.SlotCount);
-        var session = NetSession.HostRoom(link, commands, options, Path.GetFileNameWithoutExtension(map.Ref.Path), guid, players,
-            startResources: (sbyte)IntOption(opts, "resources", 2), winCondition: (sbyte)IntOption(opts, "win", 0),
-            fogOfWar: (sbyte)(opts.ContainsKey("reveal") ? 1 : 0));
-        var kinds = opts.GetValueOrDefault("slots")?.Split(',', StringSplitOptions.TrimEntries) ?? Array.Empty<string>();
-        for (int i = 0; i < kinds.Length && i + 1 < players; i++)
-        {
-            int slot = i + 1;
-            switch (kinds[i].ToLowerInvariant())
-            {
-                case "computer":
-                case "ai":
-                    session.SetSlotSetup(slot, SlotKindNet.Ai, 0, -1, (sbyte)slot, -1);
-                    break;
-                case "closed":
-                    session.SetSlotSetup(slot, SlotKindNet.Closed, -1, -1, -1, -1);
-                    break;
-            }
-        }
-        return session;
     }
 
     static void PrintNotices(string tag, NetSession session)

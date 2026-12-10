@@ -561,14 +561,15 @@ public sealed class MapScriptTests
     }
 
     /// <summary>
-    /// <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half: the corners moved by −4 on both axes and clamped
-    /// (S 006732c4..00673327), so the rectangle grows only towards the minimum.
+    /// <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half, as core.game fixes it: the rectangle grown by 4 on every side
+    /// and clamped (the original grows it only towards the minimum, S 006732c4..00673327).
     /// </summary>
     [Theory]
-    [InlineData(10, 12, 20, 25, 6, 8, 20, 25)]
-    [InlineData(2, 1, 3, 3, 0, 0, 3, 3)]
+    [InlineData(10, 12, 20, 25, 6, 8, 24, 29)]
+    [InlineData(2, 1, 3, 3, 0, 0, 7, 7)]
     [InlineData(70, 70, 79, 79, 66, 66, 79, 79)]
-    public void ThePatternFlushRectGrowsOnlyTowardsTheMinimum(int x0, int y0, int x1, int y1, int ex0, int ey0, int ex1, int ey1) =>
+    [InlineData(40, 40, 40, 40, 36, 36, 44, 44)]
+    public void ThePatternFlushRectGrowsOnEverySide(int x0, int y0, int x1, int y1, int ex0, int ey0, int ex1, int ey1) =>
         Assert.Equal(new GridRect(ex0, ey0, ex1, ey1), ResourceSystem.PatternFlushRect(new GridRect(x0, y0, x1, y1), 80, 80));
 
     /// <summary>

@@ -15,7 +15,7 @@ public class NavalCombatFixModTests
     public void Builds_beside_core_game()
     {
         // the pieces' [MatchSetting] properties name the mod's settings: the catalog checks them against the declared ones
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, Declared());
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, Declared());
         Assert.Empty(c.Diagnostics.Errors);
     }
 

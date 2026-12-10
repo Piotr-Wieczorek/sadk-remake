@@ -22,7 +22,6 @@ public sealed partial class TextTableTests
         ("!core.mainmenu.", "src/Base/core.mainmenu/assets/game/language/{0}/core.mainmenu.txt"),
         ("!tools.assetbrowser.", "src/Mods/Tools.AssetBrowser/assets/game/language/{0}/tools.assetbrowser.txt"),
         ("!tools.mapviewer.", "src/Mods/Tools.MapViewer/assets/game/language/{0}/tools.mapviewer.txt"),
-        ("!refined.", "src/Mods/Refined/assets/game/language/{0}/refined.txt"),
     };
 
     static readonly string[] Languages = { "en", "de" };
@@ -107,10 +106,10 @@ public sealed partial class TextTableTests
                 if (s.Choices is { } choices) keys.UnionWith(choices.Select(s.ChoiceKey));
             }
         }
-        // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's, refined's)
+        // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
         var mods = new ModSettings();
         mods.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
-        mods.Declare("refined", new global::Refined.RefinedSettings());
+        mods.Declare("core.game", new Core.Game.CoreGameMatchSettings());
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);
@@ -126,12 +125,13 @@ public sealed partial class TextTableTests
     public void EveryShippedModSettingHasItsLabel()
     {
         var root = Root();
-        var mods = new ModSettings();
-        mods.Declare("refined", new global::Refined.RefinedSettings());
-        var table = Table(root, Owners.Single(o => o.Prefix == "!refined.").Tables);
-        foreach (var d in mods.Declarations)
+        // core.game's match settings (its simulation's settings stage)
+        var core = new ModSettings();
+        core.Declare("core.game", new Core.Game.CoreGameMatchSettings());
+        var coreTable = Table(root, Owners.Single(o => o.Prefix == "!core.game.").Tables);
+        foreach (var d in core.Declarations)
             foreach (var lang in Languages)
-                Assert.Contains("!" + d.Name, table[lang]);
+                Assert.Contains("!" + d.Name, coreTable[lang]);
     }
 
     [Fact]

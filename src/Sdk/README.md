@@ -96,7 +96,7 @@ machine, without a window there unless it has a desktop.
   <Title>Vikings</Title>
   <Description>A fourth tribe.</Description>
   <Dependencies>
-    <Requires id="core.game" version="^0.2"/>   <!-- only to read or change the base game's entries -->
+    <Requires id="core.game" version="^0.3"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
     <Incompatible id="old.vikings"/>
   </Dependencies>
@@ -117,7 +117,7 @@ simulation project with `Private="false"`, and in the game both share one copy o
 Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
 
 Give every mod you build on a range, `core.game` and `core.mainmenu` too: they carry the game's version ("The supported surface" below),
-and `^0.2` refuses the first version that may break your mod, at load and with a message, instead of failing when the
+and `^0.3` refuses the first version that may break your mod, at load and with a message, instead of failing when the
 changed code first runs, perhaps in a match. `validate-mods` warns of a mod that names a built-in mod, or whose code uses
 one's assembly, without a range.
 
@@ -452,14 +452,13 @@ your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when
 may be combined, the marked members follow your own section.
 
 **Only simulation state in the checksum.** The lockstep checksum every machine sends is pluggable: the base game's part
-is the original's checksum (so a match without simulation mods can play against the original), and each simulation mod
-adds its own after it, through its systems' `WriteChecksum` and their `[Saved]` members. So put only what the simulation
-reads and changes there. A mod with a client side keeps that side's state in its client code: nodes, its HUD, `User`
-settings, presentation documents. Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI
-choice or anything a player sets for themselves differs between machines and would make every match with your mod look
-desynchronised. The client changes the simulation only by commands, which every machine runs at the same tick. The engine
-helps: a mod's simulation assembly may not reference Godot, and simulation code sees startup and match settings, never
-`User` ones.
+is the original's checksum (its order and field rules), and each simulation mod adds its own after it, through its
+systems' `WriteChecksum` and their `[Saved]` members. So put only what the simulation reads and changes there. A mod
+with a client side keeps that side's state in its client code: nodes, its HUD, `User` settings, presentation documents.
+Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
+themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
+simulation only by commands, which every machine runs at the same tick. The engine helps: a mod's simulation assembly
+may not reference Godot, and simulation code sees startup and match settings, never `User` ones.
 
 **Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
 named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
@@ -660,8 +659,8 @@ pick beside a first level), the interface gets it with a default body that answe
 written before keeps compiling and loading. But a wrapper that implements the interface itself gets that default too: it
 runs on your layer and never asks below, so a mod beneath yours that answers the new member is silenced, without a word.
 The layer class gets the new member as a virtual that asks below, so your wrapper passes it down without a rebuild. A
-member you do not override is never your concern: `DefenderBlocks` in refined overrides `HitThreshold` and leaves
-`StrikeValue` and `Damage` to the layer class. The game warns of a wrapper that leaves a member to the interface's
+member you do not override is never your concern: the `ShieldWall` of `IStrikeRule`'s doc comment overrides `Damage`
+and leaves `HitThreshold` and `StrikeValue` to the layer class. The game warns of a wrapper that leaves a member to the interface's
 default while a layer below answers it (`[mod] Class: leaves rule.Member to the interface's default; …`, in the log, on
 the mods screen after Apply and in `validate-mods`). A replacement (no layer below) implements the interface.
 
@@ -671,12 +670,13 @@ take the larger of your value and below's where yours is a minimum; turn only th
 (`base.HalfType(q) == StreetType.Land`) into yours. A wrapper that answers some queries without asking below silences every
 mod beneath it for those queries, and a replacement silences them all, so replace only when your rule is meant to be the
 whole decision. Where the rule below must not see a part of the query, ask it with that part changed
-(`base.AllowsCell(q with { MaxDepth = int.MaxValue })`, refined's water streets of any depth). The shipped mods do so:
-`src/Mods/Refined/RefinedRules.cs`, `tests/TestMods/ScotsRoadsMod`.
+(`base.AllowsCell(q with { MaxDepth = int.MaxValue })`, core.game's water streets of any depth). core.game's own layer
+does so (`Core.Game.Net.WaterStreetsByLength`, `src/Sadk.Simulation/Net/WaterStreetRule.cs`), and so does
+`tests/TestMods/ScotsRoadsMod`.
 
 A rule's parameters are startup settings too: a public property with `[StartupSetting("name")]` gets the setting's value
 when the mods load (it must be a declared startup setting of the property's type: `bool`, `int`, `float`, `double`,
-`string` or an enum), and the match records the values with the implementation (`refined:Refined.Fish[factor=3]`):
+`string` or an enum), and the match records the values with the implementation (`fisheries:Fisheries.RichFisheries[fishFactor=3]`):
 
 ```csharp
 [Rule(Setting = "richFisheries")]
@@ -693,15 +693,17 @@ A switch or a parameter may be a match setting instead (`SettingScope.Match`; a 
 `[MatchSetting("name")]`): each match decides with the value it starts with, and keeps it to its end. A match with the switch
 off does not have your layer (the implementation below runs, so one must exist); a change in the options applies to the next
 match. The match saves, logs and checksums the values (`World.MatchSettings`), so a load and a replay run as the match did.
-refined switches its fixes this way. Named pieces and systems take match settings the same way ("Named pieces stack",
+core.game switches its changes of taste this way: `Core.Game.Net.WaterStreetsByLength` by `core.game.longWaterStreets`, its
+length by `core.game.waterStreetLength` (`CoreGameMatchSettings`, both off or at their defaults unless a match chooses
+them). Named pieces and systems take match settings the same way ("Named pieces stack",
 "Settings").
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
-and replay record which implementations ran, and a match whose rules differ from the base game's no longer runs in step
-with the original. `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
+and replay record which implementations ran. `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
-buildings a goods distribution group serves); the shipped `refined` mod changes both. A mod may declare rules of its own
+buildings a goods distribution group serves); core.game implements both, with the original's bugs fixed
+(`CoreGameProductAmount`, `CoreGameGroupMembership`). A mod may declare rules of its own
 (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change, as core.game does
 for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Entities`, `Core.Game.Military`, `Core.Game.Navy`,
 `Core.Game.Net`, `Core.Game.Settlers`, `Core.Game.Transport`, `Core.Game.Victory`, `Core.Game.Village`):
@@ -709,40 +711,40 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 - `military.groupSuperiority` (`IGroupSuperiorityRule`): how much a sword group gains per extra member (0.2 in the
   original, kept in `[0, 1]`); `GroupSuperiorityQuery` passes the striker's owner and the sacrifices' view, so a doctrine
   reads `q.Sacrifices.RunningOf(q.Player)` (the test mod `tests/TestMods/HumanWaveMod`);
-- `military.strike` (`IStrikeRule`, base `OriginalStrike`): a soldier's strike in numbers. `HitThreshold` decides whether
-  it hits (below a draw `% 100`; the original takes the striker's own blocking chance, +50 against a moving opponent, a
-  bow's hit-chance factor; the query also carries the opponent's chance), `StrikeValue` what a sword's hit deals (the base
+- `military.strike` (`IStrikeRule`, core.game's `CoreGameStrike`): a soldier's strike in numbers. `HitThreshold` decides
+  whether it hits (below a draw `% 100`; core.game takes the defender's blocking chance, +50 against a moving opponent, a
+  bow's hit-chance factor; the query carries both chances, the original took the striker's own, S 007798d0), `StrikeValue` what a sword's hit deals (the base
   value times the group multiplier, rounded), `Damage` what a hit takes (`max(1, value − armour)`, a projectile's too).
   A mod's own shot asks the same rule (`military.StrikeRules.HitThresholdOf(q)`, `DamageOf(q)`), so another mod's change
-  holds for it; refined's `DefenderBlocks` takes the opponent's chance;
-- `military.soldierUpgrade` (`ISoldierUpgradeRule`, base `OriginalSoldierUpgrade`): the lowest level a barracks' promotion
-  may make (0 in the original, so a weapon and a drink in its output stock become a new soldier and the coin stays there,
-  S 00569970); refined's `PromoteOnlySoldiers` starts at 1;
+  holds for it;
+- `military.soldierUpgrade` (`ISoldierUpgradeRule`, base `CoreGameSoldierUpgrade`): the lowest level a barracks' promotion
+  may make (1 in core.game; 0 in the original, so a weapon and a drink in its output stock became a new soldier and the coin
+  stayed there, S 00569970);
 - `military.promotionOrder` (`IPromotionOrderRule`, base `OriginalPromotionOrder`): the order in which a try of the
   promotion looks at its levels (ascending in the original); it changes only the order (below, "Barracks");
 - `military.attackReach` (`IAttackReachRule`, base `OriginalAttackReach`): the share of a building's available soldiers it
   can send against a target at a distance (1 up to 12 cells, 0 from 24 in the original, S 00574fe0), overland or by sea
   (`AttackReachQuery.BySea`, with the sea link's harbours); every count of attackers and defenders asks it (below,
   "Attacks across the water");
-- `village.placeBuilding` (`IPlaceBuildingRule`, base `OriginalPlaceBuilding`): whether a place command may place its type
+- `village.placeBuilding` (`IPlaceBuildingRule`, base `CoreGamePlaceBuilding`): whether a place command may place its type
   for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
-  type (the original allows every type, S 00781980); refined's `PlaceOnlyWhatTheMenuOffers` allows only what the build menu
-  offers;
-- `map.patternFlush` (`IPatternFlushRule`, base `OriginalPatternFlush`): the cells whose construction flags are recomputed
-  after a map script exchanged patterns (the original reaches 4 cells towards the origin only, S 006730e0); refined's
-  `PatternFlushBothWays` reaches 4 cells on every side;
+  type; core.game allows only what the build menu offers (the original allows every type, S 00781980);
+- `map.patternFlush` (`IPatternFlushRule`, base `CoreGamePatternFlush`): the cells whose construction flags are recomputed
+  after a map script exchanged patterns: 4 cells on every side in core.game (the original reaches 4 cells towards the
+  origin only, S 006730e0);
 - `navy.routeCapacity` (`IRouteCapacityRule`): how many ships of one player a sea route takes (one in the original), the
   query saying whether the ship would be a ferry;
-- `net.streetUpgrade` (`IStreetUpgradeRule`, base `OriginalStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
+- `net.streetUpgrade` (`IStreetUpgradeRule`, base `CoreGameStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
   which carrier a street orders (`Order`); the query carries the owner's tribe, its second-carrier good, the street's type
   and its running traffic average;
 - `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
   owner, tribe, kind and, for a street carrier on his own street, that street's type;
-- `net.streetSplit` (`IStreetSplitRule`, base `OriginalStreetSplit`): the type both halves get when a flag placed on a
-  street splits it (land in the original, S 00666900); refined's `PavedHalvesStayPaved` keeps a paved street's halves paved;
+- `net.streetSplit` (`IStreetSplitRule`, base `CoreGameStreetSplit`): the type both halves get when a flag placed on a
+  street splits it; core.game keeps a paved street's halves paved (land in the original, S 00666900);
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
-  refined's `WaterStreetsByLength` allows any depth up to a length;
+  core.game's `WaterStreetsByLength` (match setting `core.game.longWaterStreets`, off by default) allows any depth up to a
+  length;
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
 - `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`: the computer players' (below, "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
@@ -1030,8 +1032,9 @@ the world, since the button and the estimates ask the same steps; only `PrepareS
 original does, or the match leaves the original's step.
 
 `FindSeaLink` may return a pair of your own type (`SeaLinkPair` is a record to derive from) that carries what your
-`PrepareShip` needs: the ship you chose and how to take it. refined's `SeaAttackShipsCarryTheirFight` counts only a ship that
-can carry the fight (`src/Mods/Refined/RefinedSeaLink.cs`). A defence by sea overrides `DefendsBySea`, `FindSeaLink` (each
+`PrepareShip` needs: the ship you chose and how to take it; override `ShipFor` to answer with that ship, since core.game's
+`FindSeaLink` keeps a link only when `ShipFor` finds a ship that can carry the attack (and `CountsAsReady` counts a ship on
+a mission only for the fight it carries, the original's bug S 005b48c0 fixed). A defence by sea overrides `DefendsBySea`, `FindSeaLink` (each
 building its own best pair of harbours, a landing on the target's landmass and a home on its own) and `PrepareShip`, and,
 since both ends of a defender's route are its own, a mission layer whose `LoadingEnd` and `LandingEnd` pick them by the
 target's landmass; the dispatch asks each building once, so nobody is sent twice:
@@ -2042,7 +2045,10 @@ its numbers never change. A rule gains a member only as a fuller answer to the s
 replacements and a virtual on its layer class for wrappers (above, "Game rules"); a new question is a new rule.
 
 **Deprecation.** A marked member on its way out stays one released version with `[Obsolete("use …; removed in 0.4",
-DiagnosticId = "SADK0001")]`: your build warns with that id and the message names the replacement. Move to the
+DiagnosticId = "SADK0001")]`: your build warns with that id and the message names the replacement. In 0.3: SADK0001
+`ModContext.OriginalBuildChecksum`; SADK0002 the rule bases core.game renamed when it fixed the original's bugs
+(`OriginalPatternFlush`, `OriginalPlaceBuilding`, `OriginalSoldierUpgrade`, `OriginalStreetSplit`,
+`OriginalStreetUpgrade`: derive from their `CoreGame…` names, which behave as the old names do now). Move to the
 replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0001</NoWarn>`) only while you do. The next
 release removes the member, which is a break, so it raises the minor.
 
@@ -2060,8 +2066,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
 - `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
-- `Core.Game.Entities`: `Animal`, `DoodadSystem.Add`, `DoodadSystem.ById`, `DoodadSystem.FindAt`,
-  `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
+- `Core.Game.Entities`: `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`, `DoodadSystem.ById`,
+  `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
   `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
   `IPatternFlushRule`, `MapEntity`, `OriginalPatternFlush`, `PatternFlushLayer`, `PatternFlushQuery`,
@@ -2087,9 +2093,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
   `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
   `StrikeRules.TakeDamage`, `StrikeValueQuery`
-- `Core.Game.Military.Barracks`: `IPromotionOrderRule`, `ISoldierUpgradeRule`, `OriginalPromotionOrder`,
-  `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
-  `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
+- `Core.Game.Military.Barracks`: `CoreGameSoldierUpgrade` (since 0.3), `IPromotionOrderRule`, `ISoldierUpgradeRule`,
+  `OriginalPromotionOrder`, `OriginalSoldierUpgrade`, `PromotionOrderLayer`, `PromotionOrderQuery`,
+  `SoldierTraining.SetSlotGood`, `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
 - `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `DockingPosition`, `ExpeditionArrival`,
   `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`, `FerryContext`,
   `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IMilitaryMission`,
@@ -2103,10 +2109,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`, `ShipCargo.UnloadOnePackage`,
   `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
   `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
-- `Core.Game.Net`: `Flag`, `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`,
-  `OriginalStreetUpgrade`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`,
-  `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`,
-  `WaterStreetLengthQuery`
+- `Core.Game.Net`: `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `Flag`, `IStreetSplitRule`,
+  `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
+  `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`,
+  `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
   `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
@@ -2172,11 +2178,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
   `VictoryConditionQuery`, `VictoryContext`, `VictorySystem.Condition`, `VictorySystem.ConditionName`,
   `VictorySystem.Context`, `VictorySystem.DeclareWinner`, `WinConditions`
-- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`, `IPlaceBuildingRule`,
-  `IProductionCycle`, `ISettlerOrders`, `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`,
-  `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
-  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
-  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`,
+  `CoreGamePlaceBuilding` (since 0.3), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`, `OrderContext`,
+  `OriginalPlaceBuilding`, `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`,
+  `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
+  `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`,
+  `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`

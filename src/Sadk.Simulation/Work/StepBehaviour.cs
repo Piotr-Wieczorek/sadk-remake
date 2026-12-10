@@ -147,7 +147,7 @@ public abstract class StepBehaviour : WorkBehaviour
     /// The original's productivity gains 0.25 per product and loses 0.05 every 600 ticks (S 00538460, S 00537ba0), so it
     /// counts products, not working time: every original building produces well within 3000 ticks and reads 100% while it
     /// works, and a cycle longer than that would sink towards 0 however busy the building is. A step-list job counts its long
-    /// work as the short cycles it stands for. No original building runs a step list, so the faithful mode is unchanged.
+    /// work as the short cycles it stands for. No original building runs a step list, so the base game's buildings are unchanged.
     /// </summary>
     int ProductivityEvents(in WorkContext job, JobState s)
     {

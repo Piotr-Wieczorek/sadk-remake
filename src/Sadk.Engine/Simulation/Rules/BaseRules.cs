@@ -18,9 +18,10 @@ public readonly record struct ProductAmountQuery(BuildingDef Type, int Slot, Reg
 
 /// <summary>
 /// <c>production.productAmount</c>: how many units of its good a product slot yields when a building delivers it. The base
-/// game's (core.game): the original's <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50 →
-/// <c>SacrificeModifiers::ApplyAmountDoubling</c> S 00663450, the amount doubled while <see cref="ProductAmountQuery.DoublingFlag"/>
-/// is above 0 and the good is the one the original compares literally (<c>corn</c> 0x17626a03, S 00661c6f). Asked by the
+/// game's (core.game, after <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50 →
+/// <c>SacrificeModifiers::ApplyAmountDoubling</c> S 00663450): the amount doubled while <see cref="ProductAmountQuery.DoublingFlag"/>
+/// is above 0 and the building is a farm (working mode 2) or the good is <c>corn</c> 0x17626a03 (the only good the original
+/// compares, S 00661c6f; its fix doubles every farm's product). Asked by the
 /// delivery of a finished cycle (<c>DeliverProducts</c> S 00565990), the extra packages a gatherer puts down
 /// (<c>PutDownPackage</c> S 0077a8e0) and the building's sacrifice buff in the presentation (<c>S2CG::Building::Update</c>
 /// S 006abcf0).
@@ -65,8 +66,9 @@ public readonly record struct GroupMembershipQuery(int Player, RegistryEntry Goo
 /// built by <c>InitFromTribe</c> S 005c1370 from the types whose product needs a good of the group) hands its good out by
 /// turns to its entries' building types (<c>GoodOrderBucket_SelectByArrangement</c> S 00652b70, from
 /// <c>SelectOrderForNode</c> S 00652e00); a need whose type has no entry is never picked. The rule decides, when such a need is
-/// met, whether its type joins the group. The base game's (core.game): never, as the original (<c>ArrangementBase::ReleaseId</c>
-/// S 005c3220 finds no entry and does nothing).
+/// met, whether its type joins the group. The base game's (core.game): always, with the type's default weight; the original
+/// never admits one (<c>ArrangementBase::ReleaseId</c> S 005c3220 finds no entry and does nothing), so a building that needs a
+/// grouped good for another reason than its product never receives it.
 /// </summary>
 [ModApi]
 [GameRule("transport.groupMembership")]

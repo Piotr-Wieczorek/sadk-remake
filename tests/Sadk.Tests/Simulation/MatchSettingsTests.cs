@@ -18,7 +18,7 @@ public sealed class MatchSettingsTests
         var settings = new ModSettings();
         settings.Declare("m", new AnswerMatchSettings());
         settings.SetValues(values.Select(v => ($"m.{v.Name}", v.Value)));
-        var c = SimulationCatalog.Build(new[]
+        var c = SimKit.Build(new[]
         {
             new SimulationSource("base", Array.Empty<System.Reflection.Assembly>(), new[] { typeof(AnswerIdentity) }),
             new SimulationSource("m", Array.Empty<System.Reflection.Assembly>(), new[] { typeof(AnswerMatchTimes), typeof(AnswerMatchReplaced) }),
@@ -78,13 +78,13 @@ public sealed class MatchSettingsTests
     }
 
     [Fact]
-    public void RefinedWithEveryFixSwitchedOffRunsTheOriginalsChecksums()
+    public void AModWithEveryLayerSwitchedOffRunsCoreGamesChecksums()
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var original = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.Catalog()));
-        var off = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff)));
-        var on = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog()));
+        var off = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff)));
+        var on = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog()));
         for (int i = 0; i < 6; i++)
         {
             original.Step(40);
@@ -93,10 +93,10 @@ public sealed class MatchSettingsTests
             Assert.Equal(original.World.ComputeStateHash(), off.World.ComputeStateHash());
             Assert.NotEqual(original.World.ComputeChecksum(), on.World.ComputeChecksum());
         }
-        // switched off, the match's rule is the original's
-        Assert.IsType<OriginalProductAmount>(original.World.Rules.Get<IProductAmountRule>());
-        Assert.IsType<OriginalProductAmount>(off.World.Rules.Get<IProductAmountRule>());
-        Assert.Equal(new[] { "core.game:Core.Game.Rules.OriginalProductAmount" },
+        // switched off, the match's rule is core.game's
+        Assert.IsType<CoreGameProductAmount>(original.World.Rules.Get<IProductAmountRule>());
+        Assert.IsType<CoreGameProductAmount>(off.World.Rules.Get<IProductAmountRule>());
+        Assert.Equal(new[] { "core.game:Core.Game.Rules.CoreGameProductAmount" },
             off.World.Rules.Find("production.productAmount")!.Layers.Select(l => l.ToString()));
     }
 
@@ -105,23 +105,23 @@ public sealed class MatchSettingsTests
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        // the match starts with the fix off and shorter water streets; the profile of the machine that loads and replays has
-        // the defaults (all on, 12)
-        var started = MatchKit.RefinedCatalog(("fieldBlessing", "false"), ("waterStreetLength", "7"));
+        // the match starts with the doubled harvest off and shorter water streets; the profile of the machine that loads and
+        // replays has the defaults (all on, 6)
+        var started = MatchKit.RuleLayersCatalog(("doubleHarvest", "false"), ("streetLength", "7"));
         var world = MatchKit.Build(map, MatchKit.Setup(map), started);
         var host = MatchKit.Host(world);
         host.Step(60);
-        Assert.False(world.MatchSettings.Get<bool>("refined.fieldBlessing"));
-        Assert.Equal("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[waterStreetLength=7]",
+        Assert.False(world.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));
+        Assert.Equal("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=7]",
             world.Rules.Find("net.waterStreet")!.ToString());
 
         // the save keeps the match's values; a load takes them, not the profile's
-        var defaults = MatchKit.RefinedCatalog();
+        var defaults = MatchKit.RuleLayersCatalog();
         var save = SaveGame.Parse(host.Save(), MatchKit.Registry);
-        Assert.Contains(("refined.fieldBlessing", "false"), save.Identity!.MatchSettings!);
+        Assert.Contains(("rulelayers.doubleHarvest", "false"), save.Identity!.MatchSettings!);
         var loaded = World.Load(defaults, MatchKit.Registry, save);
-        Assert.False(loaded.MatchSettings.Get<bool>("refined.fieldBlessing"));
-        Assert.Equal(7, loaded.MatchSettings.Get<int>("refined.waterStreetLength"));
+        Assert.False(loaded.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));
+        Assert.Equal(7, loaded.MatchSettings.Get<int>("rulelayers.streetLength"));
         Assert.Equal(world.Rules.Fingerprint, loaded.Rules.Fingerprint);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("rules") || w.Contains("match settings") || w.Contains("engine"));
 
@@ -131,7 +131,7 @@ public sealed class MatchSettingsTests
         using var stream = new MemoryStream();
         host.Log.Write(stream, started.Commands);
         var log = CommandLog.Read(stream.ToArray(), started.Commands);
-        Assert.Contains(("refined.fieldBlessing", "false"), log.Identity.MatchSettings!);
+        Assert.Contains(("rulelayers.doubleHarvest", "false"), log.Identity.MatchSettings!);
         var result = Replay.Run(defaults, log, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, map.Map));
         Assert.True(result.Matches, string.Join("; ", result.Mismatches));
         Assert.Equal(log.Checksums.Count, result.Compared);
@@ -142,7 +142,7 @@ public sealed class MatchSettingsTests
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        var profileOff = MatchKit.RefinedCatalog(("fieldBlessing", "false"));
+        var profileOff = MatchKit.RuleLayersCatalog(("doubleHarvest", "false"));
         var host = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), profileOff));
         host.Step(20);
         var bytes = host.Save();
@@ -155,7 +155,7 @@ public sealed class MatchSettingsTests
         Assert.Null(v3.Identity!.MatchSettings);
         Assert.Equal("", v3.Identity.EngineVersion);
         var loaded = World.Load(profileOff, MatchKit.Registry, v3);
-        Assert.True(loaded.MatchSettings.Get<bool>("refined.fieldBlessing"));
+        Assert.True(loaded.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));
         Assert.Equal(host.World.Tick, loaded.Tick);
 
         // a command log of format 7 replays with the defaults as well
@@ -167,7 +167,7 @@ public sealed class MatchSettingsTests
         Assert.Equal(host.Log.Commands, seven.Commands);
         var onByDefault = Replay.Run(profileOff, seven, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, map.Map));
         Assert.Equal(host.Log.Checksums.Count, onByDefault.Compared);
-        Assert.False(onByDefault.Matches);                                    // it ran with the fix off, the replay with it on
+        Assert.False(onByDefault.Matches);                                    // it ran with the layer off, the replay with it on
     }
 
     static MatchIdentity Older(MatchIdentity identity) => identity with { EngineVersion = "", MatchSettings = null };

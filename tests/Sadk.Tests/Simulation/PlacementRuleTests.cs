@@ -168,7 +168,7 @@ public sealed class PlacementRuleTests
     [Fact]
     public void AWrongPlacementRuleClassIsACatalogError()
     {
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.LooseRule),
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.LooseRule),
             typeof(SimTestTypes.AbstractRule), typeof(SimTestTypes.RuleWithArgument), typeof(SimTestTypes.NamelessRule),
             typeof(SimTestTypes.TwiceRuleA), typeof(SimTestTypes.TwiceRuleB)) });
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one named contract"));
@@ -184,7 +184,7 @@ public sealed class PlacementRuleTests
     [Fact]
     public void AModsClassTakingTheContractWrapsTheOneBeforeItAndStacks()
     {
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("first", typeof(SimTestTypes.WrappedNearWater)),
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("first", typeof(SimTestTypes.WrappedNearWater)),
             SimulationSource.Of("second", typeof(SimTestTypes.WrappedAgainNearWater)) });
         Assert.Empty(c.Diagnostics.Errors);
         Assert.True(c.Named.TryGet<IPlacementRule>(PlacementRules.Registry, NearWater.Name, out var rule));
@@ -195,7 +195,7 @@ public sealed class PlacementRuleTests
             $"core.game:{typeof(NearWater).FullName}>first:{typeof(SimTestTypes.WrappedNearWater).FullName}>second:{typeof(SimTestTypes.WrappedAgainNearWater).FullName}"),
             c.Named.Record!);
 
-        var lone = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.WrapsNothing)) });
+        var lone = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.WrapsNothing)) });
         Assert.Contains(lone.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.WrapsNothing") && e.Contains("nothing is registered"));
     }
 
@@ -203,7 +203,7 @@ public sealed class PlacementRuleTests
     [Fact]
     public void AModsRuleReplacesTheBaseOneAndIsRecorded()
     {
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.EverywhereNearWater)) });
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.EverywhereNearWater)) });
         Assert.Empty(c.Diagnostics.Errors);
         Assert.True(c.Named.TryGet<IPlacementRule>(PlacementRules.Registry, NearWater.Name, out var rule));
         Assert.IsType<SimTestTypes.EverywhereNearWater>(rule);

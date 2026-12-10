@@ -19,7 +19,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
 | `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
 | `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Refined` (the fixes of the original's simulation bugs), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
 | `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, sadk-resurrected `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
@@ -41,15 +41,13 @@ and the build stays free of it.
 Comments cite the original as `S <address>` and mark what differs from it with one greppable vocabulary:
 
 - `[TODO] S <address>`: an omission, original behaviour not ported yet; a few words say what is missing.
-- `[deviation: crash] S <address>`: a guard where the original would crash or read out of bounds. It runs in both
-  modes (a crashed original cannot stay in lockstep, so the guard does not break faithful mode); the comment says what
+- `[deviation: crash] S <address>`: a guard where the original would crash or read out of bounds; the comment says what
   the original does and what the remake does instead.
-- `[original-bug] S <address>`: a bug of the original that faithful mode keeps on purpose; the comment says whether
-  the Refined mod fixes it, does not yet, or whether that is an open decision.
-- "refined" names only code in the Refined mod's rule path (`src/Mods/Refined`).
+- `[original-bug] S <address>`: a bug of the original; the comment says what the original does and that the remake fixes
+  it (the code around it is the fix), or that the fix is an open decision (`docs/known-bugs.md`).
 
 `Repository/StatusTagTests` keeps this: omission prose ("not built", "stub", "not yet here", a parked mode switch)
-needs a `[TODO]` in the same comment block, and the old crash-guard wordings ("refined deviation", `[refined:`) fail.
+needs a `[TODO]` in the same comment block, and the crash-guard wordings the mark replaced ("refined deviation", `[refined:`) fail.
 
 A mesh surface is added through `MeshSurfaces.Add` (Sadk.Presentation), not `ArrayMesh.AddSurfaceFromArrays`: Godot's C#
 binding hands the native call only the collections' native values, so the surface's array and the empty blend-shape list
@@ -99,6 +97,16 @@ original", never by a positional parameter, and marked enums only at their end (
 fuller answer to its question, in three places: the interface with a default body over the old members, the rule's layer
 class as a virtual that asks below, and its `Original…` implementation explicitly (P2, `RuleLayerTests`). The SDK guide
 states the same for mod authors ("The supported surface").
+
+**The lockstep build.** Two builds of one version may compute different results, so games join only when their lockstep
+build is the same: `LockstepBuild.Id` (Sadk.Session), a SHA-256 over the sources of the assemblies that run in lockstep
+or on the wire (Sadk.Engine, Sadk.Formats, Sadk.Lua, Sadk.Net, Sadk.Session, Sadk.Simulation: their `*.cs` and project
+files, and `Directory.Build.props`), stamped at build by `src/Sadk.Session/LockstepBuild.targets` and folded into the join
+hash (`NetSession.ContentHash`). It is a hash of sources, not a git commit: the same sources give the same id on Windows
+and Linux, with or without `.git`, carriage returns are left out, and a change to the renderer or the UI keeps it. The
+value is a private constant, outside Sadk.Session's reference assembly, so a new id recompiles only Sadk.Session. It is
+not written to saves, replays or the match identity. `Repository/LockstepBuildTests` recomputes it from the sources: a
+test run on a build older than its sources fails there.
 
 ## Game
 
@@ -332,7 +340,7 @@ the graphics preset, the render scale and upscaler, anti-aliasing, texture filte
 Performance: the terrain cache and the batching), Graphics (`graphics`: Landscape, Objects, Shadows, Water and
 reflections), Sound, Controls (`keys`: core.game's INPUT group with the camera and cursor first, then the key bindings:
 the engine's camera keys and one group per mod), Game (`game`: the interface's language, font and cursor, then the mods'
-game sections: core.mainmenu's menu background, core.game's GAME group, refined's switches), then the mods' own tabs in
+game sections: core.mainmenu's menu background, core.game's GAME group with its match settings), then the mods' own tabs in
 load order (core.game's Multiplayer). A mod's user settings stand first in its section, then its match settings under a
 note (they apply to new matches, a running match keeps the values it started with), then its startup settings under a note
 (they apply when the mods load again); a mod that names no place gets a tab of its own. There is no Mods tab, and no
@@ -352,7 +360,8 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 `settings.xml`); what belongs to core.game's screens and rules is core.game's user settings (`CoreGameSettings`, kept in the
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
-`core.game.lobby.*` options); refined's switches are its match settings. The old `<Interface smartCursor pauseBar>`
+`core.game.lobby.*` options); core.game's match settings (`CoreGameMatchSettings`, declared by `CoreGameMod`) are its
+changes of taste to the original's rules, off by default: `core.game.longWaterStreets` and `core.game.waterStreetLength`. The old `<Interface smartCursor pauseBar>`
 values of a `settings.xml` are not carried over. A slider of a setting with a range (an engine setting's or a mod's)
 has an edit field in its middle (`OptionsLayout.TypedValue`): a number of the range typed there sets the setting as
 typed, not snapped to the slider's positions. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
@@ -382,16 +391,17 @@ one of the two exists at a time): the original's on the nearest vertex (`FocusOn
 The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real time, also while paused, only offline and
 with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
 
-**Game rules and the refined mod** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
+**Game rules** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
 may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
 `production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
-simulation assembly. core.game implements each as the original (`src/Sadk.Simulation/Rules/`); a later mod's
+simulation assembly. core.game implements each from the original's code, with the original's bugs fixed
+(`src/Sadk.Simulation/Rules/` and beside each rule; `docs/known-bugs.md` "Bugs of the original that core.game fixes"); a later mod's
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
 load order, optionally switched by a bool startup or match setting (`[Rule(Setting = "…")]`). The set is resolved once per
 mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
 world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the match): a match with a switch off does not have
 its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
-rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing: the original's checksum).
+rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing).
 Named pieces and systems take the same switches and parameters (`[Named(…, Setting = "…")]`, `[MatchSetting]` properties,
 `[SimSystem(…, Setting = "…")]`): a piece switched or parametrised by a match setting is in the catalog's recipe
 (`SimulationCatalog.Named`, with the profile's values, for the load's checks), and each world makes the stacks of the names
@@ -399,12 +409,12 @@ it is under anew with its match settings (`World.Named`, `NamedImplementations.F
 `World.Named`); a match-switched system is placed in the tick with the others and made only by a world whose match has it
 on (`SystemType.Switch`). The match records the stacks with their values (`registry:name` and
 `owner:class[name=value]>…`, as a rule's layers) and the systems it made; the switched systems' ids enter its checksum, and
-the settings these read are not hashed by value (`tests/TestMods/MatchPieceMod`, `MatchPieceTests`). The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
-simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
-remake-only), its fixes are switched in its group of the options panel (match settings: they apply to new matches, a
-running match keeps the values it started with, and so do its saves and logs). Unattended, the game's `--enable=refined`
-and the headless `--enable=refined` switch it on for a run, and `--setting=refined.fieldBlessing=false` (headless) sets a
-setting as the profile would; the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
+the settings these read are not hashed by value (`tests/TestMods/MatchPieceMod`, `MatchPieceTests`). core.game's own changes of taste are layers switched by its match settings
+(`core.game.longWaterStreets`: `Core.Game.Net.WaterStreetsByLength` over `OriginalWaterStreet`, its length
+`core.game.waterStreetLength`), off by default, in its GAME group of the options panel (match settings: they apply to new
+matches, a running match keeps the values it started with, and so do its saves and logs). Unattended,
+`--setting=core.game.longWaterStreets=true` (headless) sets a setting as the profile would, `--enable=<mod>` adds a mod;
+the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
 mod (`src/Mods/BuilderProfession`, "Builder uses building profession") decides at dispatch: a builder made for a new
 building with a free worker slot pays the worker's missing tool at the depot he leaves and is drawn as that worker
 (`SettlerSystem.SetLook`, `Settler.Look`, the event `SettlerLookChanged`); its layer over core.game's
@@ -415,7 +425,7 @@ match setting `builderprofession.builderUsesBuildingProfession` on the Game tab 
 
 ```
 dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \
-    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=refined --ticks=1000
+    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --setting=core.game.longWaterStreets=true --ticks=1000
 ```
 
 The `navalcombatfix` mod (`src/Mods/NavalCombatFix`, "Naval combat fix") is the maintainer's mod for the original game
@@ -557,8 +567,9 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   must match),
   `!PASSWORD_MISMATCH`, `!GAME FULL`. The match settings (`--setting`) are the host's: the content hash is taken of the mod
   set's identity with every match setting at its declared default (`MatchIdentity.Of(catalog, registry)`), so the sides'
-  own values part nothing. A LAN room of the game carries the host's match settings to the joiners the same way
-  (`NetSession.HostRoom`, the description's remake part).
+  own values part nothing. A room of the game (LAN or lobby) carries the host's match settings to the joiners the same way
+  (`NetSession.HostRoom`, the description's remake part); a `join` to such a room builds its world from the room's slots
+  as the original's `SetupSession` S 004562d0 does (`NetSession.BuildRoomSetup`), since a room carries no match setup.
 - Each side runs `--ticks` ticks with its own `--commands` script (the `world` format; the commands are its player's and
   run two net ticks after they are submitted), prints the session's notices, then the sides exchange their per-system
   state hashes and print a summary. Exit code 0: in sync and equal; 3: a desync; 1: an error or a refusal.
@@ -569,11 +580,6 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
 - `--transport=tincat` carries the session over the original's TinCat 3 framing (`src/Sadk.Net`, `TinCatLink`) instead of
   plain TCP; `--host=<ip>` is the address the host binds and the joiner connects to (127.0.0.1).
-- `--crossplay` (both sides; implies TinCat) runs the original's wire: protocol 34688, the original's build checksum, no
-  remake block in the game information, no state hashes, commands only in the original's event form (a command without one
-  is refused at the submit). The host opens a room on the map's name and GUID (`--slots` names the slots after its own:
-  `remote`, `computer`, `closed`), and both sides build their world from the session as the original's `SetupSession`
-  S 004562d0 does. The run is judged by the checksums alone. It stands in for a match with an original peer.
 - `--lan` (both sides; implies TinCat) runs the LAN game: the host listens on every network (unless `--host` says) and
   announces its session through TinCat's LAN discovery on `network.ini`'s broadcast port (UDP 6583, the reply to each
   query); the joiner needs no address: it searches (UDP 6582, the query to 255.255.255.255 and each network's directed
@@ -612,7 +618,11 @@ game list, the pre-game room, then the referee's registration and the match. The
 answered with the game seed (`RegisterGameResult 0xDB8`); a failed referee login is tried again up to five times, then the
 start is aborted back to the game list. Unattended steps: `core.game.lobby?host=<ip>&port=<port>&user=<name>&password=<pw>&autoconnect=true`
 logs in, `core.game.lobby.browse?create=true` opens a room as host, `core.game.lobby.browse?select=<row>&join=true` joins a
-listed game, `core.game.lobby.room?ready=true` presses ready (the host starts the loading once every slot is ready). Two
+listed game, `core.game.lobby.room?ready=true` presses ready (the host starts the loading once every slot is ready). The
+rooms are the remake's, as the LAN's (`Lobby/LobbyRooms.cs`): a host opens its room on the remake's protocol with the mod
+set's content hash and the profile's match settings and announces the protocol in the game's description, which the lobby
+server keeps and hands to every browser unread; the game list shows only the rooms with the remake's protocol (an original
+client's game is not listed), and a join speaks it, so the mod sets must match (`!CHECKSUM MISMATCH` otherwise). Two
 games on one machine: start them a while apart (the resource cache race) with a `--script` each. Test against a private
 copy of the lobby stub, never against a public server: copy `lobby/sadk_lobby` to a scratch folder, give its `config.py`
 ports of their own and bind it to 127.0.0.1, and start it with `SADK_ADVERTISE_IP=127.0.0.1` and `SADK_STORE_PATH` in that
@@ -644,13 +654,14 @@ the presentation only) and as the remake's extended `.aavx` when one does (`Simu
 A save whose mods are off now either fails to load with a message naming them or loads and names them in the message list
 (`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
 records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
-`~/sadk_saves_remake`. A `.aav` is the original's save up to the end of its logic part, so the original's game can load
-it: the ships in the map part's `Navy System`, every record of the logic part as the original's `Store` writes it, and
-what the remake keeps beyond those records in its own part, which the original does not read (the record tails,
+`~/sadk_saves_remake`. A `.aav` is the original's save layout up to the end of its logic part, so one reader loads the
+original's saves and the remake's (the original's game is not meant to load the remake's): the ships in the map part's
+`Navy System`, every record of the logic part as the original's `Store` writes it, and what the remake keeps beyond
+those records in its own part (the record tails,
 `RecordTails`: a record asks `SaveWriter.Tail(kind, key)` for its own fields and its load `SaveReader.Tail`, null for a
 save of the original; and the extension sections). `OriginalLayoutTests` proves it here: the original part read in the
-original's mode, the original saves resaved section by section (the differences that remain are listed in the test and in
-`docs/known-bugs.md`), a 3000-tick round trip. Remake saves before `Remake Save` v5 carry those fields inline behind
+original's mode, the original saves resaved section by section (the differences that remain are listed in the test),
+a 3000-tick round trip. Remake saves before `Remake Save` v5 carry those fields inline behind
 the records and load as well (`Tail` then returns the reader itself). The remake's part of a save (`Remake Save` v5,
 `SaveGame`) and a command log's header (format 8,
 `CommandLog`) record the match identity (`MatchIdentity`, `World.Identity`): the registry checksum, the mods with
@@ -681,14 +692,18 @@ remake's own saves keep in their record tails are set by the post-load (`SaveRea
 `OriginalSaveTests` runs over every `*.aav` of the folder `SADK_ORIGINAL_SAVES` names, or of `~/sadk_saves_original`
 (the player's own saves; none are in the repository).
 
-**Proving faithful mode.** A round that touches the simulation's code shows that faithful mode (core.game alone) did not
-change by a capture before and after: `Simulation/FaithfulCapture` (six `[Heavy]` sessions: a god building every type
-on sp04_hayfield, six computer players on MP_6P_middle_of_nowhere and on MP_6P_ship_ahoi, fights with bows and
-sacrifices on MP_2P_steinfjord, the campaign map C01 with its script) writes per session the lockstep checksum after
-every tick, the state hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000
-(continued from the loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing.
-The resave is `same`, or `same-without-N-open-streets` where the saved world held a street a player was still laying:
-a load removes those (`NNet::System::PostLoad` S 006654f0), and the loaded world's save then loads and saves to itself.
+**The regression capture.** A round that touches the simulation's code shows what it changed by a capture before and
+after: every difference must be a change the round names (a fixed bug of the original, a port that corrects the
+simulation, a renamed rule class); one it cannot name is a bug to find. `Simulation/FaithfulCapture` (eight `[Heavy]`
+sessions of core.game alone: a god building every type of its tribe on sp04_hayfield, six computer players on
+MP_6P_middle_of_nowhere and on MP_6P_ship_ahoi, fights with bows and sacrifices on MP_2P_steinfjord, an expedition and an
+attack by sea, the campaign map C01 with its script) writes per session the lockstep checksum after every tick, the state
+hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000 (continued from the
+loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing. The resave is `same`, or
+`same-without-N-open-streets` where the saved world held a street a player was still laying: a load removes those
+(`NNet::System::PostLoad` S 006654f0), and the loaded world's save then loads and saves to itself. The `reload` line
+hashes the whole save, whose match identity records the rules' classes and the match settings, so renaming a rule class or
+declaring a setting changes it from tick 0 without any change of the simulation; the other lines are the simulation.
 Capture `origin/master` in a worktree of its own, then the branch, and compare:
 
 ```bash
@@ -697,13 +712,13 @@ dotnet build ~/scratch/base/tests/Sadk.Tests -c Release -m:2
 SADK_FAITHFUL_CAPTURE=~/scratch/capture/before heavy.sh dotnet test ~/scratch/base/tests/Sadk.Tests -c Release \
     --no-build --filter "FullyQualifiedName~FaithfulCapture"
 # the same with the branch's worktree into ~/scratch/capture/after, then
-diff -r ~/scratch/capture/before ~/scratch/capture/after && echo "faithful mode unchanged"
+diff -r ~/scratch/capture/before ~/scratch/capture/after && echo "no change"
 ```
 
-The six sessions take under a minute in Release. A difference names the session and the first tick and system that
-part; a change that alters the faithful simulation on purpose (a port that corrects it) says so with the original's
-code path. The capture's `note` lines (buildings per player, fights, running sacrifices) show that each session does
-what it is meant to.
+One capture at a time per build folder: a build while a capture runs changes the assemblies under it. The sessions take
+about two minutes in Release. A difference names the session and the first tick and system that part; the round's message
+names the change that explains each session's first differing line. The capture's `note` lines (buildings per player,
+fights, running sacrifices) show that each session does what it is meant to.
 
 ### Map viewer (`tools.mapviewer`)
 

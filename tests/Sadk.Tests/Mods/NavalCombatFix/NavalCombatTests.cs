@@ -18,31 +18,23 @@ namespace Sadk.Tests.Mods.NavalCombatFix;
 /// <summary>
 /// navalcombatfix's combat half (src/Mods/NavalCombatFix/Simulation/Combat) in matches with the real mod and its match settings:
 /// defences and attacks through own harbours on MP_2P_oases (the harbour 53979 with two sea routes), a lost sea attack and a
-/// retreat pickup on MP_6P_ship_ahoi, each switch off against core.game alone, saves mid-way, and the mod beside refined.
+/// retreat pickup on MP_6P_ship_ahoi, each switch off against core.game alone, saves mid-way, and the own link over core.game's
+/// ship test.
 /// </summary>
 public sealed class NavalCombatTests(ITestOutputHelper output)
 {
     // ── matches ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    // {core.game, navalcombatfix} (and refined with seaAttackShips) with navalcombatfix's settings as a profile gives them
-    static SimulationCatalog Catalog(bool refined, params (string Name, string Value)[] settings)
+    // {core.game, navalcombatfix} with navalcombatfix's settings as a profile gives them
+    static SimulationCatalog Naval(params (string Name, string Value)[] settings)
     {
         var values = new ModSettings();
         values.Declare("navalcombatfix", new NavalSettings());
         values.SetValues(settings.Select(s => ($"navalcombatfix.{s.Name}", s.Value)));
-        if (refined)
-        {
-            // seaAttackShips on, refined's other fixes off (they are not what is tested, and placeChecks moves the setup's places)
-            values.Declare("refined", new global::Refined.RefinedSettings());
-            values.SetValues(MatchKit.RefinedFixesOff.Select(s => ($"refined.{s.Name}", s.Name == "seaAttackShips" ? "true" : s.Value)));
-        }
-        var sources = refined ? new[] { SimKit.CoreGame, SimKit.Refined, SimKit.NavalCombatFix } : new[] { SimKit.CoreGame, SimKit.NavalCombatFix };
-        var c = SimulationCatalog.Build(sources, values);
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, values);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
-
-    static SimulationCatalog Naval(params (string Name, string Value)[] settings) => Catalog(false, settings);
 
     static List<SimEvent> Step(World world, int n = 1)
     {
@@ -82,12 +74,12 @@ public sealed class NavalCombatTests(ITestOutputHelper output)
         var navy = world.System<NavySystem>();
         var map = world.System<MapSystem>();
         var village = world.System<VillageSystem>();
-        var entry = world.Registry!.Get(BaseKinds.Building, "guardHouse");
         var attacked = navy.HarbourById(Attacked)!;
         foreach (var h in new[] { attacked, navy.HarbourById(North)!, navy.HarbourById(South)! }) map.AddTerritorySource(h.Cell, 8, 1, true);
         Step(world);
         Building Place(int player, MapPos around, int from, int to, Building? apart = null)
         {
+            var entry = MatchKit.GuardHouseOf(world, player);
             int continent = map.ContinentAt(around);
             foreach (var c in Enumerable.Range(from, to - from + 1).SelectMany(d => HexGrid.Ring(around, d)))
             {
@@ -583,26 +575,24 @@ public sealed class NavalCombatTests(ITestOutputHelper output)
         Assert.False(own.Ship.MilitaryActive);
     }
 
-    // ── beside refined ─────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── over core.game's ship test ────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// navalcombatfix beside refined (<c>seaAttackShips</c> on): both resolve into one sea link stack, and the defence over both
-    /// routes runs as with navalcombatfix alone. refined's ready rule (a busy ship counts only for the fight it carries) governs the
-    /// game's enemy landings; navalcombatfix's own pairs carry their ship (<see cref="OwnHarbourSeaLink.ShipFor"/>), which refined's
-    /// link test accepts.
+    /// core.game's sea link keeps the game's link only with a ship that can carry the attack (decision 14), below the mod: where
+    /// the game's link has none, the mod's own link (an <see cref="OwnSeaLinkPair"/>) answers, and it carries its ship
+    /// (<see cref="OwnHarbourSeaLink.ShipFor"/>), so the defence over both routes runs.
     /// </summary>
     [Fact]
-    public void BesideRefinedTheDefenceOverBothRoutesRuns()
+    public void OverCoreGamesShipTestTheOwnLinkCarriesItsShip()
     {
-        if (DefenceSetup(Catalog(true), north: true, south: true, NorthRoute, SouthRoute) is not { } d) return;
-        Assert.True(d.World.MatchSettings.Get<bool>("refined.seaAttackShips"));
+        if (DefenceSetup(Naval(), north: true, south: true, NorthRoute, SouthRoute) is not { } d) return;
         var c = d.Military.AttackDispatch.SeaContext(true);
-        Assert.IsType<OwnSeaLinkPair>(d.Military.SeaLink.FindSeaLink(c, d.FromNorth!, d.Target));
+        var own = Assert.IsType<OwnSeaLinkPair>(d.Military.SeaLink.FindSeaLink(c, d.FromNorth!, d.Target));
+        Assert.Same(own.Ship, d.Military.SeaLink.ShipFor(c, own, d.FromNorth!.Owner));
         var fight = Attack(d);
         Assert.NotEmpty(Sent(d, fight, 1, d.FromNorth!));
         Assert.NotEmpty(Sent(d, fight, 1, d.FromSouth!));
         Assert.Equal(2, fight.Ships.Count);
         AssertNobodyTwice(fight, d.Ships);
-        Assert.Equal(2, UntilLanded(d, fight, d.Ships).Count);
     }
 }

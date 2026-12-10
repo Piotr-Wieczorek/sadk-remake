@@ -15,15 +15,15 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class MatchIdentityTests
 {
-    static readonly (string, string)[] Mods = { ("core.game", "1.0.0"), ("refined", "1.0.0") };
+    static readonly (string, string)[] Mods = { ("core.game", "1.0.0"), ("rulelayers", "1.0.0") };
 
     static MatchIdentity Sample => new()
     {
         RegistryChecksum = "0123456789abcdef0123",
         Mods = Mods,
-        Systems = new[] { ("core.game.players", "core.game"), ("refined.x", "refined") },
-        Rules = new (string, IReadOnlyList<RuleLayer>)[] { ("a.rule", new[] { new RuleLayer("core.game", "A"), new RuleLayer("refined", "B") }) },
-        StartupSettings = new[] { ("refined.fieldBlessing", "True") },
+        Systems = new[] { ("core.game.players", "core.game"), ("rulelayers.x", "rulelayers") },
+        Rules = new (string, IReadOnlyList<RuleLayer>)[] { ("a.rule", new[] { new RuleLayer("core.game", "A"), new RuleLayer("rulelayers", "B") }) },
+        StartupSettings = new[] { ("rulelayers.doubleHarvest", "True") },
     };
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class MatchIdentityTests
         var layered = new MatchIdentity
         {
             Rules = new (string, IReadOnlyList<RuleLayer>)[]
-                { ("a.rule", new[] { new RuleLayer("core.game", "A") }), ("b.rule", new[] { new RuleLayer("core.game", "B"), new RuleLayer("refined", "C") }) },
+                { ("a.rule", new[] { new RuleLayer("core.game", "A") }), ("b.rule", new[] { new RuleLayer("core.game", "B"), new RuleLayer("rulelayers", "C") }) },
         };
         Assert.Single(before.Compare(layered, "the save"));
     }
@@ -62,18 +62,18 @@ public sealed class MatchIdentityTests
         var other = Sample with
         {
             RegistryChecksum = "fedcba9876543210",
-            Mods = new[] { ("core.game", "1.0.0"), ("refined", "1.1.0") },
+            Mods = new[] { ("core.game", "1.0.0"), ("rulelayers", "1.1.0") },
             Systems = new[] { ("core.game.players", "core.game") },
             Rules = new (string, IReadOnlyList<RuleLayer>)[] { ("a.rule", new[] { new RuleLayer("core.game", "A") }) },
-            StartupSettings = new[] { ("refined.fieldBlessing", "False") },
+            StartupSettings = new[] { ("rulelayers.doubleHarvest", "False") },
         };
         var warnings = Sample.Compare(other, "the log");
         Assert.Equal(5, warnings.Count);
         Assert.Contains(warnings, x => x.StartsWith("the log's registry checksum 0123456789abcdef… differs"));
-        Assert.Contains("the log ran with the mods core.game 1.0.0, refined 1.0.0; this mod set's are core.game 1.0.0, refined 1.1.0", warnings);
-        Assert.Contains("the log's systems differ from this mod set's: refined.x missing, none added", warnings);
+        Assert.Contains("the log ran with the mods core.game 1.0.0, rulelayers 1.0.0; this mod set's are core.game 1.0.0, rulelayers 1.1.0", warnings);
+        Assert.Contains("the log's systems differ from this mod set's: rulelayers.x missing, none added", warnings);
         Assert.Contains(warnings, x => x.StartsWith("the log ran by the rules"));
-        Assert.Contains("the log ran with the startup settings refined.fieldBlessing=True; this mod set's are refined.fieldBlessing=False", warnings);
+        Assert.Contains("the log ran with the startup settings rulelayers.doubleHarvest=True; this mod set's are rulelayers.doubleHarvest=False", warnings);
 
         // a part one side does not record is not compared
         var unrecorded = new MatchIdentity { Rules = Sample.Rules };
@@ -93,7 +93,7 @@ public sealed class MatchIdentityTests
     {
         Named = new[] { ("work:work.mining", "core.game:Core.Game.Mining") },
         EngineVersion = "0.2.0",
-        MatchSettings = new[] { ("refined.fieldBlessing", "True") },
+        MatchSettings = new[] { ("rulelayers.doubleHarvest", "True") },
     };
 
     static readonly (string, string, string)[] Patched = { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "prefix") };
@@ -140,9 +140,9 @@ public sealed class MatchIdentityTests
     public void WithoutPatchesOrContentHashesTheIdentityKeepsItsBytes()
     {
         var form3 = Form3(Current);
-        // the join hash of today: the identity's bytes with the match settings' values left out
+        // the join hash of today: the identity's bytes with the match settings' values left out, then the lockstep build
         var blank = Current with { MatchSettings = Current.MatchSettings!.Select(m => (m.Name, "")).ToList() };
-        int joinHash = BitConverter.ToInt32(SHA256.HashData(Form3(blank)), 0);
+        int joinHash = BitConverter.ToInt32(SHA256.HashData([.. Form3(blank), .. System.Text.Encoding.UTF8.GetBytes(LockstepBuild.Id)]), 0);
         foreach (var none in new[]
                  {
                      Current,
@@ -164,7 +164,7 @@ public sealed class MatchIdentityTests
     {
         var modded = Current with
         {
-            ContentHashes = new[] { ("refined", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0") },
+            ContentHashes = new[] { ("rulelayers", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0") },
             Patches = Patched.Append(("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "postfix")).ToList(),
         };
         var bytes = Bytes(modded);
@@ -200,9 +200,9 @@ public sealed class MatchIdentityTests
         Assert.Empty(patched.Compare(patched with { }, "the save"));
 
         // a mod's content hash is compared where both record one
-        var a = Current with { ContentHashes = new[] { ("refined", new string('a', 64)) } };
-        var b = Current with { ContentHashes = new[] { ("refined", new string('b', 64)) } };
-        Assert.Equal(new[] { "the save ran with other files of the mod refined (aaaaaaaaaaaaaaaa…); this mod set's are bbbbbbbbbbbbbbbb…" },
+        var a = Current with { ContentHashes = new[] { ("rulelayers", new string('a', 64)) } };
+        var b = Current with { ContentHashes = new[] { ("rulelayers", new string('b', 64)) } };
+        Assert.Equal(new[] { "the save ran with other files of the mod rulelayers (aaaaaaaaaaaaaaaa…); this mod set's are bbbbbbbbbbbbbbbb…" },
             a.Compare(b, "the save"));
         Assert.Empty(Current.Compare(b, "the save"));
         Assert.Empty(a.Compare(Current with { ContentHashes = new[] { ("other", new string('b', 64)) } }, "the save"));
@@ -216,17 +216,17 @@ public sealed class MatchIdentityTests
         Assert.NotEqual(none, patched);
         Assert.NotEqual(patched, NetSession.ContentHash(Current with { Patches = new[] { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "promo", "postfix") } }));
         Assert.NotEqual(patched, NetSession.ContentHash(Current with { Patches = new[] { ("Sadk.Simulation.Military.SoldierUpgrade.Finish()", "other", "prefix") } }));
-        int hashed = NetSession.ContentHash(Current with { ContentHashes = new[] { ("refined", new string('a', 64)) } });
+        int hashed = NetSession.ContentHash(Current with { ContentHashes = new[] { ("rulelayers", new string('a', 64)) } });
         Assert.NotEqual(none, hashed);
-        Assert.NotEqual(hashed, NetSession.ContentHash(Current with { ContentHashes = new[] { ("refined", new string('b', 64)) } }));
+        Assert.NotEqual(hashed, NetSession.ContentHash(Current with { ContentHashes = new[] { ("rulelayers", new string('b', 64)) } }));
     }
 
     static SimulationCatalog Catalog(IReadOnlyList<(string, string)> matchSet, params (string Name, string Value)[] settings)
     {
         var values = new Sadk.Engine.Mods.ModSettings();
-        values.Declare("refined", new global::Refined.RefinedSettings());
-        values.SetValues(settings.Select(s => ($"refined.{s.Name}", s.Value)));
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.Refined }, values, matchSet);
+        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
+        values.SetValues(settings.Select(s => ($"rulelayers.{s.Name}", s.Value)));
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values, matchSet);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
@@ -254,10 +254,10 @@ public sealed class MatchIdentityTests
         Assert.Equal(world.MatchSettings.Record, save.Identity.MatchSettings);
 
         // another mod version warns; the match settings are the match's: the save's value, not the profile's of the set
-        var newer = Catalog(new[] { ("core.game", "1.0.0"), ("refined", "1.1.0") }, ("fieldBlessing", "false"));
+        var newer = Catalog(new[] { ("core.game", "1.0.0"), ("rulelayers", "1.1.0") }, ("doubleHarvest", "false"));
         var other = World.Load(newer, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
-        Assert.Contains("the save ran with the mods core.game 1.0.0, refined 1.0.0; this mod set's are core.game 1.0.0, refined 1.1.0", other.BuildWarnings);
-        Assert.True(other.MatchSettings.Get<bool>("refined.fieldBlessing"));
+        Assert.Contains("the save ran with the mods core.game 1.0.0, rulelayers 1.0.0; this mod set's are core.game 1.0.0, rulelayers 1.1.0", other.BuildWarnings);
+        Assert.True(other.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));
         Assert.DoesNotContain(other.BuildWarnings, w => w.StartsWith("the save ran by the rules") || w.Contains("match settings"));
 
         // a save of the remake part's version 2 (checksum, systems, rules) is still read; it records no mods
@@ -271,7 +271,7 @@ public sealed class MatchIdentityTests
         var loaded = World.Load(newer, MatchKit.Registry, old);
         Assert.Equal(world.Tick, loaded.Tick);
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("ran with the mods"));
-        Assert.True(loaded.MatchSettings.Get<bool>("refined.fieldBlessing"));                // recorded none: the default
+        Assert.True(loaded.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));                // recorded none: the default
 
         // the command log of the session, in its format and in the format 5 before it
         host.FinishLog();

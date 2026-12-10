@@ -84,7 +84,7 @@ public sealed partial class VillageSystem
     /// The match's <c>military.soldierUpgrade</c> (<see cref="ISoldierUpgradeRule"/>).
     /// </summary>
     public ISoldierUpgradeRule SoldierUpgradeRule =>
-        soldierUpgradeRule ??= World.Rules.TryGet<ISoldierUpgradeRule>(out var r) ? r : new OriginalSoldierUpgrade();
+        soldierUpgradeRule ??= World.Rules.TryGet<ISoldierUpgradeRule>(out var r) ? r : new CoreGameSoldierUpgrade();
 
     IPromotionOrderRule? promotionOrderRule;
 

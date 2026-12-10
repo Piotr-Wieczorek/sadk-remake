@@ -157,13 +157,13 @@ public sealed partial class StreetNetSystem
     /// The match's <c>net.streetSplit</c> (<see cref="IStreetSplitRule"/>).
     /// </summary>
     [ModApi]
-    public IStreetSplitRule StreetSplit => streetSplit ??= World.Rules.TryGet<IStreetSplitRule>(out var r) ? r : new OriginalStreetSplit();
+    public IStreetSplitRule StreetSplit => streetSplit ??= World.Rules.TryGet<IStreetSplitRule>(out var r) ? r : new CoreGameStreetSplit();
 
     /// <summary>
     /// The match's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>).
     /// </summary>
     [ModApi]
-    public IStreetUpgradeRule StreetUpgrade => streetUpgrade ??= World.Rules.TryGet<IStreetUpgradeRule>(out var r) ? r : new OriginalStreetUpgrade();
+    public IStreetUpgradeRule StreetUpgrade => streetUpgrade ??= World.Rules.TryGet<IStreetUpgradeRule>(out var r) ? r : new CoreGameStreetUpgrade();
 
     /// <summary>
     /// <c>NNet::Street::Update</c> S 00668e10 (<see cref="StreetTraffic"/>): the measuring period, the upgrade of a busy land

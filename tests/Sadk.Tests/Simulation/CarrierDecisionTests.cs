@@ -72,7 +72,7 @@ public sealed class CarrierDecisionTests(ITestOutputHelper output)
     public void ADecisionNoModRegistersIsAnErrorWhenTheWorldStarts()
     {
         var types = typeof(PlayerTable).Assembly.GetTypes().Where(t => t != typeof(PackageChooser)).ToList();
-        var c = SimulationCatalog.Build(new[] { new SimulationSource("core.game", Array.Empty<System.Reflection.Assembly>(), types, BuiltIn: true) });
+        var c = SimKit.Build(new[] { new SimulationSource("core.game", Array.Empty<System.Reflection.Assembly>(), types, BuiltIn: true) });
         var e = Assert.Throws<InvalidOperationException>(() => new World(c, new MatchSetup { Players = new[] { 0, 1 } }));
         Assert.Contains(TransportNames.ChoosePackage, e.Message);
     }

@@ -33,8 +33,8 @@ namespace Core.Game.Debug;
 /// </list>
 /// The god players start as the setup names them (<see cref="MatchSetup.GodPlayers"/>) and change through the debug command
 /// <see cref="DebugGodMode"/>; the flags are saved in the remake's extension part and hashed while any player is a god, so a
-/// session without gods keeps the checksums it had. A network match has no gods (<see cref="MatchSetup.Network"/>): the original's
-/// peers would not follow.
+/// session without gods keeps the checksums it had. A network match has no gods (<see cref="MatchSetup.Network"/>): god mode is a
+/// debug feature for one's own session, so a network match ignores it.
 /// </summary>
 [SimSystem("core.game.godmode", After = "core.game.players", Before = "core.game.mapbatch.begin")]
 public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing

@@ -88,7 +88,8 @@ public class AuditTests : IClassFixture<AuditTests.Run>
 
     [Fact]
     public void ListsTheUnmarkedMembersTheModsUse() =>
-        Assert.Contains(Of(Category.UnmarkedSurface, "member").Concat(Of(Category.UnmarkedSurface, "type")), f => f.Area == "Refined");
+        Assert.Contains(Of(Category.UnmarkedSurface, "member").Concat(Of(Category.UnmarkedSurface, "type")),
+            f => f.Area is "NavalCombatFix" or "BuilderProfession" or "Salzfeld");
 
     [Fact]
     public void FindsEntityStateAModCannotSet() =>

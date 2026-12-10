@@ -74,6 +74,7 @@ public partial class Boot : Node
         }
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
+        GD.Print($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
         GD.Print($"settings: {settings.Path}");
         // the player's settings: the window's apply now, before the first picture; the graphics' when a world is drawn
         settings.Bind(WindowSettings.Current);
@@ -327,9 +328,6 @@ public partial class Boot : Node
         }
         // the comparison with the original (assets.md §4.1); differences the player has not accepted are shown once
         var record = await Task.Run(() => Converter.Reverify(install, ConversionFolder));
-        GameMods.OriginalBuildChecksum = record is { CompatCrcs.Count: > 0 } ? Converter.BuildChecksum(record) : 0u;
-        if (GameMods.OriginalBuildChecksum != 0)
-            GD.Print($"compatibility: original build checksum 0x{GameMods.OriginalBuildChecksum:x8}");
         if (record?.Verification is { } v)
         {
             GD.Print(v.Edition is null ? "original: no reference edition for this installation"
@@ -360,10 +358,18 @@ public partial class Boot : Node
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
             if (Unattended) { GetTree().Quit(3); return; }
-            // the start goes on with the built-in base game alone, whose mods screen shows the errors again
+            // the start goes on with the built-in base game alone; the mods screen changes the enabled set
             Show(new MessageScreen(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors))));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             GameMods.Load(Array.Empty<string>());
+        }
+        else if (GameMods.Warnings.Count > 0 && !Unattended)
+        {
+            // an enabled mod that is not installed (removed from the mods folder, or retired as refined was) is left out and
+            // logged by the load: the player learns why it is gone; the mods screen lists it too, and its "Apply" writes the
+            // profile without it
+            Show(new MessageScreen(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings))));
+            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 

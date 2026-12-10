@@ -7,8 +7,8 @@ namespace Sadk.Session.Net;
 
 /// <summary>
 /// A match transport (<see cref="INetLink"/>) speaking the original <c>tincat3.dll</c> TCP wire protocol
-/// (<see cref="TinCatPeer"/>, module <c>0x27D9</c>, <c>docs/sim/lan-and-transport.md</c> §3.4–§3.10) for crossplay
-/// with the original SAdK client and between remakes.
+/// (<see cref="TinCatPeer"/>, module <c>0x27D9</c>, <c>docs/sim/lan-and-transport.md</c> §3.4–§3.10) between remakes: the
+/// transport of the game's LAN and online lobby matches.
 /// <para>
 /// Carries the three NComm channels (<c>1000</c> immediate, <c>1001</c> client tick package, <c>1002</c> merged tick
 /// package), plus <see cref="TinCatReconnector"/> (module <c>0x61</c> / <c>0x5E7B</c>) and <see cref="S2TftpManager"/>

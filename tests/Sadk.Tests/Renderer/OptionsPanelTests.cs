@@ -310,9 +310,9 @@ public sealed class OptionsPanelTests
         var s = new ModSettings();
         s.SetTitle("core.game", "Base game");
         s.Declare("core.game", new CoreGameSettings());
-        // a mod with a startup switch (as refined's), on the game tab
-        s.SetTitle("refined", "Refined");
-        s.Declare("refined", new StartupSwitch());
+        // a mod with a startup switch, on the game tab
+        s.SetTitle("example", "Example");
+        s.Declare("example", new StartupSwitch());
         return s;
     }
 
@@ -320,8 +320,8 @@ public sealed class OptionsPanelTests
     {
         public void Declare(ModSettings s)
         {
-            s.Section("refined", tab: CoreGameSettings.GameTab);
-            s.Bool("refined.example", true, SettingScope.Startup, "An example switch");
+            s.Section("example", tab: CoreGameSettings.GameTab);
+            s.Bool("example.switch", true, SettingScope.Startup, "An example switch");
         }
     }
 
@@ -456,16 +456,16 @@ public sealed class OptionsPanelTests
         Assert.Equal(new[] { "barLandscape", "barObjects", "barShadows", "barWater" }, bars["graphics"]);
         Assert.Equal(new[] { "barAudio" }, bars["audio"]);
         Assert.Equal(new[] { "barInput", "barKeys", "barKeys_core_game" }, bars["keys"]);
-        Assert.Equal(new[] { "barInterface", "barGame", "barRefined" }, bars["game"]);
+        Assert.Equal(new[] { "barInterface", "barGame", "barExample" }, bars["game"]);
         Assert.Equal("!VIDEO", plan.Tabs[0].Bars[0].Element("desc")!.Element("text")!.Attribute("content")!.Value);
         Assert.Contains(plan.Tabs[0].Bars[0].Descendants(), e => e.Name.LocalName == "cVideoMode");
         // the original's input controls in their original order, core.game's own after them
         var keys = plan.Tabs.Single(t => t.Name == "keys");
         var input = keys.Bars[0].Element("inputBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "sScrollSpeed", "cInvertScrolling", "cBorderScrolling", "cSmartCursor", "cFreeCamera", "modcore_game_camera_style", "modcore_game_camera_zoom" }, input);
-        // refined's startup switch under the note
-        var refined = plan.Tabs.Single(t => t.Name == "game").Bars[2].Element("refinedBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
-        Assert.Equal(new[] { "noteStartup0", "modrefined_example" }, refined);
+        // the example mod's startup switch under the note
+        var example = plan.Tabs.Single(t => t.Name == "game").Bars[2].Element("exampleBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
+        Assert.Equal(new[] { "noteStartup0", "modexample_switch" }, example);
         // core.game's network settings on a tab of their own: the callsign and the host port as edit fields, the public switch
         var multiplayer = plan.Tabs.Single(t => t.Name == "multiplayer").Bars.Single().Descendants()
             .Where(e => e.Attribute("controltype") is not null && e.Name.LocalName.StartsWith("mod", StringComparison.Ordinal)).ToList();
@@ -521,7 +521,7 @@ public sealed class OptionsPanelTests
         Assert.Equal(4, plan.TabOf("interface"));
         Assert.Equal(4, plan.TabOf("language"));
         Assert.Equal(4, plan.TabOf("game"));
-        Assert.Equal(4, plan.TabOf("refined"));
+        Assert.Equal(4, plan.TabOf("example"));
         Assert.Equal(5, plan.TabOf("multiplayer"));
         Assert.Equal(-1, plan.TabOf("lobby"));
         Assert.Equal(-1, plan.TabOf("mods"));

@@ -602,7 +602,8 @@ public sealed partial class World : IWorldView
     /// </summary>
     public uint ComputeChecksum()
     {
-        var w = new ChecksumWriter();
+        var w = Interlocked.Exchange(ref checksumWriter, null) ?? new ChecksumWriter();
+        w.Reset();
         Random.WriteChecksum(w);
         foreach (var s in systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder)) s.WriteChecksum(w);
         Ids.WriteChecksum(w);
@@ -612,8 +613,14 @@ public sealed partial class World : IWorldView
             if (s.ChecksumOrder == int.MaxValue) s.WriteChecksum(w);
             if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
         }
-        return w.Value;
+        uint value = w.Value;
+        checksumWriter = w;
+        return value;
     }
+
+    // the checksum's writer, reused between checksums: its record buffer grows once, not on every checksum (taken out
+    // while in use, so a checksum computed meanwhile makes its own)
+    ChecksumWriter? checksumWriter;
 
     /// <summary>
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint

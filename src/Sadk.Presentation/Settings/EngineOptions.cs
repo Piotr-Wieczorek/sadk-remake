@@ -19,8 +19,8 @@ namespace Sadk.Presentation.Settings;
 /// <item><c>audio</c>: the original's <c>!AUDIO</c> with the remake's ambience, voice and mute switch;</item>
 /// <item><c>keys</c>: the mods' sections first (core.game's camera and mouse, the original's <c>!INPUT</c>), then the key
 /// bindings: the engine's actions (the camera's), then one section per mod with actions;</item>
-/// <item><c>game</c>: the interface (language, font, cursor), then the mods' game sections (core.game's <c>!GAME</c>, the
-/// rule switches of mods such as refined).</item>
+/// <item><c>game</c>: the interface (language, font, cursor), then the mods' game sections (core.game's <c>!GAME</c> with its
+/// match settings, the rule switches of other mods).</item>
 /// </list>
 /// </summary>
 public static class EngineOptions

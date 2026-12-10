@@ -100,7 +100,7 @@ public sealed class WorkBehaviourTests
     [Fact]
     public void AWrongWorkBehaviourClassIsACatalogError()
     {
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, Mod(typeof(LooseBehaviour)) });
+        var c = SimKit.Build(new[] { SimKit.CoreGame, Mod(typeof(LooseBehaviour)) });
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one named contract"));
     }
 

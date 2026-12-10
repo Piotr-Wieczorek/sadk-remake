@@ -43,11 +43,12 @@ public sealed class ModContext
     public Text.TextService? Text { get; init; }
 
     /// <summary>
-    /// The mounted installation's original build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800, XOR over
-    /// <c>[data]\scripts\**\*.lua</c> and <c>[data]\settings\**\*.xml</c> container CRCs) for crossplay joins/hosting;
-    /// 0 when unavailable.
+    /// Always 0: the original's build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800) was the join hash of matches
+    /// with the original client, which the remake no longer plays with. A remake's join hash is
+    /// <c>NetSession.ContentHash</c> of the match identity (<c>MatchIdentity.Of</c>).
     /// </summary>
-    public uint OriginalBuildChecksum { get; init; }
+    [Obsolete("always 0: the remake plays only with remakes; a join hash is NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry)); removed in 0.4", DiagnosticId = "SADK0001")]
+    public uint OriginalBuildChecksum { get => 0; init { } }
 
     /// <summary>
     /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).

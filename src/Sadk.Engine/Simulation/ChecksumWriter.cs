@@ -13,9 +13,8 @@ namespace Sadk.Engine.Simulation;
 [ModApi]
 public sealed class ChecksumWriter
 {
-    static readonly uint[] Table = BuildTable();
-
-    uint crc = 0xFFFFFFFF;
+    // zlib's CRC-32 (IEEE 802.3), incremental
+    readonly System.IO.Hashing.Crc32 crc = new();
 
     /// <summary>
     /// Bytes hashed so far.
@@ -25,25 +24,13 @@ public sealed class ChecksumWriter
     /// <summary>
     /// The CRC-32 of everything written.
     /// </summary>
-    public uint Value => crc ^ 0xFFFFFFFF;
+    public uint Value => crc.GetCurrentHashAsUInt32();
 
-    static uint[] BuildTable()
-    {
-        var t = new uint[256];
-        for (uint i = 0; i < 256; i++)
-        {
-            uint c = i;
-            for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
-            t[i] = c;
-        }
-        return t;
-    }
+    internal void Reset() { crc.Reset(); Count = 0; }
 
     public void Bytes(ReadOnlySpan<byte> data)
     {
-        uint c = crc;
-        foreach (byte b in data) c = Table[(c ^ b) & 0xFF] ^ (c >> 8);
-        crc = c;
+        crc.Append(data);
         Count += data.Length;
     }
 

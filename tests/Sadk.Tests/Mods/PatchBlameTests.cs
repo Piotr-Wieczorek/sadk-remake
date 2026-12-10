@@ -88,7 +88,7 @@ public sealed class PatchBlameTests : IDisposable
         }
     }
 
-    public static void Later() { }
+    static void Later() { }
 
     [Fact]
     public void AFailureInPatchedCodeNamesItsPatcherAndTheSetsSimulationPatches()

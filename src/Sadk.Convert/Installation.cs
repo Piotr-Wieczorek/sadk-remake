@@ -83,18 +83,10 @@ public sealed class Installation
     /// <summary>
     /// The file's plain bytes: containers are decrypted and their CRCs checked, plain files are returned as stored.
     /// </summary>
-    public byte[] Read(string path) => Read(path, out _);
-
-    /// <summary>
-    /// As <c>Read</c>; <c>plainCrc</c> is the container header's field +0x08 (the CRC-32 of the plain bytes, which the
-    /// original's build checksum XORs) or null for a plain file.
-    /// </summary>
-    public byte[] Read(string path, out uint? plainCrc)
+    public byte[] Read(string path)
     {
         var blob = File.ReadAllBytes(FullPath(path));
-        if (!SadkContainer.IsEncrypted(blob)) { plainCrc = null; return blob; }
-        plainCrc = BitConverter.ToUInt32(blob, 8);
-        return SadkContainer.Decrypt(blob, Path.GetFileName(path));
+        return SadkContainer.IsEncrypted(blob) ? SadkContainer.Decrypt(blob, Path.GetFileName(path)) : blob;
     }
 
     /// <summary>

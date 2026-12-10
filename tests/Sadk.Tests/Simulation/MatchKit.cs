@@ -97,29 +97,50 @@ static class MatchKit
     public static SimulationCatalog Catalog(params SimulationSource[] extra) => SimKit.Catalog(new[] { SimKit.CoreGame }.Concat(extra).ToArray());
 
     /// <summary>
-    /// Every fix of the refined mod switched off (<c>Refined.RefinedSettings</c>): a match with these runs core.game's rules
-    /// alone, as <c>{core.game}</c> does.
+    /// The guard house of the player's tribe (<c>guardHouseBav</c> for the Bavarians): its military building with the fewest
+    /// soldiers that has a territory and is neither a headquarters nor a depot. core.game's place command takes only a type of
+    /// the sender's tribe (<c>village.placeBuilding</c>), which <c>guardHouse</c> is not.
     /// </summary>
-    public static readonly (string Name, string Value)[] RefinedFixesOff =
+    public static Sadk.Engine.Registry.RegistryEntry GuardHouseOf(World world, int player)
     {
-        ("fieldBlessing", "false"), ("groupedGoods", "false"), ("longWaterStreets", "false"), ("pavedSplits", "false"),
-        ("placeChecks", "false"), ("patternFlush", "false"), ("soldierPromotion", "false"), ("defenderBlocks", "false"),
-        ("seaAttackShips", "false"),
-    };
+        var tribe = world.System<PlayerTable>()[player].TribeDef!;
+        return tribe.Buildings.Select(r => r.Entry!).Where(e => e.Definition is BuildingDef d && d.Military.SoldierLimit > 0
+                && d.Military.TerritoryRange > 0 && !VillageSystem.IsHeadquartersType(d) && !d.Depot)
+            .OrderBy(e => ((BuildingDef)e.Definition!).Military.SoldierLimit).ThenBy(e => e.Key, StringComparer.Ordinal).First();
+    }
 
     /// <summary>
-    /// The simulation of <c>{core.game, refined}</c> (the refined mod, src/Mods/Refined, mods.md §9.4) with refined's settings
-    /// as the profile would give them (<c>("fieldBlessing", "false")</c>); unnamed ones at their defaults (on).
+    /// The simulation of core.game with its match settings (<see cref="CoreGameMatchSettings"/>) as the profile would give them
+    /// (<c>("longWaterStreets", "true")</c>); unnamed ones at their defaults.
     /// </summary>
-    public static SimulationCatalog RefinedCatalog(params (string Name, string Value)[] settings)
+    public static SimulationCatalog CoreGameCatalog(params (string Name, string Value)[] settings)
     {
-        var values = new Sadk.Engine.Mods.ModSettings();
-        values.Declare("refined", new global::Refined.RefinedSettings());
-        values.SetValues(settings.Select(s => ($"refined.{s.Name}", s.Value)));
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.Refined }, values);
+        var values = SimKit.CoreGameSettings();
+        values.SetValues(settings.Select(s => ($"core.game.{s.Name}", s.Value)));
+        var c = SimKit.Build(new[] { SimKit.CoreGame }, values);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }
+
+    /// <summary>
+    /// The simulation of <c>{core.game, rulelayers}</c> (the test mod tests/TestMods/RuleLayersMod: two layers over core.game's
+    /// rules, each switched by a match setting) with its settings as the profile would give them
+    /// (<c>("doubleHarvest", "false")</c>); unnamed ones at their defaults (on).
+    /// </summary>
+    public static SimulationCatalog RuleLayersCatalog(params (string Name, string Value)[] settings)
+    {
+        var values = new Sadk.Engine.Mods.ModSettings();
+        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
+        values.SetValues(settings.Select(s => ($"rulelayers.{s.Name}", s.Value)));
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values);
+        Assert.Empty(c.Diagnostics.Errors);
+        return c;
+    }
+
+    /// <summary>
+    /// Both layers of the test mod rulelayers switched off: a match with these runs core.game's rules alone.
+    /// </summary>
+    public static readonly (string Name, string Value)[] RuleLayersOff = { ("doubleHarvest", "false"), ("shortStreets", "false") };
 
     /// <summary>
     /// The simulation of <c>{core.game, builderprofession}</c> (src/Mods/BuilderProfession, mods.md §14.4) with its switch
@@ -131,7 +152,7 @@ static class MatchKit
         values.Declare("builderprofession", new global::BuilderProfession.BuilderProfessionSettings());
         const string key = "builderprofession." + global::BuilderProfession.BuilderProfessionSettings.Switch;
         values.SetValues(new[] { (key, on ? "true" : "false") });
-        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.BuilderProfession }, values);
+        var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.BuilderProfession }, values);
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }

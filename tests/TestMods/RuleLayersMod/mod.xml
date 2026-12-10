@@ -1,0 +1,10 @@
+<Mod id="rulelayers" version="1.0.0">
+  <Title>Rule layers</Title>
+  <Description>Two layers over core.game's rules, each switched by a match setting of its own and on by default: every product amount doubled, and water streets limited by their length (a match setting too).</Description>
+  <Dependencies>
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/RuleLayersMod.dll</Simulation>
+  </Assemblies>
+</Mod>

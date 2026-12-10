@@ -9,7 +9,7 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// The engine's game rules (<see cref="RuleSet"/>, docs/remake/mods.md §14): declared by an interface, implemented by mods,
 /// replaced or wrapped in load order, switched by startup settings, resolved once per mod set, recorded by saves and command
-/// logs, and in the checksum only when a mod layered a rule. Then core.game's two rules against the refined mod's.
+/// logs, and in the checksum only when a mod layered a rule. Then core.game's two rules and a test mod's layers over them.
 /// </summary>
 public sealed class GameRulesTests
 {
@@ -107,40 +107,43 @@ public sealed class GameRulesTests
         Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(AnswerPlusOne)) }).Diagnostics.Errors.Texts(), e => e.Contains("test.answer"));
     }
 
-    // ── core.game's rules and the refined mod's ────────────────────────────────────────────────────────────────────
+    // ── core.game's rules and a mod's layers over them ──────────────────────────────────────────────────────────────
 
     [Fact]
-    public void CoreGameImplementsBothRulesAsTheOriginalAndRefinedWrapsThem()
+    public void CoreGameImplementsBothRulesAndAModWrapsThem()
     {
         var core = MatchKit.Catalog().Rules;
         Assert.False(core.Layered);
-        Assert.IsType<Core.Game.Rules.OriginalProductAmount>(core.Get<IProductAmountRule>());
-        Assert.IsType<Core.Game.Rules.OriginalGroupMembership>(core.Get<IGroupMembershipRule>());
-        // every rule of core.game has one layer, its own (the rules of other areas are listed beside these two)
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", core.Fingerprint.Split(';'));
-        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", core.Fingerprint.Split(';'));
+        Assert.IsType<Core.Game.Rules.CoreGameProductAmount>(core.Get<IProductAmountRule>());
+        Assert.IsType<Core.Game.Rules.CoreGameGroupMembership>(core.Get<IGroupMembershipRule>());
+        // every rule of core.game has one layer, its own (the rules of other areas are listed beside these two); its match
+        // settings' layers are off by default
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", core.Fingerprint.Split(';'));
+        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership", core.Fingerprint.Split(';'));
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet", core.Fingerprint.Split(';'));
         Assert.All(core.Rules, r => Assert.Equal("core.game", Assert.Single(r.Layers).Owner));
-        var refined = MatchKit.RefinedCatalog().Rules;
-        Assert.True(refined.Layered);
-        var all = refined.Fingerprint.Split(';');
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm", all);
-        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", all);
-        Assert.Contains(all, r => r.StartsWith("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[")
-            && r.EndsWith("=12]"));
-        Assert.Contains("village.placeBuilding=core.game:Core.Game.Village.OriginalPlaceBuilding>refined:Refined.PlaceOnlyWhatTheMenuOffers", all);
-        Assert.Contains("map.patternFlush=core.game:Core.Game.Entities.OriginalPatternFlush>refined:Refined.PatternFlushBothWays", all);
-        Assert.Contains("military.soldierUpgrade=core.game:Core.Game.Military.Barracks.OriginalSoldierUpgrade>refined:Refined.PromoteOnlySoldiers", all);
-        Assert.Contains("military.strike=core.game:Core.Game.Military.OriginalStrike>refined:Refined.DefenderBlocks", all);
-        // each fix by its own switch
-        var noBlessing = MatchKit.RefinedCatalog(("fieldBlessing", "false")).Rules.Fingerprint.Split(';');
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount", noBlessing);
-        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed", noBlessing);
-        Assert.Equal(core.Fingerprint, MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff).Rules.Fingerprint);
+        var layered = MatchKit.RuleLayersCatalog().Rules;
+        Assert.True(layered.Layered);
+        var all = layered.Fingerprint.Split(';');
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest", all);
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", all);
+        // each layer by its own switch
+        var noHarvest = MatchKit.RuleLayersCatalog(("doubleHarvest", "false")).Rules.Fingerprint.Split(';');
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", noHarvest);
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", noHarvest);
+        Assert.Equal(core.Fingerprint, MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff).Rules.Fingerprint);
+        // core.game's own layer under its match setting, below a mod's
+        var values = SimKit.CoreGameSettings();
+        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
+        values.SetValues(new[] { ("core.game.longWaterStreets", "true"), ("rulelayers.doubleHarvest", "false") });
+        var stacked = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values).Rules.Fingerprint.Split(';');
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]"
+            + ">rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", stacked);
     }
 
     /// <summary>
-    /// The checksum of the world as built: core.game's rules add nothing (the original's coverage), so <c>{core.game, refined}</c>
-    /// with every fix off hashes as <c>{core.game}</c>; with a fix on the checksum and the state hash differ from the start.
+    /// The checksum of the world as built: core.game's rules add nothing, so <c>{core.game, rulelayers}</c> with every layer off
+    /// hashes as <c>{core.game}</c>; with a layer on the checksum and the state hash differ from the start.
     /// </summary>
     [Fact]
     public void TheRuleSetEntersTheChecksumOnlyWhenLayered()
@@ -148,13 +151,13 @@ public sealed class GameRulesTests
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
         var core = MatchKit.Build(map, MatchKit.Setup(map));
-        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog(MatchKit.RefinedFixesOff));
-        var refined = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RefinedCatalog());
+        var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff));
+        var layered = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog());
         Assert.Equal(core.ComputeChecksum(), off.ComputeChecksum());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
-        Assert.NotEqual(core.ComputeChecksum(), refined.ComputeChecksum());
-        Assert.NotEqual(core.ComputeStateHash(), refined.ComputeStateHash());
-        Assert.Same(refined.Rules, ((IWorldView)refined).Rules);
+        Assert.NotEqual(core.ComputeChecksum(), layered.ComputeChecksum());
+        Assert.NotEqual(core.ComputeStateHash(), layered.ComputeStateHash());
+        Assert.Same(layered.Rules, ((IWorldView)layered).Rules);
     }
 
     /// <summary>
@@ -166,7 +169,7 @@ public sealed class GameRulesTests
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        var catalog = MatchKit.RefinedCatalog();
+        var catalog = MatchKit.RuleLayersCatalog();
         var world = MatchKit.Build(map, MatchKit.Setup(map), catalog);
         var host = MatchKit.Host(world);
         host.Step(10);
@@ -179,7 +182,7 @@ public sealed class GameRulesTests
         again.Flush();
         Assert.True(again.Save().AsSpan().SequenceEqual(bytes), "saved again, the same bytes");
         var other = World.Load(MatchKit.Catalog(), MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
-        Assert.Contains(other.BuildWarnings, w => w.Contains("the save ran by the rules") && w.Contains("refined:Refined.FieldBlessingOfEveryFarm"));
+        Assert.Contains(other.BuildWarnings, w => w.Contains("the save ran by the rules") && w.Contains("rulelayers:RuleLayers.DoubleHarvest"));
         using var stream = new MemoryStream();
         host.Log.Write(stream, world.Catalog.Commands);
         var header = CommandLog.ReadHeader(stream.ToArray());

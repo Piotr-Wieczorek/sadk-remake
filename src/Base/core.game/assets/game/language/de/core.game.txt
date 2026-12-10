@@ -50,6 +50,8 @@
 !core.game.pauseBar	Pausenband
 !core.game.pauseBar.FullWidth	Ganze Bildschirmbreite
 !core.game.pauseBar.Original	Größe des Originals
+!core.game.longWaterStreets	Wasserwege queren auch tiefes Wasser, begrenzt durch ihre Länge
+!core.game.waterStreetLength	Höchstzahl der Wasserfelder, die ein Wasserweg quert
 !core.game.camera.up	Nach oben scrollen
 !core.game.camera.down	Nach unten scrollen
 !core.game.camera.left	Nach links scrollen

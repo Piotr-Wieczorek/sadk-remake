@@ -14,7 +14,8 @@ public readonly record struct PatternFlushQuery(GridRect Dirty, int Width, int H
 /// <c>map.patternFlush</c>: the cells whose construction flags are recomputed after a map script exchanged patterns
 /// (<c>logic.map_exchangePatternType</c> → <c>MapModifier::ExchangePatternInRect</c> S 00674470 →
 /// <c>MapModifier_FlushDirtyRects</c> S 006730e0, map-resources.md §3.6). A building's flags depend on the cells around its
-/// anchor, so the rectangle reaches past the changed cells. core.game's (<see cref="OriginalPatternFlush"/>) is the original's.
+/// anchor, so the rectangle reaches past the changed cells. core.game's (<see cref="CoreGamePatternFlush"/>) reaches 4 cells past them
+/// on every side.
 /// </summary>
 [ModApi]
 [GameRule("map.patternFlush")]
@@ -40,14 +41,25 @@ public abstract class PatternFlushLayer(IPatternFlushRule below) : StackedRule<I
 }
 
 /// <summary>
-/// core.game's <c>map.patternFlush</c>, the original's (<see cref="ResourceSystem.PatternFlushRect"/>): the dirty rectangle grown by
-/// its own corners moved by −4 on both axes, so by 4 cells towards the origin only ([original-bug] S 006730e0; the Refined mod's
-/// <c>Refined.PatternFlushBothWays</c> grows it both ways).
+/// core.game's <c>map.patternFlush</c> (<see cref="ResourceSystem.PatternFlushRect"/>): the dirty rectangle grown by 4 cells on
+/// every side, within the map. [original-bug] S 006730e0: the original moves both corners by −4, so it reaches 4 cells towards
+/// the origin only and the building places right of and below a map script's pattern exchange keep stale flags; the remake
+/// grows it both ways.
 /// </summary>
-[ModApi]
+[ModApi(Since = "0.3")]
 [Rule]
-public class OriginalPatternFlush : IPatternFlushRule
+public class CoreGamePatternFlush : IPatternFlushRule
 {
     /// <inheritdoc/>
     public virtual GridRect ConstructionRect(in PatternFlushQuery query) => ResourceSystem.PatternFlushRect(query.Dirty, query.Width, query.Height);
+}
+
+/// <summary>
+/// The former name of <see cref="CoreGamePatternFlush"/>, from when core.game's <c>map.patternFlush</c> was the original's. It
+/// registers no rule of its own.
+/// </summary>
+[ModApi]
+[Obsolete("renamed CoreGamePatternFlush, core.game's map.patternFlush (it grows the rectangle on every side); removed in 0.4", DiagnosticId = "SADK0002")]
+public class OriginalPatternFlush : CoreGamePatternFlush
+{
 }

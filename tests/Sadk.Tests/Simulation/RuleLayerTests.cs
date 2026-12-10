@@ -198,8 +198,9 @@ public sealed class RuleLayerTests
         // the nearest layer below that answers the member is named
         Assert.Contains("a:SimTestTypes.GrownLayered below answers it",
             Assert.Single(Warnings(("base", new[] { typeof(GrownOriginal) }), ("a", new[] { typeof(GrownLayered) }), ("b", new[] { typeof(GrownDirect) }))));
-        // the shipped rules have no default members yet: the base game and refined resolve without a warning
-        Assert.Empty(MatchKit.RefinedCatalog().Diagnostics.Warnings);
+        // the shipped rules have no default members yet: the base game with its layer and a mod's layers resolve without a warning
+        Assert.Empty(MatchKit.CoreGameCatalog(("longWaterStreets", "true")).Diagnostics.Warnings);
+        Assert.Empty(MatchKit.RuleLayersCatalog().Diagnostics.Warnings);
     }
 
     /// <summary>
@@ -218,7 +219,7 @@ public sealed class RuleLayerTests
                 context.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll"));
             var mods = new (string Id, Assembly Code)[]
             {
-                ("refined", typeof(global::Refined.RefinedMod).Assembly),
+                ("rulelayers", typeof(global::RuleLayers.RuleLayersMod).Assembly),
                 ("builderprofession", typeof(global::BuilderProfession.BuilderProfessionMod).Assembly),
                 ("scotsroads", typeof(global::ScotsRoadsMod.ScotsRoads).Assembly),
                 ("antistall", typeof(global::AntiStallMod.OneOverflowPlace).Assembly),
@@ -227,12 +228,13 @@ public sealed class RuleLayerTests
                 ("humanwave", TestMod("HumanWaveMod")),
                 ("highestfirst", typeof(global::HighestFirst.HighestFirstMod).Assembly),
             };
-            var settings = new ModSettings();
+            var settings = SimKit.CoreGameSettings();
             foreach (var (id, code) in mods)
                 foreach (var stage in code.GetTypes().Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
                     settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
-            settings.SetValues(new[] { ("hill.holdTheHill", "true") });       // the hill's switch is off by default
-            var catalog = SimulationCatalog.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => new SimulationSource(m.Id, new[] { m.Code }))), settings);
+            // the hill's switch and core.game's long water streets are off by default
+            settings.SetValues(new[] { ("hill.holdTheHill", "true"), ("core.game.longWaterStreets", "true") });
+            var catalog = SimKit.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => new SimulationSource(m.Id, new[] { m.Code }))), settings);
             Assert.Empty(catalog.Diagnostics.Texts());
             Assert.Equal(ExpectedStacks, catalog.Rules.Fingerprint.Split(';'));
         }
@@ -243,7 +245,8 @@ public sealed class RuleLayerTests
     }
 
     // the stacks as master recorded them before the layers moved onto their layer classes (5dd7098; military.promotionOrder
-    // from 90ee462, military.attackReach from the sea link)
+    // from 90ee462, military.attackReach from the sea link; the fixes once in the retired Refined mod are
+    // core.game's own rules since 0.3, its long water streets core.game's match setting)
     static readonly string[] ExpectedStacks =
     {
         "ai.attack=core.game:Core.Game.AI.Military.OriginalAiAttack>hill:Hill.CarefulAttackers",
@@ -252,21 +255,21 @@ public sealed class RuleLayerTests
         "ai.strength=core.game:Core.Game.AI.Military.OriginalAiStrength",
         "chests.opened=core.game:Core.Game.Chests.OriginalChestOpened",
         "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished>builderprofession:BuilderProfession.BuilderBecomesWorker",
-        "map.patternFlush=core.game:Core.Game.Entities.OriginalPatternFlush>refined:Refined.PatternFlushBothWays",
+        "map.patternFlush=core.game:Core.Game.Entities.CoreGamePatternFlush",
         "military.attackReach=core.game:Core.Game.Military.OriginalAttackReach",
         "military.groupSuperiority=core.game:Core.Game.Military.OriginalGroupSuperiority>humanwave:HumanWaveMod.HumanWave",
         "military.promotionOrder=core.game:Core.Game.Military.Barracks.OriginalPromotionOrder>highestfirst:HighestFirst.HighestFirst",
-        "military.soldierUpgrade=core.game:Core.Game.Military.Barracks.OriginalSoldierUpgrade>refined:Refined.PromoteOnlySoldiers",
-        "military.strike=core.game:Core.Game.Military.OriginalStrike>refined:Refined.DefenderBlocks",
+        "military.soldierUpgrade=core.game:Core.Game.Military.Barracks.CoreGameSoldierUpgrade",
+        "military.strike=core.game:Core.Game.Military.CoreGameStrike",
         "movement.stepSpeed=core.game:Core.Game.Settlers.OriginalStepSpeed>scotsroads:ScotsRoadsMod.ScotsCarriersRun",
         "navy.routeCapacity=core.game:Core.Game.Navy.OriginalRouteCapacity>fleet:Fleet.FerriesPerRoute[ferriesPerRoute=2]",
-        "net.streetSplit=core.game:Core.Game.Net.OriginalStreetSplit>refined:Refined.PavedHalvesStayPaved",
-        "net.streetUpgrade=core.game:Core.Game.Net.OriginalStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",
-        "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>refined:Refined.WaterStreetsByLength[waterStreetLength=12]",
-        "production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm",
+        "net.streetSplit=core.game:Core.Game.Net.CoreGameStreetSplit",
+        "net.streetUpgrade=core.game:Core.Game.Net.CoreGameStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",
+        "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
+        "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
-        "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership>refined:Refined.GroupsAdmitEveryNeed",
+        "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",
         "victory.condition=core.game:Core.Game.Victory.OriginalVictoryCondition>hill:Hill.HillMatches",
-        "village.placeBuilding=core.game:Core.Game.Village.OriginalPlaceBuilding>refined:Refined.PlaceOnlyWhatTheMenuOffers",
+        "village.placeBuilding=core.game:Core.Game.Village.CoreGamePlaceBuilding",
     };
 }

@@ -19,6 +19,11 @@ namespace Core.Game.Rendering.Lobby;
 /// village — and transitions into <see cref="LobbySetupGameDialog"/> (<c>lobbySetupGameDialog.xml</c>) and then into a
 /// live networked <c>core.game.match</c> (via <see cref="TinCatRefereeClient"/> and <see cref="NetworkMatchBridge"/>).
 /// <para>
+/// The rooms are the remake's (<see cref="LobbyRooms"/>): a host opens one on the remake's protocol with the mod set's content
+/// hash and the profile's match settings, as a LAN host does; the game list shows only remake rooms; a join speaks the remake's
+/// protocol.
+/// </para>
+/// <para>
 /// [TODO] lobby-screens.md: the account and avatar screens (character selection) and the 3D village (<c>WorldScreen</c>)
 /// with the village connection; the room is opened from the game list instead. [TODO] MATCH_START.md: the referee's
 /// connection in and after the match (<c>0xDC0 FinishGame</c>, <c>0xDD4 GiveUpGame</c>, <c>0xDAC ClaimChest</c>): the
@@ -49,10 +54,9 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
         var config = ResolveServerConfig(rc, p);
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
         var commands = ctx.Simulation?.Commands ?? new CommandRegistry();
-        int remakeContentHash = ctx.Simulation is not null
+        int contentHash = ctx.Simulation is not null
             ? NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry))
             : 0;
-        int originalBuildChecksum = unchecked((int)ctx.OriginalBuildChecksum);
 
         view = new LobbyOverlayView(
             ui,
@@ -67,8 +71,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
             name => LoadMapAndPreview(rc, maps, name),
             guid => MatchMaps.FindByGuid(rc.Vfs, guid),
             commands,
-            remakeContentHash,
-            originalBuildChecksum,
+            contentHash,
             ctx.Settings,
             networkMatch,
             Intents,
@@ -150,8 +153,7 @@ public sealed partial class LobbyOverlayView : Control
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
     readonly Func<Guid, InstalledMap?> findMap = _ => null;
     readonly CommandRegistry commands = new();
-    readonly int remakeContentHash;
-    readonly int originalBuildChecksum;
+    readonly int contentHash;
     readonly ModSettings? settings;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
@@ -166,10 +168,6 @@ public sealed partial class LobbyOverlayView : Control
     bool pendingSaveLogin;
     string pendingUsername = "";
     string pendingCdKey = "";
-    LobbyGameInfo? pendingJoinGame;
-    string? pendingJoinPassword;
-    int[] pendingJoinChecksums = Array.Empty<int>();
-    int pendingJoinAttempt;
 
     public LobbyOverlayView() { }
 
@@ -186,8 +184,7 @@ public sealed partial class LobbyOverlayView : Control
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
         Func<Guid, InstalledMap?> findMap,
         CommandRegistry commands,
-        int remakeContentHash,
-        int originalBuildChecksum,
+        int contentHash,
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
@@ -198,8 +195,7 @@ public sealed partial class LobbyOverlayView : Control
         this.loadMap = loadMap;
         this.findMap = findMap;
         this.commands = commands;
-        this.remakeContentHash = remakeContentHash;
-        this.originalBuildChecksum = originalBuildChecksum;
+        this.contentHash = contentHash;
         this.settings = settings;
         this.networkMatch = networkMatch;
         this.intents = intents;
@@ -227,8 +223,8 @@ public sealed partial class LobbyOverlayView : Control
 
         lobby.LoggedIn += OnLobbyLoggedIn;
         lobby.LoginFailed += OnLobbyLoginFailed;
-        lobby.GameAddedOrUpdated += _ => BrowseDialog.SyncGames(lobby.Games);
-        lobby.GameRemoved += _ => BrowseDialog.SyncGames(lobby.Games);
+        lobby.GameAddedOrUpdated += _ => SyncGameList();
+        lobby.GameRemoved += _ => SyncGameList();
         lobby.GameCreated += OnGameCreated;
         lobby.GameCreateFailed += OnGameCreateFailed;
         lobby.ConnectionDataReceived += OnConnectionDataReceived;
@@ -253,19 +249,6 @@ public sealed partial class LobbyOverlayView : Control
             activeSession.Pump();
             while (activeSession.TryTakeNotice(out var notice))
             {
-                if (notice.Kind == SessionNoticeKind.Kicked
-                    && pendingJoinGame is not null
-                    && notice.Text.Contains("!CHECKSUM MISMATCH", StringComparison.OrdinalIgnoreCase)
-                    && pendingJoinAttempt + 1 < pendingJoinChecksums.Length)
-                {
-                    int rejected = pendingJoinChecksums[pendingJoinAttempt];
-                    int nextIndex = pendingJoinAttempt + 1;
-                    int nextHash = pendingJoinChecksums[nextIndex];
-                    GD.Print($"core.game.lobby: host rejected checksum 0x{rejected:x8}; retrying with compatible checksum 0x{nextHash:x8}");
-                    StartJoinAttempt(pendingJoinGame, pendingJoinPassword, NetSession.OriginalProtocolVersion, pendingJoinChecksums, nextIndex);
-                    return;
-                }
-
                 bool isErr = notice.Kind is SessionNoticeKind.Kicked or SessionNoticeKind.ConnectionLost or SessionNoticeKind.Error;
                 var text = LobbyDialogHelper.NoticeText(notice.Text);
                 if (SetupDialog.Visible) SetupDialog.SetStatus(text, isErr);
@@ -318,7 +301,7 @@ public sealed partial class LobbyOverlayView : Control
         LoginDialog.Visible = false;
         SetupDialog.Visible = false;
         BrowseDialog.Visible = true;
-        BrowseDialog.SyncGames(lobby.Games);
+        SyncGameList();
         BrowseDialog.SetStatus($"Logged in as {lobby.Username} (ID {lobby.PermId}).", isError: false);
     }
 
@@ -341,6 +324,11 @@ public sealed partial class LobbyOverlayView : Control
         LoginDialog.SetStatus(reason, isError: true);
     }
 
+    /// <summary>
+    /// The browser's rows: the lobby's games that are remake rooms (<see cref="LobbyRooms.RemakeRooms"/>).
+    /// </summary>
+    void SyncGameList() => BrowseDialog.SyncGames(LobbyRooms.RemakeRooms(lobby.Games));
+
     void OnJoinRequested(LobbyGameInfo game, string? password)
     {
         CloseActiveSession();
@@ -349,52 +337,18 @@ public sealed partial class LobbyOverlayView : Control
             BrowseDialog.SetStatus("Hosted game has no reachable address.", isError: true);
             return;
         }
-        int proto = game.BuildVersion == NetSession.RemakeProtocolVersion
-            ? NetSession.RemakeProtocolVersion
-            : NetSession.OriginalProtocolVersion;
-        int[] checksums = proto == NetSession.RemakeProtocolVersion
-            ? new[] { remakeContentHash }
-            : NetSession.BuildCrossplayChecksums(originalBuildChecksum);
-        StartJoinAttempt(game, password, proto, checksums, attemptIndex: 0);
-    }
-
-    void StartJoinAttempt(LobbyGameInfo game, string? password, int proto, int[] checksums, int attemptIndex)
-    {
-        CloseActiveSession();
-        int checksum = checksums[attemptIndex];
-        pendingJoinGame = game;
-        pendingJoinPassword = password;
-        pendingJoinChecksums = checksums;
-        pendingJoinAttempt = attemptIndex;
         try
         {
-            GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}) proto={proto} checksum=0x{checksum:x8} (attempt {attemptIndex + 1}/{checksums.Length})");
+            GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{contentHash:x8}");
             var link = TinCatLink.ConnectInBackground(game.Ip, (int)game.Port, TimeSpan.FromSeconds(10));
-            var opts = new NetSessionOptions
-            {
-                Name = lobby.Username,
-                ProtocolVersion = proto,
-                ContentHash = checksum,
-                Password = password,
-                AvatarId = (int)lobby.PermId,
-                FindMap = guid => findMap(guid.Value)?.Name,
-            };
+            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, contentHash, password, guid => findMap(guid.Value)?.Name);
             AttachSession(NetSession.Join(link, commands, opts));
             OpenRoomView($"Connecting to '{game.Name}' ({game.Ip}:{game.Port})...");
         }
         catch (Exception ex)
         {
-            ClearPendingJoin();
             LeaveRoomToBrowser($"Join failed: {ex.Message}", isError: true);
         }
-    }
-
-    void ClearPendingJoin()
-    {
-        pendingJoinGame = null;
-        pendingJoinPassword = null;
-        pendingJoinChecksums = Array.Empty<int>();
-        pendingJoinAttempt = 0;
     }
 
     void OnCreateRequested()
@@ -409,25 +363,17 @@ public sealed partial class LobbyOverlayView : Control
         try
         {
             var link = TinCatLink.Listen(IPAddress.Any, 0);
-            int[] accepted = NetSession.BuildCrossplayChecksums(originalBuildChecksum);
-            int hostChecksum = accepted[0];
-            var opts = new NetSessionOptions
-            {
-                Name = lobby.Username,
-                ProtocolVersion = NetSession.OriginalProtocolVersion,
-                ContentHash = hostChecksum,
-                AcceptedContentHashes = accepted,
-                AvatarId = (int)lobby.PermId,
-            };
-            GD.Print($"core.game.lobby: hosting crossplay room on port {link.Port} checksum=0x{hostChecksum:x8} accepted=[{string.Join(", ", accepted.Select(h => $"0x{h:x8}"))}]");
+            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, contentHash);
+            GD.Print($"core.game.lobby: hosting a room on port {link.Port}, content hash 0x{contentHash:x8}");
             int maxP = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
-            AttachSession(NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxP));
+            var session = NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxP,
+                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null);
+            AttachSession(session);
 
             string gameName = $"{lobby.Username}{Locale.Localize("!LOBBY_GAME")}";
-            string desc = LobbyGameInfo.BuildDescription(opts.ProtocolVersion, 2, 1, 0, 0, new[] { lobby.Username });
             lobby.CreateGameServer(
                 name: gameName,
-                description: desc,
+                description: LobbyRooms.Description(session.Description),
                 mapName: map.Name,
                 gamePort: (uint)link.Port,
                 maxPlayers: (ushort)maxP,
@@ -451,7 +397,6 @@ public sealed partial class LobbyOverlayView : Control
         descriptionHandler = _ =>
         {
             if (!IsInstanceValid(this) || !IsInstanceValid(SetupDialog)) return;
-            if (!session.IsHost) ClearPendingJoin();
             SetupDialog.Refresh();
             if (session.IsHost) PushHostRoomUpdate();
         };
@@ -493,16 +438,14 @@ public sealed partial class LobbyOverlayView : Control
         if (activeSession is not { IsHost: true } s) return;
         if (lobby.HostedGameId is TinCatLobbyClient.NoHostedGameId or TinCatLobbyClient.PendingHostedGameId) return;
         var d = s.Description;
-        var humans = d.Slots.Where(sl => sl.Kind == SlotKindNet.Human && sl.IsFilled).Select(sl => sl.Name).ToArray();
+        var humans = LobbyRooms.HumanNames(d);
         ushort aiCount = (ushort)d.Slots.Count(sl => sl.Kind == SlotKindNet.Ai);
         ushort closedCount = (ushort)d.Slots.Take(d.MaxPlayers).Count(sl => sl.Kind == SlotKindNet.Closed);
         ushort openCapacity = (ushort)Math.Max(1, d.MaxPlayers - closedCount);
         string gameName = $"{lobby.Username} {Locale.Localize("!LOBBY_GAME")}";
-        string desc = LobbyGameInfo.BuildDescription(s.Options.ProtocolVersion, d.StartResources, d.WinCondition, d.FogOfWar, d.Wager, humans);
-
         lobby.UpdateGameServer(
             name: gameName,
-            description: desc,
+            description: LobbyRooms.Description(d),
             mapName: d.MapName,
             maxPlayers: openCapacity,
             humanPlayers: (ushort)humans.Length,
@@ -520,7 +463,7 @@ public sealed partial class LobbyOverlayView : Control
         SetupDialog.BindSession(null);
         SetupDialog.Visible = false;
         BrowseDialog.Visible = true;
-        BrowseDialog.SyncGames(lobby.Games);
+        SyncGameList();
         BrowseDialog.SetStatus(status, isError);
     }
 
@@ -695,7 +638,6 @@ public sealed partial class LobbyOverlayView : Control
     {
         matchLaunchPending = false;
         refereeArmed = refereeLoginDue = false;
-        ClearPendingJoin();
         if (lobby.HostedGameId is not (TinCatLobbyClient.NoHostedGameId or TinCatLobbyClient.PendingHostedGameId))
             lobby.RemoveGameServer();
         referee?.Dispose();

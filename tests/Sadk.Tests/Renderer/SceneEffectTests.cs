@@ -99,12 +99,17 @@ public sealed class SceneEffectTests
 
     // ── the building buffs ────────────────────────────────────────────────────────────────────────────────────────
 
-    static BuffInputs Table(float[]? effective = null, int[]? flags = null, bool military = false, bool refined = false)
+    static BuffInputs Table(float[]? effective = null, int[]? flags = null, bool military = false, IProductAmountRule? rule = null)
     {
         var e = effective ?? Enumerable.Repeat(1f, 15).ToArray();
         var f = flags ?? new int[15];
-        return new BuffInputs(t => e[t], t => f[t], military, 0,
-            refined ? new global::Refined.FieldBlessingOfEveryFarm(Core.Game.Rules.OriginalProductAmount.Instance) : null);
+        return new BuffInputs(t => e[t], t => f[t], military, 0, rule);
+    }
+
+    // a mod's rule that never doubles a product
+    sealed class NoDoubling : IProductAmountRule
+    {
+        public int Amount(in ProductAmountQuery query) => query.Amount;
     }
 
     [Fact]
@@ -153,12 +158,12 @@ public sealed class SceneEffectTests
     }
 
     /// <summary>
-    /// The farm buff of an Egyptian farm (<c>egyptCorn</c>, working mode 2) follows the match's rules: the original's literal
-    /// corn test (S 00661c6f) never doubles its product, so the buff never runs by core.game's rule; the refined mod's rule
-    /// (<c>production.productAmount</c> wrapped by <c>Refined.FieldBlessingOfEveryFarm</c>) doubles it.
+    /// The farm buff of an Egyptian farm (<c>egyptCorn</c>, working mode 2) follows the match's rules: core.game's
+    /// <c>production.productAmount</c> doubles every farm's product under the blessing, so the buff runs (the original's literal
+    /// corn test S 00661c6f never doubled it); a rule that doubles nothing shows no buff.
     /// </summary>
     [Fact]
-    public void AnEgyptianFarmShowsTheDoublingOnlyByTheRefinedRules()
+    public void AnEgyptianFarmShowsTheDoublingByTheMatchsRules()
     {
         var c = new KernelContent();
         var farm = new Sadk.Engine.Content.BuildingDef();
@@ -166,10 +171,10 @@ public sealed class SceneEffectTests
         farm.Production.WorkingMode = Sadk.Engine.Content.BuildingWorkingMode.Farming;
         var flags = new int[15];
         flags[12] = 1;
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags)));
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags, refined: true)));
-        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(flags: flags, refined: true)));
-        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(refined: true)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags)));
+        Assert.Equal(true, BuildingBuffRules.Runs(BuildingBuff.Product, c.Farm, Sadk.Tests.Simulation.SimKit.WorkOf(c.Farm), Table(flags: flags)));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table()));
+        Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Product, farm, Sadk.Tests.Simulation.SimKit.WorkOf(farm), Table(flags: flags, rule: new NoDoubling())));
     }
 
     [Fact]

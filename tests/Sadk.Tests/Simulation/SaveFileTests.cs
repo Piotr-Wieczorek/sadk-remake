@@ -13,12 +13,12 @@ public sealed class SaveFileTests
     [Fact]
     public void ASimulationModMakesTheSaveExtended()
     {
-        var baseGame = SimulationCatalog.Build(new[] { SimKit.CoreGame }, matchSet: new[] { ("core.game", "0.1.0") });
+        var baseGame = SimKit.Build(new[] { SimKit.CoreGame }, matchSet: new[] { ("core.game", "0.1.0") });
         Assert.Empty(baseGame.ExtendedBy);
         Assert.Equal(".aav", SaveGame.FileExtensionFor(baseGame));
 
         // the match set lists only the mods that change the simulation (ModSet.MatchSet); a presentation mod is not in it
-        var modded = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("fleet") },
+        var modded = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("fleet") },
             matchSet: new[] { ("core.game", "0.1.0"), ("fleet", "1.0.0") });
         Assert.Equal(new[] { "fleet" }, modded.ExtendedBy);
         Assert.Equal(".aavx", SaveGame.FileExtensionFor(modded));

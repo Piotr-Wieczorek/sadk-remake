@@ -91,10 +91,6 @@ public sealed partial class NetSession
         lock (sync)
         {
             if (state != NetSessionState.GameRunning || leaveCompleted) return SubmitResult.Dropped("the match is not running");
-            // on the original's wire a command needs the original's event form: an original peer's factory refuses any
-            // other class and stops executing the tick's package there (S 00420540, S 00410530), so the match would part
-            if (IsCrossplay && codec.Commands.Of(command) is { Original: null } or { OriginalLayout: null })
-                return SubmitResult.Dropped($"{codec.Commands.Of(command).Id} has no original form; the original's peers cannot read it");
             AddOutgoing(new CommandEvent(command));
             return SubmitResult.Ok;
         }
@@ -404,9 +400,6 @@ public sealed partial class NetSession
     void ShareHashes(StateHashKind kind, int tick, IReadOnlyList<(string Id, uint Hash)> hashes)
     {
         localHashes[(kind, tick)] = hashes;
-        // Never send remake-only StateHashesEvent (0x3f001 / class tag 0x5adc0202) in crossplay mode:
-        // original SAdK clients reject unknown class tags in NComm_Event_CreateFromStream (S 00420540).
-        if (IsCrossplay) return;
         var e = new StateHashesEvent(kind, tick, hashes);
         StampSender(e);
         link.Send(NetIds.All, NetChannel.Immediate, codec.Encode(e));

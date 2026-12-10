@@ -13,7 +13,7 @@ public sealed partial class NetSession
     /// Opens a pre-game room as host without a pre-built <see cref="MatchSetup"/> (<c>ServerList::CreateGameServer</c>
     /// S 0046aaa0, <c>ConnectAndJoin</c> S 0040ad60): slot 0 is the host, slots <c>1..maxPlayers-1</c> are open, and the
     /// remaining slots are cleared. <paramref name="matchSettings"/> are the host's values of the mod set's match settings
-    /// (<see cref="World.MatchSettings"/>; the remake's part of the description, left off the wire in crossplay): every peer's
+    /// (<see cref="World.MatchSettings"/>; the remake's part of the description): every peer's
     /// world takes them (<see cref="MatchSettings"/>); none, or an empty list, leaves the description as the original's.
     /// </summary>
     public static NetSession HostRoom(

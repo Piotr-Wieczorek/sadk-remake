@@ -129,8 +129,8 @@ public sealed class StreetNetTests
         var street = Build(s, castle, to);
         var carrier = new EntityId(1L << 40);
         s.Net.LinkCarrier(street, carrier, 1);
-        // an upgraded, busy street: the split's halves are plain land streets with fresh traffic whatever the old street was
-        // (PlaceFlag S 00666900 builds both with type 0)
+        // an upgraded, busy street: the split's halves stay upgraded (net.streetSplit, core.game's; the original's PlaceFlag
+        // S 00666900 builds both as land streets) with fresh traffic
         street.Traffic.Type = StreetType.Upgraded;
         street.Traffic.TrafficCount = 40;
         street.Traffic.TickCounter = 3000;
@@ -154,7 +154,7 @@ public sealed class StreetNetTests
         Assert.Null(s.Net.FindStreet(street.Id));
         Assert.All(new[] { a, b }, half =>
         {
-            Assert.Equal(StreetType.Land, half.StreetType);
+            Assert.Equal(StreetType.Upgraded, half.StreetType);
             Assert.Equal(0, half.Traffic.TrafficCount);
             Assert.Equal(0, half.Traffic.TickCounter);
             Assert.Equal(0f, half.Traffic.AvgTraffic);
@@ -166,19 +166,21 @@ public sealed class StreetNetTests
         Assert.Equal(new EntityId(n + 10), end.NetContinent(0));
         Assert.Equal(new EntityId(n + 9), castle.NetContinent(1));
         Assert.Equal(castle.NetContinent(1), end.NetContinent(1));
+        // half A is paved and has no carrier: it orders a first one, who comes ([original-bug] S 00668e10: the original's
+        // paved street orders only its second carrier)
+        for (int i = 0; i < 3000 && !a.Carrier.IsValid; i++) s.Tick();
+        Assert.True(a.Carrier.IsValid);
     }
 
     [Fact]
-    public void RefinedKeepsThePavedHalvesOfASplitStreetPaved()
+    public void ThePavedHalvesOfASplitStreetStayPaved()
     {
-        // net.streetSplit: the original's halves are land streets; refined keeps an upgraded street's halves upgraded, a
-        // land street's land, and its switch off gives the original's
+        // net.streetSplit: core.game keeps an upgraded street's halves upgraded and a land street's land (the original's halves
+        // are land streets, S 00666900)
         var paved = new StreetSplitQuery(0, StreetType.Upgraded, 150f);
-        Assert.Equal(StreetType.Land, MatchKit.Catalog().Rules.Get<IStreetSplitRule>().HalfType(paved));
-        var refined = MatchKit.RefinedCatalog().Rules.Get<IStreetSplitRule>();
-        Assert.Equal(StreetType.Upgraded, refined.HalfType(paved));
-        Assert.Equal(StreetType.Land, refined.HalfType(paved with { Type = StreetType.Land }));
-        Assert.Equal(StreetType.Land, MatchKit.RefinedCatalog(("pavedSplits", "false")).Rules.Get<IStreetSplitRule>().HalfType(paved));
+        var split = MatchKit.Catalog().Rules.Get<IStreetSplitRule>();
+        Assert.Equal(StreetType.Upgraded, split.HalfType(paved));
+        Assert.Equal(StreetType.Land, split.HalfType(paved with { Type = StreetType.Land }));
     }
 
     [Fact]

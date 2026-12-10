@@ -20,12 +20,6 @@ public static class GameMods
     public static ModSet? Current { get; private set; }
 
     /// <summary>
-    /// The mounted installation's original build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800), computed
-    /// from the conversion record's <c>CompatCrcs</c>; 0 when unavailable.
-    /// </summary>
-    public static uint OriginalBuildChecksum { get; set; }
-
-    /// <summary>
     /// The intent bus of the whole run (mods.md §11a); each loaded set's table is put under it, and taken away
     /// before the set unloads.
     /// </summary>
@@ -88,7 +82,6 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
-        OriginalBuildChecksum = OriginalBuildChecksum,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") }),
@@ -97,15 +90,27 @@ public static class GameMods
     };
 
     /// <summary>
-    /// Loads the given mods; on failure nothing is loaded and the errors are returned.
+    /// The load order's warnings of the loaded set (<see cref="LoadOrder.Resolve"/>): an enabled mod that is not installed (a
+    /// profile's mod removed from the mods folder, or retired as <c>refined</c> was) is left out while the others load.
+    /// <see cref="Load"/> logs them, the start shows them, and the mods screen lists them; empty after a failed load, whose
+    /// returned problems carry them.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Warnings { get; private set; } = Array.Empty<Diagnostic>();
+
+    /// <summary>
+    /// Loads the given mods; on failure nothing is loaded and the problems are returned (the errors, with the load order's
+    /// warnings among them). A load that goes on keeps its load order's warnings in <see cref="Warnings"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Load(IEnumerable<string> enabled)
     {
+        Warnings = Array.Empty<Diagnostic>();
         var (order, errors) = LoadOrder.Resolve(Catalog, enabled);
         if (errors.HasErrors) return errors;
         try
         {
             Current = ModSet.Load(Host(), order);
+            Warnings = errors.Warnings.ToList();
+            foreach (var w in Warnings) GD.PrintErr($"mods: warning: {w}");
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
             // doc:// in Godot's ResourceLoader: the set's merged and patched documents
             GameAssets.ResourceLoader.Documents = Current.Documents;
@@ -126,7 +131,7 @@ public static class GameMods
         {
             GameText.Reload();
             GameAssets.RebuildTheme();
-            return e.Errors;
+            return errors.Warnings.Concat(e.Errors).ToList();
         }
     }
 

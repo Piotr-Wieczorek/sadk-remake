@@ -16,15 +16,17 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The faithful-mode proof of a round (docs/development.md "Proving faithful mode"): six sessions of core.game alone, each
+/// The regression capture of a round (docs/development.md "The regression capture"): eight sessions of core.game alone, each
 /// writing a capture of its run to <c>&lt;SADK_FAITHFUL_CAPTURE&gt;/&lt;session&gt;.txt</c>: the lockstep checksum after every
 /// tick, the state hash every 25 ticks, every save section's bytes hashed every 500 ticks, and every 2000 ticks a save that is
 /// loaded, saved again and continued from the loaded world (a campaign session is not reloaded: a loaded campaign world needs
 /// its map script's source, which a save does not carry). A round captures on <c>origin/master</c> and on its branch and
-/// compares the folders; any difference is a change of the faithful simulation. Without the variable the tests return at once.
+/// compares the folders; every difference is a change of the simulation that a named change of the round explains. Without the
+/// variable the tests return at once.
 /// <para>
 /// The sessions: a god building every type of its tribe on sp04_hayfield, six computer players on MP_6P_middle_of_nowhere and
-/// on MP_6P_ship_ahoi, fights with bows and sacrifices on MP_2P_steinfjord, the campaign map C01 with its script. Each plan
+/// on MP_6P_ship_ahoi, fights with bows and sacrifices on MP_2P_steinfjord, an expedition and a sea attack (the navy sessions),
+/// the campaign map C01 with its script. Each plan
 /// decides from the world's state at a tick, so both captures issue the same commands as long as the simulation agrees.
 /// </para>
 /// </summary>

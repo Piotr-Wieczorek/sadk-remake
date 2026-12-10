@@ -88,39 +88,42 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     }
 
     /// <summary>
-    /// The refined mod as the game loads it (compiled, after core.game, mods.md §9.4, §14): a simulation mod of the match set whose
-    /// rules wrap core.game's; its startup settings from the profile switch each fix (here the grouped goods off), and the
-    /// set unloads clean.
+    /// A mod of rule layers as the game loads it (compiled, after core.game, mods.md §9.4, §14; the test mod
+    /// tests/TestMods/RuleLayersMod): a simulation mod of the match set whose rules wrap core.game's; the settings from the
+    /// profile switch each layer (here the doubled harvest off) and core.game's own match setting (long water streets on), and
+    /// the set unloads clean.
     /// </summary>
     [Fact]
-    public void TheRefinedModWrapsCoreGamesRulesBySettings()
+    public void AModOfRuleLayersWrapsCoreGamesRulesBySettings()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("refined", "Refined", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
-        var set = LoadRefined(conversion);
+        kit.CodeMod("rulelayers", "RuleLayersMod", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
+        var set = LoadRuleLayers(conversion);
         var result = set.Unload();
         Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    ModSet LoadRefined(string conversion)
+    ModSet LoadRuleLayers(string conversion)
     {
-        var (order, errors) = LoadOrder.Resolve(kit.Catalog(ModTestKit.CoreGame()), new[] { "refined" });
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(ModTestKit.CoreGame()), new[] { "rulelayers" });
         Assert.Empty(errors);
-        Assert.Equal(new[] { "core.game", "refined" }, order.Select(m => m.Id));
+        Assert.Equal(new[] { "core.game", "rulelayers" }, order.Select(m => m.Id));
         Assert.True(order[1].ChangesSimulation);
         var host = new ModHost
         {
             Vfs = Install(conversion), AssetLoaders = new AssetLoaders(), Log = _ => { },
-            SettingValues = new[] { ("refined.groupedGoods", "false") },
+            SettingValues = new[] { ("rulelayers.doubleHarvest", "false"), ("core.game.longWaterStreets", "true") },
         };
         var set = ModSet.Load(host, order);
-        Assert.Contains(("refined.fieldBlessing", "true"), set.Simulation!.MatchSettings().Record);
-        Assert.Contains(("refined.groupedGoods", "false"), set.Simulation!.MatchSettings().Record);
-        Assert.Equal(new[] { "core.game", "refined" }, set.MatchSet.Select(m => m.Id));
+        Assert.Contains(("rulelayers.doubleHarvest", "false"), set.Simulation!.MatchSettings().Record);
+        Assert.Contains(("rulelayers.shortStreets", "true"), set.Simulation!.MatchSettings().Record);
+        Assert.Contains(("core.game.longWaterStreets", "true"), set.Simulation!.MatchSettings().Record);
+        Assert.Equal(new[] { "core.game", "rulelayers" }, set.MatchSet.Select(m => m.Id));
         var rules = set.Simulation!.Rules.Fingerprint.Split(';');
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm", rules);
-        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", rules);
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", rules);
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]"
+            + ">rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", rules);
         return set;
     }
 

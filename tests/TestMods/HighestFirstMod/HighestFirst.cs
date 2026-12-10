@@ -14,7 +14,7 @@ public sealed class HighestFirstMod : IMod
 }
 
 /// <summary>
-/// The mod's switch, a match setting as refined's are: a match starts with the options' value and keeps it.
+/// The mod's switch, a match setting as core.game's are: a match starts with the options' value and keeps it.
 /// </summary>
 public sealed class HighestFirstSettings : ISettingsStage
 {

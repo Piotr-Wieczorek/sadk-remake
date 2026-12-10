@@ -57,11 +57,6 @@ public sealed class ConversionRecord
     public List<SourceRecord> Sources { get; set; } = new();
     public List<JobRecord> Jobs { get; set; } = new();
 
-    /// <summary>
-    /// The container header's plain CRC of every script and settings file, by source path (assets.md §4.2).
-    /// </summary>
-    public SortedDictionary<string, uint> CompatCrcs { get; set; } = new(StringComparer.Ordinal);
-
     public const string FileName = "conversion.json";
     public const string JournalName = "conversion.journal";
 

@@ -133,8 +133,8 @@ public sealed record MatchSetup
     /// <c>ItsLikeAJackpot</c> and <c>WhatCanEyeSee</c> and the editor's batch editing, camera-input-cutscenes.md §3.12,
     /// village-buildings.md §3.2): the slots whose player starts as a god, ascending. A god's buildings are placed complete,
     /// its depots never run short and it sees the whole map (core.game's <c>core.game.godmode</c> system). Part of the setup, so
-    /// a command log and a save carry it and a replay is the same session; ignored in a network match (<see cref="Network"/>),
-    /// where it would desynchronise the original's peers.
+    /// a command log and a save carry it and a replay is the same session; ignored in a network match (<see cref="Network"/>):
+    /// a debug feature for a session of one's own, which a match between players does not offer.
     /// </summary>
     public IReadOnlyList<int> GodPlayers { get; init; } = Array.Empty<int>();
 

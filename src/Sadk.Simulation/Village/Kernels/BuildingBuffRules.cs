@@ -13,8 +13,8 @@ namespace Core.Game.Village.Kernels;
 /// <param name="ActiveMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
 /// <param name="Owner">the building's owner, for the product rule's query</param>
 /// <param name="ProductAmount">the match's rule <c>production.productAmount</c> (<see cref="IWorldView.Rules"/>), which
-/// <c>GetEntryWithModifiers</c> S 00661c50 asks; null: core.game's own, the original's
-/// (<see cref="Core.Game.Rules.OriginalProductAmount"/>)</param>
+/// <c>GetEntryWithModifiers</c> S 00661c50 asks; null: core.game's own
+/// (<see cref="Core.Game.Rules.CoreGameProductAmount"/>)</param>
 public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary, int Owner = 0,
     IProductAmountRule? ProductAmount = null);
 
@@ -65,7 +65,7 @@ public static class BuildingBuffRules
             case BuildingBuff.Product:
                 if (p.WorkingMode != BuildingWorkingMode.Farming) return null;
                 return ProductionRules.ProductOutput(def, 0, at.Owner, at.Flag((int)SacrificeEffectType.CornDoubleProduction),
-                           at.ProductAmount ?? Core.Game.Rules.OriginalProductAmount.Instance) is { } o
+                           at.ProductAmount ?? Core.Game.Rules.CoreGameProductAmount.Instance) is { } o
                        && o.Amount != p.Product.Amount;
             case BuildingBuff.ProductionTime:
                 if (!hasProduct) return null;

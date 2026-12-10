@@ -11,7 +11,8 @@ namespace Core.Game.Settlers;
 /// target (<c>NPC::SetMoveTargetCell</c>, the path of <c>se_moveNPCTo</c>). Settlers of the other types live by their own
 /// rules: without buildings they go home, stray and die. It lets a world without buildings show settlers walking.
 /// <para>
-/// Refused in a network match (<see cref="MatchSetup.Network"/>): a debug command must not reach the original's peers.
+/// Refused in a network match (<see cref="MatchSetup.Network"/>): it is no move of the game, and every peer of the lockstep
+/// would run it.
 /// </para>
 /// </summary>
 [GameCommand("core.game.debug.spawnsettlers")]

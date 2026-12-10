@@ -31,7 +31,8 @@ public static class LoadOrder
     /// loaded when there is any error. The catalog's built-in mods (the base game, <c>core.game</c> and
     /// <c>core.mainmenu</c>, part of the engine since 2026-10-22) are always in, enabled or not, and come before every
     /// other mod: their asset layers lie directly above the installation, below every mod's. An enabled list that names
-    /// them (an old profile, replay or save) is fine.
+    /// them (an old profile, replay or save) is fine. An enabled mod that is not installed (a profile's mod removed from the
+    /// mods folder, or retired) is a warning and is left out, so the others still load; a mod that requires it is an error.
     /// </summary>
     public static (List<ModSource> Order, Diagnostics Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
@@ -40,7 +41,7 @@ public static class LoadOrder
         foreach (var id in enabled.Distinct())
         {
             var m = catalog.Mods.FirstOrDefault(x => x.Id == id && x.Origin != ModOrigin.Received);
-            if (m is null) errors.Error(id, $"the enabled mod \"{id}\" is not installed");
+            if (m is null) errors.Warning(id, $"the enabled mod \"{id}\" is not installed: left out");
             else set[id] = m;
         }
         foreach (var b in catalog.Mods.Where(x => x.Origin == ModOrigin.BuiltIn)) set[b.Id] = b;
@@ -70,8 +71,8 @@ public static class LoadOrder
         if (errors.HasErrors) return (new List<ModSource>(), errors);
 
         // topological order: required and present optional dependencies first; ties by ordinal id so every machine
-        // computes the same order from the same set. No mod is ordered by its id, refined neither: a mod that must come after
-        // another (to wrap its game rules, say) names it as a dependency (mods.md §5, §14)
+        // computes the same order from the same set. No mod is ordered by its id: a mod that must come after another (to wrap
+        // its game rules, say) names it as a dependency (mods.md §5, §14)
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
         {

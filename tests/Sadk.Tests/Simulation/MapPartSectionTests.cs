@@ -34,7 +34,7 @@ public sealed class MapPartSectionTests
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.FreeGameMaps.Select(MatchKit.Map).First(m => m.Map.Routes.Count > 0 && m.Map.Harbors.Count > 0);
-        var withoutNavy = SimulationCatalog.Build(new[]
+        var withoutNavy = SimKit.Build(new[]
         {
             new SimulationSource("core.game", Array.Empty<System.Reflection.Assembly>(),
                 typeof(PlayerTable).Assembly.GetTypes().Where(t => t != typeof(NavySystem)).Append(typeof(SimTestTypes.NoNavy)).ToList(), BuiltIn: true),

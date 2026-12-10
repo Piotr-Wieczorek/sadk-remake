@@ -27,7 +27,8 @@ public enum PatchKind
 /// <param name="Simulation">
 /// The patched method is simulation code: every method outside the presentation's assemblies (Godot, the assemblies that
 /// reference it, the client assemblies of the set's mods). The engine's own non-simulation code, the BCL and libraries count as
-/// simulation: a wrong "simulation" costs only crossplay and a line in the match identity, a wrong "presentation" a desync.
+/// simulation: a wrong "simulation" costs only a line in the match identity (two sets that differ only there cannot play
+/// together), a wrong "presentation" a desync.
 /// </param>
 public sealed record ModPatch(string Target, string Owner, PatchKind Kind, ApiSurfaceKind Surface, bool Simulation)
 {

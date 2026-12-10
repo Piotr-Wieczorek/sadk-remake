@@ -238,9 +238,10 @@
 !engine.differences.count	Diese Installation weicht vom Originalspiel ab ({0} Dateien).
 !engine.differences.used	Dateien, die sich noch richtig lesen lassen, wurden umgewandelt und werden verwendet.
 !engine.differences.presentation	Die Spielregeln sind die des Originals; nur Dateien der Darstellung weichen ab.
-!engine.differences.rules	Dateien, die die Spielregeln bestimmen, weichen ab: Netzwerkspiele erkennen, dass dieses Grundspiel nicht das Original ist, und Partien mit Spielern ohne Änderungen starten nicht.
+!engine.differences.rules	Dateien, die die Spielregeln bestimmen, weichen ab: Netzwerkspiele starten nur mit Spielern, deren Dateien genauso abweichen.
 !engine.differences.ignore	Ignorieren und fortfahren
 !engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
+!engine.modsleftout	Eingeschaltete Mods sind nicht installiert und bleiben weg:\n\n{0}\n\nDas Spiel startet mit den übrigen; „Übernehmen“ unter „Mods“ nimmt sie aus dem Profil.
 !engine.startfailed	Das Spiel konnte nicht starten:\n\n{0}\n\nDie Einzelheiten stehen im Protokoll: {1}
 !engine.shell.nomode	Kein Mod hat einen Modus geöffnet.
 !engine.shell.mods	Mods
