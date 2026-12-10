@@ -8,8 +8,8 @@ corrected.
 
 | Document | What it holds |
 |---|---|
-| sadk-resurrected `docs/remake-architecture.md`, `docs/remake-rendering.md` | the binding architecture and rendering decisions |
-| sadk-resurrected `docs/remake/` (`README.md` first, then `sim-boundary.md`) | the design set: the simulation boundary, renderer, assets, mods, Lua, performance |
+| `docs/remake-architecture.md`, `docs/remake-rendering.md` | the binding architecture and rendering decisions |
+| `docs/remake/` (`README.md` first, then `sim-boundary.md`) | the design set: the simulation boundary, renderer, assets, mods, Lua, performance |
 | sadk-resurrected `docs/sim/` | the original's subsystems as read in the binary: what a port reproduces |
 | `docs/development.md` | building, running and testing; the code conventions in detail ("Code") |
 | `src/Sdk/README.md` | the same surface as a mod author sees it |
@@ -802,8 +802,9 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 
 - **Docs state the current model as clean fact.** No session diaries, no stories of what was superseded: when
   something was wrong, correct it. History lives in git.
-- **Code here, design there.** The design documents and the original's specifications change in sadk-resurrected;
-  code and this repository's own docs change here.
+- **The design lives with the code; the original with the research.** The remake's design (`docs/remake/`,
+  `docs/remake-architecture.md`, `docs/remake-rendering.md`) changes here, in the same commit as the code it describes;
+  the original's specifications (`docs/sim/`, its formats and protocols) change in sadk-resurrected.
 - **The docs move with the code:**
   - a change a mod author sees updates the SDK guide;
   - a UI element's new state updates `docs/ui-coverage.md`;

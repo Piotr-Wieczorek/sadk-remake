@@ -1,6 +1,6 @@
 # Sadk.Lua: our fork of MoonSharp
 
-MoonSharp's interpreter as source, for the remake's Lua runtime (sadk-resurrected `docs/remake/lua.md` §2.1; the
+MoonSharp's interpreter as source, for the remake's Lua runtime (`docs/remake/lua.md` §2.1; the
 maintainer's decision of 2026-10-15). Every change against upstream is listed here with its reason; in the code each
 one is marked `Sadk.Lua fork`.
 

@@ -5,7 +5,7 @@ namespace MoonSharp.Interpreter
 {
 	/// <summary>
 	/// Sadk.Lua fork: number ↔ string as the original's Lua 5.0.2 does it on the MSVC 2005 runtime, independent of the
-	/// current culture (sadk-resurrected docs/remake/lua.md §2.5). Upstream formatted with .NET's
+	/// current culture (docs/remake/lua.md §2.5). Upstream formatted with .NET's
 	/// <c>double.ToString</c>, in one path (<c>CastToString</c>, so every <c>..</c>) with the current culture: a German
 	/// Windows printed <c>20,4</c>; and it parsed with <c>NumberStyles.Any</c>, which takes <c>"1,000"</c> or
 	/// <c>"(5)"</c> as numbers.

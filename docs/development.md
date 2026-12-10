@@ -22,7 +22,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
-| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, sadk-resurrected `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
+| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
@@ -395,7 +395,7 @@ one of the two exists at a time): the original's on the nearest vertex (`FocusOn
 The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real time, also while paused, only offline and
 with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
 
-**Game rules** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
+**Game rules** (`docs/remake/mods.md` §14). Decisions of the simulation that a mod
 may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
 `production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
 simulation assembly. core.game implements each from the original's code, with the original's bugs fixed
@@ -470,7 +470,7 @@ effects and interface and notifications (the clicks, dialogs and the message lis
 voice (its own splits of the original's `effectVol` and `interfaceVol`) and the mute when the window loses focus (on by
 default; the original's only mute, `WM_ACTIVATE`).
 
-The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
+The characters (GPU-skinned settlers, oxen, animals, ships; `docs/remake/renderer.md` §9) have a mode of
 their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
 animals, the ox and the tribe's ship, settlers walking to and fro on synthetic samples at 10 ticks per second, a row for
 the levels of detail; switches for the clip, Godot's levels, the notifiers and own walk cycles; `field=1000&stats=true`

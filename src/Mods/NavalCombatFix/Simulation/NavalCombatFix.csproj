@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- navalcombatfix (sadk-resurrected docs/remake/mod-surface.md §4.2, the maintainer's mod for the original game in
+  <!-- navalcombatfix (docs/remake/mod-surface.md §4.2, the maintainer's mod for the original game in
        sadk-resurrected mods/navalcombatfix): the simulation half, without Godot. It stacks on core.game's named pieces
        (military.seaLink, navy.militaryMission, navy.expedition, navy.ferry, settlers.noHome) and rules. A match with it is
        remake-only. -->

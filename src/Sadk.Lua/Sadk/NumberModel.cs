@@ -3,7 +3,7 @@ using System;
 namespace MoonSharp.Interpreter
 {
 	/// <summary>
-	/// Sadk.Lua fork: how a script's arithmetic rounds (sadk-resurrected docs/remake/lua.md §2.5). Chosen per script
+	/// Sadk.Lua fork: how a script's arithmetic rounds (docs/remake/lua.md §2.5). Chosen per script
 	/// with <see cref="ScriptOptions.NumberModel"/>.
 	/// </summary>
 	public enum NumberModel

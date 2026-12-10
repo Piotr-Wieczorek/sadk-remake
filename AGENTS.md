@@ -9,6 +9,8 @@ These instructions apply to every agent, whatever tool runs it. Read, in this or
    designing or changing any code, and give it to every agent you start as required reading.
 3. **[`docs/development.md`](docs/development.md)** for building, running and testing, and
    **[`src/Sdk/README.md`](src/Sdk/README.md)** for the surface mods build on.
+4. **[`docs/remake/README.md`](docs/remake/README.md)** for the design (with `docs/remake-architecture.md`): the
+   design a piece of code follows changes in the same commit as the code.
 
 The rules that are most costly to miss:
 

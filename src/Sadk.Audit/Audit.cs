@@ -24,7 +24,7 @@ public sealed record ProjectSummary(string Name, ProjectRole Role, int Files, in
 public sealed record AuditResult(IReadOnlyList<ProjectSummary> Projects, IReadOnlyList<Finding> Findings);
 
 /// <summary>
-/// The accessibility audit (sadk-resurrected docs/remake/mods.md §14.4): where the base game (core.game's simulation and
+/// The accessibility audit (docs/remake/mods.md §14.4): where the base game (core.game's simulation and
 /// client, the main menu, the engine's Godot side) does something a mod could not. It reads the semantic models of the
 /// audited projects (<see cref="ProjectRole.BaseGame"/>), the <c>[ModApi]</c> marks of every project and what the
 /// repository's mods call, and reports seven categories (<see cref="Category"/>). Categories 1, 2, 4, 6 and 7 are

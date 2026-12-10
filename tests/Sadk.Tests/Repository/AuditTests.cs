@@ -3,7 +3,7 @@ using Sadk.Audit;
 namespace Sadk.Tests.Repository;
 
 /// <summary>
-/// The accessibility audit (<c>Sadk.Headless audit</c>, sadk-resurrected <c>docs/remake/mods.md</c> §14.4) over the
+/// The accessibility audit (<c>Sadk.Headless audit</c>, <c>docs/remake/mods.md</c> §14.4) over the
 /// repository: it reads every project without unbound places in the audited code and finds the cases the eleven mod ideas
 /// found by reading. It does not fail on findings: they are the accessibility pass's work list.
 /// </summary>

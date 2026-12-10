@@ -7,7 +7,7 @@ namespace Sadk.Tests.Repository;
 
 /// <summary>
 /// The presentation reads the simulation only through the world's read-only views between two advances and changes it only
-/// by commands (sadk-resurrected <c>docs/remake/sim-boundary.md</c> §4): the client never looks a system up, never holds the
+/// by commands (<c>docs/remake/sim-boundary.md</c> §4): the client never looks a system up, never holds the
 /// concrete <c>World</c> and never casts a view back to it. Once the simulation runs on its own thread (§4.3), every such
 /// read would be a race. The check is semantic (Roslyn, over <see cref="AuditWorkspace"/>): every type syntax that binds to
 /// <c>Sadk.Engine.Simulation.World</c> and every expression whose type or converted type is it is a finding, however it is

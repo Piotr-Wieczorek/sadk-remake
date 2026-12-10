@@ -66,7 +66,7 @@ public static class AuditReport
         var sb = new StringBuilder();
         sb.AppendLine("# Accessibility audit");
         sb.AppendLine();
-        sb.AppendLine("Where the base game does something a mod could not (`Sadk.Headless audit`, sadk-resurrected docs/remake/mods.md §14.4).");
+        sb.AppendLine("Where the base game does something a mod could not (`Sadk.Headless audit`, docs/remake/mods.md §14.4).");
         sb.AppendLine("Categories 3 and 5 are heuristics: each finding names its rule. Values in game logic (rules `value`, `value-cited`) are");
         sb.AppendLine("counted per file here and listed in the JSON report.");
         sb.AppendLine();

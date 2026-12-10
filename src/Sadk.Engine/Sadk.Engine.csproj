@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The engine without Godot: virtual file system and asset lookup now; registry, load stages, Lua host and the
-       simulation framework later (sadk-resurrected docs/remake/sim-boundary.md §3). -->
+       simulation framework later (docs/remake/sim-boundary.md §3). -->
   <PropertyGroup>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
