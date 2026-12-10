@@ -10,7 +10,7 @@ campaign are not there yet.
 
 ## Build and run
 
-Needs Godot 4.7.2 (.NET) and the .NET SDK 8 or newer.
+Needs Godot 4.7.2 (.NET) and the .NET 10 SDK or newer.
 
 - **Windows:** in Godot, import `src/Sadk.Game/project.godot` and run it (F5). The first start asks for the original
   game's folder and converts it once.

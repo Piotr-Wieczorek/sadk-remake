@@ -16,8 +16,9 @@ one is marked `Sadk.Lua fork`.
 
 ## Build
 
-- `net8.0`, built as upstream's .NET Core build (`DOTNET_CORE` defined; `NETFX_CORE`, the Windows Store variant, left
-  out: .NET 8 has the full reflection and threading API, so the processor's thread check works).
+- The repository's framework (`SadkTargetFramework`, `net10.0`), built as upstream's .NET Core build (`DOTNET_CORE`
+  defined; `NETFX_CORE`, the Windows Store variant, left out: .NET has the full reflection and threading API, so the
+  processor's thread check works).
 - `Nullable` and implicit usings off: the code predates both. It builds without warnings; no `NoWarn` list.
 - `InternalsVisibleTo("Sadk.Tests")`.
 
@@ -36,7 +37,7 @@ Kept although the game does not use them, because they are woven into the interp
 (`IDebugger`, `Processor_Debugger.cs`), the performance counters, the `io` / `os` / `debug` / `json` modules (no
 state of the remake opens them, lua.md §2.4) and the serializer.
 
-One build fix: `EventMemberDescriptor` names `DataStructs.ReferenceEqualityComparer`, which .NET 8's
+One build fix: `EventMemberDescriptor` names `DataStructs.ReferenceEqualityComparer`, which .NET's
 `System.Collections.Generic.ReferenceEqualityComparer` made ambiguous.
 
 ## Changes

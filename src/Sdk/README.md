@@ -14,9 +14,9 @@ a building in XML with its worker's job as a step list, a presentation patch and
 
 ## What you need
 
-- the .NET 8 SDK or newer (`dotnet --version`). Nothing else is downloaded: the game's assemblies, Godot's and the
-  source generator come from the game folder. With an SDK newer than 8, the first build fetches .NET 8's reference
-  packs from nuget.org once;
+- the .NET 10 SDK or newer (`dotnet --version`). Nothing else is downloaded: the game's assemblies, Godot's and the
+  source generator come from the game folder. With an SDK newer than 10, the first build fetches .NET 10's reference
+  packs from nuget.org once. Mods are written in C# 14, the language of .NET 10;
 - this game folder, started once, so the converted files exist;
 - an editor with C# support (VS Code with C# Dev Kit, Visual Studio, Rider).
 
@@ -124,7 +124,7 @@ one's assembly, without a range.
 ## Source mods
 
 A mod may ship its C# as plain `.cs` files instead of a built dll: no project, no build step, no SDK. The game compiles
-them when the mod loads, as `Mod.props` would build them (.NET 8, C# 12, nullable on, the usual implicit usings),
+them when the mod loads, as `Mod.props` would build them (.NET 10, C# 14, nullable on, the usual implicit usings),
 against the same assemblies a built mod sees: the engine's, Harmony, the base game's (`Sadk.Simulation`; for client code
 also `Sadk.Presentation`, `Sadk.Client`, `Sadk.MainMenu` and Godot), the mods yours depends on and any library in your
 `bin\`. Name the folders in `mod.xml`:

@@ -1,7 +1,9 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
   <!-- The executable: bootstrap, screens, glue (docs/remake/sim-boundary.md §3). -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- SadkTargetFramework (Directory.Build.props), named as a value: the Godot editor rewrites a framework it cannot read
+         as a version to its own minimum, net8.0; Repository/VersionTests keeps the two equal -->
+    <TargetFramework>net10.0</TargetFramework>
     <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

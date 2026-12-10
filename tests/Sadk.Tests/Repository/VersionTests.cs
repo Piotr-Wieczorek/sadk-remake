@@ -65,6 +65,46 @@ public sealed class VersionTests
         Assert.True(wrong.Count == 0, $"ranges that do not hold {EngineInfo.Version}:\n" + string.Join("\n", wrong));
     }
 
+    /// <summary>
+    /// The one .NET of the repository: <c>SadkTargetFramework</c> in <c>Directory.Build.props</c>. Every project names it
+    /// through the property, except the SDK's shipped <c>Mod.props</c> and the Godot projects (the Godot editor rewrites a
+    /// framework that is not a value to its minimum), which name the same framework as a value; the tests run built for it.
+    /// </summary>
+    [Fact]
+    public void EveryProjectAndTheSdkTargetTheOneFramework()
+    {
+        var root = Repo();
+        var framework = Assert.Single(XDocument.Load(Path.Combine(root, "Directory.Build.props")).Descendants("SadkTargetFramework")).Value.Trim();
+        var sdk = Assert.Single(XDocument.Load(Path.Combine(root, "src", "Sdk", "Mod.props")).Descendants("TargetFramework")).Value.Trim();
+        Assert.Equal(framework, sdk);
+        var built = typeof(VersionTests).Assembly.GetCustomAttributes(typeof(System.Runtime.Versioning.TargetFrameworkAttribute), false)
+            .Cast<System.Runtime.Versioning.TargetFrameworkAttribute>().Single().FrameworkName;
+        Assert.Equal($".NETCoreApp,Version=v{framework["net".Length..]}", built);
+        static bool Build(string p) => p.Split(Path.DirectorySeparatorChar).Any(s => s is "bin" or "obj" or ".godot");
+        // the SDK's Mod.props, and its copy in an exported game's sdk/ folder (src/Sadk.Game/release/sdk), name it themselves
+        static bool ShippedSdk(string p) => Path.GetFileName(p) == "Mod.props"
+                                            && string.Equals(Path.GetFileName(Path.GetDirectoryName(p)), "sdk", StringComparison.OrdinalIgnoreCase);
+        var projects = new[] { "src", "tests", "tools" }
+            .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root, d), "*.*", SearchOption.AllDirectories))
+            .Where(p => (p.EndsWith(".csproj", StringComparison.Ordinal) || p.EndsWith(".props", StringComparison.Ordinal)) && !Build(Path.GetRelativePath(root, p)))
+            .Where(p => !ShippedSdk(p))
+            .ToList();
+        Assert.True(projects.Count > 50, $"{projects.Count} projects");
+        var godot = 0;
+        var literal = new List<string>();
+        foreach (var p in projects)
+        {
+            var project = XDocument.Load(p);
+            // a Godot project names the framework as a value: the editor would rewrite the property
+            bool isGodot = project.Root?.Attribute("Sdk")?.Value.StartsWith("Godot.NET.Sdk", StringComparison.Ordinal) == true;
+            if (isGodot) godot++;
+            foreach (var e in project.Descendants().Where(e => e.Name.LocalName is "TargetFramework" or "TargetFrameworks"))
+                if (e.Value.Trim() != (isGodot ? framework : "$(SadkTargetFramework)")) literal.Add($"{Path.GetRelativePath(root, p)}: {e.Value.Trim()}");
+        }
+        Assert.Equal(2, godot);                                            // Sadk.Game, Sadk.Viewer
+        Assert.True(literal.Count == 0, $"projects that do not target {framework} as the repository does:\n" + string.Join("\n", literal));
+    }
+
     [Theory]
     [InlineData("*", true)]
     [InlineData("x", true)]

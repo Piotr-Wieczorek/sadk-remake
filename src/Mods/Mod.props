@@ -7,7 +7,7 @@
        own entry point. (GodotDisabledSourceGenerators cannot name both: the generators read it from an editorconfig
        file, where ";" starts a comment.) -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>

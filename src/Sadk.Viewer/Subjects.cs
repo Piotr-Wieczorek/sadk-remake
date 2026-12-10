@@ -41,7 +41,7 @@ public static class Subjects
     {
         var m = new ShaderMaterial { Shader = ShaderFiles.Settler };
         if (!indexMaps.TryGetValue(def.Color, out var index)) indexMaps[def.Color] = index = TextureLoader.Load(settings.Resolve(def.Color), log);
-        m.SetShaderParameter("index_tex", index);
+        if (index is not null) m.SetShaderParameter("index_tex", index);
         NewPalette(m, def);
         m.SetShaderParameter("player_color", team);
         return m;
@@ -78,7 +78,7 @@ public static class Subjects
             if (m != house) return null;
             var light = mat.TextureFile("Self-Illumination");
             var sm = new ShaderMaterial { Shader = ShaderFiles.Building };
-            sm.SetShaderParameter("diffuse_tex", tex);
+            if (tex is not null) sm.SetShaderParameter("diffuse_tex", tex);
             if (light is not null && KexScene.Texture(light, install, log) is { } lt)
             {
                 sm.SetShaderParameter("light_tex", lt);

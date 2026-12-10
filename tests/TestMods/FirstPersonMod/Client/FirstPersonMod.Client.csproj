@@ -2,7 +2,7 @@
   <!-- the mod's client part (a source mod's <ClientSources>, tools/source-mod.sh): the first person, with Godot and its
        source generators (the mod's node type), as a tools project (src/Mods/Mod.props) -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsGodotToolsProject>true</IsGodotToolsProject>

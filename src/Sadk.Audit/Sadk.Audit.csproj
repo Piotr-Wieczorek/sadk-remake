@@ -4,7 +4,7 @@
        reference to the game's assemblies: it compiles their sources itself, so it reads the tree it is pointed at.
        Called by the headless runner's audit command and by the repository tests. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Sadk.Audit</RootNamespace>

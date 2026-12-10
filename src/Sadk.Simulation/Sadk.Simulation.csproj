@@ -5,7 +5,7 @@
        Part of the engine, always loaded, but its rules stay overridable by name (the rule registry). No Godot, no
        original values: the headless runner loads it too. Its data (mod.xml, intents.xml, assets/) is in src/Base. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Core.Game</RootNamespace>

@@ -110,7 +110,7 @@ test run on a build older than its sources fails there.
 
 ## Game
 
-Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose
+Needs **Godot 4.7.2 (.NET build)** and the **.NET 10 SDK or newer**. On Windows: open Godot, *Import*, choose
 `src\Sadk.Game\project.godot` of this folder (over the share as for the viewer), then run it (F5).
 
 The game keeps its settings in `settings.xml` in its own folder (run from the editor: `src/Sadk.Game`); `-- --settings=<file>`
@@ -780,7 +780,7 @@ claude mcp add --transport http sadk http://127.0.0.1:47800/mcp
 
 The testbed model viewer (maps are viewed in the game: [Map viewer](#map-viewer-toolsmapviewer)).
 
-Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**.
+Needs **Godot 4.7.2 (.NET build)** and the **.NET 10 SDK or newer**.
 
 On Windows: open Godot, *Import*, choose `src\Sadk.Viewer\project.godot` of this folder (over the share as for the
 game), then run it (F5). The first run builds the C# code.

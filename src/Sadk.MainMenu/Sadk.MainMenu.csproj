@@ -4,7 +4,7 @@
        assembly of its own, apart from Sadk.Client: the mod loader reads a built-in mod's intents and registrations from
        the assemblies of its entry types, and each assembly belongs to one mod id. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Core.MainMenu</RootNamespace>

@@ -4,7 +4,7 @@
        for instance. Its simulation side is Sadk.Simulation; its data (mod.xml, intents.xml, assets/) is in src/Base.
        As a "tools project" the res:// script paths and the game's entry point stay off, as for Sadk.Presentation. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Core.Game.Rendering</RootNamespace>

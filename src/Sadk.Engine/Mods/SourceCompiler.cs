@@ -55,7 +55,7 @@ public sealed record SourceBuild(byte[]? Image, byte[]? Pdb, IReadOnlyList<Diagn
 /// <summary>
 /// Compiles the source parts of source mods (docs/remake/mods.md §7.5): a mod ships <c>.cs</c> files instead of a built
 /// assembly, and the game compiles them with Roslyn when the mod loads, as the SDK's <c>Mod.props</c> would build them
-/// (net8.0, C# 12, nullable on, the SDK's implicit usings), against the same assemblies a built mod resolves: the
+/// (net10.0, C# 14, warning level 10, nullable on, the SDK's implicit usings), against the same assemblies a built mod resolves: the
 /// running .NET runtime's, the engine's (<c>Sadk.Engine</c>, <c>Sadk.Formats</c>, <c>Sadk.Lua</c>, <c>Sadk.Session</c>),
 /// HarmonyX and the base game's simulation <c>Sadk.Simulation</c>; for a client part also <c>Sadk.Presentation</c>,
 /// <c>Sadk.Client</c>, <c>Sadk.MainMenu</c> and GodotSharp. The caller adds the assemblies of the mods the mod depends on,
@@ -74,7 +74,7 @@ public sealed class SourceCompiler
     /// <summary>
     /// Changes when the way a part is compiled changes, so older cached builds are not used.
     /// </summary>
-    static readonly string BuildRules = "sadk source part 1";
+    static readonly string BuildRules = "sadk source part 2";
 
     static readonly string[] SimulationAssemblies = { "Sadk.Engine", "Sadk.Formats", "Sadk.Lua", "Sadk.Session", "Sadk.Simulation", "0Harmony" };
     static readonly string[] ClientAssemblies = { "Sadk.Presentation", "Sadk.Client", "Sadk.MainMenu", "GodotSharp" };
@@ -87,8 +87,9 @@ public sealed class SourceCompiler
         "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks",
     }.Select(n => $"global using global::{n};\n"));
 
-    static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.CSharp12, DocumentationMode.Parse, SourceCodeKind.Regular,
-        new[] { "TRACE", "RELEASE", "NET", "NETCOREAPP", "NET8_0", "NET5_0_OR_GREATER", "NET6_0_OR_GREATER", "NET7_0_OR_GREATER", "NET8_0_OR_GREATER" });
+    static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.CSharp14, DocumentationMode.Parse, SourceCodeKind.Regular,
+        new[] { "TRACE", "RELEASE", "NET", "NETCOREAPP", "NET10_0", "NET5_0_OR_GREATER", "NET6_0_OR_GREATER", "NET7_0_OR_GREATER", "NET8_0_OR_GREATER",
+                "NET9_0_OR_GREATER", "NET10_0_OR_GREATER" });
 
     static readonly ConcurrentDictionary<string, AnalyzerAssembly> LoadedAnalyzers = new();
 
@@ -267,6 +268,8 @@ public sealed class SourceCompiler
             .ToList();
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
             optimizationLevel: OptimizationLevel.Release, deterministic: true, nullableContextOptions: NullableContextOptions.Enable,
+            // the SDK's warning level for a project of the framework: its major version (Microsoft.NET.Sdk.Analyzers.targets)
+            warningLevel: 10,
             // the SDK's default: version differences between the references' own references are no news
             specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress });
         Compilation compilation = CSharpCompilation.Create(part.Name, trees,

@@ -3,17 +3,17 @@
        for the remake's Lua runtime (sadk-resurrected docs/remake/lua.md §2.1). Every change is listed in FORK.md. The
        namespaces stay MoonSharp.Interpreter.*. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <RootNamespace>MoonSharp.Interpreter</RootNamespace>
     <AssemblyName>Sadk.Lua</AssemblyName>
     <!-- vendored code: written before nullable reference types, with its own usings -->
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <!-- the build upstream made for .NET Core (its netcore project.json defines DOTNET_CORE); NETFX_CORE (Windows
-         Store) is left out on purpose: .NET 8 has the full reflection and threading API -->
+         Store) is left out on purpose: .NET has the full reflection and threading API -->
     <DefineConstants>$(DefineConstants);DOTNET_CORE</DefineConstants>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- the vendored code builds without warnings on .NET 8 as it is; no NoWarn list needed (FORK.md "Build") -->
+    <!-- the vendored code builds without warnings as it is; no NoWarn list needed (FORK.md "Build") -->
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sadk.Tests" />

@@ -4,7 +4,7 @@
 #   tools/export-game.sh <output folder> windows|linux [windows|linux]
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies (Roslyn
-# among them, about 9.5 MB, which compiles source mods; docs/remake/mods.md §7.5),
+# among them, about 10.2 MB, which compiles source mods; docs/remake/mods.md §7.5),
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
 # mounted above the installation, below every mod), mods/ (navalcombatfix, builderprofession, salzfeld, tools.assetbrowser, tools.mapviewer, sadk-mcp, built with the export;

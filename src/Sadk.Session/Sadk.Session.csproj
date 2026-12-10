@@ -3,7 +3,7 @@
        the original's clock, net ticks and the command transports (offline now, the lockstep network later), the
        command log and replays. The headless runner and the game use it alike. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Sadk.Session</RootNamespace>

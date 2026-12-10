@@ -118,9 +118,13 @@ public partial class ParticleView : Node3D
         // pass 2 needs its own material for the emitter's bounds; the others share one per pass and kind
         if (pass != 2 && billboard && passMaterials[pass] is { } shared) return shared;
         var m = new ShaderMaterial { Shader = ShaderFiles.Particle(pass) };
-        m.SetShaderParameter("atlas", atlas);
-        m.SetShaderParameter("atlas_raw", atlas);
-        m.SetShaderParameter("sphere_normal", sphereNormal);
+        // a texture that did not load stays unset (the shader's default)
+        if (atlas is not null)
+        {
+            m.SetShaderParameter("atlas", atlas);
+            m.SetShaderParameter("atlas_raw", atlas);
+        }
+        if (sphereNormal is not null) m.SetShaderParameter("sphere_normal", sphereNormal);
         m.SetShaderParameter("billboard", billboard);
         if (pass != 2 && billboard) passMaterials[pass] = m;
         return m;

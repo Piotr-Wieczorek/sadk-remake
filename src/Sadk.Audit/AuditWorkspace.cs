@@ -321,26 +321,42 @@ public sealed class AuditWorkspace
     }
 
     /// <summary>
-    /// The reference assemblies of <c>Microsoft.NETCore.App.Ref</c> the restore downloaded; the running runtime's
-    /// assemblies when it is not there.
+    /// The reference assemblies of <c>Microsoft.NETCore.App.Ref</c>: the ones the restore downloaded (a framework older than
+    /// the SDK's), else the SDK's own in its <c>packs/</c> folder (the SDK's framework, which the restore does not download),
+    /// else the running runtime's assemblies.
     /// </summary>
     static IEnumerable<string> TargetingPack(JsonElement root, List<string> folders, string framework)
     {
-        if (root.GetProperty("project").GetProperty("frameworks").TryGetProperty(framework, out var fw) &&
-            fw.TryGetProperty("downloadDependencies", out var downloads))
+        if (root.GetProperty("project").GetProperty("frameworks").TryGetProperty(framework, out var fw))
         {
-            foreach (var d in downloads.EnumerateArray().Where(d => d.GetProperty("name").GetString() == "Microsoft.NETCore.App.Ref"))
+            if (fw.TryGetProperty("downloadDependencies", out var downloads))
             {
-                var version = d.GetProperty("version").GetString()!.Trim('[', ']').Split(',')[0].Trim();
-                foreach (var folder in folders)
+                foreach (var d in downloads.EnumerateArray().Where(d => d.GetProperty("name").GetString() == "Microsoft.NETCore.App.Ref"))
                 {
-                    var refDir = Path.Combine(folder, "microsoft.netcore.app.ref", version, "ref", framework);
+                    var version = d.GetProperty("version").GetString()!.Trim('[', ']').Split(',')[0].Trim();
+                    foreach (var folder in folders)
+                    {
+                        var refDir = Path.Combine(folder, "microsoft.netcore.app.ref", version, "ref", framework);
+                        if (Directory.Exists(refDir)) return Directory.GetFiles(refDir, "*.dll");
+                    }
+                }
+            }
+            // <dotnet>/sdk/<version>/PortableRuntimeIdentifierGraph.json names the SDK that restored the project
+            if (fw.TryGetProperty("runtimeIdentifierGraphPath", out var graph) && graph.GetString() is { Length: > 0 } graphPath
+                && Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(graphPath))) is { } dotnet
+                && Path.Combine(dotnet, "packs", "Microsoft.NETCore.App.Ref") is var packs && Directory.Exists(packs))
+            {
+                foreach (var version in Directory.GetDirectories(packs).Select(Path.GetFileName)
+                             .OrderByDescending(v => Version.TryParse(v, out var parsed) ? parsed : new Version()))
+                {
+                    var refDir = Path.Combine(packs, version!, "ref", framework);
                     if (Directory.Exists(refDir)) return Directory.GetFiles(refDir, "*.dll");
                 }
             }
         }
         return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-               .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) is "mscorlib.dll" or "netstandard.dll");
+               .Where(p => Path.GetFileName(p) is var f && (f.StartsWith("System.", StringComparison.Ordinal) || f.StartsWith("Microsoft.Win32.", StringComparison.Ordinal)
+                                                             || f is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll" or "Microsoft.VisualBasic.dll"));
     }
 
     /// <summary>

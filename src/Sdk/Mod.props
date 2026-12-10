@@ -19,7 +19,8 @@
        - `dotnet run`: the game started with the mod switched on (GameArguments: the game's own options).
        A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- the game's .NET; its C# (C# 14) is the language of mods, built and source mods alike -->
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- in the source repository (src/Sdk/Directory.Build.props sets SadkSourceRepository; it is not shipped) the SDK

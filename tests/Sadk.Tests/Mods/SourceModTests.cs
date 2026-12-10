@@ -215,6 +215,53 @@ public sealed class SourceModTests : IDisposable
         Assert.Contains(notPartial.Diagnostics, d => d.Source == "src/Marker.cs(3,14)" && d.Message.StartsWith("error GD0001"));
     }
 
+    /// <summary>
+    /// A part is C# 14 on net10.0, as the SDK's <c>Mod.props</c> builds a mod: a property's <c>field</c>, an extension block
+    /// and the framework's preprocessor symbols.
+    /// </summary>
+    [Fact]
+    public void APartIsCompiledAsCSharp14ForNet10()
+    {
+        const string source = """
+            namespace Fourteen;
+
+            public static class Words
+            {
+                extension(string s)
+                {
+                    public int Twice => s.Length * 2;
+                }
+            }
+
+            public sealed class Box
+            {
+                public int Value { get; set => field = System.Math.Max(0, value); }
+            #if NET10_0_OR_GREATER
+                public const bool Net10 = true;
+            #else
+                public const bool Net10 = false;
+            #endif
+                public static int Measure() => "four".Twice;
+            }
+            """;
+        var compiler = new SourceCompiler(Cache);
+        var build = compiler.Build("fourteen", new SourcePart("Fourteen", "src/"), new[] { ("src/Box.cs", System.Text.Encoding.UTF8.GetBytes(source)) },
+            compiler.EngineReferences(client: false), client: false);
+        Assert.True(build.Succeeded, string.Join("\n", build.Diagnostics));
+        Assert.Empty(build.Diagnostics);
+        var context = new AssemblyLoadContext("fourteen", isCollectible: true);
+        try
+        {
+            var box = context.LoadFromStream(new MemoryStream(build.Image)).GetType("Fourteen.Box")!;
+            Assert.Equal(true, box.GetField("Net10")!.GetRawConstantValue());
+            Assert.Equal(8, box.GetMethod("Measure")!.Invoke(null, null));
+            var instance = Activator.CreateInstance(box)!;
+            box.GetProperty("Value")!.SetValue(instance, -5);
+            Assert.Equal(0, box.GetProperty("Value")!.GetValue(instance));
+        }
+        finally { context.Unload(); }
+    }
+
     [Fact]
     public void TheBuildIsDeterministicAndASecondCompilerFindsItInTheCache()
     {
