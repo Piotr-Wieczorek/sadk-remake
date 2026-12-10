@@ -1,0 +1,246 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using Core.Game.Editing;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.MapEditor;
+using Core.MapEditor.Modes;
+using Core.MapEditor.Objects;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+using Sadk.Tests.Simulation;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Sadk.Tests.MapEditor;
+
+/// <summary>
+/// The map editor's object tools (docs/remake/map-editor.md §4.2, §4.3): the placements and rules of <see cref="MapEditing"/>'s
+/// object part on the converted shipped maps, their undo to the byte, the object list's data (biomes, ground resources), Fill's
+/// region and Select's magic wand.
+/// </summary>
+public sealed class ObjectsTests(ITestOutputHelper output)
+{
+    static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
+
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
+    static ObjectData ShippedObjectData()
+    {
+        var data = new ObjectData();
+        data.Add(XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.mapeditor", "assets", "mapeditor", "objects.xml")).Root);
+        return data;
+    }
+
+    static IEnumerable<MapPos> Cells(MapSystem map) =>
+        Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width));
+
+    static byte[] Export(World world)
+    {
+        var m = world.ExportMapPart(world.StartClock);
+        m.UidCounter = 0;
+        return S2mWriter.Write(m);
+    }
+
+    /// <summary>
+    /// A spawn point (<c>LogicSpawnSystem::AddSpawn</c> S 0052cf50), an ambient sound (<c>NLogic::Ambients::Add</c> S 00536f40) and
+    /// a ground resource (<c>AddResourceAtCell</c> S 006745e0) placed, and an ambient and a deposit taken away, in one edit: undone,
+    /// the map part is the one before to the byte; redone, the one after.
+    /// </summary>
+    [Fact]
+    public void SpawnsAmbientsAndResourcesUndoToTheByte()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var registry = MatchKit.Registry;
+        var before = Export(world);
+
+        var spawnType = registry.Entries(BaseKinds.SpawnPointType).First(e => e.Definition is SpawnPointTypeDef { Type: SpawnType.Animal });
+        var sound = registry.Entries(BaseKinds.Sound).First(e => e.Definition is SoundDef { Type: SoundType.Ambient });
+        var gold = registry.Get(BaseKinds.Good, "gold");
+        var free = Cells(map).Where(c => c.X > 4 && c.Y > 4 && c.X < map.Width - 4 && c.Y < map.Height - 4).ToList();
+        var spawnCell = free.First(edit.CanPlaceSpawn);
+        var ambientCell = free.First(c => c != spawnCell && edit.CanPlaceAmbient(c));
+        var goldCell = free.First(c => map.ResourceAt(c).Type == -1 && map.CanHoldResourceAt(c, gold.Id));
+        var deposit = world.System<ResourceSystem>().Deposits[0];
+
+        edit.Begin("test");
+        Assert.True(edit.AddSpawn(spawnType, spawnCell).IsValid);
+        edit.AddAmbient(sound.Id, ambientCell);
+        Assert.False(edit.CanPlaceAmbient(ambientCell));
+        Assert.False(edit.CanPlaceSpawn(spawnCell));
+        edit.AddResource(goldCell, gold.Id, 2);
+        Assert.Equal(new CellResource(2, gold.Id), map.ResourceAt(goldCell));
+        Assert.True(edit.Remove(deposit.Id));
+        Assert.True(edit.RemoveAmbientAt(ambientCell));
+        edit.AddAmbient(sound.Id, ambientCell);
+        var record = edit.End();
+        world.TakeEvents();
+        var after = Export(world);
+        Assert.NotEqual(before, after);
+        output.WriteLine($"{record.Changed} places changed");
+
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+        Assert.True(edit.CanPlaceSpawn(spawnCell));
+        edit.Redo(record);
+        Assert.Equal(after, Export(world));
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// A spawn point the map already has is taken away and put back by undo as the same object in its slot of the system's
+    /// vector (<see cref="SpawnPointSystem.DetachSpawn"/>: the original's unordered erase, S 0052ce80), so the map part is the
+    /// same to the byte.
+    /// </summary>
+    [Fact]
+    public void ARemovedSpawnPointComesBackInItsSlot()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var spawns = world.System<SpawnPointSystem>();
+        var edit = new MapEditing(world);
+        var map = world.System<MapSystem>();
+        var type = MatchKit.Registry.Entries(BaseKinds.SpawnPointType).First(e => e.Definition is SpawnPointTypeDef { Type: SpawnType.Animal });
+        // three spawn points of the editor's own, so the slot matters
+        edit.Begin("three");
+        foreach (var c in Cells(map).Where(c => c.X > 4 && c.Y > 4 && c.X < map.Width - 4).Where(edit.CanPlaceSpawn).Take(3).ToList())
+            edit.AddSpawn(type, c);
+        edit.End();
+        var before = Export(world);
+        var first = spawns.Spawns[0];
+
+        edit.Begin("remove");
+        Assert.True(edit.Remove(first.Id));
+        Assert.False(map.HasBits(first.Cell, GridBits.LogicObject));
+        var record = edit.End();
+        Assert.NotEqual(before, Export(world));
+        edit.Undo(record);
+        Assert.Same(first, spawns.Spawns[0]);
+        Assert.True(map.HasBits(first.Cell, GridBits.LogicObject));
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// The editor's placement rules are the game's (map-editor-devtools.md §3.10): a deposit where
+    /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 allows it, an animal and a spawn point only on a walkable cell
+    /// (<c>Map_IsCellWalkable</c> S 0052df20) without one, a doodad only where none stands on the vertex.
+    /// </summary>
+    [Fact]
+    public void PlacementRulesAreTheGamesOwn()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var edit = new MapEditing(world);
+        var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { TreeTypes.Count: > 0 });
+        foreach (var c in Cells(map))
+            Assert.Equal(resources.CanPlaceDepositAt(c, (DepositDef)tree.Definition!), edit.CanPlaceDeposit(c, tree));
+        var water = Cells(map).First(c => map.HasBits(c, GridBits.Water));
+        Assert.False(edit.CanPlaceAnimal(water));
+        Assert.False(edit.CanPlaceSpawn(water));
+        var withAnimal = resources.Animals.First().Cell;
+        Assert.False(edit.CanPlaceAnimal(withAnimal));
+        var doodad = world.System<DoodadSystem>().Of(DoodadClass.Static).First();
+        Assert.False(edit.CanPlaceDoodad(doodad.Type!, doodad.FinePos));
+    }
+
+    /// <summary>
+    /// The object list's biomes (map-editor.md §4.2) from the original's display names: a prefixed name belongs to its biome, a
+    /// name without one to every landscape (the original's common set), an explicit entry wins; every texture, deposit, doodad
+    /// and cave of the converted installation belongs to some biome, and the Resources section's goods all exist.
+    /// </summary>
+    [Fact]
+    public void BiomesComeFromTheOriginalsNames()
+    {
+        var data = ShippedObjectData();
+        Assert.Equal(new[] { "highland" }, data.BiomesOf(BaseKinds.Pattern, "pattern_h_rock", "__Highland rock").ToArray());
+        Assert.Equal(new[] { "mediterranean" }, data.BiomesOf(BaseKinds.Doodad, "x", "!!MED rock 1").ToArray());
+        Assert.Equal(new[] { "lava" }, data.BiomesOf(BaseKinds.Pattern, "x", "((00 LAVA rock").ToArray());
+        Assert.Equal(new[] { "unused" }, data.BiomesOf(BaseKinds.Pattern, "pattern_acre", "DO NOT USE").ToArray());
+        Assert.Equal(new[] { "lava" }, data.BiomesOf(BaseKinds.Deposit, "tree_lava_01", "LavaTreeA").ToArray());
+        var common = data.BiomesOf(BaseKinds.Pattern, "pattern_water", "water");
+        Assert.Equal(new[] { "meadow", "highland", "mediterranean", "snow", "lava" }, common.ToArray());
+        if (!MatchKit.Available) return;
+        var registry = MatchKit.Registry;
+        foreach (var key in data.Resources) Assert.True(registry.TryGet(BaseKinds.Good, key, out _), key);
+        foreach (var (kind, name) in new (string, Func<Def?, string?>)[]
+                 {
+                     (BaseKinds.Pattern, d => (d as PatternDef)?.Name), (BaseKinds.Deposit, d => (d as DepositDef)?.Name),
+                     (BaseKinds.Doodad, d => (d as DoodadDef)?.Name), (BaseKinds.SpawnPointType, d => (d as SpawnPointTypeDef)?.Name),
+                 })
+        {
+            var counts = new Dictionary<string, int>();
+            foreach (var e in registry.Entries(kind))
+            {
+                var biomes = data.BiomesOf(kind, e.Key, name(e.Definition) ?? e.Key);
+                Assert.NotEmpty(biomes);
+                foreach (var b in biomes) counts[b] = counts.GetValueOrDefault(b) + 1;
+            }
+            output.WriteLine($"{kind}: {string.Join(", ", counts.Select(kv => $"{kv.Key} {kv.Value}"))}");
+        }
+    }
+
+    /// <summary>
+    /// Fill (map-editor.md §4.3) spreads from the clicked cell over the connected cells on its side of the coast, inside the
+    /// selection when there is one, and over the clicked cell's texture alone with "check texture"; a click outside the selection
+    /// fills nothing.
+    /// </summary>
+    [Fact]
+    public void FillStopsAtTheCoastAndTheSelection()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var selection = new CellSelection(map.Width, map.Height);
+        var land = Cells(map).First(c => c.X > 10 && c.Y > 10 && !map.HasBits(c, GridBits.Water)
+                                         && HexGrid.Spiral(c, 3).All(n => map.InMap(n) && !map.HasBits(n, GridBits.Water)));
+        var all = FillMode.Region(map, WholeDisc.Instance, selection, land, byTexture: false);
+        Assert.Equal(land, all[0]);
+        Assert.All(all, c => Assert.False(map.HasBits(c, GridBits.Water)));
+        Assert.Equal(all.Count, all.Distinct().Count());
+        // every reached cell has a reached neighbour (connected), and no land neighbour of a reached cell is left out
+        var set = all.ToHashSet();
+        foreach (var c in all)
+            foreach (var n in HexGrid.Neighbours(c))
+                if (map.InMap(n) && !map.HasBits(n, GridBits.Water)) Assert.Contains(n, set);
+
+        var textured = FillMode.Region(map, WholeDisc.Instance, selection, land, byTexture: true);
+        Assert.All(textured, c => Assert.Equal(map.PatternAt(land), map.PatternAt(c)));
+        Assert.True(textured.Count <= all.Count);
+
+        selection.Set(HexGrid.Spiral(land, 3), true);
+        var inside = FillMode.Region(map, WholeDisc.Instance, selection, land, byTexture: false);
+        Assert.Equal(HexGrid.SpiralCount(3), inside.Count);
+        Assert.Empty(FillMode.Region(map, WholeDisc.Instance, selection, new MapPos(land.X + 10, land.Y), byTexture: false));
+        output.WriteLine($"fill from {land}: {all.Count} land cells, {textured.Count} of its texture");
+    }
+
+    /// <summary>
+    /// Select's magic wand (map-editor.md §4.3, Alt + click) takes the cells connected to the clicked one that have its texture.
+    /// </summary>
+    [Fact]
+    public void TheWandTakesTheConnectedCellsOfTheTexture()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var start = new MapPos(map.Width / 2, map.Height / 2);
+        var cells = SelectMode.Wand(map, start);
+        int pattern = map.PatternAt(start);
+        Assert.Equal(start, cells[0]);
+        Assert.All(cells, c => Assert.Equal(pattern, map.PatternAt(c)));
+        var set = cells.ToHashSet();
+        foreach (var c in cells)
+            foreach (var n in HexGrid.Neighbours(c))
+                if (map.InMap(n) && map.PatternAt(n) == pattern) Assert.Contains(n, set);
+    }
+}

@@ -9,7 +9,7 @@
          its tools report in English -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
-  <!-- The one version of the engine and of the built-in mods core.game and core.mainmenu (mod-surface.md §7, decision 4:
+  <!-- The one version of the engine and of the built-in mods core.game, core.mainmenu and core.mapeditor (mod-surface.md §7, decision 4:
        0.x until milestone 4 and lockstep with mods are done). Sadk.Engine stamps it into EngineInfo.Version, which a mod's
        <Engine> range is checked against; src/Base/*/mod.xml carry it as their version, which <Requires id="core.game">
        ranges are checked against (Repository/VersionTests keeps them equal). In 0.x a break of the marked surface bumps

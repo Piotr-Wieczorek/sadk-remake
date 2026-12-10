@@ -69,6 +69,7 @@ static partial class Program
         {
             Sadk.Engine.Mods.ModSource.BuiltIn(Path.Combine(baseFolder, "core.game")),
             Sadk.Engine.Mods.ModSource.BuiltIn(Path.Combine(baseFolder, "core.mainmenu")),
+            Sadk.Engine.Mods.ModSource.BuiltIn(Path.Combine(baseFolder, "core.mapeditor")),
         };
     }
 

@@ -763,8 +763,10 @@ public sealed partial class MatchView : Node3D
     internal static MapPos? StartOf(IWorldView world, int slot) =>
         world.View<IMapInfoView>()?.StartPositions is { } starts && slot >= 0 && slot < starts.Count ? starts[slot] : null;
 
-    // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
-    internal static Func<int, Color> PlayerPalette(RenderContext rc)
+    /// <summary>
+    /// The player colours of <c>menu.cfg</c> by colour index (<c>g_PlayerColors</c> S 0087ead8; the military flags' cloth).
+    /// </summary>
+    public static Func<int, Color> PlayerPalette(RenderContext rc)
     {
         string text = "";
         if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e)

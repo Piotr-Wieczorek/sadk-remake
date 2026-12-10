@@ -20,11 +20,12 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
-    <!-- the base game, part of the engine: core.game's simulation and renderer and core.mainmenu, loaded as built-in
-         mods (GameMods); their data comes from src/Base -->
+    <!-- the base game, part of the engine: core.game's simulation and renderer, core.mainmenu and core.mapeditor, loaded
+         as built-in mods (GameMods); their data comes from src/Base -->
     <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />
     <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
     <ProjectReference Include="../Sadk.MainMenu/Sadk.MainMenu.csproj" />
+    <ProjectReference Include="../Sadk.MapEditor/Sadk.MapEditor.csproj" />
     <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder, never
          referenced by its code -->
     <ProjectReference Include="../Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" ReferenceOutputAssembly="false" />
@@ -49,7 +50,6 @@
     <ProjectReference Include="../Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../Mods/Tools.MapViewer/Tools.MapViewer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/SadkMcp/SadkMcp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- and the ones without code (salzfeld): their folders copied into the mods/ folder -->

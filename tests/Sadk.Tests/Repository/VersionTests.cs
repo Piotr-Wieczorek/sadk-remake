@@ -19,7 +19,7 @@ public sealed class VersionTests
         return dir ?? throw new DirectoryNotFoundException("the repository root");
     }
 
-    static readonly string[] BuiltIns = { "core.game", "core.mainmenu" };
+    static readonly string[] BuiltIns = { "core.game", "core.mainmenu", "core.mapeditor" };
 
     [Fact]
     public void TheEngineAndTheBuiltInModsShareOneVersion()

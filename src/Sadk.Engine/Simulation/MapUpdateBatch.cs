@@ -76,6 +76,16 @@ public sealed class MapUpdateBatch
 
     public bool IsOpen => Counter < 1;
 
+    /// <summary>
+    /// Whether the outermost close checks every doodad (a deposit was created inside the bracket, <see cref="CheckDoodadsAt"/>).
+    /// </summary>
+    public bool AllDoodadsPending => allDoodads;
+
+    /// <summary>
+    /// The cells whose doodads the outermost close checks (<see cref="MarkDoodads"/>); empty when none.
+    /// </summary>
+    public GridRect PendingDoodadCells => doodads;
+
     IEnumerable<IMapBatchHandler> Handlers
     {
         get

@@ -58,7 +58,7 @@ public sealed partial class Audit
         var (file, line, area) = Place(type);
         var name = Name(type);
         bool godot = BaseTypes(type).Any(b => GodotUi.Contains(b.Name) && b.ContainingNamespace?.ToDisplayString() == "Godot");
-        if (p.Name is "Sadk.Client" or "Sadk.MainMenu" or "Sadk.Presentation")
+        if (p.Name is "Sadk.Client" or "Sadk.MainMenu" or "Sadk.MapEditor" or "Sadk.Presentation")
         {
             if (godot || UiName.IsMatch(type.Name))
             {

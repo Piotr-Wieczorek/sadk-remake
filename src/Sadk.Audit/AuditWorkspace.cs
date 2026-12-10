@@ -51,7 +51,7 @@ public sealed class AuditWorkspace
     /// The audited projects.
     /// </summary>
     static readonly string[] BaseGameProjects =
-        ["src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Sadk.Presentation"];
+        ["src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Sadk.MapEditor", "src/Sadk.Presentation"];
 
     /// <summary>
     /// The engine's projects (read for marks; dependencies of the rest).

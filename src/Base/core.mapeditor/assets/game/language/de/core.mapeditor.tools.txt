@@ -1,0 +1,227 @@
+// Texte von core.mapeditor zu den Menüs Datei, Ansicht, Werkzeuge, Gehe zu und Hilfe, zur Statusleiste und zum Probespiel (Schlüssel TAB Text); {0}, {1}, ... füllt der Code
+!core.mapeditor.file.untitled	unbenannt
+!core.mapeditor.file.newtitle	Neue Karte
+!core.mapeditor.file.name	Name
+!core.mapeditor.file.width	Breite
+!core.mapeditor.file.height	Höhe
+!core.mapeditor.file.ground	Boden
+!core.mapeditor.file.elevation	Bodenhöhe
+!core.mapeditor.file.opentitle	Karte öffnen
+!core.mapeditor.file.filter	Filter
+!core.mapeditor.file.saved	gespeichert
+!core.mapeditor.file.saveastitle	Karte speichern unter
+!core.mapeditor.file.replace	Es gibt schon eine gespeicherte Karte {0}. Ersetzen?
+!core.mapeditor.file.noname	Die Karte braucht einen Namen.
+!core.mapeditor.file.editopen	Erst den Strich beenden.
+!core.mapeditor.file.saving	{0} wird gespeichert …
+!core.mapeditor.file.refresh	Vor dem Speichern neu berechnen
+!core.mapeditor.file.savedto	{0} gespeichert ({1} KiB).
+!core.mapeditor.file.savefailed	{0} konnte nicht gespeichert werden: {1}
+!core.mapeditor.file.unsavedtitle	Ungespeicherte Änderungen
+!core.mapeditor.file.unsaved	{0} hat ungespeicherte Änderungen. Speichern?
+!core.mapeditor.file.save	Speichern
+!core.mapeditor.file.discard	Nicht speichern
+!core.mapeditor.file.cancel	Abbrechen
+!core.mapeditor.file.ok	OK
+!core.mapeditor.file.rendertitle	Karte rendern
+!core.mapeditor.file.linked	Seitenverhältnis der Karte halten
+!core.mapeditor.file.file	Datei
+!core.mapeditor.file.withoverlays	Angezeigte Überlagerungen mitzeichnen
+!core.mapeditor.file.rendering	{0} × {1} wird gerendert …
+!core.mapeditor.file.rendered	{0} gerendert ({1} × {2}).
+!core.mapeditor.file.renderfailed	Die Karte konnte nicht gerendert werden.
+!core.mapeditor.item.file.testplay	Probespiel
+!core.mapeditor.testplay.nostarts	Die Karte hat keine Startposition zum Spielen.
+!core.mapeditor.moveto.player	Spieler {0}
+!core.mapeditor.moveto.atplayer	An der Startposition von Spieler {0} ({1}, {2}).
+!core.mapeditor.moveto.atcentre	In der Kartenmitte ({0}, {1}).
+!core.mapeditor.tools.speedtitle	Spielgeschwindigkeit
+!core.mapeditor.tools.speed	{0}×
+!core.mapeditor.tools.speedstandard	{0}× (normal)
+!core.mapeditor.tools.speedis	Spielgeschwindigkeit {0}.
+!core.mapeditor.data.title	Kartendaten
+!core.mapeditor.data.cell	Feld unter dem Zeiger
+!core.mapeditor.data.legend	Legende
+!core.mapeditor.view.start	P{0}
+!core.mapeditor.item.view.ontop	Überlagerungen durch die Hügel
+!core.mapeditor.item.view.mapdata	Kartendaten …
+!core.mapeditor.data.group.grid	Gitterbits
+!core.mapeditor.data.group.resources	Rohstoffe
+!core.mapeditor.data.group.creatures	Lebewesen
+!core.mapeditor.data.group.navy	Seefahrt
+!core.mapeditor.data.group.players	Spieler
+!core.mapeditor.data.group.other	Sonstiges
+!core.mapeditor.data.layer.blocked	Blockiert
+!core.mapeditor.data.layer.water	Wasser
+!core.mapeditor.data.layer.shore	Ufer
+!core.mapeditor.data.layer.mining	Bergbauboden
+!core.mapeditor.data.layer.cliff	Klippenschnitt
+!core.mapeditor.data.layer.depositbit	Vorkommenszelle
+!core.mapeditor.data.layer.buildable	Bebaubar
+!core.mapeditor.data.layer.logicobject	Logikobjekt (Spawn, blockierendes Doodad)
+!core.mapeditor.data.layer.dockbit	Anleger
+!core.mapeditor.data.layer.harborbit	Hafen
+!core.mapeditor.data.layer.exitbit	Hafenausgang
+!core.mapeditor.data.layer.routebit	Schiffsroute
+!core.mapeditor.data.layer.shipground	Schiffsgrund
+!core.mapeditor.data.layer.resources	Bodenrohstoffe
+!core.mapeditor.data.layer.deposits	Vorkommen (Bäume, Steine, Felder)
+!core.mapeditor.data.layer.doodads	Blockierende Doodads
+!core.mapeditor.data.layer.animals	Tiere
+!core.mapeditor.data.layer.ranges	Streifgebiete der Tiere (um ihr Zuhause)
+!core.mapeditor.data.layer.spawns	Spawnpunkte
+!core.mapeditor.data.layer.routes	Schiffsrouten
+!core.mapeditor.data.layer.harbors	Häfen, Ausgänge und Anleger
+!core.mapeditor.data.layer.starts	Startpositionen
+!core.mapeditor.data.layer.chests	Truhenpositionen
+!core.mapeditor.data.layer.ambients	Umgebungsgeräusche
+!core.mapeditor.data.layer.continents	Kontinente
+!core.mapeditor.data.layer.patterns	Geländemuster
+!core.mapeditor.data.legend.bit	{0} (Bit 0x{1}): {2} Zellen
+!core.mapeditor.data.legend.resource	{0}: {1} Zellen, Mengen {2}–{3}
+!core.mapeditor.data.legend.count	{0}: {1}
+!core.mapeditor.data.legend.deposit	{0} → {1}: {2}
+!core.mapeditor.data.legend.doodads	{0} blockierende Doodads (Liste 2)
+!core.mapeditor.data.legend.range	{0}: Reichweite {1} Zellen
+!core.mapeditor.data.legend.spawn	{0} ({1}): {2}
+!core.mapeditor.data.legend.route	Route {0}: {1} Zellen, Häfen {2} ↔ {3}
+!core.mapeditor.data.legend.harbours	{0} Häfen (Beschriftung: Ausrichtung)
+!core.mapeditor.data.legend.exits	{0} Ausgänge
+!core.mapeditor.data.legend.docks	{0} Anleger
+!core.mapeditor.data.legend.start	Start {0} bei {1}
+!core.mapeditor.data.legend.chests	{0} mögliche Truhenzellen (beim Spielstart gefüllt)
+!core.mapeditor.data.legend.ambients	{0} Geräuschquellen (Beschriftung: Name des Geräuschs)
+!core.mapeditor.data.legend.continents	{0} Landmassen, {1} Gewässer, {2} Zellen in keinem
+!core.mapeditor.data.legend.pattern	{0} ({1}): {2}
+!core.mapeditor.data.cell.head	[b]Zelle {0}[/b]  Eckpunkt ({1}, {2}), Höhe {3}
+!core.mapeditor.data.cell.underwater	 (unter dem Wasserspiegel)
+!core.mapeditor.data.cell.pattern	Muster {0} (Grafik {1})
+!core.mapeditor.data.cell.grid	Gitter 0x{0}: {1}
+!core.mapeditor.data.cell.nocontinent	Kontinent: keiner
+!core.mapeditor.data.cell.continent	Kontinent {0} ({1}, {2} Zellen)
+!core.mapeditor.data.cell.water	Wasser
+!core.mapeditor.data.cell.land	Land
+!core.mapeditor.data.cell.resource	Bodenrohstoff {0} × {1}
+!core.mapeditor.data.cell.territory	Gebiet von Spieler {0}
+!core.mapeditor.data.cell.deposit	Vorkommen [b]{0}[/b] (Grafik {1}), Wachstum {2}, Feinposition {3}
+!core.mapeditor.data.cell.doodad	Doodad {0} ({1}{2})
+!core.mapeditor.data.cell.static	statisch
+!core.mapeditor.data.cell.temporary	vorübergehend
+!core.mapeditor.data.cell.blocking	blockierend
+!core.mapeditor.data.cell.lifetime	, Lebensdauer {0}
+!core.mapeditor.data.cell.animal	Tier [b]{0}[/b], Zuhause {1}, Streifweite {2}, Zustand {3}, Zähler {4}
+!core.mapeditor.data.cell.spawn	Spawnpunkt [b]{0}[/b] ({1})
+!core.mapeditor.data.cell.harbour	Hafen [b]{0}[/b] Nummer {1}, {2} Ausgänge
+!core.mapeditor.data.cell.exit	Hafenausgang von {0}
+!core.mapeditor.data.cell.exitroute	, Route {0} beginnt oder endet hier
+!core.mapeditor.data.cell.exitnoroute	, keine Route
+!core.mapeditor.data.cell.dock	Anleger von Hafen {0}
+!core.mapeditor.data.cell.route	Schiffsroute {0}, Schritt {1} von {2}
+!core.mapeditor.data.cell.start	[b]Startposition {0}[/b]
+!core.mapeditor.data.cell.chest	mögliche Truhenzelle
+!core.mapeditor.data.cell.ambient	Umgebungsgeräusch {0}
+!core.mapeditor.status.slope	Neigung
+!core.mapeditor.status.resource	Rohstoff
+!core.mapeditor.status.objects	Objekte
+!core.mapeditor.status.spot	Bauplatz
+!core.mapeditor.status.area	Spielergebiet
+!core.mapeditor.status.continent	Kontinent
+!core.mapeditor.status.selection	Auswahl
+!core.mapeditor.status.choose	Die Felder der Statusleiste (auch ein Rechtsklick auf die Leiste); ein Feld auf ein anderes ziehen, um es zu verschieben
+!core.mapeditor.status.atfirst	Die anfangs gezeigten Felder
+!core.mapeditor.status.slopeis	Neigung {0:+0;-0;0} · Klasse {1:+0;-0;0}
+!core.mapeditor.status.noresource	kein Rohstoff
+!core.mapeditor.status.unlimited	unbegrenzt
+!core.mapeditor.status.noobjects	keine Objekte
+!core.mapeditor.status.spot.large	großes Gebäude
+!core.mapeditor.status.spot.medium	mittleres Gebäude
+!core.mapeditor.status.spot.small	kleines Gebäude
+!core.mapeditor.status.spot.mine	Bergwerk
+!core.mapeditor.status.spot.harbour	Hafen
+!core.mapeditor.status.spot.flag	nur Fahne
+!core.mapeditor.status.spot.none	kein Gebäude
+!core.mapeditor.status.nostarts	keine Startpositionen
+!core.mapeditor.status.areais	Spieler {0} · {1} Felder vom Start
+!core.mapeditor.status.nocontinent	kein Kontinent
+!core.mapeditor.status.land	Land {0} · {1} Felder
+!core.mapeditor.status.water	Wasser {0} · {1} Felder
+!core.mapeditor.status.selected	{0} Felder ausgewählt
+!core.mapeditor.check.title	Karte prüfen
+!core.mapeditor.check.again	Erneut prüfen
+!core.mapeditor.check.close	Schließen
+!core.mapeditor.check.validate	Karte prüfen: Bodenbits erneuert
+!core.mapeditor.check.said	Karte geprüft: {0} Probleme
+!core.mapeditor.check.none	Keine Probleme gefunden.
+!core.mapeditor.check.summary	{0} Fehler, {1} Warnungen, {2} Hinweise. Ein Klick auf eine Zeile zeigt sie auf der Karte.
+!core.mapeditor.check.level.error	Fehler
+!core.mapeditor.check.level.warning	Warnung
+!core.mapeditor.check.level.note	Hinweis
+!core.mapeditor.check.failed	Die Prüfung {0} ist fehlgeschlagen: {1}
+!core.mapeditor.check.refreshed	Die Bodenbits von {0} Feldern aus ihren Texturen erneuert (Validate Map des Originals); Rückgängig stellt sie wieder her
+!core.mapeditor.check.nostarts	Die Karte hat keine Startpositionen
+!core.mapeditor.check.toomanystarts	Die Karte hat {0} Startpositionen; nur die ersten {1} bekommen einen Spieler
+!core.mapeditor.check.startoutside	Startposition {0} liegt außerhalb der Karte bei ({1}, {2})
+!core.mapeditor.check.startsame	Startposition {0} steht auf dem Feld von Startposition {1}
+!core.mapeditor.check.startwater	Startposition {0} liegt im Wasser
+!core.mapeditor.check.startblocked	Startposition {0} liegt auf einem gesperrten Feld
+!core.mapeditor.check.startnospot	An Startposition {0}, wo das Startgebäude steht, passt kein Gebäude
+!core.mapeditor.check.startlands	Die Spieler starten auf verschiedenen Landmassen und treffen sich nur per Schiff: {0}
+!core.mapeditor.check.nogoods	Die Karte gibt dem Volk {0} keine Startwaren: seine Spieler starten mit leerem Lager
+!core.mapeditor.check.nosacrifices	Die Karte gibt dem Volk {0} keine Opfergaben
+!core.mapeditor.check.routeharbour	Die Schiffsroute {0} nennt den Hafen {1}, den die Karte nicht hat
+!core.mapeditor.check.harbournoexit	Der Hafen {0} bei ({1}, {2}) hat keinen Ausgang: kein Schiff erreicht ihn
+!core.mapeditor.check.harbournoroute	Keine Schiffsroute erreicht den Hafen {0} bei ({1}, {2})
+!core.mapeditor.check.exitroute	Ein Ausgang des Hafens {0} bei ({1}, {2}) nennt die Schiffsroute {3}, die die Karte nicht hat
+!core.mapeditor.check.depositwater	Das Vorkommen {0} bei ({1}, {2}) liegt im Wasser
+!core.mapeditor.check.animalblocked	Das Tier {0} bei ({1}, {2}) steht auf einem gesperrten Feld (das Speichern des Originals nahm solche Tiere von der Karte)
+!core.mapeditor.check.chestwater	Der Truhenplatz bei ({0}, {1}) liegt im Wasser
+!core.mapeditor.stats.title	Statistik
+!core.mapeditor.stats.map	Ganze Karte
+!core.mapeditor.stats.group.cells	Felder
+!core.mapeditor.stats.group.resources	Bodenrohstoffe (Felder)
+!core.mapeditor.stats.group.amounts	Bodenrohstoffe (Menge; unbegrenzt zählt 1)
+!core.mapeditor.stats.group.deposits	Vorkommen
+!core.mapeditor.stats.group.doodads	Zierobjekte
+!core.mapeditor.stats.group.animals	Tiere
+!core.mapeditor.stats.group.objects	Andere Objekte
+!core.mapeditor.stats.land	Land
+!core.mapeditor.stats.water	Wasser
+!core.mapeditor.stats.spot.large	Bauplatz, groß
+!core.mapeditor.stats.spot.medium	Bauplatz, mittel
+!core.mapeditor.stats.spot.small	Bauplatz, klein
+!core.mapeditor.stats.spot.mine	Bergwerksplatz
+!core.mapeditor.stats.spot.harbour	Hafenplatz
+!core.mapeditor.stats.spawn	Spawnpunkt {0}
+!core.mapeditor.stats.harbour	Häfen
+!core.mapeditor.stats.chest	Truhenplätze
+!core.mapeditor.stats.ambient	Umgebungsgeräusche
+!core.mapeditor.stats.route	Schiffsrouten
+!core.mapeditor.help.title	Hilfe: Tasten und Maus
+!core.mapeditor.help.camera	Kamera
+!core.mapeditor.help.forward	nach vorn
+!core.mapeditor.help.back	zurück
+!core.mapeditor.help.left	nach links
+!core.mapeditor.help.right	nach rechts
+!core.mapeditor.help.turnleft	nach links drehen
+!core.mapeditor.help.turnright	nach rechts drehen
+!core.mapeditor.help.zoomin	heranzoomen
+!core.mapeditor.help.zoomout	herauszoomen
+!core.mapeditor.help.reset	zurück in die Startausrichtung drehen
+!core.mapeditor.help.wheelup	Mausrad hoch
+!core.mapeditor.help.wheeldown	Mausrad runter
+!core.mapeditor.help.mouse	Maus
+!core.mapeditor.help.mouse.left	linke Taste
+!core.mapeditor.help.mouse.left.what	das Werkzeug des Modus (siehe das Werkzeugfeld)
+!core.mapeditor.help.mouse.right	rechte Taste
+!core.mapeditor.help.mouse.right.what	die zweite Aktion des Modus (siehe das Werkzeugfeld)
+!core.mapeditor.help.mouse.middle	mittlere Taste, ziehen
+!core.mapeditor.help.mouse.middle.what	die Ansicht verschieben
+!core.mapeditor.help.mouse.shiftmiddle	Umschalt + mittlere Taste, ziehen
+!core.mapeditor.help.mouse.shiftmiddle.what	die Ansicht drehen und neigen
+!core.mapeditor.help.mouse.ctrlwheel	Strg + Mausrad
+!core.mapeditor.help.mouse.ctrlwheel.what	der Radius des Werkzeugs
+!core.mapeditor.help.mouse.rightbar	rechte Taste auf der Statusleiste
+!core.mapeditor.help.mouse.rightbar.what	die Felder der Statusleiste wählen; ein Feld auf ein anderes ziehen, um es zu verschieben
+!core.mapeditor.help.modes	Modi
+!core.mapeditor.help.menus	Menüs
+!core.mapeditor.help.handbook	Das Handbuch des Editors kommt mit einer späteren Version.

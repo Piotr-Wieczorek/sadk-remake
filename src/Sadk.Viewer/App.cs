@@ -4,7 +4,7 @@ namespace Sadk.Viewer;
 
 /// <summary>
 /// Shell of the viewer: holds the installation and the command line, and shows the model viewer. (Maps are viewed in
-/// the game, with the <c>tools.mapviewer</c> mod.)
+/// the game, in its map editor <c>core.mapeditor</c>.)
 /// <para>
 /// Arguments (after <c>--</c>): <c>--install=&lt;game folder&gt;</c>.
 /// </para>

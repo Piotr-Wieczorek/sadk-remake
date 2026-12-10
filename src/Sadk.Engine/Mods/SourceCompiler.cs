@@ -77,7 +77,7 @@ public sealed class SourceCompiler
     const string BuildRules = "sadk source part 2";
 
     static readonly string[] SimulationAssemblies = { "Sadk.Engine", "Sadk.Formats", "Sadk.Lua", "Sadk.Session", "Sadk.Simulation", "0Harmony" };
-    static readonly string[] ClientAssemblies = { "Sadk.Presentation", "Sadk.Client", "Sadk.MainMenu", "GodotSharp" };
+    static readonly string[] ClientAssemblies = { "Sadk.Presentation", "Sadk.Client", "Sadk.MainMenu", "Sadk.MapEditor", "GodotSharp" };
 
     /// <summary>
     /// Microsoft.NET.Sdk's implicit usings, which the SDK's projects switch on.

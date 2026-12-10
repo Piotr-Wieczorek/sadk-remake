@@ -74,6 +74,7 @@
     <ProjectReference Include="../../src/Sadk.Client/Sadk.Client.csproj" />
     <!-- core.mainmenu: the tests use its rules (MainMenuRules), which are plain C# -->
     <ProjectReference Include="../../src/Sadk.MainMenu/Sadk.MainMenu.csproj" />
+    <ProjectReference Include="../../src/Sadk.MapEditor/Sadk.MapEditor.csproj" />
     <!-- the accessibility audit over the repository's sources (Repository/AuditTests) -->
     <ProjectReference Include="../../src/Sadk.Audit/Sadk.Audit.csproj" />
     <!-- sadk-mcp's protocol layer, which needs no Godot at run time -->

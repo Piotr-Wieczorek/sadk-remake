@@ -100,6 +100,12 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public void ClearBits(MapPos c, uint mask) => gridStates[Index(c)] &= ~mask;
 
     /// <summary>
+    /// A cell's grid bits written as a whole, unannounced: the map editor's undo puts a cell back as it was
+    /// (<see cref="Editing.MapEditing"/>, a remake addition); everything else sets and clears single bits.
+    /// </summary>
+    public void SetGridState(MapPos c, uint state) => gridStates[Index(c)] = state;
+
+    /// <summary>
     /// Puts an entity into a cell's object layer (<c>SetDepositAtCell</c> and its siblings, S 006737d0..00674040).
     /// </summary>
     public void SetObject(MapPos c, CellLayer layer, EntityId id) => layers[(int)layer][Index(c)] = id;

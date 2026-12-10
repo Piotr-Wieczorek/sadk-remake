@@ -160,8 +160,15 @@ public sealed partial class OrbitCamera : Node
 
     float Axis(string negative, string positive) => Strength(positive) - Strength(negative);
 
+    /// <summary>
+    /// Which input events the camera takes (all when null): a screen whose own keys and mouse buttons overlap the camera's
+    /// actions (the map editor's mode keys and tool clicks) keeps them to itself.
+    /// </summary>
+    public Func<InputEvent, bool>? Takes { get; set; }
+
     public override void _UnhandledInput(InputEvent e)
     {
+        if (Takes is { } takes && !takes(e)) return;
         foreach (var a in HoldActions)
         {
             if (e.IsActionPressed(a)) held.Add(a);

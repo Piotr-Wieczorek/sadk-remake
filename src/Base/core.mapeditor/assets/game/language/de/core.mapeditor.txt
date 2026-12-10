@@ -1,0 +1,108 @@
+// Texte von core.mapeditor (Schlüssel TAB Text, wie die Tabellen des Originals); {0}, {1}, ... füllt der Code
+!core.mapeditor.open	KARTENEDITOR
+!core.mapeditor.menu.file	Datei
+!core.mapeditor.menu.generate	Erzeugen
+!core.mapeditor.menu.edit	Bearbeiten
+!core.mapeditor.menu.view	Ansicht
+!core.mapeditor.menu.tools	Werkzeuge
+!core.mapeditor.menu.moveto	Gehe zu
+!core.mapeditor.menu.help	Hilfe
+!core.mapeditor.item.file.new	Neu…
+!core.mapeditor.item.file.open	Öffnen…
+!core.mapeditor.item.file.importdng	DnG-Karte importieren…
+!core.mapeditor.item.file.format	Kartenformat festlegen…
+!core.mapeditor.item.file.save	Speichern
+!core.mapeditor.item.file.saveas	Speichern unter…
+!core.mapeditor.item.file.render	Karte rendern…
+!core.mapeditor.item.file.exit	Editor verlassen
+!core.mapeditor.item.generate.settings	Einstellungen…
+!core.mapeditor.item.generate.generate	Karte erzeugen
+!core.mapeditor.item.generate.heightmap	Höhenkarte anwenden…
+!core.mapeditor.item.edit.undo	Rückgängig
+!core.mapeditor.item.edit.redo	Wiederholen
+!core.mapeditor.item.edit.environment	Umgebung…
+!core.mapeditor.item.edit.mirror	Karte spiegeln…
+!core.mapeditor.item.edit.resize	Kartengröße ändern…
+!core.mapeditor.item.edit.water	Wasser-Shader…
+!core.mapeditor.item.edit.swap	Objekte tauschen…
+!core.mapeditor.item.edit.logic	Logik-Editor…
+!core.mapeditor.item.edit.logicpreset	Vorlage des Logik-Editors anwenden
+!core.mapeditor.item.view.toolbar	Symbolleiste
+!core.mapeditor.item.view.statusbar	Statusleiste
+!core.mapeditor.item.view.objectlist	Objektliste
+!core.mapeditor.item.view.minimap	Minikarte
+!core.mapeditor.item.view.starts	Startpositionen
+!core.mapeditor.item.view.ambients	Umgebungsgeräusche
+!core.mapeditor.item.view.blockedheights	Gesperrte Höhen
+!core.mapeditor.item.view.resources	Bodenschätze
+!core.mapeditor.item.view.buildingspots	Bauplätze
+!core.mapeditor.item.view.logicalgrid	Logisches Raster
+!core.mapeditor.item.view.detailedgrid	Feines Raster
+!core.mapeditor.item.view.deposits	Vorkommen
+!core.mapeditor.item.view.doodads	Dekoration
+!core.mapeditor.item.view.animals	Tiere
+!core.mapeditor.item.view.ghost	Geisterobjekt (Hinzufügen)
+!core.mapeditor.item.view.fog	Nebel
+!core.mapeditor.item.tools.check	Karte prüfen
+!core.mapeditor.item.tools.speed	Spielgeschwindigkeit
+!core.mapeditor.item.tools.mesh	Rastereinstellung
+!core.mapeditor.item.tools.cursor	System-Mauszeiger
+!core.mapeditor.item.tools.statistics	Statistik…
+!core.mapeditor.item.moveto.centre	Kartenmitte
+!core.mapeditor.item.help.help	Hilfe
+!core.mapeditor.mode.add	Hinzufügen
+!core.mapeditor.mode.remove	Entfernen
+!core.mapeditor.mode.heights	Höhen
+!core.mapeditor.mode.cliffs	Klippen
+!core.mapeditor.mode.brushes	Pinsel
+!core.mapeditor.mode.copy	Kopieren
+!core.mapeditor.mode.fill	Füllen
+!core.mapeditor.mode.select	Auswählen
+!core.mapeditor.mode.starts	Startpositionen
+!core.mapeditor.mode.rotate	Drehen
+!core.mapeditor.mode.harbours	Häfen
+!core.mapeditor.mode.routes	Routen
+!core.mapeditor.icon.new	Neu
+!core.mapeditor.icon.open	Öffnen
+!core.mapeditor.icon.save	Speichern
+!core.mapeditor.icon.render	Karte rendern
+!core.mapeditor.icon.environment	Umgebung
+!core.mapeditor.icon.logic	Logik-Editor
+!core.mapeditor.option.radius	Radius
+!core.mapeditor.option.strength	Stärke
+!core.mapeditor.heights.help	Links: anheben · rechts: absenken (gehalten) · Leertaste: glätten · Umschalt, Strg: schneller · Strg + Mausrad: Radius
+!core.mapeditor.heights.help.smooth	Links oder rechts: glätten (gehalten) · Leertaste: anheben und absenken · Umschalt, Strg: schneller · Strg + Mausrad: Radius
+!core.mapeditor.heights.smooth	Glätten (Leertaste)
+!core.mapeditor.heights.smoothing	Höhen: glätten
+!core.mapeditor.heights.raising	Höhen: anheben und absenken
+!core.mapeditor.message.changed	{0:N0} Stellen geändert
+!core.mapeditor.message.undone	Rückgängig: {0}
+!core.mapeditor.message.redone	Wiederholt: {0}
+!core.mapeditor.message.opened	{0} geöffnet: {1} × {2} Felder
+!core.mapeditor.later	Noch nicht gebaut
+!core.mapeditor.remakeonly	Nur im Remake-Format
+!core.mapeditor.status.coordinates	Koordinaten
+!core.mapeditor.status.height	Höhe
+!core.mapeditor.status.ground	Boden
+!core.mapeditor.status.tool	Werkzeug
+!core.mapeditor.status.map	Karte
+!core.mapeditor.status.messages	Meldungen
+!core.mapeditor.status.at	Feld {0}, {1} · Punkt {2}, {3}
+!core.mapeditor.status.heightat	Höhe {0} ({1:+0;-0;0} zum Wasser)
+!core.mapeditor.status.bit.blocked	gesperrt
+!core.mapeditor.status.bit.building	Bauplatz
+!core.mapeditor.status.bit.mining	Bergbau
+!core.mapeditor.status.bit.ship	Schiffsboden
+!core.mapeditor.status.bit.water	Wasser
+!core.mapeditor.status.bit.shore	Ufer
+!core.mapeditor.status.bit.cliff	Klippe
+!core.mapeditor.status.toolradius	{0} · Radius {1}
+!core.mapeditor.status.mapis	{0} {1} × {2} · {3} {4}
+!core.mapeditor.status.unsaved	· ungespeichert
+!core.mapeditor.format.remake	Remake
+!core.mapeditor.format.original	Original
+!core.mapeditor.item.edit.deleteselection	Ausgewählte Objekte löschen
+!core.mapeditor.selection.delete	Ausgewählte Objekte löschen
+!core.mapeditor.message.nothingselected	Nichts ist ausgewählt
+!core.mapeditor.stats.selection	Auswahl
+!core.mapeditor.moveto.atpoint	Bei {0} ({1}, {2})

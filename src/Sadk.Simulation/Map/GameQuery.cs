@@ -21,6 +21,19 @@ public sealed class GameQuery
 
     internal GameQuery(MapSystem map) => this.map = map;
 
+    // >= 0: every cell counts as this player's territory (AllOwnedBy)
+    int owner = -1;
+
+    /// <summary>
+    /// The placement predicates as the map editor asks them (docs/remake/map-editor.md §3, View, Building spots): every cell
+    /// counts as <paramref name="player"/>'s territory, so <see cref="ComputeCellFlags"/> says what the ground allows wherever a
+    /// player's land will reach. The remake's own; the rules are the original's otherwise.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public static GameQuery AllOwnedBy(MapSystem map, int player) => new(map) { owner = player };
+
+    int OwnerAt(MapPos cell) => owner >= 0 ? owner : map.TerritoryAt(cell);
+
     VillageSystem? Village { get { Resolve(); return village; } }
     StreetNetSystem? Net { get { Resolve(); return net; } }
 
@@ -43,7 +56,7 @@ public sealed class GameQuery
         if (!allowBorder && (s & GridBits.Border) != 0) return false;
         if (!allowWater && (s & GridBits.Water) != 0) return false;
         if ((s & (GridBits.Cliff | GridBits.LogicObject)) != 0) return false;
-        return map.TerritoryAt(cell) == player;
+        return OwnerAt(cell) == player;
     }
 
     /// <summary>
@@ -233,8 +246,8 @@ public sealed class GameQuery
     {
         if (!map.InMap(cell)) return false;
         // 1
-        int owner = map.TerritoryAt(cell);
-        if (owner != player && (altPlayer < 0 || owner != altPlayer)) return false;
+        int anchorOwner = OwnerAt(cell);
+        if (anchorOwner != player && (altPlayer < 0 || anchorOwner != altPlayer)) return false;
         // 2
         if ((size & 0x40) != 0 && !ignoreCentre && !HasNoTerritoryBuildingWithinRadius4(cell)) return false;
         // 3
@@ -323,7 +336,7 @@ public sealed class GameQuery
     public uint ComputeCellFlags(MapPos cell, int player)
     {
         uint flags = 0;
-        if (map.TerritoryAt(cell) == player)
+        if (OwnerAt(cell) == player)
         {
             if (CanPlaceBuildingAt(4, cell, player)) flags = 7;
             else if (CanPlaceBuildingAt(2, cell, player)) flags = 3;

@@ -68,6 +68,7 @@ players-victory §3.6].
 | `Sadk.Game` | yes | the executable: bootstrap, screens, glue |
 | `Sadk.Simulation` | no | the built-in `core.game`'s simulation: components, systems, commands, game rules, Lua bindings |
 | `Sadk.Client`, `Sadk.MainMenu` | yes | `core.game`'s presentation handlers, renderer and UI; `core.mainmenu` |
+| `Sadk.MapEditor` | yes | `core.mapeditor`, the map editor: it holds the concrete world, which stands still (no tick driver), and changes it on the main thread through `Core.Game.Editing` ([map-editor.md](map-editor.md) §1) |
 | `Sadk.Headless` | no | command-line runner: conversion, mod validation, replays, checksum comparison |
 
 `Sadk.Presentation` references `Sadk.Engine` only through the view interfaces and event types. Simulation objects are

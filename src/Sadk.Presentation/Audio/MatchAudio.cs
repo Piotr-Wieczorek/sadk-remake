@@ -30,7 +30,8 @@ namespace Sadk.Presentation.Audio;
 public sealed partial class MatchAudio : Node
 {
     readonly AudioService? audio;
-    readonly ISimHost host = null!;
+    readonly IWorldView world = null!;
+    readonly Func<SimClock> clock = null!;
     readonly Camera3D camera = null!;
     readonly Func<float, float, float> ground = null!;
     readonly int local;
@@ -49,11 +50,25 @@ public sealed partial class MatchAudio : Node
     /// <param name="ground">the terrain height at a world x and z</param>
     /// <param name="local">the local player's slot</param>
     public MatchAudio(AudioService? audio, ISimHost host, Camera3D camera, Func<float, float, float> ground, int local)
+        : this(audio, host.World, () => host.Clock, camera, ground, local) { }
+
+    /// <summary>
+    /// A match's audio over a world that no tick driver runs (the map editor's, which stands still): the same music, listener
+    /// and emitters, its time and game speed from <paramref name="clock"/>.
+    /// </summary>
+    /// <param name="audio">the engine's audio; null: silent</param>
+    /// <param name="world">the shown world</param>
+    /// <param name="clock">the presentation's clock (its next tick time and time scale)</param>
+    /// <param name="camera">the camera</param>
+    /// <param name="ground">the terrain height at a world x and z</param>
+    /// <param name="local">the player slot whose tribe's music plays</param>
+    public MatchAudio(AudioService? audio, IWorldView world, Func<SimClock> clock, Camera3D camera, Func<float, float, float> ground, int local)
     {
         Name = "MatchAudio";
         ProcessMode = ProcessModeEnum.Always;
         this.audio = audio;
-        this.host = host;
+        this.world = world;
+        this.clock = clock;
         this.camera = camera;
         this.ground = ground;
         this.local = local;
@@ -63,15 +78,15 @@ public sealed partial class MatchAudio : Node
         // menu theme plays on until the playlist's first track fades it out); Game +0xfff9 paused = 0
         audio.MenuMusic.GameScreenOpen = true;
         audio.MenuMusic.Stop();
-        audio.GameSpeed = () => paused ? 0f : (float)host.Clock.TimeScale;
+        audio.GameSpeed = () => paused ? 0f : (float)clock().TimeScale;
         // GameMusic_Init at the end of BuildWorld: the battle loop and its hold from the music document
         var battle = audio.Music?.Root?.Element("Battle");
         int battleSound = battle?.Attribute("sound")?.Value is { } name ? audio.IdOfSound(name) : -1;
         float hold = float.TryParse(battle?.Attribute("hold")?.Value, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : 0f;
         music = new GameMusicState(audio.System, battleSound, hold);
-        if (host.World.View<IPlayerContactsView>() is { } players)
-            music.Init(players, local, host.World.View<IFightListView>(), (float)host.Clock.NextTickTime);
+        if (world.View<IPlayerContactsView>() is { } players)
+            music.Init(players, local, world.View<IFightListView>(), (float)clock().NextTickTime);
     }
 
     /// <summary>
@@ -131,9 +146,8 @@ public sealed partial class MatchAudio : Node
             audio!.SetListener(position, forward, up);
         }
         // GameMusic_Update S 0078c220: while the tick counter is not −1
-        var world = host.World;
         if (music is not null && world.Tick != -1 && world.View<IPlayerContactsView>() is { } players)
-            music.Update(players, local, world.View<IFightListView>(), (float)host.Clock.NextTickTime);
+            music.Update(players, local, world.View<IFightListView>(), (float)clock().NextTickTime);
     }
 
     public override void _ExitTree()

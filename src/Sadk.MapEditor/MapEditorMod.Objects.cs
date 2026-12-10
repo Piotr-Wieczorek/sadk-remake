@@ -1,0 +1,106 @@
+using Core.Game.Editing;
+using Core.MapEditor.Modes;
+using Core.MapEditor.Objects;
+using Godot;
+
+namespace Core.MapEditor;
+
+public sealed partial class MapEditorMod
+{
+    // the parts drawn on the map for every open editor (the selection's outline, the named points), made when it opens
+    readonly Dictionary<EditorContext, IDisposable[]> objectMarks = new();
+
+    /// <summary>
+    /// The object list, the brushes and the modes that place and take away (docs/remake/map-editor.md §4.2, §4.3): the object
+    /// list's sections, the left panel's Objects and Brushes tabs, the modes Add, Remove, Brushes, Fill and Select, the undo of
+    /// spawn points, the named points kept beside the map, and the marks every open editor draws (the selection, the named
+    /// points).
+    /// </summary>
+    partial void LoadObjects(List<IDisposable> registrations)
+    {
+        foreach (var s in CoreSections()) registrations.Add(ObjectParts.Sections.Register(s));
+        registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c))));
+        registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c))));
+        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(AddMode.Id, "!core.mapeditor.mode.add", 100, c => new AddMode(c))
+        {
+            Key = Key.A, Icon = "mapeditor/icons/add.svg",
+        }));
+        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(RemoveMode.Id, "!core.mapeditor.mode.remove", 200, c => new RemoveMode(c))
+        {
+            Key = Key.R, Icon = "mapeditor/icons/remove.svg",
+        }));
+        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(BrushesMode.Id, "!core.mapeditor.mode.brushes", 500, c => new BrushesMode(c))
+        {
+            Key = Key.B, Icon = "mapeditor/icons/brushes.svg",
+        }));
+        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(FillMode.Id, "!core.mapeditor.mode.fill", 700, c => new FillMode(c))
+        {
+            Key = Key.F, Icon = "mapeditor/icons/fill.svg",
+        }));
+        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(SelectMode.Id, "!core.mapeditor.mode.select", 800, c => new SelectMode(c))
+        {
+            Key = Key.M, Icon = "mapeditor/icons/select.svg",
+        }));
+        registrations.Add(EditObjectKinds.Register(new SpawnPointEditKind()));
+        registrations.Add(MapEditorParts.Sidecar.Register(NamedPointSection.Sidecar()));
+        MapEditorParts.Opened += OpenObjects;
+        MapEditorParts.Closing += CloseObjects;
+        registrations.Add(new Unsubscribe(() =>
+        {
+            MapEditorParts.Opened -= OpenObjects;
+            MapEditorParts.Closing -= CloseObjects;
+            foreach (var marks in objectMarks.Values)
+                foreach (var m in marks) m.Dispose();
+            objectMarks.Clear();
+        }));
+    }
+
+    /// <summary>
+    /// core.mapeditor's sections of the object list (map-editor.md §4.2), in the draft's order.
+    /// </summary>
+    static IEnumerable<ObjectSection> CoreSections() =>
+    [
+        new DepositSection(), new ResourceSection(), new TextureSection(), new DoodadSection(blocking: false),
+        new DoodadSection(blocking: true), new SpawnSection(animals: true), new AnimalSection(), new AmbientSection(),
+        .. LaterSection.Base(), new SpawnSection(animals: false), new NamedPointSection(),
+    ];
+
+    /// <summary>
+    /// <c>core.mapeditor.objects.choose {section, entry}</c>: the object list chooses an entry of a section (its id: a registry
+    /// key), as a click on it does; an unknown one chooses nothing.
+    /// </summary>
+    [Sadk.Engine.Intents.Handler("core.mapeditor.objects.choose")]
+    void ChooseObject(ObjectPick pick)
+    {
+        if (View?.Context is not { } c) return;
+        var section = ObjectParts.Sections.Get(pick.Section);
+        c.Objects.Choose(section, section?.Find(c, pick.Entry));
+    }
+
+    /// <summary>
+    /// <c>core.mapeditor.brushes.choose {id}</c>: the brush list chooses a brush, as a click on it does.
+    /// </summary>
+    [Sadk.Engine.Intents.Handler("core.mapeditor.brushes.choose")]
+    void ChooseBrush(EntryId brush)
+    {
+        if (View?.Context is { } c) c.Pick.Brush = c.Brushes.Get(brush.Id)?.Id;
+    }
+
+    void OpenObjects(EditorContext c) => objectMarks[c] = [new SelectionOutline(c), new NamedPointMarks(c)];
+
+    void CloseObjects(EditorContext c)
+    {
+        if (!objectMarks.Remove(c, out var marks)) return;
+        foreach (var m in marks) m.Dispose();
+    }
+
+    /// <summary>
+    /// The parameters of <c>core.mapeditor.objects.choose</c>: a section's id and an entry's id in it.
+    /// </summary>
+    public sealed record ObjectPick(string Section, string Entry = "");
+
+    sealed class Unsubscribe(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+}

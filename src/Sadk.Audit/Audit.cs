@@ -46,7 +46,7 @@ public sealed partial class Audit
     /// </summary>
     static readonly Dictionary<string, string> ShortNames = new(StringComparer.Ordinal)
     {
-        ["Sadk.Simulation"] = "Simulation", ["Sadk.Client"] = "Client", ["Sadk.MainMenu"] = "MainMenu",
+        ["Sadk.Simulation"] = "Simulation", ["Sadk.Client"] = "Client", ["Sadk.MainMenu"] = "MainMenu", ["Sadk.MapEditor"] = "MapEditor",
         ["Sadk.Presentation"] = "Presentation", ["Sadk.Engine"] = "Engine", ["Sadk.Session"] = "Session",
         ["Sadk.Formats"] = "Formats", ["Sadk.Lua"] = "Lua", ["Sadk.Net"] = "Net",
     };

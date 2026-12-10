@@ -21,12 +21,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sadk.Client", "..\Sadk.Clie
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sadk.MainMenu", "..\Sadk.MainMenu\Sadk.MainMenu.csproj", "{4635FCCE-9D45-4D4E-9C09-6A6C45DF1B5C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tools.MapViewer", "..\Mods\Tools.MapViewer\Tools.MapViewer.csproj", "{1340B43F-9906-4117-8635-7821E3103BFF}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sadk.Session", "..\Sadk.Session\Sadk.Session.csproj", "{328D8F94-A818-4C4B-B4DC-6A628DD9D1EA}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Salzfeld", "..\Mods\Salzfeld\Salzfeld.csproj", "{4821BEA3-8617-4C8E-8607-4D34E61BC76D}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SadkMcp", "..\Mods\SadkMcp\SadkMcp.csproj", "{E499BBC2-D696-4AAA-BF3D-81605046472A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sadk.MapEditor", "..\Sadk.MapEditor\Sadk.MapEditor.csproj", "{634A6420-344C-423C-BCB9-122C0DF2D623}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -146,18 +147,6 @@ Global
 		{4635FCCE-9D45-4D4E-9C09-6A6C45DF1B5C}.Release|x64.Build.0 = Release|Any CPU
 		{4635FCCE-9D45-4D4E-9C09-6A6C45DF1B5C}.Release|x86.ActiveCfg = Release|Any CPU
 		{4635FCCE-9D45-4D4E-9C09-6A6C45DF1B5C}.Release|x86.Build.0 = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|x64.Build.0 = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Debug|x86.Build.0 = Debug|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|Any CPU.Build.0 = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|x64.ActiveCfg = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|x64.Build.0 = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|x86.ActiveCfg = Release|Any CPU
-		{1340B43F-9906-4117-8635-7821E3103BFF}.Release|x86.Build.0 = Release|Any CPU
 		{328D8F94-A818-4C4B-B4DC-6A628DD9D1EA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{328D8F94-A818-4C4B-B4DC-6A628DD9D1EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{328D8F94-A818-4C4B-B4DC-6A628DD9D1EA}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -194,6 +183,18 @@ Global
 		{E499BBC2-D696-4AAA-BF3D-81605046472A}.Release|x64.Build.0 = Release|Any CPU
 		{E499BBC2-D696-4AAA-BF3D-81605046472A}.Release|x86.ActiveCfg = Release|Any CPU
 		{E499BBC2-D696-4AAA-BF3D-81605046472A}.Release|x86.Build.0 = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|x64.Build.0 = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Debug|x86.Build.0 = Debug|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|Any CPU.Build.0 = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|x64.ActiveCfg = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|x64.Build.0 = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|x86.ActiveCfg = Release|Any CPU
+		{634A6420-344C-423C-BCB9-122C0DF2D623}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

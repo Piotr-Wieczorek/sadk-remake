@@ -1,0 +1,99 @@
+using Godot;
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
+using Sadk.Engine.Text;
+
+namespace Core.MapEditor.Objects;
+
+/// <summary>
+/// What the object modes share (docs/remake/map-editor.md §4.1, §4.3): the places of a tool's disc as the tools reach them
+/// (<see cref="EditorContext.Reach"/>: cliff marks stop them), the probability draw, picking the object under the cursor, and
+/// taking objects away.
+/// </summary>
+[ModApi(Since = "0.3")]
+public static class ObjectTools
+{
+    /// <summary>
+    /// The cells of a tool's disc: the radius counts on the detailed grid (map-editor.md §4.1), and a cell belongs to the disc
+    /// when its sample vertex lies within it (the sample vertices are four steps apart, so the cells within <c>radius / 4</c>
+    /// steps of the centre cell); in the map, as <see cref="EditorContext.Reach"/> reaches them, in the hex walk's order.
+    /// </summary>
+    public static IEnumerable<MapPos> Cells(EditorContext c, MapPos centre, int radius) =>
+        c.Reach.Cells(centre, radius / 4).Where(c.Map.InMap);
+
+    /// <summary>
+    /// The places of a section in a tool's disc around a point: the disc's cells for a section on cells, its vertices (in the
+    /// grid, as reached) for a section on vertices.
+    /// </summary>
+    public static IEnumerable<ObjectPlace> Places(EditorContext c, ObjectSection section, EditorPoint at, int radius)
+    {
+        if (!section.OnVertices) return Cells(c, at.Cell, radius).Select(ObjectPlace.OfCell);
+        var map = c.Map;
+        return c.Reach.Vertices(at.Vertex, radius).Where(map.InVertexGrid)
+            .Select(v => new ObjectPlace(HexGrid.NearestCell(v, map.Width, map.Height), v));
+    }
+
+    /// <summary>
+    /// The area of a tool's disc, for taking objects away.
+    /// </summary>
+    public static ObjectArea Area(EditorContext c, EditorPoint at, int radius) => new(Cells(c, at.Cell, radius));
+
+    /// <summary>
+    /// Whether a place gets the entry: drawn with the tools' probability (map-editor.md §4.3, Add: "each place in the radius gets
+    /// the entry with this chance"), from the editor's own random numbers.
+    /// </summary>
+    public static bool Draw(EditorContext c, float share = 1f) =>
+        c.Tools.Probability >= 100 && share >= 1f || c.ToolRandom.NextSingle() * 100f < c.Tools.Probability * share;
+
+    /// <summary>
+    /// The entry of the object under the cursor (Add's Shift + press, the original's unreachable "pick" branch of
+    /// <c>HandleToolClick</c> S 00604dd0, button 2): in the chosen section first, then in every other section in the list's order,
+    /// textures last (every cell has one). Null when nothing lies there.
+    /// </summary>
+    public static (ObjectSection Section, ObjectEntry Entry)? Pick(EditorContext c, EditorPoint at)
+    {
+        var place = new ObjectPlace(at.Cell, at.Vertex);
+        var sections = ObjectParts.Sections.All;
+        var order = sections.Where(s => s == c.Objects.Section)
+            .Concat(sections.Where(s => s != c.Objects.Section && s.IsObject))
+            .Concat(sections.Where(s => s != c.Objects.Section && !s.IsObject));
+        foreach (var s in order)
+            if (s.Unavailable is null && s.At(c, place) is { } e) return (s, e);
+        return null;
+    }
+
+    /// <summary>
+    /// Takes the objects of every section in the area away (Remove, map-editor.md §4.3: the objects, not textures or ground
+    /// resources); returns how many went.
+    /// </summary>
+    public static int TakeObjects(EditorContext c, ObjectArea area)
+    {
+        int n = 0;
+        foreach (var s in ObjectParts.Sections.All)
+            if (s.IsObject && s.Unavailable is null) n += s.Take(c, area, null);
+        return n;
+    }
+
+    /// <summary>
+    /// The cursor of a section's places: the disc's cells as hexagons for a section on cells, the vertex hexagon for one on
+    /// vertices.
+    /// </summary>
+    public static MeshInstance3D Cursor(EditorContext c, EditorPoint at, int radius, bool onVertices, Color colour) => onVertices
+        ? GroundMarks.VertexHexagon(c, at.Vertex, radius, colour)
+        : GroundMarks.CellHexagons(c, Cells(c, at.Cell, radius).Select(x => (x, colour with { A = GroundMarks.InsideAlpha + 0.12f })));
+
+    /// <summary>
+    /// The chosen entry's line in a mode's panel.
+    /// </summary>
+    public static Label ChosenLabel(EditorContext c)
+    {
+        var label = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        void Show() => label.Text = c.Objects.Entry is { } e && c.Objects.Section is { } s
+            ? string.Format(Locale.Fetch("!core.mapeditor.objects.chosen"), Locale.Fetch(s.Text), e.Name)
+            : Locale.Fetch("!core.mapeditor.objects.nothing");
+        Show();
+        c.Objects.Changed += Show;
+        label.TreeExiting += () => c.Objects.Changed -= Show;
+        return label;
+    }
+}

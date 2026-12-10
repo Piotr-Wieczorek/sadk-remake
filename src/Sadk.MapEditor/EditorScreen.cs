@@ -1,0 +1,551 @@
+using System.Xml.Linq;
+using Godot;
+using Sadk.Engine;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Text;
+using Sadk.Presentation.Ui;
+
+namespace Core.MapEditor;
+
+/// <summary>
+/// The editor's screen (docs/remake/map-editor.md §2): the regions that <c>mapeditor/screen.xml</c> places around the map view,
+/// each built by what registered its id (<see cref="MapEditorParts.Regions"/>). core.mapeditor's own: the menu bar and the icon
+/// bar (the entries the mods declare), the left panel (the registered tabs), the current tool's panel and the status bar; a mod
+/// moves, sizes or drops a region by overlaying the screen file, and adds one by registering a builder and naming it there. The
+/// first versions use Godot's own controls; the game's look comes later without changing what the editor does (§2, the look).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class EditorScreen : IDisposable
+{
+    /// <summary>
+    /// The screen file in the virtual file system.
+    /// </summary>
+    public const string File = "mapeditor/screen.xml";
+
+    public const string MenuBarId = "core.mapeditor.menubar";
+    public const string IconBarId = "core.mapeditor.iconbar";
+    public const string LeftPanelId = "core.mapeditor.leftpanel";
+    public const string ToolPanelId = "core.mapeditor.toolpanel";
+    public const string StatusBarId = "core.mapeditor.statusbar";
+
+    readonly MapEditorMod mod;
+    readonly EditorContext context;
+    readonly Dictionary<string, Control> regions = new(StringComparer.Ordinal);
+    readonly Control root;
+    readonly List<(MenuItem Item, InputEventKey Key)> shortcuts = new();
+    readonly List<(Button Button, IconItem Item)> iconButtons = new();
+    readonly List<(PopupMenu Menu, int Index, MenuItem Item)> checks = new();
+    bool dirty = true;
+
+    internal EditorScreen(MapEditorMod mod, EditorContext context, Control ui)
+    {
+        this.mod = mod;
+        this.context = context;
+        context.Screen = this;
+        root = new Control { Name = "Screen", MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        ui.AddChild(root);
+        Build();
+        mod.Changed += Rebuild;
+        MapEditorParts.Regions.Changed += Rebuild;
+        MapEditorParts.Tabs.Changed += Rebuild;
+        MapEditorParts.Modes.Changed += Rebuild;
+        context.ModeChanged += Refresh;
+        context.MessageChanged += Refresh;
+        context.Session.History.Changed += Refresh;
+        context.MapEdited += _ => Refresh();
+    }
+
+    /// <summary>
+    /// The control of a region, or null when the screen file does not place it or no builder is registered for it.
+    /// </summary>
+    public Control? Region(string id) => regions.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Shows or hides a region (the View menu).
+    /// </summary>
+    public void ToggleRegion(string id)
+    {
+        if (regions.TryGetValue(id, out var r)) r.Visible = !r.Visible;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Something the bars show changed (the mode, the history, a message, an overlay): they show it on the next frame.
+    /// </summary>
+    public void Refresh() => dirty = true;
+
+    void Rebuild()
+    {
+        foreach (var c in root.GetChildren()) c.QueueFree();
+        regions.Clear();
+        shortcuts.Clear();
+        iconButtons.Clear();
+        checks.Clear();
+        Build();
+    }
+
+    // ── The regions ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    void Build()
+    {
+        var main = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        main.AddThemeConstantOverride("separation", 0);
+        main.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        root.AddChild(main);
+        var middle = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var centre = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var lefts = new List<Control>();
+        var rights = new List<Control>();
+        var bottoms = new List<Control>();
+        foreach (var e in Places())
+        {
+            string id = (string?)e.Attribute("id") ?? "";
+            if (MapEditorParts.Regions.Get(id) is not { } builder)
+            {
+                GD.PushWarning($"core.mapeditor: {File}: no builder for the region '{id}'");
+                continue;
+            }
+            var control = builder.Create(context);
+            control.Name = id.Replace('.', '_');
+            regions[id] = control;
+            int width = (int?)e.Attribute("width") ?? (int?)e.Attribute("size") ?? 0;
+            int height = (int?)e.Attribute("height") ?? 0;
+            switch ((string?)e.Attribute("dock") ?? "top")
+            {
+                case "top": main.AddChild(control); break;
+                case "bottom": bottoms.Add(control); break;
+                case "left":
+                    control.CustomMinimumSize = new Vector2(width, control.CustomMinimumSize.Y);
+                    lefts.Add(control);
+                    break;
+                case "right":
+                    control.CustomMinimumSize = new Vector2(width, control.CustomMinimumSize.Y);
+                    rights.Add(control);
+                    break;
+                case var corner:
+                    Float(centre, control, corner, width, height);
+                    break;
+            }
+        }
+        main.AddChild(middle);
+        foreach (var c in lefts) middle.AddChild(c);
+        middle.AddChild(centre);
+        foreach (var c in rights) middle.AddChild(c);
+        foreach (var c in bottoms) main.AddChild(c);
+        dirty = true;
+    }
+
+    // the screen file's regions in their order
+    List<XElement> Places()
+    {
+        try
+        {
+            if (context.Render.Vfs.Find(File) is { } entry)
+            {
+                using var s = context.Render.Vfs.Open(entry);
+                return XDocument.Load(s).Root?.Elements("Region").ToList() ?? [];
+            }
+            GD.PushError($"core.mapeditor: no {File}");
+        }
+        catch (Exception e) when (e is IOException or System.Xml.XmlException) { GD.PushError($"core.mapeditor: {File}: {e.Message}"); }
+        return [];
+    }
+
+    // a region floating over the map view at a corner
+    static void Float(Control centre, Control control, string corner, int width, int height)
+    {
+        bool right = corner.Contains("right"), bottom = corner.Contains("bottom");
+        control.AnchorLeft = control.AnchorRight = right ? 1 : 0;
+        control.AnchorTop = control.AnchorBottom = bottom ? 1 : 0;
+        control.OffsetLeft = right ? -width - 8 : 8;
+        control.OffsetRight = right ? -8 : width + 8;
+        control.OffsetTop = bottom ? -height - 8 : 8;
+        control.OffsetBottom = bottom ? -8 : height + 8;
+        centre.AddChild(control);
+    }
+
+    /// <summary>
+    /// core.mapeditor's own regions.
+    /// </summary>
+    internal static IDisposable RegisterRegions() => new Owned(
+    [
+        MapEditorParts.Regions.Register(new EditorRegion(MenuBarId, c => c.Screen!.MenuBar())),
+        MapEditorParts.Regions.Register(new EditorRegion(IconBarId, c => c.Screen!.IconBar())),
+        MapEditorParts.Regions.Register(new EditorRegion(LeftPanelId, c => c.Screen!.LeftPanel())),
+        MapEditorParts.Regions.Register(new EditorRegion(ToolPanelId, c => c.Screen!.ToolPanel())),
+        MapEditorParts.Regions.Register(new EditorRegion(StatusBarId, c => c.Screen!.StatusBar())),
+    ]);
+
+    // ── Menu bar (§3) ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    PanelContainer MenuBar()
+    {
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var bar = new MenuBar { Flat = true };
+        panel.AddChild(bar);
+        int index = 0;
+        foreach (var menu in mod.Menus)
+        {
+            var popup = new PopupMenu { Name = menu.Id.Replace('.', '_') };
+            var entries = mod.ItemsOf(menu.Id);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var item = entries[i];
+                if (item.Separator && popup.ItemCount > 0) popup.AddSeparator();
+                int at = popup.ItemCount;
+                if (item.Check is not null)
+                {
+                    popup.AddCheckItem(item.Text, i);
+                    checks.Add((popup, at, item));
+                }
+                else popup.AddItem(item.Text, i);
+                popup.SetItemDisabled(at, item.Emit is null);
+                if (item.Emit is null) popup.SetItemTooltip(at, "!core.mapeditor.later");
+                if (item.Shortcut is { } text && ParseShortcut(text) is { } key)
+                {
+                    popup.SetItemShortcut(at, new Shortcut { Events = [key] }, global: false);
+                    shortcuts.Add((item, key));
+                }
+            }
+            popup.IdPressed += id => Activate(entries[(int)id]);
+            bar.AddChild(popup);
+            bar.SetMenuTitle(index++, menu.Text);
+        }
+        return panel;
+    }
+
+    void Activate(MenuItem item)
+    {
+        if (item.Emit is null) return;
+        if (item.RemakeOnly && context.Session.Format != MapFormat.Remake)
+        {
+            context.Say("!core.mapeditor.remakeonly");
+            return;
+        }
+        context.Intents.Emit(Intent.Parse(item.Params is { Length: > 0 } q ? $"{item.Emit}?{q}" : item.Emit));
+    }
+
+    /// <summary>
+    /// A key that is a menu entry's shortcut: the entry is activated and true returned.
+    /// </summary>
+    internal bool HandleShortcut(InputEventKey k)
+    {
+        foreach (var (item, key) in shortcuts)
+            if (key.Keycode == k.Keycode && key.CtrlPressed == k.CtrlPressed && key.ShiftPressed == k.ShiftPressed
+                && key.AltPressed == k.AltPressed && item.Emit is not null)
+            {
+                Activate(item);
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// A shortcut's key from its text: modifiers and a key name joined by <c>+</c> (<c>Ctrl+Shift+S</c>, <c>F5</c>); null when
+    /// the key is not known.
+    /// </summary>
+    public static InputEventKey? ParseShortcut(string text)
+    {
+        var parts = text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return null;
+        var key = OS.FindKeycodeFromString(parts[^1]);
+        if (key == Key.None) return null;
+        var e = new InputEventKey { Keycode = key };
+        foreach (var m in parts[..^1])
+            switch (m.ToLowerInvariant())
+            {
+                case "ctrl": e.CtrlPressed = true; break;
+                case "shift": e.ShiftPressed = true; break;
+                case "alt": e.AltPressed = true; break;
+                default: return null;
+            }
+        return e;
+    }
+
+    // ── Icon bar (§2) ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    PanelContainer IconBar()
+    {
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var bar = new HBoxContainer();
+        panel.AddChild(bar);
+        foreach (var item in mod.Icons)
+        {
+            if (item.Separator && bar.GetChildCount() > 0) bar.AddChild(new VSeparator());
+            var b = new Button
+            {
+                Flat = true, ToggleMode = item.Mode is not null, FocusMode = Control.FocusModeEnum.None,
+                CustomMinimumSize = new Vector2(34, 34), ExpandIcon = true,
+                Disabled = item.Emit is null || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode) is null),
+            };
+            if (EditorIcons.Load(context, item.Icon) is { } texture) b.Icon = texture;
+            else b.Text = item.Text;
+            var key = item.Mode is not null ? MapEditorParts.Modes.Get(item.Mode)?.Key ?? Key.None : Key.None;
+            b.TooltipText = key != Key.None ? $"{Locale.Fetch(item.Text)} ({OS.GetKeycodeString(key)})" : item.Text;
+            var entry = item;
+            b.Pressed += () =>
+            {
+                if (entry.Emit is null) return;
+                context.Intents.Emit(Intent.Parse(entry.Params is { Length: > 0 } q ? $"{entry.Emit}?{q}" : entry.Emit));
+                Refresh();
+            };
+            bar.AddChild(b);
+            iconButtons.Add((b, item));
+        }
+        return panel;
+    }
+
+    // ── Left panel (§4.2) ────────────────────────────────────────────────────────────────────────────────────────────
+
+    PanelContainer LeftPanel()
+    {
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        panel.AddChild(tabs);
+        foreach (var t in MapEditorParts.Tabs.All)
+        {
+            var content = t.Create(context);
+            content.Name = t.Id.Replace('.', '_');
+            tabs.AddChild(content);
+            tabs.SetTabTitle(tabs.GetTabCount() - 1, t.Text);
+        }
+        if (tabs.GetTabCount() == 0) panel.Visible = false;
+        return panel;
+    }
+
+    // ── Current tool's panel (§2) ────────────────────────────────────────────────────────────────────────────────────
+
+    Label? toolTitle, toolHelp;
+    ScrollContainer? toolOptions;
+    string? toolMode;
+
+    PanelContainer ToolPanel()
+    {
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var box = new VBoxContainer();
+        panel.AddChild(box);
+        toolTitle = new Label { Modulate = new Color(1, 0.85f, 0.5f) };
+        box.AddChild(toolTitle);
+        toolOptions = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        box.AddChild(toolOptions);
+        toolHelp = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.7f) };
+        box.AddChild(toolHelp);
+        toolMode = null;
+        return panel;
+    }
+
+    void ShowTool()
+    {
+        if (toolOptions is null || toolTitle is null || toolHelp is null) return;
+        if (toolMode != context.ModeId)
+        {
+            toolMode = context.ModeId;
+            foreach (var c in toolOptions.GetChildren()) c.QueueFree();
+            toolTitle.Text = context.ModeId is { } id ? MapEditorParts.Modes.Get(id)?.Text ?? id : "";
+            if (context.Mode?.Options() is { } options)
+            {
+                options.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                toolOptions.AddChild(options);
+            }
+        }
+        toolHelp.Text = context.Mode?.Help ?? "";
+    }
+
+    // ── Status bar (§2) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The widest a status field grows before its text is cut (the whole text is in its tooltip), in pixels.
+    /// </summary>
+    const int StatusFieldWidth = 320;
+
+    readonly List<(StatusField Field, Label Label)> statusLabels = new();
+    EditorPoint? statusAt;
+    PopupMenu? statusChooser;
+
+    PanelContainer StatusBar()
+    {
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        panel.GuiInput += StatusInput;
+        statusChooser = new PopupMenu { Name = "StatusFields", HideOnCheckableItemSelection = false };
+        statusChooser.IdPressed += ChosenStatusField;
+        panel.AddChild(statusChooser);
+        FillStatusBar(panel);
+        return panel;
+    }
+
+    // the bar's fields in the user's order; built again when the user changes them
+    void FillStatusBar(PanelContainer panel)
+    {
+        foreach (var child in panel.GetChildren())
+            if (child is HBoxContainer old)
+            {
+                panel.RemoveChild(old);
+                old.QueueFree();
+            }
+        var bar = new HBoxContainer();
+        panel.AddChild(bar);
+        statusLabels.Clear();
+        var shown = EditorStatus.Shown(context);
+        foreach (var f in shown)
+        {
+            if (bar.GetChildCount() > 0) bar.AddChild(new VSeparator());
+            // a field grows with its text up to StatusFieldWidth and is cut there; the messages take the rest of the bar
+            bool rest = f.Id == EditorStatus.MessagesId;
+            var label = new Label
+            {
+                MouseFilter = Control.MouseFilterEnum.Stop, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+                TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+                SizeFlagsHorizontal = rest ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin,
+            };
+            // dragged onto another field, a field moves before or after it (§2: the fields are dragged into another order)
+            string id = f.Id;
+            label.SetDragForwarding(
+                Callable.From((Vector2 _) => DragStatusField(label, id)),
+                Callable.From((Vector2 _, Variant data) => data.VariantType == Variant.Type.String && data.AsString() != id),
+                Callable.From((Vector2 at, Variant data) => DropStatusField(data.AsString(), id, at.X > label.Size.X / 2)));
+            label.GuiInput += StatusInput;
+            bar.AddChild(label);
+            statusLabels.Add((f, label));
+        }
+        // the small button at the bar's end lists the fields (§2); a right click anywhere on the bar does the same
+        if (!shown.Any(f => f.Id == EditorStatus.MessagesId))
+        {
+            var spacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
+            bar.AddChild(spacer);
+        }
+        var choose = new Button { Text = "⋯", Flat = true, FocusMode = Control.FocusModeEnum.None, TooltipText = "!core.mapeditor.status.choose" };
+        choose.Pressed += () => ChooseStatusFields(choose.GetScreenPosition() + new Vector2(0, -4));
+        bar.AddChild(choose);
+        statusAt = null;
+        dirty = true;
+    }
+
+    void StatusInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } m)
+            ChooseStatusFields(m.GlobalPosition);
+    }
+
+    /// <summary>
+    /// Lists the status fields to switch on and off above a point of the screen: every registered field, and the fields on at
+    /// first again (§2).
+    /// </summary>
+    internal void ChooseStatusFields(Vector2 at)
+    {
+        if (statusChooser is null) return;
+        statusChooser.Clear();
+        var shown = EditorStatus.Shown(context).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var all = MapEditorParts.StatusFields.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            statusChooser.AddCheckItem(Locale.Fetch(all[i].Text), i);
+            statusChooser.SetItemChecked(i, shown.Contains(all[i].Id));
+        }
+        statusChooser.AddSeparator();
+        statusChooser.AddItem(Locale.Fetch("!core.mapeditor.status.atfirst"), all.Count);
+        statusChooser.ResetSize();
+        var size = statusChooser.GetContentsMinimumSize();
+        statusChooser.Popup(new Rect2I((Vector2I)(at - new Vector2(0, size.Y)), (Vector2I)size));
+    }
+
+    void ChosenStatusField(long index)
+    {
+        var all = MapEditorParts.StatusFields.All;
+        if (index >= all.Count)
+        {
+            EditorStatus.Choose(context, []);
+            statusChooser?.Hide();
+        }
+        else
+        {
+            // the list stays open to switch more fields
+            EditorStatus.Toggle(context, all[(int)index].Id);
+            int item = statusChooser!.GetItemIndex((int)index);
+            statusChooser.SetItemChecked(item, !statusChooser.IsItemChecked(item));
+        }
+        RefillStatusBar();
+    }
+
+    void RefillStatusBar()
+    {
+        if (regions.GetValueOrDefault(StatusBarId) is PanelContainer panel) FillStatusBar(panel);
+    }
+
+    Variant DragStatusField(Label label, string id)
+    {
+        label.SetDragPreview(new Label { Text = label.Text, Modulate = new Color(1, 1, 1, 0.7f), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled });
+        return id;
+    }
+
+    void DropStatusField(string id, string onto, bool after)
+    {
+        var ids = EditorStatus.Shown(context).Select(f => f.Id).ToList();
+        int at = ids.IndexOf(onto) + (after ? 1 : 0);
+        // the field it lands before, itself excluded
+        string? before = ids.Skip(at).FirstOrDefault(x => x != id);
+        EditorStatus.Move(context, id, before);
+        Callable.From(RefillStatusBar).CallDeferred();
+    }
+
+    void ShowStatus()
+    {
+        foreach (var (field, label) in statusLabels)
+        {
+            string text = field.Value(context, context.Hover) ?? "";
+            label.Text = text;
+            label.TooltipText = text;
+            if (label.SizeFlagsHorizontal == Control.SizeFlags.ExpandFill) continue;
+            // grows with its text and never shrinks while the bar stands, so the fields do not jump as the cursor moves
+            var font = label.GetThemeFont("font");
+            float width = Math.Min(font.GetStringSize(text, HorizontalAlignment.Left, -1, label.GetThemeFontSize("font_size")).X + 2, StatusFieldWidth);
+            if (width > label.CustomMinimumSize.X) label.CustomMinimumSize = new Vector2(width, 0);
+        }
+        statusAt = context.Hover;
+    }
+
+    // ── Every frame ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Shows what changed: the pressed icon, the menus' check boxes and disabled entries, the tool's panel, the status bar.
+    /// </summary>
+    internal void Frame()
+    {
+        if (!dirty && statusAt == context.Hover) return;
+        bool all = dirty;
+        dirty = false;
+        ShowStatus();
+        if (!all) return;
+        foreach (var (b, item) in iconButtons)
+            if (item.Mode is not null) b.SetPressedNoSignal(context.ModeId == item.Mode);
+        foreach (var (menu, index, item) in checks) menu.SetItemChecked(index, IsChecked(item.Check!));
+        ShowTool();
+    }
+
+    bool IsChecked(string check)
+    {
+        var (kind, id) = check.IndexOf(':') is int at and > 0 ? (check[..at], check[(at + 1)..]) : ("overlay", check);
+        return kind switch
+        {
+            "region" => regions.TryGetValue(id, out var r) && r.Visible,
+            _ => context.Screen is not null && mod.View?.OverlaysShown.Contains(id) == true,
+        };
+    }
+
+    public void Dispose()
+    {
+        mod.Changed -= Rebuild;
+        MapEditorParts.Regions.Changed -= Rebuild;
+        MapEditorParts.Tabs.Changed -= Rebuild;
+        MapEditorParts.Modes.Changed -= Rebuild;
+        root.QueueFree();
+    }
+
+    sealed class Owned(IDisposable[] parts) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var p in parts) p.Dispose();
+        }
+    }
+}

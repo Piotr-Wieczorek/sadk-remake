@@ -1,0 +1,217 @@
+using Godot;
+using Sadk.Engine;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.MapEditor.Objects;
+
+/// <summary>
+/// An entry of the object list (docs/remake/map-editor.md §4.2): what a section places, by the id the section knows it by (a
+/// registry entry's key), its name in the list (the original's display name), the registry entry when it is one, and the biomes
+/// it belongs to (<see cref="ObjectData.BiomesOf"/>; empty for a section without biomes).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record ObjectEntry(string Section, string Id, string Name, RegistryEntry? Entry = null)
+{
+    /// <summary>
+    /// The biomes the entry belongs to (ids of <see cref="ObjectData.Biomes"/>).
+    /// </summary>
+    public IReadOnlySet<string> Biomes { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// Whether the entry counts in its section's number (false for an entry that makes a new object of the section, such as
+    /// "New named point").
+    /// </summary>
+    public bool Counted { get; init; } = true;
+}
+
+/// <summary>
+/// A place a section's object goes to: the cell (the logical grid) and the vertex (the detailed grid). A section on cells
+/// places at the cell (its vertex is the cell's sample vertex); a section on vertices at the vertex (its cell is the nearest).
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct ObjectPlace(MapPos Cell, FinePos Vertex)
+{
+    public static ObjectPlace OfCell(MapPos cell) => new(cell, cell.SampleVertex);
+}
+
+/// <summary>
+/// The cells a removal reaches (the disc of a tool, a fill): every object whose cell is among them goes.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class ObjectArea
+{
+    public ObjectArea(IEnumerable<MapPos> cells)
+    {
+        foreach (var c in cells)
+            if (Cells.Add(c)) Bounds = Bounds.Include(c.X, c.Y);
+    }
+
+    public HashSet<MapPos> Cells { get; } = new();
+
+    /// <summary>
+    /// The rectangle around the cells (for one area query per kind).
+    /// </summary>
+    public GridRect Bounds { get; } = GridRect.Empty;
+
+    public bool Contains(MapPos c) => Cells.Contains(c);
+}
+
+/// <summary>
+/// A section of the object list (docs/remake/map-editor.md §4.2: Deposits, Resources, Textures, …): its entries, and how the modes
+/// place, find and take away its objects (Add, Remove, Brushes, Fill; §4.3). Every placement goes through the open edit
+/// (<see cref="EditorContext.Edit"/>), so it is undone exactly, and through the game's own placement rules, so a map the editor
+/// accepts is one the game runs. The sections are an open registry (<see cref="ObjectParts.Sections"/>): a mod adds one for its
+/// own kind of object.
+/// <code><![CDATA[
+/// ctx.Own(ObjectParts.Sections.Register(new BeaconSection()));
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.3")]
+public abstract class ObjectSection : IEditorEntry
+{
+    protected ObjectSection(string id, string text, int order)
+    {
+        Id = id;
+        Text = text;
+        Order = order;
+    }
+
+    public string Id { get; }
+
+    /// <summary>
+    /// The section's heading (a text key).
+    /// </summary>
+    public string Text { get; }
+
+    public int Order { get; }
+
+    /// <summary>
+    /// Whether its objects lie on the detailed grid (vertices: non-blocking doodads) rather than on cells.
+    /// </summary>
+    public virtual bool OnVertices => false;
+
+    /// <summary>
+    /// Whether the biome drop-down narrows the section (textures and objects of a landscape); the others always show.
+    /// </summary>
+    public virtual bool HasBiomes => false;
+
+    /// <summary>
+    /// Whether its objects belong to a player (the drop-down of the player, map-editor.md §4.2: Buildings, Ships).
+    /// </summary>
+    public virtual bool HasPlayer => false;
+
+    /// <summary>
+    /// Whether a click places one object at the cursor's cell whatever the radius and the probability (named points: one place,
+    /// one name); Fill does not place such entries.
+    /// </summary>
+    public virtual bool OnePerClick => false;
+
+    /// <summary>
+    /// Whether Remove takes its objects away (not for textures, which are only replaced, or ground resources).
+    /// </summary>
+    public virtual bool IsObject => true;
+
+    /// <summary>
+    /// Why its entries cannot be placed yet (a text key), or null: the entries are listed and shown disabled.
+    /// </summary>
+    public virtual string? Unavailable => null;
+
+    /// <summary>
+    /// The entries, in the section's order.
+    /// </summary>
+    public abstract IEnumerable<ObjectEntry> Entries(EditorContext c);
+
+    /// <summary>
+    /// Places an entry at a place inside the open edit when the game's rule allows it; with <paramref name="replace"/> an object
+    /// of the section already there is taken away first (map-editor.md §4.3, Add: allow replacements). False when nothing was
+    /// placed.
+    /// </summary>
+    public abstract bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace);
+
+    /// <summary>
+    /// Takes the section's objects in the area away inside the open edit: all, or those whose entry id <paramref name="only"/>
+    /// accepts. Returns how many went.
+    /// </summary>
+    public virtual int Take(EditorContext c, ObjectArea area, Predicate<string>? only) => 0;
+
+    /// <summary>
+    /// The entry of the section's object at a place (Add's Shift + press), or null.
+    /// </summary>
+    public virtual ObjectEntry? At(EditorContext c, ObjectPlace at) => null;
+
+    /// <summary>
+    /// The entry's picture in the list, or null (<see cref="ObjectPictures"/>); asked when its section is opened in the list.
+    /// </summary>
+    public virtual Texture2D? Picture(EditorContext c, ObjectEntry entry) => null;
+
+    /// <summary>
+    /// The entry was clicked in the list (the Ambient Sounds section plays the sound, <see cref="SoundPreview"/>).
+    /// </summary>
+    public virtual void Preview(EditorContext c, ObjectEntry entry) { }
+
+    /// <summary>
+    /// The entry of an id, or null.
+    /// </summary>
+    public virtual ObjectEntry? Find(EditorContext c, string id) => Entries(c).FirstOrDefault(e => e.Id == id);
+}
+
+/// <summary>
+/// The object list's parts (docs/remake/map-editor.md §4.2): its sections, an open registry like <see cref="MapEditorParts"/>.
+/// </summary>
+[ModApi(Since = "0.3")]
+public static class ObjectParts
+{
+    /// <summary>
+    /// The sections of the object list, in their order.
+    /// </summary>
+    public static EditorRegistry<ObjectSection> Sections { get; } = new();
+}
+
+/// <summary>
+/// What the object list has chosen (docs/remake/map-editor.md §4.2): the section and the entry that Add and Fill place, the player
+/// of Buildings and Ships, the biome the list shows, and Add's option "allow replacements". Choosing an entry sets
+/// <see cref="EditorPick.Entry"/> as well.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class ObjectChoice
+{
+    readonly EditorPick pick;
+
+    internal ObjectChoice(EditorPick pick) => this.pick = pick;
+
+    public ObjectSection? Section { get; private set; }
+    public ObjectEntry? Entry { get; private set; }
+
+    /// <summary>
+    /// The player whose buildings and ships are placed (0-based).
+    /// </summary>
+    public int Player { get; set; }
+
+    /// <summary>
+    /// The biome the list shows, or null for all.
+    /// </summary>
+    public string? Biome { get; set; }
+
+    /// <summary>
+    /// Add's option: an object already on the place is replaced (without it the place is skipped).
+    /// </summary>
+    public bool Replace { get; set; }
+
+    /// <summary>
+    /// The choice changed.
+    /// </summary>
+    public event Action? Changed;
+
+    /// <summary>
+    /// Chooses an entry of a section (null: none).
+    /// </summary>
+    public void Choose(ObjectSection? section, ObjectEntry? entry)
+    {
+        if (section == Section && entry == Entry) return;
+        Section = section;
+        Entry = entry;
+        pick.Entry = entry?.Entry;
+        Changed?.Invoke();
+    }
+}

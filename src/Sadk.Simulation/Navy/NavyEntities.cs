@@ -122,9 +122,9 @@ public sealed class HarbourExit
     public MapPos Cell { get; }
 
     /// <summary>
-    /// +0x18: the route through the exit.
+    /// +0x18: the route through the exit (set by the map editor's routes, <see cref="NavySystem.LinkHarbourRoutes"/>).
     /// </summary>
-    public EntityId Route { get; }
+    public EntityId Route { get; internal set; }
 
     /// <summary>
     /// +0x08: the docking positions in stored order.

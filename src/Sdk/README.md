@@ -59,10 +59,11 @@ and each is written on the supported surface. The game ships these (`mods\`; the
 | `ScotsRoads` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
 | `WarehouseBan` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
 | `SadkMcp` | `sadk-mcp` | an MCP server through which an AI agent plays a free game |
-| `Tools.AssetBrowser`, `Tools.MapViewer` | `tools.assetbrowser`, `tools.mapviewer` | the asset browser and the map viewer |
+| `Tools.AssetBrowser` | `tools.assetbrowser` | the asset browser |
 
-Each is off until you tick it on the Mods screen (the two tools are on by default). The gameplay mods ship as source mods
-(below: plain `.cs` files in `mods\<id>\src\`), so you can read their code and change it without a build; the tools,
+Each is off until you tick it on the Mods screen (the tool is on by default). Maps are viewed and edited in the built-in
+map editor (`core.mapeditor`, *MAP EDITOR* in the main menu). The gameplay mods ship as source mods
+(below: plain `.cs` files in `mods\<id>\src\`), so you can read their code and change it without a build; the tool,
 `navalcombatfix`, `builderprofession`, `salzfeld` and `sadk-mcp` ship built. The source repository's
 `tests/TestMods/` shows one technique each: `ComponentMod` (a building component with its own state, info box section and
 command), `XmlDefsMod` (a data-only mod: a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match
@@ -2105,19 +2106,29 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
 - `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
-- `Core.Game.Entities`: `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`, `DoodadSystem.ById`,
-  `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
+- `Core.Game.Editing`: `EditObjectKinds` (since 0.3), `EditRecord` (since 0.3), `EditorWorlds` (since 0.3),
+  `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3), `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3),
+  `MapEditing` (since 0.3), `SpawnPointEditKind` (since 0.3)
+- `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
+  `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
+  `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`,
+  `DoodadSystem.ById`, `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Obstructed` (since 0.3),
+  `DoodadSystem.Reattach` (since 0.3), `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
   `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
   `IPatternFlushRule`, `MapEntity`, `OriginalPatternFlush`, `PatternFlushLayer`, `PatternFlushQuery`,
   `ResourceSystem.AnimalById`, `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`,
   `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
-  `ResourceSystem.DepositById`, `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
-  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
-  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
-  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`
-- `Core.Game.Map`: `Footprint.Cells`, `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
-  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `MapSystem`
+  `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3), `ResourceSystem.DetachDeposit` (since 0.3),
+  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
+  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
+  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.ReattachAnimal` (since 0.3),
+  `ResourceSystem.ReattachDeposit` (since 0.3), `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`,
+  `ResourceSystem.SpawnAnimalWalking`, `SpawnPointSystem.AddSpawn` (since 0.3),
+  `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
+  `SpawnPointSystem.ReattachSpawn` (since 0.3)
+- `Core.Game.Map`: `Footprint.Cells`, `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`,
+  `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
@@ -2230,6 +2241,32 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
   `WorkBehaviourAttribute`, `WorkContext`
 - `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
+- `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
+  `EditorContext` (since 0.3), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3), `EditorMaps` (since 0.3),
+  `EditorMode` (since 0.3), `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3),
+  `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorRegistry<T>` (since 0.3),
+  `EditorScreen` (since 0.3), `EditorSession` (since 0.3), `EditorSettings` (since 0.3), `EditorStatus` (since 0.3),
+  `EditorTab` (since 0.3), `GroundMarks` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3),
+  `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3),
+  `MapChecks` (since 0.3), `MapDataLayers` (since 0.3), `MapEditorParts` (since 0.3), `MapFormat` (since 0.3),
+  `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapStatistics` (since 0.3), `NewMaps` (since 0.3),
+  `OptionRows` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `ProblemLevel` (since 0.3),
+  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
+  `ToolOptions` (since 0.3), `WholeDisc` (since 0.3)
+- `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
+  `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
+  `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `CellOutline` (since 0.3),
+  `DepositSection` (since 0.3), `DoodadSection` (since 0.3), `LaterSection` (since 0.3), `NamedPoint` (since 0.3),
+  `NamedPointSection` (since 0.3), `NamedPoints` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3),
+  `ObjectData` (since 0.3), `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3),
+  `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectsTab` (since 0.3),
+  `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ScatterPreset` (since 0.3),
+  `ScatterPresets` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+- `Core.MapEditor.Shaping`: `CliffChange` (since 0.3), `CliffMarks` (since 0.3), `CliffOverlay` (since 0.3),
+  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyVertex` (since 0.3), `HeightPaste` (since 0.3),
+  `KeptCopies` (since 0.3), `MapCopy` (since 0.3), `MapTurn` (since 0.3), `NavyMarks` (since 0.3),
+  `NavyOverlay` (since 0.3), `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3),
+  `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,

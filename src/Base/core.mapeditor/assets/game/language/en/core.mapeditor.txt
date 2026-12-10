@@ -1,0 +1,108 @@
+// core.mapeditor's texts (key TAB text, as the original's tables); {0}, {1}, ... are filled in by the code
+!core.mapeditor.open	MAP EDITOR
+!core.mapeditor.menu.file	File
+!core.mapeditor.menu.generate	Generate
+!core.mapeditor.menu.edit	Edit
+!core.mapeditor.menu.view	View
+!core.mapeditor.menu.tools	Tools
+!core.mapeditor.menu.moveto	Move to
+!core.mapeditor.menu.help	Help
+!core.mapeditor.item.file.new	New…
+!core.mapeditor.item.file.open	Open…
+!core.mapeditor.item.file.importdng	Import DnG map…
+!core.mapeditor.item.file.format	Set map format…
+!core.mapeditor.item.file.save	Save
+!core.mapeditor.item.file.saveas	Save as…
+!core.mapeditor.item.file.render	Render map…
+!core.mapeditor.item.file.exit	Exit editor
+!core.mapeditor.item.generate.settings	Settings…
+!core.mapeditor.item.generate.generate	Generate map
+!core.mapeditor.item.generate.heightmap	Apply heightmap…
+!core.mapeditor.item.edit.undo	Undo
+!core.mapeditor.item.edit.redo	Redo
+!core.mapeditor.item.edit.environment	Environment…
+!core.mapeditor.item.edit.mirror	Mirror map…
+!core.mapeditor.item.edit.resize	Resize map…
+!core.mapeditor.item.edit.water	Water shader…
+!core.mapeditor.item.edit.swap	Swap objects…
+!core.mapeditor.item.edit.logic	Logical editor…
+!core.mapeditor.item.edit.logicpreset	Use pre-made logical editor preset
+!core.mapeditor.item.view.toolbar	Toolbar
+!core.mapeditor.item.view.statusbar	Status bar
+!core.mapeditor.item.view.objectlist	Object list
+!core.mapeditor.item.view.minimap	Minimap
+!core.mapeditor.item.view.starts	Start positions
+!core.mapeditor.item.view.ambients	Ambient sounds
+!core.mapeditor.item.view.blockedheights	Blocked heights
+!core.mapeditor.item.view.resources	Resources
+!core.mapeditor.item.view.buildingspots	Building spots
+!core.mapeditor.item.view.logicalgrid	Logical grid
+!core.mapeditor.item.view.detailedgrid	Detailed grid
+!core.mapeditor.item.view.deposits	Deposits
+!core.mapeditor.item.view.doodads	Doodads
+!core.mapeditor.item.view.animals	Animals
+!core.mapeditor.item.view.ghost	Ghost object (add mode)
+!core.mapeditor.item.view.fog	Fog
+!core.mapeditor.item.tools.check	Check map
+!core.mapeditor.item.tools.speed	Game speed
+!core.mapeditor.item.tools.mesh	Mesh settings
+!core.mapeditor.item.tools.cursor	Hardware cursor
+!core.mapeditor.item.tools.statistics	Statistics…
+!core.mapeditor.item.moveto.centre	Centre of map
+!core.mapeditor.item.help.help	Help
+!core.mapeditor.mode.add	Add
+!core.mapeditor.mode.remove	Remove
+!core.mapeditor.mode.heights	Heights
+!core.mapeditor.mode.cliffs	Cliff mode
+!core.mapeditor.mode.brushes	Brushes
+!core.mapeditor.mode.copy	Copy
+!core.mapeditor.mode.fill	Fill
+!core.mapeditor.mode.select	Select
+!core.mapeditor.mode.starts	Start positions
+!core.mapeditor.mode.rotate	Rotate
+!core.mapeditor.mode.harbours	Harbours
+!core.mapeditor.mode.routes	Routes
+!core.mapeditor.icon.new	New
+!core.mapeditor.icon.open	Open
+!core.mapeditor.icon.save	Save
+!core.mapeditor.icon.render	Render map
+!core.mapeditor.icon.environment	Environment
+!core.mapeditor.icon.logic	Logical editor
+!core.mapeditor.option.radius	Radius
+!core.mapeditor.option.strength	Strength
+!core.mapeditor.heights.help	Left: raise · right: lower (held) · Space: smooth · Shift, Ctrl: faster · Ctrl + wheel: radius
+!core.mapeditor.heights.help.smooth	Left or right: smooth (held) · Space: raise and lower · Shift, Ctrl: faster · Ctrl + wheel: radius
+!core.mapeditor.heights.smooth	Smooth (Space)
+!core.mapeditor.heights.smoothing	Heights: smoothing
+!core.mapeditor.heights.raising	Heights: raising and lowering
+!core.mapeditor.message.changed	{0:N0} places changed
+!core.mapeditor.message.undone	Undone: {0}
+!core.mapeditor.message.redone	Redone: {0}
+!core.mapeditor.message.opened	{0} open: {1} × {2} cells
+!core.mapeditor.later	Not built yet
+!core.mapeditor.remakeonly	Remake format only
+!core.mapeditor.status.coordinates	Coordinates
+!core.mapeditor.status.height	Height
+!core.mapeditor.status.ground	Ground
+!core.mapeditor.status.tool	Tool
+!core.mapeditor.status.map	Map
+!core.mapeditor.status.messages	Messages
+!core.mapeditor.status.at	cell {0}, {1} · vertex {2}, {3}
+!core.mapeditor.status.heightat	height {0} ({1:+0;-0;0} to water)
+!core.mapeditor.status.bit.blocked	blocked
+!core.mapeditor.status.bit.building	building spot
+!core.mapeditor.status.bit.mining	mining
+!core.mapeditor.status.bit.ship	ship ground
+!core.mapeditor.status.bit.water	water
+!core.mapeditor.status.bit.shore	shore
+!core.mapeditor.status.bit.cliff	cliff
+!core.mapeditor.status.toolradius	{0} · radius {1}
+!core.mapeditor.status.mapis	{0} {1} × {2} · {3} {4}
+!core.mapeditor.status.unsaved	· unsaved
+!core.mapeditor.format.remake	Remake
+!core.mapeditor.format.original	Original
+!core.mapeditor.item.edit.deleteselection	Delete selected objects
+!core.mapeditor.selection.delete	Delete selected objects
+!core.mapeditor.message.nothingselected	Nothing is selected
+!core.mapeditor.stats.selection	Selection
+!core.mapeditor.moveto.atpoint	At {0} ({1}, {2})

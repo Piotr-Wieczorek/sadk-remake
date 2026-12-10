@@ -41,7 +41,6 @@ public sealed partial class TextTableTests
         ("!core.game.", "src/Base/core.game/assets/game/language/{0}/core.game.txt"),
         ("!core.mainmenu.", "src/Base/core.mainmenu/assets/game/language/{0}/core.mainmenu.txt"),
         ("!tools.assetbrowser.", "src/Mods/Tools.AssetBrowser/assets/game/language/{0}/tools.assetbrowser.txt"),
-        ("!tools.mapviewer.", "src/Mods/Tools.MapViewer/assets/game/language/{0}/tools.mapviewer.txt"),
         .. Mods.Select(m => ("!" + m.Id, $"src/Mods/{m.Folder}/assets/game/language/{{0}}/{m.Id}.txt")),
     ];
 

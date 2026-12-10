@@ -5,7 +5,7 @@ using Sadk.Formats.Settings;
 namespace Sadk.Viewer;
 
 /// <summary>
-/// What the model viewer and the map viewer share for settlers and buildings: the colour tables, the process-wide
+/// What the model viewer shares for settlers and buildings: the colour tables, the process-wide
 /// palette generator (the original's is one static for the whole run, animation-models.md §3.15 part 4), the player
 /// colours and the materials of settlers and buildings.
 /// </summary>

@@ -131,9 +131,9 @@ core.game (`Core.Game.Rendering`):
 
 The mode `core.game.mapview {map, back, x, z, yaw, pitch, distance}` shows a map outside a match with a HUD of the
 switches; the asset browser opens map packages in it, and `--emit=core.game.mapview?map=…` with `--shot-after` and
-`--shot` takes unattended pictures. The mod `tools.mapviewer` builds on the same public pieces (`MapData.Load`,
-`MapRenderer`, `OrbitCamera`, `MapRenderer.Pick` / `CellAt`) and adds the map list, the data overlays, their legend and
-a cell inspector (`tools.mapviewer.open?map=…&overlay=…&ontop=true`).
+`--shot` takes unattended pictures. The map editor `core.mapeditor` builds on the same public pieces (`MapData.Load`,
+`MapRenderer`, `OrbitCamera`, `MapRenderer.Pick`) and adds the overlays of the map's data, their legend and the cell under
+the cursor ([map-editor.md](map-editor.md) §3, View; `core.mapeditor.open?map=…&overlay=…`).
 
 ### 2.2 Services between layers [implemented]
 
@@ -1294,7 +1294,7 @@ instead of 0.25), and the final pixel colour is known only after Godot's light p
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`
   (a fire emitter at the box centre on its first visible frame), `mapobject.routebuoy` (bobbing in the vertex shader;
-  `Buoy_Fire` while a ship of the route is under way, from route events), `mapobject.flag` (owner colour, wave),
+  `Buoy_Fire` while the route is established and has a ship assigned, the maintainer, 2026-12-10), `mapobject.flag` (owner colour, wave),
   `mapobject.plain`.
 - **Level fade**: `DepositDepleted` starts the 20-tick fade (the pile sinks by `level × extentY`); removal follows.
 - **Foliage as opaque cutouts** (maintainer, 2026-10-15): the elements the original blends (blend mode 1 and the

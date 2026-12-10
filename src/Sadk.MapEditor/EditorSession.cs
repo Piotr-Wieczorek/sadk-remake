@@ -1,0 +1,269 @@
+using Core.Game.Editing;
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+
+namespace Core.MapEditor;
+
+/// <summary>
+/// One map open in the editor, without the screen (docs/remake/map-editor.md §1, §5): the map as it was read, the world it was
+/// built into (<see cref="EditorWorlds"/>: no new game, no script, no tick), the world in set-up mode (<see cref="MapEditing"/>),
+/// the history of edits and the selection. What the editor saves is the world's map part (<see cref="EditorWorlds.ExportMap"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed partial class EditorSession
+{
+    EditorSession(LoadedMap loaded, World world)
+    {
+        Loaded = loaded;
+        Opened = loaded.Map;
+        World = world;
+        Edit = new MapEditing(world);
+        History = new EditHistory(Edit);
+        Selection = new CellSelection(Edit.Map.Width, Edit.Map.Height);
+    }
+
+    /// <summary>
+    /// Builds the world of a map for editing.
+    /// </summary>
+    public static EditorSession Open(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, LoadedMap map) =>
+        new(map, EditorWorlds.Build(catalog, registry, map));
+
+    /// <summary>
+    /// The map as it was read (its package's reference, its parsed form, its script).
+    /// </summary>
+    public LoadedMap Loaded { get; }
+
+    /// <summary>
+    /// The parsed map the world was built from; its grids follow the world's in the map view (<c>MapChangeRelay</c>).
+    /// </summary>
+    public S2mMap Opened { get; }
+
+    public World World { get; }
+    public MapEditing Edit { get; }
+    public EditHistory History { get; }
+
+    /// <summary>
+    /// The cells the tools that work on a selection work on (map-editor.md §4.3, Select).
+    /// </summary>
+    public CellSelection Selection { get; }
+
+    /// <summary>
+    /// The map's format: what Save writes and what the editor offers (map-editor.md §6.4). Version 1 writes the Remake format only.
+    /// </summary>
+    public MapFormat Format { get; set; } = MapFormat.Remake;
+}
+
+/// <summary>
+/// The map formats the editor writes (map-editor.md §6.4).
+/// </summary>
+[ModApi(Since = "0.3")]
+public enum MapFormat
+{
+    /// <summary>
+    /// A remake map package (<c>.sadkmap</c>).
+    /// </summary>
+    Remake,
+
+    /// <summary>
+    /// The original's map files (<c>.s2m</c> with its companions), for the original game too.
+    /// </summary>
+    Original,
+}
+
+/// <summary>
+/// The editor's history (map-editor.md §5): the edits made, to undo, and the ones undone, to redo. It has no fixed number of
+/// steps: it is bounded by the memory its records take (<see cref="Limit"/>), the oldest going first, and it lasts until the
+/// editor closes; saving does not clear it (<see cref="MarkSaved"/> only remembers where the saved map stands).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class EditHistory
+{
+    readonly MapEditing edit;
+    readonly List<(EditRecord Record, long Serial)> done = new();
+    readonly List<(EditRecord Record, long Serial)> undone = new();
+    long serial, saved;
+
+    public EditHistory(MapEditing edit) => this.edit = edit;
+
+    /// <summary>
+    /// The most memory the kept records may take, in bytes (a setting of the editor; 512 MiB at first).
+    /// </summary>
+    public long Limit { get; set; } = 512L << 20;
+
+    /// <summary>
+    /// The memory the kept records take, in bytes.
+    /// </summary>
+    public long Bytes { get; private set; }
+
+    public bool CanUndo => done.Count > 0;
+    public bool CanRedo => undone.Count > 0;
+
+    /// <summary>
+    /// The name of the edit that Undo takes back, or null.
+    /// </summary>
+    public string? UndoName => done.Count > 0 ? done[^1].Record.Name : null;
+
+    /// <summary>
+    /// The name of the edit that Redo makes again, or null.
+    /// </summary>
+    public string? RedoName => undone.Count > 0 ? undone[^1].Record.Name : null;
+
+    /// <summary>
+    /// Whether the map differs from the one last saved (or opened).
+    /// </summary>
+    public bool Unsaved => (done.Count > 0 ? done[^1].Serial : 0) != saved;
+
+    /// <summary>
+    /// The history changed: an edit added, undone or redone, the map saved.
+    /// </summary>
+    public event Action? Changed;
+
+    /// <summary>
+    /// Keeps a closed edit (nothing for an edit that changed nothing); the edits undone before it can no longer be redone. The
+    /// oldest records go while the kept ones take more than <see cref="Limit"/>, the newest always stays.
+    /// </summary>
+    public void Add(EditRecord record)
+    {
+        if (record.IsEmpty) return;
+        foreach (var (r, _) in undone) Bytes -= r.Bytes;
+        undone.Clear();
+        done.Add((record, ++serial));
+        Bytes += record.Bytes;
+        while (Bytes > Limit && done.Count > 1)
+        {
+            Bytes -= done[0].Record.Bytes;
+            done.RemoveAt(0);
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Undoes the last edit kept; null when there is none.
+    /// </summary>
+    public EditRecord? Undo()
+    {
+        if (done.Count == 0) return null;
+        var last = done[^1];
+        done.RemoveAt(done.Count - 1);
+        edit.Undo(last.Record);
+        undone.Add(last);
+        Changed?.Invoke();
+        return last.Record;
+    }
+
+    /// <summary>
+    /// Makes the last undone edit again; null when there is none.
+    /// </summary>
+    public EditRecord? Redo()
+    {
+        if (undone.Count == 0) return null;
+        var next = undone[^1];
+        undone.RemoveAt(undone.Count - 1);
+        edit.Redo(next.Record);
+        done.Add(next);
+        Changed?.Invoke();
+        return next.Record;
+    }
+
+    /// <summary>
+    /// The map was saved as it stands now.
+    /// </summary>
+    public void MarkSaved()
+    {
+        saved = done.Count > 0 ? done[^1].Serial : 0;
+        Changed?.Invoke();
+    }
+}
+
+/// <summary>
+/// A set of cells (map-editor.md §4.3, Select): what Select made and what the tools that work on a selection work on. Empty means
+/// no selection (the tools then work on the whole map).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class CellSelection
+{
+    readonly bool[] cells;
+
+    public CellSelection(int width, int height)
+    {
+        Width = width;
+        Height = height;
+        cells = new bool[width * height];
+    }
+
+    public int Width { get; }
+    public int Height { get; }
+
+    /// <summary>
+    /// How many cells are selected.
+    /// </summary>
+    public int Count { get; private set; }
+
+    /// <summary>
+    /// The rectangle around the selected cells (empty: none).
+    /// </summary>
+    public GridRect Bounds { get; private set; } = GridRect.Empty;
+
+    public bool IsEmpty => Count == 0;
+
+    /// <summary>
+    /// The selection changed.
+    /// </summary>
+    public event Action? Changed;
+
+    public bool Contains(MapPos c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height && cells[c.Y * Width + c.X];
+
+    /// <summary>
+    /// Adds the cells (<paramref name="on"/>) or takes them away; cells outside the map are skipped.
+    /// </summary>
+    public void Set(IEnumerable<MapPos> which, bool on)
+    {
+        bool changed = false;
+        foreach (var c in which)
+        {
+            if (c.X < 0 || c.Y < 0 || c.X >= Width || c.Y >= Height) continue;
+            ref bool at = ref cells[c.Y * Width + c.X];
+            if (at == on) continue;
+            at = on;
+            Count += on ? 1 : -1;
+            changed = true;
+        }
+        if (!changed) return;
+        Measure();
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Selects nothing.
+    /// </summary>
+    public void Clear()
+    {
+        if (Count == 0) return;
+        Array.Clear(cells);
+        Count = 0;
+        Bounds = GridRect.Empty;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The selected cells, row by row.
+    /// </summary>
+    public IEnumerable<MapPos> Cells()
+    {
+        var b = Bounds;
+        if (b.IsEmpty) yield break;
+        for (int y = b.Y0; y <= b.Y1; y++)
+            for (int x = b.X0; x <= b.X1; x++)
+                if (cells[y * Width + x]) yield return new MapPos(x, y);
+    }
+
+    void Measure()
+    {
+        var b = GridRect.Empty;
+        if (Count > 0)
+            for (int i = 0; i < cells.Length; i++)
+                if (cells[i]) b = b.Include(i % Width, i / Width);
+        Bounds = b;
+    }
+}

@@ -34,7 +34,7 @@ public class AuditTests : IClassFixture<AuditTests.Run>
     [Fact]
     public void TheBaseGameBindsCompletely()
     {
-        foreach (var name in new[] { "Sadk.Simulation", "Sadk.Client", "Sadk.MainMenu" })
+        foreach (var name in new[] { "Sadk.Simulation", "Sadk.Client", "Sadk.MainMenu", "Sadk.MapEditor" })
         {
             var p = result.Projects.Single(p => p.Name == name);
             Assert.True(p.Files > 0, name);

@@ -1,0 +1,168 @@
+using Core.Game.Editing;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.MapEditor;
+using Core.MapEditor.Shaping;
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+using Sadk.Tests.Simulation;
+using Xunit;
+
+namespace Sadk.Tests.MapEditor;
+
+/// <summary>
+/// Copy mode's copies (<see cref="MapCopy"/>, <see cref="PasteOptions"/>; docs/remake/map-editor.md §4.3, Copy): the capture, the
+/// paste through the set-up mode with its undo, the turns on the lattice, the original's presets and copy buffer read as data.
+/// </summary>
+public sealed class ShapingCopyTests
+{
+    static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
+
+    /// <summary>
+    /// A copy turned over lands on the mirror place of the lattice: from left to right a vertex's position on the plane (its column
+    /// plus half a step on an odd row) is negated, from top to bottom its row; turned twice it is back.
+    /// </summary>
+    [Fact]
+    public void ACopyTurnsOverOnTheLattice()
+    {
+        var x = new PasteOptions { FlipX = true };
+        var y = new PasteOptions { FlipY = true };
+        for (int dy = -9; dy <= 9; dy++)
+            for (int dx = -9; dx <= 9; dx++)
+            {
+                double plane = dx + 0.5 * (dy & 1);
+                var (tx, ty) = MapCopy.Turned(dx, dy, x);
+                Assert.Equal(dy, ty);
+                Assert.Equal(-plane, tx + 0.5 * (ty & 1));
+                Assert.Equal((dx, dy), MapCopy.Turned(tx, ty, x));
+                Assert.Equal((dx, -dy), MapCopy.Turned(dx, dy, y));
+            }
+        // a cell's sample vertex lands on a cell's sample vertex, turned or not, from any row
+        foreach (var o in new[] { x, y, new PasteOptions { FlipX = true, FlipY = true } })
+            for (int cy = 0; cy < 4; cy++)
+            {
+                var centre = new MapPos(10, 10 + cy).SampleVertex;
+                for (int r = 0; r < 4; r++)
+                {
+                    var s = new MapPos(10 + r, 12 + r).SampleVertex;
+                    var (tx, ty) = MapCopy.Turned(s.X - centre.X, s.Y - centre.Y, o);
+                    var at = new MapPos(20, 21).SampleVertex;
+                    var t = new FinePos(at.X + tx, at.Y + ty);
+                    Assert.Equal(t, HexGrid.CellOfVertex(t).SampleVertex);
+                }
+            }
+    }
+
+    /// <summary>
+    /// A copy taken with its heights, patterns and objects and put down elsewhere gives the place the copied heights and patterns
+    /// (heights as they are) and puts the deposits down where they may stand; Add raises the ground by the copy's relief. The paste
+    /// is one edit, and undone it gives the map part back byte for byte, with the doodads the deposit's bracket rule took off
+    /// anywhere on the map (<see cref="DoodadSystem.Obstructed"/>; steinfjord has nine) back in place.
+    /// </summary>
+    [Fact]
+    public void ACopyIsPutDownAndUndone()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        var from = resources.Deposits.First(d => d.Definition?.TreeTypes.Count > 0).Cell;
+        var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 8);
+        Assert.Equal(HexGrid.SpiralCount(8), copy.Vertices.Count);
+        Assert.Contains(copy.Cells, c => c.Deposit is not null);
+        Assert.Equal(copy.Cells.Count, copy.Cells.Select(c => (c.X, c.Y)).Distinct().Count());
+
+        // a place on land far enough away
+        var to = new MapPos(from.X > map.Width / 2 ? from.X - 25 : from.X + 25, from.Y);
+        edit.Begin("paste");
+        int done = copy.Paste(edit, WholeDisc.Instance, to, new PasteOptions());
+        var pasted = edit.End();
+        Assert.True(done > 0);
+        foreach (var v in copy.Vertices)
+            Assert.Equal(v.Height, map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y)));
+        foreach (var c in copy.Cells)
+            Assert.Equal(c.Pattern, map.PatternAt(HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y))));
+        Assert.Contains(copy.CellsAt(to, new PasteOptions(), map.Width, map.Height), c => resources.DepositAt(c) is not null);
+        var after = Export(world);
+
+        edit.Undo(pasted);
+        Assert.Equal(before, Export(world));
+        edit.Redo(pasted);
+        Assert.Equal(after, Export(world));
+        edit.Undo(pasted);
+        Assert.Equal(before, Export(world));
+
+        // Add: the copy's relief over the ground there
+        var heights = copy.Vertices.Select(v => map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y))).ToList();
+        edit.Begin("add");
+        copy.Paste(edit, WholeDisc.Instance, to, new PasteOptions { Height = HeightPaste.Add, Patterns = false, Deposits = false,
+            Animals = false, Doodads = false, BlockingDoodads = false, Resources = false });
+        var added = edit.End();
+        for (int i = 0; i < copy.Vertices.Count; i++)
+        {
+            var v = copy.Vertices[i];
+            Assert.Equal(heights[i] + v.Height - copy.BaseHeight, map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y)));
+        }
+        edit.Undo(added);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// The installation's <c>copypaste.lua</c> gives the original's five paste presets, each with what its calls set and the rest
+    /// off (<c>FindOrAddPasteSetting</c> S 00608f50).
+    /// </summary>
+    [Fact]
+    public void TheOriginalsPastePresetsAreRead()
+    {
+        if (!MatchKit.Available) return;
+        var log = new List<string>();
+        var presets = PastePresets.Read(MatchKit.Vfs, log.Add);
+        Assert.Empty(log);
+        Assert.Equal(new[] { "Height", "HeightAdd", "HeightSub", "Doodads", "Deposit" }, presets.Select(p => p.Name));
+        Assert.Equal(HeightPaste.NoChange, presets[0].Height);
+        Assert.Equal(HeightPaste.Add, presets[1].Height);
+        Assert.Equal(HeightPaste.Subtract, presets[2].Height);
+        Assert.True(presets[3].Doodads && presets[3].BlockingDoodads && presets[3].Height == HeightPaste.Off && !presets[3].Patterns);
+        Assert.True(presets[4].Deposits && !presets[4].Doodads);
+    }
+
+    /// <summary>
+    /// The original's copy buffer file (<c>copypaste.dat</c>, S 00606050) is read into a copy: each vertex once with its height and
+    /// doodad, each cell once with the first record's pattern and deposit.
+    /// </summary>
+    [Fact]
+    public void TheOriginalsCopyBufferIsRead()
+    {
+        if (!MatchKit.Available) return;
+        var registry = MatchKit.Registry;
+        var tree = registry.Entries(BaseKinds.Deposit)[0];
+        var records = new List<int[]>();
+        foreach (var v in HexGrid.Spiral(new FinePos(0, 0), 2))
+            records.Add([v.X, v.Y, 100 + v.X, 5, v == new FinePos(0, 0) ? tree.Id : -1, -1, -1, -1, -1]);
+        var data = new List<byte>();
+        data.AddRange(BitConverter.GetBytes(1));
+        data.AddRange(BitConverter.GetBytes(records.Count));
+        foreach (var r in records)
+        {
+            data.AddRange(BitConverter.GetBytes(1));
+            foreach (int f in r) data.AddRange(BitConverter.GetBytes(f));
+        }
+        var copy = MapCopy.FromCopyPasteDat(data.ToArray(), registry, "copypaste.dat")!;
+        Assert.Equal(records.Count, copy.Vertices.Count);
+        Assert.Equal(2, copy.Radius);
+        Assert.All(copy.Vertices, v => Assert.Equal(100 + v.X, v.Height));
+        Assert.Equal(tree.Key, copy.Cells.Single(c => c.X == 0 && c.Y == 0).Deposit);
+        Assert.All(copy.Cells, c => Assert.Equal(5, c.Pattern));
+        Assert.Null(MapCopy.FromCopyPasteDat([1, 0, 0], registry, "short"));
+    }
+
+    static byte[] Export(World world)
+    {
+        var m = world.ExportMapPart(world.StartClock);
+        m.UidCounter = 0;
+        return S2mWriter.Write(m);
+    }
+}

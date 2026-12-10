@@ -1,0 +1,14 @@
+<!-- The map editor's screen (docs/remake/map-editor.md §2): where each region stands around the map view, in this order. A
+     region is built by what registered its id (MapEditorParts.Regions in code); a mod moves, sizes or drops a region by
+     overlaying this file, and adds one by registering a builder and naming it here.
+
+     dock: top, bottom (full width, stacked in order), left, right (beside the map view, width), topleft, topright, bottomleft,
+     bottomright (floating over the map view's corner, width and height). -->
+<Screen>
+  <Region id="core.mapeditor.menubar" dock="top"/>
+  <Region id="core.mapeditor.iconbar" dock="top"/>
+  <Region id="core.mapeditor.leftpanel" dock="left" width="320"/>
+  <Region id="core.mapeditor.minimap" dock="topright" width="260" height="260"/>
+  <Region id="core.mapeditor.toolpanel" dock="bottomright" width="340" height="230"/>
+  <Region id="core.mapeditor.statusbar" dock="bottom"/>
+</Screen>

@@ -25,7 +25,10 @@ public class ClientBoundaryTests
     });
 
     /// <summary>
-    /// The presentation's projects.
+    /// The presentation's projects. The map editor (<c>Sadk.MapEditor</c>) is not among them: its world stands still
+    /// (<c>docs/remake/map-editor.md</c> §1), no tick driver runs it, and it is read and changed on the main thread through
+    /// <c>Core.Game.Editing</c>, so the race this rule prevents cannot happen there; its test play is a match like any other,
+    /// shown by <c>Sadk.Client</c>.
     /// </summary>
     static readonly string[] Presentation = ["Sadk.Client", "Sadk.MainMenu"];
 

@@ -22,7 +22,7 @@ marked **[binding]**. Facts about the original carry the tags of the documents t
 | [mod-surface.md](mod-surface.md) | the plan to widen the mod surface: which surface fits which choice inside ported code, the marked surface's stability, Harmony in the match identity, the areas' surfaces (military, navy with navalcombatfix, economy, AI and match), mod ideas that need Harmony today, the order of work |
 | [lua.md](lua.md) | the Lua surface: runtime and number model, the converter, script states, when map scripts run, every function table with its class and remake service, callbacks, saves, the remake's own `sadk` surface |
 | [performance.md](performance.md) | budgets and how they are measured; every technique the original uses to save work, sorted into keep exactly (the simulation's), adopt, leave to Redot, drop; the original's waste; the viewer's measurements |
-| [map-editor.md](map-editor.md) | [draft] the map editor: where it lives (a built-in mod, with the map viewer), its screen and menus, the original's tools ported, undo, the remake's map format, mods embedded or required by a map, C# map scripts |
+| [map-editor.md](map-editor.md) | [draft] the map editor: where it lives (a built-in mod that also views maps), its screen and menus, the original's tools ported, undo, the remake's map format, mods embedded or required by a map, C# map scripts |
 
 Reading order: this file, then `sim-boundary.md` (the interface everything else uses), then the topic you need.
 
@@ -37,7 +37,7 @@ Sadk.Engine   ──►  Sadk.Session  ──►  Sadk.Simulation (core.game) (n
 Sadk.Presentation (Godot: renderer, audio, UI) ──► Sadk.Client (core.game), Sadk.MainMenu (core.mainmenu)
      ▲
 Sadk.Game (the executable)          Sadk.Headless (conversion, validation, replays)
-     mods (mods/<id>/bin): tools.assetbrowser, tools.mapviewer, … built against the above
+     mods (mods/<id>/bin): tools.assetbrowser, … built against the above
 ```
 
 **A run of the game:**

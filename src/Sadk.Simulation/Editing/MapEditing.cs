@@ -1,0 +1,394 @@
+using Core.Game.Entities;
+using Core.Game.Map;
+using Sadk.Engine;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Editing;
+
+/// <summary>
+/// A world in set-up mode, as the map editor edits it (docs/remake/map-editor.md §1, §5): the original's batch editing
+/// (<c>NLogic::Edit</c> with the logic tick stopped, map-editor-devtools.md §3.2), which the original's notes for a
+/// reimplementation ask to keep as an explicit set-up mode of the simulation core (§9 there). The world runs no tick while it is
+/// edited and is held by one thread (the map editor's: the main thread); it is changed here, not by commands, since no match
+/// runs: nothing is sent, logged or checksummed. Every change goes through the simulation's own rules (the pattern's bits, the
+/// water and cliff passes, the systems' constructors), so a map the editor makes is a map the game runs, and it emits the
+/// world's events, so the presentation follows it as it follows a match.
+/// <para>
+/// An edit is opened (<see cref="Begin"/>), made of the operations below, and closed (<see cref="End"/>), which runs the flush
+/// of the original's <c>MapModifier</c> and returns the <see cref="EditRecord"/>: the heights and cell values it touched before
+/// and after, the entities it added and removed, the changes noted. <see cref="Undo"/> and <see cref="Redo"/> apply a record
+/// the other way; they restore the values exactly, so the derived bits are not computed again.
+/// </para>
+/// <code><![CDATA[
+/// var edit = new MapEditing(world);
+/// edit.Begin("!core.mapeditor.mode.heights");
+/// edit.SetHeight(new FinePos(40, 40), 1200);
+/// var record = edit.End();     // record.Changed: how many places changed
+/// edit.Undo(record);
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed partial class MapEditing
+{
+    readonly ResourceSystem resources;
+    readonly DoodadSystem doodads;
+    readonly List<EntityId> found = new();
+    readonly List<(IEditObjectKind Kind, EntityId Id, object Token)> before = new();
+    EditRecord? open;
+    GridRect elevationDirty = GridRect.Empty;
+
+    /// <param name="world">a world built from a map that runs no tick while it is edited</param>
+    public MapEditing(World world)
+    {
+        World = world;
+        Map = world.System<MapSystem>();
+        resources = world.System<ResourceSystem>();
+        doodads = world.System<DoodadSystem>();
+        Bits = new GridBitPasses(world);
+    }
+
+    public World World { get; }
+    public MapSystem Map { get; }
+
+    /// <summary>
+    /// The grid-bit passes over the world's map.
+    /// </summary>
+    public GridBitPasses Bits { get; }
+
+    /// <summary>
+    /// The open edit, or null.
+    /// </summary>
+    public EditRecord? Open => open;
+
+    // ── An edit ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Opens an edit: the operations until <see cref="End"/> make one record (one undo step). The world's map-update bracket is
+    /// opened with it, so the height changes are announced once, at the end.
+    /// </summary>
+    /// <param name="name">what the edit is: a text key or a plain name</param>
+    public void Begin(string name)
+    {
+        if (open is not null) throw new InvalidOperationException($"an edit is open already ({open.Name})");
+        open = new EditRecord(name);
+        World.MapBatch.Begin();
+    }
+
+    /// <summary>
+    /// Shows the open edit's changes so far and keeps it open, as the original's brushes do after every application
+    /// (<c>FlushDirtyRects()</c> at the end of <c>ApplyElevationBrush</c> S 00601a40 and <c>SmoothElevationBrush</c> S 00601c00):
+    /// the elevation flush runs as at <see cref="End"/> and the map-update bracket closes and opens again, so the heights are
+    /// announced now. A brush held down calls it after each application; the record stays one undo step.
+    /// </summary>
+    public void Show()
+    {
+        var r = Require();
+        FlushElevation();
+        TakeOffObstructedDoodads(r);
+        World.MapBatch.End();
+        World.MapBatch.Begin();
+    }
+
+    /// <summary>
+    /// Closes the open edit and returns its record. The elevation half of <c>MapModifier_FlushDirtyRects</c> S 006730e0 (read
+    /// 2026-12-10) runs first: the vertices whose heights changed, grown by 16 and clamped to the vertex grid, as cells
+    /// (<c>MapPos::SetFromFinePos</c>, clamped to the map); their cliff markers updated (<see cref="GridBitPasses.UpdateCliffs"/>,
+    /// half-open as the original's) and the construction flags of the cells recomputed. Then the map-update bracket closes, which
+    /// announces the heights (grown by 16 again, <see cref="MapSystem.HeightsChanged"/>).
+    /// </summary>
+    public EditRecord End()
+    {
+        var r = Require();
+        FlushElevation();
+        TakeOffObstructedDoodads(r);
+        World.MapBatch.End();
+        open = null;
+        int changed = 0;
+        for (int i = 0; i < r.HeightIndex.Count; i++)
+        {
+            int h = Map.Heights[r.HeightIndex[i]];
+            r.HeightAfter.Add(h);
+            if (h != r.HeightBefore[i]) changed++;
+        }
+        for (int i = 0; i < r.CellIndex.Count; i++)
+        {
+            var now = ValuesAt(CellOf(r.CellIndex[i]));
+            r.CellAfter.Add(now);
+            if (now != r.CellBefore[i]) changed++;
+        }
+        r.Changed = changed + r.Steps.Count;
+        return r;
+    }
+
+    // the doodads the bracket's close takes off by the original's rule (DoodadSystem.RemoveObstructedAll after a deposit was
+    // created inside it, as the original's paste S 00602780 does; RemoveObstructedInRect over the marked cells), taken off here
+    // first through the doodad kind, so the record holds them and an undo puts them back
+    void TakeOffObstructedDoodads(EditRecord r)
+    {
+        var batch = World.MapBatch;
+        if (!batch.AllDoodadsPending && batch.PendingDoodadCells.IsEmpty) return;
+        if (EditObjectKinds.Of(EntityKind.Doodad) is not { } kind) return;
+        foreach (var d in doodads.Obstructed(batch.AllDoodadsPending, batch.PendingDoodadCells))
+        {
+            if (kind.Capture(World, d.Id) is not { } token) continue;
+            CaptureCells(GridRect.Around(d.Cell, 2).Clamp(Map.Width, Map.Height));
+            kind.Detach(World, token);
+            r.Steps.Add(new EditRecord.ObjectStep(kind, d.Id, added: false, token));
+        }
+    }
+
+    // the elevation half of MapModifier_FlushDirtyRects S 006730e0 over the heights changed since the last flush
+    void FlushElevation()
+    {
+        if (elevationDirty.IsEmpty) return;
+        var v = elevationDirty.Inflate(16).Clamp(Map.VertexWidth, Map.VertexHeight);
+        var c0 = ClampCell(HexGrid.CellOfVertex(new FinePos(v.X0, v.Y0)));
+        var c1 = ClampCell(HexGrid.CellOfVertex(new FinePos(v.X1, v.Y1)));
+        var cells = new GridRect(c0.X, c0.Y, c1.X, c1.Y);
+        CaptureCells(cells);
+        Bits.UpdateCliffs(c0.X, c0.Y, c1.X, c1.Y);
+        Map.RecomputeConstruction(cells);
+        elevationDirty = GridRect.Empty;
+    }
+
+    // ── Heights ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>MapModifier::SetVertexElevation(vertex, height, deferred = 1)</c> S 006736a0 (read 2026-12-10): nothing when the height
+    /// is the same; else stored, and when it crossed the water level the water and shore bits refreshed around the vertex
+    /// (<see cref="GridBitPasses.RefreshWaterAround"/>); the vertex joins the edit's elevation rectangle, flushed at
+    /// <see cref="End"/>. A vertex outside the grid is skipped.
+    /// </summary>
+    public void SetHeight(FinePos v, int height)
+    {
+        Require();
+        if (!Map.InVertexGrid(v)) return;
+        int old = Map.HeightAt(v);
+        if (old == height) return;
+        CaptureHeight(v);
+        Map.SetHeight(v, height);
+        int level = Map.WaterLevel;
+        if (old < level != height < level)
+        {
+            // the water pass's [cx − 2, cx + 2) and the shore pass's ring around one cell wider, with the neighbours it marks
+            var c = HexGrid.CellOfVertex(v);
+            CaptureCells(new GridRect(c.X - 4, c.Y - 4, c.X + 3, c.Y + 3));
+            Bits.RefreshWaterAround(v);
+        }
+        var at = new GridRect(v.X, v.Y, v.X, v.Y);
+        elevationDirty = elevationDirty.Union(at);
+        Map.HeightsChanged(at);
+    }
+
+    // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A cell's pattern through <c>MapModifier::SetCellPattern</c> S 00674360 (<see cref="ResourceSystem.SetCellPattern"/>): the
+    /// bits the pattern decides follow it, a bit that changes empties the ground resource, the change is announced.
+    /// </summary>
+    public void SetPattern(MapPos c, int pattern)
+    {
+        Require();
+        if (!Map.InMap(c) || Map.PatternAt(c) == pattern) return;
+        CaptureCell(c);
+        resources.SetCellPattern(c, pattern);
+    }
+
+    /// <summary>
+    /// A cell's ground resource (<see cref="MapSystem.ChangeResource"/>); whether the cell can hold it is the caller's rule
+    /// (<c>MapModifier::CanHoldResourceAtCell</c>, map-resources.md §3.8).
+    /// </summary>
+    public void SetResource(MapPos c, CellResource resource)
+    {
+        Require();
+        if (!Map.InMap(c) || Map.ResourceAt(c) == resource) return;
+        CaptureCell(c);
+        Map.ChangeResource(c, resource);
+    }
+
+    // ── Entities ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A deposit through <c>NResources::System::CreateDeposit</c> S 00540b40 (<see cref="ResourceSystem.CreateDeposit"/>), full
+    /// (grown) unless told otherwise; the rule whether it may stand there (<see cref="ResourceSystem.CanPlaceDepositAt"/>,
+    /// map-editor-devtools.md §3.10) is the caller's.
+    /// </summary>
+    public EntityId AddDeposit(RegistryEntry type, MapPos cell, bool full = true) =>
+        Track(GridRect.Around(cell, 1), () => resources.CreateDeposit(type, cell, full).Id);
+
+    /// <summary>
+    /// A doodad through <c>System::AddDoodadAtFinePos</c> S 00544e00 (<see cref="DoodadSystem.Add"/>).
+    /// </summary>
+    public EntityId AddDoodad(RegistryEntry type, FinePos at) =>
+        Track(GridRect.Around(HexGrid.NearestCell(at, Map.Width, Map.Height), 2), () => doodads.Add(type, at).Id);
+
+    /// <summary>
+    /// An animal through <c>NResources::System::SpawnAnimal</c> S 00540f40 (<see cref="ResourceSystem.SpawnAnimal"/>).
+    /// </summary>
+    public EntityId AddAnimal(RegistryEntry type, MapPos cell) =>
+        Track(GridRect.Around(cell, 1), () => resources.SpawnAnimal(type, cell, AddReason.Placed).Id);
+
+    /// <summary>
+    /// Takes an entity of a registered kind (<see cref="EditObjectKinds"/>) off the map; false when there is none or its kind is
+    /// not registered.
+    /// </summary>
+    public bool Remove(EntityId id)
+    {
+        Require();
+        if (!World.TryGet<IEntityView>(id, out var view) || EditObjectKinds.Of(view.Kind) is not { } kind) return false;
+        return Track(GridRect.Around(view.Cell, 2), () =>
+        {
+            if (kind.Capture(World, id) is not { } token) return false;
+            kind.Detach(World, token);
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// An edit of entities made through a system's own method (a harbour's constructor, a spawn point's): the cell values of
+    /// <paramref name="cells"/> are kept, and the entities of the registered kinds there (<see cref="EditObjectKinds"/>) compared
+    /// before and after, so the record holds what the method added and removed in them, side effects included.
+    /// </summary>
+    /// <param name="cells">every cell whose values or entities the method may change</param>
+    /// <param name="edit">the method</param>
+    public T Track<T>(GridRect cells, Func<T> edit)
+    {
+        var r = Require();
+        cells = cells.Clamp(Map.Width, Map.Height);
+        CaptureCells(cells);
+        before.Clear();
+        foreach (var kind in EditObjectKinds.All)
+        {
+            found.Clear();
+            World.Query(kind.Kind, cells, found);
+            foreach (var id in found)
+                if (kind.Capture(World, id) is { } token) before.Add((kind, id, token));
+        }
+        var result = edit();
+        foreach (var kind in EditObjectKinds.All)
+        {
+            found.Clear();
+            World.Query(kind.Kind, cells, found);
+            foreach (var (k, id, token) in before)
+                if (k == kind && found.BinarySearch(id) < 0) r.Steps.Add(new EditRecord.ObjectStep(k, id, added: false, token));
+            foreach (var id in found)
+                if (!before.Exists(b => b.Kind == kind && b.Id == id)) r.Steps.Add(new EditRecord.ObjectStep(kind, id, added: true, null));
+        }
+        before.Clear();
+        return result;
+    }
+
+    /// <summary>
+    /// Adds a change that undoes and redoes itself to the open edit, after it was made.
+    /// </summary>
+    public void Note(IEditChange change) => Require().Steps.Add(new EditRecord.ChangeStep(change));
+
+    // ── Undo and redo ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Puts the world back as it was before the record's edit: its steps undone last first (an added entity taken off, a removed
+    /// one put back, a noted change undone), then the heights and the cell values written as they were; the changes announced.
+    /// The world must be as the edit left it (the records are undone in the reverse order they were made).
+    /// </summary>
+    public void Undo(EditRecord record)
+    {
+        if (open is not null) throw new InvalidOperationException($"an edit is open ({open.Name})");
+        World.MapBatch.Begin();
+        for (int i = record.Steps.Count - 1; i >= 0; i--) record.Steps[i].Undo(World);
+        Write(record, after: false);
+        World.MapBatch.End();
+    }
+
+    /// <summary>
+    /// Makes the record's edit again after <see cref="Undo"/>: its steps redone in order, then the heights and the cell values
+    /// written as the edit left them; the changes announced.
+    /// </summary>
+    public void Redo(EditRecord record)
+    {
+        if (open is not null) throw new InvalidOperationException($"an edit is open ({open.Name})");
+        World.MapBatch.Begin();
+        foreach (var s in record.Steps) s.Redo(World);
+        Write(record, after: true);
+        World.MapBatch.End();
+    }
+
+    // the record's heights and cell values, before or after, written and announced; the construction flags around recomputed
+    void Write(EditRecord r, bool after)
+    {
+        var heights = after ? r.HeightAfter : r.HeightBefore;
+        for (int i = 0; i < r.HeightIndex.Count; i++) Map.SetHeight(VertexOf(r.HeightIndex[i]), heights[i]);
+        var cells = after ? r.CellAfter : r.CellBefore;
+        for (int i = 0; i < r.CellIndex.Count; i++)
+        {
+            var c = CellOf(r.CellIndex[i]);
+            var v = cells[i];
+            Map.SetPattern(c, v.Pattern);
+            Map.SetGridState(c, v.GridState);
+            Map.SetResource(c, v.Resource);
+        }
+        if (!r.Vertices.IsEmpty) Map.HeightsChanged(r.Vertices);
+        if (!r.Cells.IsEmpty)
+        {
+            World.Emit(new MapChanged(MapLayer.Patterns, r.Cells));
+            World.Emit(new MapChanged(MapLayer.GroundResources, r.Cells));
+            Map.RecomputeConstruction(r.Cells.Inflate(4).Clamp(Map.Width, Map.Height));
+        }
+    }
+
+    // ── Before the map is saved ──────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// What the original's editor recomputes before it saves (map-editor-devtools.md §3.9 steps 1 and 2, <c>Save</c> S 00609130):
+    /// the water, shore and cliff bits of the whole map and its construction flags
+    /// (<see cref="GridBitPasses.RefreshWaterAndCliffsAll"/>), then the continents. Inside an open edit, whose record keeps every
+    /// cell's values (the continents are derived and not kept).
+    /// </summary>
+    public void RefreshForSave()
+    {
+        Require();
+        CaptureCells(Map.All);
+        Bits.RefreshWaterAndCliffsAll();
+        Map.RebuildContinents();
+    }
+
+    // ── Keeping the values ───────────────────────────────────────────────────────────────────────────────────────────
+
+    EditRecord Require() => open ?? throw new InvalidOperationException("no edit is open (MapEditing.Begin)");
+
+    void CaptureHeight(FinePos v)
+    {
+        var r = Require();
+        int index = v.Y * Map.VertexWidth + v.X;
+        if (!r.HeightSeen.Add(index)) return;
+        r.HeightIndex.Add(index);
+        r.HeightBefore.Add(Map.Heights[index]);
+        r.Vertices = r.Vertices.Union(new GridRect(v.X, v.Y, v.X, v.Y));
+    }
+
+    void CaptureCell(MapPos c)
+    {
+        var r = Require();
+        int index = c.Y * Map.Width + c.X;
+        if (!r.CellSeen.Add(index)) return;
+        r.CellIndex.Add(index);
+        r.CellBefore.Add(ValuesAt(c));
+        r.Cells = r.Cells.Union(new GridRect(c.X, c.Y, c.X, c.Y));
+    }
+
+    void CaptureCells(GridRect rect)
+    {
+        rect = rect.Clamp(Map.Width, Map.Height);
+        if (rect.IsEmpty) return;
+        for (int y = rect.Y0; y <= rect.Y1; y++)
+            for (int x = rect.X0; x <= rect.X1; x++) CaptureCell(new MapPos(x, y));
+    }
+
+    CellValues ValuesAt(MapPos c) => new(Map.PatternAt(c), Map.GridStateAt(c), Map.ResourceAt(c));
+
+    MapPos CellOf(int index) => new(index % Map.Width, index / Map.Width);
+
+    FinePos VertexOf(int index) => new(index % Map.VertexWidth, index / Map.VertexWidth);
+
+    MapPos ClampCell(MapPos c) => new(Math.Clamp(c.X, 0, Map.Width - 1), Math.Clamp(c.Y, 0, Map.Height - 1));
+}

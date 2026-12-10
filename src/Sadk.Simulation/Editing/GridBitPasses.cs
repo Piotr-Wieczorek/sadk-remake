@@ -1,0 +1,241 @@
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Map.Kernels;
+using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Editing;
+
+/// <summary>
+/// The passes that derive grid bits from the heights and the patterns (<c>ai::map::MapCellUpdater</c> and
+/// <c>ai::map::CliffMarker</c>, map-resources.md §3.3, map-format.md §5.7), as the original's editor runs them through
+/// <c>MapModifier</c> (map-editor-devtools.md §3.3): the water bit 0x4 and the shore bit 0x8 from the heights, the bits 0x1,
+/// 0x10, 0x200 and 0x20000 from the patterns, the cliff bit 0x40 from the slopes. None of them runs in a match (maps carry the
+/// bits, map-format.md §5.5); the map editor runs them while it edits and over the whole map before it saves.
+/// <para>
+/// A pass that changes one of the bits 0x4, 0x10, 0x200 or 0x20000 empties the cell's ground resource, as the original's do.
+/// The rectangles are the original's: half-open (<c>x0 &lt;= x &lt; x1</c>) for the water, shore and cliff passes.
+/// </para>
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class GridBitPasses
+{
+    readonly MapSystem map;
+    readonly ResourceSystem? resources;
+    readonly Registry? registry;
+    static readonly PatternDef NoPattern = new();
+
+    /// <param name="world">the world whose map the passes write</param>
+    public GridBitPasses(World world)
+    {
+        map = world.System<MapSystem>();
+        resources = world.TryGetSystem<ResourceSystem>(out var r) ? r : null;
+        registry = world.Registry;
+    }
+
+    // ── Water and shore (map-resources.md §3.3) ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>MapCellUpdater::RefreshBit2FromElevation(x0, y0, x1, y1)</c> S 0067b390 (read 2026-12-10): y outer, x inner over the
+    /// half-open rectangle, cells outside the map skipped; each cell's shore bit 0x8 cleared, then its water bit 0x4 set when the
+    /// height of its sample vertex lies below the water level, else cleared; a water bit that changes empties the ground resource.
+    /// </summary>
+    public void RefreshWater(int x0, int y0, int x1, int y1)
+    {
+        int level = map.WaterLevel;
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                var c = new MapPos(x, y);
+                if (!map.InMap(c)) continue;
+                map.ClearBits(c, GridBits.Shore);
+                Refresh(c, GridBits.Water, map.SampleHeight(c) < level);
+            }
+    }
+
+    /// <summary>
+    /// <c>MapCellUpdater::RefreshBit3RingAroundBit2(x0, y0, x1, y1)</c> S 0067b150 (read 2026-12-10): y outer, x inner over the
+    /// half-open rectangle; every in-map neighbour (directions 0..5) of a water cell that has neither the water nor the shore bit
+    /// gets the shore bit.
+    /// </summary>
+    public void RefreshShore(int x0, int y0, int x1, int y1)
+    {
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                var c = new MapPos(x, y);
+                if (!map.InMap(c) || !map.HasBits(c, GridBits.Water)) continue;
+                for (int dir = 0; dir < 6; dir++)
+                {
+                    var n = HexGrid.Step(c, dir);
+                    if (map.InMap(n) && !map.HasBits(n, GridBits.Water | GridBits.Shore)) map.SetBits(n, GridBits.Shore);
+                }
+            }
+    }
+
+    /// <summary>
+    /// The water and shore bits around a vertex whose height crossed the water level, as <c>MapModifier::SetVertexElevation</c>
+    /// S 006736a0 (read 2026-12-10) refreshes them: the water pass over the vertex's cell ± 2 (half-open: <c>[cx − 2, cx + 2)</c>),
+    /// then the shore pass.
+    /// <para>
+    /// [original-bug] S 006736a0: the original runs the shore pass over the same rectangle, so a cell at the rectangle's edge
+    /// whose shore bit the water pass cleared gets it back only from a water neighbour inside the rectangle; one whose water
+    /// neighbour lies just outside it stays without the bit. The remake runs the shore pass over the rectangle grown by one cell
+    /// on every side, which marks only cells that are shore (a land neighbour of a water cell) and so leaves the cells outside
+    /// the rectangle as they were.
+    /// </para>
+    /// </summary>
+    public void RefreshWaterAround(FinePos vertex)
+    {
+        var cell = HexGrid.CellOfVertex(vertex);
+        int x0 = cell.X - 2, y0 = cell.Y - 2, x1 = cell.X + 2, y1 = cell.Y + 2;
+        RefreshWater(x0, y0, x1, y1);
+        RefreshShore(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    }
+
+    // ── Pattern bits (map-resources.md §3.3) ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>MapModifier_RefreshPatternBitsAll</c> S 00673050 (read 2026-12-10): y outer, x inner over the whole map, each cell's
+    /// bits 0x200, 0x10, 0x1 and 0x20000 in that order (<see cref="RefreshPatternBits"/>).
+    /// </summary>
+    public void RefreshPatternBitsAll()
+    {
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++) RefreshPatternBits(new MapPos(x, y));
+    }
+
+    /// <summary>
+    /// One cell's pattern bits, in the order of S 00673050: <c>RefreshBit9FromPattern</c> S 0067b820 (0x200 iff the pattern is
+    /// <c>forBuilding</c> and neither <c>forMining</c> nor <c>blocked</c>), <c>RefreshBit4FromPattern</c> S 0067b740 (0x10 iff
+    /// <c>forMining</c>), <c>RefreshBit0FromPattern</c> S 0067b2c0 (<see cref="RefreshBlocked"/>), <c>RefreshBit17FromPattern</c>
+    /// S 0067b650 (0x20000 iff <c>forShip</c> and neither <c>forBuilding</c> nor <c>blocked</c>). A change of 0x200, 0x10 or
+    /// 0x20000 empties the ground resource (read in S 0067b820; [known] for the other two from map-resources.md §3.3).
+    /// </summary>
+    public void RefreshPatternBits(MapPos c)
+    {
+        var p = PatternOf(map.PatternAt(c));
+        Refresh(c, GridBits.Buildable, p.ForBuilding && !p.ForMining && !p.Blocked);
+        Refresh(c, GridBits.Mining, p.ForMining);
+        RefreshBlocked(c, p);
+        Refresh(c, GridBits.ShipGround, p.ForShip && !p.ForBuilding && !p.Blocked);
+    }
+
+    /// <summary>
+    /// <c>MapCellUpdater::RefreshBit0FromPattern</c> S 0067b2c0 (read 2026-12-10): the blocked bit made equal to the pattern's
+    /// <c>blocked</c>, except that a cell with a blocking deposit (bit 0x80 and a deposit whose type is <c>blocking</c>) is left
+    /// alone and the bit is never cleared while a building holds the cell (object layer 1). It does not touch the ground resource.
+    /// </summary>
+    void RefreshBlocked(MapPos c, PatternDef p)
+    {
+        if (map.HasBits(c, GridBits.Deposit) && resources?.DepositAt(c) is { Definition.Blocking: true }) return;
+        bool blocked = map.HasBits(c, GridBits.Blocked);
+        if (blocked == p.Blocked) return;
+        if (blocked)
+        {
+            if (!map.ObjectAt(c, CellLayer.Building).IsValid) map.ClearBits(c, GridBits.Blocked);
+        }
+        else map.SetBits(c, GridBits.Blocked);
+    }
+
+    // ── Cliffs (map-format.md §5.7) ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>CliffMarker_RebuildAll</c>: <see cref="UpdateCliffs"/> over the whole map (map-format.md §5.7, reproduced against every
+    /// shipped map's stored bits).
+    /// </summary>
+    public void RebuildCliffsAll() => UpdateCliffs(0, 0, map.Width, map.Height);
+
+    /// <summary>
+    /// <c>CliffMarker::UpdateRect</c> S 0067be50 (read 2026-12-10): <c>ClearBitsInRect</c> S 0067ba20 (the cliff bit 0x40 cleared
+    /// over the half-open rectangle, x outer, y inner), then <c>ResolveRect</c> S 0067bdf0 (<see cref="ResolveCell"/> for every
+    /// cell of it, x outer, y inner).
+    /// </summary>
+    public void UpdateCliffs(int x0, int y0, int x1, int y1)
+    {
+        x0 = Math.Max(x0, 0); y0 = Math.Max(y0, 0); x1 = Math.Min(x1, map.Width); y1 = Math.Min(y1, map.Height);
+        for (int x = x0; x < x1; x++)
+            for (int y = y0; y < y1; y++) map.ClearBits(new MapPos(x, y), GridBits.Cliff);
+        for (int x = x0; x < x1; x++)
+            for (int y = y0; y < y1; y++) ResolveCell(new MapPos(x, y));
+    }
+
+    /// <summary>
+    /// <c>CliffMarker::ResolveCell</c> S 0067bca0 (read 2026-12-10): for a cell with neither the cliff nor the water bit, each
+    /// in-map neighbour (directions 0..5) without either bit at slope class ±4 (<c>GetSlopeClassBetween</c> S 00676200) is
+    /// marked on trial and the cliff edges around the cell counted (<see cref="CountEdges"/>); then the cell is marked instead
+    /// and counted again. Fewer edges with the cell marked: the cell keeps the mark and the pass ends; else the neighbour does.
+    /// </summary>
+    void ResolveCell(MapPos c)
+    {
+        if (map.HasBits(c, GridBits.Cliff | GridBits.Water)) return;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (!map.InMap(n) || map.HasBits(n, GridBits.Cliff | GridBits.Water) || !IsCliffStep(c, n)) continue;
+            map.SetBits(n, GridBits.Cliff);
+            int ifNeighbour = CountEdges(c);
+            map.ClearBits(n, GridBits.Cliff);
+            map.SetBits(c, GridBits.Cliff);
+            int ifSelf = CountEdges(c);
+            if (ifSelf < ifNeighbour) return;
+            map.ClearBits(c, GridBits.Cliff);
+            map.SetBits(n, GridBits.Cliff);
+        }
+    }
+
+    /// <summary>
+    /// <c>CountCliffEdgeCellsInRadius2</c> S 0067bbd0: the cells of the radius-2 spiral around a cell (19 cells, those outside
+    /// the map skipped) that are an unresolved cliff edge (S 0067bab0: neither the cliff nor the water bit, and a neighbour
+    /// without either at slope class ±4).
+    /// </summary>
+    int CountEdges(MapPos center)
+    {
+        int count = 0;
+        foreach (var c in HexGrid.SpiralWalk(center, 2))
+            if (map.InMap(c) && IsEdge(c)) count++;
+        return count;
+    }
+
+    bool IsEdge(MapPos c)
+    {
+        if (map.HasBits(c, GridBits.Cliff | GridBits.Water)) return false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (map.InMap(n) && !map.HasBits(n, GridBits.Cliff | GridBits.Water) && IsCliffStep(c, n)) return true;
+        }
+        return false;
+    }
+
+    bool IsCliffStep(MapPos from, MapPos to) => Math.Abs(SlopeRules.SlopeClass(map.SampleHeight(to) - map.SampleHeight(from))) == 4;
+
+    // ── Whole map ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>MapModifier::RefreshWaterAndCliffsAll</c> S 00672f30 (read 2026-12-10), as the original's editor runs it before it saves
+    /// (map-editor-devtools.md §3.9): the water and shore passes over the whole map, every cliff marker rebuilt, the construction
+    /// flags of the whole map recomputed.
+    /// </summary>
+    public void RefreshWaterAndCliffsAll()
+    {
+        RefreshWater(0, 0, map.Width, map.Height);
+        RefreshShore(0, 0, map.Width, map.Height);
+        RebuildCliffsAll();
+        map.RecomputeConstruction(map.All);
+    }
+
+    // a bit made equal to on; a change empties the ground resource (S 0067b390, S 0067b820)
+    void Refresh(MapPos c, uint bit, bool on)
+    {
+        if (map.HasBits(c, bit) == on) return;
+        if (on) map.SetBits(c, bit);
+        else map.ClearBits(c, bit);
+        map.SetResource(c, CellResource.None);
+    }
+
+    PatternDef PatternOf(int id) =>
+        registry is not null && registry.TryGetById(BaseKinds.Pattern, id, out var e) && e.Definition is PatternDef p ? p : NoPattern;
+}

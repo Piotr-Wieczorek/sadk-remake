@@ -1,0 +1,585 @@
+<!-- The map editor's menus and icon bar as data (docs/remake/map-editor.md §2, §3), declared the way the main menu's entries are:
+     core.mapeditor.addmenu (a menu of the toolbar), core.mapeditor.addmenuitem (an entry of a menu) and core.mapeditor.addicon
+     (an entry of the icon bar), added at every start. A mod adds to them the same way, replaces an entry by its id and takes one
+     away by removing the listener that adds it (<On id="core.mapeditor.item.file.new" remove="true"/>).
+
+     An entry without emit is shown disabled: a part of the draft that is not built yet. An entry with check shows the state of
+     an overlay (check="overlay:<id>") or of a screen region (check="region:<id>") as a check box. remakeOnly: offered by the
+     Remake format only (§6.4). The icon bar's entries with mode stay pressed while that mode is active. -->
+<Intents>
+  <Listeners>
+    <!-- the main menu's "Mods & tools" panel -->
+    <On id="core.mapeditor.menu.open" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mapeditor.open"/>
+      <Set name="panel" value="core.mainmenu.extras"/>
+      <Set name="text" value="!core.mapeditor.open"/>
+      <Set name="emit" value="core.mapeditor.open"/>
+      <Set name="order" value="100"/>
+    </On>
+
+    <!-- the toolbar's menus (§3) -->
+    <On id="core.mapeditor.menu.file" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="file"/>
+      <Set name="text" value="!core.mapeditor.menu.file"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.mapeditor.menu.generate" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="generate"/>
+      <Set name="text" value="!core.mapeditor.menu.generate"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.mapeditor.menu.edit" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="edit"/>
+      <Set name="text" value="!core.mapeditor.menu.edit"/>
+      <Set name="order" value="300"/>
+    </On>
+    <On id="core.mapeditor.menu.view" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="view"/>
+      <Set name="text" value="!core.mapeditor.menu.view"/>
+      <Set name="order" value="400"/>
+    </On>
+    <On id="core.mapeditor.menu.tools" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="tools"/>
+      <Set name="text" value="!core.mapeditor.menu.tools"/>
+      <Set name="order" value="500"/>
+    </On>
+    <On id="core.mapeditor.menu.moveto" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="moveto"/>
+      <Set name="text" value="!core.mapeditor.menu.moveto"/>
+      <Set name="order" value="600"/>
+    </On>
+    <On id="core.mapeditor.menu.help" event="engine.start" emit="core.mapeditor.addmenu">
+      <Set name="id" value="help"/>
+      <Set name="text" value="!core.mapeditor.menu.help"/>
+      <Set name="order" value="700"/>
+    </On>
+
+    <!-- file -->
+    <On id="core.mapeditor.item.file.new" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.new"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.new"/>
+      <Set name="emit" value="core.mapeditor.new"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.mapeditor.item.file.open" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.open"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.open"/>
+      <Set name="emit" value="core.mapeditor.openmap"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.mapeditor.item.file.importdng" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.importdng"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.importdng"/>
+      <Set name="order" value="300"/>
+    </On>
+    <On id="core.mapeditor.item.file.format" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.format"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.format"/>
+      <Set name="order" value="400"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.file.save" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.save"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.save"/>
+      <Set name="emit" value="core.mapeditor.save"/>
+      <Set name="order" value="500"/>
+      <Set name="shortcut" value="Ctrl+S"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.file.saveas" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.saveas"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.saveas"/>
+      <Set name="emit" value="core.mapeditor.saveas"/>
+      <Set name="order" value="600"/>
+      <Set name="shortcut" value="Ctrl+Shift+S"/>
+    </On>
+    <On id="core.mapeditor.item.file.render" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.render"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.render"/>
+      <Set name="emit" value="core.mapeditor.render"/>
+      <Set name="order" value="700"/>
+    </On>
+    <On id="core.mapeditor.item.file.testplay" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.testplay"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.testplay"/>
+      <Set name="emit" value="core.mapeditor.testplay"/>
+      <Set name="order" value="720"/>
+      <Set name="shortcut" value="F5"/>
+    </On>
+    <On id="core.mapeditor.item.file.exit" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.exit"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.exit"/>
+      <Set name="emit" value="core.mapeditor.exit"/>
+      <Set name="order" value="800"/>
+      <Set name="separator" value="true"/>
+    </On>
+
+    <!-- generate -->
+    <On id="core.mapeditor.item.generate.settings" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.generate.settings"/>
+      <Set name="menu" value="generate"/>
+      <Set name="text" value="!core.mapeditor.item.generate.settings"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.mapeditor.item.generate.generate" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.generate.generate"/>
+      <Set name="menu" value="generate"/>
+      <Set name="text" value="!core.mapeditor.item.generate.generate"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.mapeditor.item.generate.heightmap" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.generate.heightmap"/>
+      <Set name="menu" value="generate"/>
+      <Set name="text" value="!core.mapeditor.item.generate.heightmap"/>
+      <Set name="order" value="300"/>
+    </On>
+
+    <!-- edit -->
+    <On id="core.mapeditor.item.edit.undo" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.undo"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.undo"/>
+      <Set name="emit" value="core.mapeditor.undo"/>
+      <Set name="order" value="100"/>
+      <Set name="shortcut" value="Ctrl+Z"/>
+    </On>
+    <On id="core.mapeditor.item.edit.redo" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.redo"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.redo"/>
+      <Set name="emit" value="core.mapeditor.redo"/>
+      <Set name="order" value="200"/>
+      <Set name="shortcut" value="Ctrl+Y"/>
+    </On>
+    <On id="core.mapeditor.item.edit.deleteselection" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.deleteselection"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.deleteselection"/>
+      <Set name="emit" value="core.mapeditor.selection.delete"/>
+      <Set name="order" value="250"/>
+      <Set name="shortcut" value="Delete"/>
+    </On>
+    <On id="core.mapeditor.item.edit.environment" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.environment"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.environment"/>
+      <Set name="order" value="300"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.edit.mirror" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.mirror"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.mirror"/>
+      <Set name="order" value="400"/>
+    </On>
+    <On id="core.mapeditor.item.edit.resize" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.resize"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.resize"/>
+      <Set name="order" value="500"/>
+    </On>
+    <On id="core.mapeditor.item.edit.water" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.water"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.water"/>
+      <Set name="order" value="600"/>
+    </On>
+    <On id="core.mapeditor.item.edit.swap" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.swap"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.swap"/>
+      <Set name="order" value="700"/>
+    </On>
+    <On id="core.mapeditor.item.edit.logic" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.logic"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.logic"/>
+      <Set name="order" value="800"/>
+    </On>
+    <On id="core.mapeditor.item.edit.logicpreset" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.logicpreset"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.logicpreset"/>
+      <Set name="order" value="900"/>
+    </On>
+
+    <!-- view -->
+    <On id="core.mapeditor.item.view.toolbar" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.toolbar"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.toolbar"/>
+      <Set name="emit" value="core.mapeditor.region"/>
+      <Set name="params" value="id=core.mapeditor.iconbar"/>
+      <Set name="order" value="100"/>
+      <Set name="check" value="region:core.mapeditor.iconbar"/>
+    </On>
+    <On id="core.mapeditor.item.view.statusbar" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.statusbar"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.statusbar"/>
+      <Set name="emit" value="core.mapeditor.region"/>
+      <Set name="params" value="id=core.mapeditor.statusbar"/>
+      <Set name="order" value="200"/>
+      <Set name="check" value="region:core.mapeditor.statusbar"/>
+    </On>
+    <On id="core.mapeditor.item.view.objectlist" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.objectlist"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.objectlist"/>
+      <Set name="emit" value="core.mapeditor.region"/>
+      <Set name="params" value="id=core.mapeditor.leftpanel"/>
+      <Set name="order" value="300"/>
+      <Set name="check" value="region:core.mapeditor.leftpanel"/>
+    </On>
+    <On id="core.mapeditor.item.view.minimap" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.minimap"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.minimap"/>
+      <Set name="emit" value="core.mapeditor.region"/>
+      <Set name="params" value="id=core.mapeditor.minimap"/>
+      <Set name="order" value="400"/>
+      <Set name="check" value="region:core.mapeditor.minimap"/>
+    </On>
+    <On id="core.mapeditor.item.view.starts" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.starts"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.starts"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.starts"/>
+      <Set name="order" value="500"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.starts"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.view.ambients" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.ambients"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.ambients"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.ambients"/>
+      <Set name="order" value="600"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.ambients"/>
+    </On>
+    <On id="core.mapeditor.item.view.blockedheights" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.blockedheights"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.blockedheights"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.blockedheights"/>
+      <Set name="order" value="700"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.blockedheights"/>
+    </On>
+    <On id="core.mapeditor.item.view.resources" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.resources"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.resources"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.resources"/>
+      <Set name="order" value="800"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.resources"/>
+    </On>
+    <On id="core.mapeditor.item.view.buildingspots" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.buildingspots"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.buildingspots"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.buildingspots"/>
+      <Set name="order" value="900"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.buildingspots"/>
+    </On>
+    <On id="core.mapeditor.item.view.logicalgrid" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.logicalgrid"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.logicalgrid"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.logicalgrid"/>
+      <Set name="order" value="1000"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.logicalgrid"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.view.detailedgrid" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.detailedgrid"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.detailedgrid"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.detailedgrid"/>
+      <Set name="order" value="1100"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.detailedgrid"/>
+    </On>
+    <On id="core.mapeditor.item.view.deposits" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.deposits"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.deposits"/>
+      <Set name="order" value="1200"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.deposits"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.view.doodads" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.doodads"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.doodads"/>
+      <Set name="order" value="1300"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.doodads"/>
+    </On>
+    <On id="core.mapeditor.item.view.animals" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.animals"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.animals"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.animals"/>
+      <Set name="order" value="1400"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.animals"/>
+    </On>
+    <On id="core.mapeditor.item.view.ghost" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.ghost"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.ghost"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.ghost"/>
+      <Set name="order" value="1500"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.ghost"/>
+    </On>
+    <On id="core.mapeditor.item.view.fog" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.fog"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.fog"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.fog"/>
+      <Set name="order" value="1600"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.fog"/>
+    </On>
+    <On id="core.mapeditor.item.view.ontop" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.ontop"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.ontop"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.ontop"/>
+      <Set name="order" value="1700"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.ontop"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.view.mapdata" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.mapdata"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.mapdata"/>
+      <Set name="emit" value="core.mapeditor.mapdata"/>
+      <Set name="order" value="1800"/>
+    </On>
+
+    <!-- tools -->
+    <On id="core.mapeditor.item.tools.check" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.tools.check"/>
+      <Set name="menu" value="tools"/>
+      <Set name="text" value="!core.mapeditor.item.tools.check"/>
+      <Set name="emit" value="core.mapeditor.check"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.mapeditor.item.tools.speed" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.tools.speed"/>
+      <Set name="menu" value="tools"/>
+      <Set name="text" value="!core.mapeditor.item.tools.speed"/>
+      <Set name="emit" value="core.mapeditor.speed"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.mapeditor.item.tools.mesh" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.tools.mesh"/>
+      <Set name="menu" value="tools"/>
+      <Set name="text" value="!core.mapeditor.item.tools.mesh"/>
+      <Set name="order" value="300"/>
+    </On>
+    <On id="core.mapeditor.item.tools.cursor" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.tools.cursor"/>
+      <Set name="menu" value="tools"/>
+      <Set name="text" value="!core.mapeditor.item.tools.cursor"/>
+      <Set name="emit" value="core.mapeditor.cursor"/>
+      <Set name="order" value="400"/>
+    </On>
+    <On id="core.mapeditor.item.tools.statistics" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.tools.statistics"/>
+      <Set name="menu" value="tools"/>
+      <Set name="text" value="!core.mapeditor.item.tools.statistics"/>
+      <Set name="emit" value="core.mapeditor.statistics"/>
+      <Set name="order" value="500"/>
+    </On>
+
+    <!-- moveto -->
+    <On id="core.mapeditor.item.moveto.centre" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.moveto.centre"/>
+      <Set name="menu" value="moveto"/>
+      <Set name="text" value="!core.mapeditor.item.moveto.centre"/>
+      <Set name="emit" value="core.mapeditor.moveto"/>
+      <Set name="params" value="player=0"/>
+      <Set name="order" value="100"/>
+    </On>
+
+    <!-- help -->
+    <On id="core.mapeditor.item.help.help" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.help.help"/>
+      <Set name="menu" value="help"/>
+      <Set name="text" value="!core.mapeditor.item.help.help"/>
+      <Set name="emit" value="core.mapeditor.help"/>
+      <Set name="order" value="100"/>
+      <Set name="shortcut" value="F1"/>
+    </On>
+
+    <!-- the icon bar (§2), in the maintainer's order -->
+    <On id="core.mapeditor.icon.new" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.new"/>
+      <Set name="icon" value="mapeditor/icons/new.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.new"/>
+      <Set name="emit" value="core.mapeditor.new"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="core.mapeditor.icon.open" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.open"/>
+      <Set name="icon" value="mapeditor/icons/open.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.open"/>
+      <Set name="emit" value="core.mapeditor.openmap"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="core.mapeditor.icon.save" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.save"/>
+      <Set name="icon" value="mapeditor/icons/save.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.save"/>
+      <Set name="emit" value="core.mapeditor.save"/>
+      <Set name="order" value="300"/>
+    </On>
+    <On id="core.mapeditor.icon.render" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.render"/>
+      <Set name="icon" value="mapeditor/icons/render.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.render"/>
+      <Set name="emit" value="core.mapeditor.render"/>
+      <Set name="order" value="400"/>
+    </On>
+    <On id="core.mapeditor.icon.add" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.add"/>
+      <Set name="icon" value="mapeditor/icons/add.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.add"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.add"/>
+      <Set name="order" value="500"/>
+      <Set name="mode" value="core.mapeditor.add"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.icon.remove" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.remove"/>
+      <Set name="icon" value="mapeditor/icons/remove.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.remove"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.remove"/>
+      <Set name="order" value="600"/>
+      <Set name="mode" value="core.mapeditor.remove"/>
+    </On>
+    <On id="core.mapeditor.icon.heights" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.heights"/>
+      <Set name="icon" value="mapeditor/icons/heights.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.heights"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.heights"/>
+      <Set name="order" value="700"/>
+      <Set name="mode" value="core.mapeditor.heights"/>
+    </On>
+    <On id="core.mapeditor.icon.cliffs" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.cliffs"/>
+      <Set name="icon" value="mapeditor/icons/cliffs.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.cliffs"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.cliffs"/>
+      <Set name="order" value="800"/>
+      <Set name="mode" value="core.mapeditor.cliffs"/>
+    </On>
+    <On id="core.mapeditor.icon.brushes" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.brushes"/>
+      <Set name="icon" value="mapeditor/icons/brushes.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.brushes"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.brushes"/>
+      <Set name="order" value="900"/>
+      <Set name="mode" value="core.mapeditor.brushes"/>
+    </On>
+    <On id="core.mapeditor.icon.copy" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.copy"/>
+      <Set name="icon" value="mapeditor/icons/copy.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.copy"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.copy"/>
+      <Set name="order" value="1000"/>
+      <Set name="mode" value="core.mapeditor.copy"/>
+    </On>
+    <On id="core.mapeditor.icon.fill" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.fill"/>
+      <Set name="icon" value="mapeditor/icons/fill.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.fill"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.fill"/>
+      <Set name="order" value="1100"/>
+      <Set name="mode" value="core.mapeditor.fill"/>
+    </On>
+    <On id="core.mapeditor.icon.select" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.select"/>
+      <Set name="icon" value="mapeditor/icons/select.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.select"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.select"/>
+      <Set name="order" value="1200"/>
+      <Set name="mode" value="core.mapeditor.select"/>
+    </On>
+    <On id="core.mapeditor.icon.starts" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.starts"/>
+      <Set name="icon" value="mapeditor/icons/starts.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.starts"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.starts"/>
+      <Set name="order" value="1300"/>
+      <Set name="mode" value="core.mapeditor.starts"/>
+    </On>
+    <On id="core.mapeditor.icon.rotate" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.rotate"/>
+      <Set name="icon" value="mapeditor/icons/rotate.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.rotate"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.rotate"/>
+      <Set name="order" value="1400"/>
+      <Set name="mode" value="core.mapeditor.rotate"/>
+    </On>
+    <On id="core.mapeditor.icon.harbours" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.harbours"/>
+      <Set name="icon" value="mapeditor/icons/harbours.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.harbours"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.harbours"/>
+      <Set name="order" value="1500"/>
+      <Set name="mode" value="core.mapeditor.harbours"/>
+      <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.icon.routes" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.routes"/>
+      <Set name="icon" value="mapeditor/icons/routes.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.routes"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.routes"/>
+      <Set name="order" value="1600"/>
+      <Set name="mode" value="core.mapeditor.routes"/>
+    </On>
+    <On id="core.mapeditor.icon.environment" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.environment"/>
+      <Set name="icon" value="mapeditor/icons/environment.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.environment"/>
+      <Set name="order" value="1700"/>
+    </On>
+    <On id="core.mapeditor.icon.logic" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.logic"/>
+      <Set name="icon" value="mapeditor/icons/logic.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.logic"/>
+      <Set name="order" value="1800"/>
+    </On>
+  </Listeners>
+</Intents>

@@ -10,7 +10,7 @@ here, to be confirmed; facts about the original keep the tags of the document th
 
 ## 1. What is already fixed [binding]
 
-- The base game is built into the engine as built-in mods: `core.game`, `core.mainmenu`, later `core.lobby` (§11a);
+- The base game is built into the engine as built-in mods: `core.game`, `core.mainmenu`, `core.mapeditor`, later `core.lobby` (§11a);
   they are always loaded, first, and cannot be switched off (maintainer, 2026-10-22). They keep a mod's identity and
   extension points: other mods name them as dependencies, override their game rules by name, listen to and replace
   their intents, patch their documents and assets, and change their registry entries.
@@ -116,7 +116,7 @@ editor tooling. Machine-written files (conversion records, caches) are JSON.
 
 | Source | Location | Notes |
 |---|---|---|
-| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (sadk-remake `src/Mods`: the gameplay mods, `sadk-mcp`, `tools.assetbrowser`, `tools.mapviewer`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
+| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (sadk-remake `src/Mods`: the gameplay mods, `sadk-mcp`, `tools.assetbrowser`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
 | received from peers | `<game folder>/mods/received/<id>-<version>-<hash>/` | kept apart from the player's own; used only for matches that need them; pruned by age |
 | development | folders given with `--mod-dir=<folder>[;<folder>]` | for working on a mod without copying it; wins over a player mod of the same id |
 
@@ -732,6 +732,7 @@ above the installation, below every other mod), and dependencies on them by id. 
 |---|---|---|
 | `core.game` | simulation + client | the game's content (it fills the engine's registry from the original's property scripts) and the logic that uses it, systems, `logic.*`, rendering and HUD, and the match networking: it behaves like a server already (lockstep, joining, the referee). Its assemblies are the engine's `Sadk.Simulation` (no Godot, namespace `Core.Game` with one sub-namespace per folder, `Core.Game.Village`, …) and `Sadk.Client` (Godot, `Core.Game.Rendering`), so another mod (a map editor) can require core.game and use its renderer. [implemented: the data stage (the original's property scripts, 892 records) and the renderer's entry point; the rest planned] |
 | `core.mainmenu` | client | the main menu of `menumain.xml` over the 3D lobby village, made entirely of the panels and entries the mods declare through intents, its own included (§11a.4) [implemented]. Its assembly: `Sadk.MainMenu` (an assembly of its own: the loader reads a mod's entry points, intents and registrations from its assemblies, one mod id per assembly) |
+| `core.mapeditor` | client | the map editor ([map-editor.md](map-editor.md)): the map's world standing still, edited through core.game's set-up mode (`Core.Game.Editing`, in core.game's simulation assembly), shown by core.game's renderer, its screen built from `mapeditor/screen.xml` and the open registries of `Core.MapEditor.MapEditorParts`, its menus and icons declared through intents like the main menu's entries [version 1 in progress]. Its assembly: `Sadk.MapEditor` |
 | `core.lobby` | client + network | the lobby world only: the traffic while the player is in the lobby (village, chat, rooms); it starts matches through `core.game`'s intents [planned] |
 
 The engine holds the vocabulary every mod builds on [the maintainer's decision
@@ -747,19 +748,17 @@ host) with its client code left out, as every mod's is there.
 
 The development tools are mods in `mods/`, on by default. `tools.assetbrowser` (requires the built-in `core.mainmenu`)
 adds "Asset browser" (a mode) and "Check all assets" (an overlay) to the main menu's "Mods & tools" panel
-(`core.mainmenu.extras`, §11a.4) [implemented]. `tools.mapviewer`
-(requires `core.game` and `core.mainmenu`) adds "Map viewer" (the mode `tools.mapviewer.open {map?, overlay?, ontop?,
-back?, x?, z?, yaw?, pitch?, distance?}`): every map package drawn by core.game's renderer outside a match, with
-switchable overlays of what the map stores (grid bits, resources, deposits, blocking doodads, animals and roam ranges,
-spawn points, ship routes, harbours with exits and docks, start and chest positions, ambient sounds, continents,
-patterns; optionally through the hills), their legend and an inspector of the cell under the mouse [implemented,
-sadk-remake 7cb8012]. It builds against core.game's Godot assembly (`Sadk.Client`).
+(`core.mainmenu.extras`, §11a.4) [implemented]. Maps are viewed in the built-in map editor `core.mapeditor`
+([map-editor.md](map-editor.md)), which adds "Map editor" there: its View menu holds the overlays of what the map
+stores (grid bits, resources, deposits, blocking doodads, animals and roam ranges, spawn points, ship routes, harbours
+with exits and docks, start and chest positions, ambient sounds, continents, patterns; optionally through the hills),
+their legend and the cell under the cursor [implemented].
 
 `core.game` adds "Free game" and "Load game" to the main menu's single-player panel the same way (listeners in its
 `intents.xml` on `engine.start` emit `core.mainmenu.addmenuitem`), and starts a campaign map on the menu's event
 `core.mainmenu.campaignmap` (§11a.4). Its `mod.xml` names `core.mainmenu` as an `Optional`
 dependency, which orders the two built-in mods; the load order is `core.mainmenu` → `core.game` → every other mod
-(`tools.assetbrowser`, `tools.mapviewer`, …) [implemented, sadk-remake 636da4c; the screens in [sim-boundary.md](sim-boundary.md) §6.16].
+(`tools.assetbrowser`, …) [implemented, sadk-remake 636da4c; the screens in [sim-boundary.md](sim-boundary.md) §6.16].
 
 ### 11a.2 Modes, overlays, handlers, events, listeners, routes [implemented]
 
@@ -862,7 +861,7 @@ the mod's `ModContext`, `IntentEmitter`, `VirtualFileSystem`, `AssetCache`, entr
   text language, [assets.md](assets.md) §8), `engine.options { tab? }` (the Options screen, a modal overlay the game
   hosts; core.mainmenu's "!SETTINGS" entry and the map view open it, [renderer.md](renderer.md) §19).
 - **Dependencies.** A mod whose listener or route emits another mod's intent names that mod among its dependencies
-  (`tools.assetbrowser` requires `core.mainmenu`, `tools.mapviewer` requires `core.game`, whose renderer it uses), else a warning; the version range is the contract's version. Mods
+  (`tools.assetbrowser` requires `core.mainmenu`), else a warning; the version range is the contract's version. Mods
   share no types: another mod's intent is emitted as a key and plain data, never with its record.
 - **At load** (step 8): problems in a mod's own declarations are errors (the set does not load): a declaration
   without code, a class or method not found, a parameter list that differs from the record, a namespace broken, an id

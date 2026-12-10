@@ -1,0 +1,422 @@
+using Core.Game.Rendering;
+using Godot;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
+using Sadk.Engine.Text;
+using Sadk.Presentation.Rendering;
+using Sadk.Presentation.Ui;
+using Sadk.Session;
+
+namespace Core.MapEditor;
+
+/// <summary>
+/// <c>core.mapeditor.open {map?, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?, resume?}</c>: the map editor (docs/remake/map-editor.md)
+/// on a map package (its logical path or name; the first map package of the installation when absent): its world built for
+/// editing (no new game, no script, no tick), shown by core.game's renderer with the world's feeds, under the editor's screen.
+/// <c>mode</c> is the editing mode to start in (Heights when absent); <c>back</c> the intent that Exit editor emits (the main menu
+/// when absent); <c>overlay</c> names overlays shown at the start besides those on at first, comma-separated, each an overlay's id
+/// or its id without <c>core.mapeditor.overlay.</c> (<c>buildingspots,data.routes,ontop</c>; <c>data.all</c> every layer of the map's
+/// data); the camera parameters are <c>core.game.mapview</c>'s. <c>resume</c> takes up the session the editor put aside
+/// (File, New's empty map; the map left for a test play, map-editor.md §8) with its history, its camera, its mode and its overlays
+/// instead of reading a map. For an unattended picture:
+/// <code><![CDATA[
+/// --emit=core.mapeditor.open?map=MP_2P_steinfjord&distance=150 --shot-after=10 --shot=out.png
+/// --emit=core.mapeditor.open?map=MP_6P_ship_ahoi&overlay=data.routes,data.harbors,ontop&distance=250 --shot-after=15 --shot=out.png
+/// ]]></code>
+/// </summary>
+[Mode("core.mapeditor.open")]
+public sealed class MapEditorMode : Mode<MapEditorParams>
+{
+    readonly MapEditorMod mod;
+    readonly ModContext ctx;
+    EditorView? view;
+
+    public MapEditorMode(MapEditorMod mod, ModContext ctx)
+    {
+        this.mod = mod;
+        this.ctx = ctx;
+    }
+
+    protected override object? Enter(MapEditorParams p)
+    {
+        view = new EditorView(mod, ctx, new RenderContext(ctx), Intents, p);
+        mod.View = view;
+        return view;
+    }
+
+    public override void Exit()
+    {
+        if (mod.View == view) mod.View = null;
+        view?.Close();
+        view = null;
+    }
+}
+
+/// <summary>
+/// The parameters of <c>core.mapeditor.open</c> (see <see cref="MapEditorMode"/>).
+/// </summary>
+public sealed record MapEditorParams(string? Map = null, string? Mode = null, string? Back = null, float? X = null, float? Z = null,
+    float? Yaw = null, float? Pitch = null, float? Distance = null, bool Resume = false, string? Overlay = null);
+
+/// <summary>
+/// The open editor's node: core.game's map renderer showing the edited world (its feeds: map objects, animals, the map's changes),
+/// the orbit camera driven by the editor's own keys and buttons, the node of the marks (cursors, overlays), the active mode, and
+/// the screen (<see cref="EditorScreen"/>). Input over the map goes to the editor's keys first (the modes' keys, Undo, Redo, Ctrl +
+/// scroll), then to the active mode, then to the camera.
+/// </summary>
+public sealed partial class EditorView : Node3D
+{
+    readonly MapEditorMod mod = null!;
+    readonly ModContext? modContext;
+    readonly IntentEmitter intents = null!;
+    readonly MapEditorParams p = null!;
+    readonly MapRenderer renderer = null!;
+    readonly OrbitCamera camera = null!;
+    readonly Node3D marks = new() { Name = "Marks" };
+    readonly Dictionary<string, IEditorOverlay> overlays = new(StringComparer.Ordinal);
+    WorldFeeds? feeds;
+    MapData? shown;
+    Vector2 dragFrom;
+    bool panning, turning;
+    double clockNow;
+    IReadOnlyList<string>? restoreOverlays;
+    string? back;
+
+    /// <summary>
+    /// For Godot, which makes a node type's objects itself in some cases.
+    /// </summary>
+    public EditorView() { }
+
+    public EditorView(MapEditorMod mod, ModContext ctx, RenderContext rc, IntentEmitter intents, MapEditorParams p)
+    {
+        Name = "MapEditor";
+        this.mod = mod;
+        modContext = ctx;
+        this.intents = intents;
+        this.p = p;
+        renderer = new MapRenderer(rc, rc.Settings);
+        AddChild(renderer);
+        camera = new OrbitCamera(renderer) { Takes = CameraTakes };
+        AddChild(camera);
+        AddChild(marks);
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
+        AddChild(hud);
+        var ui = UiTheme.Root("Ui");
+        hud.AddChild(ui);
+        uiRoot = ui;
+
+        // the session: one put aside (resume), or the map read from its package
+        var stash = p.Resume ? mod.TakeStash() : null;
+        if (!p.Resume) mod.DropStash(rc.Vfs);
+        var path = stash?.Session.PackagePath ?? p.Map ?? rc.Vfs.Enumerate(Sadk.Engine.Assets.AssetKinds.Map).FirstOrDefault()?.Path;
+        EditorSession session;
+        try
+        {
+            if (stash is not null) session = stash.Session;
+            else
+            {
+                if (path is null) throw new FileNotFoundException("no map package in the installation");
+                if (ctx.Simulation is not { } catalog) throw new InvalidOperationException("the mod set has no simulation");
+                session = OpenPackage(catalog, rc, path);
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException or InvalidOperationException
+                                      or FormatException or ArgumentException)
+        {
+            ui.AddChild(new Label { Text = $"{path}: {e.Message}", AutoTranslateMode = AutoTranslateModeEnum.Disabled });
+            GD.PrintErr($"core.mapeditor: {path}: {e.Message}");
+            return;
+        }
+        Ui = ui;
+
+        // the world's feeds, as a match's (WorldFeeds): the shown map takes the world's grids after the build, its objects come
+        // from the build's events and every edit's after it; a session taken up again hands the new feeds what its world
+        // announced before (Replay)
+        var world = session.World;
+        var palette = MatchView.PlayerPalette(rc);
+        feeds = new WorldFeeds(palette);
+        var colours = new PlayerColours(palette);
+        feeds.Objects.Colours = colours;
+        feeds.Objects.ServesHarbour = id => world.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
+        TakeGrids(session.Opened, world.Map!);
+        shown = MapData.Load(rc, session.Loaded.Ref.Path, session.Opened, feeds.Objects, colours);
+        renderer.Show(shown);
+        float tickSeconds = 0.1f;
+        feeds.Install(new FeedTarget(rc, renderer, shown, world, Clock, tickSeconds));
+        session.Journal.AddRange(world.TakeEvents());
+        var announced = session.Replay();
+        if (announced.Length > 0) feeds.Apply(new TickRecord(-1, true, announced, null, 0), world);
+
+        if (stash is null && session.PackagePath is { } opened) EditorSettings.Remember(ctx.Settings, opened);
+        PutMenus(session);
+        Context = new EditorContext(ctx, rc, intents, session, renderer, shown, camera, marks, SetMode);
+        Context.MapEdited += _ => Context.Edited();
+        Context.OverlayQuery = overlays.ContainsKey;
+        Screen = new EditorScreen(mod, Context, ui);
+        if (stash?.Pose(camera) != true) PoseCamera();
+        var mode = stash?.Mode ?? p.Mode ?? Modes.HeightsMode.Id;
+        if (!SetMode(mode)) SetMode(Modes.HeightsMode.Id);
+        Context.Say(string.Format(Locale.Fetch("!core.mapeditor.message.opened"), session.Name, shown.Map.Width, shown.Map.Height));
+        GD.Print($"core.mapeditor: {session.PackagePath ?? session.Name} open, {shown.Map.Width} × {shown.Map.Height} cells");
+        MapEditorParts.RaiseOpened(Context);
+        MapPackages.LoadEditorXml(Context, stash is not null ? stash.Sidecar : session.SidecarRead);
+        restoreOverlays = stash?.Overlays;
+        back = stash?.Back ?? p.Back;
+    }
+
+    /// <summary>
+    /// The open editor's context; null when the map did not open.
+    /// </summary>
+    public EditorContext? Context { get; }
+
+    /// <summary>
+    /// The screen; null when the map did not open.
+    /// </summary>
+    public EditorScreen? Screen { get; }
+
+    /// <summary>
+    /// The overlays switched on (the View menu's check boxes).
+    /// </summary>
+    public IReadOnlyCollection<string> OverlaysShown => overlays.Keys;
+
+    // the clock the characters and doors run on: the world stands still, the presentation's time runs (map-editor.md, Tools,
+    // Game speed: the speed of the drawn world only)
+    SimClock Clock() => new(0, 0.1, clockNow, clockNow, 0, 0, 1, 1, false, default);
+
+    static void TakeGrids(Sadk.Formats.Map.S2mMap shown, IMapView world)
+    {
+        shown.Heights = world.Heights.ToArray();
+        shown.Patterns = world.Patterns.ToArray();
+        shown.GridStates = world.GridStates.ToArray();
+        shown.Territory = world.Territory.ToArray();
+    }
+
+    void PoseCamera()
+    {
+        if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
+        if (p.Yaw is { } yaw) camera.Yaw = Mathf.DegToRad(yaw);
+        if (p.Pitch is { } pitch) camera.Pitch = Mathf.DegToRad(pitch);
+        if (p.Distance is { } d) camera.Distance = d;
+        camera.Apply();
+    }
+
+    // ── Modes ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    bool SetMode(string id)
+    {
+        if (Context is not { } c || MapEditorParts.Modes.Get(id) is not { } type) return false;
+        if (type.RemakeOnly && c.Session.Format != MapFormat.Remake) return false;
+        if (c.ModeId == id) return true;
+        c.Mode?.Dispose();
+        c.Mode = type.Create(c);
+        c.ModeId = id;
+        c.RaiseModeChanged();
+        return true;
+    }
+
+    // ── Overlays ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Switches the overlay of the id on or off (the View menu's check box).
+    /// </summary>
+    public void ToggleOverlay(string id) => ShowOverlay(id, !overlays.ContainsKey(id));
+
+    /// <summary>
+    /// Shows or hides the overlay of the id (<see cref="MapEditorParts.Overlays"/>).
+    /// </summary>
+    public void ShowOverlay(string id, bool on)
+    {
+        if (Context is not { } c) return;
+        if (!on)
+        {
+            if (overlays.Remove(id, out var o))
+            {
+                o.Node.QueueFree();
+                o.Dispose();
+            }
+        }
+        else if (!overlays.ContainsKey(id) && MapEditorParts.Overlays.Get(id) is { } type)
+        {
+            var o = type.Create(c);
+            marks.AddChild(o.Node);
+            overlays[id] = o;
+        }
+        Screen?.Refresh();
+    }
+
+    /// <summary>
+    /// The editor's sound is a match's (<see cref="Sadk.Presentation.Audio.MatchAudio"/> over the standing world, with the
+    /// editor's clock): the main menu's music hands over to the game's music of the first player slot's tribe (the battle loop
+    /// never comes, nothing fights), the listener follows the camera, and the map's ambient sounds play where they lie when the
+    /// map is opened. [TODO] ambient sounds added or removed in the editor are heard after the map is opened again.
+    /// </summary>
+    void StartAudio(EditorContext c)
+    {
+        var world = c.Session.World;
+        int local = 0;
+        if (world.View<IPlayerContactsView>() is { } players)
+            for (int i = 0; i < players.Slots; i++)
+                if (players.IsActive(i)) { local = i; break; }
+        var geometry = c.Geometry;
+        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, world, Clock, renderer.Camera,
+            (x, z) => geometry.HeightAt(x, z), local);
+        AddChild(audio);
+        audio.PlaceEmitters(Core.Game.Rendering.Audio.MapAmbients.Emitters(c.Session.Opened.Ambients, cell => geometry.CellCenter(cell)));
+    }
+
+    // ── Frames and input ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    // the screen's controls never keep the keyboard (EditorKeyboard)
+    Control? uiRoot;
+    EditorKeyboard? keyboard;
+
+    // the game's music in the editor instead of the main menu's (the maintainer, 2026-12-10)
+    Sadk.Presentation.Audio.MatchAudio? audio;
+
+    public override void _Ready()
+    {
+        if (uiRoot is not null) keyboard = new EditorKeyboard(uiRoot);
+        if (Context is not { } c) return;
+        StartAudio(c);
+        c.MapEdited += cells =>
+        {
+            foreach (var o in overlays.Values) o.MapChanged(cells);
+        };
+        if (restoreOverlays is { } shownBefore)
+            foreach (var id in shownBefore) ShowOverlay(id, true);
+        else
+            foreach (var o in MapEditorParts.Overlays.All)
+                if (o.OnAtFirst) ShowOverlay(o.Id, true);
+        foreach (var id in AskedOverlays(p.Overlay)) ShowOverlay(id, true);
+        ViewReady();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Context is not { } c || feeds is null) return;
+        clockNow += delta * speed;
+        Publish();
+        var vp = GetViewport();
+        var mouse = vp.GetMousePosition();
+        var hover = vp.GuiGetHoveredControl() is null && renderer.Pick(mouse) is { } at ? c.PointAt(at) : null;
+        if (hover != c.Hover) c.Hover = hover;
+        c.Mode?.Process(delta, hover);
+        Publish();
+        feeds.Frame();
+        Screen?.Frame();
+    }
+
+    // the world's events since the last frame to the feeds: the map's changes first, then the entities
+    void Publish()
+    {
+        if (Context is not { } c || feeds is null) return;
+        var events = c.Session.World.TakeEvents();
+        if (events.Length == 0) return;
+        c.Session.Journal.AddRange(events);
+        var record = new TickRecord(0, true, events, null, 0);
+        feeds.NoteMapChanges(record);
+        feeds.Apply(record, c.Session.World);
+        feeds.Flush();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Context is not { } c) return;
+        // a click on the map takes the keyboard back from a text field
+        if (e is InputEventMouseButton { Pressed: true } && GetViewport().GuiGetFocusOwner() is not null) GetViewport().GuiReleaseFocus();
+        if (Shortcut(e, c) || CameraButtons(e) || c.Mode?.Input(e, c.Hover) == true) GetViewport().SetInputAsHandled();
+    }
+
+    // the editor's own keys: Ctrl + Z, Ctrl + Y (and Ctrl + Shift + Z), the modes' keys, Ctrl + scroll for the radius
+    bool Shortcut(InputEvent e, EditorContext c)
+    {
+        if (e is InputEventMouseButton { Pressed: true, CtrlPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
+        {
+            if (c.Mode?.HasRadius != true) return false;
+            c.Tools.Radius += w.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
+            return true;
+        }
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return false;
+        // the menus' shortcuts first (Edit, Undo is Ctrl + Z there); Ctrl + Shift + Z redoes as well
+        if (Screen?.HandleShortcut(k) == true) return true;
+        if (k.CtrlPressed && k.ShiftPressed && k.Keycode == Key.Z)
+        {
+            c.Redo();
+            return true;
+        }
+        if (k.CtrlPressed || k.AltPressed || k.MetaPressed) return false;
+        foreach (var m in MapEditorParts.Modes.All)
+            if (m.Key != Key.None && m.Key == k.Keycode) return SetMode(m.Id) || true;
+        return false;
+    }
+
+    // the editor's camera buttons: the middle button drags the view, with Shift it turns it (the left and the right button are
+    // the tools')
+    bool CameraButtons(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle } b)
+        {
+            panning = b.Pressed && !b.ShiftPressed;
+            turning = b.Pressed && b.ShiftPressed;
+            dragFrom = b.Position;
+            return true;
+        }
+        if (e is InputEventMouseMotion m && (panning || turning))
+        {
+            var d = m.Position - dragFrom;
+            dragFrom = m.Position;
+            if (panning) camera.Pan(new Vector3(-d.X, 0, -d.Y) * camera.Distance * 0.0015f);
+            else
+            {
+                camera.Yaw -= d.X * 0.006f;
+                camera.Pitch = Math.Clamp(camera.Pitch + d.Y * 0.006f, Mathf.DegToRad(2), Mathf.DegToRad(89));
+                camera.Apply();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // the camera takes the keys the editor does not use (the arrows, Q, E, W, D, …) and the wheel without Ctrl; never the left and
+    // the right button, which are the tools'
+    bool CameraTakes(InputEvent e) => e switch
+    {
+        InputEventMouseButton b => b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !b.CtrlPressed,
+        InputEventMouseMotion => false,
+        InputEventKey k => !k.CtrlPressed && !MapEditorParts.Modes.All.Any(m => m.Key == k.Keycode) && k.Keycode != Key.Space,
+        _ => true,
+    };
+
+    /// <summary>
+    /// File, Exit editor: back to where the editor was opened from, after asking what becomes of unsaved changes
+    /// (map-editor.md §3, File).
+    /// </summary>
+    public void Exit() => AskUnsaved(() => intents.Emit(Intent.Parse(back ?? "core.mainmenu.main")));
+
+    /// <summary>
+    /// Takes the map away and closes the editor (the mode was left).
+    /// </summary>
+    public void Close()
+    {
+        keyboard?.Dispose();
+        keyboard = null;
+        Objects.SoundPreview.Stop();
+        audio?.Close();
+        audio = null;
+        if (Context is { } c)
+        {
+            MapEditorParts.RaiseClosing(c);
+            c.Mode?.Dispose();
+            c.Mode = null;
+        }
+        foreach (var o in overlays.Values) o.Dispose();
+        overlays.Clear();
+        Closed();
+        Screen?.Dispose();
+        feeds?.Dispose();
+        renderer.Clear();
+        shown?.Dispose();
+        shown = null;
+    }
+}

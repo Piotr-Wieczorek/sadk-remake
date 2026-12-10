@@ -1,0 +1,71 @@
+// core.mapeditor's texts of the object list, the brushes and the modes Add, Remove, Brushes, Fill and Select (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.tab.objects	Objects
+!core.mapeditor.tab.brushes	Brushes
+!core.mapeditor.objects.deposits	Deposits
+!core.mapeditor.objects.resources	Resources
+!core.mapeditor.objects.textures	Textures
+!core.mapeditor.objects.doodads	Doodads
+!core.mapeditor.objects.blockingdoodads	Blocking doodads
+!core.mapeditor.objects.caves	Caves
+!core.mapeditor.objects.animals	Animals
+!core.mapeditor.objects.ambients	Ambient sounds
+!core.mapeditor.objects.buildings	Buildings
+!core.mapeditor.objects.ships	Ships
+!core.mapeditor.objects.chests	Chests
+!core.mapeditor.objects.spawns	Spawn points
+!core.mapeditor.objects.namedpoints	Named points
+!core.mapeditor.objects.ship	Ship
+!core.mapeditor.objects.later	Not in version 1: the saved map holds no buildings, ships or chests (the original's map export removes them); they come with the remake's map format
+!core.mapeditor.objects.chosen	{0}: {1}
+!core.mapeditor.objects.nothing	Nothing chosen: choose an entry in the object list
+!core.mapeditor.objects.choose	Choose an entry in the object list first
+!core.mapeditor.objects.picked	Taken from the map: {0}, {1}
+!core.mapeditor.objects.nothinghere	Nothing here to take
+!core.mapeditor.objects.biome	Biome
+!core.mapeditor.objects.search	Search all sections…
+!core.mapeditor.objects.player	Player
+!core.mapeditor.objects.playern	Player {0}
+!core.mapeditor.objects.rename	Rename
+!core.mapeditor.objects.renamefailed	That name is empty or taken
+!core.mapeditor.objects.namedpoint.new	New named point
+!core.mapeditor.objects.namedpoint.prefix	Point
+!core.mapeditor.biome.all	All biomes
+!core.mapeditor.biome.meadow	Meadow
+!core.mapeditor.biome.highland	Highland
+!core.mapeditor.biome.mediterranean	Mediterranean
+!core.mapeditor.biome.snow	Snow
+!core.mapeditor.biome.lava	Lava
+!core.mapeditor.biome.unused	Marked “do not use”
+!core.mapeditor.option.probability	Probability %
+!core.mapeditor.add.help	Left: add · Shift + left: take what lies there · right: remove the chosen entry · Ctrl + wheel: radius
+!core.mapeditor.add.replace	Allow replacements
+!core.mapeditor.remove.help	Left: remove the objects in the radius (held: along the way) · Ctrl + wheel: radius
+!core.mapeditor.fill.help	Left: fill the connected cells with the chosen entry (stops at the coast, cliffs and the selection's edge)
+!core.mapeditor.fill.checktexture	Check texture
+!core.mapeditor.fill.onlyone	Fill does not place this entry: it is one object per click (use Add)
+!core.mapeditor.fill.outside	Nothing to fill there (outside the map or the selection)
+!core.mapeditor.fill.done	Fill: {0:N0} cells reached, {1:N0} placed
+!core.mapeditor.select.help	Drag: select a rectangle · Shift: add · Ctrl: take away · Alt + click: cells of the same texture · Esc: clear
+!core.mapeditor.select.clear	Clear selection (Esc)
+!core.mapeditor.select.count	{0:N0} cells selected
+!core.mapeditor.select.cleared	Selection cleared
+!core.mapeditor.brushes.help	Left: paint · right: remove what the brush paints · held: along the way · Ctrl + wheel: radius
+!core.mapeditor.brushes.chosen	{0} ({1})
+!core.mapeditor.brushes.none	No brush chosen: choose one in the brush list
+!core.mapeditor.brushes.choose	Choose a brush in the brush list first
+!core.mapeditor.brushes.form.spread	spread over the circle
+!core.mapeditor.brushes.form.scatter	the original's scatter
+!core.mapeditor.brushes.new	New
+!core.mapeditor.brushes.newname	New brush
+!core.mapeditor.brushes.duplicate	Duplicate
+!core.mapeditor.brushes.copyof	{0} (copy)
+!core.mapeditor.brushes.delete	Delete
+!core.mapeditor.brushes.cannotdelete	A brush of the game or of a mod cannot be deleted (only your changed copy of it)
+!core.mapeditor.brushes.source.original	original
+!core.mapeditor.brushes.source.mod	mod
+!core.mapeditor.brushes.source.user	yours
+!core.mapeditor.brushes.name	Name
+!core.mapeditor.brushes.form	Paints
+!core.mapeditor.brushes.size	Distance
+!core.mapeditor.brushes.removeentry	Take the entry out of the brush
+!core.mapeditor.brushes.addentry	Add the object list's chosen entry

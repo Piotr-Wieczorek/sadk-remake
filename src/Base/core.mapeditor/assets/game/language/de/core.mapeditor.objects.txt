@@ -1,0 +1,71 @@
+// Texte von core.mapeditor für die Objektliste, die Pinsel und die Modi Setzen, Entfernen, Pinsel, Füllen und Auswahl (Schlüssel TAB Text); {0}, {1}, ... füllt der Code
+!core.mapeditor.tab.objects	Objekte
+!core.mapeditor.tab.brushes	Pinsel
+!core.mapeditor.objects.deposits	Vorkommen
+!core.mapeditor.objects.resources	Bodenschätze
+!core.mapeditor.objects.textures	Texturen
+!core.mapeditor.objects.doodads	Dekoration
+!core.mapeditor.objects.blockingdoodads	Blockierende Dekoration
+!core.mapeditor.objects.caves	Höhlen
+!core.mapeditor.objects.animals	Tiere
+!core.mapeditor.objects.ambients	Umgebungsgeräusche
+!core.mapeditor.objects.buildings	Gebäude
+!core.mapeditor.objects.ships	Schiffe
+!core.mapeditor.objects.chests	Truhen
+!core.mapeditor.objects.spawns	Spawnpunkte
+!core.mapeditor.objects.namedpoints	Benannte Punkte
+!core.mapeditor.objects.ship	Schiff
+!core.mapeditor.objects.later	Nicht in Version 1: die gespeicherte Karte enthält keine Gebäude, Schiffe oder Truhen (der Kartenexport des Originals entfernt sie); sie kommen mit dem Kartenformat des Remakes
+!core.mapeditor.objects.chosen	{0}: {1}
+!core.mapeditor.objects.nothing	Nichts gewählt: wähle einen Eintrag in der Objektliste
+!core.mapeditor.objects.choose	Wähle zuerst einen Eintrag in der Objektliste
+!core.mapeditor.objects.picked	Von der Karte übernommen: {0}, {1}
+!core.mapeditor.objects.nothinghere	Hier liegt nichts zum Übernehmen
+!core.mapeditor.objects.biome	Biom
+!core.mapeditor.objects.search	In allen Abschnitten suchen…
+!core.mapeditor.objects.player	Spieler
+!core.mapeditor.objects.playern	Spieler {0}
+!core.mapeditor.objects.rename	Umbenennen
+!core.mapeditor.objects.renamefailed	Der Name ist leer oder schon vergeben
+!core.mapeditor.objects.namedpoint.new	Neuer benannter Punkt
+!core.mapeditor.objects.namedpoint.prefix	Punkt
+!core.mapeditor.biome.all	Alle Biome
+!core.mapeditor.biome.meadow	Wiese
+!core.mapeditor.biome.highland	Hochland
+!core.mapeditor.biome.mediterranean	Mittelmeer
+!core.mapeditor.biome.snow	Schnee
+!core.mapeditor.biome.lava	Lava
+!core.mapeditor.biome.unused	Als „nicht verwenden“ markiert
+!core.mapeditor.option.probability	Wahrscheinlichkeit %
+!core.mapeditor.add.help	Links: setzen · Umschalt + links: übernehmen, was dort liegt · rechts: den gewählten Eintrag entfernen · Strg + Rad: Radius
+!core.mapeditor.add.replace	Ersetzen erlauben
+!core.mapeditor.remove.help	Links: die Objekte im Radius entfernen (gehalten: entlang des Wegs) · Strg + Rad: Radius
+!core.mapeditor.fill.help	Links: die verbundenen Felder mit dem gewählten Eintrag füllen (endet an der Küste, an Klippen und am Rand der Auswahl)
+!core.mapeditor.fill.checktexture	Textur prüfen
+!core.mapeditor.fill.onlyone	Füllen setzt diesen Eintrag nicht: er ist ein Objekt pro Klick (Hinzufügen benutzen)
+!core.mapeditor.fill.outside	Dort gibt es nichts zu füllen (außerhalb der Karte oder der Auswahl)
+!core.mapeditor.fill.done	Füllen: {0:N0} Felder erreicht, {1:N0} gesetzt
+!core.mapeditor.select.help	Ziehen: ein Rechteck auswählen · Umschalt: hinzufügen · Strg: abziehen · Alt + Klick: Felder derselben Textur · Esc: leeren
+!core.mapeditor.select.clear	Auswahl leeren (Esc)
+!core.mapeditor.select.count	{0:N0} Felder ausgewählt
+!core.mapeditor.select.cleared	Auswahl geleert
+!core.mapeditor.brushes.help	Links: malen · rechts: entfernen, was der Pinsel malt · gehalten: entlang des Wegs · Strg + Rad: Radius
+!core.mapeditor.brushes.chosen	{0} ({1})
+!core.mapeditor.brushes.none	Kein Pinsel gewählt: wähle einen in der Pinselliste
+!core.mapeditor.brushes.choose	Wähle zuerst einen Pinsel in der Pinselliste
+!core.mapeditor.brushes.form.spread	über den Kreis verteilt
+!core.mapeditor.brushes.form.scatter	die Streuung des Originals
+!core.mapeditor.brushes.new	Neu
+!core.mapeditor.brushes.newname	Neuer Pinsel
+!core.mapeditor.brushes.duplicate	Duplizieren
+!core.mapeditor.brushes.copyof	{0} (Kopie)
+!core.mapeditor.brushes.delete	Löschen
+!core.mapeditor.brushes.cannotdelete	Ein Pinsel des Spiels oder eines Mods lässt sich nicht löschen (nur deine geänderte Kopie davon)
+!core.mapeditor.brushes.source.original	Original
+!core.mapeditor.brushes.source.mod	Mod
+!core.mapeditor.brushes.source.user	deiner
+!core.mapeditor.brushes.name	Name
+!core.mapeditor.brushes.form	Malt
+!core.mapeditor.brushes.size	Abstand
+!core.mapeditor.brushes.removeentry	Den Eintrag aus dem Pinsel nehmen
+!core.mapeditor.brushes.addentry	Den gewählten Eintrag der Objektliste hinzufügen

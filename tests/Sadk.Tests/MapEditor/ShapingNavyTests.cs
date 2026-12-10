@@ -1,0 +1,175 @@
+using Core.Game.Editing;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+using Sadk.Tests.Simulation;
+using Xunit;
+
+namespace Sadk.Tests.MapEditor;
+
+/// <summary>
+/// The harbours and sea routes in set-up mode (<see cref="MapEditing"/>, docs/remake/map-editor.md §4.3, Harbours and Routes) on
+/// a converted shipped map with harbours: placement by the original's rules with its two wrong-cell reads fixed, removal with the
+/// routes, routes found by the navy's route search and shaped through waypoints; every edit undone gives the map part back byte
+/// for byte.
+/// </summary>
+public sealed class ShapingNavyTests
+{
+    const string ShipAhoi = "MP_6P_ship_ahoi";
+
+    static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
+
+    /// <summary>
+    /// A harbour of the map removed takes its routes and its bits with it; put back by the editor's rules on its cell it gets its
+    /// exits and docks again; a route found between it and its old partner joins them with a buoy at each end. Each edit undone
+    /// and redone gives the map part back exactly.
+    /// </summary>
+    [Fact]
+    public void HarboursAndRoutesAreRemovedPlacedAndUndone()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        var h = navy.Harbours.First(x => navy.RoutesOf(x.Id).Any());
+        var type = h.Type!;
+        var cell = h.Cell;
+        int routes = navy.Routes.Count, harbours = navy.Harbours.Count;
+        var lost = navy.RoutesOf(h.Id).ToList();
+        var partner = navy.HarbourById(lost[0].Opposite(h.Id))!;
+
+        edit.Begin("remove");
+        Assert.True(edit.RemoveHarbour(h.Id));
+        var removed = edit.End();
+        Assert.Equal(harbours - 1, navy.Harbours.Count);
+        Assert.Equal(routes - lost.Count, navy.Routes.Count);
+        Assert.False(map.HasBits(cell, GridBits.Harbour));
+        Assert.All(h.Exits, e => Assert.False(map.HasBits(e.Cell, GridBits.HarbourExit)));
+        Assert.All(partner.Exits, e => Assert.NotEqual(lost[0].Id, e.Route));
+        var afterRemove = Export(world);
+
+        Assert.Equal(HarbourCheck.Ok, edit.CheckHarbour(type, cell));
+        Assert.NotNull(edit.HarbourFacing(cell));
+        edit.Begin("add");
+        var id = edit.AddHarbour(type, cell);
+        Assert.True(id.IsValid);
+        Assert.Equal(EntityId.None, edit.AddHarbour(type, cell));
+        var added = edit.End();
+        var placed = navy.HarbourById(id)!;
+        Assert.NotEmpty(placed.Exits);
+        Assert.All(placed.Exits, e => Assert.Contains(h.Exits, old => old.Cell == e.Cell));
+        Assert.True(map.HasBits(cell, GridBits.Harbour));
+        Assert.All(placed.Exits, e => Assert.True(map.HasBits(e.Cell, GridBits.HarbourExit)));
+
+        var path = edit.FindRouteBetween(placed, partner);
+        Assert.NotNull(path);
+        Assert.True(edit.IsRoutePath(path!));
+        edit.Begin("route");
+        var routeId = edit.AddRoute(path!);
+        var routed = edit.End();
+        Assert.True(routeId.IsValid);
+        var route = navy.RouteById(routeId)!;
+        Assert.True(route.Linked);
+        Assert.Equal(placed.Id, route.HarbourA);
+        Assert.Equal(partner.Id, route.HarbourB);
+        Assert.Contains(placed.Exits, e => e.Route == routeId && e.Cell == path![0]);
+        Assert.Contains(partner.Exits, e => e.Route == routeId && e.Cell == path![^1]);
+        Assert.All(path!, c => Assert.True(map.HasBits(c, GridBits.ShipRoute)));
+        Assert.False(edit.CheckHarbourExitPair(path![0], path[^1]));
+        var afterRoute = Export(world);
+
+        edit.Undo(routed);
+        edit.Undo(added);
+        Assert.Equal(afterRemove, Export(world));
+        edit.Undo(removed);
+        Assert.Equal(before, Export(world));
+        edit.Redo(removed);
+        edit.Redo(added);
+        edit.Redo(routed);
+        Assert.Equal(afterRoute, Export(world));
+        edit.Undo(routed);
+        edit.Undo(added);
+        edit.Undo(removed);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// A route reshaped through a waypoint passes it, between the same two exits; removed, it frees both exits. Undone, the map part
+    /// is as before.
+    /// </summary>
+    [Fact]
+    public void RoutesAreShapedThroughWaypointsAndRemoved()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        var route = navy.Routes.OrderByDescending(r => r.Path.Count).First();
+        var old = route.Path.ToList();
+
+        // a free water cell two cells beside the middle of the route
+        var mid = old[old.Count / 2];
+        var waypoint = HexGrid.Spiral(mid, 4).First(c => map.InMap(c) && HexGrid.Distance(c, mid) >= 2
+            && (map.GridStateAt(c) & (GridBits.Water | GridBits.LogicObject | GridBits.ShipRoute | GridBits.Dock)) == GridBits.Water);
+        var path = edit.FindRoute(old[0], old[^1], [waypoint], route);
+        Assert.NotNull(path);
+        Assert.Contains(waypoint, path!);
+        Assert.Equal(old[0], path![0]);
+        Assert.Equal(old[^1], path[^1]);
+
+        edit.Begin("shape");
+        Assert.True(edit.SetRoutePath(route.Id, path));
+        var shaped = edit.End();
+        Assert.Equal(path, route.Path);
+        Assert.True(map.HasBits(waypoint, GridBits.ShipRoute));
+        var afterShape = Export(world);
+
+        edit.Begin("remove");
+        Assert.True(edit.RemoveRoute(route.Id));
+        var removed = edit.End();
+        Assert.Null(navy.RouteById(route.Id));
+        Assert.True(edit.IsFreeHarbourExit(old[0]));
+        Assert.True(edit.IsFreeHarbourExit(old[^1]));
+
+        edit.Undo(removed);
+        Assert.Equal(afterShape, Export(world));
+        edit.Undo(shaped);
+        Assert.Equal(before, Export(world));
+        Assert.Equal(old, route.Path);
+    }
+
+    /// <summary>
+    /// The original editor's neighbour test reads the centre cell six times (S 0052eda0); the remake's refuses a harbour next to
+    /// another one (H4), and a water cell (H2).
+    /// </summary>
+    [Fact]
+    public void NoHarbourNextToAnother()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var h = navy.Harbours[0];
+        var next = HexGrid.Neighbours(h.Cell).First(c => map.InMap(c) && !map.HasBits(c, GridBits.Water));
+        foreach (var type in edit.HarbourFacings)
+        {
+            var check = edit.CheckHarbour(type, next);
+            Assert.True(check is HarbourCheck.HarbourNextToIt or HarbourCheck.Blocked, $"{type.Key} at {next}: {check}");
+        }
+        Assert.Equal(HarbourCheck.Blocked, edit.CheckHarbour(h.Type!, h.Exits[0].Cell));
+        Assert.Equal(HarbourCheck.Blocked, edit.CheckHarbour(h.Type!, h.Cell));
+    }
+
+    static byte[] Export(World world)
+    {
+        var m = world.ExportMapPart(world.StartClock);
+        m.UidCounter = 0;
+        return S2mWriter.Write(m);
+    }
+}

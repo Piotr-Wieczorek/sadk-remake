@@ -1,0 +1,14 @@
+<!-- Built into the engine (src/Base): always loaded, never listed on the mods screen; its code is the game's own
+     Sadk.MapEditor, which the mod loader finds in the engine's load context and loads as a mod's. Its version is the
+     engine's, SadkVersion in Directory.Build.props (Repository/VersionTests keeps them equal). -->
+<Mod id="core.mapeditor" version="0.3.0">
+  <Title>Map editor</Title>
+  <Description>The map editor (docs/remake/map-editor.md): the map shown by core.game's renderer, edited through core.game's simulation in set-up mode, with the menus, the icon bar, the editing modes, the left panel's tabs, the screen's regions, the status bar's fields and the View menu's overlays that the mods declare and register; its own are declared the same way, in its intents.xml and its code.</Description>
+  <Dependencies>
+    <Requires id="core.game" version="^0.3"/>
+    <Requires id="core.mainmenu" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Client>Sadk.MapEditor.dll</Client>
+  </Assemblies>
+</Mod>

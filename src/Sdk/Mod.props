@@ -78,6 +78,7 @@
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Client.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.MainMenu.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.MapEditor.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/GodotSharp.dll" Private="false" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Godot.SourceGenerators.dll" />
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
@@ -96,6 +97,7 @@
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Client/Sadk.Client.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.MainMenu/Sadk.MainMenu.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.MapEditor/Sadk.MapEditor.csproj" Private="false" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 

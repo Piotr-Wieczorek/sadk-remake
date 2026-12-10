@@ -7,7 +7,7 @@ viewer ran into. The design documents cite this file instead of repeating engine
 Tags: **[api]** = the type or member is in the C# API reference of the engine (checked against Redot 26.2, the
 engine until 2026-10-15: `RedotSharp.xml`, 49,813 documented members; editor types in `RedotSharpEditor.xml`; the
 move to Godot 4.7.2 was checked by building and running everything, §1);
-**[viewer]** = used by the testbed viewer (`sadk-remake`, commit `ea6b13e`) and seen working there (the map half of that viewer is retired, so these observations are not re-run there; new map measurements use `core.game.mapview` with `stats=true`, or `tools.mapviewer`);
+**[viewer]** = used by the testbed viewer (`sadk-remake`, commit `ea6b13e`) and seen working there (the map half of that viewer is retired, so these observations are not re-run there; new map measurements use `core.game.mapview` with `stats=true`, or the map editor `core.mapeditor`);
 **[godot]** = Godot behaviour as Godot's documentation states it, not checked here;
 **[source]** = read in Godot's sources at the tag `4.7.2-stable` (2026-10-15 audit; file and line in the text);
 **[check]** = to verify before a design depends on it. An [api] tag says the member exists, not that it behaves as

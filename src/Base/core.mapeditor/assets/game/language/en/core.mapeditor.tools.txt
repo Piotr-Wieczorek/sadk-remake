@@ -1,0 +1,227 @@
+// core.mapeditor's texts of the File, View, Tools, Move to and Help menus, the status bar and test play (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.file.untitled	untitled
+!core.mapeditor.file.newtitle	New map
+!core.mapeditor.file.name	Name
+!core.mapeditor.file.width	Width
+!core.mapeditor.file.height	Height
+!core.mapeditor.file.ground	Ground
+!core.mapeditor.file.elevation	Ground height
+!core.mapeditor.file.opentitle	Open map
+!core.mapeditor.file.filter	Filter
+!core.mapeditor.file.saved	saved
+!core.mapeditor.file.saveastitle	Save map as
+!core.mapeditor.file.replace	A saved map named {0} exists. Replace it?
+!core.mapeditor.file.noname	The map needs a name.
+!core.mapeditor.file.editopen	Finish the stroke first.
+!core.mapeditor.file.saving	Saving {0} …
+!core.mapeditor.file.refresh	Recompute before saving
+!core.mapeditor.file.savedto	Saved {0} ({1} KiB).
+!core.mapeditor.file.savefailed	Saving {0} failed: {1}
+!core.mapeditor.file.unsavedtitle	Unsaved changes
+!core.mapeditor.file.unsaved	{0} has unsaved changes. Save them?
+!core.mapeditor.file.save	Save
+!core.mapeditor.file.discard	Don't save
+!core.mapeditor.file.cancel	Cancel
+!core.mapeditor.file.ok	OK
+!core.mapeditor.file.rendertitle	Render map
+!core.mapeditor.file.linked	Keep the map's aspect
+!core.mapeditor.file.file	File
+!core.mapeditor.file.withoverlays	Draw the overlays shown
+!core.mapeditor.file.rendering	Rendering {0} × {1} …
+!core.mapeditor.file.rendered	Rendered {0} ({1} × {2}).
+!core.mapeditor.file.renderfailed	The map could not be rendered.
+!core.mapeditor.item.file.testplay	Test play
+!core.mapeditor.testplay.nostarts	The map has no start position to play from.
+!core.mapeditor.moveto.player	Player {0}
+!core.mapeditor.moveto.atplayer	At player {0}'s start position ({1}, {2}).
+!core.mapeditor.moveto.atcentre	At the map's centre ({0}, {1}).
+!core.mapeditor.tools.speedtitle	Game speed
+!core.mapeditor.tools.speed	{0}×
+!core.mapeditor.tools.speedstandard	{0}× (standard)
+!core.mapeditor.tools.speedis	Game speed {0}.
+!core.mapeditor.data.title	Map data
+!core.mapeditor.data.cell	Cell under the cursor
+!core.mapeditor.data.legend	Legend
+!core.mapeditor.view.start	P{0}
+!core.mapeditor.item.view.ontop	Overlays through the hills
+!core.mapeditor.item.view.mapdata	Map data …
+!core.mapeditor.data.group.grid	Grid bits
+!core.mapeditor.data.group.resources	Resources
+!core.mapeditor.data.group.creatures	Creatures
+!core.mapeditor.data.group.navy	Navy
+!core.mapeditor.data.group.players	Players
+!core.mapeditor.data.group.other	Other
+!core.mapeditor.data.layer.blocked	Blocked
+!core.mapeditor.data.layer.water	Water
+!core.mapeditor.data.layer.shore	Shore
+!core.mapeditor.data.layer.mining	Mining ground
+!core.mapeditor.data.layer.cliff	Cliff cut
+!core.mapeditor.data.layer.depositbit	Deposit cell
+!core.mapeditor.data.layer.buildable	Buildable
+!core.mapeditor.data.layer.logicobject	Logic object (spawn, blocking doodad)
+!core.mapeditor.data.layer.dockbit	Dock
+!core.mapeditor.data.layer.harborbit	Harbour
+!core.mapeditor.data.layer.exitbit	Harbour exit
+!core.mapeditor.data.layer.routebit	Ship route
+!core.mapeditor.data.layer.shipground	Ship ground
+!core.mapeditor.data.layer.resources	Ground resources
+!core.mapeditor.data.layer.deposits	Deposits (trees, stones, fields)
+!core.mapeditor.data.layer.doodads	Blocking doodads
+!core.mapeditor.data.layer.animals	Animals
+!core.mapeditor.data.layer.ranges	Animal roam ranges (around home)
+!core.mapeditor.data.layer.spawns	Spawn points
+!core.mapeditor.data.layer.routes	Ship routes
+!core.mapeditor.data.layer.harbors	Harbours, exits and docks
+!core.mapeditor.data.layer.starts	Start positions
+!core.mapeditor.data.layer.chests	Chest positions
+!core.mapeditor.data.layer.ambients	Ambient sounds
+!core.mapeditor.data.layer.continents	Continents
+!core.mapeditor.data.layer.patterns	Terrain patterns
+!core.mapeditor.data.legend.bit	{0} (bit 0x{1}): {2} cells
+!core.mapeditor.data.legend.resource	{0}: {1} cells, amounts {2}–{3}
+!core.mapeditor.data.legend.count	{0}: {1}
+!core.mapeditor.data.legend.deposit	{0} → {1}: {2}
+!core.mapeditor.data.legend.doodads	{0} blocking doodads (list 2)
+!core.mapeditor.data.legend.range	{0}: range {1} cells
+!core.mapeditor.data.legend.spawn	{0} ({1}): {2}
+!core.mapeditor.data.legend.route	route {0}: {1} cells, harbours {2} ↔ {3}
+!core.mapeditor.data.legend.harbours	{0} harbours (label: facing)
+!core.mapeditor.data.legend.exits	{0} exits
+!core.mapeditor.data.legend.docks	{0} docks
+!core.mapeditor.data.legend.start	start {0} at {1}
+!core.mapeditor.data.legend.chests	{0} chest candidate cells (filled at match start)
+!core.mapeditor.data.legend.ambients	{0} emitters (label: sound name)
+!core.mapeditor.data.legend.continents	{0} land masses, {1} water bodies, {2} cells in none
+!core.mapeditor.data.legend.pattern	{0} ({1}): {2}
+!core.mapeditor.data.cell.head	[b]Cell {0}[/b]  vertex ({1}, {2}), height {3}
+!core.mapeditor.data.cell.underwater	 (below the water level)
+!core.mapeditor.data.cell.pattern	pattern {0} (gfx {1})
+!core.mapeditor.data.cell.grid	grid 0x{0}: {1}
+!core.mapeditor.data.cell.nocontinent	continent: none
+!core.mapeditor.data.cell.continent	continent {0} ({1}, {2} cells)
+!core.mapeditor.data.cell.water	water
+!core.mapeditor.data.cell.land	land
+!core.mapeditor.data.cell.resource	ground resource {0} × {1}
+!core.mapeditor.data.cell.territory	territory of player {0}
+!core.mapeditor.data.cell.deposit	deposit [b]{0}[/b] (gfx {1}), growth {2}, fine position {3}
+!core.mapeditor.data.cell.doodad	doodad {0} ({1}{2})
+!core.mapeditor.data.cell.static	static
+!core.mapeditor.data.cell.temporary	temporary
+!core.mapeditor.data.cell.blocking	blocking
+!core.mapeditor.data.cell.lifetime	, lifetime {0}
+!core.mapeditor.data.cell.animal	animal [b]{0}[/b], home {1}, roam range {2}, state {3}, counter {4}
+!core.mapeditor.data.cell.spawn	spawn point [b]{0}[/b] ({1})
+!core.mapeditor.data.cell.harbour	harbour [b]{0}[/b] id {1}, {2} exits
+!core.mapeditor.data.cell.exit	harbour exit of {0}
+!core.mapeditor.data.cell.exitroute	, route {0} starts or ends here
+!core.mapeditor.data.cell.exitnoroute	, no route
+!core.mapeditor.data.cell.dock	dock of harbour {0}
+!core.mapeditor.data.cell.route	ship route {0}, step {1} of {2}
+!core.mapeditor.data.cell.start	[b]start position {0}[/b]
+!core.mapeditor.data.cell.chest	chest candidate cell
+!core.mapeditor.data.cell.ambient	ambient sound {0}
+!core.mapeditor.status.slope	Slope
+!core.mapeditor.status.resource	Resource
+!core.mapeditor.status.objects	Objects
+!core.mapeditor.status.spot	Building spot
+!core.mapeditor.status.area	Player area
+!core.mapeditor.status.continent	Continent
+!core.mapeditor.status.selection	Selection
+!core.mapeditor.status.choose	The status bar's fields (also a right click on the bar); drag a field onto another to move it
+!core.mapeditor.status.atfirst	The fields shown at first
+!core.mapeditor.status.slopeis	slope {0:+0;-0;0} · class {1:+0;-0;0}
+!core.mapeditor.status.noresource	no resource
+!core.mapeditor.status.unlimited	unlimited
+!core.mapeditor.status.noobjects	no objects
+!core.mapeditor.status.spot.large	large building
+!core.mapeditor.status.spot.medium	medium building
+!core.mapeditor.status.spot.small	small building
+!core.mapeditor.status.spot.mine	mine
+!core.mapeditor.status.spot.harbour	harbour
+!core.mapeditor.status.spot.flag	flag only
+!core.mapeditor.status.spot.none	no building
+!core.mapeditor.status.nostarts	no start positions
+!core.mapeditor.status.areais	player {0} · {1} cells from the start
+!core.mapeditor.status.nocontinent	no continent
+!core.mapeditor.status.land	land {0} · {1} cells
+!core.mapeditor.status.water	water {0} · {1} cells
+!core.mapeditor.status.selected	{0} cells selected
+!core.mapeditor.check.title	Check map
+!core.mapeditor.check.again	Check again
+!core.mapeditor.check.close	Close
+!core.mapeditor.check.validate	Check map: ground bits refreshed
+!core.mapeditor.check.said	Map checked: {0} problems
+!core.mapeditor.check.none	No problems found.
+!core.mapeditor.check.summary	{0} errors, {1} warnings, {2} notes. Click a line to see it on the map.
+!core.mapeditor.check.level.error	Error
+!core.mapeditor.check.level.warning	Warning
+!core.mapeditor.check.level.note	Note
+!core.mapeditor.check.failed	The check {0} failed: {1}
+!core.mapeditor.check.refreshed	{0} cells' ground bits refreshed from their textures (the original's Validate Map); undo brings them back
+!core.mapeditor.check.nostarts	The map has no start positions
+!core.mapeditor.check.toomanystarts	The map has {0} start positions; only the first {1} get a player
+!core.mapeditor.check.startoutside	Start position {0} lies outside the map at ({1}, {2})
+!core.mapeditor.check.startsame	Start position {0} stands on the cell of start position {1}
+!core.mapeditor.check.startwater	Start position {0} lies in the water
+!core.mapeditor.check.startblocked	Start position {0} lies on a blocked cell
+!core.mapeditor.check.startnospot	No building fits at start position {0}, where the start building stands
+!core.mapeditor.check.startlands	The players start on different land masses and meet only by ship: {0}
+!core.mapeditor.check.nogoods	The map gives the tribe {0} no starting goods: its players start with an empty store
+!core.mapeditor.check.nosacrifices	The map gives the tribe {0} no sacrifices
+!core.mapeditor.check.routeharbour	The ship route {0} names the harbour {1}, which the map does not have
+!core.mapeditor.check.harbournoexit	The harbour {0} at ({1}, {2}) has no exit: no ship reaches it
+!core.mapeditor.check.harbournoroute	No ship route reaches the harbour {0} at ({1}, {2})
+!core.mapeditor.check.exitroute	An exit of the harbour {0} at ({1}, {2}) names the ship route {3}, which the map does not have
+!core.mapeditor.check.depositwater	The deposit {0} at ({1}, {2}) lies in the water
+!core.mapeditor.check.animalblocked	The animal {0} at ({1}, {2}) stands on a blocked cell (the original's save took such animals off the map)
+!core.mapeditor.check.chestwater	The chest place at ({0}, {1}) lies in the water
+!core.mapeditor.stats.title	Statistics
+!core.mapeditor.stats.map	Whole map
+!core.mapeditor.stats.group.cells	Cells
+!core.mapeditor.stats.group.resources	Ground resources (cells)
+!core.mapeditor.stats.group.amounts	Ground resources (amount; unlimited counts 1)
+!core.mapeditor.stats.group.deposits	Deposits
+!core.mapeditor.stats.group.doodads	Doodads
+!core.mapeditor.stats.group.animals	Animals
+!core.mapeditor.stats.group.objects	Other objects
+!core.mapeditor.stats.land	land
+!core.mapeditor.stats.water	water
+!core.mapeditor.stats.spot.large	building spot, large
+!core.mapeditor.stats.spot.medium	building spot, medium
+!core.mapeditor.stats.spot.small	building spot, small
+!core.mapeditor.stats.spot.mine	mine spot
+!core.mapeditor.stats.spot.harbour	harbour spot
+!core.mapeditor.stats.spawn	spawn point {0}
+!core.mapeditor.stats.harbour	harbours
+!core.mapeditor.stats.chest	chest places
+!core.mapeditor.stats.ambient	ambient sounds
+!core.mapeditor.stats.route	ship routes
+!core.mapeditor.help.title	Help: keys and mouse
+!core.mapeditor.help.camera	Camera
+!core.mapeditor.help.forward	move forward
+!core.mapeditor.help.back	move back
+!core.mapeditor.help.left	move left
+!core.mapeditor.help.right	move right
+!core.mapeditor.help.turnleft	turn left
+!core.mapeditor.help.turnright	turn right
+!core.mapeditor.help.zoomin	zoom in
+!core.mapeditor.help.zoomout	zoom out
+!core.mapeditor.help.reset	turn back to the start orientation
+!core.mapeditor.help.wheelup	wheel up
+!core.mapeditor.help.wheeldown	wheel down
+!core.mapeditor.help.mouse	Mouse
+!core.mapeditor.help.mouse.left	left button
+!core.mapeditor.help.mouse.left.what	the mode's tool (see the tool's panel)
+!core.mapeditor.help.mouse.right	right button
+!core.mapeditor.help.mouse.right.what	the mode's second action (see the tool's panel)
+!core.mapeditor.help.mouse.middle	middle button, drag
+!core.mapeditor.help.mouse.middle.what	move the view
+!core.mapeditor.help.mouse.shiftmiddle	Shift + middle button, drag
+!core.mapeditor.help.mouse.shiftmiddle.what	turn and tilt the view
+!core.mapeditor.help.mouse.ctrlwheel	Ctrl + wheel
+!core.mapeditor.help.mouse.ctrlwheel.what	the tool's radius
+!core.mapeditor.help.mouse.rightbar	right button on the status bar
+!core.mapeditor.help.mouse.rightbar.what	choose the status bar's fields; drag a field onto another to move it
+!core.mapeditor.help.modes	Modes
+!core.mapeditor.help.menus	Menus
+!core.mapeditor.help.handbook	The editor's handbook comes with a later version.

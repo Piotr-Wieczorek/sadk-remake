@@ -1,0 +1,70 @@
+// Texte von core.mapeditor für die formenden Modi: Klippen, Startpositionen, Häfen, Routen, Kopieren, Drehen (Schlüssel TAB Text)
+!core.mapeditor.cliffs.help	Links ziehen: gewähltes Werkzeug · rechts ziehen: das andere · Strg + Mausrad: Radius (Entfernen)
+!core.mapeditor.cliffs.add	Klippe setzen
+!core.mapeditor.cliffs.remove	Klippe entfernen
+!core.mapeditor.cliffs.coast	Küste als Klippe
+!core.mapeditor.overlay.cliffs	Klippenmarken
+!core.mapeditor.starts.help	Linksklick: Startposition des nächsten Spielers setzen oder eine wählen · Rechtsklick: entfernen
+!core.mapeditor.starts.add	Startposition setzen
+!core.mapeditor.starts.remove	Startposition entfernen
+!core.mapeditor.starts.number	Spielernummer
+!core.mapeditor.starts.colour	Farbe
+!core.mapeditor.starts.chosen	Spieler {0} bei {1}, {2}
+!core.mapeditor.starts.none	Eine Startposition anklicken, um sie zu wählen
+!core.mapeditor.starts.unusable	Die Startposition liegt auf Wasser oder einem blockierten Feld: dort kann kein Hauptquartier stehen
+!core.mapeditor.overlay.navy	Häfen und Routen
+!core.mapeditor.harbours.help	Linksklick: Hafen an seiner Flagge setzen · Rechtsklick: Hafen mit seinen Routen entfernen
+!core.mapeditor.harbours.add	Hafen setzen
+!core.mapeditor.harbours.remove	Hafen entfernen
+!core.mapeditor.harbours.facing	Ausrichtung
+!core.mapeditor.harbours.automatic	Zum nächsten tiefen Wasser
+!core.mapeditor.harbours.check.ok	Hier kann ein Hafen stehen
+!core.mapeditor.harbours.check.outsidemap	Außerhalb der Karte
+!core.mapeditor.harbours.check.blocked	Kein Hafen hier: Wasser, Grenze, Klippe, blockiertes Feld, Vorkommen, Gebäude oder Hafen
+!core.mapeditor.harbours.check.harbournexttoit	Kein Hafen hier: daneben steht schon ein Hafen
+!core.mapeditor.harbours.check.notonland	Kein Hafen hier: das Feld liegt auf keinem Land
+!core.mapeditor.harbours.check.nowayout	Kein Hafen hier: in keiner Richtung ein Weg hinaus auf freies Wasser
+!core.mapeditor.routes.help	Einen Hafen, dann einen anderen anklicken: neue Route · Boje anklicken: ihre Route wählen, Route ziehen zum Formen · Rechtsklick auf eine Boje: Route entfernen
+!core.mapeditor.routes.add	Neue Route
+!core.mapeditor.routes.shape	Route formen
+!core.mapeditor.routes.remove	Route entfernen
+!core.mapeditor.routes.second	Jetzt den Hafen anklicken, zu dem die Route führt
+!core.mapeditor.routes.noway	Keine Route: die beiden Häfen haben keine freien Ausfahrten, die Wasser ohne andere Route verbindet
+!core.mapeditor.routes.blocked	Dort kann die Route nicht verlaufen: sie behält ihren letzten Weg
+!core.mapeditor.copy.help	Erster Linksklick: kopieren, was unter dem Sechseck liegt · weitere Linksklicks: Kopie absetzen · Rechtsklick: verwerfen · Strg + Mausrad: Radius
+!core.mapeditor.copy.paste	Kopie absetzen
+!core.mapeditor.copy.preset	Die Einfüge-Vorgaben des Original-Editors
+!core.mapeditor.copy.preset.own	Eigene Wahl
+!core.mapeditor.copy.patterns	Texturen
+!core.mapeditor.copy.deposits	Vorkommen
+!core.mapeditor.copy.animals	Tiere
+!core.mapeditor.copy.doodads	Doodads
+!core.mapeditor.copy.blocking	Blockierende Doodads
+!core.mapeditor.copy.resources	Rohstoffe
+!core.mapeditor.copy.ambients	Umgebungsklänge (noch nicht)
+!core.mapeditor.copy.caves	Höhlen (noch nicht)
+!core.mapeditor.copy.flipx	Spiegeln in x
+!core.mapeditor.copy.flipy	Spiegeln in y
+!core.mapeditor.copy.height	Höhe
+!core.mapeditor.copy.height.off	Aus
+!core.mapeditor.copy.height.nochange	Unverändert
+!core.mapeditor.copy.height.add	Addieren
+!core.mapeditor.copy.height.subtract	Abziehen
+!core.mapeditor.copy.name	Name der Kopie
+!core.mapeditor.copy.keep	Behalten
+!core.mapeditor.copy.take	Aufnehmen
+!core.mapeditor.copy.kept	Kopie als „{0}“ behalten
+!core.mapeditor.copy.unnamed	Kopie von {0} Feldern
+!core.mapeditor.copy.nothing	Keine Kopie in der Hand: zuerst auf die Karte klicken
+!core.mapeditor.copy.holding	In der Hand: {0} Felder, Radius {1}
+!core.mapeditor.copy.empty	Auf die Karte klicken, um zu kopieren, was unter dem Sechseck liegt
+!core.mapeditor.copy.copied	{0} Felder kopiert
+!core.mapeditor.rotate.help	Klick: Mittelpunkt setzen · das weiße Dreieck dreht sich mit der Maus; Klick: festhalten · Klick auf ein blaues Dreieck: ein- oder ausschalten · Klick auf das weiße Dreieck oder Enter: auf die blauen kopieren · Rechtsklick: loslassen
+!core.mapeditor.rotate.apply	Drehen
+!core.mapeditor.rotate.centre	Mittelpunkt gesetzt: das Dreieck ausrichten und zum Festhalten klicken
+!core.mapeditor.rotate.sectors	Spieler
+!core.mapeditor.rotate.six	Sechs (ein Dreieck)
+!core.mapeditor.rotate.three	Drei (zwei Dreiecke)
+!core.mapeditor.rotate.targets	Kopien gedreht um
+!core.mapeditor.rotate.target	{0}°
+!core.mapeditor.copy.fromselection	Die Auswahl kopieren (wenn es eine gibt)

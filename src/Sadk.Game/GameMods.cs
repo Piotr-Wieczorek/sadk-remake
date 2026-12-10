@@ -57,12 +57,13 @@ public static class GameMods
 
     /// <summary>
     /// The base game, part of the engine (maintainer's decision 2026-10-22): <c>core.game</c> (its simulation and its
-    /// renderer) and <c>core.mainmenu</c>, built-in mods that are always loaded, before every other mod.
+    /// renderer), <c>core.mainmenu</c> and <c>core.mapeditor</c>, built-in mods that are always loaded, before every other mod.
     /// </summary>
     public static IReadOnlyList<ModSource> BuiltIns() => new[]
     {
         ModSource.BuiltIn(Path.Combine(BaseFolder, "core.game")),
         ModSource.BuiltIn(Path.Combine(BaseFolder, "core.mainmenu")),
+        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.mapeditor")),
     };
 
     public static void Scan(IEnumerable<string> developmentFolders)

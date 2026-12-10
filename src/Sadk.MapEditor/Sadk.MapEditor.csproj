@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The built-in core.mapeditor (docs/remake/map-editor.md), part of the engine and always loaded: the map editor, built on
+       core.game's simulation (its set-up mode, Core.Game.Editing) and renderer. Its data (mod.xml, intents.xml, assets/) is
+       in src/Base. An assembly of its own: the mod loader reads a built-in mod's intents and registrations from the
+       assemblies of its entry types, and each assembly belongs to one mod id. -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Core.MapEditor</RootNamespace>
+    <IsGodotToolsProject>true</IsGodotToolsProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
+    <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
+    <!-- core.game: its renderer and world feeds (Sadk.Client), its simulation's set-up mode (Sadk.Simulation) -->
+    <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />
+    <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+  </ItemGroup>
+</Project>

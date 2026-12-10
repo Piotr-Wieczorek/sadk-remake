@@ -234,7 +234,8 @@ mods (src/Mods): built against the assemblies they need
   every mod's simulation assembly. `ModSet` refuses a mod's simulation assembly that references Godot.
 - **The presentation reads views and sends commands.** It reads the simulation only through the world's views between
   two advances and changes it only through commands. It never holds the concrete `World` or looks up a system
-  (`Repository/ClientBoundaryTests`).
+  (`Repository/ClientBoundaryTests`). The map editor is the one exception: its world stands still, no tick driver runs it,
+  and it changes it on the main thread through `Core.Game.Editing` (`docs/remake/map-editor.md` §1).
 - **`Sadk.Game` is a host only.** It finds and checks the installation, converts it, mounts the file system, loads the
   mods and shows their modes. Game code does not go there.
 - **`Sadk.Viewer` is a testbed.** It finds things out; the game is built in the engine and the base game.

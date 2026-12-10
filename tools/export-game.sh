@@ -45,7 +45,7 @@ cp "$repo/Directory.Build.props" "$scratch/"
     --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
     --exclude=settings.xml \
     src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
-    src/Sadk.Client src/Sadk.MainMenu src/Sadk.Game src/Base src/Mods src/Sdk) \
+    src/Sadk.Client src/Sadk.MainMenu src/Sadk.MapEditor src/Sadk.Game src/Base src/Mods src/Sdk) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
 # the first editor run imports the project and builds the C# solution (the mods come with it)
@@ -68,7 +68,7 @@ for platform in "$@"; do
   for mod in "$game"/mods/*/; do rm -rf "$target/mods/$(basename "$mod")"; done
   # the base game was a pair of mods before it moved into the engine (2026-10-22), and refined a shipped mod until its fixes
   # became core.game's (0.3): an older export's copies go
-  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu" "$target/mods/refined"
+  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu" "$target/mods/core.mapeditor" "$target/mods/refined"
   cp -r "$stage"/* "$target/"
   cp -r "$game/engine" "$target/"
   rm -f "$target/engine/.gdignore"   # only the editor's project needs it

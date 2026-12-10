@@ -1,0 +1,70 @@
+// core.mapeditor's texts of the shaping modes: Cliff mode, Start positions, Harbours, Routes, Copy, Rotate (key TAB text)
+!core.mapeditor.cliffs.help	Left drag: the chosen tool · right drag: the other · Ctrl + wheel: radius (remove)
+!core.mapeditor.cliffs.add	Add cliff
+!core.mapeditor.cliffs.remove	Remove cliff
+!core.mapeditor.cliffs.coast	Coast as a cliff
+!core.mapeditor.overlay.cliffs	Cliff marks
+!core.mapeditor.starts.help	Left click: place the next player's start position, or choose one · right click: remove it
+!core.mapeditor.starts.add	Place start position
+!core.mapeditor.starts.remove	Remove start position
+!core.mapeditor.starts.number	Player number
+!core.mapeditor.starts.colour	Colour
+!core.mapeditor.starts.chosen	Player {0} at {1}, {2}
+!core.mapeditor.starts.none	Click a start position to choose it
+!core.mapeditor.starts.unusable	The start position lies on water or on a blocked cell: no headquarters can stand there
+!core.mapeditor.overlay.navy	Harbours and routes
+!core.mapeditor.harbours.help	Left click: place a harbour by its flag · right click: remove the harbour with its routes
+!core.mapeditor.harbours.add	Place harbour
+!core.mapeditor.harbours.remove	Remove harbour
+!core.mapeditor.harbours.facing	Facing
+!core.mapeditor.harbours.automatic	Towards the closest deep water
+!core.mapeditor.harbours.check.ok	A harbour can stand here
+!core.mapeditor.harbours.check.outsidemap	Outside the map
+!core.mapeditor.harbours.check.blocked	No harbour here: water, a border, a cliff, a blocked cell, a deposit, a building or a harbour
+!core.mapeditor.harbours.check.harbournexttoit	No harbour here: another harbour stands next to it
+!core.mapeditor.harbours.check.notonland	No harbour here: the cell is on no land
+!core.mapeditor.harbours.check.nowayout	No harbour here: no way out to free water in any direction
+!core.mapeditor.routes.help	Click a harbour, then another: a new route · click a buoy: choose its route, drag the route to shape it · right click on a buoy: remove the route
+!core.mapeditor.routes.add	New route
+!core.mapeditor.routes.shape	Shape route
+!core.mapeditor.routes.remove	Remove route
+!core.mapeditor.routes.second	Now click the harbour the route goes to
+!core.mapeditor.routes.noway	No route: the two harbours have no free exits joined by water without another route
+!core.mapeditor.routes.blocked	The route cannot pass there: it keeps its last way
+!core.mapeditor.copy.help	First left click: copy what lies under the hexagon · further left clicks: put the copy down · right click: drop it · Ctrl + wheel: radius
+!core.mapeditor.copy.paste	Put down copy
+!core.mapeditor.copy.preset	The original editor's paste presets
+!core.mapeditor.copy.preset.own	Own choice
+!core.mapeditor.copy.patterns	Textures
+!core.mapeditor.copy.deposits	Deposits
+!core.mapeditor.copy.animals	Animals
+!core.mapeditor.copy.doodads	Doodads
+!core.mapeditor.copy.blocking	Blocking doodads
+!core.mapeditor.copy.resources	Resources
+!core.mapeditor.copy.ambients	Ambient sounds (not yet)
+!core.mapeditor.copy.caves	Caves (not yet)
+!core.mapeditor.copy.flipx	Flip x
+!core.mapeditor.copy.flipy	Flip y
+!core.mapeditor.copy.height	Height
+!core.mapeditor.copy.height.off	Off
+!core.mapeditor.copy.height.nochange	No change
+!core.mapeditor.copy.height.add	Add
+!core.mapeditor.copy.height.subtract	Subtract
+!core.mapeditor.copy.name	Name of the copy
+!core.mapeditor.copy.keep	Keep
+!core.mapeditor.copy.take	Take up
+!core.mapeditor.copy.kept	Copy kept as "{0}"
+!core.mapeditor.copy.unnamed	Copy of {0} cells
+!core.mapeditor.copy.nothing	No copy in hand: click the map first
+!core.mapeditor.copy.holding	In hand: {0} cells, radius {1}
+!core.mapeditor.copy.empty	Click the map to copy what lies under the hexagon
+!core.mapeditor.copy.copied	{0} cells copied
+!core.mapeditor.rotate.help	Click: set the centre · the white triangle turns with the mouse; click: hold it · click a blue triangle: switch it on or off · click the white triangle or Enter: copy it onto the blue ones · right click: let go
+!core.mapeditor.rotate.apply	Rotate
+!core.mapeditor.rotate.centre	Centre set: aim the triangle and click to hold it
+!core.mapeditor.rotate.sectors	Players
+!core.mapeditor.rotate.six	Six (one triangle)
+!core.mapeditor.rotate.three	Three (two triangles)
+!core.mapeditor.rotate.targets	Copies turned by
+!core.mapeditor.rotate.target	{0}°
+!core.mapeditor.copy.fromselection	Copy the selection (when there is one)

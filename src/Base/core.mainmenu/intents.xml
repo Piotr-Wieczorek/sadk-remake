@@ -28,7 +28,7 @@
       <Set name="back" value="PanelSinglePlayer"/>
       <Set name="rows" value="false"/>
     </On>
-    <!-- the remake's own: the mods screen and the tools' entries (tools.assetbrowser, tools.mapviewer), a panel made as
+    <!-- the remake's own: the mods screen and the tools' entries (tools.assetbrowser, core.mapeditor), a panel made as
          PanelSinglePlayer is -->
     <On id="core.mainmenu.panel.extras" event="engine.start" emit="core.mainmenu.addmenupanel">
       <Set name="id" value="core.mainmenu.extras"/>

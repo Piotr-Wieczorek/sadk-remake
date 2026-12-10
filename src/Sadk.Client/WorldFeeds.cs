@@ -52,13 +52,19 @@ public sealed class WorldFeeds : IDisposable
     /// <summary>
     /// Wires the feeds to the shown map's layers ("Finalizing world", <c>NLogic::System::PostLoad</c> S 005273d0).
     /// </summary>
-    public void Install(MatchContext c)
+    public void Install(MatchContext c) => Install(new FeedTarget(c.Render, c.Renderer, c.Map, c.World, () => c.Host.Clock, c.TickSeconds));
+
+    /// <summary>
+    /// Wires the feeds to a shown map's layers outside a match (the map editor's world, which runs no tick): what they draw into
+    /// and read from (<see cref="FeedTarget"/>).
+    /// </summary>
+    public void Install(FeedTarget c)
     {
         renderer = c.Renderer;
         map = c.Map;
         tickSeconds = c.TickSeconds;
         var rc = c.Render;
-        var host = c.Host;
+        var clock = c.Clock;
         var shown = c.World;
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, shown.Map!);
@@ -66,7 +72,7 @@ public sealed class WorldFeeds : IDisposable
         {
             layer.Source = Buildings;
             // the doors run on the logic clock (timeInfo[0]), and the settlers passing the entrances open them (S 006c7510)
-            layer.LogicTime = () => host.Clock.NextTickTime;
+            layer.LogicTime = () => clock().NextTickTime;
         }
         if (renderer.Services.Get<IBuildingEntrances>() is { } entrances) doors = new EntrancePasses { Buildings = entrances };
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
@@ -93,13 +99,17 @@ public sealed class WorldFeeds : IDisposable
     }
 
     // the settlers' and ships' feeds of the character layer, with what the other render logics read of the world
-    void FeedCharacters(MatchContext c, CharacterLayer characters, DepositGrowth deposits)
+    void FeedCharacters(FeedTarget c, CharacterLayer characters, DepositGrowth deposits)
     {
-        var host = c.Host;
+        var clock = c.Clock;
         var shown = c.World;
         var renderer = c.Renderer;
         var map = c.Map;
-        characters.Clock = () => new CharacterClock(host.Clock.Tick, host.Clock.Alpha(true), host.Clock.TickInterval);
+        characters.Clock = () =>
+        {
+            var now = clock();
+            return new CharacterClock(now.Tick, now.Alpha(true), now.TickInterval);
+        };
         // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
         if (characters.Library is { } animLibrary) deposits.AnimSpeed = animLibrary.GlobalSpeed;
         var feed = settlers = new SettlerFeed(characters, map.Geometry) { Doors = doors };
@@ -252,3 +262,12 @@ public sealed class WorldFeeds : IDisposable
         animals.Clear();
     }
 }
+
+/// <summary>
+/// What the world's feeds (<see cref="WorldFeeds"/>) draw into and read from: the render context, the map renderer and its shown
+/// map, the world's read-only views, the clock the characters and the buildings' doors run on, and the tick's length. A match
+/// gives its own (<see cref="WorldFeeds.Install(MatchContext)"/>); the map editor gives its world, which runs no tick, and a
+/// clock of its own.
+/// </summary>
+public sealed record FeedTarget(RenderContext Render, MapRenderer Renderer, MapData Map, IWorldView World, Func<SimClock> Clock,
+    float TickSeconds);

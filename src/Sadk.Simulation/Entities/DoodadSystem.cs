@@ -245,15 +245,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// </summary>
     public void RemoveObstructedInRect(GridRect cells)
     {
-        var map = World.System<MapSystem>();
-        int ax = 4 * cells.X0 + ((cells.Y0 & 1) != 0 ? 2 : 0) - 2, ay = 4 * cells.Y0 - 2;
-        int bx = 4 * cells.X1 + ((cells.Y1 & 1) != 0 ? 2 : 0) + 2, by = 4 * cells.Y1 + 2;
-        var fine = ax < 0 ? new GridRect(bx, by, bx, by) : new GridRect(Math.Min(ax, bx), Math.Min(ay, by), Math.Max(ax, bx), Math.Max(ay, by));
-        for (int x = fine.X0; x <= fine.X1; x++)
-            for (int y = fine.Y0; y <= fine.Y1; y++)
-                if (staticAt.TryGetValue(map.VertexWidth * y + x, out var d) && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
-        foreach (var d in classes[(int)DoodadClass.Temporary].Values.ToList())
-            if (cells.Contains(d.Cell) && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+        foreach (var d in Obstructed(all: false, cells)) Remove(d, RemoveReason.Obstructed);
     }
 
     /// <summary>
@@ -262,9 +254,36 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// </summary>
     public void RemoveObstructedAll()
     {
-        foreach (var cls in new[] { DoodadClass.Static, DoodadClass.Temporary })
-            foreach (var d in classes[(int)cls].Values.ToList())
-                if (ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+        foreach (var d in Obstructed(all: true, GridRect.Empty)) Remove(d, RemoveReason.Obstructed);
+    }
+
+    /// <summary>
+    /// The doodads <see cref="RemoveObstructedAll"/> (<paramref name="all"/>) or <see cref="RemoveObstructedInRect"/> would take
+    /// off, in their order, without taking them off: the map editor takes them off itself so its undo can put them back. Taking
+    /// one off changes no other's rule (<see cref="ShouldBeRemoved"/> reads bits a static or temporary doodad does not set).
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public List<Doodad> Obstructed(bool all, GridRect cells)
+    {
+        var found = new List<Doodad>();
+        if (all)
+        {
+            foreach (var cls in new[] { DoodadClass.Static, DoodadClass.Temporary })
+                foreach (var d in classes[(int)cls].Values)
+                    if (ShouldBeRemoved(d)) found.Add(d);
+            return found;
+        }
+        if (cells.IsEmpty) return found;
+        var map = World.System<MapSystem>();
+        int ax = 4 * cells.X0 + ((cells.Y0 & 1) != 0 ? 2 : 0) - 2, ay = 4 * cells.Y0 - 2;
+        int bx = 4 * cells.X1 + ((cells.Y1 & 1) != 0 ? 2 : 0) + 2, by = 4 * cells.Y1 + 2;
+        var fine = ax < 0 ? new GridRect(bx, by, bx, by) : new GridRect(Math.Min(ax, bx), Math.Min(ay, by), Math.Max(ax, bx), Math.Max(ay, by));
+        for (int x = fine.X0; x <= fine.X1; x++)
+            for (int y = fine.Y0; y <= fine.Y1; y++)
+                if (staticAt.TryGetValue(map.VertexWidth * y + x, out var d) && ShouldBeRemoved(d)) found.Add(d);
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values)
+            if (cells.Contains(d.Cell) && ShouldBeRemoved(d)) found.Add(d);
+        return found;
     }
 
     /// <summary>

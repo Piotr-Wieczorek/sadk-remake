@@ -18,8 +18,9 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Simulation/` | The base game's simulation, without Godot: the built-in mod `core.game`'s data stage (the original's content through the engine's `properties` API), its systems, game rules, commands and the match logic. Part of the engine and always loaded; its rules stay overridable by name. One namespace per folder (`Core.Game.Village`, `Core.Game.Settlers`, `Core.Game.AI.Economy`, …; the files at the root `Core.Game`): a type's namespace is the folder of its main declaration, and a partial class's files in other folders declare that namespace too (`SimulationNamespaceTests`). |
 | `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
 | `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
-| `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/` (`src/Sdk/README.md` "Mods that already exist" says what each does): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `ScotsRoads`, `WarehouseBan`, each off until ticked on the Mods screen (a release ships those of the accessibility rounds as source mods, `tools/export-game.sh`); `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Tools.AssetBrowser`, `Tools.MapViewer` (the map viewer with overlays and a cell inspector), on by default; `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
+| `src/Sadk.MapEditor/` | `core.mapeditor`, the map editor (namespace `Core.MapEditor`, docs/remake/map-editor.md); its set-up mode lives in core.game's simulation (`src/Sadk.Simulation/Editing/`, `Core.Game.Editing`). |
+| `src/Base/` | The built-in mods' data, `core.game/`, `core.mainmenu/` and `core.mapeditor/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/` (`src/Sdk/README.md` "Mods that already exist" says what each does): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `ScotsRoads`, `WarehouseBan`, each off until ticked on the Mods screen (a release ships those of the accessibility rounds as source mods, `tools/export-game.sh`); `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Tools.AssetBrowser` (the asset browser), on by default; `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`. |
 | `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
@@ -729,43 +730,80 @@ about two minutes in Release. A difference names the session and the first tick 
 names the change that explains each session's first differing line. The capture's `note` lines (buildings per player,
 fights, running sacrifices) show that each session does what it is meant to.
 
-### Map viewer (`tools.mapviewer`)
+### Map editor overlays
 
-A development tool, a mod in `src/Mods/Tools.MapViewer` (on by default, *MAP VIEWER* in the main menu). It lists every
-map package of the file system (the installation's maps and those of mods; free maps also by title, with a filter) and
-draws the chosen one with core.game's renderer and the free camera of `core.game.mapview`, outside a match: nothing
-moves, no fog of war. Over it, switchable layers of what the map stores, each baked once into static meshes when it is
-first shown (one hexagon per cell, following the terrain or the water; labels as billboards):
+A map is viewed in the map editor (below; docs/remake/map-editor.md §1, §3 View): it shows the map with core.game's renderer
+outside a match, and its overlays (`MapEditorParts.Overlays`, switched by the View menu or `core.mapeditor.overlay {id}`) are
+drawn again after every edit:
 
-- **Grid bits** (`S2mMap.GridStates`, sadk-resurrected `docs/map-format.md` §5.4): blocked, water, shore, mining
-  ground, cliff cut, deposit cell, buildable, logic object, dock, harbour, harbour exit, ship route, ship ground.
-- **Resources**: ground resources by good (alpha by amount), deposits by type, blocking doodads (list 2).
-- **Creatures**: animals on their cells, a ring of each animal's roam range (`an_setRange`) around its home, spawn
-  points with their names.
-- **Navy**: the stored ship routes as ribbons, harbours with their exits and docks.
-- **Players**: start positions, chest candidate cells.
-- **Other**: ambient sound emitters, continents (land masses and water bodies), terrain patterns.
-
-*Overlays on top* draws them through the hills. On the right: everything the map stores about the cell under the mouse
-(vertex and height, pattern, grid bits, continent, ground resource, territory, and each deposit, doodad, animal, spawn
-point, harbour, exit, dock, route step, start, chest and ambient sound on it), and the legend of the shown layers (counts,
-names from the registry, i.e. the installation's property scripts). Picking a map in the list opens it with the same
-layers.
+- **The View menu's**: start positions (`P1`, `P2`, …), ambient sounds (with their 3D range), blocked heights (the cliff
+  cells), resources (ground resources by good, alpha by amount), building spots (the game's construction icons where a
+  building of each size may stand, every cell counted as a player's; in blue a dash on every water cell a waterway may
+  cross, the game's `net.waterStreet` rule), the logical grid (the cells), the detailed grid (the vertices, around the
+  cursor), animals, the ghost object, fog, and whether the overlays are drawn through the hills.
+- **View, Map data** (a window; overlays `core.mapeditor.overlay.data.<key>`): the viewer's layers of what the map stores,
+  drawn from the map as Save would write it. Grid bits (sadk-resurrected `docs/map-format.md` §5.4: `blocked`, `water`,
+  `shore`, `mining`, `cliff`, `depositbit`, `buildable`, `logicobject`, `dockbit`, `harborbit`, `exitbit`, `routebit`,
+  `shipground`), `resources`, `deposits`, `doodads` (blocking), `animals`, `ranges` (roam ranges), `spawns`, `routes`,
+  `harbors` (with exits and docks), `starts`, `chests`, `ambients`, `continents`, `patterns`; with the legend of those
+  shown (counts, names from the registry) and everything the map stores about the cell under the cursor.
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
-    -- --install=$HOME/sadk_game --quit "--emit=tools.mapviewer.open?map=MP_6P_ship_ahoi&overlay=routes,harbors&ontop=true&distance=250" \
-    --shot-after=10 --shot=out.png
+    -- --install=$HOME/sadk_game --quit "--emit=core.mapeditor.open?map=MP_6P_ship_ahoi&overlay=data.routes,data.harbors,ontop&distance=250" \
+    --shot-after=15 --shot=out.png
 ```
 
-`tools.mapviewer.open {map?, overlay?, ontop?, back?, x?, z?, yaw?, pitch?, distance?}`: `map` is a package's logical
-path or name (without it only the list); `overlay` names the layers shown at the start, comma-separated (`all` for
-every one; the keys are those of `!tools.mapviewer.layer.<key>`: `blocked`, `water`, `shore`, `mining`, `cliff`,
-`depositbit`, `buildable`, `logicobject`, `dockbit`, `harborbit`, `exitbit`, `routebit`, `shipground`, `resources`,
-`deposits`, `doodads`, `animals`, `ranges`, `spawns`, `routes`, `harbors`, `starts`, `chests`, `ambients`,
-`continents`, `patterns`); `ontop` draws them through the hills; `back` is the intent of the back button; the camera
-parameters are `core.game.mapview`'s. Placing buildings and characters on a map is the match's: `core.game.match`
-with `place=` and `god=` (above).
+`overlay` names the overlays shown at the start, comma-separated, by id or without `core.mapeditor.overlay.`
+(`data.all` for every layer of the map's data). Placing buildings and characters on a map is the match's:
+`core.game.match` with `place=` and `god=` (above).
+
+### Map editor (`core.mapeditor`)
+
+The built-in map editor (docs/remake/map-editor.md; version 1 in progress), *MAP EDITOR* on the main menu's Extras panel.
+It opens a map package's world without running a tick and edits it in set-up mode; the menus, icons and status fields
+come from `src/Base/core.mapeditor` (`intents.xml`, `assets/mapeditor/screen.xml`, `assets/game/language/*/core.mapeditor.txt`).
+The camera is the map view's: the middle button drags the map, Shift + middle turns it, the wheel zooms; Ctrl + wheel
+changes the tool's radius, Ctrl + Z and Ctrl + Y undo and redo.
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.mapeditor.open?map=MP_2P_steinfjord&distance=150" \
+    --shot-after=25 --shot=editor.png
+```
+
+`core.mapeditor.open {map, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?}`: `map` a package's logical path or name, `mode` the
+editing mode to start in (`core.mapeditor.heights`, …), `back` the intent "Exit editor" emits (the main menu without it).
+In the editor: `core.mapeditor.mode {id}`, `.undo`, `.redo`, `.overlay {id}`, `.region {id}` (shows or hides a region),
+`.exit`. A `--script` flow drives a mode with `drag` (a stroke) and `key Ctrl+Z`; `tests/Sadk.Tests/MapEditor` tests the
+set-up mode and undo without Godot.
+
+The File, View, Tools, Move to and Help menus as intents (each one a menu entry; without its parameters a dialog asks):
+
+| Intent | Does |
+|---|---|
+| `core.mapeditor.new {width?, height?, ground?, name?, elevation?}` | a new map (map-editor.md §3, File) |
+| `core.mapeditor.openmap {map?}` | opens a package (`maps/<name>.sadkmap` or a name); asks about unsaved changes |
+| `core.mapeditor.save`, `.saveas {name?}` | the package into the user folder's `maps/` (the layer `core.mapeditor:maps`) |
+| `core.mapeditor.recent {index}` | one of the four maps opened last |
+| `core.mapeditor.render {width?, height?, file?, overlays?}` | Render map (§3.1) into a PNG |
+| `core.mapeditor.testplay`, `.resume` | test play (§8, F5) and the way back from the match |
+| `core.mapeditor.mapdata` | the window of the map's data layers |
+| `core.mapeditor.check`, `.statistics`, `.help` | Check map, Statistics, the key list (F1) |
+| `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
+| `core.mapeditor.moveto {player?}` | the view to a start position (1, 2, …) or the map's centre (0) |
+
+```
+# save, open again, test play and come back (a --script flow; times in seconds from the start)
+6 core.mapeditor.open?map=MP_2P_steinfjord&distance=150
+22 core.mapeditor.saveas?name=my_test
+28 core.mapeditor.openmap?map=maps/my_test.sadkmap
+42 core.mapeditor.testplay
+77 core.mapeditor.resume
+```
+
+The editor's settings (the status bar's fields, the maps opened last, the render's size and file) are core.mapeditor's mod
+settings in the profile (`core.mapeditor.*`).
 
 ### MCP server for AI players (`sadk-mcp`)
 
@@ -787,7 +825,7 @@ claude mcp add --transport http sadk http://127.0.0.1:47800/mcp
 
 ## Viewer
 
-The testbed model viewer (maps are viewed in the game: [Map viewer](#map-viewer-toolsmapviewer)).
+The testbed model viewer (maps are viewed in the game: [Map editor overlays](#map-editor-overlays)).
 
 Needs **Godot 4.7.2 (.NET build)** and the **.NET 10 SDK or newer**.
 

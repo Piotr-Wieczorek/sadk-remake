@@ -1,0 +1,356 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Core.Game.Editing;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Map.Kernels;
+using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.MapEditor.Shaping;
+
+/// <summary>
+/// A copied part of the map (docs/remake/map-editor.md §4.3, Copy; the original's copy buffer, map-editor-devtools.md §3.7): the
+/// vertices of a hexagon on the detailed grid with their heights and the doodad standing exactly there, and the cells under them
+/// with their pattern, deposit, first animal and ground resource; every place as its offset from the copy's centre (a cell's
+/// sample vertex). A copy is put down anywhere (Copy mode); a kept copy has a name and lives in the user folder.
+/// <para>
+/// The original keeps one record per vertex with the objects of the cell holding it (<c>CopyPasteCell</c>, filled by
+/// <c>MapCellInfo_Query</c> S 006011b0), about sixteen records per cell. The remake keeps each cell once, by its sample vertex's
+/// offset, so a turned-over copy lands every cell on one cell (the original's per-vertex records land a cell's objects on two
+/// cells when flipped in y, where a vertex row of one cell falls into the row of another).
+/// </para>
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class MapCopy
+{
+    /// <summary>
+    /// The copy's name when it is kept, or empty.
+    /// </summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>
+    /// The copied vertices: offset from the centre, height, and the doodad type at exactly that vertex (null: none).
+    /// </summary>
+    public List<CopyVertex> Vertices { get; } = new();
+
+    /// <summary>
+    /// The copied cells: their sample vertex's offset from the centre, pattern, deposit type, first animal's type and ground
+    /// resource (null where the cell had none).
+    /// </summary>
+    public List<CopyCell> Cells { get; } = new();
+
+    /// <summary>
+    /// The radius the copy was taken with, in vertex steps.
+    /// </summary>
+    public int Radius { get; set; }
+
+    /// <summary>
+    /// The lowest copied height, the base that Add and Subtract count from.
+    /// </summary>
+    public int BaseHeight => Vertices.Count == 0 ? 0 : Vertices.Min(v => v.Height);
+
+    /// <summary>
+    /// The capture (<c>nMenu::Debug::Update</c> S 00609130, the copy branch, with <c>MapCellInfo_Query</c> S 006011b0): every
+    /// vertex of the hex disc of <paramref name="radius"/> around <paramref name="centre"/> (a cell's sample vertex) that lies in
+    /// the vertex grid and that the tools reach (<see cref="IEditorReach"/>), with its height and the doodad at exactly it; and
+    /// every cell holding one of them (<c>MapPos::SetFromFinePos</c>), once, with its pattern, its deposit, its first animal and
+    /// its ground resource. [TODO] S 006011b0: the cell's ambient sound and the animal caves (the map's ambients and spawn
+    /// points are not editable yet); the building on the cell is left out, since a map keeps no buildings (map-editor-devtools.md
+    /// §3.9).
+    /// </summary>
+    public static MapCopy Capture(World world, IEditorReach reach, FinePos centre, int radius) =>
+        Capture(world, centre, reach.Vertices(centre, radius), radius, cellsBySample: false);
+
+    /// <summary>
+    /// The capture of a set of cells (Copy's "Copy the selection", the maintainer, 2026-12-10): every vertex whose cell is one
+    /// of them, around <paramref name="centre"/> (the clicked cell's sample vertex), so the copy keeps the cells' places relative
+    /// to the click; its radius is the farthest vertex's distance.
+    /// </summary>
+    public static MapCopy CaptureCells(World world, FinePos centre, IEnumerable<MapPos> cells)
+    {
+        var map = world.System<MapSystem>();
+        var set = cells.ToHashSet();
+        if (set.Count == 0) return new MapCopy();
+        // the vertices around the cells' sample vertices, kept when their cell is one of the cells
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
+        foreach (var c in set)
+        {
+            var s = c.SampleVertex;
+            x0 = Math.Min(x0, s.X); y0 = Math.Min(y0, s.Y); x1 = Math.Max(x1, s.X); y1 = Math.Max(y1, s.Y);
+        }
+        var vertices = new List<FinePos>();
+        int radius = 0;
+        for (int y = y0 - 4; y <= y1 + 4; y++)
+            for (int x = x0 - 4; x <= x1 + 4; x++)
+            {
+                var v = new FinePos(x, y);
+                if (!map.InVertexGrid(v) || !set.Contains(HexGrid.CellOfVertex(v))) continue;
+                vertices.Add(v);
+                radius = Math.Max(radius, HexGrid.Distance(v, centre));
+            }
+        return Capture(world, centre, vertices, radius, cellsBySample: false);
+    }
+
+    /// <summary>
+    /// The capture of <see cref="Capture(World, IEditorReach, FinePos, int)"/> over any set of vertices around a centre (a cell's
+    /// sample vertex): with <paramref name="cellsBySample"/> a cell is copied only when its sample vertex is among them, so the
+    /// copies of a region that tiles the map around the centre (Rotate's triangles, <see cref="MapTurn"/>) never share a cell.
+    /// </summary>
+    public static MapCopy Capture(World world, FinePos centre, IEnumerable<FinePos> vertices, int radius, bool cellsBySample)
+    {
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var doodads = world.System<DoodadSystem>();
+        var copy = new MapCopy { Radius = radius };
+        var seen = new HashSet<MapPos>();
+        var all = vertices as IReadOnlyCollection<FinePos> ?? vertices.ToList();
+        var set = cellsBySample ? all.ToHashSet() : null;
+        foreach (var v in all)
+        {
+            if (!map.InVertexGrid(v)) continue;
+            copy.Vertices.Add(new CopyVertex(v.X - centre.X, v.Y - centre.Y, map.HeightAt(v), doodads.FindAt(v)?.Type?.Key));
+            var cell = HexGrid.CellOfVertex(v);
+            if (!map.InMap(cell) || (set is not null && !set.Contains(cell.SampleVertex)) || !seen.Add(cell)) continue;
+            var sv = cell.SampleVertex;
+            var res = map.ResourceAt(cell);
+            copy.Cells.Add(new CopyCell(sv.X - centre.X, sv.Y - centre.Y, map.PatternAt(cell),
+                resources.DepositAt(cell)?.Type?.Key, resources.AnimalsAt(cell) is { Count: > 0 } a ? a[0].Type?.Key : null,
+                res.Type >= 0 ? res : null));
+        }
+        return copy;
+    }
+
+    /// <summary>
+    /// An offset of the copy turned over (<see cref="PasteOptions.FlipX"/>, <see cref="PasteOptions.FlipY"/>) on the grid's lattice:
+    /// from top to bottom the row is negated; from left to right the place is mirrored through the centre's column, which on a row
+    /// offset by half a step (an odd row of vertices) is one vertex further left.
+    /// <para>
+    /// [original-bug] S 00601300: the original negates the column alone (<c>invertX</c>), so its vertices on odd rows land half a
+    /// step beside their mirror place and a copied hill turned over comes out sheared.
+    /// </para>
+    /// </summary>
+    public static (int X, int Y) Turned(int x, int y, PasteOptions o) =>
+        (o.FlipX ? -x - (y & 1) : x, o.FlipY ? -y : y);
+
+    /// <summary>
+    /// The copy put down with its centre on a cell (<c>nMenu::Debug::PasteCopyBuffer</c> S 00602780 with <c>MapEditor_PasteCell</c>
+    /// S 00601300, read 2026-12-10), through the editor's set-up mode so it is one undo step: only what the tools reach from the
+    /// centre within the copy's radius (<see cref="IEditorReach"/>), turned over as the options say (<see cref="Turned"/>).
+    /// <list type="number">
+    /// <item>The heights (unless <see cref="HeightPaste.Off"/>), each vertex in the vertex grid: as copied, or the copy's relief
+    /// (its height above its lowest vertex, <see cref="BaseHeight"/>) added to or taken from the ground there; the original adds
+    /// or takes the copied heights themselves (S 00601300, <c>heightMode</c> 2 and 3), which lifts a copy of high ground by its
+    /// whole height above zero: the remake keeps "a hill on a slope stays a hill" (map-editor.md §4.3).</item>
+    /// <item>Each cell in the map: its pattern; its deposit where the cell has none and the deposit may stand there
+    /// (<c>GameQuery::CanPlaceDepositAt</c> S 0052eb10); its first animal where the cell has none and is walkable
+    /// (<c>Map_IsCellWalkable</c> S 0052df20); its ground resource where the cell can hold it (<c>CanHoldResourceAtCell</c>
+    /// S 00674210, the remake's).</item>
+    /// <item>The doodads, each at its vertex where no doodad stands exactly there (<c>FindDoodadAtFinePos</c>).</item>
+    /// </list>
+    /// The original handles one vertex record at a time (its height, its cell's objects, its doodad); the remake puts down all
+    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped. [TODO] S 00601300:
+    /// <c>useBuilding</c> (no buildings in a map) and <c>useAmbient</c> (ambient sounds not edited yet). Returns how many things
+    /// were put down.
+    /// </summary>
+    public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o)
+    {
+        var reached = reach.Vertices(at.SampleVertex, Radius).ToHashSet();
+        return Put(edit, at.SampleVertex, o, (x, y) => Turned(x, y, o), reached.Contains);
+    }
+
+    /// <summary>
+    /// The copy put down as <see cref="Paste"/> does, turned about <paramref name="centre"/> (a cell's sample vertex) by
+    /// <paramref name="sixths"/> times 60° on the lattice (<see cref="MapTurn.Rotated"/>; Rotate), everywhere in the map: what
+    /// would land outside it is cut off. The flips of the options are not used.
+    /// </summary>
+    public int PasteTurned(MapEditing edit, FinePos centre, PasteOptions o, int sixths) =>
+        Put(edit, centre, o, (x, y) => MapTurn.Rotated(x, y, sixths), _ => true);
+
+    int Put(MapEditing edit, FinePos centre, PasteOptions o, Func<int, int, (int X, int Y)> place, Func<FinePos, bool> isReached)
+    {
+        var world = edit.World;
+        var map = edit.Map;
+        var registry = world.Registry;
+        var resources = world.System<ResourceSystem>();
+        var doodads = world.System<DoodadSystem>();
+        int done = 0;
+        FinePos Target(int x, int y)
+        {
+            var (tx, ty) = place(x, y);
+            return new FinePos(centre.X + tx, centre.Y + ty);
+        }
+        if (o.Height != HeightPaste.Off)
+        {
+            int lowest = BaseHeight;
+            foreach (var v in Vertices)
+            {
+                var t = Target(v.X, v.Y);
+                if (!map.InVertexGrid(t) || !isReached(t)) continue;
+                int h = o.Height switch
+                {
+                    HeightPaste.Add => map.HeightAt(t) + (v.Height - lowest),
+                    HeightPaste.Subtract => map.HeightAt(t) - (v.Height - lowest),
+                    _ => v.Height,
+                };
+                edit.SetHeight(t, h);
+                done++;
+            }
+        }
+        // a cell is put down when one of its copied vertices lands where the tools reach, as the original's records carry their
+        // cell's objects with each vertex (a cell at the disc's rim keeps its sample vertex outside it)
+        var cells = new HashSet<MapPos>();
+        foreach (var v in Vertices)
+        {
+            var t = Target(v.X, v.Y);
+            if (map.InVertexGrid(t) && isReached(t)) cells.Add(HexGrid.CellOfVertex(t));
+        }
+        foreach (var c in Cells)
+        {
+            var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
+            if (!map.InMap(cell) || !cells.Contains(cell)) continue;
+            if (o.Patterns && c.Pattern != -1 && map.PatternAt(cell) != c.Pattern)
+            {
+                edit.SetPattern(cell, c.Pattern);
+                done++;
+            }
+            if (o.Deposits && c.Deposit is { } dk && registry is not null && registry.TryGet(BaseKinds.Deposit, dk, out var deposit)
+                && resources.DepositAt(cell) is null && deposit.Definition is DepositDef def && resources.CanPlaceDepositAt(cell, def))
+            {
+                edit.AddDeposit(deposit, cell);
+                done++;
+            }
+            if (o.Animals && c.Animal is { } ak && registry is not null && registry.TryGet(BaseKinds.Animal, ak, out var animal)
+                && resources.AnimalsAt(cell).Count == 0 && map.Grid.IsWalkable(MapGrid.Of(cell)))
+            {
+                edit.AddAnimal(animal, cell);
+                done++;
+            }
+            if (o.Resources && c.Resource is { } r && map.ResourceAt(cell) != r && map.CanHoldResourceAt(cell, r.Type))
+            {
+                edit.SetResource(cell, r);
+                done++;
+            }
+        }
+        if (o.Doodads || o.BlockingDoodads)
+            foreach (var v in Vertices)
+            {
+                if (v.Doodad is not { } key || registry is null || !registry.TryGet(BaseKinds.Doodad, key, out var doodad)) continue;
+                bool blocking = doodad.Definition is DoodadDef { Blocking: true };
+                if (blocking ? !o.BlockingDoodads : !o.Doodads) continue;
+                var t = Target(v.X, v.Y);
+                if (!map.InVertexGrid(t) || !isReached(t) || doodads.FindAt(t) is not null) continue;
+                edit.AddDoodad(doodad, t);
+                done++;
+            }
+        return done;
+    }
+
+    /// <summary>
+    /// The cells the copy covers put down at a cell, turned over as the options say, in the map (the preview at the cursor).
+    /// </summary>
+    public IEnumerable<MapPos> CellsAt(MapPos at, PasteOptions o, int width, int height)
+    {
+        var centre = at.SampleVertex;
+        foreach (var c in Cells)
+        {
+            var (tx, ty) = Turned(c.X, c.Y, o);
+            var cell = HexGrid.CellOfVertex(new FinePos(centre.X + tx, centre.Y + ty));
+            if (cell.X >= 0 && cell.Y >= 0 && cell.X < width && cell.Y < height) yield return cell;
+        }
+    }
+
+    // ── Kept copies ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The copy as a kept copy's file holds it: <c>&lt;Copy name radius&gt;</c> with <c>&lt;V x y h doodad?/&gt;</c> and
+    /// <c>&lt;C x y pattern deposit? animal? resource? amount?/&gt;</c>; objects by their registry key, so a copy outlives a change
+    /// of ids.
+    /// </summary>
+    public XElement ToXml()
+    {
+        var root = new XElement("Copy", new XAttribute("name", Name), new XAttribute("radius", Radius));
+        foreach (var v in Vertices)
+        {
+            var e = new XElement("V", new XAttribute("x", v.X), new XAttribute("y", v.Y), new XAttribute("h", v.Height));
+            if (v.Doodad is { } d) e.Add(new XAttribute("doodad", d));
+            root.Add(e);
+        }
+        foreach (var c in Cells)
+        {
+            var e = new XElement("C", new XAttribute("x", c.X), new XAttribute("y", c.Y), new XAttribute("pattern", c.Pattern));
+            if (c.Deposit is { } d) e.Add(new XAttribute("deposit", d));
+            if (c.Animal is { } a) e.Add(new XAttribute("animal", a));
+            if (c.Resource is { } r)
+            {
+                e.Add(new XAttribute("resource", r.Type));
+                e.Add(new XAttribute("amount", r.Amount));
+            }
+            root.Add(e);
+        }
+        return root;
+    }
+
+    /// <summary>
+    /// A kept copy read back from <see cref="ToXml"/>.
+    /// </summary>
+    public static MapCopy FromXml(XElement root)
+    {
+        static int I(XElement e, string name) => int.TryParse((string?)e.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
+        var copy = new MapCopy { Name = (string?)root.Attribute("name") ?? "", Radius = I(root, "radius") };
+        foreach (var v in root.Elements("V"))
+            copy.Vertices.Add(new CopyVertex(I(v, "x"), I(v, "y"), I(v, "h"), (string?)v.Attribute("doodad")));
+        foreach (var c in root.Elements("C"))
+            copy.Cells.Add(new CopyCell(I(c, "x"), I(c, "y"), I(c, "pattern"), (string?)c.Attribute("deposit"), (string?)c.Attribute("animal"),
+                c.Attribute("resource") is null ? null : new CellResource(I(c, "amount"), I(c, "resource"))));
+        return copy;
+    }
+
+    /// <summary>
+    /// The original's copy buffer file <c>copypaste.dat</c> (<c>nMenu::Debug::LoadCopyPasteBuffer</c> S 00606050,
+    /// <c>CopyPasteCell::Load</c> S 00601000; map-editor-devtools.md §3.7): <c>u32 1, u32 count</c>, then per record
+    /// <c>u32 1</c> and nine <c>i32</c> (dx, dy, height, pattern, deposit, animal, building, doodad, ambient), little-endian, the
+    /// ids the original's property ids. Read into a copy as the remake keeps it: each vertex once, each cell once (the first
+    /// record of the cell decides, the cell of a vertex by <c>MapPos::SetFromFinePos</c> relative to a centre on an even cell row
+    /// [inferred: the file does not keep the centre's row]); the buildings and the ambients are left out (see
+    /// <see cref="Capture(World, IEditorReach, FinePos, int)"/>). Null when the file is not such a file.
+    /// </summary>
+    public static MapCopy? FromCopyPasteDat(byte[] data, Registry registry, string name)
+    {
+        if (data.Length < 8) return null;
+        int count = BitConverter.ToInt32(data, 4);
+        if (count < 0 || data.Length < 8 + count * 40L) return null;
+        string? Key(string kind, int id) =>
+            id != -1 && registry.TryGetById(kind, id, out var e) ? e.Key : null;
+        var copy = new MapCopy { Name = name };
+        var seen = new HashSet<MapPos>();
+        for (int i = 0; i < count; i++)
+        {
+            int at = 8 + i * 40 + 4;
+            int F(int k) => BitConverter.ToInt32(data, at + 4 * k);
+            int dx = F(0), dy = F(1);
+            copy.Vertices.Add(new CopyVertex(dx, dy, F(2), Key(BaseKinds.Doodad, F(7))));
+            copy.Radius = Math.Max(copy.Radius, HexGrid.Distance(new FinePos(0, 0), new FinePos(dx, dy)));
+            var cell = HexGrid.CellOfVertex(new FinePos(dx, dy));
+            if (!seen.Add(cell)) continue;
+            var sv = cell.SampleVertex;
+            copy.Cells.Add(new CopyCell(sv.X, sv.Y, F(3), Key(BaseKinds.Deposit, F(4)), Key(BaseKinds.Animal, F(5)), null));
+        }
+        return copy;
+    }
+}
+
+/// <summary>
+/// A copied vertex (<see cref="MapCopy"/>): its offset from the copy's centre, its height, the key of the doodad at exactly it.
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct CopyVertex(int X, int Y, int Height, string? Doodad);
+
+/// <summary>
+/// A copied cell (<see cref="MapCopy"/>): its sample vertex's offset from the copy's centre, its pattern id (−1: none), the keys of
+/// its deposit and of its first animal, its ground resource.
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct CopyCell(int X, int Y, int Pattern, string? Deposit, string? Animal, CellResource? Resource);

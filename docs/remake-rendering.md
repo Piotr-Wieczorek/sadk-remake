@@ -8,7 +8,7 @@ behaviour to reproduce is specified in [sadk-resurrected `docs/sim/rendering.md`
 
 ## 1. The viewer is a testbed
 
-`sadk-remake/src/Sadk.Viewer` (now the model viewer only; its map viewer is replaced by the game's `tools.mapviewer` mod) reads the original's files at run time (`.KEX`, `.s2m`,
+`sadk-remake/src/Sadk.Viewer` (now the model viewer only; maps are viewed in the game's map editor `core.mapeditor`) reads the original's files at run time (`.KEX`, `.s2m`,
 the settings XML, the encrypted containers) and draws them as the original does. It exists to get the rough shape
 right and to find things out; it is **not the game's architecture**:
 
@@ -18,7 +18,7 @@ right and to find things out; it is **not the game's architecture**:
 - its object shader is one file with about fifteen variant defines, the opposite of §2.1 below.
 
 The game is set up separately. The viewer stays for model experiments; maps are viewed in the game
-(`tools.mapviewer`, buildings and settlers on maps through `core.game.match` with `place=` and `god=`). The map
+(the map editor `core.mapeditor`, buildings and settlers on maps through `core.game.match` with `place=` and `god=`). The map
 half's code remains in git history as a reference for formulas and pitfalls.
 
 ## 2. Binding decisions
