@@ -50,7 +50,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     /// <summary>
     /// The street net's other entities (streets) for <see cref="TryGetEntity"/>.
     /// </summary>
-    object? FindOtherEntity(EntityId id) => FindStreet(id);
+    Street? FindOtherEntity(EntityId id) => FindStreet(id);
 
     /// <summary>
     /// The street net's other entities for <see cref="Query"/>.

@@ -174,7 +174,7 @@ public sealed partial class LodCompareView : VBoxContainer
     /// One side: the model shaded as the browser shows models (ModelLoader.Instantiate), the wireframe over it, the
     /// caption, all under the camera both sides share (framed on the full model's box).
     /// </summary>
-    Control Panel(ModelAsset model, string caption, Aabb box)
+    VBoxContainer Panel(ModelAsset model, string caption, Aabb box)
     {
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         column.AddChild(new Label { Text = caption, AutoTranslateMode = AutoTranslateModeEnum.Disabled });

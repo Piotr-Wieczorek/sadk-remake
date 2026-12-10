@@ -198,8 +198,8 @@ public sealed class RuleLayerTests
         // the nearest layer below that answers the member is named
         Assert.Contains("a:SimTestTypes.GrownLayered below answers it",
             Assert.Single(Warnings(("base", new[] { typeof(GrownOriginal) }), ("a", new[] { typeof(GrownLayered) }), ("b", new[] { typeof(GrownDirect) }))));
-        // the shipped rules have no default members yet: the base game with its layer and a mod's layers resolve without a warning
-        Assert.Empty(MatchKit.CoreGameCatalog(("longWaterStreets", "true")).Diagnostics.Warnings);
+        // the shipped rules have no default members yet: the base game and a mod's layers resolve without a warning
+        Assert.Empty(MatchKit.CoreGameCatalog().Diagnostics.Warnings);
         Assert.Empty(MatchKit.RuleLayersCatalog().Diagnostics.Warnings);
     }
 
@@ -228,12 +228,12 @@ public sealed class RuleLayerTests
                 ("humanwave", TestMod("HumanWaveMod")),
                 ("highestfirst", typeof(global::HighestFirst.HighestFirstMod).Assembly),
             };
-            var settings = SimKit.CoreGameSettings();
+            var settings = new ModSettings();
             foreach (var (id, code) in mods)
                 foreach (var stage in code.GetTypes().Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
                     settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
-            // the hill's switch and core.game's long water streets are off by default
-            settings.SetValues(new[] { ("hill.holdTheHill", "true"), ("core.game.longWaterStreets", "true") });
+            // the hill's switch is off by default
+            settings.SetValues(new[] { ("hill.holdTheHill", "true") });
             var catalog = SimKit.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => new SimulationSource(m.Id, new[] { m.Code }))), settings);
             Assert.Empty(catalog.Diagnostics.Texts());
             Assert.Equal(ExpectedStacks, catalog.Rules.Fingerprint.Split(';'));
@@ -265,7 +265,7 @@ public sealed class RuleLayerTests
         "navy.routeCapacity=core.game:Core.Game.Navy.OriginalRouteCapacity>fleet:Fleet.FerriesPerRoute[ferriesPerRoute=2]",
         "net.streetSplit=core.game:Core.Game.Net.CoreGameStreetSplit",
         "net.streetUpgrade=core.game:Core.Game.Net.CoreGameStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",
-        "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
+        "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
         "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
         "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",

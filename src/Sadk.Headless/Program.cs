@@ -29,7 +29,7 @@ namespace Sadk.Headless;
 ///       [--setting=<name>=<value>;...]
 ///     builds the world of a free game on a map package with the mod set (the built-in core.game and the mods --enable names,
 ///     e.g. --enable=builderprofession; --setting gives the mods' settings values as the profile would,
-///     --setting=core.game.longWaterStreets=true): the
+///     --enable=builderprofession --setting=builderprofession.builderUsesBuildingProfession=false): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with

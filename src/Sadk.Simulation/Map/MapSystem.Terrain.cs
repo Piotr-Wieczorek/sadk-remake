@@ -21,7 +21,7 @@ public sealed partial class MapSystem
     public int AverageHeightInRadius(MapPos cell, int radius)
     {
         int sum = 0, count = 0;
-        foreach (var c in HexGrid.Spiral(cell, radius))
+        foreach (var c in HexGrid.SpiralWalk(cell, radius))
         {
             if (!InMap(c)) continue;
             count++;

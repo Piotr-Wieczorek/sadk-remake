@@ -175,7 +175,7 @@ public sealed partial class MapViewerView : Node3D
     static Label Heading(string text) => new() { Text = text, Modulate = new Color(1, 0.85f, 0.5f) };
 
     // every map package of the installation (and of the mods), by its title where the package gives one
-    Control MapList(RenderContext rc)
+    VBoxContainer MapList(RenderContext rc)
     {
         var titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try

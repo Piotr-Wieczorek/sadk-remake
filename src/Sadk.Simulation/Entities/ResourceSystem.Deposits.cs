@@ -486,7 +486,7 @@ public sealed partial class ResourceSystem
     {
         if (!CanPlaceDepositAt(cell, type)) return false;
         var map = Map;
-        foreach (var c in HexGrid.Spiral(cell, 1))
+        foreach (var c in HexGrid.SpiralWalk(cell, 1))
             if (map.InMap(c) && map.HasBits(c, GridBits.Blocked)) return false;
         return true;
     }

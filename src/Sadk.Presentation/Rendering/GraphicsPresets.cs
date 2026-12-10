@@ -65,6 +65,9 @@ public sealed record GraphicsPreset(int Level, IReadOnlyList<(string Setting, ob
 /// </summary>
 public static class GraphicsPresets
 {
+    // the anisotropic filter of each preset level (a constant table in the assembly's data, no array)
+    static ReadOnlySpan<int> AnisotropyOfLevel => [0, 2, 4, 8, 16];
+
     /// <summary>
     /// The text key of the preset box's entry for settings that hold no preset.
     /// </summary>
@@ -181,7 +184,7 @@ public static class GraphicsPresets
         Set(nameof(RenderSettings.Taa), false);
         Set(nameof(RenderSettings.Ssao), false);
         Set(nameof(RenderSettings.DepthOfField), false);
-        Set(nameof(RenderSettings.Anisotropy), new[] { 0, 2, 4, 8, 16 }[level]);
+        Set(nameof(RenderSettings.Anisotropy), AnisotropyOfLevel[level]);
         Set(nameof(RenderSettings.Particles), level <= 1 ? ParticleDetail.Low : ParticleDetail.Faithful);
         // the original lights objects per vertex: the lowest preset keeps that
         Set(nameof(RenderSettings.PixelLight), level > 0);

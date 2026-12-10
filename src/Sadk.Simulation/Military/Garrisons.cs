@@ -238,9 +238,19 @@ public sealed class Garrisons : MilitaryPart
     /// </summary>
     internal bool AllSoldiersOfKind(Building b, int kind)
     {
-        foreach (var s in GarrisonOf(b))
-            if (s.SoldierKind != kind) return false;
+        var garrison = b.Military.Garrison;
+        for (int i = 0; i < garrison.Count; i++)
+            if (SoldierById(garrison[i]) is { } s && s.SoldierKind != kind) return false;
         return true;
+    }
+
+    // whether a garrison soldier is in a fight (the walk of GarrisonOf without its iterator: the buildings ask every tick)
+    bool AnySoldierInFight(Building b)
+    {
+        var garrison = b.Military.Garrison;
+        for (int i = 0; i < garrison.Count; i++)
+            if (SoldierById(garrison[i]) is { } s && s.FightState.IsInFight) return true;
+        return false;
     }
 
     // ── capacity, zones, wanted size ───────────────────────────────────────────────────────────────────────────────────
@@ -392,8 +402,9 @@ public sealed class Garrisons : MilitaryPart
     // S 005609b0's test (Soldiers::AllSoldiersOfKind, the original policy's Fits): a garrison soldier that does not fit
     bool HasMisfits(IGarrisonPolicy policy, in GarrisonContext g)
     {
-        foreach (var s in GarrisonOf(g.Building))
-            if (!policy.Fits(g, s)) return true;
+        var garrison = g.Building.Military.Garrison;
+        for (int i = 0; i < garrison.Count; i++)
+            if (SoldierById(garrison[i]) is { } s && !policy.Fits(g, s)) return true;
         return false;
     }
 
@@ -500,7 +511,7 @@ public sealed class Garrisons : MilitaryPart
     /// another kind, 3 a garrison soldier in a fight, else 0; the same tests as <see cref="CanToggleSoldierKind"/>.
     /// </summary>
     public int ToggleSoldierKindBlockReason(Building b) =>
-        b.Fight.IsValid ? 2 : !AllSoldiersOfKind(b, b.SoldierKind) ? 1 : GarrisonOf(b).Any(s => s.FightState.IsInFight) ? 3 : 0;
+        b.Fight.IsValid ? 2 : !AllSoldiersOfKind(b, b.SoldierKind) ? 1 : AnySoldierInFight(b) ? 3 : 0;
 
     /// <summary>
     /// <c>Military::CanToggleSoldierKind</c> S 00560390: not under attack, every soldier of the current kind, none in a fight.

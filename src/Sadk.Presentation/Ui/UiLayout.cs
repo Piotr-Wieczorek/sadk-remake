@@ -99,5 +99,8 @@ public static class UiLayout
             .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
             .Where(v => !float.IsNaN(v)).ToArray();
 
-    static readonly char[] Blanks = { ' ', '\t', '\n', '\r' };
+    /// <summary>
+    /// The blanks an attribute's numbers and words are split at.
+    /// </summary>
+    internal static readonly char[] Blanks = [' ', '\t', '\n', '\r'];
 }

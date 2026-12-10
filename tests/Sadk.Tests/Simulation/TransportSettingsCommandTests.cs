@@ -252,7 +252,7 @@ public sealed class TransportSettingsCommandTests
         var world = MatchKit.Build(map);
         var registry = world.Registry!;
         var arrangement = world.System<PlayerTable>()[0].Arrangement;
-        var group = arrangement.Groups.First();
+        var group = arrangement.Groups[0];
         Assert.True(group.Entries.Count >= 2);
         var goods = registry.EntriesById(BaseKinds.Good);
         // the panel sends the group's id as the good; any good of the group finds it

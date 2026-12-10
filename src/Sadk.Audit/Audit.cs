@@ -123,7 +123,7 @@ public sealed partial class Audit
         Declarations();
         FinishStaticRules();
         FinishEvents();
-        var projects = ws.Projects.Select(p => new ProjectSummary(p.Name, p.Role, p.Compilation.SyntaxTrees.Count(),
+        var projects = ws.Projects.Select(p => new ProjectSummary(p.Name, p.Role, p.Compilation.SyntaxTrees.Length,
                                                                   errors.GetValueOrDefault(p.Name, -1))).ToList();
         var ordered = findings.OrderBy(f => f.Category).ThenBy(f => f.Area, StringComparer.Ordinal)
                               .ThenBy(f => f.File, StringComparer.Ordinal).ThenBy(f => f.Line)

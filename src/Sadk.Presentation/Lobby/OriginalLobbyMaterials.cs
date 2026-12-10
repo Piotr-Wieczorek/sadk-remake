@@ -154,8 +154,9 @@ public sealed class OriginalLobbyMaterials : ILobbyMaterials
         if (request.Definition is null) return false;
         var table = Table(request.Definition);
         bool fades = LobbyObjectRules.Fade(request.Class) is not null;
-        return new[] { false, true }.Any(pp => LobbyMaterialPlan.Plan(table, request.Instanced, fades, new LobbyRenderOptions(true, pp, false))
-            .Any(p => (p.Passes & LobbyPassMask.Shadow) != 0));
+        bool Casts(bool perPixel) => LobbyMaterialPlan.Plan(table, request.Instanced, fades, new LobbyRenderOptions(true, perPixel, false))
+            .Any(p => (p.Passes & LobbyPassMask.Shadow) != 0);
+        return Casts(false) || Casts(true);
     }
 
     void Build(Entry e)

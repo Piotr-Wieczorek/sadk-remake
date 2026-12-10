@@ -98,7 +98,11 @@ public sealed partial class AiPlayer
     /// </summary>
     internal void OnBuildingRemoved(Building building)
     {
-        if (Buildings.Remove(building.Id, out var b)) ShutdownBuilding(b);
+        if (Buildings.TryGetValue(building.Id, out var b))
+        {
+            Buildings.Remove(building.Id);
+            ShutdownBuilding(b);
+        }
         var d = building.Definition;
         if (d.Military.Catapult) OnCatapultRemoved(building.Cell);
         if (d.Depot && d.Military.Casern && d.Military.TerritoryBuilding) Enabled = false;

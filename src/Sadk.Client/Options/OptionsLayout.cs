@@ -153,6 +153,9 @@ public sealed class OptionsPlan
 /// </summary>
 public static class OptionsLayout
 {
+    // a switch's two entries
+    static readonly string[] OffOn = ["!Off", "!On"];
+
     /// <summary>
     /// The y of the first bar on a page [the remake's own].
     /// </summary>
@@ -408,7 +411,7 @@ public static class OptionsLayout
     /// a page per tab (the size of its <c>tab0</c>) and a button per tab with the tab's text, upper case as the original's tab
     /// captions (beyond the template's eight, <see cref="TemplateTabs"/>, further along its row); null without that layout.
     /// </summary>
-    static XElement? TabControlOf(XDocument? settings, IReadOnlyList<OptionsTab> tabs)
+    static XElement? TabControlOf(XDocument? settings, List<OptionsTab> tabs)
     {
         if (settings?.Root?.Element("tab") is not { } source) return null;
         var tab = new XElement(source.Name, source.Attributes(), source.Element("deployment") is { } d ? new XElement(d) : null);
@@ -612,7 +615,7 @@ public static class OptionsLayout
         var s = SettingsSchema.Of(section).Find(property);
         if (s is null) return null;
         string name = prefix + s.Name;
-        if (s.Type == typeof(bool)) return Combo(name, new[] { "!Off", "!On" }, s.TextKey);
+        if (s.Type == typeof(bool)) return Combo(name, OffOn, s.TextKey);
         if (s.Type.IsEnum) return Combo(name, Enum.GetValues(s.Type).Cast<object>().Select(s.ValueKey).ToList(), s.TextKey);
         if (s.IsInteger && s.Choices is { Length: > 0 } choices)
             return Combo(name, choices.Select(c => hasText(s.ChoiceKey(c)) ? s.ChoiceKey(c) : c.ToString(CultureInfo.InvariantCulture)).ToList(), s.TextKey);
@@ -631,7 +634,7 @@ public static class OptionsLayout
     public static XElement ModElement(SettingDeclaration d, Func<string, bool> hasText)
     {
         string name = "mod" + KeyName(d.Name), label = ModLabel(d, hasText);
-        if (d.Default is bool) return Combo(name, new[] { "!Off", "!On" }, label);
+        if (d.Default is bool) return Combo(name, OffOn, label);
         if (d.Choices is { Count: > 0 } choices)
             return Combo(name, choices.Select(c => hasText($"!{d.Name}.{c}") ? $"!{d.Name}.{c}" : c).ToList(), label);
         if (d.HasRange && d.IsNumber)

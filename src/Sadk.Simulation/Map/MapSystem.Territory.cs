@@ -102,6 +102,9 @@ public sealed partial class MapSystem
     /// </summary>
     public static int LostTerritoryMessageType => 1;
 
+    // the message's one empty argument, shared by every post (a read-only list: no post can change it)
+    static readonly IReadOnlyList<string> EmptyArgument = [""];
+
     /// <summary>
     /// <c>NMap::Territory::RecalcArea</c> S 00679960 (read 2026-10-16): every in-map cell of the spiral of <c>radius</c>, in
     /// spiral order, takes the owner <see cref="ComputeCellOwner"/> gives. A player who owned a cell that now has another owner
@@ -111,7 +114,7 @@ public sealed partial class MapSystem
     void RecalcArea(MapPos center, int radius, List<TerritorySource> sources, bool notify)
     {
         Span<bool> lost = stackalloc bool[PlayerTable.SlotCount];
-        foreach (var c in HexGrid.Spiral(center, radius))
+        foreach (var c in HexGrid.SpiralWalk(center, radius))
             if (InMap(c)) SetCellOwner(c, ComputeCellOwner(c, sources), lost);
         NotifyLostTerritory(lost, notify, center);
     }
@@ -144,7 +147,7 @@ public sealed partial class MapSystem
             if (lost[p])
                 World.Emit(new MessagePosted(p, LostTerritoryMessage, LostTerritoryMessageType, pos)
                 {
-                    Args = new[] { "" }, UnlessPending = true, MatchKeyOnly = true,
+                    Args = EmptyArgument, UnlessPending = true, MatchKeyOnly = true,
                 });
     }
 

@@ -101,6 +101,36 @@ public sealed class HexGridTests
         Assert.Throws<ArgumentOutOfRangeException>(() => HexGrid.Spiral(c, -1).ToList());
     }
 
+    /// <summary>
+    /// The walk without allocation (<see cref="HexGrid.SpiralWalk"/>) visits what the original's loops visit (S 00600e90): the
+    /// centre, then per ring one step in direction 4 and <c>ring</c> steps in each direction 0..5.
+    /// </summary>
+    [Fact]
+    public void TheSpiralWalkVisitsTheOriginalsLoops()
+    {
+        foreach (var c in new[] { new MapPos(30, 30), new MapPos(30, 31) })
+            for (int radius = 0; radius <= 6; radius++)
+            {
+                var loops = new List<MapPos> { c };
+                var p = c;
+                for (int ring = 1; ring <= radius; ring++)
+                {
+                    p = HexGrid.Step(p, 4);
+                    for (int dir = 0; dir < 6; dir++)
+                        for (int s = 0; s < ring; s++)
+                        {
+                            p = HexGrid.Step(p, dir);
+                            loops.Add(p);
+                        }
+                }
+                var walked = new List<MapPos>();
+                foreach (var cell in HexGrid.SpiralWalk(c, radius)) walked.Add(cell);
+                Assert.Equal(loops, walked);
+                Assert.Equal(loops, HexGrid.Spiral(c, radius));
+            }
+        Assert.Throws<ArgumentOutOfRangeException>(() => HexGrid.SpiralWalk(new MapPos(1, 1), -1));
+    }
+
     [Fact]
     public void TheSpiralIsTheSetWithinTheRadius()
     {
@@ -185,5 +215,26 @@ public sealed class HexGridTests
         Assert.True(new GridRect(8, 8, 9, 9).Clamp(4, 4).IsEmpty);
         Assert.True(GridRect.Empty.Inflate(3).IsEmpty);
         Assert.Equal(r, r.Union(GridRect.Empty));
+    }
+
+    /// <summary>
+    /// A building's footprint (<c>FootprintIter::Next</c> S 0055ac80) is the anchor, and for a size without the bits 0x1b three
+    /// more cells, each one step from the cell before in the directions 3, 5 and 0: the struct walk the placement code uses
+    /// behind <see cref="Core.Game.Map.Footprint.Cells"/> keeps that order.
+    /// </summary>
+    [Theory]
+    [InlineData(10, 10)]
+    [InlineData(11, 10)]
+    [InlineData(10, 11)]
+    public void TheFootprintIsTheAnchorAndThreeStepsForLargeSites(int x, int y)
+    {
+        var anchor = new MapPos(x, y);
+        var a = HexGrid.Step(anchor, 3);
+        var b = HexGrid.Step(a, 5);
+        var c = HexGrid.Step(b, 0);
+        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.Footprint.Cells(anchor, 4));
+        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.Footprint.Cells(anchor, 0x44));
+        foreach (int small in new[] { 1, 2, 8, 0x10 })
+            Assert.Equal(new[] { anchor }, Core.Game.Map.Footprint.Cells(anchor, small));
     }
 }

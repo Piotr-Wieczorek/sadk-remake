@@ -127,6 +127,7 @@ static partial class Program
     /// <c>--navy</c>: the sea routes (their harbours with their owners and cells, their path's ends, their ships) and the ships
     /// (owner, state, expedition, route, cell, cargo) through the world's views.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "it prints what the presentation sees: the world's views, not the concrete world")]
     static void PrintNavy(IWorldView world)
     {
         if (world.Map is not { } map) return;

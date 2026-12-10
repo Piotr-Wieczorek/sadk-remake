@@ -712,9 +712,8 @@ take the larger of your value and below's where yours is a minimum; turn only th
 (`base.HalfType(q) == StreetType.Land`) into yours. A wrapper that answers some queries without asking below silences every
 mod beneath it for those queries, and a replacement silences them all, so replace only when your rule is meant to be the
 whole decision. Where the rule below must not see a part of the query, ask it with that part changed
-(`base.AllowsCell(q with { MaxDepth = int.MaxValue })`, core.game's water streets of any depth). core.game's own layer
-does so (`Core.Game.Net.WaterStreetsByLength`, `src/Sadk.Simulation/Net/WaterStreetRule.cs`), and so does
-`tests/TestMods/ScotsRoadsMod`.
+(`base.AllowsCell(q with { MaxDepth = int.MaxValue })`: a layer of water streets across any depth that keeps the
+cell tests of the layers beneath it).
 
 A rule's parameters are startup settings too: a public property with `[StartupSetting("name")]` gets the setting's value
 when the mods load (it must be a declared startup setting of the property's type: `bool`, `int`, `float`, `double`,
@@ -734,10 +733,8 @@ public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer
 A switch or a parameter may be a match setting instead (`SettingScope.Match`; a parameter then carries
 `[MatchSetting("name")]`): each match decides with the value it starts with, and keeps it to its end. A match with the switch
 off does not have your layer (the implementation below runs, so one must exist); a change in the options applies to the next
-match. The match saves, logs and checksums the values (`World.MatchSettings`), so a load and a replay run as the match did.
-core.game switches its changes of taste this way: `Core.Game.Net.WaterStreetsByLength` by `core.game.longWaterStreets`, its
-length by `core.game.waterStreetLength` (`CoreGameMatchSettings`, both off or at their defaults unless a match chooses
-them). Named pieces and systems take match settings the same way ("Named pieces stack",
+match. The match saves, logs and checksums the values (`World.MatchSettings`), so a load and a replay run as the match did
+(`tests/TestMods/RuleLayersMod`: a layer switched by a match setting, with a match setting as its parameter). Named pieces and systems take match settings the same way ("Named pieces stack",
 "Settings").
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
@@ -785,8 +782,6 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   street splits it; core.game keeps a paved street's halves paved (land in the original, S 00666900);
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
-  core.game's `WaterStreetsByLength` (match setting `core.game.longWaterStreets`, off by default) allows any depth up to a
-  length;
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
 - `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`: the computer players' (below, "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):

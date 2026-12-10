@@ -23,10 +23,10 @@ public sealed partial class Stock
     public void SaveContents(SaveWriter w)
     {
         w.Count(counts.Count);
-        foreach (var (good, n) in counts)
+        for (int i = 0; i < counts.Count; i++)
         {
-            w.Entry(good);
-            w.Int32(n);
+            w.Entry(counts.GetKeyAtIndex(i));
+            w.Int32(counts.GetValueAtIndex(i));
         }
     }
 

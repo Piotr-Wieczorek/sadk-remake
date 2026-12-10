@@ -132,13 +132,6 @@ public sealed class GameRulesTests
         Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", noHarvest);
         Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", noHarvest);
         Assert.Equal(core.Fingerprint, MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff).Rules.Fingerprint);
-        // core.game's own layer under its match setting, below a mod's
-        var values = SimKit.CoreGameSettings();
-        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
-        values.SetValues(new[] { ("core.game.longWaterStreets", "true"), ("rulelayers.doubleHarvest", "false") });
-        var stacked = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values).Rules.Fingerprint.Split(';');
-        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]"
-            + ">rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", stacked);
     }
 
     /// <summary>

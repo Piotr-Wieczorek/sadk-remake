@@ -22,8 +22,11 @@ public sealed partial class VillageSystem
     public RegistryEntry GoodFlagKey(Building b, RegistryEntry good)
     {
         if (OwnerTribeDef(b)?.SecondCarrier?.Entry is { Definition: GoodDef carrier } second)
-            foreach (var c in carrier.Costs)
-                if (c.Amount > 0 && ReferenceEquals(c.Good?.Entry, good)) return second;
+        {
+            var costs = carrier.Costs;                          // by index: the list's enumerator is an interface's, boxed
+            for (int i = 0; i < costs.Count; i++)
+                if (costs[i].Amount > 0 && ReferenceEquals(costs[i].Good?.Entry, good)) return second;
+        }
         return good;
     }
 

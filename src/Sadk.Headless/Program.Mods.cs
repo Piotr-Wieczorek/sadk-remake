@@ -124,9 +124,9 @@ static partial class Program
 
     /// <summary>
     /// The mods' setting values of <c>--setting=&lt;name&gt;=&lt;value&gt;;…</c> (mods.md §6.2), as the game's profile hands them to the
-    /// mod set: <c>--setting=core.game.longWaterStreets=true</c>.
+    /// mod set: <c>--setting=builderprofession.builderUsesBuildingProfession=false</c>.
     /// </summary>
-    static IReadOnlyList<(string Name, string Value)> SettingValues(Dictionary<string, string> opts) =>
+    static List<(string Name, string Value)> SettingValues(Dictionary<string, string> opts) =>
         (opts.GetValueOrDefault("setting") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).Select(kv => (kv[0].Trim(), kv.Length > 1 ? kv[1].Trim() : "")).ToList();
 }

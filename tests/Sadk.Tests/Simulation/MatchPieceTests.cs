@@ -21,7 +21,7 @@ public sealed class MatchPieceTests
 {
     const string MapName = "MP_2P_steinfjord";
 
-    static readonly string NextHopKey = $"{TransportNames.NextHopRegistry}:{TransportNames.NextHop}";
+    const string NextHopKey = $"{TransportNames.NextHopRegistry}:{TransportNames.NextHop}";
 
     static string TollStack(int coins) =>
         $"core.game:Core.Game.Transport.NetNextHop>matchpiece:MatchPieceMod.TollRouter[tollCoins={coins}]";
@@ -209,7 +209,6 @@ public sealed class MatchPieceTests
         Assert.Equal(Hash(TollCatalog()), Hash(TollCatalog(("toll", "true"), ("tollCoins", "4"))));
         Assert.NotEqual(Hash(SimKit.Catalog(SimKit.CoreGame)), Hash(TollCatalog()));
         Assert.Equal(Hash(MatchKit.RuleLayersCatalog()), Hash(MatchKit.RuleLayersCatalog(("streetLength", "7"), ("doubleHarvest", "false"))));
-        Assert.Equal(Hash(MatchKit.CoreGameCatalog()), Hash(MatchKit.CoreGameCatalog(("longWaterStreets", "true"), ("waterStreetLength", "7"))));
 
         var catalog = TollCatalog();
         var four = Mapless(catalog, Values(true, 4)).Identity;

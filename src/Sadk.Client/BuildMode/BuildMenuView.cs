@@ -255,7 +255,7 @@ public sealed partial class BuildMenuView : Control
         return holder;
     }
 
-    Control Corner((UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action pressed)
+    TextureButton Corner((UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action pressed)
     {
         var b = new TextureButton
         {

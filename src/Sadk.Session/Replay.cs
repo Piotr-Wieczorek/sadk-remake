@@ -13,7 +13,7 @@ public readonly record struct ChecksumMismatch(int NetTick, int Tick, uint Logge
 /// </summary>
 public sealed class ReplayTransport : ICommandTransport
 {
-    readonly IReadOnlyList<LoggedCommand> commands;
+    readonly List<LoggedCommand> commands;
     readonly Dictionary<int, LoggedChecksum> checksums = new();
     readonly List<ChecksumMismatch> mismatches = new();
     int next;

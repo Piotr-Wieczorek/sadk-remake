@@ -57,7 +57,7 @@ public sealed partial class PlayerTools
             Wait);
     }
 
-    JsonNode Status()
+    JsonObject Status()
     {
         var o = new JsonObject
         {
@@ -115,7 +115,7 @@ public sealed partial class PlayerTools
         return a;
     }
 
-    JsonNode ListMaps()
+    JsonArray ListMaps()
     {
         var maps = FreeGameMaps.List(ctx.Vfs, Sadk.Engine.Text.Locale.Language, Sadk.Engine.Text.Locale.Current?.BaseLanguage ?? "",
             Sadk.Engine.Text.Locale.Fetch);

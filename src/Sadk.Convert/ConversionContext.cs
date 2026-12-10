@@ -117,9 +117,9 @@ public sealed class ConversionReport
         tallies.GetOrAdd(topic, _ => new()).AddOrUpdate(key, n, (_, c) => c + n);
 
     public IEnumerable<(string Topic, IReadOnlyList<string> Lines)> Topics =>
-        lines.Keys.Union(tallies.Keys).Order(StringComparer.Ordinal).Select(t => (t, Lines(t)));
+        lines.Keys.Union(tallies.Keys).Order(StringComparer.Ordinal).Select(t => (t, (IReadOnlyList<string>)Lines(t)));
 
-    IReadOnlyList<string> Lines(string topic)
+    List<string> Lines(string topic)
     {
         var l = lines.TryGetValue(topic, out var b) ? b.ToList() : new List<string>();
         if (tallies.TryGetValue(topic, out var c)) l.AddRange(c.Select(kv => $"{kv.Key}: {kv.Value}"));

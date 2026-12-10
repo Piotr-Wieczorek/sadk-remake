@@ -53,7 +53,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         panel.LeaveRequested += Close;
         screen.Panel = panel;
         GD.Print($"core.game.freegame: {maps.Count} free-game maps");
-        var first = p.Map is { Length: > 0 } m ? m : maps.FirstOrDefault()?.Path;
+        var first = p.Map is { Length: > 0 } m ? m : maps.Count > 0 ? maps[0].Path : null;
         if (first is not null) panel.SetMap(first);
         return panel;
     }

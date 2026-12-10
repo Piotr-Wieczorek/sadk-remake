@@ -22,8 +22,8 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
 {
     const string Map = "MP_6P_ship_ahoi";
 
-    // player 0's harbour (36, 71), the free harbour across its route (45, 55) and the route
-    static readonly EntityId HomeHarbour = new(155019), FarHarbour = new(175051), Route = new(175082);
+    // player 0's harbour (36, 71) and the free harbour across its route (45, 55)
+    static readonly EntityId HomeHarbour = new(155019), FarHarbour = new(175051);
 
     sealed class Session(World world)
     {

@@ -218,7 +218,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>MilitarySystem+0x26c</c>: the attack watches by the fight's Unique.
     /// </summary>
-    public SortedDictionary<EntityId, AttackWatch> AttackWatches { get; } = new();
+    public SortedList<EntityId, AttackWatch> AttackWatches { get; } = new();
 
     /// <summary>
     /// <c>MilitarySystem+0x278</c> <c>AiFightHistory</c>: the records in adding order, unbounded.

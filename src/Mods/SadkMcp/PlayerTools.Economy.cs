@@ -48,7 +48,7 @@ public sealed partial class PlayerTools
             Schema.Object(), _ => Quests());
     }
 
-    JsonNode Stock()
+    JsonObject Stock()
     {
         var w = Match();
         int local = screen.Local;
@@ -164,7 +164,7 @@ public sealed partial class PlayerTools
         return a;
     }
 
-    JsonNode Quests()
+    JsonArray Quests()
     {
         Match();
         if (screen.Hud?.QuestLog is not { } log) return new JsonArray();

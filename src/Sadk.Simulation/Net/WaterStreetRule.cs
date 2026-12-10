@@ -27,10 +27,8 @@ public readonly record struct WaterStreetLengthQuery(int Player, int WaterCells)
 /// <see cref="OriginalWaterStreet"/>): a cell of shallow water (<c>Map_IsShallowWaterCell</c> S 0052e550: depth above 0 and at
 /// most the config's maximum), as the street's endpoint test (<c>GameQuery::CanStreetStepTo</c> S 0052f5c0) and the street
 /// search's water step cost (<c>GetStepCostMode2</c> S 00776330) ask it; a crossing of any length (the original has no length
-/// rule; <c>StreetPlanner::ExtendTo</c> S 00663bf0 asks the remake's question); with its match setting
-/// <c>core.game.longWaterStreets</c> core.game's layer <see cref="WaterStreetsByLength"/> crosses any depth up to a length
-/// instead. The territory test stays the original's: both
-/// cells of a step the owner's. The computer players' own street estimates (their flag search and step costs) keep the
+/// rule; <c>StreetPlanner::ExtendTo</c> S 00663bf0 asks the remake's question, so a mod's layer can bound a crossing
+/// by its length). The territory test stays the original's: both cells of a step the owner's. The computer players' own street estimates (their flag search and step costs) keep the
 /// original's depth test.
 /// </summary>
 [ModApi]
@@ -80,26 +78,4 @@ public class OriginalWaterStreet : IWaterStreetRule
     /// Any length (the original has no length rule).
     /// </summary>
     public virtual bool AllowsLength(in WaterStreetLengthQuery q) => true;
-}
-
-/// <summary>
-/// <c>net.waterStreet</c> by length, core.game's change of taste (<see cref="CoreGameMatchSettings.LongWaterStreets"/>, off by
-/// default): a water street crosses water of any depth, and its crossing is limited by its length, at most
-/// <see cref="MaxWaterCells"/> water cells (<see cref="CoreGameMatchSettings.WaterStreetLength"/>). The original bounds a water
-/// street only by the depth of each cell (<c>Map_IsShallowWaterCell</c> S 0052e550, <c>cfg_setMaxWaterStreetWaterDepth</c>) and
-/// has no length rule, so a narrow but deep strait cannot be crossed while a wide shallow bay can. The territory test stays the
-/// original's. A cell is asked to the layer below with the depth bound lifted, so a mod's layer below keeps its own tests of a
-/// cell. Switched off, the layer is not in the match's stack and <see cref="OriginalWaterStreet"/> answers.
-/// </summary>
-[Rule(Setting = CoreGameMatchSettings.LongWaterStreets)]
-public sealed class WaterStreetsByLength(IWaterStreetRule below) : WaterStreetLayer(below)
-{
-    /// <summary>
-    /// The most water cells a water street crosses.
-    /// </summary>
-    [MatchSetting(CoreGameMatchSettings.WaterStreetLength)] public int MaxWaterCells { get; set; } = 12;
-
-    public override bool AllowsCell(in WaterStreetCellQuery query) => base.AllowsCell(query with { MaxDepth = int.MaxValue });
-
-    public override bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && base.AllowsLength(query);
 }

@@ -30,6 +30,7 @@ public sealed partial class MirrorView : SubViewport
     public const float GuardBand = 0.25f;
 
     readonly Camera3D camera = null!;
+    readonly FrustumPlanes frustum = new();
     int frame;
 
     /// <summary>
@@ -110,7 +111,7 @@ public sealed partial class MirrorView : SubViewport
         var main = renderer.Camera;
         Frames++;
         BoxesInView = s.Reflections == ReflectionMode.Planar && renderer.Mirror.Any
-            ? renderer.Mirror.CountInView(main.GetFrustum(), CountAll ? int.MaxValue : 1) : 0;
+            ? renderer.Mirror.CountInView(frustum.Read(main), CountAll ? int.MaxValue : 1) : 0;
         if (BoxesInView == 0)
         {
             RenderTargetUpdateMode = UpdateMode.Disabled;

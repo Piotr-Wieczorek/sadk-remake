@@ -36,7 +36,11 @@ Doc comments are XML, so editors show them (and through the SDK, mod authors' ed
 text, `<para>` for further paragraphs, `<c>` for code in a sentence, `<code><![CDATA[ ... ]]></code>` for an example
 written as is, `<list type="bullet">` / `"number"` for lists, `<param>` where a parameter needs words. Every assembly
 writes its documentation file (`Directory.Build.props`); a missing comment is no warning, malformed XML is (CS1570),
-and the build stays free of it.
+and the build stays free of it. The root `.editorconfig` turns a set of cheap, unambiguous performance rules (CA18xx: a
+concrete type over an interface nothing plugs into, no constant array per call, no LINQ where the collection's own member
+does it, one lookup instead of two, ...) into warnings for the repository's own code (the vendored `src/Sadk.Lua` keeps
+upstream's; the tests leave out CA1859 and CA1861), and the build stays free of those too: a hit is fixed, or suppressed in
+place with its reason where the interface is the point (the presentation's views of the world).
 
 Comments cite the original as `S <address>` and mark what differs from it with one greppable vocabulary:
 
@@ -360,8 +364,8 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 `settings.xml`); what belongs to core.game's screens and rules is core.game's user settings (`CoreGameSettings`, kept in the
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
-`core.game.lobby.*` options); core.game's match settings (`CoreGameMatchSettings`, declared by `CoreGameMod`) are its
-changes of taste to the original's rules, off by default: `core.game.longWaterStreets` and `core.game.waterStreetLength`. The old `<Interface smartCursor pauseBar>`
+`core.game.lobby.*` options); core.game declares no match settings (a change of taste to the original's rules would be
+one, off by default). The old `<Interface smartCursor pauseBar>`
 values of a `settings.xml` are not carried over. A slider of a setting with a range (an engine setting's or a mod's)
 has an edit field in its middle (`OptionsLayout.TypedValue`): a number of the range typed there sets the setting as
 typed, not snapped to the slider's positions. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
@@ -409,11 +413,9 @@ it is under anew with its match settings (`World.Named`, `NamedImplementations.F
 `World.Named`); a match-switched system is placed in the tick with the others and made only by a world whose match has it
 on (`SystemType.Switch`). The match records the stacks with their values (`registry:name` and
 `owner:class[name=value]>…`, as a rule's layers) and the systems it made; the switched systems' ids enter its checksum, and
-the settings these read are not hashed by value (`tests/TestMods/MatchPieceMod`, `MatchPieceTests`). core.game's own changes of taste are layers switched by its match settings
-(`core.game.longWaterStreets`: `Core.Game.Net.WaterStreetsByLength` over `OriginalWaterStreet`, its length
-`core.game.waterStreetLength`), off by default, in its GAME group of the options panel (match settings: they apply to new
-matches, a running match keeps the values it started with, and so do its saves and logs). Unattended,
-`--setting=core.game.longWaterStreets=true` (headless) sets a setting as the profile would, `--enable=<mod>` adds a mod;
+the settings these read are not hashed by value (`tests/TestMods/MatchPieceMod`, `MatchPieceTests`). A mod's match settings stand in its section of the options' Game tab (they apply to new matches, a
+running match keeps the values it started with, and so do its saves and logs). Unattended,
+`--setting=builderprofession.builderUsesBuildingProfession=false` (headless) sets a setting as the profile would, `--enable=<mod>` adds a mod;
 the headless `world` and `validate-mods` print the resolved rules. The `builderprofession`
 mod (`src/Mods/BuilderProfession`, "Builder uses building profession") decides at dispatch: a builder made for a new
 building with a free worker slot pays the worker's missing tool at the depot he leaves and is drawn as that worker
@@ -425,7 +427,7 @@ match setting `builderprofession.builderUsesBuildingProfession` on the Game tab 
 
 ```
 dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \
-    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --setting=core.game.longWaterStreets=true --ticks=1000
+    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=builderprofession --ticks=1000
 ```
 
 The `navalcombatfix` mod (`src/Mods/NavalCombatFix`, "Naval combat fix") is the maintainer's mod for the original game

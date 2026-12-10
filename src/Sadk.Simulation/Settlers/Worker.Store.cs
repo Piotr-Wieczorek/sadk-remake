@@ -56,13 +56,24 @@ public sealed partial class Worker
         SaveBase(w);
     }
 
-    // the class part of Worker::Store; the checksum's (StoreUntagged) leaves out lastWorkTick
+    // the class part of Worker::Store; the checksum's (StoreUntagged) leaves out lastWorkTick. A worker that has not made its
+    // movies yet writes the world's fresh records of them (FreshMovieRecords) instead of making movies for the write.
     void WriteClassRecord(SaveWriter w, bool lastWorkTick)
     {
-        var m = MoviesForSave(out var g, out var bringOut);
         w.Section("SettlersWorker", 3);
         w.Unique(WorkplaceBuilding);
         GoToWorkingPlace.Save(w);
+        if (Movies is null) System.FreshMovies.WorkerHead.Write(w, this, static (s, worker) => worker.WriteMoviesHead(s));
+        else WriteMoviesHead(w);
+        if (lastWorkTick) w.UInt32(LastWorkTick);
+        if (Movies is null) System.FreshMovies.WorkerTail.Write(w, this, static (s, worker) => worker.WriteMoviesTail(s));
+        else WriteMoviesTail(w);
+    }
+
+    // the movies before lastWorkTick: GoMining .. GoHunting
+    void WriteMoviesHead(SaveWriter w)
+    {
+        var m = MoviesForSave(out var g, out var bringOut);
         g.GoMining.Save(w);
         g.GoFishing.Save(w);
         g.BringGoodHome.Save(w);
@@ -76,7 +87,12 @@ public sealed partial class Worker
             w.Int32(0);
         }
         g.GoHunting.Save(w);
-        if (lastWorkTick) w.UInt32(LastWorkTick);
+    }
+
+    // the movies after lastWorkTick: IdleOutside .. GoDigging
+    void WriteMoviesTail(SaveWriter w)
+    {
+        var m = MoviesForSave(out var g, out _);
         m.IdleOutside.Save(w, IdleWalkTags.IdleOutside);
         m.ReturnFromIdle.Save(w, IdleWalkTags.ReturnFromIdle);
         m.Rest.Save(w);

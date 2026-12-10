@@ -354,7 +354,7 @@ public static class GameActions
         Code(s.World.TryGet<IBuildingView>(s.Target.Id, out var site) ? SelectionRules.DestroyBlockReason(site) : -1);
 
     // 4: 0x20003, only for the local player's own destroyable building (the owner test of the original)
-    static IGameCommand? DestroyCommand(MenuSelection s) =>
+    static DestroyBuilding? DestroyCommand(MenuSelection s) =>
         s.World.TryGet<IBuildingView>(s.Target.Id, out var b) && b.Owner == s.Local && SelectionRules.DestroyBlockReason(b) == 0
             ? new DestroyBuilding(s.Target.Id.Value) : null;
 

@@ -11,14 +11,17 @@ public sealed partial class GameSettings
     /// </summary>
     public EnvData? DefaultEnvironment;
 
+    // the attributes <Enviroment> must give
+    static readonly string[] EnvironmentAttributes =
+        ["skydomeindex", "lightheading", "lightelevation", "background", "lightambient", "lightcolor", "shadowIntensity", "fog"];
+
     /// <summary>
     /// <c>local_enviroment.xml</c>'s <c>&lt;Enviroment&gt;</c>.
     /// </summary>
     void ReadEnvironment(XDocument doc)
     {
         if (doc.Descendants("Enviroment").FirstOrDefault() is not { } env) return;
-        var absent = new[] { "skydomeindex", "lightheading", "lightelevation", "background", "lightambient", "lightcolor", "shadowIntensity", "fog" }
-            .Where(a => env.Attribute(a) is null).ToList();
+        var absent = EnvironmentAttributes.Where(a => env.Attribute(a) is null).ToList();
         if (absent.Count > 0) Problems.Add($"local_enviroment.xml: <Enviroment> {string.Join(", ", absent)}");
         else
             DefaultEnvironment = new EnvData

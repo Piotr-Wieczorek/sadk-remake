@@ -108,7 +108,7 @@ public sealed partial class VillageSystem
         b.Entrance = EntrancePosition(b);
         var d = b.Definition;
         if (map.InMap(cell)) map.SetBits(cell, GridBits.Blocked);
-        foreach (var c in Footprint.Cells(cell, d.Size))
+        foreach (var c in Footprint.Walk(cell, d.Size))
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         b.BulldozingType = type;
         BeginBulldozing(b, type, map);

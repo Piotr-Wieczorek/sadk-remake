@@ -33,12 +33,16 @@ public static class AiSave
     /// </summary>
     public static void Ref(SaveWriter w, EntityId? id) => w.Unique(id ?? EntityId.None);
 
-    public static void Refs(SaveWriter w, string tag, IEnumerable<EntityId> ids)
+    /// <summary>
+    /// A reference list: the tag v0, the u32 count, then the reference (<paramref name="id"/>) of each object in list order.
+    /// Written straight from the objects' list without a copy of the ids, since the checksum writes these lists at every net
+    /// tick; a selector that captures nothing (<c>static b =&gt; b.Id</c>) allocates nothing either.
+    /// </summary>
+    public static void Refs<T>(SaveWriter w, string tag, List<T> items, Func<T, EntityId> id)
     {
-        var list = ids.ToList();
         w.Section(tag, 0);
-        w.Count(list.Count);
-        foreach (var id in list) w.Unique(id);
+        w.Count(items.Count);
+        foreach (var item in items) w.Unique(id(item));
     }
 
     public static List<EntityId> Refs(SaveReader r, string tag)

@@ -686,12 +686,12 @@ public sealed class TinCatLobbyClient : IDisposable
     static string FormatError(string prefix, byte err, string msg) =>
         string.IsNullOrEmpty(msg) ? $"{prefix} (error {err})." : $"{prefix}: {msg} (error {err}).";
 
-    static uint GetUInt32(IReadOnlyDictionary<string, object?> f, string k) =>
+    static uint GetUInt32(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is not null ? Convert.ToUInt32(v, CultureInfo.InvariantCulture) : 0u;
-    static int GetInt32(IReadOnlyDictionary<string, object?> f, string k) =>
+    static int GetInt32(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is not null ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : 0;
-    static byte GetByte(IReadOnlyDictionary<string, object?> f, string k) =>
+    static byte GetByte(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is not null ? Convert.ToByte(v, CultureInfo.InvariantCulture) : (byte)0;
-    static string GetString(IReadOnlyDictionary<string, object?> f, string k) =>
+    static string GetString(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is string s ? s : "";
 }

@@ -26,9 +26,12 @@ public sealed partial class AiPlayer
     /// (<see cref="AiProfileDef.Tasks"/>) after the base task each names (<see cref="AiTaskAttribute.After"/>; the last
     /// without one). The load checked the profile's names; a task anchored on no base task throws.
     /// </summary>
-    TaskSchedule Schedule()
+    TaskSchedule Schedule() =>
+        schedule is not null && ReferenceEquals(schedule.Profile, Profile) ? schedule : schedule = BuildSchedule();
+
+    // the schedule built (its own method: the lambdas' captures would otherwise be allocated at every call of Schedule)
+    TaskSchedule BuildSchedule()
     {
-        if (schedule is not null && ReferenceEquals(schedule.Profile, Profile)) return schedule;
         var named = World.Named;
         var registry = named.Registry(AiTaskNames.Registry);
         var tasks = AiTaskNames.Base.Select(name => named.TryGet<IAiTask>(AiTaskNames.Registry, name, out var task) ? task : BaseTask(name)).ToArray();
@@ -43,7 +46,7 @@ public sealed partial class AiPlayer
                 throw new InvalidOperationException($"the computer player task '{use.Use}' runs after '{anchor}', which is no base task ({string.Join(", ", AiTaskNames.Base)})");
             after[at].Add((task, use));
         }
-        return schedule = new TaskSchedule(Profile, tasks, after.Select(l => l.ToArray()).ToArray());
+        return new TaskSchedule(Profile, tasks, after.Select(l => l.ToArray()).ToArray());
     }
 
     // the base task when the set registers none under its name (a catalog built without core.game's registrations)

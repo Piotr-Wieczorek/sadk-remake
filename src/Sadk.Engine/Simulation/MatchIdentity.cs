@@ -319,5 +319,5 @@ public sealed record MatchIdentity
     static string List(IReadOnlyList<(string, string)> pairs, string between) =>
         pairs.Count == 0 ? "none" : string.Join(", ", pairs.Select(p => p.Item1 + between + p.Item2));
 
-    static string Ids(IReadOnlyList<string> ids) => ids.Count == 0 ? "none" : string.Join(", ", ids);
+    static string Ids(List<string> ids) => ids.Count == 0 ? "none" : string.Join(", ", ids);
 }

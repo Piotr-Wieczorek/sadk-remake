@@ -110,14 +110,11 @@ static class MatchKit
     }
 
     /// <summary>
-    /// The simulation of core.game with its match settings (<see cref="CoreGameMatchSettings"/>) as the profile would give them
-    /// (<c>("longWaterStreets", "true")</c>); unnamed ones at their defaults.
+    /// The simulation of core.game alone, as a mod set builds it.
     /// </summary>
-    public static SimulationCatalog CoreGameCatalog(params (string Name, string Value)[] settings)
+    public static SimulationCatalog CoreGameCatalog()
     {
-        var values = SimKit.CoreGameSettings();
-        values.SetValues(settings.Select(s => ($"core.game.{s.Name}", s.Value)));
-        var c = SimKit.Build(new[] { SimKit.CoreGame }, values);
+        var c = SimKit.Build(new[] { SimKit.CoreGame });
         Assert.Empty(c.Diagnostics.Errors);
         return c;
     }

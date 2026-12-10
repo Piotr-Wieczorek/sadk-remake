@@ -6,8 +6,9 @@ namespace Core.Game.Logic;
 /// reproduces it when all operands are floats or small integers. Conversions to int are truncations (<c>_ftol2</c>),
 /// which a C# <c>(int)</c> cast of a float is for operands in the int range. NaN and operands outside it give
 /// <c>_ftol2</c>'s integer indefinite 0x80000000, a .NET cast saturates instead (NaN 0, above the range
-/// <c>int.MaxValue</c>; .NET 9 and later, on every processor), so a conversion whose operand can leave the range says
-/// which it wants (<c>VillageUpgrades.Ftol</c>; the unguarded ones: docs/known-bugs.md).
+/// <c>int.MaxValue</c>; .NET 9 and later, on every processor). Saturation is the remake's rule (docs/design-principles.md
+/// §5.4): a conversion is a plain cast; the older helpers that reproduce <c>_ftol2</c> (<c>VillageUpgrades.Ftol</c>, the
+/// Lua and property conversions) say so.
 /// <para>
 /// One case differs: an operand that is a <b>double</b> constant in memory (<c>FSUB double ptr</c>) enters the
 /// operation exactly, and only the result is rounded to 24 bits. Doing the subtraction in double and then rounding to

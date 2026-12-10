@@ -25,7 +25,6 @@ public sealed partial class VillageSystem : IBuildingBuffsView
         int owner = b.Owner;
         bool military = Military.Catapults.IsActiveMilitaryBuilding(b);
         var productAmount = World.Rules.TryGet<IProductAmountRule>(out var rule) ? rule : null;
-        return BuildingBuffRules.All(def, WorkOf(def), new BuffInputs(t => sacrifices.Effective(owner, t), t => sacrifices.Flag(owner, t), military,
-            owner, productAmount));
+        return BuildingBuffRules.All(def, WorkOf(def), new BuffInputs(sacrifices, owner, military, productAmount));
     }
 }

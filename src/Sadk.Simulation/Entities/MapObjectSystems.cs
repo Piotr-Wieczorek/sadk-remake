@@ -14,6 +14,8 @@ namespace Core.Game.Entities;
 public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
 {
     readonly List<SpawnPoint> spawns = new();
+    // the scratch list of Update; it grows with the spawn points
+    readonly List<SpawnPoint> spawnsOfTick = new();
     readonly SortedDictionary<EntityId, SpawnPoint> byId = new();
 
     public bool Initialized { get; private set; }
@@ -74,7 +76,11 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
         if (spawns.Count == 0) return;
         int updateTime = (World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef()).SpawnPointUpdateTime;
         long tick = (uint)World.Tick;
-        foreach (var s in spawns.ToArray())
+        // the spawn points as the tick began, in a list of the system's own (a spawn may add or remove points)
+        var updating = spawnsOfTick;
+        updating.Clear();
+        updating.AddRange(spawns);
+        foreach (var s in updating)
         {
             if (s.Definition is not { } def) continue;
             long interval = def.Rate * updateTime;
@@ -83,6 +89,7 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
             if (def.Type == SpawnType.Animal) SpawnAnimal(s, def);
             else if (def.Type == SpawnType.Resource) SpawnResource(s, def);
         }
+        updating.Clear();
     }
 
     /// <summary>
@@ -117,7 +124,7 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
         var first = def.UniqueIds[0];
         if ((first.Entry?.Id ?? first.OriginalId) is not { } type) return;
         var map = World.System<MapSystem>();
-        foreach (var c in HexGrid.Spiral(s.Cell, Math.Max(0, def.Range)))
+        foreach (var c in HexGrid.SpiralWalk(s.Cell, Math.Max(0, def.Range)))
             if (map.InMap(c)) map.AddResourceAt(c, type, 1);
         World.Emit(new SpawnTriggered(s.Id));
     }

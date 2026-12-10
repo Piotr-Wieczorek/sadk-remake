@@ -29,15 +29,36 @@ public sealed partial class VillageSystem
     /// </summary>
     void ResolveServices()
     {
+        // one walk, each service the first system that is one (the update asks every tick: no LINQ iterators)
+        IVillageSacrifices? sacrifices = null;
+        IVillageAi? ai = null;
+        IVillageBatchEditing? batch = null;
+        IVillageNavy? navySeam = null;
+        TransportSystem? transport = null;
+        ResourceSystem? resources = null;
+        SettlerSystem? settlers = null;
+        MilitarySystem? military = null;
         var systems = World.Systems;
-        Sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
-        Ai = systems.OfType<IVillageAi>().FirstOrDefault();
-        batchEditing = systems.OfType<IVillageBatchEditing>().FirstOrDefault();
-        navy = systems.OfType<IVillageNavy>().FirstOrDefault();
-        TransportSys = systems.OfType<TransportSystem>().FirstOrDefault();
-        ResourceSys = systems.OfType<ResourceSystem>().FirstOrDefault();
-        SettlerSys = systems.OfType<SettlerSystem>().FirstOrDefault();
-        MilitarySys = systems.OfType<MilitarySystem>().FirstOrDefault();
+        for (int i = 0; i < systems.Count; i++)
+        {
+            var s = systems[i];
+            sacrifices ??= s as IVillageSacrifices;
+            ai ??= s as IVillageAi;
+            batch ??= s as IVillageBatchEditing;
+            navySeam ??= s as IVillageNavy;
+            transport ??= s as TransportSystem;
+            resources ??= s as ResourceSystem;
+            settlers ??= s as SettlerSystem;
+            military ??= s as MilitarySystem;
+        }
+        Sacrifices = sacrifices;
+        Ai = ai;
+        batchEditing = batch;
+        navy = navySeam;
+        TransportSys = transport;
+        ResourceSys = resources;
+        SettlerSys = settlers;
+        MilitarySys = military;
     }
 
     /// <summary>

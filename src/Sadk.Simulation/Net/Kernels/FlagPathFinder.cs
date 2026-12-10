@@ -151,7 +151,11 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
         if (start.NetContinent(netKind) != target.NetContinent(netKind)) return false;
         this.netKind = netKind;
         this.preferredStreet = preferredStreet;
-        foreach (var f in flagsOfPlayer(start.Owner)) f.SearchMark = -1;
+        var flags = flagsOfPlayer(start.Owner);
+        if (flags is IReadOnlyList<TFlag> list)
+            for (int i = 0; i < list.Count; i++) list[i].SearchMark = -1;
+        else
+            foreach (var f in flags) f.SearchMark = -1;
         start.SearchMark = 0;
         Insert(start);
         while (open.Count > 0)
@@ -164,8 +168,10 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
                 break;
             }
             int mark = current.SearchMark;
-            foreach (var link in current.Links)
+            var links = current.Links;                      // by index: an interface's enumerator is an allocation
+            for (int i = 0; i < links.Count; i++)
             {
+                var link = links[i];
                 if (!link.Street.IsUsable(netKind)) continue;
                 var next = link.Other;
                 int d = mark + Cost(link);
@@ -197,8 +203,10 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     {
         best = current.SearchMark;
         TFlag? previous = null;
-        foreach (var link in current.Links)
+        var links = current.Links;
+        for (int i = 0; i < links.Count; i++)
         {
+            var link = links[i];
             if (!link.Street.IsUsable(netKind)) continue;
             int mark = link.Other.SearchMark;
             if (mark > -1 && mark < best && Cost(link) == best - mark)
@@ -282,6 +290,11 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 /// The path-cost cache of the street net (<c>NNet::System+0x1d0</c>, 16 maps indexed <c>player × 2 + netKind</c>;
 /// streets-transport.md §2.1, §3.6): from-flag id → to-flag id → cost, both ascending. It is saved and hashed, and only
 /// <c>RecomputeFlagContinent</c> (for one player and kind) and <c>Clear</c> empty it.
+/// <para>
+/// The maps are sorted lists instead of the original's trees: the same entries in the same order, and the checksum, which
+/// writes the whole cache at every net tick, walks them by index without allocating. They grow with the flags as the trees
+/// did.
+/// </para>
 /// </summary>
 public sealed partial class PathCostCache
 {
@@ -300,8 +313,8 @@ public sealed partial class PathCostCache
     /// </summary>
     public static int NetKindCount => 2;
 
-    readonly SortedDictionary<ulong, SortedDictionary<ulong, int>>[] caches =
-        Enumerable.Range(0, PlayerCount * NetKindCount).Select(_ => new SortedDictionary<ulong, SortedDictionary<ulong, int>>()).ToArray();
+    readonly SortedList<ulong, SortedList<ulong, int>>[] caches =
+        Enumerable.Range(0, PlayerCount * NetKindCount).Select(_ => new SortedList<ulong, SortedList<ulong, int>>()).ToArray();
 
     static int Index(int player, int netKind) => player * NetKindCount + netKind;
 
@@ -320,7 +333,7 @@ public sealed partial class PathCostCache
     public void Store(int player, int netKind, ulong from, ulong to, int cost)
     {
         var cache = caches[Index(player, netKind)];
-        if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedDictionary<ulong, int>();
+        if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedList<ulong, int>();
         inner[to] = cost;
     }
 

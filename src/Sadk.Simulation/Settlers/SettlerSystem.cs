@@ -61,6 +61,11 @@ public sealed partial class SettlerSystem : SimSystem
     public int Count => byId.Count;
 
     /// <summary>
+    /// The records of movies not made yet, as fresh movies write them (<see cref="FreshMovieRecords"/>).
+    /// </summary>
+    internal FreshMovieRecords FreshMovies { get; } = new();
+
+    /// <summary>
     /// A settler by id.
     /// </summary>
     [ModApi]

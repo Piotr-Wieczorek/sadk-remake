@@ -193,17 +193,10 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     public PackageStack<TPackage> this[int index] => stacks[index];
 
     /// <summary>
-    /// The packages, stack 0..5, in push order inside a stack, then the overflow place's (<see cref="Overflow"/>).
+    /// The packages, stack 0..5, in push order inside a stack, then the overflow place's (<see cref="Overflow"/>): a value that
+    /// <c>foreach</c> walks without allocating (the carriers choose among them every tick), and a sequence for LINQ.
     /// </summary>
-    public IEnumerable<TPackage> Packages
-    {
-        get
-        {
-            foreach (var s in stacks)
-                foreach (var p in s.Packages) yield return p;
-            foreach (var p in overflow) yield return p;
-        }
-    }
+    public FlagPackages<TPackage> Packages => new(stacks, overflow);
 
     /// <summary>
     /// All six stacks and the overflow place are empty (the flag removal test of <c>RemoveBuilding</c>,
@@ -248,14 +241,25 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     /// <c>IsFullForGood</c> S 0066b6f0: all six stacks <see cref="PackageStack{TPackage}.IsFullOrRejectsType"/>. What
     /// suppliers and the spill code ask.
     /// </summary>
-    public bool IsFullForGood(RegistryEntry good) => stacks.All(s => s.IsFullOrRejectsType(good));
+    public bool IsFullForGood(RegistryEntry good)
+    {
+        foreach (var s in stacks)
+            if (!s.IsFullOrRejectsType(good)) return false;
+        return true;
+    }
 
     /// <summary>
     /// <c>CannotAcceptPackage</c> S 0066b6b0: all six stacks <see cref="PackageStack{TPackage}.CannotAccept"/>. A package
     /// lying in the overflow place is accepted, as one already on a stack is (<see cref="PackageStack{TPackage}.CannotAccept"/>;
     /// the overflow place is a remake addition, empty on the original's flag).
     /// </summary>
-    public bool CannotAcceptPackage(TPackage package) => !overflow.Contains(package) && stacks.All(s => s.CannotAccept(package));
+    public bool CannotAcceptPackage(TPackage package)
+    {
+        if (overflow.Contains(package)) return false;
+        foreach (var s in stacks)
+            if (!s.CannotAccept(package)) return false;
+        return true;
+    }
 
     /// <summary>
     /// <c>CannotTakePackage</c> S 0066b970, the carrier's admission test: scanning the stacks 0..5, false at the first
@@ -279,7 +283,12 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     /// <summary>
     /// The stack that holds a package (<c>FindStackOfPackage</c> S 0066b830), or null.
     /// </summary>
-    public PackageStack<TPackage>? FindStackOf(TPackage package) => stacks.FirstOrDefault(s => s.Contains(package));
+    public PackageStack<TPackage>? FindStackOf(TPackage package)
+    {
+        foreach (var s in stacks)
+            if (s.Contains(package)) return s;
+        return null;
+    }
 
     /// <summary>
     /// <c>FlagPackageStacks::AddPackage</c> S 0066b730: scanning 0..5, the first stack that passes the reserve rule takes
@@ -442,4 +451,67 @@ public readonly record struct Admission(AdmissionKind Kind, bool PostBlockedMess
     /// The answer of <c>Transport_CarrierTryPlacePackageOnFlag</c>: the settler may walk on and drop.
     /// </summary>
     public bool Allowed => Kind is AdmissionKind.Attached or AdmissionKind.AlreadyRegistered;
+}
+
+/// <summary>
+/// The packages of a flag's stacks (<see cref="FlagStacks{TPackage}.Packages"/>): stack 0..5, in push order inside a stack, then
+/// the overflow place's.
+/// </summary>
+public readonly struct FlagPackages<TPackage> : IEnumerable<TPackage> where TPackage : class, IFlagPackage
+{
+    readonly PackageStack<TPackage>[] stacks;
+    readonly List<TPackage> overflow;
+
+    internal FlagPackages(PackageStack<TPackage>[] stacks, List<TPackage> overflow)
+    {
+        this.stacks = stacks;
+        this.overflow = overflow;
+    }
+
+    public Enumerator GetEnumerator() => new(stacks, overflow);
+
+    IEnumerator<TPackage> IEnumerable<TPackage>.GetEnumerator() => GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>
+    /// The walk's place: the stack (the overflow place after the last) and the index in it.
+    /// </summary>
+    public struct Enumerator : IEnumerator<TPackage>
+    {
+        readonly PackageStack<TPackage>[] stacks;
+        readonly List<TPackage> overflow;
+        int stack, index;
+
+        internal Enumerator(PackageStack<TPackage>[] stacks, List<TPackage> overflow)
+        {
+            this.stacks = stacks;
+            this.overflow = overflow;
+            index = -1;
+        }
+
+        public readonly TPackage Current => stack < stacks.Length ? stacks[stack].Packages[index] : overflow[index];
+
+        readonly object System.Collections.IEnumerator.Current => Current;
+
+        public bool MoveNext()
+        {
+            index++;
+            while (stack < stacks.Length)
+            {
+                if (index < stacks[stack].Count) return true;
+                stack++;
+                index = 0;
+            }
+            return index < overflow.Count;
+        }
+
+        public void Reset()
+        {
+            stack = 0;
+            index = -1;
+        }
+
+        public readonly void Dispose() { }
+    }
 }

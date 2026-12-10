@@ -245,7 +245,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// </summary>
     public RegistryEntry? ExpeditionBuilding(int player) =>
         PlayerTable.IsSlot(player) && Players[player].Tribe is { } tribe
-        && Config.ExpeditionBuilding.TryGetValue(Ref<TribeDef>.To(tribe), out var b) ? b.Entry : null;
+        && Config.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var b) ? b.Entry : null;
 
     // frameCost ++ cost (GoodAmountList_AddList S 00552bb0: a good already listed gets the amount added, a new one is appended)
     internal static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)

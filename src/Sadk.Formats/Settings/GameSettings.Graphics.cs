@@ -130,8 +130,10 @@ public sealed partial class GameSettings
                 WaterColor = Need("waterColor", 3), WaveColor = Need("waveColor", 3), Opacity = Need("opacity", 2),
                 ReflectionFactor = Need("reflectionFactor", 1)?[0], ReflectionNoise = Need("reflectionNoise", 2),
                 NormalMap0 = p.Attribute("normalMap0")?.Value, NormalMap1 = p.Attribute("normalMap1")?.Value,
+#pragma warning disable CA1861 // each preset owns its colours (public arrays a reader may change): a fresh copy of the defaults per preset
                 ShallowColor = Opt(p, "shallowColor", 3) ?? new[] { 0f, 0.8f, 0.3f },
                 DeepColor = Opt(p, "deepColor", 3) ?? new[] { 0f, 0f, 0.05f },
+#pragma warning restore CA1861
             });
         }
     }

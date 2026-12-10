@@ -109,29 +109,12 @@ public sealed partial class TextTableTests
         // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
         var mods = new ModSettings();
         mods.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
-        mods.Declare("core.game", new Core.Game.CoreGameMatchSettings());
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);
             if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
         }
         return keys;
-    }
-
-    /// <summary>
-    /// Every setting of a shipped mod has its label in every language of the mod's table.
-    /// </summary>
-    [Fact]
-    public void EveryShippedModSettingHasItsLabel()
-    {
-        var root = Root();
-        // core.game's match settings (its simulation's settings stage)
-        var core = new ModSettings();
-        core.Declare("core.game", new Core.Game.CoreGameMatchSettings());
-        var coreTable = Table(root, Owners.Single(o => o.Prefix == "!core.game.").Tables);
-        foreach (var d in core.Declarations)
-            foreach (var lang in Languages)
-                Assert.Contains("!" + d.Name, coreTable[lang]);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public sealed partial class SkyCloudTests
         Assert.Equal(0.015, double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(0.005, double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
         // declared and added once, after the rotation, scaled by the time argument alone
-        Assert.Equal(2, Regex.Matches(layer, @"\bSKY_SCROLL\b").Count);
+        Assert.Equal(2, Regex.Count(layer, @"\bSKY_SCROLL\b"));
         Assert.Contains("+ time * SKY_SCROLL;", layer, StringComparison.Ordinal);
     }
 

@@ -60,6 +60,7 @@ public sealed class SpeedButtonWidget : IHudWidget
 {
     public const string ElementName = "btSpeed";
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "the HUD reaches the host through ISimHost, the session's face to the presentation, as every HUD part does")]
     Sadk.Session.ISimHost? host;
     Control? x2, x3;
 

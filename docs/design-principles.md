@@ -526,6 +526,10 @@ These apply to all simulation code: the engine's, core.game's and every simulati
   word; `X87Single` covers the operands where it does not. No `System.Math` or `MathF` trigonometry or powers (own
   implementations); `Sqrt` is exact and allowed.
 - **32-bit integers** (`uint`) where the original uses 32-bit arithmetic.
+- **Float-to-int casts saturate.** A C# cast truncates like the original's `_ftol2` for operands in the range; NaN gives
+  0 and an operand outside the range the type's limit (.NET 9 and later, on every processor), where `_ftol2` gives
+  0x80000000. Saturation is the remake's rule: a conversion is a plain cast, deterministic on every processor. The older
+  helpers that reproduce `_ftol2` (`VillageUpgrades.Ftol`, the Lua and property conversions) say so.
 - **No iteration over `Dictionary<,>` or `HashSet<>`.** Use ordered containers where the original iterates in order.
 - **One random generator.** `SimRandom` is drawn only by simulation code, in the original's order. The presentation
   has random streams of its own and never touches `SimRandom`.

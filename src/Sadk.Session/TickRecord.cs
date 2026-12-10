@@ -4,7 +4,7 @@ namespace Sadk.Session;
 
 /// <summary>
 /// What one tick published (docs/remake/sim-boundary.md §4.1, §5.2): its events in emission order and, on a net tick
-/// boundary, the state checksum. Immutable once published; the presentation applies the records of a frame in order
+/// boundary, the state checksum. Immutable once published (the motion samples for a limited time, <see cref="Motion"/>); the presentation applies the records of a frame in order
 /// (sim-boundary.md §4.2 step 3). The commands executed between two ticks (offline, as the original executes them inside
 /// the interface call) publish a record of their own with <see cref="BetweenTicks"/> set, so their feedback shows even when
 /// no tick runs in that frame.
@@ -45,7 +45,9 @@ public sealed class TickRecord
 
     /// <summary>
     /// The motion samples at the end of the tick (sim-boundary.md §6.2): the entities that moved or changed, from the
-    /// <see cref="IMotionSource"/> systems in tick order. Empty for a record of commands between ticks.
+    /// <see cref="IMotionSource"/> systems in tick order. Empty for a record of commands between ticks. Valid through the frame
+    /// that receives the record and the next one: the host then reuses the samples' array for a later tick (SimHost.Motion.cs),
+    /// so a consumer that keeps samples longer copies them.
     /// </summary>
     public ReadOnlyMemory<MotionSample> Motion { get; }
 

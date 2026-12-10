@@ -14,14 +14,15 @@ public sealed partial class PathCostCache
         foreach (var cache in caches)
         {
             w.Count(cache.Count);
-            foreach (var (from, inner) in cache)
+            for (int i = 0; i < cache.Count; i++)
             {
-                w.Unique(unchecked((long)from));
+                var inner = cache.GetValueAtIndex(i);
+                w.Unique(unchecked((long)cache.GetKeyAtIndex(i)));
                 w.Count(inner.Count);
-                foreach (var (to, cost) in inner)
+                for (int j = 0; j < inner.Count; j++)
                 {
-                    w.Unique(unchecked((long)to));
-                    w.Int32(cost);
+                    w.Unique(unchecked((long)inner.GetKeyAtIndex(j)));
+                    w.Int32(inner.GetValueAtIndex(j));
                 }
             }
         }
@@ -40,7 +41,7 @@ public sealed partial class PathCostCache
             for (int i = 0; i < n; i++)
             {
                 ulong from = unchecked((ulong)r.Unique().Value);
-                if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedDictionary<ulong, int>();
+                if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedList<ulong, int>();
                 int m = r.Count(24);
                 for (int j = 0; j < m; j++)
                 {

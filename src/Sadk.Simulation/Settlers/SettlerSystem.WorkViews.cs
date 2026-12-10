@@ -75,9 +75,16 @@ public sealed partial class SettlerSystem : ISettlerWorkView
         if (ById(settler) is not { } s) return null;
         var path = s.Movement.Rough.Path;
         return path.Mode == PathMode.Street
-            ? new SettlerRoute(new RouteCells(path.Street.Cells), path.Street.Index)
-            : new SettlerRoute(new RouteCells(path.Free.Cells), path.Free.Index);
+            ? new SettlerRoute(RouteView(path.Street.Cells), path.Street.Index)
+            : new SettlerRoute(RouteView(path.Free.Cells), path.Free.Index);
     }
+
+    // the live view of a path's cell list, made at its first question and kept while the list lives (a settler's paths keep
+    // their lists for its life), so the presentation's question every tick allocates nothing; a view cache, not state: never
+    // saved, hashed or iterated, one entry per list asked for, as many as there are
+    RouteCells RouteView(IReadOnlyList<GridCell> cells) => routeViews.GetValue(cells, static c => new RouteCells(c));
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<GridCell>, RouteCells> routeViews = new();
 
     float? ISettlerWorkView.WorkAnimSpeed(EntityId worker)
     {

@@ -569,7 +569,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     sealed record Made(ArrayMesh? Solid, ArrayMesh? Blend, int Vertices, int Triangles, long Bytes);
 
     // on a worker (TerrainRebuilds' finish): the solid and the blend mesh of a job's surfaces
-    object? MakeMeshes(TerrainRebuilds.Job job, IReadOnlyList<TerrainMeshSurface> surfaces)
+    Made MakeMeshes(TerrainRebuilds.Job job, IReadOnlyList<TerrainMeshSurface> surfaces)
     {
         var mats = materials?.ForWorkers ?? new Dictionary<int, (ShaderMaterial, ShaderMaterial?)>();
         var (solid, sb) = MakeMesh(surfaces, blend: false, mats);

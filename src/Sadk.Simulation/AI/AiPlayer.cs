@@ -100,25 +100,29 @@ public sealed partial class AiPlayer
     /// <summary>
     /// +0x30: the building mirror by Unique.
     /// </summary>
-    public SortedDictionary<EntityId, AiBuilding> Buildings { get; } = new();
+    /// <remarks>
+    /// The original's maps by Unique are sorted lists here: the same entries in the same order, which the checksum walks by
+    /// index without allocating at every net tick.
+    /// </remarks>
+    public SortedList<EntityId, AiBuilding> Buildings { get; } = new();
 
     /// <summary>
     /// +0x3c <c>needsA</c> (plain goods) and +0x48 <c>needsB</c> (group goods, good type 3), by Unique.
     /// </summary>
-    public SortedDictionary<EntityId, AiNeed> NeedsA { get; } = new();
+    public SortedList<EntityId, AiNeed> NeedsA { get; } = new();
 
     /// <inheritdoc cref="NeedsA"/>
-    public SortedDictionary<EntityId, AiNeed> NeedsB { get; } = new();
+    public SortedList<EntityId, AiNeed> NeedsB { get; } = new();
 
     /// <summary>
     /// +0x54: the productions by Unique.
     /// </summary>
-    public SortedDictionary<EntityId, AiProduction> Productions { get; } = new();
+    public SortedList<EntityId, AiProduction> Productions { get; } = new();
 
     /// <summary>
     /// The harbours by Unique.
     /// </summary>
-    public SortedDictionary<EntityId, AiHarbor> Harbors { get; } = new();
+    public SortedList<EntityId, AiHarbor> Harbors { get; } = new();
 
     public CellSystem Cells { get; }
 
@@ -207,7 +211,16 @@ public sealed partial class AiPlayer
         var g = Data.Good(group);
         if (g is null || Tribe is not { } t) yield break;
         foreach (int m in Data.GoodsOf(t))
-            if (g.Costs.Any(c => AiData.IdOf(c.Good) == m && c.Amount > 0)) yield return m;
+            if (IsCostOf(g, m)) yield return m;
+    }
+
+    // whether a good is in a group good's cost list with an amount (a member of the group); by index, as the AI asks often
+    static bool IsCostOf(GoodDef group, int good)
+    {
+        var costs = group.Costs;
+        for (int i = 0; i < costs.Count; i++)
+            if (AiData.IdOf(costs[i].Good) == good && costs[i].Amount > 0) return true;
+        return false;
     }
 
     /// <summary>
@@ -283,9 +296,15 @@ public sealed partial class AiPlayer
     /// <c>Player::FindNeedOfTypeWithoutBuilding</c> S 00582f30: the first need of the good without a building, <c>needsA</c>
     /// first, then <c>needsB</c>.
     /// </summary>
-    public AiNeed? FindNeedOfTypeWithoutBuilding(int good) =>
-        NeedsA.Values.FirstOrDefault(n => n.GoodId == good && n.Building is null)
-        ?? NeedsB.Values.FirstOrDefault(n => n.GoodId == good && n.Building is null);
+    public AiNeed? FindNeedOfTypeWithoutBuilding(int good) => NeedWithoutBuilding(NeedsA, good) ?? NeedWithoutBuilding(NeedsB, good);
+
+    // the first need of the good without a building, in Unique order (by index: no closure, no enumerator)
+    static AiNeed? NeedWithoutBuilding(SortedList<EntityId, AiNeed> needs, int good)
+    {
+        for (int i = 0; i < needs.Count; i++)
+            if (needs.GetValueAtIndex(i) is { } n && n.GoodId == good && n.Building is null) return n;
+        return null;
+    }
 
     /// <summary>
     /// <c>NAI::Building::RequestMissingInputs</c> S 005969e0: a building that produces in slot 0 and requests its recipe (not
@@ -312,7 +331,15 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Player::CountNeedsOfType</c> S 00582c90: the needs of a good over <c>needsA</c> and <c>needsB</c>.
     /// </summary>
-    public int CountNeedsOfType(int good) => NeedsA.Values.Count(n => n.GoodId == good) + NeedsB.Values.Count(n => n.GoodId == good);
+    public int CountNeedsOfType(int good) => CountNeeds(NeedsA, good) + CountNeeds(NeedsB, good);
+
+    static int CountNeeds(SortedList<EntityId, AiNeed> needs, int good)
+    {
+        int n = 0;
+        for (int i = 0; i < needs.Count; i++)
+            if (needs.GetValueAtIndex(i).GoodId == good) n++;
+        return n;
+    }
 
     /// <summary>
     /// <c>Player::CountProductionsOfType</c> S 00582d90: the productions of a good (+0x18).

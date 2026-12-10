@@ -56,10 +56,9 @@ public sealed class RuleMatchChecksumTests
         Assert.True(RulesPart(three) > 0);
         Assert.Equal(three.ComputeChecksum(), Mapless(catalog, 3).ComputeChecksum());
 
-        // the base game: its only layer that reads match settings (core.game.longWaterStreets) is off by default, no rule is
-        // layered, the rules add nothing
+        // the base game: no layer reads a match setting, no rule is layered, the rules add nothing
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
-        Assert.Equal(new[] { "core.game.longWaterStreets", "core.game.waterStreetLength" }, original.Rules.MatchBound.Order(StringComparer.Ordinal));
+        Assert.Empty(original.Rules.MatchBound);
         Assert.Equal(0, RulesPart(original));
     }
 }

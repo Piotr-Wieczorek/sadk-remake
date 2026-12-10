@@ -43,7 +43,7 @@ public sealed partial class PlayerTools
             SetDistribution);
     }
 
-    JsonNode Settings()
+    JsonObject Settings()
     {
         var w = Match();
         var me = Me().Military;

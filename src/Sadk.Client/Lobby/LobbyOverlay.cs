@@ -354,7 +354,7 @@ public sealed partial class LobbyOverlayView : Control
     void OnCreateRequested()
     {
         CloseActiveSession();
-        var map = maps.FirstOrDefault(m => m.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase)) ?? maps.FirstOrDefault();
+        var map = maps.FirstOrDefault(m => m.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase)) ?? (maps.Count > 0 ? maps[0] : null);
         if (map is null)
         {
             BrowseDialog.SetStatus("No multiplayer map available.", isError: true);

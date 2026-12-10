@@ -100,7 +100,7 @@ public sealed class GameQuery
     [ModApi]
     public bool HasNoTerritoryBuildingWithinRadius4(MapPos cell)
     {
-        foreach (var c in HexGrid.Spiral(cell, 4))
+        foreach (var c in HexGrid.SpiralWalk(cell, 4))
             if (map.InMap(c) && BuildingTypeAt(c) is { Military.TerritoryRange: > 0 }) return false;
         return true;
     }
@@ -162,7 +162,7 @@ public sealed class GameQuery
     public bool IsBuildingFootprintFree(int size, MapPos anchor, int player, bool ignoreCentre, int altPlayer, bool allowBorder)
     {
         bool first = true;
-        foreach (var c in Footprint.Cells(anchor, size))
+        foreach (var c in Footprint.Walk(anchor, size))
         {
             if (first && ignoreCentre) { first = false; continue; }
             first = false;
@@ -243,7 +243,7 @@ public sealed class GameQuery
             return false;
         // 4
         bool skip = ignoreCentre;
-        foreach (var c in HexGrid.Spiral(cell, 1))
+        foreach (var c in HexGrid.SpiralWalk(cell, 1))
         {
             if (skip) { skip = false; continue; }
             if (map.InMap(c) && map.HasBits(c, GridBits.Blocked | GridBits.LogicObject)) return false;
@@ -269,7 +269,7 @@ public sealed class GameQuery
         if (IsLarge(size))
         {
             skip = ignoreCentre;
-            foreach (var c in HexGrid.Spiral(cell, 2))
+            foreach (var c in HexGrid.SpiralWalk(cell, 2))
             {
                 if (skip) { skip = false; continue; }
                 if (!map.InMap(c)) return false;
@@ -283,7 +283,7 @@ public sealed class GameQuery
         {
             int average = map.AverageHeightInRadius(cell, 2);
             bool centre = true;
-            foreach (var c in HexGrid.Spiral(cell, 2))
+            foreach (var c in HexGrid.SpiralWalk(cell, 2))
             {
                 if (centre) { centre = false; continue; }
                 if (!map.InMap(c)) return false;
@@ -352,14 +352,43 @@ public static class Footprint
     [ModApi]
     public static IEnumerable<MapPos> Cells(MapPos anchor, int size)
     {
-        yield return anchor;
-        if ((size & 0x1b) != 0) yield break;
-        var p = HexGrid.Step(anchor, 3);
-        yield return p;
-        p = HexGrid.Step(p, 5);
-        yield return p;
-        p = HexGrid.Step(p, 0);
-        yield return p;
+        foreach (var c in Walk(anchor, size)) yield return c;
+    }
+
+    /// <summary>
+    /// The cells of <see cref="Cells"/> as a value that <c>foreach</c> walks without allocating (the construction map asks for
+    /// every cell it recomputes).
+    /// </summary>
+    internal static FootprintWalk Walk(MapPos anchor, int size) => new(anchor, size);
+
+    /// <summary>
+    /// The walk of <c>FootprintIter::Next</c> S 0055ac80: the anchor, then, for a size without the bits 0x1b, the steps in the
+    /// directions 3, 5 and 0.
+    /// </summary>
+    internal readonly struct FootprintWalk(MapPos anchor, int size)
+    {
+        public Enumerator GetEnumerator() => new(anchor, size);
+
+        internal struct Enumerator(MapPos anchor, int size)
+        {
+            int index = -1;
+            MapPos current;
+
+            public readonly MapPos Current => current;
+
+            public bool MoveNext()
+            {
+                index++;
+                if (index == 0)
+                {
+                    current = anchor;
+                    return true;
+                }
+                if ((size & 0x1b) != 0 || index > 3) return false;
+                current = HexGrid.Step(current, index == 1 ? 3 : index == 2 ? 5 : 0);
+                return true;
+            }
+        }
     }
 
     /// <summary>
@@ -368,7 +397,7 @@ public static class Footprint
     public static GridRect Bounds(MapPos anchor, int size)
     {
         var r = GridRect.Empty;
-        foreach (var c in Cells(anchor, size)) r = r.Include(c);
+        foreach (var c in Walk(anchor, size)) r = r.Include(c);
         return r;
     }
 }

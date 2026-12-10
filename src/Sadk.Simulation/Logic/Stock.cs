@@ -20,10 +20,15 @@ namespace Core.Game.Logic;
 /// <para>
 /// The original's <c>changeStamp</c> (+0x18) has no reader (logic-core.md §10 Q8) and is left out.
 /// </para>
+/// <para>
+/// The map is a sorted list instead of the original's tree: the same entries in the same order, and the checksum, which
+/// writes every stock at every net tick, walks it by index without allocating (a tree's enumerator allocates its stack).
+/// It grows with the goods it holds, as the tree did.
+/// </para>
 /// </summary>
 public sealed partial class Stock
 {
-    readonly SortedDictionary<RegistryEntry, int> counts = new(GoodOrder.Instance);
+    readonly SortedList<RegistryEntry, int> counts = new(GoodOrder.Instance);
 
     /// <summary>
     /// The running total of units (+0x14): +1 per unit added, -1 per unit removed (see the class remarks for when it
@@ -245,7 +250,7 @@ public sealed partial class Stock
     public Stock CopyEntries()
     {
         var s = new Stock();
-        foreach (var (good, n) in counts) s.counts[good] = n;
+        for (int i = 0; i < counts.Count; i++) s.counts.Add(counts.GetKeyAtIndex(i), counts.GetValueAtIndex(i));
         return s;
     }
 

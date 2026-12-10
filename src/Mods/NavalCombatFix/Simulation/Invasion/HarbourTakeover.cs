@@ -83,6 +83,9 @@ internal sealed class HarbourTakeover
     /// <summary><c>kKeepClearRadius</c>.</summary>
     const int KeepClearRadius = 4;
 
+    // the headquarters message's one empty argument (a read-only list: no post can change it)
+    static readonly IReadOnlyList<string> EmptyArgument = [""];
+
     readonly World world;
     readonly MapSystem map;
     readonly PlayerTable players;
@@ -379,7 +382,7 @@ internal sealed class HarbourTakeover
         if (b.Definition.Depot && b.Definition.Military.TerritoryRange > 0)
             world.Emit(new MessagePosted(b.Owner, InvasionMessages.HeadquartersLost, MapSystem.LostTerritoryMessageType, b.Cell)
             {
-                Args = new[] { "" },
+                Args = EmptyArgument,
             });
         village.RemoveBuilding(b, true);
     }

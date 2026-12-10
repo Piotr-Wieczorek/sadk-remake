@@ -340,7 +340,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         }
     }
 
-    static MeshInstance3D Mesh(string name, IReadOnlyList<WaterRect> rects, float y, Material material)
+    static MeshInstance3D Mesh(string name, List<WaterRect> rects, float y, Material material)
     {
         var verts = new Vector3[rects.Count * 4];
         var idx = new int[rects.Count * 6];

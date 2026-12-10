@@ -62,39 +62,46 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>OrderSystem_GetAcceptableSoldierGoods(tribe, good, category)</c> S 005619d0: categories 1/2 the same kind from the
     /// requested level up to the maximum, 5 exactly the good, 6 every soldier of both kinds, any other the tribe's soldiers of
-    /// the good's kind.
+    /// the good's kind. Into <paramref name="into"/>, emptied first: a list of the caller's own, which it keeps between calls
+    /// (the orders ask every tick).
     /// </summary>
-    List<RegistryEntry> AcceptableSoldierGoods(RegistryEntry? tribe, RegistryEntry good, int category)
+    void AcceptableSoldierGoods(List<RegistryEntry> into, RegistryEntry? tribe, RegistryEntry good, int category)
     {
-        var list = new List<RegistryEntry>();
-        if (tribe is null || good.Definition is not GoodDef def) return list;
+        into.Clear();
+        if (tribe is null || good.Definition is not GoodDef def) return;
         var config = MilitaryConfig;
         int kind = (int)def.Soldier.SoldierType;
-        void AddKind(int k)
-        {
-            foreach (int level in SoldierTable.LevelRange(config, tribe, k, true))
-                if (SoldierTable.GetSoldier(config, tribe, k, level)?.Entry is { } g) list.Add(g);
-        }
         switch (category)
         {
             case 1 or 2:
                 int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
                 for (int level = SoldierTable.FindSoldierLevel(config, tribe, good); level >= 0 && level <= max; level++)
-                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) list.Add(g);
+                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) into.Add(g);
                 break;
             case 5:
-                list.Add(good);
+                into.Add(good);
                 break;
             case 6:
-                AddKind(0);
-                AddKind(1);
+                AddSoldiersOfKind(into, config, tribe, 0);
+                AddSoldiersOfKind(into, config, tribe, 1);
                 break;
             default:
-                AddKind(kind);
+                AddSoldiersOfKind(into, config, tribe, kind);
                 break;
         }
-        return list;
     }
+
+    // the tribe's soldiers of a kind, level 0 up to its maximum (SoldierLevelRange S 005703d0, ascending)
+    static void AddSoldiersOfKind(List<RegistryEntry> into, MilitaryConfigDef config, RegistryEntry tribe, int kind)
+    {
+        int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
+        for (int level = 0; level <= max; level++)
+            if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) into.Add(g);
+    }
+
+    // the scratch lists of the acceptable soldier goods: the supplier search's and the supply test's (each grows with the
+    // tribe's soldier levels)
+    readonly List<RegistryEntry> supplierSoldierGoods = new(), supplySoldierGoods = new();
 
     /// <summary>
     /// The soldier branch of <c>OrderSystem_FindSupplierBuilding</c> S 00562280: categories other than 3 the nearest finished
@@ -108,7 +115,13 @@ public sealed partial class VillageSystem
         var tribe = PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Tribe : null;
         Building? best = null;
         int bestCost = -1;
-        var acceptable = category == 3 ? new List<RegistryEntry> { good } : AcceptableSoldierGoods(tribe, good, category);
+        var acceptable = supplierSoldierGoods;
+        if (category == 3)
+        {
+            acceptable.Clear();
+            acceptable.Add(good);
+        }
+        else AcceptableSoldierGoods(acceptable, tribe, good, category);
         foreach (var b in casernBuildings)
         {
             if (!b.Finished || EntranceFlagOf(b) is not { } to || to.NetContinent(1) != from.NetContinent(1)) continue;

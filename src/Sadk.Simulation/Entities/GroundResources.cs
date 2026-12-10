@@ -101,7 +101,7 @@ public static class GroundResources
         map.SearchShore(start, radius, cell =>
         {
             // NMap::Resources::CountCellsOfTypeInRadius: the cells of the spiral of the fishing distance that hold fish
-            foreach (var n in HexGrid.Spiral(cell, fishingDistance))
+            foreach (var n in HexGrid.SpiralWalk(cell, fishingDistance))
                 if (map.InMap(n) && map.ResourceAt(n).Type is var t and not -1 && OnWater(map, t))
                 {
                     into.Add(cell);
@@ -153,7 +153,7 @@ public static class GroundResources
     /// </summary>
     public static bool ConsumeResourceNear(this MapSystem map, MapPos center, int radius, int type)
     {
-        foreach (var c in HexGrid.Spiral(center, radius))
+        foreach (var c in HexGrid.SpiralWalk(center, radius))
             if (map.InMap(c) && map.ResourceAt(c).Type == type)
             {
                 map.ConsumeResourceAt(c, type);

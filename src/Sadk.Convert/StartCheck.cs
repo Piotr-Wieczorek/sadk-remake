@@ -31,12 +31,14 @@ public sealed record CheckResult(CheckState State, IReadOnlySet<string> JobsToRu
 /// </summary>
 public static class StartCheck
 {
+    static readonly IReadOnlyList<string> NoConversionYet = ["no conversion yet"];
+
     public static CheckResult Run(Installation install, string outputRoot)
     {
         var record = ConversionRecord.Load(outputRoot);
         var jobs = Converter.Plan(install);
         if (record is null || record.Jobs.Count == 0)
-            return new CheckResult(CheckState.FirstStart, jobs.Select(j => j.Name).ToHashSet(), new[] { "no conversion yet" });
+            return new CheckResult(CheckState.FirstStart, jobs.Select(j => j.Name).ToHashSet(), NoConversionYet);
 
         var reasons = new List<string>();
         var stale = new HashSet<string>(StringComparer.Ordinal);

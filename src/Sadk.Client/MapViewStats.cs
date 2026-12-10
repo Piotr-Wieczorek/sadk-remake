@@ -20,6 +20,7 @@ public sealed partial class MapViewStats : Node
     const double Settle = 3, Window = 2;
 
     readonly MapRenderer renderer = null!;
+    readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
     double clock, window;
     int frames;
     double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
@@ -96,12 +97,12 @@ public sealed partial class MapViewStats : Node
         bookkeeping += counters.Milliseconds;
         if (layer is not null)
         {
-            int m = layer.Missed(renderer.Camera.GetFrustum());
+            int m = layer.Missed(frustum.Read(renderer.Camera));
             missed += m;
             missedMost = Math.Max(missedMost, m);
             if (renderer.Environment.Mirror.BoxesInView > 0 && renderer.Environment.Mirror.GetCamera3D() is { } mirrorCamera)
             {
-                int mm = layer.Missed(mirrorCamera.GetFrustum());
+                int mm = layer.Missed(frustum.Read(mirrorCamera));
                 mirrorMissed += mm;
                 mirrorMissedMost = Math.Max(mirrorMissedMost, mm);
             }

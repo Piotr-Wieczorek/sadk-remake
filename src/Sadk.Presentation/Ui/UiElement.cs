@@ -264,7 +264,7 @@ public sealed class UiElement
     // a token "N%" is a fraction of the screen axis, "Npx" and a bare number pixels (ingame-ui.md §3.1.5)
     static Vector2? Place(string? value, Vector2 screen)
     {
-        var tokens = (value ?? "").Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        var tokens = (value ?? "").Split(UiLayout.Blanks, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length != 2) return null;
         return UiLayout.Measure(tokens[0], screen.X) is { } x && UiLayout.Measure(tokens[1], screen.Y) is { } y ? new Vector2(x, y) : null;
     }

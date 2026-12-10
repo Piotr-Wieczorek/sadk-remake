@@ -259,7 +259,7 @@ public sealed partial class PlayerTools
         return BuildingsIn(w, GridRect.All(w.Map!.Width, w.Map.Height), screen.Local, all);
     }
 
-    JsonNode BuildingTypes()
+    JsonArray BuildingTypes()
     {
         var tribe = MyTribe();
         var a = new JsonArray();

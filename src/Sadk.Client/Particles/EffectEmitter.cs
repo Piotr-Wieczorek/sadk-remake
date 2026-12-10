@@ -13,6 +13,9 @@ namespace Core.Game.Rendering.Particles;
 /// </summary>
 public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
 {
+    // a curve the definition does not give: constant 1 (read only)
+    static readonly PfxCurve FlatCurve = new(0, [1f]);
+
     /// <summary>
     /// Godot's emission cycle, far longer than any match: the pool is emitted once at the start and the closed form
     /// drives every particle after that.
@@ -93,7 +96,7 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
         string[] names = { "vel", "size", "colour", "opacity" };
         for (int c = 0; c < 4; c++)
         {
-            var curve = d.Curves[c] ?? new PfxCurve(0, new[] { 1f });
+            var curve = d.Curves[c] ?? FlatCurve;
             types[c] = curve.Type is >= 0 and <= 6 ? curve.Type : 0;
             offsets[c] = curve.Offset;
             float P(int i) => i < curve.Values.Length ? curve.Values[i] : 0;

@@ -140,11 +140,19 @@ public sealed partial class NeedIndex<TNeed> where TNeed : class
         if (!active) return;
         for (int c = 0; c < CategoryCount; c++)
         {
-            var order = entries[player, c].Select((e, i) => (e, i, r: rank(e.Good))).OrderBy(x => x.r).ThenBy(x => x.i).Select(x => x.e).ToList();
-            sorted[player, c].Clear();
-            sorted[player, c].AddRange(order);
+            var list = entries[player, c];
+            if (rankKeys.Length < list.Count) rankKeys = new (int, int)[Math.Max(list.Count, 2 * rankKeys.Length)];
+            for (int i = 0; i < list.Count; i++) rankKeys[i] = (rank(list[i].Good), i);
+            // (rank, entry index) is a total order: the sort gives the stable order by rank
+            Array.Sort(rankKeys, 0, list.Count);
+            var order = sorted[player, c];
+            order.Clear();
+            for (int i = 0; i < list.Count; i++) order.Add(list[rankKeys[i].Item2]);
         }
     }
+
+    // the scratch keys of RebuildVisitOrder: per entry its rank and its index; grown to the largest category seen
+    (int, int)[] rankKeys = new (int, int)[16];
 
     /// <summary>
     /// The distinct nodes of an entry in order of first occurrence (<c>AddUniqueNode</c> S 00652fd0): of the needs whose
@@ -167,16 +175,44 @@ public sealed partial class NeedIndex<TNeed> where TNeed : class
     /// </summary>
     public IEnumerable<NeedVisit<TNeed>> Visit<TKey>(Func<int, bool> isActive, Func<int, RegistryEntry, int> rank, Func<TNeed, TKey> network)
     {
+        // the category's entries and the entry's nodes as they were entered, in lists of the index's own (one visit runs at a
+        // time; the dispatcher asks every tick)
+        var buckets = visitBuckets;
+        var nodes = visitNodes;
         for (int p = 0; p < PlayerCount; p++)
         {
             int player = p;
             RebuildVisitOrder(player, isActive(player), g => rank(player, g));
             for (int c = 0; c < CategoryCount; c++)
-                foreach (var bucket in sorted[player, c].ToArray())
-                    foreach (var node in Nodes(bucket, network))
-                        yield return new NeedVisit<TNeed>(player, bucket, node);
+            {
+                buckets.Clear();
+                buckets.AddRange(sorted[player, c]);
+                for (int b = 0; b < buckets.Count; b++)
+                {
+                    var bucket = buckets[b];
+                    nodes.Clear();
+                    foreach (var need in bucket.needs)
+                        if (!HasNodeIn(nodes, network(need), network)) nodes.Add(need);
+                    for (int n = 0; n < nodes.Count; n++)
+                        yield return new NeedVisit<TNeed>(player, bucket, nodes[n]);
+                }
+            }
         }
+        buckets.Clear();
+        nodes.Clear();
     }
+
+    // whether a node of the list is in the network (an entry has a node per network, a handful)
+    static bool HasNodeIn<TKey>(List<TNeed> nodes, TKey key, Func<TNeed, TKey> network)
+    {
+        foreach (var node in nodes)
+            if (EqualityComparer<TKey>.Default.Equals(network(node), key)) return true;
+        return false;
+    }
+
+    // the scratch lists of Visit; they grow with the entries and the networks
+    readonly List<NeedBucket<TNeed>> visitBuckets = new();
+    readonly List<TNeed> visitNodes = new();
 
     /// <summary>
     /// Empties the index (a world rebuilt or loaded).

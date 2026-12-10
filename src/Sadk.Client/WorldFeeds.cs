@@ -148,7 +148,8 @@ public sealed class WorldFeeds : IDisposable
             }
         }
         // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
-        feed.Evasion.Frustum = () => renderer.Camera.GetFrustum().ToArray();
+        var frustum = new Sadk.Presentation.Rendering.FrustumPlanes();
+        feed.Evasion.Frustum = () => frustum.Read(renderer.Camera);
         if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets)
             feed.Evasion.StreetBounds = id => evasionStreets.Node(id) is { } n ? n.GlobalTransform * n.GetAabb() : null;
         // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell

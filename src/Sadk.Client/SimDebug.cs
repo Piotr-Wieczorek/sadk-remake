@@ -28,6 +28,9 @@ namespace Core.Game.Rendering;
 [Overlay("core.game.simdebug")]
 public sealed class SimDebugOverlay : Overlay<SimDebugParams>
 {
+    // the world without a map activates player 0 alone
+    static readonly IReadOnlyList<int> PlayerZero = [0];
+
     readonly CurrentMatch match;
     readonly ModContext ctx;
     MatchSession? session;
@@ -42,7 +45,7 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
     protected override object? Open(SimDebugParams p)
     {
         var catalog = ctx.Simulation ?? throw new InvalidOperationException("the mod set has no simulation code");
-        var world = new World(catalog, new MatchSetup { Players = new[] { 0 } });
+        var world = new World(catalog, new MatchSetup { Players = PlayerZero });
         var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx));
         match.Begin(host);
         session = new MatchSession(host, match, Intents, p.Ticks, p.Log);

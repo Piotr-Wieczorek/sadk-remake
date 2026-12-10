@@ -448,7 +448,7 @@ public sealed partial class NetSession
         return slot >= 0 ? $"{description.Slots[slot].Name} (player {description.SlotPlayerIndex(slot)})" : $"net id {netId:x8}";
     }
 
-    IReadOnlyList<SystemDifference> Differences(IReadOnlyList<(string Id, uint Hash)> local, IReadOnlyList<(string Id, uint Hash)> remote, uint peer)
+    SystemDifference[] Differences(IReadOnlyList<(string Id, uint Hash)> local, IReadOnlyList<(string Id, uint Hash)> remote, uint peer)
     {
         // the systems that differed in the worlds as built: per-machine values, marked
         var built = new HashSet<string>();

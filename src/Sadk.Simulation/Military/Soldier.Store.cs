@@ -40,15 +40,21 @@ public sealed partial class Soldier
         tail.Cell(lastCell);
     }
 
-    // the class part of Soldier::Store before the fight state, which the checksum hashes as it is (StoreUntagged)
+    // the class part of Soldier::Store before the fight state, which the checksum hashes as it is (StoreUntagged); a walk the
+    // soldier has not made yet is written as the world's fresh record of it (FreshMovieRecords)
     void WriteMovieRecords(SaveWriter w)
     {
+        var fresh = System.FreshMovies;
         w.Section("SettlersSoldier", 1);
-        (goToWorkingPlace ?? new GoToWorkingPlace(this, new MoveToStreetPosition(this, WorkingPlaceGridCell), new EnterBuilding(this, System.Buildings))).Save(w);
+        if (goToWorkingPlace is { } goTo) goTo.Save(w);
+        else fresh.SoldierGoToWorkingPlace.Write(w, this, static (s, soldier) =>
+            new GoToWorkingPlace(soldier, new MoveToStreetPosition(soldier, soldier.WorkingPlaceGridCell), new EnterBuilding(soldier, soldier.System.Buildings)).Save(s));
         w.Unique(Building);
         OwnLeaveBuilding.Save(w);
-        (moveToAttackBuilding ?? new MoveToAttackBuilding(this)).Save(w);
-        (returnToMilitaryBuilding ?? new ReturnToMilitaryBuilding(this)).Save(w);
+        if (moveToAttackBuilding is { } attack) attack.Save(w);
+        else fresh.SoldierMoveToAttackBuilding.Write(w, this, static (s, soldier) => new MoveToAttackBuilding(soldier).Save(s));
+        if (returnToMilitaryBuilding is { } back) back.Save(w);
+        else fresh.SoldierReturnToMilitaryBuilding.Write(w, this, static (s, soldier) => new ReturnToMilitaryBuilding(soldier).Save(s));
         w.Section("SettlersLivePoints", 1);
         w.Int32(HitPoints);
         w.Int32(RegenCounter);

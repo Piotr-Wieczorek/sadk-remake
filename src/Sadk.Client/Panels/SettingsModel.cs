@@ -214,6 +214,8 @@ public static class DiplomacyRules
 /// </summary>
 public static class UiPlayerColours
 {
+    static readonly char[] Blanks = [' ', '\t', '\n', '\r'];
+
     /// <summary>
     /// The attributes, in colour index order.
     /// </summary>
@@ -247,7 +249,7 @@ public static class UiPlayerColours
     public static Color? ParseColour(string? text)
     {
         if (text is null) return null;
-        var tokens = text.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        var tokens = text.Split(Blanks, StringSplitOptions.RemoveEmptyEntries);
         static float Unit(float v) => v > 1f ? v / 255f : v;
         if (tokens.Length is 3 or 4)
         {

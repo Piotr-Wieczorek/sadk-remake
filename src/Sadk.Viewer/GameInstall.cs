@@ -92,9 +92,9 @@ public sealed class GameInstall
     {
         string dir = DirOf(rel), parent = DirOf(dir);
         // A building's state animations sit in a folder named after it (buildings/PB_B_Bakery01/door_open.KEX).
-        string own = (dir == "" ? "" : dir + "/") + Path.GetFileNameWithoutExtension(rel);
+        string own = (dir.Length == 0 ? "" : dir + "/") + Path.GetFileNameWithoutExtension(rel);
         var inOwn = KexFiles.Where(r => DirOf(r).Equals(own, StringComparison.OrdinalIgnoreCase));
-        return inOwn.Concat(KexFiles.Where(r => DirOf(r) == dir || dir != "" && (DirOf(r) == parent || DirOf(DirOf(r)) == parent))
+        return inOwn.Concat(KexFiles.Where(r => DirOf(r) == dir || dir.Length != 0 && (DirOf(r) == parent || DirOf(DirOf(r)) == parent))
                        .OrderBy(r => DirOf(r) == dir ? 0 : 1).ThenBy(r => r, StringComparer.OrdinalIgnoreCase));
     }
 

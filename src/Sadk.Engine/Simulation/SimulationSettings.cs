@@ -38,10 +38,10 @@ public sealed class StartupSettingAttribute(string name) : Attribute
 /// for the match; the property is public, settable and of the setting's type. Its value is part of the layer or piece as the
 /// match's checksum and record name it (<c>owner:class[name=value]</c>), as a startup setting's is.
 /// <code><![CDATA[
-/// [Rule(Setting = "longWaterStreets")]          // a bool match setting: in or out of each match's rules
-/// public sealed class WaterStreetsByLength(IWaterStreetRule below) : WaterStreetLayer(below)
+/// [Rule(Setting = "shortStreets")]          // a bool match setting: in or out of each match's rules
+/// public sealed class ShortWaterStreets(IWaterStreetRule below) : WaterStreetLayer(below)
 /// {
-///     [MatchSetting("waterStreetLength")] public int MaxWaterCells { get; set; } = 12;
+///     [MatchSetting("streetLength")] public int MaxWaterCells { get; set; } = 6;
 ///     ...
 /// }
 ///

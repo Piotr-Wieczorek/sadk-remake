@@ -29,6 +29,9 @@ namespace Core.Game.Transport;
 [FlagAdmission(TransportNames.FlagAdmission)]
 public class FlagAdmission : StackedPiece<FlagAdmission, IFlagAdmission>, IFlagAdmission
 {
+    // the blocked message's one empty argument, shared by every post (a read-only list: no post can change it)
+    static readonly IReadOnlyList<string> EmptyArgument = [""];
+
     /// <summary>
     /// The base game's admission (or a mod's that replaces it).
     /// </summary>
@@ -106,7 +109,7 @@ public class FlagAdmission : StackedPiece<FlagAdmission, IFlagAdmission>, IFlagA
         // refreshed, not listed again
         if (p.BlockedCount % FlagStacks<Package>.BlockedMessagePeriod == 0)
             a.Transport.World.Emit(new MessagePosted(p.Owner, TransportSystem.FlagBlockedMessage, TransportSystem.FlagBlockedMessageType,
-                a.Flag.Cell) { Args = new[] { "" }, Refresh = true });
+                a.Flag.Cell) { Args = EmptyArgument, Refresh = true });
     }
 
     /// <summary>

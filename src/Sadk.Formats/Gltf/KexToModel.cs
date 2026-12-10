@@ -113,7 +113,7 @@ public static class KexToModel
             var mat = new SadkMaterial { Name = km.Name, ExportName = km.ExportName };
             foreach (var (usage, file) in km.Textures)
             {
-                int cut = file.LastIndexOfAny(new[] { '\\', '/' });
+                int cut = file.AsSpan().LastIndexOfAny('\\', '/');
                 var bare = cut >= 0 ? file[(cut + 1)..] : file;
                 mat.Textures.Add(new SadkTexture(usage, bare, resolve?.Invoke(bare)));
             }

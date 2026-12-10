@@ -51,7 +51,7 @@ sealed class AnimalStepCost : IAStarStepCost
         {
             if (map.ObjectAt(cell, CellLayer.Flag).IsValid) cost += 2;
             else if (street) cost += 4;
-            foreach (var c in HexGrid.Spiral(cell, 1))
+            foreach (var c in HexGrid.SpiralWalk(cell, 1))
                 if (map.InMap(c) && map.ObjectAt(c, CellLayer.Building).IsValid) cost += 10;
         }
         return cost;
@@ -116,7 +116,7 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
             if (animal.AvoidBuildings)
             {
                 Fallback = cell;
-                foreach (var s in HexGrid.Spiral(cell, 2))
+                foreach (var s in HexGrid.SpiralWalk(cell, 2))
                     if (map.InMap(s) && map.ObjectAt(s, CellLayer.Building).IsValid) return false;
             }
             Target = cell;

@@ -203,14 +203,17 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
             w.Int64(unchecked((long)next));
             w.Int32(h.Owner);
             w.Cell(h.Cell);
-            w.Count(h.Exits.Count);
-            foreach (var e in h.Exits)
+            var exits = h.Exits;                                // by index: an interface's enumerator is an allocation
+            w.Count(exits.Count);
+            for (int i = 0; i < exits.Count; i++)
             {
-                w.Count(e.Docks.Count);
-                foreach (var d in e.Docks)
+                var e = exits[i];
+                var docks = e.Docks;
+                w.Count(docks.Count);
+                for (int j = 0; j < docks.Count; j++)
                 {
-                    w.Unique(d.Ship);
-                    w.Cell(d.Cell);
+                    w.Unique(docks[j].Ship);
+                    w.Cell(docks[j].Cell);
                 }
                 w.Unique(e.Route);
                 w.Cell(e.Cell);

@@ -33,6 +33,14 @@ public sealed partial class ComputerPlayerSystem
 
     internal FloodFill StreetFlagFill => streetFlagFill ??= new FloodFill(Map.Grid);
 
+    FloodFill? depositFill;
+
+    /// <summary>
+    /// The flood fill of the site scores' deposit counts (<see cref="Construction.SiteScore.CountDepositsInRange"/>), kept like
+    /// the map's own (<c>NMap::System +0x40</c>): its visited grid is the map's size and every search raises its generation.
+    /// </summary>
+    internal FloodFill DepositFill => depositFill ??= new FloodFill(Map.Grid);
+
     internal AStar MapSearch => mapSearch ??= new AStar(Map.Grid);
 
     internal FlagPathFinder<Flag, Street> FlagPathFinder => flagPathFinder ??= new FlagPathFinder<Flag, Street>(p => StreetNet.FlagsOf(p));

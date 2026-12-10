@@ -74,7 +74,7 @@ public class TextureInstallTests
             foreach (var o in ctx.OutputsOf(job))
             {
                 var bytes = File.ReadAllBytes(Path.Combine(root, o.Path));
-                string key = Path.GetExtension(o.Path).ToLowerInvariant() == ".dds" ? "dds " + DdsFile.Parse(bytes).Format : "png";
+                string key = Path.GetExtension(o.Path).Equals(".dds", StringComparison.OrdinalIgnoreCase) ? "dds " + DdsFile.Parse(bytes).Format : "png";
                 if (key == "png") key += " " + (PngTestDecoder.Decode(bytes).ColorType switch { 0 => "grey", 2 => "RGB", _ => "RGBA" });
                 formats.AddOrUpdate(key, (1, bytes.Length), (_, v) => (v.Count + 1, v.Bytes + bytes.Length));
                 try

@@ -281,7 +281,9 @@ public sealed partial class MatchView : Node3D
         if (TakeWorld(building, mapPath) is not { } built) yield break;
         var (world, loaded) = built;
         // what the presentation reads of the world from here on: its read-only views (sim-boundary.md §6.1) and its setup
+#pragma warning disable CA1859 // the boundary is the type: the presentation reads the views, never the concrete world (ClientBoundaryTests)
         IWorldView shown = world;
+#pragma warning restore CA1859
         var setup = world.Setup;
         seat = MatchSeat.Of(setup);
         int local = seat.Slot;
@@ -749,6 +751,7 @@ public sealed partial class MatchView : Node3D
     }
 
     // the active players in slot order (the player table, ai::player::PlayerTable)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "the presentation reads the world through its views (sim-boundary.md §6.1, ClientBoundaryTests)")]
     static IEnumerable<IPlayerView> ActivePlayers(IWorldView world)
     {
         if (world.View<IPlayersView>() is not { } players) yield break;
@@ -884,6 +887,9 @@ public sealed partial class MatchView : Node3D
         // the camera setting changed in the options: the other camera at once (not for a posed run)
         if (!posed && CameraOwner is null && CoreGameSettings.Camera != match.CameraStyle) UseCamera(CoreGameSettings.Camera);
         feeds.Frame();
+        // the build's report shows only in the debug box: it is built once a second while the box shows (the map objects' part
+        // groups every object)
+        if (!showDebug) return;
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
         sinceReport = 0;

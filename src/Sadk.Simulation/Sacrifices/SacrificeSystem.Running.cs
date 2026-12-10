@@ -89,6 +89,7 @@ public sealed partial class SacrificeSystem
     /// </summary>
     void RemoveExpiredRegenerations(SacrificePlayerData record)
     {
+        if (record.Regenerations.Count == 0) return;     // the map's enumerator allocates even when it is empty
         List<int>? done = null;
         foreach (var (id, start) in record.Regenerations)
         {

@@ -54,8 +54,6 @@ public sealed partial class LobbyWorldView : Node3D
     readonly List<LobbyPlacedObject> placed = new();
     readonly HashSet<string> reported = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<int> built = new();
-    readonly LobbyRenderCategory[] categoryOrder = Enum.GetValues<LobbyRenderCategory>()
-        .Where(c => c != LobbyRenderCategory.None && c != LobbyRenderCategory.All).ToArray();
 
     readonly RenderContext rc = null!;
     readonly LobbyRanks ranks = null!;

@@ -379,8 +379,8 @@ public sealed class TinCatRefereeClient : IDisposable
         LoginFailed?.Invoke(message);
     }
 
-    static uint GetUInt32(IReadOnlyDictionary<string, object?> f, string k) =>
+    static uint GetUInt32(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is not null ? Convert.ToUInt32(v, CultureInfo.InvariantCulture) : 0u;
-    static byte GetByte(IReadOnlyDictionary<string, object?> f, string k) =>
+    static byte GetByte(Dictionary<string, object?> f, string k) =>
         f.TryGetValue(k, out var v) && v is not null ? Convert.ToByte(v, CultureInfo.InvariantCulture) : (byte)0;
 }

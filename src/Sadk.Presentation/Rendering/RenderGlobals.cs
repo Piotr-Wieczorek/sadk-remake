@@ -141,5 +141,11 @@ public static class RenderGlobals
     /// <summary>
     /// Sets a global's value.
     /// </summary>
-    public static void Set(string name, Variant value) => RenderingServer.GlobalShaderParameterSet(name, value);
+    public static void Set(string name, Variant value) =>
+        RenderingServer.GlobalShaderParameterSet(names.GetOrAdd(name, static n => new StringName(n)), value);
+
+    // the globals' names as Godot's StringName, made once per name: the renderers set some of them every frame, and a string
+    // passed as a StringName makes a new native name (with a finalizer) per call. One entry per name ever set, as many as
+    // there are.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StringName> names = new(StringComparer.Ordinal);
 }

@@ -136,7 +136,7 @@ public sealed partial class VillageSystem
             if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
             map.ClearBits(b.Cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Cells(b.Cell, b.BlockingSize))
+        foreach (var c in Footprint.Walk(b.Cell, b.BlockingSize))
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
         Ai?.BuildingRemoved(b);
@@ -204,7 +204,7 @@ public sealed partial class VillageSystem
             if (set) map.SetBits(cell, GridBits.Blocked);
             else map.ClearBits(cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Cells(cell, size))
+        foreach (var c in Footprint.Walk(cell, size))
             if (map.InMap(c))
             {
                 if (set) map.SetBits(c, GridBits.Building);

@@ -273,19 +273,18 @@ public static class HexGrid
     /// </summary>
     public static IEnumerable<MapPos> Spiral(MapPos center, int radius)
     {
+        foreach (var c in SpiralWalk(center, radius)) yield return c;
+    }
+
+    /// <summary>
+    /// The spiral of <see cref="Spiral(MapPos, int)"/> as a value that <c>foreach</c> walks without allocating (the
+    /// simulation walks spirals in its searches every tick); <see cref="Spiral(MapPos, int)"/> for LINQ and stored sequences.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative radius (the original's walk never ends).</exception>
+    public static SpiralCells SpiralWalk(MapPos center, int radius)
+    {
         if (radius < 0) throw new ArgumentOutOfRangeException(nameof(radius), radius, "a negative radius (the original's walk never ends)");
-        yield return center;
-        var p = center;
-        for (int ring = 1; ring <= radius; ring++)
-        {
-            p = Step(p, 4);
-            for (int dir = 0; dir < 6; dir++)
-                for (int s = 0; s < ring; s++)
-                {
-                    p = Step(p, dir);
-                    yield return p;
-                }
-        }
+        return new SpiralCells(center, radius);
     }
 
     /// <summary>
@@ -330,4 +329,49 @@ public static class HexGrid
     /// The number of cells of a spiral of <c>radius</c>: <c>3r(r + 1) + 1</c>.
     /// </summary>
     public static int SpiralCount(int radius) => 3 * radius * (radius + 1) + 1;
+
+    /// <summary>
+    /// A spiral walk of <see cref="SpiralWalk"/>: the centre, then for each ring 1..radius one step in direction 4 (not
+    /// visited), then <c>ring</c> steps in each of the directions 0..5, visiting after every step.
+    /// </summary>
+    public readonly struct SpiralCells(MapPos center, int radius)
+    {
+        public Enumerator GetEnumerator() => new(center, radius);
+
+        /// <summary>
+        /// The walk's position: the ring, the direction of its side and the steps taken on that side.
+        /// </summary>
+        public struct Enumerator(MapPos center, int radius)
+        {
+            MapPos p = center;
+            int ring = -1, dir, steps;
+
+            public readonly MapPos Current => p;
+
+            public bool MoveNext()
+            {
+                if (ring < 0)
+                {
+                    ring = 0;
+                    return true;
+                }
+                if (ring == 0 || (dir == 5 && steps == ring))
+                {
+                    if (ring == radius) return false;
+                    ring++;
+                    p = Step(p, 4);
+                    dir = 0;
+                    steps = 0;
+                }
+                else if (steps == ring)
+                {
+                    dir++;
+                    steps = 0;
+                }
+                p = Step(p, dir);
+                steps++;
+                return true;
+            }
+        }
+    }
 }

@@ -119,8 +119,25 @@ public sealed class TerrainBlockMesh
     public required int Resolution { get; init; }
     public required IReadOnlyList<TerrainMesher.Part> Parts { get; init; }
     public required IReadOnlyList<TerrainMesher.BorderVertex> Border { get; init; }
-    public int VertexCount => Parts.Sum(p => p.Pos.Count);
-    public int TriangleCount => Parts.Sum(p => p.Idx.Count / 3);
+    public int VertexCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < Parts.Count; i++) n += Parts[i].Pos.Count;
+            return n;
+        }
+    }
+
+    public int TriangleCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < Parts.Count; i++) n += Parts[i].Idx.Count / 3;
+            return n;
+        }
+    }
 
     /// <summary>
     /// The managed memory the mesh holds, estimated from its lists' capacities (element sizes plus the .NET object and array
@@ -556,7 +573,7 @@ public sealed class TerrainMesher
         Dictionary<long, (float, Vector3)> cache, List<BorderVertex> border)
     {
         Vector2 a = Corner(c[0]), b = Corner(c[1]), cc = Corner(c[2]);
-        Vector2 Point(float i, float j, int res) => a + (b - a) * (i / res) + (cc - a) * (j / res);
+        Vector2 Point(float i, float j, int res) => LatticePoint(a, b, cc, i, j, res);
         // the block edges this triangle's edges lie on: AB (j = 0), AC (i = 0), BC (i + j = n)
         int SideOf(Cell p, Cell q)
         {
@@ -574,7 +591,9 @@ public sealed class TerrainMesher
             bx = Surface.X(g.X); bz = Surface.Z(g.Y);
             inv = 1f / (4 * Surface.StepX);                 // one over the cell width
         }
-        var local = new int[(n + 1) * (n + 2) / 2];
+        // the lattice points' vertex indices: on the stack for the usual resolutions, on the heap above them (no limit)
+        int points = (n + 1) * (n + 2) / 2;
+        Span<int> local = points <= 256 ? stackalloc int[points] : new int[points];
         int L(int i, int j) => j * (2 * n + 3 - j) / 2 + i;
         // a lattice point's weights on the triangle's corners (the blocks holding it set its blend distances)
         Span<float> weights = stackalloc float[3];
@@ -600,7 +619,7 @@ public sealed class TerrainMesher
                 }
                 if (blends)
                 {
-                    var (mp, mn) = nc > 0 ? Coarser(i, j, n, nc, Point, mode, cache) : (pos, nrm);
+                    var (mp, mn) = nc > 0 ? Coarser(i, j, n, nc, a, b, cc, mode, cache) : (pos, nrm);
                     float sc = 1;
                     if (nc > 0 && Scales is { } scales)
                     {
@@ -639,11 +658,15 @@ public sealed class TerrainMesher
             }
     }
 
+    // a lattice point (i, j) of resolution res of the cell triangle with the corners a, b, c (grid space)
+    static Vector2 LatticePoint(Vector2 a, Vector2 b, Vector2 c, float i, float j, int res) =>
+        a + (b - a) * (i / res) + (c - a) * (j / res);
+
     /// <summary>
-    /// The position and normal one level coarser at lattice point (i, j) of resolution n: the coarser level's triangle
-    /// through its own vertices, interpolated linearly (its normal not normalised).
+    /// The position and normal one level coarser at lattice point (i, j) of resolution n of the cell triangle a, b, c: the
+    /// coarser level's triangle through its own vertices, interpolated linearly (its normal not normalised).
     /// </summary>
-    (Vector3 P, Vector3 N) Coarser(int i, int j, int n, int nc, Func<float, float, int, Vector2> point, SurfaceMode mode,
+    (Vector3 P, Vector3 N) Coarser(int i, int j, int n, int nc, Vector2 a, Vector2 b, Vector2 c, SurfaceMode mode,
         Dictionary<long, (float, Vector3)> cache)
     {
         float ci = (float)i * nc / n, cj = (float)j * nc / n;
@@ -656,7 +679,7 @@ public sealed class TerrainMesher
         foreach (var (ki, kj, w) in corners)
         {
             if (w <= 1e-5f) continue;
-            var q = point(ki, kj, nc);
+            var q = LatticePoint(a, b, c, ki, kj, nc);
             var (h, qn) = SurfaceAt(q, mode, cache);
             p += w * new Vector3(Surface.X(q.X), h, Surface.Z(q.Y));
             nn += w * qn;
@@ -741,12 +764,24 @@ public sealed class TerrainMesher
     public IReadOnlyList<TerrainMeshSurface> Merge(int region, IEnumerable<TerrainBlockMesh> members, Func<int, int> stitch,
         Func<int, int> levels, TerrainLodChain chain)
     {
+        var blocks = members as IReadOnlyList<TerrainBlockMesh> ?? members.ToList();
+        // first the surfaces and their sizes, so that each surface's arrays are made once at their length (no list grown and
+        // copied): the sizes are the members' own counts, whatever they are
         var acc = new SortedDictionary<(bool Blend, int Order, int Pattern), Acc>();
-        foreach (var bm in members)
+        foreach (var bm in blocks)
+            foreach (var part in bm.Parts)
+            {
+                var key = (part.Blend, records[part.Pattern].Order, part.Pattern);
+                if (!acc.TryGetValue(key, out var a)) acc[key] = a = new Acc { Pattern = part.Pattern, Blend = part.Blend };
+                a.Reserve(part);
+            }
+        foreach (var a in acc.Values) a.Allocate();
+        // the stitched values, by part and vertex (one table, emptied per member)
+        var replace = new Dictionary<(int, int), (Vector3 P, Vector3 N, Vector4 M, Vector4 MN, bool Full)>();
+        foreach (var bm in blocks)
         {
             int mask = stitch(bm.Block);
-            // the stitched values, by part and vertex
-            var replace = new Dictionary<(int, int), (Vector3 P, Vector3 N, Vector4 M, Vector4 MN, bool Full)>();
+            replace.Clear();
             if (mask != 0)
                 foreach (var v in bm.Border)
                 {
@@ -769,9 +804,8 @@ public sealed class TerrainMesher
             for (int pi = 0; pi < bm.Parts.Count; pi++)
             {
                 var part = bm.Parts[pi];
-                var key = (part.Blend, records[part.Pattern].Order, part.Pattern);
-                if (!acc.TryGetValue(key, out var a)) acc[key] = a = new Acc { Pattern = part.Pattern, Blend = part.Blend };
-                int baseIndex = a.Pos.Count;
+                var a = acc[(part.Blend, records[part.Pattern].Order, part.Pattern)];
+                int baseIndex = a.Vertices;
                 for (int vi = 0; vi < part.Pos.Count; vi++)
                 {
                     var pos = part.Pos[vi]; var nrm = part.Nrm[vi];
@@ -781,10 +815,10 @@ public sealed class TerrainMesher
                         pos = r.P; nrm = r.N;
                         if (r.Full && part.Morph.Count > 0) { mo = r.M; mn = r.MN; }
                     }
-                    a.Add(pos, nrm, part.Nrm[vi], part.Col[vi], part.Uv2.Count > 0 ? part.Uv2[vi] : default, part.Morph.Count > 0, mo, mn);
-                    a.Level.Add(bm.Level);
+                    a.Add(pos, nrm, part.Nrm[vi], part.Col[vi], part.Uv2.Count > 0 ? part.Uv2[vi] : default, part.Morph.Count > 0, mo, mn,
+                        bm.Level);
                 }
-                foreach (int i in part.Idx) a.Idx.Add(baseIndex + i);
+                foreach (int i in part.Idx) a.AddIndex(baseIndex + i);
             }
         }
         return acc.Values.Select(a => a.ToSurface(region)).ToList();
@@ -792,42 +826,72 @@ public sealed class TerrainMesher
 
     int TerrainGridNeighbour(int block, int side) => Grid.Neighbour(block, side);
 
+    // one surface of a merge: its arrays made at the length its parts add up to (Reserve, then Allocate), then filled in order
     sealed class Acc
     {
         public int Pattern;
         public bool Blend;
-        public readonly List<Vector3> Pos = new(), Nrm = new();
-        public readonly List<float> Tan = new();
-        public readonly List<Vector4> Col = new(), Morph = new(), MorphNormal = new();
-        public readonly List<Vector2> Uv2 = new();
-        public readonly List<int> Idx = new();
-        public readonly List<float> Level = new();
+        int vertexCount, morphCount, indexCount;
+        Vector3[] pos = [], nrm = [];
+        float[] tan = [], level = [];
+        Vector4[] col = [], morph = [], morphNormal = [];
+        Vector2[] uv2 = [];
+        int[] idx = [];
+        int morphs, indices;
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
 
-        public void Add(Vector3 pos, Vector3 nrm, Vector3 ownNormal, Vector4 col, Vector2 uv2, bool morph, Vector4 mo, Vector4 mn)
+        /// <summary>The vertices added so far: the next vertex's index.</summary>
+        public int Vertices { get; private set; }
+
+        // a part's share of the surface: its vertices (with their morph targets when it has them) and its indices
+        public void Reserve(Part part)
         {
-            Pos.Add(pos);
-            Nrm.Add(nrm);
+            vertexCount += part.Pos.Count;
+            if (part.Morph.Count > 0) morphCount += part.Pos.Count;
+            indexCount += part.Idx.Count;
+        }
+
+        public void Allocate()
+        {
+            pos = new Vector3[vertexCount];
+            nrm = new Vector3[vertexCount];
+            tan = new float[4 * vertexCount];
+            col = new Vector4[vertexCount];
+            level = new float[vertexCount];
+            uv2 = Blend ? new Vector2[vertexCount] : [];
+            morph = morphCount > 0 ? new Vector4[morphCount] : [];
+            morphNormal = morphCount > 0 ? new Vector4[morphCount] : [];
+            idx = new int[indexCount];
+        }
+
+        public void Add(Vector3 p, Vector3 n, Vector3 ownNormal, Vector4 c, Vector2 uv, bool morphs, Vector4 mo, Vector4 mn, int lvl)
+        {
+            int v = Vertices++;
+            pos[v] = p;
+            nrm[v] = n;
             // tangent (n x a) x n with the fixed axis a = unit X (S 006c0410), from the vertex's own normal: a stitched
             // vertex keeps its tangent, as the original's
             var t = Vector3.Normalize(Vector3.Cross(Vector3.Cross(ownNormal, Vector3.UnitX), ownNormal));
-            Tan.Add(t.X); Tan.Add(t.Y); Tan.Add(t.Z); Tan.Add(1);
-            Col.Add(col);
-            if (Blend) Uv2.Add(uv2);
-            min = Vector3.Min(min, pos); max = Vector3.Max(max, pos);
-            if (!morph) return;
-            Morph.Add(mo);
-            MorphNormal.Add(mn);
+            tan[4 * v] = t.X; tan[4 * v + 1] = t.Y; tan[4 * v + 2] = t.Z; tan[4 * v + 3] = 1;
+            col[v] = c;
+            level[v] = lvl;
+            if (Blend) uv2[v] = uv;
+            min = Vector3.Min(min, p); max = Vector3.Max(max, p);
+            if (!morphs) return;
+            int m = this.morphs++;
+            morph[m] = mo;
+            morphNormal[m] = mn;
             var mp = new Vector3(mo.X, mo.Y, mo.Z);
             min = Vector3.Min(min, mp); max = Vector3.Max(max, mp);
         }
 
+        public void AddIndex(int i) => idx[indices++] = i;
+
         public TerrainMeshSurface ToSurface(int region) => new()
         {
             Region = region, MapPatternId = Pattern, Blend = Blend,
-            Positions = Pos.ToArray(), Normals = Nrm.ToArray(), Tangents = Tan.ToArray(), Colors = Col.ToArray(),
-            Uv2 = Uv2.ToArray(), Morph = Morph.ToArray(), MorphNormal = MorphNormal.ToArray(), Indices = Idx.ToArray(),
-            Levels = Level.ToArray(), Bounds = (min, max),
+            Positions = pos, Normals = nrm, Tangents = tan, Colors = col, Uv2 = uv2, Morph = morph, MorphNormal = morphNormal,
+            Indices = idx, Levels = level, Bounds = (min, max),
         };
     }
 

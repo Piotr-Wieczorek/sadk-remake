@@ -27,6 +27,9 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
 
     readonly Player[] players = Enumerable.Range(0, SlotCount).Select(i => new Player(i)).ToArray();
 
+    // the warnings' one empty argument, shared by every post (a read-only list: no post can change it)
+    static readonly IReadOnlyList<string> EmptyArgument = [""];
+
     [ModApi]
     public Player this[int index] => players[index];
 
@@ -166,12 +169,12 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
                 });
         }
         if (StockedSoldiers(p) < 5)
-            World.Emit(new MessagePosted(p.Index, "!low soldiers", 1, MapPos.None) { Args = new[] { "" }, Refresh = true });
+            World.Emit(new MessagePosted(p.Index, "!low soldiers", 1, MapPos.None) { Args = EmptyArgument, Refresh = true });
     }
 
     void InitNeutral()
     {
-        var tribe = World.Registry is { } r && r.TryGetKind(BaseKinds.Tribe, out _) ? r.EntriesById(BaseKinds.Tribe).FirstOrDefault() : null;
+        var tribe = World.Registry is { } r && r.TryGetKind(BaseKinds.Tribe, out _) && r.EntriesById(BaseKinds.Tribe) is [var first, ..] ? first : null;
         Neutral.Init(-1, "Unknown", SlotKind.Closed, tribe, tribe?.Id ?? -1, -1, StartResourceLevels.Low, _ => { });
         NeutralInitialized = true;
     }

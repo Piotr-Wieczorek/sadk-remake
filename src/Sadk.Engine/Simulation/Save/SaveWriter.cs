@@ -53,7 +53,10 @@ public sealed class SaveWriter : TaggedWriter
     public void Cells(IReadOnlyCollection<MapPos> cells)
     {
         Count(cells.Count);
-        foreach (var c in cells) Cell(c);
+        if (cells is IReadOnlyList<MapPos> list)                 // by index: an interface's enumerator is an allocation
+            for (int i = 0; i < list.Count; i++) Cell(list[i]);
+        else
+            foreach (var c in cells) Cell(c);
     }
 
     /// <summary>

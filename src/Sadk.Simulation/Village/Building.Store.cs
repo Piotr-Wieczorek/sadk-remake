@@ -91,11 +91,12 @@ public sealed partial class Building
         if (checksum || d.Military.TerritoryBuilding) SaveMilitary(w);
         w.Section("VillageGoodFlags", 0);                       // GoodFlags::Store S 00562d20
         w.Count(GoodFlags.Count);
-        foreach (var (good, enabled) in GoodFlags)
-        {
-            w.Entry(good);
-            w.Bool(enabled);
-        }
+        if (GoodFlags.Count > 0)                                // the map's enumerator allocates even when it is empty
+            foreach (var (good, enabled) in GoodFlags)
+            {
+                w.Entry(good);
+                w.Bool(enabled);
+            }
         w.Int32(TickCounter);
         w.Int32(ResourceSearchCounter);
         if (checksum || d.Military.Catapult) SaveCatapult(w);
@@ -231,12 +232,13 @@ public sealed partial class Building
         w.Bool(SpawnBusy);
         w.Bool(Destroyed);
         w.Int32(BlockingSize);
-        foreach (var (good, values) in WoundedMemory)
-        {
-            GoodOrder.WriteId(w, good);
-            w.Int32(values.Count);
-            foreach (int v in values) w.Int32(v);
-        }
+        if (WoundedMemory.Count > 0)
+            foreach (var (good, values) in WoundedMemory)
+            {
+                GoodOrder.WriteId(w, good);
+                w.Int32(values.Count);
+                foreach (int v in values) w.Int32(v);
+            }
         if (work.IsSacrifice) WriteSacrificeState(w);
     }
 
@@ -298,11 +300,12 @@ public sealed partial class Building
             OutputStock.Save(w);
         }
         w.Section("Transport Need Goods", 0);
+        var requests = Requests.All;
         w.Count(Requests.Count);
-        foreach (var r in Requests.All)
+        for (int i = 0; i < requests.Count; i++)
         {
-            w.Entry(r.Good);
-            w.Unique(r.Package);
+            w.Entry(requests[i].Good);
+            w.Unique(requests[i].Package);
         }
         SaveIds(w, "Returning Good System", ReturningPackages);
         SaveIds(w, "Settlers Container", DepotSettlers);
@@ -375,12 +378,13 @@ public sealed partial class Building
         w.Section("Village SettlerSpawn", 2);
         w.Int32(SpawnCooldown);
         w.Count(WoundedMemory.Count);
-        foreach (var (good, values) in WoundedMemory)
-        {
-            w.Entry(good);
-            w.Count(values.Count);
-            foreach (int v in values) w.Int32(v);
-        }
+        if (WoundedMemory.Count > 0)                            // the map's enumerator allocates even when it is empty
+            foreach (var (good, values) in WoundedMemory)
+            {
+                w.Entry(good);
+                w.Count(values.Count);
+                foreach (int v in values) w.Int32(v);
+            }
         w.Int32(RegenTimer);
     }
 
@@ -592,7 +596,7 @@ public sealed partial class Building
     /// <summary>
     /// An order container (<c>OrderContainer::Store</c> S 0055ba50, <c>Order Container</c> v0): the count, then each order's id.
     /// </summary>
-    internal static void SaveOrderRefs(SaveWriter w, IReadOnlyCollection<SettlerOrder> orders)
+    internal static void SaveOrderRefs(SaveWriter w, List<SettlerOrder> orders)
     {
         w.Section("Order Container", 0);
         w.Count(orders.Count);
@@ -609,7 +613,7 @@ public sealed partial class Building
     /// <c>ReferencesProjectile::Store</c> S 0053de50, <c>ReturningGoodSystem::Store</c> S 0055f080): its tag, the count, each
     /// reference as a unique id.
     /// </summary>
-    internal static void SaveIds(SaveWriter w, string tag, IReadOnlyCollection<EntityId> ids)
+    internal static void SaveIds(SaveWriter w, string tag, List<EntityId> ids)
     {
         w.Section(tag, 0);
         w.Count(ids.Count);

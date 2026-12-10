@@ -15,8 +15,10 @@ public sealed partial class NetContinentIndex
         w.Section("Net StreetNetContinentIds", 0);
         w.Bool(InUse);
         w.Count(byNetContinent.Count);
-        foreach (var (id, set) in byNetContinent)
+        for (int i = 0; i < byNetContinent.Count; i++)
         {
+            var id = byNetContinent.GetKeyAtIndex(i);
+            var set = byNetContinent.GetValueAtIndex(i);
             w.Unique(id);
             w.Count(set.Count);
             foreach (int c in set) w.Int32(c);
@@ -38,12 +40,12 @@ public sealed partial class NetContinentIndex
         for (int i = 0; i < n; i++)
         {
             var id = r.Unique();
-            if (!byNetContinent.TryGetValue(id, out var set)) byNetContinent[id] = set = new SortedSet<int>();
+            if (!byNetContinent.TryGetValue(id, out var set)) byNetContinent[id] = set = new List<int>();
             int k = r.Count(4);
             for (int j = 0; j < k; j++)
             {
                 int continent = r.Int32();
-                set.Add(continent);
+                AddSorted(set, continent);
                 if (!byMapContinent.TryGetValue(continent, out var ids)) byMapContinent[continent] = ids = new SortedSet<EntityId>();
                 ids.Add(id);
             }
@@ -56,8 +58,10 @@ public sealed partial class NetContinentIndex
     {
         w.Bool(InUse);
         w.Int32(byNetContinent.Count);
-        foreach (var (id, set) in byNetContinent)
+        for (int i = 0; i < byNetContinent.Count; i++)
         {
+            var id = byNetContinent.GetKeyAtIndex(i);
+            var set = byNetContinent.GetValueAtIndex(i);
             w.Int64(id.Value);
             w.Int32(set.Count);
             foreach (var c in set) w.Int32(c);

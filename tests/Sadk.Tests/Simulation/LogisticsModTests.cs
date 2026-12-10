@@ -247,34 +247,21 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.False(flag.Stacks.HasOverflowRoom);
     }
 
-    // ── idea 9: core.game's water streets limited by their length ───────────────────────────────────────────────────────
+    // ── core.game's water streets ───────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// core.game crosses shallow water of any length; with its match setting <c>core.game.longWaterStreets</c> it crosses any
-    /// depth up to <c>core.game.waterStreetLength</c> water cells, and off (its default) the original's rule runs.
+    /// core.game crosses shallow water of any length (the original's rule, the only layer of <c>net.waterStreet</c>).
     /// </summary>
     [Fact]
-    public void LongWaterStreetsCrossDeepWaterUpToTheirLength()
+    public void CoreGameCrossesShallowWaterOfAnyLength()
     {
-        var core = MatchKit.Catalog().Rules.Get<IWaterStreetRule>();
+        var rules = MatchKit.CoreGameCatalog().Rules;
+        Assert.Equal(new[] { "core.game:Core.Game.Net.OriginalWaterStreet" }, rules.Find("net.waterStreet")!.Layers.Select(l => l.ToString()));
+        var core = rules.Get<IWaterStreetRule>();
         var cell = new WaterStreetCellQuery(0, new MapPos(10, 10), 150, 100);
         Assert.False(core.AllowsCell(cell));
         Assert.True(core.AllowsCell(cell with { Depth = 100 }));
         Assert.False(core.AllowsCell(cell with { Depth = 0 }));
         Assert.True(core.AllowsLength(new WaterStreetLengthQuery(0, 500)));
-
-        var longStreets = MatchKit.CoreGameCatalog(("longWaterStreets", "true")).Rules.Get<IWaterStreetRule>();
-        Assert.IsType<WaterStreetsByLength>(longStreets);
-        Assert.True(longStreets.AllowsCell(cell));
-        Assert.False(longStreets.AllowsCell(cell with { Depth = 0 }));
-        Assert.True(longStreets.AllowsLength(new WaterStreetLengthQuery(0, 12)));
-        Assert.False(longStreets.AllowsLength(new WaterStreetLengthQuery(0, 13)));
-        var shorter = MatchKit.CoreGameCatalog(("longWaterStreets", "true"), ("waterStreetLength", "5")).Rules.Get<IWaterStreetRule>();
-        Assert.False(shorter.AllowsLength(new WaterStreetLengthQuery(0, 6)));
-        // switched off, the layer is not in the match's rules: the original's rule runs
-        var off = MatchKit.CoreGameCatalog().Rules;
-        Assert.Equal(new[] { "core.game:Core.Game.Net.OriginalWaterStreet" }, off.Find("net.waterStreet")!.Layers.Select(l => l.ToString()));
-        Assert.Equal(new OriginalWaterStreet().AllowsCell(cell), off.Get<IWaterStreetRule>().AllowsCell(cell));
-        Assert.Equal(new OriginalWaterStreet().AllowsLength(new WaterStreetLengthQuery(0, 13)), off.Get<IWaterStreetRule>().AllowsLength(new WaterStreetLengthQuery(0, 13)));
     }
 }

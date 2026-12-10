@@ -82,7 +82,7 @@ public sealed class HeraldModTests : IDisposable
         var registry = set.Registry;
         var good = registry.Get(BaseKinds.Good, "heralds.herald");
         Assert.Equal("heralds.herald", ((GoodDef)good.Definition).SettlerClass);
-        var map = MatchMaps.Load(MatchKit.Vfs, registry, MatchKit.FreeGameMaps.First());
+        var map = MatchMaps.Load(MatchKit.Vfs, registry, MatchKit.FreeGameMaps[0]);
         var setup = MatchKit.Setup(map, (i, s) => s.Kind == SlotKind.Computer ? s with { Kind = SlotKind.RemoteHuman } : s);
         var world = new World(set.Simulation!, setup, new WorldInputs(registry, map.Map));
         world.TakeEvents();

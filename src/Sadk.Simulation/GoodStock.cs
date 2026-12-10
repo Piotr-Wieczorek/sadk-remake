@@ -8,7 +8,9 @@ namespace Core.Game;
 /// </summary>
 public sealed partial class GoodStock
 {
-    readonly SortedDictionary<int, int> goods = new();
+    // a sorted list: the order of the original's tree, walked by index without allocating (the checksum writes the stocks at
+    // every net tick); it grows with the goods as the tree did
+    readonly SortedList<int, int> goods = new();
 
     public IReadOnlyDictionary<int, int> Goods => goods;
 

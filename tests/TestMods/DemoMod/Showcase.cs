@@ -23,9 +23,7 @@ namespace Demo;
 /// base game's upgrade asks the rules;</description></item>
 /// <item><description>a guard house whose garrison is kept in slots by level, two set by hand (garrisonslots);</description></item>
 /// <item><description>a temple ordering the mineral alchemy, the territory's deposits emptied first (alchemy);</description></item>
-/// <item><description>two ferries on one sea route, one docked later (fleet);</description></item>
-/// <item><description>a water street across water deeper than the original allows (with core.game's match setting
-/// <c>core.game.longWaterStreets</c> on).</description></item>
+/// <item><description>two ferries on one sea route, one docked later (fleet).</description></item>
 /// </list>
 /// </summary>
 [SimSystem("demo.showcase", After = "core.game.village")]
@@ -36,7 +34,6 @@ public sealed class Showcase : GameSystem
     readonly List<Street> streets = new();
     Ship? toDock;
     Building? temple, guard, speedTemple;
-    Street? waterStreet;
 
 
     public override void Start(MatchSetup setup)
@@ -64,8 +61,6 @@ public sealed class Showcase : GameSystem
         if (tick == 900 && toDock is { } ship) Dock(ship);
         if (tick % 1500 == 0 && guard is { } g) ReportGarrison(g);
         if (tick == 1000) ReportExpeditions();
-        if (tick % 600 == 0 && tick <= 1800 && waterStreet is { } w)
-            Say(w.Carrier.IsValid ? "Demo: a carrier rows the water street" : "Demo: the water street has no carrier yet", w.Path[w.Path.Count / 2]);
     }
 
     void SetUp()
@@ -89,7 +84,6 @@ public sealed class Showcase : GameSystem
             if (refusal == 0) sacrifices.Order(second, speed.Id);
             else Say($"Demo: the second temple cannot order the ritual of nimble feet (reason {refusal})", second.Cell);
         }
-        WaterStreet(castle);
     }
 
     // ── idea 2: a warehouse refuses a good ──────────────────────────────────────────────────────────────────────────────
@@ -234,103 +228,6 @@ public sealed class Showcase : GameSystem
         if (streets.Count > 0) Say($"Demo: {streets.Count} busy Scots streets end their measuring period: upgraded, carriers run faster", streets[0].Path[0]);
     }
 
-    // ── idea 9: water streets by length (core.game.longWaterStreets) ───────────────────────────────────────────────────
-    void WaterStreet(Building castle)
-    {
-        // across deep water only with core.game's match setting on (it is off by default, as in the original)
-        if (!(World.MatchSettings.Has("core.game.longWaterStreets") && World.MatchSettings.Get<bool>("core.game.longWaterStreets")))
-        {
-            Say("Demo: a water street across deep water needs the match setting core.game.longWaterStreets", castle.Cell);
-            return;
-        }
-        var map = World.System<MapSystem>();
-        var net = World.System<StreetNetSystem>();
-        (MapPos From, MapPos To, int Deep)? best = null;
-        var home = Home(map, castle);
-        // the territory reaches deep water: a tower on the castle's land nearest the deep water nearest the castle
-        bool Deep(MapPos c) => map.InMap(c) && map.WaterLevel - map.HeightAt(c.SampleVertex) > net.MaxWaterStreetDepth;
-        MapPos? sea = null;
-        foreach (var c in HexGrid.Spiral(castle.Cell, 30))
-            if (Deep(c)) { sea = c; break; }
-        var tower = (BuildingDef)World.Registry!.Get(BaseKinds.Building, "tower").Definition!;
-        if (sea is { } target && home.OrderBy(c => HexGrid.Distance(c, target)).FirstOrDefault(c => tower.CanPlaceAt(World, c, Me)) is { X: >= 0 } spot
-            && World.Execute(new PlaceBuilding(World.Registry!.Get(BaseKinds.Building, "tower").OriginalId!.Value, spot.X, spot.Y), Me).Accepted)
-        {
-            Say("Demo: a tower carries the territory to the sea for the water street", spot);
-            home = Home(map, castle);
-        }
-        for (int y = 0; y < map.Height; y++)
-            for (int x = 0; x < map.Width; x++)
-            {
-                var from = new MapPos(x, y);
-                // a start on the castle's own land, near it, so a land street joins it to the castle and a carrier comes
-                if (!home.Contains(from) || HexGrid.Distance(from, castle.Cell) > 16) continue;
-                for (int dir = 0; dir < HexGrid.Directions; dir++)
-                {
-                    int deep = 0, water = 0;
-                    var c = from;
-                    for (int k = 1; k <= 11; k++)
-                    {
-                        c = HexGrid.Step(c, dir);
-                        if (!map.InMap(c) || map.TerritoryAt(c) != Me) break;
-                        if (!IsWater(map, c))
-                        {
-                            if (water >= 3 && deep > 0 && (best is null || HexGrid.Distance(from, c) < HexGrid.Distance(best.Value.From, best.Value.To))) best = (from, c, deep);
-                            break;
-                        }
-                        water++;
-                        if (map.WaterLevel - map.HeightAt(c.SampleVertex) > net.MaxWaterStreetDepth) deep++;
-                    }
-                }
-            }
-        if (best is not { } b)
-        {
-            Say("Demo: no deep water inside the territory for a water street", castle.Cell);
-            return;
-        }
-        World.Execute(new CreateFlag(b.From.X, b.From.Y), Me);
-        World.Execute(new CreateFlag(b.To.X, b.To.Y), Me);
-        // the start joined by land to the nearest flag of the network (the nearest few tried), then the crossing
-        var ends = net.Streets(Me).SelectMany(s => new[] { s.Path[0], s.Path[^1] }).Distinct()
-            .OrderBy(c => HexGrid.Distance(c, b.From)).Take(6).ToList();
-        foreach (var end in ends)
-        {
-            // a long street is laid click by click, as a player lays it: waypoints three cells apart toward the start
-            World.Execute(new StartStreet(end.X, end.Y, false), Me);
-            var at = end;
-            for (int guard = 0; guard < 20 && at != b.From; guard++)
-            {
-                var next = at;
-                for (int k = 0; k < 3 && next != b.From; k++) next = HexGrid.Step(next, HexGrid.DirectionTo(next, b.From));
-                World.Execute(new ExtendStreet(next.X, next.Y), Me);
-                at = next;
-            }
-            if (net.Streets(Me).Any(s => s.StreetType != StreetType.Water && (s.Path[0] == b.From || s.Path[^1] == b.From))) break;
-            World.Execute(new CancelStreet(), Me);
-        }
-        bool joined = net.Streets(Me).Any(s => s.StreetType != StreetType.Water && (s.Path[0] == b.From || s.Path[^1] == b.From));
-        Console.WriteLine($"tick {tick}: the crossing's start ({b.From.X}, {b.From.Y}) {(joined ? "is" : "is not")} joined to the castle by land");
-        World.Execute(new StartStreet(b.From.X, b.From.Y, true), Me);
-        World.Execute(new ExtendStreet(b.To.X, b.To.Y), Me);
-        var built = waterStreet = net.Streets(Me).LastOrDefault(s => s.StreetType == StreetType.Water);
-        Say(built is { Path.Count: > 2 }
-            ? $"Demo: a water street of {built.Path.Count} cells, {b.Deep} of them deeper than the original allows (core.game.waterStreetLength)"
-            : $"Demo: the water street from ({b.From.X}, {b.From.Y}) to ({b.To.X}, {b.To.Y}) was not built ({built?.Path.Count ?? 0} cells)", b.From);
-    }
-
-    // the player's land joined to the castle through its own territory (a street cannot cross land of no one)
-    static HashSet<MapPos> Home(MapSystem map, Building castle)
-    {
-        var home = new HashSet<MapPos> { castle.Cell };
-        var open = new Queue<MapPos>(home);
-        while (open.Count > 0)
-            foreach (var n in HexGrid.Ring(open.Dequeue(), 1))
-                if (map.InMap(n) && map.TerritoryAt(n) == Me && !IsWater(map, n) && home.Add(n)) open.Enqueue(n);
-        return home;
-    }
-
-    static bool IsWater(MapSystem map, MapPos c) => map.WaterLevel - map.HeightAt(c.SampleVertex) > 0;
-
     // ── helpers: what a player does ────────────────────────────────────────────────────────────────────────────────────
 
     // the placeable cell nearest the castle in the ring band, placed by the player's command (a god's building is finished)
@@ -354,7 +251,7 @@ public sealed class Showcase : GameSystem
         if (a.Flag() is not { } from || b.Flag() is not { } to) return;
         World.Execute(new StartStreet(from.Cell.X, from.Cell.Y, false), Me);
         World.Execute(new ExtendStreet(to.Cell.X, to.Cell.Y), Me);
-        if (World.System<StreetNetSystem>().Streets(Me).LastOrDefault() is { } s && !streets.Contains(s)) streets.Add(s);
+        if (World.System<StreetNetSystem>().Streets(Me) is [.., { } s] && !streets.Contains(s)) streets.Add(s);
     }
 
     // in the message list (a click moves the camera to the cell) and on the console (a headless run)

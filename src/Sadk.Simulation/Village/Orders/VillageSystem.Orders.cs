@@ -41,6 +41,14 @@ public sealed partial class VillageSystem
         return index;
     }
 
+    // the entry of a good in a bucket, or null (a loop: a predicate capturing the good would be an allocation per call)
+    static OrderEntry? EntryOf(List<OrderEntry> entries, RegistryEntry good)
+    {
+        foreach (var e in entries)
+            if (ReferenceEquals(e.Good, good)) return e;
+        return null;
+    }
+
     /// <summary>
     /// The categories of the order index (7 buckets per player, S 00568620).
     /// </summary>
@@ -98,7 +106,7 @@ public sealed partial class VillageSystem
     void AddToBucket(SettlerOrder o, int player, int category)
     {
         var entries = orderIndex[player, category];
-        var entry = entries.Find(e => ReferenceEquals(e.Good, o.Good));
+        var entry = EntryOf(entries, o.Good);
         if (entry is null) entries.Add(entry = new OrderEntry(o.Good));
         entry.Orders.Add(o);
     }
@@ -115,8 +123,8 @@ public sealed partial class VillageSystem
         if (o.Street.IsValid) World.System<StreetNetSystem>().FindStreet(o.Street)?.Orders.Remove(o.Id);
         if (o.IndexPlayer >= 0)
         {
-            orderIndex[o.IndexPlayer, o.IndexCategory].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
-            if (o.IndexCategory == 1) orderIndex[o.IndexPlayer, 2].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
+            EntryOf(orderIndex[o.IndexPlayer, o.IndexCategory], o.Good)?.Orders.Remove(o);
+            if (o.IndexCategory == 1) EntryOf(orderIndex[o.IndexPlayer, 2], o.Good)?.Orders.Remove(o);
         }
         if (o.SoldierSlot >= 0) MilitarySys?.Garrisons.OnSlotOrderRemoved(o);
         if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) navy.ShipById(o.Ship)?.ExpeditionOrders.Remove(o);
@@ -206,12 +214,24 @@ public sealed partial class VillageSystem
         }
     }
 
+    // the scratch list of Nodes, refilled for every entry (the orders are served every tick); it grows with the goods networks
+    readonly List<Flag> orderNodes = new();
+
+    // the entry's nodes (AddUniqueNode S 005695b0) in a list of the system's own, which the next entry refills
     List<Flag> Nodes(OrderEntry entry)
     {
-        var nodes = new List<Flag>();
+        var nodes = orderNodes;
+        nodes.Clear();
         foreach (var o in entry.Orders)
-            if (TargetFlag(o) is { } f && !nodes.Exists(n => n.NetContinent(0) == f.NetContinent(0))) nodes.Add(f);
+            if (TargetFlag(o) is { } f && !HasNodeIn(nodes, f.NetContinent(0))) nodes.Add(f);
         return nodes;
+    }
+
+    static bool HasNodeIn(List<Flag> nodes, EntityId netContinent)
+    {
+        foreach (var n in nodes)
+            if (n.NetContinent(0) == netContinent) return true;
+        return false;
     }
 
     /// <summary>
@@ -357,7 +377,8 @@ public sealed partial class VillageSystem
         if (b.SpawnCooldown != 0) return false;
         if (IsSoldierGood(good))
         {
-            foreach (var g in AcceptableSoldierGoods(OwnerTribe(b), good, category))
+            AcceptableSoldierGoods(supplySoldierGoods, OwnerTribe(b), good, category);
+            foreach (var g in supplySoldierGoods)
                 if (b.OutputStock.HasGood(g)) return true;
             return false;
         }

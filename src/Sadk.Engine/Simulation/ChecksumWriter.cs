@@ -102,9 +102,12 @@ public sealed class ChecksumWriter
     public void String(string? s)
     {
         if (s is null) { Int32(-1); return; }
-        var bytes = Encoding.UTF8.GetBytes(s);
-        Int32(bytes.Length);
-        Bytes(bytes);
+        // encoded on the stack when short, on the heap when longer: no limit on the length
+        int max = Encoding.UTF8.GetMaxByteCount(s.Length);
+        Span<byte> bytes = max <= 256 ? stackalloc byte[256] : new byte[max];
+        int n = Encoding.UTF8.GetBytes(s, bytes);
+        Int32(n);
+        Bytes(bytes[..n]);
     }
 
     SaveWriter? record;

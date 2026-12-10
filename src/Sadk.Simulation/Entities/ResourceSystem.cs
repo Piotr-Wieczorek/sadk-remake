@@ -199,12 +199,20 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
         removal.Clear();
         RoamSearchesThisTick = 0;
         if (animals.Count == 0) return;
-        foreach (var a in animals.Values.ToArray())
+        // the animals as the tick began, in a list of the system's own (an animal's update may add or erase animals)
+        var updating = animalsOfTick;
+        updating.Clear();
+        foreach (var a in animals.Values) updating.Add(a);
+        foreach (var a in updating)
         {
             if (!animals.TryGetValue(a.Id, out var still) || still != a) continue;
             if (UpdateAnimal(a)) EraseAnimal(a, RemoveReason.Removed);
         }
+        updating.Clear();
     }
+
+    // the scratch list of Update; it grows with the animals
+    readonly List<Animal> animalsOfTick = new();
 
     // ── Build ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

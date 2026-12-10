@@ -430,26 +430,20 @@ public sealed class TerrainLodScales
         int first = -1;
         for (int k = 0; k < cells.Length; k++) if (weights[k] > 1e-5f) { first = k; break; }
         if (first < 0) return 1;
-        foreach (int b in BlocksOf(cells[first]))
-        {
-            bool all = true;
-            for (int k = 0; k < cells.Length && all; k++)
-                if (k != first && weights[k] > 1e-5f && !Holds(b, cells[k])) all = false;
-            if (all) best = MathF.Max(best, Scale(b, level));
-        }
-        return best;
-    }
-
-    // the blocks whose cell rectangles (shared corners included) hold a cell
-    IEnumerable<int> BlocksOf(Cell c)
-    {
+        // the blocks whose cell rectangles (shared corners included) hold the first cell (a loop per vertex: no iterator)
+        var c = cells[first];
         var grid = mesher.Grid;
         for (int by = Math.Max(0, c.Y / MapGeometry.BlockCells - 1); by <= Math.Min(grid.Rows - 1, c.Y / MapGeometry.BlockCells); by++)
             for (int bx = Math.Max(0, c.X / MapGeometry.BlockCells - 1); bx <= Math.Min(grid.Columns - 1, c.X / MapGeometry.BlockCells); bx++)
             {
                 int b = by * grid.Columns + bx;
-                if (Holds(b, c)) yield return b;
+                if (!Holds(b, c)) continue;
+                bool all = true;
+                for (int k = 0; k < cells.Length && all; k++)
+                    if (k != first && weights[k] > 1e-5f && !Holds(b, cells[k])) all = false;
+                if (all) best = MathF.Max(best, Scale(b, level));
             }
+        return best;
     }
 
     bool Holds(int block, Cell c)

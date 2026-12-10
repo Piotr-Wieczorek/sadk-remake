@@ -20,12 +20,14 @@ public sealed partial class Specialist
         SaveBase(w);
     }
 
-    // the class part of Specialist::Store (the checksum's StoreUntagged is the same without the tag)
+    // the class part of Specialist::Store (the checksum's StoreUntagged is the same without the tag); movies not made yet are
+    // written as the world's fresh record of them (FreshMovieRecords)
     void WriteClassRecord(SaveWriter w)
     {
         w.Section("SettlersSpecialist", 0);
         w.Unique(TargetFlag);
-        (Movies ?? new SpecialistMovies(this)).GoDigging.Save(w);
+        if (Movies is { } movies) movies.GoDigging.Save(w);
+        else System.FreshMovies.SpecialistGoDigging.Write(w, this, static (s, scholar) => new SpecialistMovies(scholar).GoDigging.Save(s));
     }
 
     internal override void LoadRecord(SaveReader r, SaveLoad load)

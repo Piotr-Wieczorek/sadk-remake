@@ -138,7 +138,7 @@ public sealed record PatchBlame(IReadOnlyList<PatcherOnStack> OnStack, IReadOnly
     /// The frames of an exception and its inner exceptions: the innermost first (the throw), each exception's frames from its
     /// throw outwards; an aggregate's inner exceptions in their order.
     /// </summary>
-    static IEnumerable<StackFrame> Frames(Exception failure)
+    static List<StackFrame> Frames(Exception failure)
     {
         var frames = new List<StackFrame>();
         void Visit(Exception e, int depth)

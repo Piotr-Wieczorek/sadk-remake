@@ -50,8 +50,6 @@
 !core.game.pauseBar	Pause band
 !core.game.pauseBar.FullWidth	Whole screen width
 !core.game.pauseBar.Original	The original's size
-!core.game.longWaterStreets	Water streets cross deep water too, limited by their length
-!core.game.waterStreetLength	The most water cells a water street crosses
 !core.game.camera.up	Scroll up
 !core.game.camera.down	Scroll down
 !core.game.camera.left	Scroll left

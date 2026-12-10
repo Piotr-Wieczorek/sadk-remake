@@ -40,15 +40,15 @@ public sealed class MirrorRequests
     public IEnumerable<(object Requester, IReadOnlyList<Aabb> Bounds)> All => requests.Select(r => (r.Key, r.Value));
 
     /// <summary>
-    /// How many requested boxes a frustum (<c>Camera3D.GetFrustum()</c>, planes facing out) touches; stops at
-    /// <c>limit</c>.
+    /// How many requested boxes a frustum (<c>Camera3D.GetFrustum()</c>, planes facing out; <see cref="FrustumPlanes"/>)
+    /// touches; stops at <c>limit</c>.
     /// </summary>
-    public int CountInView(IReadOnlyList<Plane> frustum, int limit = int.MaxValue)
+    public int CountInView(ReadOnlySpan<Plane> frustum, int limit = int.MaxValue)
     {
         int n = 0;
         foreach (var boxes in requests.Values)
-            foreach (var b in boxes)
-                if (InFrustum(frustum, b) && ++n >= limit) return n;
+            for (int i = 0; i < boxes.Count; i++)
+                if (InFrustum(frustum, boxes[i]) && ++n >= limit) return n;
         return n;
     }
 
@@ -70,7 +70,7 @@ public sealed class MirrorRequests
     /// <summary>
     /// Whether a box is at least partly inside a frustum whose planes face out.
     /// </summary>
-    public static bool InFrustum(IReadOnlyList<Plane> planes, Aabb b)
+    public static bool InFrustum(ReadOnlySpan<Plane> planes, Aabb b)
     {
         foreach (var p in planes)
         {

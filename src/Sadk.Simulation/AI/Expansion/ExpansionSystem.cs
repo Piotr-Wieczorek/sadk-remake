@@ -217,7 +217,7 @@ public sealed class Expedition
         var world = player.World;
         if (!world.TryGetSystem<NavySystem>(out var navy) || !world.TryGetSystem<StreetNetSystem>(out var net)) return;
         var game = player.GamePlayer;
-        if (game.Tribe is not { } tribe || !navy.Config.ExpeditionBuilding.TryGetValue(Ref<TribeDef>.To(tribe), out var building)
+        if (game.Tribe is not { } tribe || !navy.Config.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var building)
             || building.Entry?.Definition is not BuildingDef def)
             return;
         if (!player.StockHasAll(AiData.CostSet(def, 1))) return;
@@ -413,7 +413,7 @@ public sealed class AiResourceSystem
     {
         w.Section("Ai ResourceSystem", 0);
         w.Bool(Active);
-        AiSave.Refs(w, AiSave.ReferencesNeed, queue.Select(n => n.Id));
+        AiSave.Refs(w, AiSave.ReferencesNeed, queue, static n => n.Id);
         AiSave.Target(w, Target);
         w.Int32(State);
     }
@@ -446,18 +446,26 @@ public sealed class AiResourceSystem
 /// </summary>
 public sealed class ConqueredContinents
 {
-    readonly SortedSet<int> ids = new();
+    // the set as an ascending list (the original's tree's order), walked without allocating: the checksum writes it at every
+    // net tick
+    readonly List<int> ids = new();
 
     public bool Active { get; internal set; }
 
     public IReadOnlyCollection<int> Ids => ids;
 
-    public bool Contains(int id) => ids.Contains(id);
+    public bool Contains(int id) => ids.BinarySearch(id) >= 0;
 
     internal void Rebuild(CellSystem cells)
     {
         ids.Clear();
-        foreach (var c in cells.All) ids.Add(c.ContinentId);
+        foreach (var c in cells.All) Add(c.ContinentId);
+    }
+
+    void Add(int id)
+    {
+        int i = ids.BinarySearch(id);
+        if (i < 0) ids.Insert(~i, id);
     }
 
     /// <summary>
@@ -489,6 +497,6 @@ public sealed class ConqueredContinents
         Active = r.Bool();
         ids.Clear();
         int n = r.Count(4);
-        for (int i = 0; i < n; i++) ids.Add(r.Int32());
+        for (int i = 0; i < n; i++) Add(r.Int32());
     }
 }

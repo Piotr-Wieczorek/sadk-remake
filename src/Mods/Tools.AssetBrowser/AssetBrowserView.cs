@@ -137,7 +137,7 @@ public partial class AssetBrowserView : HSplitContainer
     /// <summary>
     /// A model: its view, and a button that compares its levels of detail (the original's against Godot's).
     /// </summary>
-    Control ModelEntry(VfsEntry e, Sadk.Presentation.Assets.ModelAsset model)
+    VBoxContainer ModelEntry(VfsEntry e, Sadk.Presentation.Assets.ModelAsset model)
     {
         var box = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         var compare = new Button { Text = "!tools.assetbrowser.lods", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
@@ -158,7 +158,7 @@ public partial class AssetBrowserView : HSplitContainer
     /// The model as nodes in a small 3D view of its own: meshes and bones are named nodes (renderer.md §4.6), which the
     /// remote scene tree shows while the game runs.
     /// </summary>
-    Control ModelView(Sadk.Presentation.Assets.ModelAsset model)
+    SubViewportContainer ModelView(Sadk.Presentation.Assets.ModelAsset model)
     {
         var container = new SubViewportContainer { Stretch = true, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         var viewport = new SubViewport { OwnWorld3D = true };
@@ -189,7 +189,7 @@ public partial class AssetBrowserView : HSplitContainer
     /// A map package: its manifest, and a button that shows the map through core.game's map view
     /// (<c>core.game.mapview</c>); its back button returns here.
     /// </summary>
-    Control MapEntry(VfsEntry e, object asset)
+    VBoxContainer MapEntry(VfsEntry e, object asset)
     {
         var box = new VBoxContainer();
         var show = new Button { Text = "!tools.assetbrowser.viewmap", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
@@ -203,9 +203,9 @@ public partial class AssetBrowserView : HSplitContainer
         return box;
     }
 
-    static Control Text(string text) => new TextEdit { Text = text.Length > 200_000 ? text[..200_000] : text, Editable = false };
+    static TextEdit Text(string text) => new TextEdit { Text = text.Length > 200_000 ? text[..200_000] : text, Editable = false };
 
-    static Control Player(AudioStream stream)
+    static VBoxContainer Player(AudioStream stream)
     {
         var box = new VBoxContainer();
         var player = new AudioStreamPlayer { Stream = stream };

@@ -65,7 +65,8 @@ public abstract class SimSystem
     /// The system's place in the lockstep checksum (<see cref="World.ComputeChecksum"/>): a system of the original's checksum
     /// takes its item's number in <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6: 2 the player table,
     /// 3 the village, 4 the settlers, 5 the transport, 6 the military, 7 the navy, 8 the street net, 9 the computer players);
-    /// every other system (<see cref="int.MaxValue"/>, the default) writes its part after the original's, in tick order.
+    /// every other system (<see cref="int.MaxValue"/>, the default) writes its part after the original's, in tick order. The
+    /// place is fixed: the world reads it once, at its first checksum.
     /// </summary>
     public virtual int ChecksumOrder => int.MaxValue;
 }

@@ -77,7 +77,7 @@ public class RuleCompositionTests
         Assert.Equal(1, new AntiStallMod.OneOverflowPlace(new OriginalFlagOverflow()).Capacity(new FlagOverflowQuery(0)));
     }
 
-    // ── refined ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── core.game's fixes, and a layer that asks the rule below with a changed query ─────────────────────────────────────
 
     // a mod below: a nature reserve at (10, 10) takes no water street
     sealed class Reserve : OriginalWaterStreet
@@ -85,10 +85,16 @@ public class RuleCompositionTests
         public override bool AllowsCell(in WaterStreetCellQuery q) => q.Cell != new MapPos(10, 10) && base.AllowsCell(q);
     }
 
-    [Fact]
-    public void CoreGamesWaterStreetsByLengthKeepTheCellTestsOfTheRuleBelow()
+    // a mod above: water streets across any depth, asking the rule below with the depth bound lifted
+    sealed class AnyDepth(IWaterStreetRule below) : WaterStreetLayer(below)
     {
-        var byLength = new WaterStreetsByLength(new Reserve());
+        public override bool AllowsCell(in WaterStreetCellQuery q) => base.AllowsCell(q with { MaxDepth = int.MaxValue });
+    }
+
+    [Fact]
+    public void ALayerThatLiftsTheDepthBoundKeepsTheCellTestsOfTheRuleBelow()
+    {
+        var byLength = new AnyDepth(new Reserve());
         var deep = new WaterStreetCellQuery(0, new MapPos(11, 10), 150, 100);
         Assert.True(byLength.AllowsCell(deep));
         Assert.False(byLength.AllowsCell(deep with { Cell = new MapPos(10, 10) }));

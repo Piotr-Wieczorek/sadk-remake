@@ -46,7 +46,8 @@ public sealed partial class AiMilitarySystem
         w.UInt32(Catapults.CellsPerStep);
         AiSave.Order(w, Catapults.Order);
         // WeaponProduction::Store S 00598890, CoinProduction S 00598560: active, the needs added, the last step's time
-        foreach (var (module, production) in new (string, ProductionModule)[] { ("AI WeaponProduction", Weapons), ("AI CoinProduction", Coins) })
+        ReadOnlySpan<(string, ProductionModule)> modules = [("AI WeaponProduction", Weapons), ("AI CoinProduction", Coins)];
+        foreach (var (module, production) in modules)
         {
             w.Section(module, 0);
             w.Bool(production.Active);
@@ -215,8 +216,9 @@ public sealed partial class AiMilitarySystem
     void SaveAttackWatches(SaveWriter w)
     {
         w.Count(AttackWatches.Count);
-        foreach (var watch in AttackWatches.Values)
+        for (int i = 0; i < AttackWatches.Count; i++)
         {
+            var watch = AttackWatches.GetValueAtIndex(i);
             w.Section("Ai Fight", 1);
             w.Bool(watch.Initialized);
             w.Unique(watch.Fight);

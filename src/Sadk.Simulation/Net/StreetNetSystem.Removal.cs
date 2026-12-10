@@ -87,7 +87,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     void OnRemoveForeignStreets(MapPos cell, int radius)
     {
-        foreach (var c in HexGrid.Spiral(cell, radius))
+        foreach (var c in HexGrid.SpiralWalk(cell, radius))
         {
             if (!Map.InMap(c)) continue;
             if (FindStreet(Map.ObjectAt(c, CellLayer.Street)) is not { } street) continue;

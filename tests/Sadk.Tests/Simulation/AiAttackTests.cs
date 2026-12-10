@@ -105,7 +105,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
             var step = host.Step(1);
             if (step.Records.SelectMany(r => r.Events.ToArray()).OfType<MessagePosted>().Any(m => m.MessageKey == "!You are under attack!"))
             {
-                fight = military.Fights.Last();
+                fight = military.Fights[^1];
                 attacked = world.Tick;
             }
         }

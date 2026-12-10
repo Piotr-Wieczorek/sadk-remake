@@ -185,7 +185,7 @@ public sealed partial class OptionsScreen : Control
 
     // ── language ──
 
-    Control BuildLanguages()
+    VBoxContainer BuildLanguages()
     {
         var box = new VBoxContainer();
         var languages = new VBoxContainer();
@@ -279,7 +279,7 @@ public sealed partial class OptionsScreen : Control
         return row;
     }
 
-    static Control ScreenRow()
+    static HBoxContainer ScreenRow()
     {
         var s = WindowSettings.Current;
         var screens = new OptionButton { Name = "Screen" };

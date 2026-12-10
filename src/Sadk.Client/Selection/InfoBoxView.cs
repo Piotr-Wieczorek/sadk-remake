@@ -311,7 +311,7 @@ public sealed partial class InfoBoxView : Control
         foreach (var (button, size, offset) in corners) button.Position = new Vector2(width - size.X + offset.X, offset.Y);
     }
 
-    TextureButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)
+    UiTipButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)
     {
         var b = new UiTipButton
         {

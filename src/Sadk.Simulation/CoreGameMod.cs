@@ -12,8 +12,8 @@ namespace Core.Game;
 /// core.game, the base game as a mod (architecture §3, §8; mods.md §11a): its content and its logic. The record types,
 /// the registry's kinds and the <c>properties</c> API are the engine's (<c>Sadk.Engine.Content</c>), so a mod that adds a
 /// tribe needs no core.game; core.game fills the registry from the player's installation by running the original's
-/// property scripts through that API, registers the <c>txt</c> library for match scripts, declares its match settings
-/// (<see cref="CoreGameMatchSettings"/>), and uses whatever the registry holds. Like every mod it can be switched off; without it there is no game content.
+/// property scripts through that API, registers the <c>txt</c> library for match scripts, and uses
+/// whatever the registry holds. Like every mod it can be switched off; without it there is no game content.
 /// </summary>
 public class CoreGameMod : IMod
 {
@@ -31,7 +31,6 @@ public class CoreGameMod : IMod
     {
         foreach (var library in MatchLibraries(ctx.Text)) ctx.AddLuaLibrary(LuaContext.Match, library);
         ctx.AddDataStage(new CoreGameDataStage());
-        ctx.AddSettingsStage(new CoreGameMatchSettings());
     }
 }
 

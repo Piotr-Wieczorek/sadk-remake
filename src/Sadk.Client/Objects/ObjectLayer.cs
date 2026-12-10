@@ -265,7 +265,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         decals?.Finish();
         foreach (var b in batches.Values)
             if (b.Flush(scenario)) uploads++;
-        if (regionsDirty) RefreshRegions();
+        // the region nodes' figures are for the remote inspector alone: kept current while a debugger is attached (a game
+        // started from the editor), which Godot decides at the start
+        if (regionsDirty && EngineDebugger.IsActive()) RefreshRegions();
         if (mirrorDirty) RequestMirror();
         bookkeeping += Stopwatch.GetTimestamp() - start;
     }
@@ -337,7 +339,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     /// frustum while they hold no slots (the statistics' check that the notifiers answer in time; a loop over every
     /// object, for measuring only).
     /// </summary>
-    public int Missed(IReadOnlyList<Plane> frustum)
+    public int Missed(ReadOnlySpan<Plane> frustum)
     {
         int missed = 0;
         foreach (var r in records.Values)
@@ -398,7 +400,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         foreach (var r in records.Values)
         {
             var o = r.Transform.Origin;
-            if (!boxes.Any(b => o.X >= b.X0 && o.X <= b.X1 && o.Z >= b.Z0 && o.Z <= b.Z1)) continue;
+            if (!InAny(boxes, o)) continue;
             float y = g.HeightAt(o.X, o.Z);
             if (map!.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
             if (MathF.Abs(y - o.Y) < 1e-6f) continue;
@@ -407,6 +409,14 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         if (moved is null) return;
         foreach (var (id, t) in moved) UpdateObject(id, t);
         Regrounded += moved.Count;
+    }
+
+    // whether a point lies in one of the changed boxes (a loop per object: no closure)
+    static bool InAny(List<(float X0, float Z0, float X1, float Z1)> boxes, Vector3 o)
+    {
+        foreach (var b in boxes)
+            if (o.X >= b.X0 && o.X <= b.X1 && o.Z >= b.Z0 && o.Z <= b.Z1) return true;
+        return false;
     }
 
     // UpdateCellHeightsInRegion S 006b7220: the elevation rectangle's corners to map cells (MapPos::SetFromFinePos
@@ -422,8 +432,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             return (X0: lo.X / MapGeometry.BlockCells, Y0: lo.Y / MapGeometry.BlockCells, X1: hi.X / MapGeometry.BlockCells, Y1: hi.Y / MapGeometry.BlockCells);
         }).ToList();
         foreach (var (id, b) in decalBlocks)
-            if (blocks.Any(r => b.X >= r.X0 && b.X <= r.X1 && b.Y >= r.Y0 && b.Y <= r.Y1) && records.TryGetValue(id, out var rec))
-                decals.Relay(id, rec.Transform);
+        {
+            bool inRange = false;
+            foreach (var r in blocks)
+                if (b.X >= r.X0 && b.X <= r.X1 && b.Y >= r.Y0 && b.Y <= r.Y1) { inRange = true; break; }
+            if (inRange && records.TryGetValue(id, out var rec)) decals.Relay(id, rec.Transform);
+        }
     }
 
     // the terrain block an object is attached to: InstanceMeshRenderer::AddInstance S 006b90a0 hands its listener (the

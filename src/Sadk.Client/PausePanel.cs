@@ -91,7 +91,10 @@ public sealed class PausePanelOverlay : Overlay
 public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, string? BarTexture, Rect2 BarRegion, string[] BarSize,
                                       string Text, GaramondRole Font, Color TextColor)
 {
-    public static PausePanelLayout Empty { get; } = new(null, default, null, default, new[] { "0", "0" }, "", GaramondRole.Head, Colors.White);
+    // the bar's size when the layout gives none
+    static readonly string[] NoBarSize = ["0", "0"];
+
+    public static PausePanelLayout Empty { get; } = new(null, default, null, default, NoBarSize, "", GaramondRole.Head, Colors.White);
 
     /// <summary>
     /// The panel of a layout document, or null when it has no <c>pause</c> element.
@@ -106,7 +109,7 @@ public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, strin
         var (barTexture, barRegion) = Shape(bar?.Element("shape"));
         var size = ((string?)bar?.Element("deployment")?.Attribute("size"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var font = UiLayout.Font((string?)text?.Attribute("font")) ?? GaramondRole.Head;
-        return new PausePanelLayout(dimTexture, dimRegion, barTexture, barRegion, size is { Length: 2 } ? size : new[] { "0", "0" },
+        return new PausePanelLayout(dimTexture, dimRegion, barTexture, barRegion, size is { Length: 2 } ? size : NoBarSize,
                                     (string?)text?.Attribute("content") ?? "", font, UiLayout.Colour((string?)text?.Attribute("color")) ?? Colors.White);
     }
 

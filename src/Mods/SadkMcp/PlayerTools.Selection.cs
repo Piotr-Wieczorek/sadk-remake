@@ -84,7 +84,7 @@ public sealed partial class PlayerTools
         return Selection();
     }
 
-    JsonNode Cancel()
+    JsonObject Cancel()
     {
         var b = Controller();
         b.RightClick();
@@ -95,7 +95,7 @@ public sealed partial class PlayerTools
     /// What the game screen shows of the selection: the mode, the box and its content, the four action buttons, the confirmation,
     /// the attack slider, the build menu, the street placement.
     /// </summary>
-    JsonNode Selection()
+    JsonObject Selection()
     {
         var w = Match();
         var b = Controller();

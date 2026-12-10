@@ -177,8 +177,8 @@ public sealed class AvatarModels
     }
 
     // AddAnimation S 0076b230: the variant whose name is the skeleton's, else the first
-    static SadkAnimation? Pick(IReadOnlyList<SadkAnimation> clips, SadkSkeleton skeleton) =>
-        clips.FirstOrDefault(a => a.Name == skeleton.Name) ?? clips.FirstOrDefault();
+    static SadkAnimation? Pick(List<SadkAnimation> clips, SadkSkeleton skeleton) =>
+        clips.FirstOrDefault(a => a.Name == skeleton.Name) ?? (clips.Count > 0 ? clips[0] : null);
 
     Shader? LoadShader()
     {

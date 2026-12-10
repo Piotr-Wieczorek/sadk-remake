@@ -109,7 +109,7 @@ public sealed class CharacterEvasion
     /// street whose box lies outside (<c>CStreet::IsVisibleOrFlag4C</c> S 006ccdf0 with <c>Frustum::TestAABB</c> S 004e0540).
     /// Without a frustum, or for a street without a box, the street is resolved.
     /// </summary>
-    public Func<IReadOnlyList<Plane>>? Frustum { get; set; }
+    public Func<ReadOnlySpan<Plane>>? Frustum { get; set; }
 
     /// <inheritdoc cref="Frustum"/>
     public Func<long, Aabb?>? StreetBounds { get; set; }
@@ -396,13 +396,14 @@ public sealed class CharacterEvasion
             foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
-        var planes = streets.Count > 0 ? Frustum?.Invoke() : null;
+        bool culled = streets.Count > 0 && Frustum is not null;
+        var planes = culled ? Frustum!() : default;
         using (FrameProfile.Time("evasion.streets"))
             foreach (var (id, list) in streets)
             {
                 // [TODO] S 006ccdf0: a street without a drawn box here (a water street, drawn as buoys) counts as in view; the
                 // original tests its route spline (CStreet +8), not followed for water streets
-                if (planes is not null && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;
+                if (culled && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;
                 ResolveStreet(list, force: false);
             }
         // the frame's SetVisible of each figure (S 00692a30): a new figure takes the layer's view state now
@@ -604,7 +605,8 @@ public sealed class CharacterEvasion
                     w.SplineCells = drawn.Cells;
                 }
             }
-            else if (m.Moving && (path = Paths?.Invoke(w.Id)) is { } free) vector = free.Cells.ToArray();
+            // the free path's cells are copied (the logic's list changes with the next advance) only for a spline to be built
+            else if (m.Moving && (path = Paths?.Invoke(w.Id)) is { } free && w.Spline is null) vector = free.Cells.ToArray();
             if (w.Spline is null && vector is { Count: > 2 } && Geometry is { } g)
             {
                 var points = vector.Select(c => g.CellCenter(c)).ToArray();
@@ -837,7 +839,7 @@ public sealed class CharacterEvasion
     /// Whether a box is not entirely outside a frustum (<c>Frustum::TestAABB</c> S 004e0540 returns 1, outside, as soon as
     /// the box's vertex farthest along a plane's inner side lies behind it). Godot's planes point outward.
     /// </summary>
-    public static bool InFrustum(Aabb box, IReadOnlyList<Plane> planes)
+    public static bool InFrustum(Aabb box, ReadOnlySpan<Plane> planes)
     {
         var min = box.Position;
         var max = box.End;

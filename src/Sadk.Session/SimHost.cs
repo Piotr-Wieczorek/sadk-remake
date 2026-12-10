@@ -349,6 +349,7 @@ public sealed partial class SimHost : ISimHost
     {
         advancing = true;
         published.Clear();
+        RecycleMotion();
         stalled = false;
         if (built is not null)
         {
@@ -409,7 +410,7 @@ public sealed partial class SimHost : ISimHost
         Fence();
         motion.Clear();
         world.CollectMotion(motion);
-        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick, motion.Count == 0 ? default : motion.ToArray()));
+        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick, MotionOfTick()));
     }
 
     void Execute(ScheduledCommand c, CommandPhase phase)

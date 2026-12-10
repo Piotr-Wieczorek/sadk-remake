@@ -186,7 +186,7 @@ public sealed partial class ModSet : IModObjects
     /// engine's version and the registry checksum name.
     /// </summary>
     /// A file that cannot be read is a load error of its mod.
-    IReadOnlyList<(string Id, string Hash)> ReadContentHashes(Diagnostics diagnostics)
+    List<(string Id, string Hash)> ReadContentHashes(Diagnostics diagnostics)
     {
         var hashes = new List<(string, string)>();
         foreach (var m in mods.Where(m => m.Source.Origin != ModOrigin.BuiltIn && InMatchSet(m)))
@@ -757,7 +757,7 @@ public sealed partial class ModSet : IModObjects
     /// <summary>
     /// Collects until every context is gone or the tries run out; the ones left are reported.
     /// </summary>
-    static IReadOnlyList<string> WaitForCollection(List<(string Id, WeakReference Ref)> contexts)
+    static List<string> WaitForCollection(List<(string Id, WeakReference Ref)> contexts)
     {
         for (int i = 0; i < 20 && contexts.Any(c => c.Ref.IsAlive); i++)
         {

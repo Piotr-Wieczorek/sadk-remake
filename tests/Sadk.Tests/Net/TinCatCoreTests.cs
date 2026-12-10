@@ -20,7 +20,7 @@ public sealed class TinCatCoreTests
         Assert.Equal(0x2DFD2D88u, TinCatCrc32.Compute(Encoding.ASCII.GetBytes("123456789")));
         // Streaming update equals one-shot compute
         var full = Encoding.ASCII.GetBytes("123456789");
-        uint incremental = TinCatCrc32.Update(TinCatCrc32.Compute(full[..4]), full[4..]);
+        uint incremental = TinCatCrc32.Update(TinCatCrc32.Compute(full.AsSpan(..4)), full.AsSpan(4..));
         Assert.Equal(0x2DFD2D88u, incremental);
     }
 

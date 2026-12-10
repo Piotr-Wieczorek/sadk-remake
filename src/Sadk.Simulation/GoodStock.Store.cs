@@ -20,10 +20,10 @@ public sealed partial class GoodStock
         w.Section("Stock", 1);
         w.Bool(LoadFlag);
         w.Count(goods.Count);
-        foreach (var (good, n) in goods)
+        for (int i = 0; i < goods.Count; i++)
         {
-            w.Int32(good);
-            w.Int32(n);
+            w.Int32(goods.GetKeyAtIndex(i));
+            w.Int32(goods.GetValueAtIndex(i));
         }
     }
 

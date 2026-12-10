@@ -83,7 +83,7 @@ public sealed class KexMaterial
     {
         var t = Textures.Find(x => x.Usage == usage);
         if (t.File is null) return null;
-        int i = t.File.LastIndexOfAny(new[] { '\\', '/' });
+        int i = t.File.AsSpan().LastIndexOfAny('\\', '/');
         return i >= 0 ? t.File[(i + 1)..] : t.File;
     }
 }

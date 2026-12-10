@@ -43,7 +43,9 @@ public sealed class MatchEvents
 
     /// <summary>
     /// <paramref name="handler"/> receives every published tick record whole (its events, motion samples, checksum), before
-    /// the record's events go to the handlers of <see cref="On{T}"/>; dispose the result to stop.
+    /// the record's events go to the handlers of <see cref="On{T}"/>; dispose the result to stop. Its motion samples
+    /// (<see cref="TickRecord.Motion"/>) are the host's reused arrays: read them in this call, and copy what you keep for a
+    /// later frame.
     /// </summary>
     public IDisposable OnRecord(Action<TickRecord> handler)
     {

@@ -194,8 +194,8 @@ public sealed class CoreGameSettings : ISettingsStage
 
     /// <summary>
     /// The engine's options tab <c>game</c> (<see cref="Sadk.Presentation.Settings.EngineOptions.GameTab"/>), where core.game's
-    /// section <c>!GAME</c> (the original's group title) stands after the interface, with core.game's match settings
-    /// (<c>Core.Game.CoreGameMatchSettings</c>) after its user settings; other mods insert their game sections there too.
+    /// section <c>!GAME</c> (the original's group title) stands after the interface; other mods insert their game sections
+    /// there too.
     /// </summary>
     public const string GameTab = Sadk.Presentation.Settings.EngineOptions.GameTab;
 

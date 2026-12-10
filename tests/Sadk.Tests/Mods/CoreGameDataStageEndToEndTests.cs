@@ -113,17 +113,15 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         var host = new ModHost
         {
             Vfs = Install(conversion), AssetLoaders = new AssetLoaders(), Log = _ => { },
-            SettingValues = new[] { ("rulelayers.doubleHarvest", "false"), ("core.game.longWaterStreets", "true") },
+            SettingValues = new[] { ("rulelayers.doubleHarvest", "false") },
         };
         var set = ModSet.Load(host, order);
         Assert.Contains(("rulelayers.doubleHarvest", "false"), set.Simulation!.MatchSettings().Record);
         Assert.Contains(("rulelayers.shortStreets", "true"), set.Simulation!.MatchSettings().Record);
-        Assert.Contains(("core.game.longWaterStreets", "true"), set.Simulation!.MatchSettings().Record);
         Assert.Equal(new[] { "core.game", "rulelayers" }, set.MatchSet.Select(m => m.Id));
         var rules = set.Simulation!.Rules.Fingerprint.Split(';');
         Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", rules);
-        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>core.game:Core.Game.Net.WaterStreetsByLength[waterStreetLength=12]"
-            + ">rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", rules);
+        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", rules);
         return set;
     }
 

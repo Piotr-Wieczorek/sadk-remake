@@ -54,6 +54,26 @@ public sealed class ChecksumRecordTests
         Assert.Equal(9, record.Count);
     }
 
+    /// <summary>
+    /// A string is hashed as its UTF-8 length and bytes, encoded on the stack when short: a long one (here 3000 bytes, far
+    /// above the stack buffer) and a short one hash as their bytes do.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void AStringOfAnyLengthHashesAsItsUtf8Bytes(int repeat)
+    {
+        string s = string.Concat(Enumerable.Repeat("aä€", repeat));
+        var bytes = System.Text.Encoding.UTF8.GetBytes(s);
+        var hashed = new ChecksumWriter();
+        hashed.String(s);
+        var plain = new ChecksumWriter();
+        plain.Int32(bytes.Length);
+        plain.Bytes(bytes);
+        Assert.Equal(plain.Value, hashed.Value);
+        Assert.Equal(4 + 6 * repeat, hashed.Count);
+    }
+
     [Fact]
     public void ARecordInsideARecordIsRefused()
     {

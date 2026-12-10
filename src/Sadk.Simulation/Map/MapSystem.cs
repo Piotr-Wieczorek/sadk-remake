@@ -207,7 +207,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public bool HasUnexploredInRadius(MapPos cell, int player, int radius)
     {
         if (!PlayerTable.IsSlot(player)) return false;
-        foreach (var c in HexGrid.Spiral(cell, radius))
+        foreach (var c in HexGrid.SpiralWalk(cell, radius))
             if (InMap(c) && !IsExplored(c, player)) return true;
         return false;
     }
@@ -233,7 +233,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
             RevealHexArea(center, radius, p);
             World.Emit(new MapChanged(MapLayer.Exploration, rect, p));
         }
-        foreach (var c in HexGrid.Spiral(center, radius))
+        foreach (var c in HexGrid.SpiralWalk(center, radius))
         {
             if (!InMap(c)) continue;
             int i = c.Y * Width + c.X;
@@ -252,7 +252,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public void RevealHexArea(MapPos center, int radius, int player)
     {
         var grid = exploration[player];
-        foreach (var c in HexGrid.Spiral(center, radius))
+        foreach (var c in HexGrid.SpiralWalk(center, radius))
             if (c.X > 0 && c.X < Width - 2 && c.Y > 0 && c.Y < Height - 2) grid[c.Y * Width + c.X] = 1;
     }
 

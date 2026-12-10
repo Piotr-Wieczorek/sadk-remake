@@ -30,7 +30,7 @@ public static class ModelLoader
             s => KexToModel.Convert(KexReader.Parse(s.ReadAllBytes(), bake: true), name => s.Sibling(name)?.Path), Finish));
     }
 
-    static object Finish(SadkModel model)
+    static ModelAsset Finish(SadkModel model)
     {
         var meshes = new Dictionary<string, ArrayMesh>();
         foreach (var m in model.Meshes)

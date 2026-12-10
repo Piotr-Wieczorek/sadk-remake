@@ -6,17 +6,76 @@ namespace Core.Game.Village.Kernels;
 
 /// <summary>
 /// What a buff test reads: the owner's sacrifice modifier table (<see cref="ISacrificesView"/>) and whether the building is an
-/// active military building.
+/// active military building. Read from the sacrifices view itself (what the presentation's per-frame test passes, without an
+/// allocation) or through two lookups (a table of a test's own).
 /// </summary>
-/// <param name="Effective">the owner's <c>effective[type]</c></param>
-/// <param name="Flag">the owner's <c>flags[type]</c></param>
-/// <param name="ActiveMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
-/// <param name="Owner">the building's owner, for the product rule's query</param>
-/// <param name="ProductAmount">the match's rule <c>production.productAmount</c> (<see cref="IWorldView.Rules"/>), which
-/// <c>GetEntryWithModifiers</c> S 00661c50 asks; null: core.game's own
-/// (<see cref="Core.Game.Rules.CoreGameProductAmount"/>)</param>
-public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary, int Owner = 0,
-    IProductAmountRule? ProductAmount = null);
+public readonly record struct BuffInputs
+{
+    readonly ISacrificesView? sacrifices;
+    readonly Func<int, float>? effective;
+    readonly Func<int, int>? flag;
+
+    /// <summary>
+    /// The inputs over the owner's row of the sacrifices view.
+    /// </summary>
+    /// <param name="sacrifices">the view whose <see cref="ISacrificesView.Effective"/> and <see cref="ISacrificesView.Flag"/>
+    /// of <paramref name="owner"/> the tests read</param>
+    /// <param name="owner">the building's owner, for the table and the product rule's query</param>
+    /// <param name="activeMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
+    /// <param name="productAmount">the match's rule <c>production.productAmount</c> (<see cref="IWorldView.Rules"/>), which
+    /// <c>GetEntryWithModifiers</c> S 00661c50 asks; null: core.game's own
+    /// (<see cref="Core.Game.Rules.CoreGameProductAmount"/>)</param>
+    public BuffInputs(ISacrificesView sacrifices, int owner, bool activeMilitary, IProductAmountRule? productAmount = null)
+    {
+        this.sacrifices = sacrifices;
+        Owner = owner;
+        ActiveMilitary = activeMilitary;
+        ProductAmount = productAmount;
+    }
+
+    /// <summary>
+    /// The inputs over two lookups of the owner's table.
+    /// </summary>
+    /// <param name="effective">the owner's <c>effective[type]</c></param>
+    /// <param name="flag">the owner's <c>flags[type]</c></param>
+    /// <param name="activeMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
+    /// <param name="owner">the building's owner, for the product rule's query</param>
+    /// <param name="productAmount">the match's rule <c>production.productAmount</c>; null: core.game's own</param>
+    public BuffInputs(Func<int, float> effective, Func<int, int> flag, bool activeMilitary, int owner = 0,
+        IProductAmountRule? productAmount = null)
+    {
+        this.effective = effective;
+        this.flag = flag;
+        ActiveMilitary = activeMilitary;
+        Owner = owner;
+        ProductAmount = productAmount;
+    }
+
+    /// <summary>
+    /// <c>Military::IsActiveMilitaryBuilding</c> S 0055fea0.
+    /// </summary>
+    public bool ActiveMilitary { get; }
+
+    /// <summary>
+    /// The building's owner, for the product rule's query.
+    /// </summary>
+    public int Owner { get; }
+
+    /// <summary>
+    /// The match's rule <c>production.productAmount</c>; null: core.game's own.
+    /// </summary>
+    public IProductAmountRule? ProductAmount { get; }
+
+    /// <summary>
+    /// The owner's <c>effective[type]</c>.
+    /// </summary>
+    public float Effective(int type) => sacrifices is { } s ? s.Effective(Owner, type) : effective!(type);
+
+    /// <summary>
+    /// The owner's <c>flags[type]</c>.
+    /// </summary>
+    public int Flag(int type) => sacrifices is { } s ? s.Flag(Owner, type) : flag!(type);
+}
 
 /// <summary>
 /// The buff tests of <c>S2CG::Building::Update</c> S 006abcf0 (run every frame for a building without a scaffold whose

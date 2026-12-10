@@ -34,7 +34,7 @@ public sealed partial class World
     /// </summary>
     public IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)> SaveOrder => saveOrder ??= ComputeSaveOrder();
 
-    IReadOnlyList<(SimSystem, SaveSectionAttribute)> ComputeSaveOrder()
+    List<(SimSystem, SaveSectionAttribute)> ComputeSaveOrder()
     {
         var result = new List<(SimSystem, SaveSectionAttribute)>();
         foreach (var part in new[] { SavePart.Logic, SavePart.Extension })

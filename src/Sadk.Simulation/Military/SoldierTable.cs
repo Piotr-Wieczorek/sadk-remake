@@ -31,7 +31,7 @@ public static class SoldierTable
     /// </summary>
     public static Ref<GoodDef>? GetSoldier(MilitaryConfigDef config, RegistryEntry tribe, int kind, int level) =>
         kind is >= 0 and < Kinds && level is >= 0 and < Levels
-        && config.SoldierKinds[kind].Levels[level].Soldier.TryGetValue(Ref<TribeDef>.To(tribe), out var good) ? good : null;
+        && config.SoldierKinds[kind].Levels[level].Soldier.TryGetValue((TribeDef)tribe.Definition, out var good) ? good : null;
 
     /// <summary>
     /// <c>MilitaryConfig::FindSoldierLevel(tribe, good)</c> S 00553fb0: the level at which the good is a soldier of the tribe,
@@ -61,7 +61,7 @@ public static class SoldierTable
     /// tribe's kind, or −1 when it named none.
     /// </summary>
     public static int GetMaxSoldierLevel(MilitaryConfigDef config, RegistryEntry tribe, int kind) =>
-        kind is >= 0 and < Kinds && config.SoldierKinds[kind].MaxLevel.TryGetValue(Ref<TribeDef>.To(tribe), out int max) ? max : -1;
+        kind is >= 0 and < Kinds && config.SoldierKinds[kind].MaxLevel.TryGetValue((TribeDef)tribe.Definition, out int max) ? max : -1;
 
     /// <summary>
     /// <c>ai::military::SoldierLevelRange</c> S 005703d0: the levels 0..max ascending, or max..0 descending (empty when the

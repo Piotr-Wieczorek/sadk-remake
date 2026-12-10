@@ -62,9 +62,8 @@ if (!errors.SetEquals(expected))
 Console.WriteLine(ok ? "ok" : "FAILED");
 return ok ? 0 : 1;
 
-/// <summary>
-/// The text of a documentation comment's summary, on one line; null when there is none.
-/// </summary>
+// the text of a documentation comment's summary, on one line; null when there is none (a local function of the top-level
+// statements, which takes no doc comment)
 static string? Summary(string? xml)
 {
     if (string.IsNullOrWhiteSpace(xml)) return null;

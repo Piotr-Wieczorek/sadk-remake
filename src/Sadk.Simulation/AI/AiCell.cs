@@ -89,9 +89,10 @@ public sealed partial class AiCell
     public int DemolishType { get; internal set; }
 
     /// <summary>
-    /// +0xcc <c>CellFull</c>: good id → mark, in ascending signed good id (a map).
+    /// +0xcc <c>CellFull</c>: good id → mark, in ascending signed good id (the original's map; a sorted list here, which the
+    /// checksum walks by index without allocating).
     /// </summary>
-    public SortedDictionary<int, CellFullMark> Full { get; } = new();
+    public SortedList<int, CellFullMark> Full { get; } = new();
 
     public bool Initialized { get; internal set; }
 
@@ -254,8 +255,13 @@ public sealed partial class AiCell
     /// </summary>
     public int CountObjectsOfType(int good)
     {
-        if (!Player.IsGroup(good)) return Productions.Count(p => p.GoodId == good);
         int n = 0;
+        if (!Player.IsGroup(good))
+        {
+            foreach (var p in Productions)
+                if (p.GoodId == good) n++;
+            return n;
+        }
         foreach (int member in Player.GroupMembers(good)) n += CountObjectsOfType(member);
         return n;
     }
@@ -291,12 +297,15 @@ public sealed partial class AiCell
     /// </summary>
     internal void ExpireFullMarks(float now)
     {
-        foreach (var m in Full.Values)
+        for (int i = 0; i < Full.Count; i++)
+        {
+            var m = Full.GetValueAtIndex(i);
             if (m.Trigger.Active && now > m.Trigger.StartTime + m.ExpireCount * 600.0f)
             {
                 m.Trigger.Stop();
                 m.ExpireCount++;
             }
+        }
     }
 
     /// <summary>
@@ -314,31 +323,32 @@ public sealed partial class AiCell
         w.Unique(Id);
         AiSave.Grid(w, Pos);
         w.Cell(Centre);
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Depots.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Default.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Military.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesProduction, Productions.Select(p => p.Id));
-        AiSave.Refs(w, AiSave.ReferencesNeed, Needs.Select(n => n.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Depots, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Default, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Military, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesProduction, Productions, static p => p.Id);
+        AiSave.Refs(w, AiSave.ReferencesNeed, Needs, static n => n.Id);
         AiSave.Trigger(w, ThreatTrigger);
         AiSave.Trigger(w, NoDepotTrigger);
         w.Section("AI CellFull", 0);
         w.Bool(true);
         w.Count(Full.Count);
-        foreach (var (good, m) in Full)
+        for (int i = 0; i < Full.Count; i++)
         {
-            w.Int32(good);
+            var m = Full.GetValueAtIndex(i);
+            w.Int32(Full.GetKeyAtIndex(i));
             w.Section("AI CellFullElement", 0);
             AiSave.Trigger(w, m.Trigger);
             w.UInt32(m.ExpireCount);
         }
         AiSave.Trigger(w, DemolishTrigger);
         w.Int32(DemolishType);
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Consumers.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesHarbor, Harbors.Select(h => h.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Consumers, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesHarbor, Harbors, static h => h.Id);
         w.Int32(ContinentId);
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind7.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Caserns.Select(b => b.Id));
-        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind9.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind7, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Caserns, static b => b.Id);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind9, static b => b.Id);
     }
 
     /// <summary>

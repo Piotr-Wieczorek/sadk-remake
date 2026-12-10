@@ -894,6 +894,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         frustumRead = true;
         if (renderer?.Camera is not { } camera || !camera.IsInsideTree()) return frustum = null;
         var planes = camera.GetFrustum();
+        // the typed array wraps an untyped one with a finalizer: released here, not left to the collector
+        using var native = (Godot.Collections.Array)planes;
         if (frustum?.Length != planes.Count) frustum = new Plane[planes.Count];
         for (int i = 0; i < frustum.Length; i++) frustum[i] = planes[i];
         return frustum;

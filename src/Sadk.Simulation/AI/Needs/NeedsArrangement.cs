@@ -197,7 +197,13 @@ public sealed partial class NeedsArrangement
     /// <summary>
     /// <c>CellSystem::AnyCellHasObjectOfType</c> S 0058ac60.
     /// </summary>
-    bool AnyCellHasObjectOfType(int good) => player.Cells.All.Any(c => c.CountObjectsOfType(good) > 0);
+    bool AnyCellHasObjectOfType(int good)
+    {
+        var cells = player.Cells.All;
+        for (int i = 0; i < cells.Count; i++)
+            if (cells[i].CountObjectsOfType(good) > 0) return true;
+        return false;
+    }
 
     /// <summary>
     /// <c>GetMinDistanceToCellWithType</c> S 00593c20: the smallest hex distance from <c>pos</c> to a cell centre with a free

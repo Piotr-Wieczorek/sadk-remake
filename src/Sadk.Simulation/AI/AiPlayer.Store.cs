@@ -44,12 +44,13 @@ public sealed partial class AiPlayer
         ResourceAdds.Save(w);
         LowResResourceAdds.Save(w);
         w.Count(Buildings.Count);
-        foreach (var b in Buildings.Values) SaveBuilding(w, b);
+        for (int i = 0; i < Buildings.Count; i++) SaveBuilding(w, Buildings.GetValueAtIndex(i));
         SaveNeeds(w, NeedsA);
         SaveNeeds(w, NeedsB);
         w.Count(Productions.Count);
-        foreach (var p in Productions.Values)
+        for (int i = 0; i < Productions.Count; i++)
         {
+            var p = Productions.GetValueAtIndex(i);
             w.Section("Ai Production", 0);
             w.Bool(p.Active);
             w.Unique(p.Id);
@@ -70,12 +71,13 @@ public sealed partial class AiPlayer
         GoodsArrangement.Save(w);
         ProductionControl.Save(w);
         Conquered.Save(w);
-        foreach (bool s in new[] { ExpansionEnabled, CoinProductionEnabled, NeedsEnabled, SacrificesEnabled, CatapultsLocalEnabled, WaterStreets,
-                     ShipConstructionEnabled, ForestingEnabled, AttackAllowed })
-            w.Bool(s);
+        ReadOnlySpan<bool> switches = [ExpansionEnabled, CoinProductionEnabled, NeedsEnabled, SacrificesEnabled, CatapultsLocalEnabled, WaterStreets,
+                                       ShipConstructionEnabled, ForestingEnabled, AttackAllowed];
+        foreach (bool s in switches) w.Bool(s);
         w.Count(Harbors.Count);
-        foreach (var h in Harbors.Values)
+        for (int i = 0; i < Harbors.Count; i++)
         {
+            var h = Harbors.GetValueAtIndex(i);
             w.Section("Ai Harbor", 0);
             w.Bool(true);
             w.Unique(h.Id);
@@ -101,19 +103,20 @@ public sealed partial class AiPlayer
         w.Unique(b.Id);
         AiSave.Ref(w, b.Village?.Id);
         AiSave.Ref(w, b.Cell?.Id);
-        AiSave.Refs(w, AiSave.ReferencesNeed, b.Needs.Select(n => n.Id));
-        AiSave.Refs(w, AiSave.ReferencesProduction, b.Productions.Select(p => p.Id));
+        AiSave.Refs(w, AiSave.ReferencesNeed, b.Needs, static n => n.Id);
+        AiSave.Refs(w, AiSave.ReferencesProduction, b.Productions, static p => p.Id);
     }
 
     /// <summary>
     /// <c>NAI::Need::Store</c> S 005972a0 per need: the tag <c>Ai Need</c> v0; active; the Unique; the good; the cell, production
     /// and building references; the resource position; <c>placementPending</c>; the child and the parent need.
     /// </summary>
-    static void SaveNeeds(SaveWriter w, SortedDictionary<EntityId, AiNeed> needs)
+    static void SaveNeeds(SaveWriter w, SortedList<EntityId, AiNeed> needs)
     {
         w.Count(needs.Count);
-        foreach (var n in needs.Values)
+        for (int i = 0; i < needs.Count; i++)
         {
+            var n = needs.GetValueAtIndex(i);
             w.Section("Ai Need", 0);
             w.Bool(n.Active);
             w.Unique(n.Id);
@@ -240,7 +243,7 @@ public sealed partial class AiPlayer
         }
     }
 
-    void LoadNeeds(SaveReader r, AiLoad ctx, SortedDictionary<EntityId, AiNeed> into)
+    void LoadNeeds(SaveReader r, AiLoad ctx, SortedList<EntityId, AiNeed> into)
     {
         into.Clear();
         int n = r.Count(12);

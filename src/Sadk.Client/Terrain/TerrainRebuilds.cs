@@ -399,7 +399,7 @@ public sealed class TerrainRebuilds
         }
     }
 
-    bool SingleAt(IReadOnlyList<int> levels, int block) => levels[block] >= 0 && chain.Resolutions[levels[block]] > 4;
+    bool SingleAt(int[] levels, int block) => levels[block] >= 0 && chain.Resolutions[levels[block]] > 4;
 
     /// <summary>
     /// The region of a block.

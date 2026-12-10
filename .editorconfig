@@ -1,0 +1,75 @@
+# The repository's analyzer settings (docs/development.md "Code"). Not shipped: the SDK's Mod.props builds mods without
+# them, so mod authors keep the SDK's defaults.
+root = true
+
+# The performance rule set: cheap, unambiguous .NET performance rules (category Performance) as warnings, so the build,
+# which stays at 0 warnings, keeps the garbage and the slow calls they name out of the game. Each one has a fix that
+# costs nothing in clarity: a concrete type instead of an interface where nothing plugs in (CA1859; a real extension
+# point keeps its interface and suppresses it in place with the reason), a static readonly array or a span instead of a
+# constant array per call (CA1861), the empty-array singleton (CA1825), the collection's own Count, Length, indexer or
+# IsEmpty instead of LINQ (CA1826, CA1827, CA1829, CA1860), one dictionary lookup instead of two (CA1853, CA1854,
+# CA1864), the char and span overloads (CA1834, CA1845, CA1846, CA1847, CA1866), cached SearchValues (CA1870), AsSpan
+# instead of a range copy (CA1832), Regex.Count (CA1875), ordinal case-insensitive comparison instead of a lowered copy
+# (CA1862), the typed StringBuilder.Append (CA1830), an empty-string test by length (CA1820), const for a constant
+# (CA1802), static fields initialised inline (CA1810), no unused private fields (CA1823). Rules about design (CA1819,
+# CA1814, CA1815) or with no gain worth a change (CA1822, CA1805) are not in it: those are decisions, not fixes.
+[*.cs]
+dotnet_diagnostic.CA1802.severity = warning
+dotnet_diagnostic.CA1810.severity = warning
+dotnet_diagnostic.CA1820.severity = warning
+dotnet_diagnostic.CA1823.severity = warning
+dotnet_diagnostic.CA1825.severity = warning
+dotnet_diagnostic.CA1826.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA1830.severity = warning
+dotnet_diagnostic.CA1832.severity = warning
+dotnet_diagnostic.CA1834.severity = warning
+dotnet_diagnostic.CA1845.severity = warning
+dotnet_diagnostic.CA1846.severity = warning
+dotnet_diagnostic.CA1847.severity = warning
+dotnet_diagnostic.CA1853.severity = warning
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA1859.severity = warning
+dotnet_diagnostic.CA1860.severity = warning
+dotnet_diagnostic.CA1861.severity = warning
+dotnet_diagnostic.CA1862.severity = warning
+dotnet_diagnostic.CA1864.severity = warning
+dotnet_diagnostic.CA1866.severity = warning
+dotnet_diagnostic.CA1870.severity = warning
+dotnet_diagnostic.CA1875.severity = warning
+
+# The tests and the test mods: the set without two rules. A test's constant arrays are its data, built once per run
+# (CA1861: some 600 of them), and a test types a value as the interface on purpose where the interface is what it tests
+# (CA1859).
+[tests/**.cs]
+dotnet_diagnostic.CA1859.severity = default
+dotnet_diagnostic.CA1861.severity = default
+
+# The vendored MoonSharp fork keeps upstream's code and its own rules (src/Sadk.Lua/FORK.md "Build"): every rule of the
+# set back to the SDK's default.
+[src/Sadk.Lua/**.cs]
+dotnet_diagnostic.CA1802.severity = default
+dotnet_diagnostic.CA1810.severity = default
+dotnet_diagnostic.CA1820.severity = default
+dotnet_diagnostic.CA1823.severity = default
+dotnet_diagnostic.CA1825.severity = default
+dotnet_diagnostic.CA1826.severity = default
+dotnet_diagnostic.CA1827.severity = default
+dotnet_diagnostic.CA1829.severity = default
+dotnet_diagnostic.CA1830.severity = default
+dotnet_diagnostic.CA1832.severity = default
+dotnet_diagnostic.CA1834.severity = default
+dotnet_diagnostic.CA1845.severity = default
+dotnet_diagnostic.CA1846.severity = default
+dotnet_diagnostic.CA1847.severity = default
+dotnet_diagnostic.CA1853.severity = default
+dotnet_diagnostic.CA1854.severity = default
+dotnet_diagnostic.CA1859.severity = default
+dotnet_diagnostic.CA1860.severity = default
+dotnet_diagnostic.CA1861.severity = default
+dotnet_diagnostic.CA1862.severity = default
+dotnet_diagnostic.CA1864.severity = default
+dotnet_diagnostic.CA1866.severity = default
+dotnet_diagnostic.CA1870.severity = default
+dotnet_diagnostic.CA1875.severity = default

@@ -134,7 +134,7 @@ public static class SiteScore
     {
         if (!ai.World.TryGetSystem<ResourceSystem>(out var res) || !ai.Map.InMap(pos)) return 0f;
         var search = new DepositCountSearch(ai.Map, res, pos, AiData.IdOf(good.MiningGood), radius);
-        new FloodFill(ai.Map.Grid).Run(MapGrid.Of(pos), search);
+        ai.DepositFill.Run(MapGrid.Of(pos), search);
         return search.Count;
     }
 
@@ -148,7 +148,7 @@ public static class SiteScore
         var map = ai.Map;
         int target = AiData.IdOf(good.MiningGood);
         int sum = 0;
-        foreach (var c in HexGrid.Spiral(pos, radius))
+        foreach (var c in HexGrid.SpiralWalk(pos, radius))
         {
             if (!map.InMap(c)) continue;
             var r = map.ResourceAt(c);
@@ -224,7 +224,7 @@ public static class SiteScore
             if (d < nearest) nearest = d;
         }
         int continent = map.InMap(pos) ? map.ContinentAt(pos) : -1, gain = 0;
-        foreach (var c in HexGrid.Spiral(pos, range))
+        foreach (var c in HexGrid.SpiralWalk(pos, range))
             if (map.InMap(c) && map.ContinentAt(c) == continent && map.TerritoryAt(c) != player) gain++;
         if (gain == 0 && nearest < 6) return 0f;
         return gain + nearest;

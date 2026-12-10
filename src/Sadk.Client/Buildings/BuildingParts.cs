@@ -183,11 +183,15 @@ sealed class BuildingParts
             foreach (var m in set ?? Array.Empty<Material>())
             {
                 if (m is not ShaderMaterial sm) continue;
-                if (!Visual.Ruin) sm.SetShaderParameter("color_map_offset", colourOffset);
-                sm.SetShaderParameter("cut_height", h);
-                sm.SetShaderParameter("cut_side", cutSide);
+                if (!Visual.Ruin) sm.SetShaderParameter(ColourMapOffsetName, colourOffset);
+                sm.SetShaderParameter(CutHeightName, h);
+                sm.SetShaderParameter(CutSideName, cutSide);
             }
     }
+
+    // the cut uniforms' names, made once: a rising building sets them as it grows, and a string passed as a StringName makes
+    // a new native name per call
+    static readonly StringName ColourMapOffsetName = "color_map_offset", CutHeightName = "cut_height", CutSideName = "cut_side";
 
     /// <summary>
     /// Takes the parts off the holder and frees them.

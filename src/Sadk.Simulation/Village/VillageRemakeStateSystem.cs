@@ -35,16 +35,25 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
 
     VillageSystem? Village => World.TryGetSystem<VillageSystem>(out var village) ? village : null;
 
+    // the scratch list of JobWorkers, refilled by every call (the checksum asks at every net tick); it grows with the workers
+    readonly List<Worker> jobWorkers = new();
+
     /// <summary>
-    /// The workers with a step job, building by building in vector order and slot by slot.
+    /// The workers with a step job, building by building in vector order and slot by slot, in a list of the system's own that
+    /// the next call refills.
     /// </summary>
     List<Worker> JobWorkers()
     {
-        var list = new List<Worker>();
+        var list = jobWorkers;
+        list.Clear();
         if (Village is not { } village || !World.TryGetSystem<SettlerSystem>(out var settlers)) return list;
-        foreach (var b in village.Buildings)
-            foreach (var id in b.WorkerSlots)
-                if (settlers.ById(id) is Worker { StepJob: not null } w) list.Add(w);
+        var buildings = village.Buildings;
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            var slots = buildings[i].WorkerSlots;
+            for (int j = 0; j < slots.Count; j++)
+                if (settlers.ById(slots[j]) is Worker { StepJob: not null } w) list.Add(w);
+        }
         return list;
     }
 
@@ -172,11 +181,12 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
             w.Int32(job.Timer);
             w.Int32(job.Done);
             w.Int32(job.Cost);
-            w.Int32(job.Targets.Count);
-            foreach (var cell in job.Targets)
+            var targets = job.Targets;
+            w.Int32(targets.Count);
+            for (int i = 0; i < targets.Count; i++)
             {
-                w.Int32(cell.X);
-                w.Int32(cell.Y);
+                w.Int32(targets[i].X);
+                w.Int32(targets[i].Y);
             }
         }
     }

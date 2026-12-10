@@ -13,7 +13,9 @@ namespace Core.Game.Net;
 public sealed partial class NetContinentIndex
 {
     readonly SortedDictionary<int, SortedSet<EntityId>> byMapContinent = new();
-    readonly SortedDictionary<EntityId, SortedSet<int>> byNetContinent = new();
+    // per net continent (ascending) its map continents (a list kept ascending): sorted lists instead of the original's trees,
+    // the same order, walked by index without allocating (the checksum writes the index at every net tick)
+    readonly SortedList<EntityId, List<int>> byNetContinent = new();
     readonly SortedDictionary<EntityId, MapPos> cells = new();
 
     /// <summary>
@@ -27,11 +29,11 @@ public sealed partial class NetContinentIndex
     /// </summary>
     public void AddNetContinent(EntityId id, IReadOnlyList<Flag> flags, MapSystem map)
     {
-        if (!byNetContinent.TryGetValue(id, out var set)) byNetContinent[id] = set = new SortedSet<int>();
+        if (!byNetContinent.TryGetValue(id, out var set)) byNetContinent[id] = set = new List<int>();
         foreach (var f in flags)
         {
             int continent = map.InMap(f.Cell) ? map.ContinentAt(f.Cell) : -1;
-            set.Add(continent);
+            AddSorted(set, continent);
             if (!byMapContinent.TryGetValue(continent, out var ids)) byMapContinent[continent] = ids = new SortedSet<EntityId>();
             ids.Add(id);
         }
@@ -44,7 +46,8 @@ public sealed partial class NetContinentIndex
     /// </summary>
     public void RemoveNetContinent(EntityId id)
     {
-        if (!byNetContinent.Remove(id, out var set)) return;
+        if (!byNetContinent.TryGetValue(id, out var set)) return;
+        byNetContinent.Remove(id);
         foreach (var continent in set)
             if (byMapContinent.TryGetValue(continent, out var ids))
             {
@@ -64,4 +67,11 @@ public sealed partial class NetContinentIndex
     /// The cell stored for a net continent, or none.
     /// </summary>
     public MapPos CellOf(EntityId netContinent) => cells.GetValueOrDefault(netContinent, MapPos.None);
+
+    // a set kept as an ascending list: the value inserted at its place unless it is there
+    static void AddSorted(List<int> set, int value)
+    {
+        int i = set.BinarySearch(value);
+        if (i < 0) set.Insert(~i, value);
+    }
 }
