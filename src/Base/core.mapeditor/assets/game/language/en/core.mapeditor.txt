@@ -28,6 +28,10 @@
 !core.mapeditor.item.edit.logic	Logical editor…
 !core.mapeditor.item.edit.logicpreset	Use pre-made logical editor preset
 !core.mapeditor.item.view.toolbar	Toolbar
+!core.mapeditor.item.view.toolbar.horizontal	Horizontal
+!core.mapeditor.item.view.toolbar.off	Off
+!core.mapeditor.item.view.toolbar.before	Upright, in front of the object list
+!core.mapeditor.item.view.toolbar.after	Upright, behind the object list
 !core.mapeditor.item.view.statusbar	Status bar
 !core.mapeditor.item.view.objectlist	Object list
 !core.mapeditor.item.view.minimap	Minimap
@@ -71,7 +75,7 @@
 !core.mapeditor.icon.logic	Logical editor
 !core.mapeditor.option.radius	Radius
 !core.mapeditor.option.strength	Strength
-!core.mapeditor.heights.help	Left: raise · right: lower (held) · Space + left: smooth · Shift, Ctrl: faster · Ctrl + wheel: radius
+!core.mapeditor.heights.help	Left: raise · right: lower · Space: smooth (held) · Shift, Ctrl: faster · Ctrl + wheel: radius
 !core.mapeditor.heights.smooth	Smooth
 !core.mapeditor.message.changed	{0:N0} places changed
 !core.mapeditor.message.undone	Undone: {0}

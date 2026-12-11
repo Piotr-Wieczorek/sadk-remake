@@ -157,7 +157,7 @@ public sealed partial class MapEditorMod : IClientMod
     /// Edit, Delete selected objects (Delete): every object in the selection taken away, one undo step (map-editor.md §4.3,
     /// Select).
     /// </summary>
-    [Handler("core.mapeditor.selection.delete")]
+    [Handler(DeleteSelectionIntent)]
     void DeleteSelection() => View?.Context?.DeleteSelection();
 
     /// <summary>
@@ -170,6 +170,12 @@ public sealed partial class MapEditorMod : IClientMod
     /// The intent that opens an Edit or Generate dialog: <c>core.mapeditor.dialog {id}</c> (<see cref="MapEditorParts.Dialogs"/>).
     /// </summary>
     public const string DialogIntent = "core.mapeditor.dialog";
+
+    /// <summary>
+    /// Edit, Delete selected objects: <c>core.mapeditor.selection.delete</c> (its shortcut Delete acts only while something is
+    /// selected; otherwise Delete turns the camera).
+    /// </summary>
+    public const string DeleteSelectionIntent = "core.mapeditor.selection.delete";
 
     /// <summary>
     /// <c>core.mapeditor.dialog {id}</c>: opens the dialog of the id (map-editor.md §3), or brings the open one to the front.
@@ -215,6 +221,19 @@ public sealed partial class MapEditorMod : IClientMod
     void Region(EntryId region) => View?.Screen?.ToggleRegion(region.Id);
 
     /// <summary>
+    /// <c>core.mapeditor.toolbar {place}</c>: View, Toolbar: where the icon bar stands, <c>horizontal</c>, <c>off</c>,
+    /// <c>before</c> or <c>after</c> the object list (<see cref="EditorSettings.Toolbar"/>); kept for the next session.
+    /// </summary>
+    [Handler("core.mapeditor.toolbar")]
+    void ToolbarPlace(ToolbarParams p)
+    {
+        string[] places = [EditorSettings.ToolbarHorizontal, EditorSettings.ToolbarOff, EditorSettings.ToolbarBefore, EditorSettings.ToolbarAfter];
+        if (!places.Contains(p.Place) || View?.Context?.Mod.Settings is not { } settings) return;
+        EditorSettings.Put(settings, EditorSettings.Toolbar, p.Place);
+        View.Screen?.Rebuild();
+    }
+
+    /// <summary>
     /// File, Exit editor: back to where the editor was opened from (the main menu).
     /// </summary>
     [Handler("core.mapeditor.exit")]
@@ -229,11 +248,12 @@ public sealed record MenuDef(string Id, string Text, int Order = 0);
 /// <summary>
 /// An entry of a menu (<c>core.mapeditor.addmenuitem</c>): its id, the menu it stands in, its text (a text key), the intent it
 /// emits with its parameters (none: the entry is shown disabled, a part not built yet), its order, its shortcut (<c>Ctrl+Z</c>),
-/// the overlay or region whose state it shows as a check box (View), a separator before it, and whether only the Remake format
-/// offers it (map-editor.md §6.4).
+/// the overlay or region whose state it shows as a check box (View; <c>setting:name=value</c> a radio entry checked while the
+/// editor's setting has the value), a separator before it, whether only the Remake format offers it (map-editor.md §6.4), and
+/// a submenu: the menu id whose entries open beside it (View, Toolbar; its entries name that id as their menu).
 /// </summary>
 public sealed record MenuItem(string Id, string Menu, string Text, string? Emit = null, string? Params = null, int Order = 0,
-    string? Shortcut = null, string? Check = null, bool Separator = false, bool RemakeOnly = false);
+    string? Shortcut = null, string? Check = null, bool Separator = false, bool RemakeOnly = false, string? Submenu = null);
 
 /// <summary>
 /// An entry of the icon bar (<c>core.mapeditor.addicon</c>): its id, its icon (an SVG of the virtual file system), its tooltip
@@ -247,6 +267,11 @@ public sealed record IconItem(string Id, string? Icon = null, string Text = "", 
 /// The parameters of an intent that names one thing by its id.
 /// </summary>
 public sealed record EntryId(string Id);
+
+/// <summary>
+/// The parameters of <c>core.mapeditor.toolbar</c>.
+/// </summary>
+public sealed record ToolbarParams(string Place);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.dialog.preset</c>: the dialog's id and the preset's.

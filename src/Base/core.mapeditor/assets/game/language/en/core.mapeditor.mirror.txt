@@ -14,7 +14,9 @@
 !core.mapeditor.mirror.preset.halfturn	Turned half round ({0} players)
 !core.mapeditor.mirror.preset.quartersmirrored	Four quarters, mirrored ({0} players)
 !core.mapeditor.mirror.preset.quartersturned	Four quarters, turned ({0} players)
-!core.mapeditor.mirror.preset.tilted	Left and right, tilted by 30° ({0} players)
+!core.mapeditor.mirror.preset.tilted30	Line tilted 30° from upright ({0} players)
+!core.mapeditor.mirror.preset.tilted60	Line tilted 60° from upright ({0} players)
+!core.mapeditor.mirror.preset.tiltedquarters	Four parts between two tilted lines ({0} players)
 !core.mapeditor.mirror.fit.tilted	Along the grid's slant: every cell lands on a cell
 !core.mapeditor.mirror.fit.centre	Through the chosen centre: every cell lands on a cell
 !core.mapeditor.mirror.centre	Centre
@@ -50,6 +52,10 @@
 !core.mapeditor.mirror.part.bottomright	Bottom right
 !core.mapeditor.mirror.part.topleft	Top left
 !core.mapeditor.mirror.part.topright	Top right
+!core.mapeditor.mirror.part.wedgebottom	Bottom part
+!core.mapeditor.mirror.part.wedgeleft	Left part
+!core.mapeditor.mirror.part.wedgeright	Right part
+!core.mapeditor.mirror.part.wedgetop	Top part
 !core.mapeditor.mirror.turn.from	From cell
 !core.mapeditor.mirror.turn.to	To cell
 !core.mapeditor.mirror.turn.flipx	Left to right

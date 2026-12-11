@@ -4,8 +4,9 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Modes;
 
 /// <summary>
-/// Heights (H; docs/remake/map-editor.md §4.3): left raises, right lowers, for as long as the button is held; left with Space
-/// held smooths (Space is held when the button goes down); Shift and Ctrl speed it up, each by two, both by four. Options:
+/// Heights (H; docs/remake/map-editor.md §4.3): left raises, right lowers, for as long as the button is held; Space smooths under
+/// the cursor for as long as it is held, without a button (the maintainer's tester, 2026-12-11); each hold is one undo step. Shift
+/// and Ctrl speed it up, each by two, both by four. Options:
 /// radius and strength. A drawn cliff (Cliff mode, <see cref="EditorContext.Reach"/>) keeps every brush on its cursor's side. The ground recomputes
 /// what a height change recomputes (water, shore, cliffs, building places: <see cref="Core.Game.Editing.MapEditing.SetHeight"/>).
 /// <para>
@@ -60,15 +61,30 @@ public sealed class HeightsMode : EditorMode
 
     public override bool Input(InputEvent e, EditorPoint? at)
     {
-        // Space is the smoothing modifier: held, not a switch
-        if (e is InputEventKey { Keycode: Key.Space }) return true;
+        // Space smooths while it is held, a stroke of its own; a button stroke going on keeps it out, and it keeps the buttons out
+        if (e is InputEventKey { Keycode: Key.Space } k)
+        {
+            if (k.Echo) return true;
+            if (k.Pressed && direction == 0 && !smoothing)
+            {
+                smoothing = true;
+                BeginStroke("!core.mapeditor.heights.smooth");
+                if (at is { } p)
+                {
+                    Apply(p);
+                    Context.Edit.Show();
+                }
+                since = 0;
+            }
+            else if (!k.Pressed) StopSmoothing();
+            return true;
+        }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } b) return false;
         if (b.Pressed)
         {
-            if (at is null || direction != 0) return at is not null;
+            if (at is null || direction != 0 || smoothing) return at is not null;
             direction = b.ButtonIndex == MouseButton.Left ? 1 : -1;
-            smoothing = direction == 1 && Godot.Input.IsKeyPressed(Key.Space);
-            BeginStroke(smoothing ? "!core.mapeditor.heights.smooth" : "!core.mapeditor.mode.heights");
+            BeginStroke("!core.mapeditor.mode.heights");
             Apply(at.Value);
             Context.Edit.Show();
             since = 0;
@@ -81,10 +97,19 @@ public sealed class HeightsMode : EditorMode
         return true;
     }
 
+    void StopSmoothing()
+    {
+        if (!smoothing) return;
+        smoothing = false;
+        EndStroke();
+    }
+
     public override void Process(double delta, EditorPoint? at)
     {
         base.Process(delta, at);
-        if (direction == 0 || at is not { } p) return;
+        // a release the editor did not get (the focus moved meanwhile) ends the smoothing too
+        if (smoothing && !Godot.Input.IsKeyPressed(Key.Space)) StopSmoothing();
+        if ((direction == 0 && !smoothing) || at is not { } p) return;
         since += delta;
         if (since < Interval) return;
         while (since >= Interval)

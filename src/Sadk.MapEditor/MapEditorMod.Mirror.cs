@@ -30,7 +30,7 @@ public sealed partial class MapEditorMod
     /// <summary>
     /// <c>core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?, x?, y?}</c>: Mirror's "Make the map fair"
     /// (map-editor.md §3.4): <c>preset</c> <c>leftright</c>, <c>topbottom</c>, <c>halfturn</c>, <c>quartersmirrored</c>,
-    /// <c>quartersturned</c> or <c>tilted</c>; <c>fit</c> the line's choice (0 the recommended); <c>original</c> the part (halves 0
+    /// <c>quartersturned</c>, <c>tilted30</c>, <c>tilted60</c> or <c>tiltedquarters</c>; <c>fit</c> the line's choice (0 the recommended); <c>original</c> the part (halves 0
     /// and 1, quarters 0 .. 3: x side + 2 · y side); <c>across</c> the half turn's line between top and bottom; <c>off</c> the parts
     /// whose copies are switched off ("1,3"); <c>x</c>, <c>y</c> the cell the lines go through (without them, the map's middle).
     /// </summary>

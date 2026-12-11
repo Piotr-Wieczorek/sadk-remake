@@ -14,7 +14,9 @@
 !core.mapeditor.mirror.preset.halfturn	Halb herumgedreht ({0} Spieler)
 !core.mapeditor.mirror.preset.quartersmirrored	Vier Viertel, gespiegelt ({0} Spieler)
 !core.mapeditor.mirror.preset.quartersturned	Vier Viertel, gedreht ({0} Spieler)
-!core.mapeditor.mirror.preset.tilted	Links und rechts, um 30° geneigt ({0} Spieler)
+!core.mapeditor.mirror.preset.tilted30	Linie um 30° gegen die Senkrechte geneigt ({0} Spieler)
+!core.mapeditor.mirror.preset.tilted60	Linie um 60° gegen die Senkrechte geneigt ({0} Spieler)
+!core.mapeditor.mirror.preset.tiltedquarters	Vier Teile zwischen zwei geneigten Linien ({0} Spieler)
 !core.mapeditor.mirror.fit.tilted	Entlang der Schräge des Rasters: jede Zelle landet auf einer Zelle
 !core.mapeditor.mirror.fit.centre	Durch die gewählte Mitte: jede Zelle landet auf einer Zelle
 !core.mapeditor.mirror.centre	Mitte
@@ -50,6 +52,10 @@
 !core.mapeditor.mirror.part.bottomright	Unten rechts
 !core.mapeditor.mirror.part.topleft	Oben links
 !core.mapeditor.mirror.part.topright	Oben rechts
+!core.mapeditor.mirror.part.wedgebottom	Unterer Teil
+!core.mapeditor.mirror.part.wedgeleft	Linker Teil
+!core.mapeditor.mirror.part.wedgeright	Rechter Teil
+!core.mapeditor.mirror.part.wedgetop	Oberer Teil
 !core.mapeditor.mirror.turn.from	Von Zelle
 !core.mapeditor.mirror.turn.to	Bis Zelle
 !core.mapeditor.mirror.turn.flipx	Links nach rechts

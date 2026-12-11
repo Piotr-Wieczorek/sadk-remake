@@ -51,8 +51,9 @@ public static class CameraActions
         (Back, new InputEvent[] { Key(Godot.Key.S), Key(Godot.Key.Down) }),
         (Left, new InputEvent[] { Key(Godot.Key.A), Key(Godot.Key.Left) }),
         (Right, new InputEvent[] { Key(Godot.Key.D), Key(Godot.Key.Right) }),
-        (TurnLeft, new InputEvent[] { Key(Godot.Key.Q) }),
-        (TurnRight, new InputEvent[] { Key(Godot.Key.E) }),
+        // Q and E, and the original's Insert and Delete (its match camera's turn keys, HandleKeyDown S 00787790)
+        (TurnLeft, new InputEvent[] { Key(Godot.Key.Q), Key(Godot.Key.Insert) }),
+        (TurnRight, new InputEvent[] { Key(Godot.Key.E), Key(Godot.Key.Delete) }),
         (ZoomIn, new InputEvent[] { Mouse(MouseButton.WheelUp), Key(Godot.Key.Plus), Key(Godot.Key.KpAdd) }),
         (ZoomOut, new InputEvent[] { Mouse(MouseButton.WheelDown), Key(Godot.Key.Minus), Key(Godot.Key.KpSubtract) }),
         (Drag, new InputEvent[] { Mouse(MouseButton.Left) }),

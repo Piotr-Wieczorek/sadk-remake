@@ -284,7 +284,9 @@ public sealed class MirrorMode : EditorMode
         MirrorPreset.HalfTurn => "halfturn",
         MirrorPreset.QuartersMirrored => "quartersmirrored",
         MirrorPreset.QuartersTurned => "quartersturned",
-        _ => "tilted",
+        MirrorPreset.Tilted30 => "tilted30",
+        MirrorPreset.Tilted60 => "tilted60",
+        _ => "tiltedquarters",
     };
 
     static string PresetText(MirrorPreset p) =>
@@ -318,8 +320,10 @@ public sealed class MirrorMode : EditorMode
     string PartName(int k)
     {
         var p = Plan;
-        string key = p.Parts == 4 ? k switch { 0 => "bottomleft", 1 => "bottomright", 2 => "topleft", _ => "topright" }
-            : p.Preset == MirrorPreset.TopBottom || p.Preset == MirrorPreset.HalfTurn && p.Across ? (k == 0 ? "bottom" : "top")
+        string key = p.Preset == MirrorPreset.TiltedQuarters ? k switch { 0 => "wedgebottom", 1 => "wedgeleft", 2 => "wedgeright", _ => "wedgetop" }
+            : p.Parts == 4 ? k switch { 0 => "bottomleft", 1 => "bottomright", 2 => "topleft", _ => "topright" }
+            : p.Preset is MirrorPreset.TopBottom or MirrorPreset.Tilted60 || p.Preset == MirrorPreset.HalfTurn && p.Across
+                ? (k == 0 ? "bottom" : "top")
             : k == 0 ? "left" : "right";
         return Locale.Fetch($"!core.mapeditor.mirror.part.{key}");
     }

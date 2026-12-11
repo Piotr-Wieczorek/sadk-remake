@@ -3,13 +3,16 @@
      overlaying this file, and adds one by registering a builder and naming it here.
 
      dock: top, bottom (full width, stacked in order), left, right (beside the map view, width), topleft, topright, bottomleft,
-     bottomright (floating over the map view's corner, width and height). A bottom corner with `top` fits its content: at least
-     its height, at most up to `top` pixels below the map view's top edge; past that its options scroll. -->
+     bottomright (floating over the map view's corner, width and height), windowtopleft, windowtopright (flush in the window's
+     corner, over the map view's; the top rows end beside it). A bottom corner with `top` fits its content: at least its height,
+     at most up to `top` pixels below the map view's top edge and never over a window corner region on its side; past that its
+     options scroll. The icon bar's place is also the user's (View, Toolbar): off, or upright in front of or behind the
+     left panel. -->
 <Screen>
   <Region id="core.mapeditor.menubar" dock="top"/>
   <Region id="core.mapeditor.iconbar" dock="top"/>
   <Region id="core.mapeditor.leftpanel" dock="left" width="320"/>
-  <Region id="core.mapeditor.minimap" dock="topright" width="260" height="260"/>
-  <Region id="core.mapeditor.toolpanel" dock="bottomright" width="340" height="230" top="276"/>
+  <Region id="core.mapeditor.minimap" dock="windowtopright" width="180" height="180"/>
+  <Region id="core.mapeditor.toolpanel" dock="bottomright" width="340" height="230" top="8"/>
   <Region id="core.mapeditor.statusbar" dock="bottom"/>
 </Screen>

@@ -149,7 +149,9 @@ public sealed partial class OrbitCamera : Node
         // a release the interface took (the focus moved on meanwhile) ends the hold as well
         held.RemoveWhere(a => !Input.IsActionPressed(a));
         var move = new Vector3(Axis(CameraActions.Left, CameraActions.Right), 0, Axis(CameraActions.Forward, CameraActions.Back));
-        float turn = Axis(CameraActions.TurnRight, CameraActions.TurnLeft);
+        // turning right takes the eye round to the +x side, as the match camera's Delete does (CameraRules.TurnDelete: the yaw
+        // to +1.5); turning left the other way, as its Insert
+        float turn = Axis(CameraActions.TurnLeft, CameraActions.TurnRight);
         if (move == Vector3.Zero && turn == 0) return;
         float dt = (float)renderer.Clock.RealDelta;
         Yaw += turn * dt * 1.5f;

@@ -31,7 +31,22 @@ public enum MirrorPreset
     /// lies and both sides are the same to build on. The lattice's own mirror: every cell lands on a cell, with no fit to choose;
     /// the map's corners beyond the line's reach have no partner.
     /// </summary>
-    Tilted,
+    Tilted30,
+
+    /// <summary>
+    /// Two players: one half mirrored onto the other across a line 60° from upright (30° from level), its left end up and its
+    /// right end down (the maintainer's tester, 2026-12-11, as a separate preset): a lattice mirror as <see cref="Tilted30"/>,
+    /// every cell onto a cell, but it does not keep a building's way to its flag, so a large building's spot may differ on the
+    /// two sides where the ground is uneven.
+    /// </summary>
+    Tilted60,
+
+    /// <summary>
+    /// Four players: the line of <see cref="Tilted60"/> and the line across it (30° from upright, its top to the right) split the
+    /// map into four parts, one mirrored across either line and across both into the opposite part (the maintainer's tester,
+    /// 2026-12-11). Both lines are lattice mirrors: every cell lands on a cell.
+    /// </summary>
+    TiltedQuarters,
 }
 
 /// <summary>
@@ -121,7 +136,7 @@ public static class MirrorFits
             MirrorPreset.HalfTurn => halfTurn,
             MirrorPreset.QuartersMirrored => leftRight.SelectMany(lr => topBottom.Select(tb =>
                 new MirrorFit(lr.C, tb.D, tb.T, (FitKind)Math.Max((int)lr.Kind, (int)tb.Kind), lr.Text + "|" + tb.Text))).ToList(),
-            MirrorPreset.Tilted => [At(preset, Middle(width, height))],
+            MirrorPreset.Tilted30 or MirrorPreset.Tilted60 or MirrorPreset.TiltedQuarters => [At(preset, Middle(width, height))],
             _ => halfTurn.Select(f => f with { Kind = FitKind.Resampled }).ToList(),
         };
     }
@@ -136,7 +151,7 @@ public static class MirrorFits
     {
         var (x, y) = LatticeMap.Half(centre);
         return new MirrorFit(2 * x, 2 * y, 0, preset == MirrorPreset.QuartersTurned ? FitKind.Resampled : FitKind.BorderLeftOut,
-            preset == MirrorPreset.Tilted ? "!core.mapeditor.mirror.fit.tilted" : "!core.mapeditor.mirror.fit.centre");
+            IsTilted(preset) ? "!core.mapeditor.mirror.fit.tilted" : "!core.mapeditor.mirror.fit.centre");
     }
 
     /// <summary>
@@ -147,7 +162,15 @@ public static class MirrorFits
     /// <summary>
     /// The players a preset makes a map for.
     /// </summary>
-    public static int Players(MirrorPreset preset) => preset is MirrorPreset.QuartersMirrored or MirrorPreset.QuartersTurned ? 4 : 2;
+    public static int Players(MirrorPreset preset) =>
+        preset is MirrorPreset.QuartersMirrored or MirrorPreset.QuartersTurned or MirrorPreset.TiltedQuarters ? 4 : 2;
+
+    /// <summary>
+    /// Whether a preset's lines are tilted (<see cref="MirrorPreset.Tilted30"/>, <see cref="MirrorPreset.Tilted60"/>,
+    /// <see cref="MirrorPreset.TiltedQuarters"/>): lattice mirrors about a cell, not maps of <see cref="LatticeMap"/>.
+    /// </summary>
+    public static bool IsTilted(MirrorPreset preset) =>
+        preset is MirrorPreset.Tilted30 or MirrorPreset.Tilted60 or MirrorPreset.TiltedQuarters;
 
     /// <summary>
     /// The preset recommended for a number of players on a map of the size (docs/remake/map-editor.md §3.4: "recommends the exact

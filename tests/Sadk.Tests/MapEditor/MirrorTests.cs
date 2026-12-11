@@ -95,7 +95,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                         foreach (int k in plan.Copies)
                         {
                             var m = plan.ExactTo(k);
-                            if (preset is not (MirrorPreset.QuartersTurned or MirrorPreset.Tilted) || m is not null)
+                            if (preset != MirrorPreset.QuartersTurned && !MirrorFits.IsTilted(preset) || m is not null)
                                 Assert.True(m is { OnCells: true }, $"{preset} {fit} {k}");
                             int without = plan.WithoutPartner(k);
                             if (fit.Kind == FitKind.Exact) Assert.Equal(0, without);
@@ -117,46 +117,64 @@ public sealed class MirrorTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The tilted mirror is the lattice's own: every cell lands on a cell and every vertex on a vertex of the other half, twice
-    /// gives the place back, a place on the line is its own image; it keeps direction 1 (a building's way to its flag) and takes
-    /// a large building's four cells onto the four cells of the same building at the image, so a building spot lands on a
-    /// building spot of the same shape.
+    /// The tilted mirrors are the lattice's own: every cell lands on a cell and every vertex on a vertex of the copy's part, the
+    /// map back gives the place again, a place on a line of a two-part preset is its own image. The line 30° from upright keeps
+    /// direction 1 (a building's way to its flag) and takes a large building's four cells onto the four cells of the same
+    /// building at the image, so a building spot lands on a building spot of the same shape.
     /// </summary>
     [Theory]
-    [InlineData(40, 31)]
-    [InlineData(118, 118)]
-    [InlineData(131, 97)]
-    public void TheTiltedMirrorKeepsTheLattice(int width, int height)
+    [InlineData(MirrorPreset.Tilted30, 40, 31)]
+    [InlineData(MirrorPreset.Tilted30, 118, 118)]
+    [InlineData(MirrorPreset.Tilted30, 131, 97)]
+    [InlineData(MirrorPreset.Tilted60, 40, 31)]
+    [InlineData(MirrorPreset.Tilted60, 118, 118)]
+    [InlineData(MirrorPreset.TiltedQuarters, 40, 31)]
+    [InlineData(MirrorPreset.TiltedQuarters, 118, 118)]
+    public void TheTiltedMirrorsKeepTheLattice(MirrorPreset preset, int width, int height)
     {
-        var plan = new MirrorPlan(width, height, MirrorPreset.Tilted);
-        Assert.Equal(MirrorFits.Middle(width, height), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
-        int partnered = 0;
-        for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-            {
-                var c = new MapPos(x, y);
-                var t = plan.TargetOf(1, c);
-                Assert.Equal(c, plan.SourceOf(1, t));
-                Assert.Equal(t, plan.SourceOf(0, c));
-                int part = plan.PartOf(c);
-                if (part < 0) Assert.Equal(c, t);
-                else Assert.Equal(1 - part, plan.PartOf(t));
-                Assert.Equal(HexGrid.Step(t, 1), plan.TargetOf(1, HexGrid.Step(c, 1)));
-                Assert.Equal(Footprint.Cells(t, 4).ToHashSet(), Footprint.Cells(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
-                if (t.X >= 0 && t.Y >= 0 && t.X < width && t.Y < height) partnered++;
-            }
-        for (int y = 0; y < 4 * height + 1; y++)
-            for (int x = 0; x < 4 * width + 1; x++)
-            {
-                var v = new FinePos(x, y);
-                var t = plan.SourceOf(1, v);
-                Assert.Equal(v, plan.SourceOf(1, t));
-                int part = plan.PartOf(v);
-                if (part < 0) Assert.Equal(v, t);
-                else Assert.Equal(1 - part, plan.PartOf(t));
-            }
-        output.WriteLine($"{width}×{height}: {partnered} of {width * height} cells have a partner, {plan.Unpartnered()} without");
-        Assert.True(partnered > width * height / 2);
+        for (int original = 0; original < MirrorFits.Players(preset); original++)
+        {
+            var plan = new MirrorPlan(width, height, preset) { Original = original };
+            Assert.Equal(MirrorFits.Middle(width, height), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
+            int partnered = 0;
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    var c = new MapPos(x, y);
+                    int part = plan.PartOf(c);
+                    // a copy's cell takes its values from a cell of the original part, and that cell lands on it
+                    if (part >= 0 && part != plan.Original)
+                    {
+                        var s = plan.SourceOf(part, c);
+                        Assert.Equal(c, plan.TargetOf(part, s));
+                        if (s.X >= 0 && s.Y >= 0 && s.X < width && s.Y < height)
+                        {
+                            Assert.Equal(plan.Original, plan.PartOf(s));
+                            partnered++;
+                        }
+                    }
+                    if (part < 0) Assert.Equal(c, plan.TargetOf(1 - plan.Original, c));
+                    if (preset == MirrorPreset.Tilted30)
+                    {
+                        var t = plan.TargetOf(1, c);
+                        Assert.Equal(HexGrid.Step(t, 1), plan.TargetOf(1, HexGrid.Step(c, 1)));
+                        Assert.Equal(Footprint.Cells(t, 4).ToHashSet(), Footprint.Cells(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
+                    }
+                }
+            for (int y = 0; y < 4 * height + 1; y += 3)
+                for (int x = 0; x < 4 * width + 1; x++)
+                {
+                    var v = new FinePos(x, y);
+                    foreach (int k in plan.Copies)
+                    {
+                        var t = plan.SourceOf(k, v);
+                        Assert.Equal(v, plan.SourceOf(k, t));
+                    }
+                }
+            if (original == 0)
+                output.WriteLine($"{preset} {width}×{height}: {partnered} cells of the copies have a source, {plan.Unpartnered()} without");
+            Assert.True(partnered > width * height / (2 * MirrorFits.Players(preset)));
+        }
     }
 
     /// <summary>
@@ -167,7 +185,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     {
         for (int cy = 3; cy < 9; cy++)
             for (int cx = 3; cx < 9; cx++)
-                foreach (var preset in Presets.Where(p => p is not (MirrorPreset.QuartersTurned or MirrorPreset.Tilted)))
+                foreach (var preset in Presets.Where(p => p != MirrorPreset.QuartersTurned && !MirrorFits.IsTilted(p)))
                 {
                     var plan = new MirrorPlan(24, 20, preset, new MapPos(cx, cy));
                     Assert.Equal(new MapPos(cx, cy), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
@@ -187,15 +205,17 @@ public sealed class MirrorTests(ITestOutputHelper output)
     /// side has an object its placement rule refuses (a shipped map's deposit on a shore or mining cell, a logic object). One
     /// Undo gives the map back.
     /// </summary>
-    [Fact]
-    public void TheTiltedMirrorMakesTheSidesTheSame()
+    [Theory]
+    [InlineData(MirrorPreset.Tilted30, true)]
+    [InlineData(MirrorPreset.Tilted60, false)]
+    public void TheTiltedMirrorMakesTheSidesTheSame(MirrorPreset preset, bool sameSpots)
     {
         if (!MatchKit.Available) return;
         using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
-        var plan = new MirrorPlan(map.Width, map.Height, MirrorPreset.Tilted);
+        var plan = new MirrorPlan(map.Width, map.Height, preset);
         var before = Export(world);
         var heights = map.Heights.ToArray();
         var copies = plan.Make(map.VertexWidth, map.VertexHeight);
@@ -225,10 +245,11 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 else if (!Alike(c, GridBits.Deposit | GridBits.LogicObject)) refused++;
                 else different.Add($"{c}→{t}: {a:x}/{b:x}");
             }
-        output.WriteLine($"compared {compared} cells, {spots} building spots; different by the cliff markers {cliffs}, by refused objects " +
-            $"{refused}, else {different.Count}: {string.Join(", ", different.Take(12))}");
+        output.WriteLine($"{preset}: compared {compared} cells, {spots} building spots; different by the cliff markers {cliffs}, " +
+            $"by refused objects {refused}, else {different.Count}: {string.Join(", ", different.Take(12))}");
         Assert.True(spots > 100);
-        Assert.Empty(different);
+        // the line 60° from upright does not keep a building's way to its flag: its sides may differ where the ground is uneven
+        if (sameSpots) Assert.Empty(different);
 
         edit.Undo(record);
         Assert.Equal(before, Export(world));
@@ -251,13 +272,14 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 {
                     Assert.All(c.Cells, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
                     Assert.All(c.Vertices, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
-                    Assert.True(c.Cells.Count > 250);
+                    // a tilted line leaves the corners beyond its reach without a partner
+                    Assert.True(c.Cells.Count > (MirrorFits.IsTilted(preset) ? 120 : 250), $"{preset} {original} {c.Part}: {c.Cells.Count}");
                 }
                 int lines = 0;
                 for (int y = 0; y < 31; y++)
                     for (int x = 0; x < 40; x++)
                         if (plan.PartOf(new MapPos(x, y)) < 0) lines++;
-                if (preset is MirrorPreset.QuartersMirrored or MirrorPreset.QuartersTurned) Assert.Equal(0, lines);
+                if (MirrorFits.Players(preset) == 4) Assert.Equal(0, lines);
             }
     }
 

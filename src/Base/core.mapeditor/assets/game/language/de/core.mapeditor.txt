@@ -28,6 +28,10 @@
 !core.mapeditor.item.edit.logic	Logik-Editor…
 !core.mapeditor.item.edit.logicpreset	Vorlage des Logik-Editors anwenden
 !core.mapeditor.item.view.toolbar	Symbolleiste
+!core.mapeditor.item.view.toolbar.horizontal	Waagerecht
+!core.mapeditor.item.view.toolbar.off	Aus
+!core.mapeditor.item.view.toolbar.before	Senkrecht, vor der Objektliste
+!core.mapeditor.item.view.toolbar.after	Senkrecht, hinter der Objektliste
 !core.mapeditor.item.view.statusbar	Statusleiste
 !core.mapeditor.item.view.objectlist	Objektliste
 !core.mapeditor.item.view.minimap	Minikarte
@@ -71,7 +75,7 @@
 !core.mapeditor.icon.logic	Logik-Editor
 !core.mapeditor.option.radius	Radius
 !core.mapeditor.option.strength	Stärke
-!core.mapeditor.heights.help	Links: anheben · rechts: absenken (gehalten) · Leertaste + links: glätten · Umschalt, Strg: schneller · Strg + Mausrad: Radius
+!core.mapeditor.heights.help	Links: anheben · rechts: absenken · Leertaste: glätten (gehalten) · Umschalt, Strg: schneller · Strg + Mausrad: Radius
 !core.mapeditor.heights.smooth	Glätten
 !core.mapeditor.message.changed	{0:N0} Stellen geändert
 !core.mapeditor.message.undone	Rückgängig: {0}

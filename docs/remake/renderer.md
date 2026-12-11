@@ -597,7 +597,9 @@ depends on them.
   keys and buttons, unless an action of that name exists already (a player's own binding wins); a mod erases the
   actions it declared when it unloads. Every control can therefore be rebound. The engine's orbit camera
   (`OrbitCamera`, used by the map view and available to a map editor) uses `engine.camera.forward`, `back`, `left`,
-  `right`, `turn_left`, `turn_right`, `zoom_in`, `zoom_out`, `drag` and `orbit`, declared by the engine at start.
+  `right`, `turn_left`, `turn_right`, `zoom_in`, `zoom_out`, `drag` and `orbit`, declared by the engine at start. Its
+  turns go the way the match camera's do: `turn_left` (Q, Insert) as the original's Insert, `turn_right` (E, Delete) as its
+  Delete (`HandleKeyDown` S 00787790, `CameraRules.TurnInsert` / `TurnDelete`).
   Saving a player's bindings belongs to the settings, later.
 - Cutscene splines are converted to tracks by running the cutscene scripts against a recording `cutscene` table
   ([lua.md](lua.md) §6.2) and are sampled with the original's Hermite rule.

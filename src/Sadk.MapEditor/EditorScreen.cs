@@ -72,6 +72,7 @@ public sealed class EditorScreen : IDisposable
     public void ToggleRegion(string id)
     {
         if (regions.TryGetValue(id, out var r)) r.Visible = !r.Visible;
+        FitHeader();
         Refresh();
     }
 
@@ -80,7 +81,10 @@ public sealed class EditorScreen : IDisposable
     /// </summary>
     public void Refresh() => dirty = true;
 
-    void Rebuild()
+    /// <summary>
+    /// Builds the regions again (a place changed: View, Toolbar).
+    /// </summary>
+    public void Rebuild()
     {
         foreach (var c in root.GetChildren()) c.QueueFree();
         regions.Clear();
@@ -98,6 +102,16 @@ public sealed class EditorScreen : IDisposable
         main.AddThemeConstantOverride("separation", 0);
         main.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         root.AddChild(main);
+        // the top rows, ending beside a region in the window's top corner
+        var header = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (var side in new[] { "margin_left", "margin_right", "margin_top", "margin_bottom" }) header.AddThemeConstantOverride(side, 0);
+        var tops = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        tops.AddThemeConstantOverride("separation", 0);
+        header.AddChild(tops);
+        main.AddChild(header);
+        var windowCorners = new List<(Control Control, bool Right, int Width)>();
+        string toolbar = EditorSettings.Text(context.Mod.Settings, EditorSettings.Toolbar, EditorSettings.ToolbarHorizontal);
+        Control? iconBar = null;
         var middle = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         var centre = view = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         growing.Clear();
@@ -117,9 +131,30 @@ public sealed class EditorScreen : IDisposable
             regions[id] = control;
             int width = (int?)e.Attribute("width") ?? (int?)e.Attribute("size") ?? 0;
             int height = (int?)e.Attribute("height") ?? 0;
-            switch ((string?)e.Attribute("dock") ?? "top")
+            string dock = (string?)e.Attribute("dock") ?? "top";
+            // View, Toolbar: the icon bar off, or upright beside the object list (EditorSettings.Toolbar)
+            if (id == IconBarId)
             {
-                case "top": main.AddChild(control); break;
+                if (toolbar == EditorSettings.ToolbarOff) control.Visible = false;
+                else if (toolbar is EditorSettings.ToolbarBefore or EditorSettings.ToolbarAfter)
+                {
+                    iconBar = control;
+                    continue;
+                }
+            }
+            switch (dock)
+            {
+                case "top": tops.AddChild(control); break;
+                case "windowtopleft" or "windowtopright":
+                    bool right = dock.EndsWith("right", StringComparison.Ordinal);
+                    control.AnchorLeft = control.AnchorRight = right ? 1 : 0;
+                    control.AnchorTop = control.AnchorBottom = 0;
+                    control.OffsetLeft = right ? -width : 0;
+                    control.OffsetRight = right ? 0 : width;
+                    control.OffsetTop = 0;
+                    control.OffsetBottom = height;
+                    windowCorners.Add((control, right, width));
+                    break;
                 case "bottom": bottoms.Add(control); break;
                 case "left":
                     control.CustomMinimumSize = new Vector2(width, control.CustomMinimumSize.Y);
@@ -136,12 +171,35 @@ public sealed class EditorScreen : IDisposable
                     break;
             }
         }
+        if (iconBar is not null)
+        {
+            int panel = regions.TryGetValue(LeftPanelId, out var leftPanel) ? lefts.IndexOf(leftPanel) : -1;
+            int at = toolbar == EditorSettings.ToolbarBefore ? Math.Max(panel, 0) : panel < 0 ? lefts.Count : panel + 1;
+            lefts.Insert(at, iconBar);
+        }
         main.AddChild(middle);
         foreach (var c in lefts) middle.AddChild(c);
         middle.AddChild(centre);
         foreach (var c in rights) middle.AddChild(c);
         foreach (var c in bottoms) main.AddChild(c);
+        // over the top rows and the map view's corner, flush with the window's
+        foreach (var c in windowCorners) root.AddChild(c.Control);
+        cornersShown = windowCorners;
+        this.header = header;
+        FitHeader();
         dirty = true;
+    }
+
+    List<(Control Control, bool Right, int Width)> cornersShown = new();
+    MarginContainer? header;
+
+    // the top rows end beside the regions shown in the window's top corners
+    void FitHeader()
+    {
+        if (header is null) return;
+        int Room(bool right) => cornersShown.Where(c => c.Right == right && c.Control.Visible).Select(c => c.Width).DefaultIfEmpty(0).Max();
+        header.AddThemeConstantOverride("margin_left", Room(false));
+        header.AddThemeConstantOverride("margin_right", Room(true));
     }
 
     // the screen file's regions in their order
@@ -167,7 +225,13 @@ public sealed class EditorScreen : IDisposable
         if (view is null) return;
         foreach (var (region, height, top) in growing)
         {
-            float room = Math.Max(height, view.Size.Y - top - 8);
+            // never over a region in the window's corner on the same side
+            int limit = top;
+            bool right = region.AnchorLeft > 0.5f;
+            foreach (var (c, cornerRight, _) in cornersShown)
+                if (c.Visible && c.IsInsideTree() && cornerRight == right)
+                    limit = Math.Max(limit, (int)(c.GlobalPosition.Y + c.Size.Y - view.GlobalPosition.Y) + 8);
+            float room = Math.Max(height, view.Size.Y - limit - 8);
             float h = Math.Clamp(Wanted(region), height, room);
             if (Math.Abs(region.OffsetTop + h + 8) > 0.5f) region.OffsetTop = -h - 8;
         }
@@ -230,36 +294,55 @@ public sealed class EditorScreen : IDisposable
         int index = 0;
         foreach (var menu in mod.Menus)
         {
-            var popup = new PopupMenu { Name = menu.Id.Replace('.', '_') };
-            var entries = mod.ItemsOf(menu.Id);
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var item = entries[i];
-                if (item.Separator && popup.ItemCount > 0) popup.AddSeparator();
-                int at = popup.ItemCount;
-                if (item.Check is not null)
-                {
-                    popup.AddCheckItem(item.Text, i);
-                    checks.Add((popup, at, item));
-                }
-                else popup.AddItem(item.Text, i);
-                bool offered = Offered(item.Emit, item.Params);
-                bool remakeOnly = RemakeOnly(item);
-                popup.SetItemDisabled(at, !offered || remakeOnly);
-                if (!offered) popup.SetItemTooltip(at, "!core.mapeditor.later");
-                else if (remakeOnly) popup.SetItemTooltip(at, "!core.mapeditor.remakeonly");
-                if (item.Shortcut is { } text && ParseShortcut(text) is { } key)
-                {
-                    popup.SetItemShortcut(at, new Shortcut { Events = [key] }, global: false);
-                    shortcuts.Add((item, key));
-                }
-            }
-            popup.IdPressed += id => Activate(entries[(int)id]);
-            bar.AddChild(popup);
+            bar.AddChild(Popup(menu.Id, 0));
             bar.SetMenuTitle(index++, menu.Text);
         }
         return panel;
     }
+
+    // a menu's popup with its entries; an entry with a submenu opens the entries of that menu beside it (View, Toolbar), a check
+    // on a setting's value is a radio entry
+    PopupMenu Popup(string menuId, int depth)
+    {
+        var popup = new PopupMenu { Name = menuId.Replace('.', '_') };
+        var entries = mod.ItemsOf(menuId);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var item = entries[i];
+            if (item.Separator && popup.ItemCount > 0) popup.AddSeparator();
+            int at = popup.ItemCount;
+            if (item.Submenu is { } sub && depth < 4)
+            {
+                popup.AddSubmenuNodeItem(item.Text, Popup(sub, depth + 1), i);
+                continue;
+            }
+            if (item.Check is not null)
+            {
+                if (item.Check.StartsWith(SettingCheck, StringComparison.Ordinal)) popup.AddRadioCheckItem(item.Text, i);
+                else popup.AddCheckItem(item.Text, i);
+                checks.Add((popup, at, item));
+            }
+            else popup.AddItem(item.Text, i);
+            bool offered = Offered(item.Emit, item.Params);
+            bool remakeOnly = RemakeOnly(item);
+            popup.SetItemDisabled(at, !offered || remakeOnly);
+            if (!offered) popup.SetItemTooltip(at, "!core.mapeditor.later");
+            else if (remakeOnly) popup.SetItemTooltip(at, "!core.mapeditor.remakeonly");
+            if (item.Shortcut is { } text && ParseShortcut(text) is { } key)
+            {
+                popup.SetItemShortcut(at, new Shortcut { Events = [key] }, global: false);
+                shortcuts.Add((item, key));
+            }
+        }
+        popup.IdPressed += id =>
+        {
+            if (id >= 0 && id < entries.Count && entries[(int)id].Submenu is null) Activate(entries[(int)id]);
+        };
+        return popup;
+    }
+
+    // a check on a setting's value: "setting:name=value" (a radio entry, checked while the editor's setting has the value)
+    const string SettingCheck = "setting:";
 
     // whether an entry does something: it emits an intent, and one that opens a dialog (core.mapeditor.dialog) names a registered
     // dialog (an entry of a part not built yet is shown disabled)
@@ -314,13 +397,17 @@ public sealed class EditorScreen : IDisposable
     {
         foreach (var (item, key) in shortcuts)
             if (key.Keycode == k.Keycode && key.CtrlPressed == k.CtrlPressed && key.ShiftPressed == k.ShiftPressed
-                && key.AltPressed == k.AltPressed && Offered(item.Emit, item.Params))
+                && key.AltPressed == k.AltPressed && Offered(item.Emit, item.Params) && Acts(item))
             {
                 Activate(item);
                 return true;
             }
         return false;
     }
+
+    // Delete selected objects takes its key (Delete) only while something is selected: without a selection Delete turns the
+    // camera, as the original's Delete does (CameraActions.TurnRight)
+    bool Acts(MenuItem item) => item.Emit != MapEditorMod.DeleteSelectionIntent || !context.Session.Selection.IsEmpty;
 
     /// <summary>
     /// A shortcut's key from its text: modifiers and a key name joined by <c>+</c> (<c>Ctrl+Shift+S</c>, <c>F5</c>); null when
@@ -349,11 +436,14 @@ public sealed class EditorScreen : IDisposable
     PanelContainer IconBar()
     {
         var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
-        var bar = new HBoxContainer();
+        // upright beside the object list (View, Toolbar), wrapping into a second column where the window is too low
+        bool upright = EditorSettings.Text(context.Mod.Settings, EditorSettings.Toolbar, EditorSettings.ToolbarHorizontal)
+            is EditorSettings.ToolbarBefore or EditorSettings.ToolbarAfter;
+        Container bar = upright ? new VFlowContainer() : new HBoxContainer();
         panel.AddChild(bar);
         foreach (var item in mod.Icons)
         {
-            if (item.Separator && bar.GetChildCount() > 0) bar.AddChild(new VSeparator());
+            if (item.Separator && bar.GetChildCount() > 0) bar.AddChild(upright ? new HSeparator() : new VSeparator());
             var b = new Button
             {
                 Flat = true, ToggleMode = item.Mode is not null, FocusMode = Control.FocusModeEnum.None,
@@ -615,6 +705,7 @@ public sealed class EditorScreen : IDisposable
         return kind switch
         {
             "region" => regions.TryGetValue(id, out var r) && r.Visible,
+            "setting" => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(context.Mod.Settings, id[..eq]) == id[(eq + 1)..],
             _ => context.Screen is not null && mod.View?.OverlaysShown.Contains(id) == true,
         };
     }

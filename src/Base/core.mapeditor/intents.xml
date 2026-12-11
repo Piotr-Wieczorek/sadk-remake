@@ -244,14 +244,49 @@
     </On>
 
     <!-- view -->
+    <!-- View, Toolbar: where the icon bar stands (EditorSettings.Toolbar), a submenu of radio entries -->
     <On id="core.mapeditor.item.view.toolbar" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.view.toolbar"/>
       <Set name="menu" value="view"/>
       <Set name="text" value="!core.mapeditor.item.view.toolbar"/>
-      <Set name="emit" value="core.mapeditor.region"/>
-      <Set name="params" value="id=core.mapeditor.iconbar"/>
+      <Set name="submenu" value="view.toolbar"/>
       <Set name="order" value="100"/>
-      <Set name="check" value="region:core.mapeditor.iconbar"/>
+    </On>
+    <On id="core.mapeditor.item.view.toolbar.horizontal" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.toolbar.horizontal"/>
+      <Set name="menu" value="view.toolbar"/>
+      <Set name="text" value="!core.mapeditor.item.view.toolbar.horizontal"/>
+      <Set name="emit" value="core.mapeditor.toolbar"/>
+      <Set name="params" value="place=horizontal"/>
+      <Set name="order" value="10"/>
+      <Set name="check" value="setting:core.mapeditor.toolbar=horizontal"/>
+    </On>
+    <On id="core.mapeditor.item.view.toolbar.off" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.toolbar.off"/>
+      <Set name="menu" value="view.toolbar"/>
+      <Set name="text" value="!core.mapeditor.item.view.toolbar.off"/>
+      <Set name="emit" value="core.mapeditor.toolbar"/>
+      <Set name="params" value="place=off"/>
+      <Set name="order" value="20"/>
+      <Set name="check" value="setting:core.mapeditor.toolbar=off"/>
+    </On>
+    <On id="core.mapeditor.item.view.toolbar.before" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.toolbar.before"/>
+      <Set name="menu" value="view.toolbar"/>
+      <Set name="text" value="!core.mapeditor.item.view.toolbar.before"/>
+      <Set name="emit" value="core.mapeditor.toolbar"/>
+      <Set name="params" value="place=before"/>
+      <Set name="order" value="30"/>
+      <Set name="check" value="setting:core.mapeditor.toolbar=before"/>
+    </On>
+    <On id="core.mapeditor.item.view.toolbar.after" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.toolbar.after"/>
+      <Set name="menu" value="view.toolbar"/>
+      <Set name="text" value="!core.mapeditor.item.view.toolbar.after"/>
+      <Set name="emit" value="core.mapeditor.toolbar"/>
+      <Set name="params" value="place=after"/>
+      <Set name="order" value="40"/>
+      <Set name="check" value="setting:core.mapeditor.toolbar=after"/>
     </On>
     <On id="core.mapeditor.item.view.statusbar" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.view.statusbar"/>

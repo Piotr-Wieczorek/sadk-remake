@@ -61,12 +61,12 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
 | Region | What it holds |
 |---|---|
 | toolbar | the menus of §3 |
-| icon bar | the file actions, the modes and three dialogs as icons (below), horizontal under the toolbar or vertical at a side |
+| icon bar | the file actions, the modes and three dialogs as icons (below); View, Toolbar places it: horizontal under the toolbar, off, or upright in front of or behind the object list, wrapping into a second column where the window is too low (the maintainer's tester, 2026-12-11: wide screens) [implemented: `EditorSettings.Toolbar`, `core.mapeditor.toolbar {place}`] |
 | Objects / Brushes | two tabs: the object list and the brush list (§4.2) |
 | Biome, section | the biome chosen in a drop-down, and the sections of the list (§4.2) |
 | Selection | the entries, each with a rendered icon on its left (the original's element list, `RefillElementList` S 00608160) |
 | map view | the game's renderer on the map, with the editor's overlay (the original's editor overlay, map-editor-devtools.md §3.12) |
-| minimap | the map from above, resizable; a click moves the view |
+| minimap | the map from above, flush in the window's top right corner beside the toolbar and the icon bar, over the map view's corner (the maintainer's tester, 2026-12-11: less distracting; `dock="windowtopright"`); a click moves the view |
 | currently used tool | the active tool's options (radius, strength, probability, the player a building belongs to, a harbour's direction, …) and its key bindings; it scrolls when they do not fit |
 | status bar | what lies under the cursor, the active tool and the map, in the fields the user chooses (below) |
 
@@ -101,8 +101,10 @@ A mode's icon stays pressed while the mode is active; every icon's tooltip names
 
 **Built from data** (the maintainer, 2026-12-10): the screen's regions are placed by `mapeditor/screen.xml` (an asset of
 `core.mapeditor`, so a mod overrides it: `<Region id=... dock="top|bottom|left|right|..." width=... height=... top=...>`; a
-bottom corner with `top` fits its content, at least its height and at most up to `top` pixels below the map view's top edge,
-and its options scroll past that: the tool panel grows up to the minimap [implemented]), and each
+bottom corner with `top` fits its content, at least its height and at most up to `top` pixels below the map view's top edge
+and never over a region in the window's corner on its side, and its options scroll past that: the tool panel grows up to the
+minimap [implemented]; `windowtopleft` and `windowtopright` stand flush in the window's corner, the top rows ending beside
+them), and each
 region, mode, left-panel tab, status field and overlay is an entry of an open registry (`Core.MapEditor.MapEditorParts`:
 `Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`). The
 menus and the icon bar are declared through intents, as the main menu's entries are (`core.mapeditor.addmenu`,
@@ -117,7 +119,7 @@ Delete). Only a text field takes it, while it is typed in: Enter, Escape or a cl
 every control under the screen, a mod's regions, tabs and panels included, also those added later (`EditorKeyboard`);
 dialogs and menus keep their keyboard while open [implemented].
 
-**The minimap** (`core.mapeditor.minimap`, placed at the top right by `mapeditor/screen.xml`) is the map from straight
+**The minimap** (`core.mapeditor.minimap`, placed in the window's top right corner by `mapeditor/screen.xml`) is the map from straight
 above, drawn as the match's minimap draws its overview (`RenderOverviewTexture` S 00680d90) and drawn again a moment after
 an edit; the view's frame is outlined on it, and a click or a drag with the left button moves the view there. [implemented]
 
@@ -247,7 +249,8 @@ a dialog has the keyboard, unless one of its fields takes the key (a text field'
 
 | Entry | Shows |
 |---|---|
-| Toolbar, Status bar, Object list | the screen's bars and the left panel (§2) |
+| Toolbar | a submenu: where the icon bar stands, horizontal, off, upright in front of the object list or upright behind it (§2), kept for the next session |
+| Status bar, Object list | the screen's bars and the left panel (§2) |
 | Start positions | the players' start positions |
 | Ambient sounds | the ambient sound sources and their ranges |
 | Blocked heights | the cells too steep to build or walk on |
@@ -272,7 +275,8 @@ S 0052e550: water no deeper than the data's maximum), so a mod that changes the 
 window of the map's data layers, the former map viewer's (`core.mapeditor.overlay.data.*`: the grid bits, resources,
 deposits, doodads, animals and their ranges, spawn points, ship routes, harbours with their exits and docks, start and
 chest positions, ambient sounds, continents, patterns), with their legend and everything the map holds about the cell
-under the cursor. [implemented; Toolbar, Status bar, Object list, Minimap as the regions' check boxes; Deposits and
+under the cursor. [implemented; Toolbar as a submenu of radio entries (a menu entry's `submenu` and a `setting:name=value`
+check), Status bar, Object list, Minimap as the regions' check boxes; Deposits and
 Doodads [TODO]: the game's object layer has no visibility per kind yet]
 
 **Tools**
@@ -508,7 +512,9 @@ tests `MirrorTests`]
   | Turned half round | 2 | one half turned by 180° about the map's centre onto the other: each player's side is the other's, seen from the opposite edge; the line between the halves runs between left and right or between top and bottom (at first the one that splits the map's longer side) |
   | Four quarters, mirrored | 4 | one quarter mirrored to the side, up or down, and both ways into the opposite corner (DnG's first preset) |
   | Four quarters, turned | 4 | one quarter turned by 90°, 180° and 270°; not exact on this grid (below) |
-  | Left and right, tilted by 30° | 2 | one half mirrored onto the other across a line 30° from upright, its top to the left and its bottom to the right (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image; exact on the cells, the corners beyond the line's reach have no partner |
+  | Line tilted 30° from upright | 2 | one half mirrored onto the other across a line 30° from upright, its top to the left and its bottom to the right (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image; exact on the cells, the corners beyond the line's reach have no partner |
+  | Line tilted 60° from upright | 2 | one half mirrored onto the other across a line 60° from upright (30° from level), its left end up (the maintainer's tester, 2026-12-11, as a separate preset): exact on the cells, but it does not keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven (below) |
+  | Four parts between two tilted lines | 4 | the 60° line and the line across it (30° from upright, its top to the right) cut the map into four parts (bottom, left, right, top); one is mirrored across either line and across both into the opposite part (the maintainer's tester, 2026-12-11); exact on the cells |
 
   A right click on a half or quarter in the map view makes it the original (at first the part of player 1's start position); a
   left click on a copy switches it off or on, on the original applies. The presets are picture buttons, three to a row, the
@@ -569,7 +575,7 @@ match), so the start positions are the only players' objects a mirror numbers. [
 | Turned half round | exact when the map's height is even; when it is odd, the line half a cell aside as left and right, or a top or bottom row left out |
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
-| Left and right, tilted by 30° | about a cell's middle (at first the cell nearest the map's middle), `(X, Y) → (−(X + 3Y) / 2, (Y − X) / 2)` about it: the plane's mirror across the line along direction 1 = `(4, −4)`; it takes the west step `(−8, 0)` to the south-east one `(4, 4)` and every vertex and cell onto a vertex and a cell [PROVEN: `MirrorTests`]. A rectangle is no mirror image of itself across a tilted line, so its corners beyond the line's reach (on a square map about a sixth of the cells) have no partner |
+| Tilted lines | about a cell's middle (at first the cell nearest the map's middle), with `a`, `b` the half columns from it: 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`; the line across it `(a, b) → ((3b − a) / 2, (a + b) / 2)`. Each lands every vertex and cell on a vertex and a cell [PROVEN: `MirrorTests`]. A rectangle is no mirror image of itself across a tilted line, so its corners beyond the line's reach (on a square map about a sixth of the cells) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
 choices where there are several (the side of the half-cell shift or the row left out) and recommends the exact preset (for two
@@ -578,10 +584,12 @@ without a partner stays as it is. A place on a mirror's line is its own image an
 the half its other coordinate points to; the lines between quarters go with the original's side, so the copies across them carry
 them. The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
 
-**The building spots** of the two sides after the tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
-on MP_2P_steinfjord: of 4299 cells compared away from the line and the edges, 969 building spots, 165 differ by the cliff
-markers, 18 by objects the placement rules refuse, none otherwise]: the heights, textures and objects are copied exactly,
-but two things of the game keep the sides from being identical to the cell. The game marks one cell of a steep step as a
+**The building spots** of the two sides after a tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
+on MP_2P_steinfjord. The line 30° from upright: of 4299 cells compared away from the line and the edges, 969 building spots,
+165 differ by the cliff markers, 18 by objects the placement rules refuse, none otherwise. The line 60° from upright: of
+4176 cells, 978 spots, 289 by the cliff markers, 72 by refused objects and 253 otherwise, mostly mines and large buildings,
+whose flag (direction 1) the mirror does not keep]: the heights, textures and objects are copied exactly, but for the line
+30° from upright two things of the game keep the sides from being identical to the cell. The game marks one cell of a steep step as a
 cliff (`CliffMarker::ResolveCell` S 0067bca0), chosen in the order of its pass over the map, so a mirrored step may be
 marked on its other cell; and a shipped map holds objects its own placement rules refuse (deposits on shore or mining
 cells), which the copy does not put down. [TODO, the maintainer's decision: a cliff rule that does not depend on the pass's
@@ -951,8 +959,9 @@ is the disc's vertex hexagon in red.
 **Heights** (H): options **radius** and **strength**.
 
 - Left click raises, right click lowers, held for as long as the button is pressed.
-- **Space** held with the left button smooths the ground in the radius instead (Space is the modifier, not a switch: the
-  maintainer's tester, 2026-12-11).
+- **Space** held smooths the ground in the radius under the cursor, for as long as it is held, without a button and without
+  a switch (the maintainer's tester, 2026-12-11); each hold is one undo step. The original's smoothing brush
+  (`SmoothElevationBrush` S 00601c00) is unreachable in its editor, so the key is the remake's.
 - **Shift** and **Ctrl** speed up raising, lowering and smoothing: each by two, both together by four.
 - The ground recomputes what a height change recomputes (map-editor-devtools.md §3.3: water, shore, slopes, building
   spots).
@@ -1151,8 +1160,9 @@ mode 15).
   rectangle); the selection (`EditorSession.Selection`) outlined in every mode, its count in the tool's panel; a button
   clears it as Esc does. The selection is not part of the map or of the history.
 - What uses the selection in version 1 (the maintainer, 2026-12-10): **Delete** (Edit, Delete selected objects) takes
-  every object in it away as Remove does, one undo step; Copy copies it ("Copy the selection"); Statistics counts it in a
-  column of its own; Fill stops at its edge [implemented].
+  every object in it away as Remove does, one undo step (the Delete key does so only while something is selected; without a
+  selection Delete turns the camera, as the original's Delete does: the maintainer's tester, 2026-12-11); Copy copies it
+  ("Copy the selection"); Statistics counts it in a column of its own; Fill stops at its edge [implemented].
 
 **The original's tool modes** (map-editor-devtools.md §2.3, §3.4–§3.8) are all ported, and each has its place: its Add
 categories are the object list's sections and the modes Start positions, Harbours and Routes; its elevation brushes are the

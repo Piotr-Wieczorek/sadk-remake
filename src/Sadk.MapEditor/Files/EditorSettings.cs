@@ -5,8 +5,8 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// The editor's settings (docs/remake/map-editor.md §2, §3; <see cref="SettingScope.User"/>, kept in the mod profile and listed in no
-/// section of the options): the maps opened last (File), the status bar's fields in the user's order (§2), and the last file and size
-/// of Render map (§3.1).
+/// section of the options): the maps opened last (File), the status bar's fields in the user's order (§2), the last file and size
+/// of Render map (§3.1), and where the icon bar stands (§2, View).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class EditorSettings : ISettingsStage
@@ -37,6 +37,16 @@ public sealed class EditorSettings : ISettingsStage
     public const string RenderHeight = "core.mapeditor.render.height";
 
     /// <summary>
+    /// Where the icon bar stands (View, Toolbar; the maintainer's tester, 2026-12-11): <see cref="ToolbarHorizontal"/> (where
+    /// <c>mapeditor/screen.xml</c> docks it, at first under the menu bar), <see cref="ToolbarOff"/>, <see cref="ToolbarBefore"/>
+    /// (upright, in front of the object list) or <see cref="ToolbarAfter"/> (upright, behind it, beside the map view).
+    /// </summary>
+    public const string Toolbar = "core.mapeditor.toolbar";
+
+    /// <summary>The icon bar's places (<see cref="Toolbar"/>).</summary>
+    public const string ToolbarHorizontal = "horizontal", ToolbarOff = "off", ToolbarBefore = "before", ToolbarAfter = "after";
+
+    /// <summary>
     /// How many maps File lists as opened last (map-editor.md §3: four).
     /// </summary>
     public static int RecentCount { get; set; } = 4;
@@ -50,6 +60,7 @@ public sealed class EditorSettings : ISettingsStage
         s.String(RenderFile, "", user, "Render map: the picture's file");
         s.Int(RenderWidth, 2048, user, "Render map: width");
         s.Int(RenderHeight, 2048, user, "Render map: height");
+        s.String(Toolbar, ToolbarHorizontal, user, "Where the icon bar stands");
     }
 
     /// <summary>
