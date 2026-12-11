@@ -90,6 +90,7 @@ editor's own pictures (SVG, the same on every system, later in the game's look):
 | | a dashed rectangle | Select |
 | ▶️ | a start (play) triangle | Start positions |
 | 🔻↩️ | a triangle with a turning arrow | Rotate |
+| | a triangle and its mirror image on either side of a dashed line | Mirror (§3.4) |
 | | separator | |
 | ⚓ | an anchor | Harbours |
 | | a buoy with a dotted line | Routes |
@@ -99,7 +100,9 @@ editor's own pictures (SVG, the same on every system, later in the game's look):
 A mode's icon stays pressed while the mode is active; every icon's tooltip names its entry and key.
 
 **Built from data** (the maintainer, 2026-12-10): the screen's regions are placed by `mapeditor/screen.xml` (an asset of
-`core.mapeditor`, so a mod overrides it: `<Region id=... dock="top|bottom|left|right|..." width=... height=...>`), and each
+`core.mapeditor`, so a mod overrides it: `<Region id=... dock="top|bottom|left|right|..." width=... height=... top=...>`; a
+bottom corner with `top` fits its content, at least its height and at most up to `top` pixels below the map view's top edge,
+and its options scroll past that: the tool panel grows up to the minimap [implemented]), and each
 region, mode, left-panel tab, status field and overlay is an entry of an open registry (`Core.MapEditor.MapEditorParts`:
 `Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`). The
 menus and the icon bar are declared through intents, as the main menu's entries are (`core.mapeditor.addmenu`,
@@ -217,7 +220,7 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 |---|---|
 | Undo, Redo | every edit undoable (§5) |
 | Environment | the environment editor (§3.3): the map's sky, light, colours and fog, its zones, water colour, weather, time of day, custom textures |
-| Mirror map | a fair multiplayer map from one part of it, or a part turned over (§3.4) |
+| Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over |
 | Resize map | a new size, the map stretched to it or placed freely on it (§3.5) |
 | Water shader | the map's water look |
 | Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
@@ -432,8 +435,11 @@ pictures have no words, the difference between a preset and a flip, and what the
 there is no preview, and nothing tells what happens to the players' start positions, buildings and ship routes. The
 remake's tool does the same jobs and says what it does at every step, and the user chooses what it applies to.
 
-The dialog asks two questions in words, each with a preview on the minimap and in the map view that shows the result
-before Apply; Apply is one undoable step (§5).
+Mirror is a mode on the icon bar (the maintainer's tester, 2026-12-11: beside Copy and Rotate, whose transforms it shares),
+its icon a triangle and its mirror image on either side of a dashed line; the Edit menu's "Mirror map" chooses it. Its tool
+panel asks two questions in words; the map view and the minimap show the result before Apply, as Rotate draws its
+triangles: the original part lit white, its copies blue, a copy switched off faint. Apply (its button, Enter or a click on
+the original part) is one undoable step (§5).
 
 **1. What to do**
 
@@ -448,12 +454,14 @@ before Apply; Apply is one undoable step (§5).
   | Four quarters, mirrored | 4 | one quarter mirrored to the side, down, and both ways into the opposite corner (DnG's first preset) |
   | Four quarters, turned | 4 | one quarter turned by 90°, 180° and 270°; not exact on this grid (below) |
 
-  Which part is the original is chosen with a click on the preview (any half or quarter, not only the top left one).
+  Which part is the original is chosen with a click on it in the map view or on the minimap (any half or quarter, not only
+  the top left one); a click on a copy switches it off or on.
 - **Turn a part over**: a part of the map, dragged as a rectangle on the map or typed as from–to cells (DnG's range),
   turned over from left to right, from top to bottom or both, and put back where it was or at another place, shown as
   a frame on the map (what DnG's offset sets).
 
-**2. What it applies to**: check boxes, all on at first.
+**2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part holds), the
+height, and the rows below, all on at first.
 
 | Layer | What happens |
 |---|---|
@@ -485,7 +493,7 @@ mirror lands exactly on cells only where it keeps the rows' offset:
 | Four quarters, mirrored | as left and right and top and bottom together |
 | Four quarters, turned | never exact (a quarter turn does not fit a triangular lattice): the cells are resampled to the nearest |
 
-The dialog shows this line for the chosen preset and this map, and recommends the exact choice (for two players on a
+The tool panel shows this line for the chosen preset and this map, and recommends the exact choice (for two players on a
 map of even height, the half turn). Where a preset is half a cell off, the user chooses the side the copy shifts to,
 and the preview shows it. The heights and everything else on the vertex grid follow the same centre and are exact
 wherever the cells are.
@@ -854,9 +862,14 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 - **Copy the selection** (a check box; the maintainer, 2026-12-10): with a selection, the first click copies the selected
   cells instead of the hexagon, kept as they lie around the clicked cell [implemented].
 
-- What is copied (check boxes): **textures, deposits, animals, doodads, blocking doodads, resources, ambient sounds,
-  caves** [implemented]: an ambient sound where the cell has none (the original's `useAmbient`), a cave (an animal spawn
-  point, the remake's) where the spawn-point tool may place one. Buildings are not offered: a map keeps none.
+- **What is copied** [implemented]: a tree of the layers **textures, deposits, animals, doodads, blocking doodads,
+  resources, ambient sounds, caves**, each with the types the copy in hand holds and how often (cells; vertices for the
+  doodads), named as the object list names them; each layer and each type has its check box (the maintainer's tester,
+  2026-12-11: a very fine choice of what is copied over). A layer is on when it takes all its types, half on when it takes
+  some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy
+  while the editor runs (`PasteOptions.Skipped`); the presets set the layers only. An ambient sound is put down where the
+  cell has none (the original's `useAmbient`), a cave (an animal spawn point, the remake's) where the spawn-point tool may
+  place one. Buildings are not offered: a map keeps none.
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
 - **Height**: **off** (the heights are not copied), **no change** (copied as they are), **add** (the copied relief over
@@ -900,8 +913,8 @@ players (the maintainer, 2026-12-10). The remake's own tool: the original's edit
 the part that is copied. The targets are the same triangle turned about the centre, partly transparent and blue, without
 a border: where the copies land; a target switched off is drawn faint.
 
-- What is copied (check boxes) and **Height** (**off**, **no change**, **add**, **subtract**): Copy's, the same options
-  and the same rows in the tool panel (Copy's flips are not offered).
+- **What is copied** and **Height** (**off**, **no change**, **add**, **subtract**): Copy's, the same options and the same
+  rows in the tool panel (Copy's flips are not offered); the tree lists the held triangle's types (none while it turns).
 - **Exact on this grid**: the vertices form an equilateral triangular lattice (`graphics.xml` `<Map scaling="1.5 0.001
   1.2990375"/>`: the rows' step is the columns' times √3/2, rendering.md §2.1), and so do the cells' centres; a turn
   by a multiple of 60° about a cell's centre therefore lands every cell and vertex on a cell and a vertex (computed in

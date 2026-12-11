@@ -38,6 +38,8 @@
 !core.mapeditor.copy.paste	Kopie absetzen
 !core.mapeditor.copy.preset	Die Einfüge-Vorgaben des Original-Editors
 !core.mapeditor.copy.preset.own	Eigene Wahl
+!core.mapeditor.copy.what	Was kopiert wird
+!core.mapeditor.copy.what.tip	Eine Ebene aufklappen, um ihre Arten einzeln zu wählen
 !core.mapeditor.copy.patterns	Texturen
 !core.mapeditor.copy.deposits	Vorkommen
 !core.mapeditor.copy.animals	Tiere

@@ -35,6 +35,9 @@ public sealed class EditorScreen : IDisposable
     readonly List<(MenuItem Item, InputEventKey Key)> shortcuts = new();
     readonly List<(Button Button, IconItem Item)> iconButtons = new();
     readonly List<(PopupMenu Menu, int Index, MenuItem Item)> checks = new();
+    // the corner regions that fit their content (a bottom corner's `top`): the region, its least height, the line it grows up to
+    readonly List<(Control Region, int Height, int Top)> growing = new();
+    Control? view;
     bool dirty = true;
 
     internal EditorScreen(MapEditorMod mod, EditorContext context, Control ui)
@@ -96,7 +99,8 @@ public sealed class EditorScreen : IDisposable
         main.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         root.AddChild(main);
         var middle = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        var centre = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var centre = view = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        growing.Clear();
         var lefts = new List<Control>();
         var rights = new List<Control>();
         var bottoms = new List<Control>();
@@ -127,6 +131,8 @@ public sealed class EditorScreen : IDisposable
                     break;
                 case var corner:
                     Float(centre, control, corner, width, height);
+                    if (corner.StartsWith("bottom", StringComparison.Ordinal) && (int?)e.Attribute("top") is int top)
+                        growing.Add((control, height, top));
                     break;
             }
         }
@@ -152,6 +158,41 @@ public sealed class EditorScreen : IDisposable
         }
         catch (Exception e) when (e is IOException or System.Xml.XmlException) { GD.PushError($"core.mapeditor: {File}: {e.Message}"); }
         return [];
+    }
+
+    // the bottom corner regions with a `top` as high as their content wants, at least their height, at most up to their top line
+    // (over the map view's top); past it their scroll areas scroll
+    void Fit()
+    {
+        if (view is null) return;
+        foreach (var (region, height, top) in growing)
+        {
+            float room = Math.Max(height, view.Size.Y - top - 8);
+            float h = Math.Clamp(Wanted(region), height, room);
+            if (Math.Abs(region.OffsetTop + h + 8) > 0.5f) region.OffsetTop = -h - 8;
+        }
+    }
+
+    // a region's height with its scroll areas shown whole: its least height and what its scroll areas hide
+    static float Wanted(Control region)
+    {
+        float hidden = 0;
+        void Walk(Node n)
+        {
+            foreach (var child in n.GetChildren())
+            {
+                if (child is ScrollContainer s && s.VerticalScrollMode != ScrollContainer.ScrollMode.Disabled)
+                {
+                    foreach (var inner in s.GetChildren())
+                        if (inner is Control { Visible: true } c && !c.IsQueuedForDeletion())
+                            hidden += Math.Max(0, c.GetCombinedMinimumSize().Y - s.GetCombinedMinimumSize().Y);
+                    continue;
+                }
+                Walk(child);
+            }
+        }
+        Walk(region);
+        return region.GetCombinedMinimumSize().Y + hidden;
     }
 
     // a region floating over the map view at a corner
@@ -544,6 +585,7 @@ public sealed class EditorScreen : IDisposable
     /// </summary>
     internal void Frame()
     {
+        Fit();
         if (!dirty && statusAt == context.Hover) return;
         bool all = dirty;
         dirty = false;

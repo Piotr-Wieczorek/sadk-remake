@@ -37,6 +37,7 @@ public sealed class RotateMode : EditorMode
     readonly PasteOptionsPanel panel;
     MapTurn? turn;
     bool held;
+    MapCopy? source;
     int sectorCount = 6;
     OptionButton? sectors;
     readonly List<CheckBox> targetBoxes = new();
@@ -44,7 +45,7 @@ public sealed class RotateMode : EditorMode
 
     public RotateMode(EditorContext context) : base(context)
     {
-        panel = new PasteOptionsPanel(() => Context.Shaping.Paste, RedrawCursor);
+        panel = new PasteOptionsPanel(() => Context.Shaping.Paste, RedrawCursor) { Context = context };
     }
 
     public override string Help => "!core.mapeditor.rotate.help";
@@ -158,6 +159,8 @@ public sealed class RotateMode : EditorMode
             int count = sectors.GetItemId((int)i);
             if (turn is not null) turn.Sectors = count;
             sectorCount = count;
+            source = null;
+            ShowSource();
             FillTargets();
             RedrawCursor();
         };
@@ -169,7 +172,16 @@ public sealed class RotateMode : EditorMode
         box.AddChild(new HSeparator());
         box.AddChild(panel.Build(flips: false));
         FillTargets();
+        ShowSource();
         return box;
+    }
+
+    // what the held triangle holds, listed under the panel's layers (taken once per hold); nothing while it turns
+    void ShowSource()
+    {
+        if (turn is null || !held) source = null;
+        else source ??= turn.Capture(Context.Session.World);
+        panel.Show(source);
     }
 
     // a check box per target, by its turn
@@ -217,10 +229,13 @@ public sealed class RotateMode : EditorMode
             if (turn is null) return false;
             turn = null;
             held = false;
+            source = null;
+            ShowSource();
             RedrawCursor();
             return true;
         }
         if (at is not { } p) return false;
+        bool wasHeld = held;
         if (turn is null)
         {
             turn = new MapTurn { Centre = p.Cell.SampleVertex, Sectors = sectorCount };
@@ -244,6 +259,8 @@ public sealed class RotateMode : EditorMode
             }
             else held = false;
         }
+        if (!(wasHeld && held)) source = null;
+        ShowSource();
         RedrawCursor();
         return true;
     }

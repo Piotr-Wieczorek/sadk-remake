@@ -4,6 +4,7 @@ using Core.Game.Map;
 using Core.MapEditor;
 using Core.MapEditor.Shaping;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Tests.Simulation;
@@ -108,6 +109,72 @@ public sealed class ShapingCopyTests
         }
         edit.Undo(added);
         Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// The fine choice of what is copied (map-editor.md §4.3, Copy: "What is copied"): a copy lists its types by layer with how often
+    /// they are there, and a type switched off is not put down while the others of its layer are; the switch outlives a clone.
+    /// </summary>
+    [Fact]
+    public void ATypeSwitchedOffIsNotPutDown()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var registry = MatchKit.Registry;
+        var edit = new MapEditing(world);
+        var from = resources.Deposits.First(d => d.Definition?.TreeTypes.Count > 0).Cell;
+        var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 8);
+        var contents = copy.Contents(registry);
+        Assert.Equal(copy.Cells.Count(c => c.Pattern >= 0), contents.Where(c => c.Layer == PasteLayer.Patterns).Sum(c => c.Count));
+        Assert.Equal(copy.Cells.Count(c => c.Deposit is not null), contents.Where(c => c.Layer == PasteLayer.Deposits).Sum(c => c.Count));
+        Assert.Equal(copy.Vertices.Count(v => v.Doodad is not null),
+            contents.Where(c => c.Layer is PasteLayer.Doodads or PasteLayer.BlockingDoodads).Sum(c => c.Count));
+        var o = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Animals = false, Doodads = false, BlockingDoodads = false,
+            Resources = false, Ambients = false, Caves = false };
+        var to = new MapPos(from.X > map.Width / 2 ? from.X - 25 : from.X + 25, from.Y);
+        var target = copy.CellsAt(to, o, map.Width, map.Height).ToList();
+        Dictionary<RegistryEntry, int> Deposits() => target.Select(c => resources.DepositAt(c)?.Type).OfType<RegistryEntry>()
+            .GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count());
+        Dictionary<RegistryEntry, int> Added(Dictionary<RegistryEntry, int> before) => Deposits()
+            .Select(kv => (kv.Key, kv.Value - before.GetValueOrDefault(kv.Key))).Where(t => t.Item2 > 0).ToDictionary();
+        var before = Deposits();
+
+        // every type taken: the types that land there
+        edit.Begin("all");
+        copy.Paste(edit, WholeDisc.Instance, to, o);
+        var all = edit.End();
+        var landed = Added(before);
+        edit.Undo(all);
+        Assert.NotEmpty(landed);
+        var tree = landed.Keys.OrderBy(t => t.Key, StringComparer.Ordinal).First();
+        Assert.Contains(contents, c => c.Layer == PasteLayer.Deposits && c.Entry == tree);
+
+        o.Take(tree, false);
+        Assert.False(o.Puts(PasteLayer.Deposits, tree));
+        var other = o.Clone();
+        Assert.True(other.Skipped.SetEquals(o.Skipped));
+        other.Take(tree, true);
+        Assert.False(o.Takes(tree));
+        edit.Begin("skipped");
+        copy.Paste(edit, WholeDisc.Instance, to, o);
+        var skipped = edit.End();
+        var without = Added(before);
+        Assert.DoesNotContain(tree, without.Keys);
+        foreach (var (type, n) in landed)
+            if (type != tree) Assert.Equal(n, without.GetValueOrDefault(type));
+        edit.Undo(skipped);
+
+        // a layer's switch and its types are apart: the layer off puts nothing of it down, whatever its types
+        foreach (var layer in Enum.GetValues<PasteLayer>())
+        {
+            var p = new PasteOptions();
+            Assert.True(p.Uses(layer));
+            p.Use(layer, false);
+            Assert.False(p.Uses(layer));
+            Assert.False(p.Puts(layer, tree));
+        }
     }
 
     /// <summary>

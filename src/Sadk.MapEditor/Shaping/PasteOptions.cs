@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Lua;
+using Sadk.Engine.Registry;
 
 namespace Core.MapEditor.Shaping;
 
@@ -24,6 +25,45 @@ public enum HeightPaste
     /// <summary>3: the copied heights taken away from the ground where it is put down.</summary>
     Subtract,
 }
+
+/// <summary>
+/// The layers of what a copy puts down (docs/remake/map-editor.md §4.3, Copy: "What is copied"), each a category of
+/// <see cref="PasteOptions"/>, in the tool panel's order.
+/// </summary>
+[ModApi(Since = "0.3")]
+public enum PasteLayer
+{
+    /// <summary><see cref="PasteOptions.Patterns"/>.</summary>
+    Patterns,
+
+    /// <summary><see cref="PasteOptions.Deposits"/>.</summary>
+    Deposits,
+
+    /// <summary><see cref="PasteOptions.Animals"/>.</summary>
+    Animals,
+
+    /// <summary><see cref="PasteOptions.Doodads"/>.</summary>
+    Doodads,
+
+    /// <summary><see cref="PasteOptions.BlockingDoodads"/>.</summary>
+    BlockingDoodads,
+
+    /// <summary><see cref="PasteOptions.Resources"/>.</summary>
+    Resources,
+
+    /// <summary><see cref="PasteOptions.Ambients"/>.</summary>
+    Ambients,
+
+    /// <summary><see cref="PasteOptions.Caves"/>.</summary>
+    Caves,
+}
+
+/// <summary>
+/// A type a copy holds (<see cref="MapCopy.Contents"/>): its layer, its registry entry and how often it is there (cells; vertices for
+/// the doodads).
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct CopyContent(PasteLayer Layer, RegistryEntry Entry, int Count);
 
 /// <summary>
 /// What a copy puts down (docs/remake/map-editor.md §4.3, Copy), the original's paste preset (<c>ai::editor::EditorListItem</c>,
@@ -72,6 +112,71 @@ public sealed class PasteOptions
     public HeightPaste Height { get; set; } = HeightPaste.NoChange;
 
     /// <summary>
+    /// The types left out of their layers (<see cref="SkipKey"/>): a layer puts down only the types it takes (the remake's; the
+    /// maintainer's tester, 2026-12-11: a very fine choice of what is copied over). Kept while the editor runs, across copies and
+    /// presets, so a type switched off stays off for the next copy.
+    /// </summary>
+    public HashSet<string> Skipped { get; private set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a layer is on.
+    /// </summary>
+    public bool Uses(PasteLayer layer) => layer switch
+    {
+        PasteLayer.Patterns => Patterns,
+        PasteLayer.Deposits => Deposits,
+        PasteLayer.Animals => Animals,
+        PasteLayer.Doodads => Doodads,
+        PasteLayer.BlockingDoodads => BlockingDoodads,
+        PasteLayer.Resources => Resources,
+        PasteLayer.Ambients => Ambients,
+        PasteLayer.Caves => Caves,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Switches a layer on or off.
+    /// </summary>
+    public void Use(PasteLayer layer, bool on)
+    {
+        switch (layer)
+        {
+            case PasteLayer.Patterns: Patterns = on; break;
+            case PasteLayer.Deposits: Deposits = on; break;
+            case PasteLayer.Animals: Animals = on; break;
+            case PasteLayer.Doodads: Doodads = on; break;
+            case PasteLayer.BlockingDoodads: BlockingDoodads = on; break;
+            case PasteLayer.Resources: Resources = on; break;
+            case PasteLayer.Ambients: Ambients = on; break;
+            case PasteLayer.Caves: Caves = on; break;
+        }
+    }
+
+    /// <summary>
+    /// Whether a type is taken (not <see cref="Skipped"/>); its layer decides on its own.
+    /// </summary>
+    public bool Takes(RegistryEntry type) => !Skipped.Contains(SkipKey(type));
+
+    /// <summary>
+    /// Takes a type again or leaves it out.
+    /// </summary>
+    public void Take(RegistryEntry type, bool on)
+    {
+        if (on) Skipped.Remove(SkipKey(type));
+        else Skipped.Add(SkipKey(type));
+    }
+
+    /// <summary>
+    /// Whether a type of a layer is put down: the layer is on and takes the type.
+    /// </summary>
+    public bool Puts(PasteLayer layer, RegistryEntry type) => Uses(layer) && Takes(type);
+
+    /// <summary>
+    /// A type's key in <see cref="Skipped"/>: its registry kind and key.
+    /// </summary>
+    public static string SkipKey(RegistryEntry type) => $"{type.Kind.Name}:{type.Key}";
+
+    /// <summary>
     /// The options of a preset of <c>copypaste.lua</c>: everything off and the heights left, as
     /// <c>nMenu::Debug::FindOrAddPasteSetting</c> S 00608f50 makes a preset, until the script's calls set them.
     /// </summary>
@@ -84,7 +189,12 @@ public sealed class PasteOptions
     /// <summary>
     /// A copy of the options.
     /// </summary>
-    public PasteOptions Clone() => (PasteOptions)MemberwiseClone();
+    public PasteOptions Clone()
+    {
+        var c = (PasteOptions)MemberwiseClone();
+        c.Skipped = new HashSet<string>(Skipped, StringComparer.Ordinal);
+        return c;
+    }
 
     /// <summary>
     /// The original's <c>heightMode</c> as the paste reads it (<c>MapEditor_PasteCell</c> S 00601300): 0 off, 2 add, 3 subtract,

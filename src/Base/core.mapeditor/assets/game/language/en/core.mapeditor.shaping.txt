@@ -38,6 +38,8 @@
 !core.mapeditor.copy.paste	Put down copy
 !core.mapeditor.copy.preset	The original editor's paste presets
 !core.mapeditor.copy.preset.own	Own choice
+!core.mapeditor.copy.what	What is copied
+!core.mapeditor.copy.what.tip	Open a layer to choose its types one by one
 !core.mapeditor.copy.patterns	Textures
 !core.mapeditor.copy.deposits	Deposits
 !core.mapeditor.copy.animals	Animals

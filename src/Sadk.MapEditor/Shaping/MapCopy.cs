@@ -53,6 +53,43 @@ public sealed class MapCopy
     public int BaseHeight => Vertices.Count == 0 ? 0 : Vertices.Min(v => v.Height);
 
     /// <summary>
+    /// What the copy holds, by layer and type, each with how often it is there (cells; vertices for the doodads), in the layers'
+    /// order and by key within a layer: the rows of the tool panel's "What is copied" (<see cref="PasteOptionsPanel"/>). A type
+    /// the registry no longer has is left out, as the paste skips it.
+    /// </summary>
+    public List<CopyContent> Contents(Sadk.Engine.Registry.Registry? registry)
+    {
+        var counts = new Dictionary<(PasteLayer Layer, RegistryEntry Entry), int>();
+        void Count(PasteLayer layer, string kind, string? key)
+        {
+            if (key is null || registry is null || !registry.TryGet(kind, key, out var e)) return;
+            counts[(layer, e)] = counts.GetValueOrDefault((layer, e)) + 1;
+        }
+        void CountId(PasteLayer layer, string kind, int id)
+        {
+            if (id < 0 || registry is null || !registry.TryGetById(kind, id, out var e)) return;
+            counts[(layer, e)] = counts.GetValueOrDefault((layer, e)) + 1;
+        }
+        foreach (var c in Cells)
+        {
+            CountId(PasteLayer.Patterns, BaseKinds.Pattern, c.Pattern);
+            Count(PasteLayer.Deposits, BaseKinds.Deposit, c.Deposit);
+            Count(PasteLayer.Animals, BaseKinds.Animal, c.Animal);
+            if (c.Resource is { } r) CountId(PasteLayer.Resources, BaseKinds.Good, r.Type);
+            Count(PasteLayer.Ambients, BaseKinds.Sound, c.Ambient);
+            Count(PasteLayer.Caves, BaseKinds.SpawnPointType, c.Cave);
+        }
+        foreach (var v in Vertices)
+        {
+            if (v.Doodad is not { } key || registry is null || !registry.TryGet(BaseKinds.Doodad, key, out var d)) continue;
+            var layer = d.Definition is DoodadDef { Blocking: true } ? PasteLayer.BlockingDoodads : PasteLayer.Doodads;
+            counts[(layer, d)] = counts.GetValueOrDefault((layer, d)) + 1;
+        }
+        return counts.Select(kv => new CopyContent(kv.Key.Layer, kv.Key.Entry, kv.Value))
+            .OrderBy(c => c.Layer).ThenBy(c => c.Entry.Key, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
     /// The capture (<c>nMenu::Debug::Update</c> S 00609130, the copy branch, with <c>MapCellInfo_Query</c> S 006011b0): every
     /// vertex of the hex disc of <paramref name="radius"/> around <paramref name="centre"/> (a cell's sample vertex) that lies in
     /// the vertex grid and that the tools reach (<see cref="IEditorReach"/>), with its height and the doodad at exactly it; and
@@ -160,7 +197,8 @@ public sealed class MapCopy
     /// <item>The doodads, each at its vertex where no doodad stands exactly there (<c>FindDoodadAtFinePos</c>).</item>
     /// </list>
     /// The original handles one vertex record at a time (its height, its cell's objects, its doodad); the remake puts down all
-    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped. <c>useBuilding</c> is not
+    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped, and so is a type the options
+    /// leave out (<see cref="PasteOptions.Skipped"/>, the remake's). <c>useBuilding</c> is not
     /// offered (a map keeps no buildings). Returns how many things were put down.
     /// </summary>
     public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o)
@@ -185,6 +223,8 @@ public sealed class MapCopy
         var resources = world.System<ResourceSystem>();
         var doodads = world.System<DoodadSystem>();
         int done = 0;
+        // a type of a layer the options take (PasteOptions.Skipped); a type the registry does not know is not put down anyway
+        bool TakesId(string kind, int id) => registry is null || !registry.TryGetById(kind, id, out var e) || o.Takes(e);
         FinePos Target(int x, int y)
         {
             var (tx, ty) = place(x, y);
@@ -221,36 +261,38 @@ public sealed class MapCopy
         {
             var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
             if (!map.InMap(cell) || !cells.Contains(cell)) continue;
-            if (o.Patterns && c.Pattern != -1 && map.PatternAt(cell) != c.Pattern)
+            if (o.Patterns && c.Pattern != -1 && map.PatternAt(cell) != c.Pattern && TakesId(BaseKinds.Pattern, c.Pattern))
             {
                 edit.SetPattern(cell, c.Pattern);
                 done++;
             }
             if (o.Deposits && c.Deposit is { } dk && registry is not null && registry.TryGet(BaseKinds.Deposit, dk, out var deposit)
-                && resources.DepositAt(cell) is null && deposit.Definition is DepositDef def && resources.CanPlaceDepositAt(cell, def))
+                && o.Takes(deposit) && resources.DepositAt(cell) is null && deposit.Definition is DepositDef def
+                && resources.CanPlaceDepositAt(cell, def))
             {
                 edit.AddDeposit(deposit, cell);
                 done++;
             }
             if (o.Animals && c.Animal is { } ak && registry is not null && registry.TryGet(BaseKinds.Animal, ak, out var animal)
-                && resources.AnimalsAt(cell).Count == 0 && map.Grid.IsWalkable(MapGrid.Of(cell)))
+                && o.Takes(animal) && resources.AnimalsAt(cell).Count == 0 && map.Grid.IsWalkable(MapGrid.Of(cell)))
             {
                 edit.AddAnimal(animal, cell);
                 done++;
             }
-            if (o.Resources && c.Resource is { } r && map.ResourceAt(cell) != r && map.CanHoldResourceAt(cell, r.Type))
+            if (o.Resources && c.Resource is { } r && map.ResourceAt(cell) != r && TakesId(BaseKinds.Good, r.Type)
+                && map.CanHoldResourceAt(cell, r.Type))
             {
                 edit.SetResource(cell, r);
                 done++;
             }
             if (o.Ambients && c.Ambient is { } sk && registry is not null && registry.TryGet(BaseKinds.Sound, sk, out var sound)
-                && edit.CanPlaceAmbient(cell))
+                && o.Takes(sound) && edit.CanPlaceAmbient(cell))
             {
                 edit.AddAmbient(sound.Id, cell);
                 done++;
             }
             if (o.Caves && c.Cave is { } ck && registry is not null && registry.TryGet(BaseKinds.SpawnPointType, ck, out var cave)
-                && edit.CanPlaceSpawn(cell) && edit.AddSpawn(cave, cell).IsValid)
+                && o.Takes(cave) && edit.CanPlaceSpawn(cell) && edit.AddSpawn(cave, cell).IsValid)
                 done++;
         }
         if (o.Doodads || o.BlockingDoodads)
@@ -258,7 +300,7 @@ public sealed class MapCopy
             {
                 if (v.Doodad is not { } key || registry is null || !registry.TryGet(BaseKinds.Doodad, key, out var doodad)) continue;
                 bool blocking = doodad.Definition is DoodadDef { Blocking: true };
-                if (blocking ? !o.BlockingDoodads : !o.Doodads) continue;
+                if ((blocking ? !o.BlockingDoodads : !o.Doodads) || !o.Takes(doodad)) continue;
                 var t = Target(v.X, v.Y);
                 if (!map.InVertexGrid(t) || !isReached(t) || doodads.FindAt(t) is not null) continue;
                 edit.AddDoodad(doodad, t);

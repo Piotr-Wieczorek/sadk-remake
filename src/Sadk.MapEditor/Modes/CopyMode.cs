@@ -35,7 +35,7 @@ public sealed class CopyMode : EditorMode
 
     public CopyMode(EditorContext context) : base(context)
     {
-        panel = new PasteOptionsPanel(() => Context.Shaping.Paste, RedrawCursor);
+        panel = new PasteOptionsPanel(() => Context.Shaping.Paste, RedrawCursor) { Context = context };
         var s = Context.Shaping;
         s.Presets ??= PastePresets.Read(Context.Render.Vfs, m => Context.Mod.Log.Warning(m));
         s.Kept ??= KeptCopies.Read(Context.Render.Vfs, Context.Registry, m => Context.Mod.Log.Warning(m));
@@ -160,7 +160,7 @@ public sealed class CopyMode : EditorMode
     // the panel shows the options and what is in hand
     void Fill()
     {
-        panel.Fill();
+        panel.Show(Context.Shaping.Copy);
         if (kept is not null)
         {
             kept.Clear();

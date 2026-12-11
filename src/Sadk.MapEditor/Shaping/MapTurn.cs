@@ -146,13 +146,19 @@ public sealed class MapTurn
     }
 
     /// <summary>
-    /// The turn made in the open edit: the source copied (<see cref="MapCopy.Capture(World, FinePos, IEnumerable{FinePos}, int,
-    /// bool)"/>, each cell by its centre) and put down turned at every target switched on (<see cref="MapCopy.PasteTurned"/>);
+    /// The source copied (<see cref="MapCopy.Capture(World, FinePos, IEnumerable{FinePos}, int, bool)"/>, each cell by its centre):
+    /// what the turn puts down, and what the tool panel lists while the triangle is held.
+    /// </summary>
+    public MapCopy Capture(World world) =>
+        MapCopy.Capture(world, Centre, SourceVertices(world.System<MapSystem>()), (int)Math.Ceiling(Size), cellsBySample: true);
+
+    /// <summary>
+    /// The turn made in the open edit: the source copied (<see cref="Capture"/>) and put down turned at every target switched on (<see cref="MapCopy.PasteTurned"/>);
     /// what would land outside the map is cut off. Returns how many things were put down.
     /// </summary>
     public int Apply(MapEditing edit, PasteOptions o)
     {
-        var copy = MapCopy.Capture(edit.World, Centre, SourceVertices(edit.Map), (int)Math.Ceiling(Size), cellsBySample: true);
+        var copy = Capture(edit.World);
         int done = 0;
         for (int k = 1; k < Sectors; k++)
             if (Targets[k]) done += copy.PasteTurned(edit, Centre, o, k * Step);
