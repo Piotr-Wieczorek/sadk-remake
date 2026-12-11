@@ -25,13 +25,15 @@
 !core.mapeditor.harbours.check.harbournexttoit	Kein Hafen hier: daneben steht schon ein Hafen
 !core.mapeditor.harbours.check.notonland	Kein Hafen hier: das Feld liegt auf keinem Land
 !core.mapeditor.harbours.check.nowayout	Kein Hafen hier: in keiner Richtung ein Weg hinaus auf freies Wasser
-!core.mapeditor.routes.help	Einen Hafen, dann einen anderen anklicken: neue Route · Boje anklicken: ihre Route wählen, Route ziehen zum Formen · Rechtsklick auf eine Boje: Route entfernen
+!core.mapeditor.routes.help	Klick auf einen blauen Bojenplatz eines Hafens, dann auf einen eines anderen Hafens: eine neue Route dazwischen · Klick auf eine Boje: ihre Route wählen, die Route ziehen, um sie zu formen · Rechtsklick auf eine Boje: die Route entfernen
 !core.mapeditor.routes.add	Neue Route
 !core.mapeditor.routes.shape	Route formen
 !core.mapeditor.routes.remove	Route entfernen
-!core.mapeditor.routes.second	Jetzt den Hafen anklicken, zu dem die Route führt
-!core.mapeditor.routes.noway	Keine Route: die beiden Häfen haben keine freien Ausfahrten, die Wasser ohne andere Route verbindet
+!core.mapeditor.routes.second	Jetzt auf einen Bojenplatz des Hafens klicken, zu dem die Route führt
+!core.mapeditor.routes.noway	Keine Route: kein Wasser verbindet die beiden Bojenplätze, ohne eine andere Route zu kreuzen
 !core.mapeditor.routes.blocked	Dort kann die Route nicht verlaufen: sie behält ihren letzten Weg
+!core.mapeditor.routes.spot	Auf einen der Bojenplätze des Hafens (blau) klicken: dort beginnt oder endet die Route
+!core.mapeditor.routes.near	Diese Bojenplätze lassen sich nicht verbinden: sie müssen zu zwei Häfen gehören und mehr als zwei Zellen auseinanderliegen
 !core.mapeditor.copy.help	Erster Linksklick: kopieren, was unter dem Sechseck liegt · weitere Linksklicks: Kopie absetzen · Rechtsklick: verwerfen · Strg + Mausrad: Radius
 !core.mapeditor.copy.paste	Kopie absetzen
 !core.mapeditor.copy.preset	Die Einfüge-Vorgaben des Original-Editors

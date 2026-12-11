@@ -295,6 +295,11 @@ public sealed class MapCopy
                 done++;
             }
         }
+        // [original-bug] S 00602780: the original pastes every cell (its height, then its objects, MapEditor_PasteCell S 00601300)
+        // and flushes the elevation (MapModifier_FlushDirtyRects) after the last, so a deposit is tested against the cliff
+        // markers of the ground before the paste; the remake brings them up to date for the new heights first (MapEditing.Show,
+        // the same undo step), so each object is tested against the ground it lands on
+        if (o.Height != HeightPaste.Off && done > 0) edit.Show();
         // a cell is put down when one of its copied vertices lands where the tools reach, as the original's records carry their
         // cell's objects with each vertex (a cell at the disc's rim keeps its sample vertex outside it)
         var cells = new HashSet<MapPos>();

@@ -1,4 +1,5 @@
 using Sadk.Engine;
+using Sadk.Engine.Simulation;
 
 namespace Core.MapEditor.Mirror;
 
@@ -22,6 +23,15 @@ public enum MirrorPreset
 
     /// <summary>Four players: one quarter turned by 90°, 180° and 270° about the map's centre.</summary>
     QuartersTurned,
+
+    /// <summary>
+    /// Two players: one half mirrored onto the other across a line 30° from upright, its top to the left and its bottom to the
+    /// right in the map view (the maintainer's tester, 2026-12-11): the line runs along direction 1 ↔ 4 of the hex grid, the way
+    /// from a building's anchor to its flag, so a building spot lands on a building spot with its flag where the mirrored flag
+    /// lies and both sides are the same to build on. The lattice's own mirror: every cell lands on a cell, with no fit to choose;
+    /// the map's corners beyond the line's reach have no partner.
+    /// </summary>
+    Tilted,
 }
 
 /// <summary>
@@ -111,9 +121,28 @@ public static class MirrorFits
             MirrorPreset.HalfTurn => halfTurn,
             MirrorPreset.QuartersMirrored => leftRight.SelectMany(lr => topBottom.Select(tb =>
                 new MirrorFit(lr.C, tb.D, tb.T, (FitKind)Math.Max((int)lr.Kind, (int)tb.Kind), lr.Text + "|" + tb.Text))).ToList(),
+            MirrorPreset.Tilted => [At(preset, Middle(width, height))],
             _ => halfTurn.Select(f => f with { Kind = FitKind.Resampled }).ToList(),
         };
     }
+
+    /// <summary>
+    /// The one way of a preset about a chosen centre (docs/remake/map-editor.md §3.4, "Centre"): its lines through the cell's
+    /// sample vertex, which every preset maps onto the lattice's cells (a line through a cell's middle is on the cells for both
+    /// mirrors, and the half turn's centre with it); the cells whose partner falls outside the map stay as they are. The tilted
+    /// mirror always lies so, at first about the cell nearest the map's middle.
+    /// </summary>
+    public static MirrorFit At(MirrorPreset preset, MapPos centre)
+    {
+        var (x, y) = LatticeMap.Half(centre);
+        return new MirrorFit(2 * x, 2 * y, 0, preset == MirrorPreset.QuartersTurned ? FitKind.Resampled : FitKind.BorderLeftOut,
+            preset == MirrorPreset.Tilted ? "!core.mapeditor.mirror.fit.tilted" : "!core.mapeditor.mirror.fit.centre");
+    }
+
+    /// <summary>
+    /// The cell nearest the middle of a map of the size (the tilted mirror's centre at first).
+    /// </summary>
+    public static MapPos Middle(int width, int height) => new((width - 1) / 2, (height - 1) / 2);
 
     /// <summary>
     /// The players a preset makes a map for.

@@ -95,7 +95,8 @@ public sealed class MirrorTests(ITestOutputHelper output)
                         foreach (int k in plan.Copies)
                         {
                             var m = plan.ExactTo(k);
-                            if (preset != MirrorPreset.QuartersTurned || m is not null) Assert.True(m is { OnCells: true }, $"{preset} {fit} {k}");
+                            if (preset is not (MirrorPreset.QuartersTurned or MirrorPreset.Tilted) || m is not null)
+                                Assert.True(m is { OnCells: true }, $"{preset} {fit} {k}");
                             int without = plan.WithoutPartner(k);
                             if (fit.Kind == FitKind.Exact) Assert.Equal(0, without);
                             if (preset is MirrorPreset.LeftRight or MirrorPreset.TopBottom) Assert.InRange(without, 0, Math.Max(w, h));
@@ -113,6 +114,124 @@ public sealed class MirrorTests(ITestOutputHelper output)
             var recommended = MirrorFits.Recommended(2, h);
             Assert.Equal(FitKind.Exact, MirrorFits.Of(recommended, w, h)[0].Kind);
         }
+    }
+
+    /// <summary>
+    /// The tilted mirror is the lattice's own: every cell lands on a cell and every vertex on a vertex of the other half, twice
+    /// gives the place back, a place on the line is its own image; it keeps direction 1 (a building's way to its flag) and takes
+    /// a large building's four cells onto the four cells of the same building at the image, so a building spot lands on a
+    /// building spot of the same shape.
+    /// </summary>
+    [Theory]
+    [InlineData(40, 31)]
+    [InlineData(118, 118)]
+    [InlineData(131, 97)]
+    public void TheTiltedMirrorKeepsTheLattice(int width, int height)
+    {
+        var plan = new MirrorPlan(width, height, MirrorPreset.Tilted);
+        Assert.Equal(MirrorFits.Middle(width, height), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
+        int partnered = 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var c = new MapPos(x, y);
+                var t = plan.TargetOf(1, c);
+                Assert.Equal(c, plan.SourceOf(1, t));
+                Assert.Equal(t, plan.SourceOf(0, c));
+                int part = plan.PartOf(c);
+                if (part < 0) Assert.Equal(c, t);
+                else Assert.Equal(1 - part, plan.PartOf(t));
+                Assert.Equal(HexGrid.Step(t, 1), plan.TargetOf(1, HexGrid.Step(c, 1)));
+                Assert.Equal(Footprint.Cells(t, 4).ToHashSet(), Footprint.Cells(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
+                if (t.X >= 0 && t.Y >= 0 && t.X < width && t.Y < height) partnered++;
+            }
+        for (int y = 0; y < 4 * height + 1; y++)
+            for (int x = 0; x < 4 * width + 1; x++)
+            {
+                var v = new FinePos(x, y);
+                var t = plan.SourceOf(1, v);
+                Assert.Equal(v, plan.SourceOf(1, t));
+                int part = plan.PartOf(v);
+                if (part < 0) Assert.Equal(v, t);
+                else Assert.Equal(1 - part, plan.PartOf(t));
+            }
+        output.WriteLine($"{width}×{height}: {partnered} of {width * height} cells have a partner, {plan.Unpartnered()} without");
+        Assert.True(partnered > width * height / 2);
+    }
+
+    /// <summary>
+    /// About a chosen centre cell every preset but the quarter turns lands every cell on a cell, whatever the cell.
+    /// </summary>
+    [Fact]
+    public void EveryCentreKeepsTheCells()
+    {
+        for (int cy = 3; cy < 9; cy++)
+            for (int cx = 3; cx < 9; cx++)
+                foreach (var preset in Presets.Where(p => p is not (MirrorPreset.QuartersTurned or MirrorPreset.Tilted)))
+                {
+                    var plan = new MirrorPlan(24, 20, preset, new MapPos(cx, cy));
+                    Assert.Equal(new MapPos(cx, cy), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
+                    for (int k = 0; k < plan.Parts; k++)
+                        if (k != plan.Original) Assert.True(plan.ExactTo(k) is { OnCells: true }, $"{preset} {cx},{cy} {k}");
+                    // the centre lies on the lines; between quarters the lines go with the original's side
+                    if (preset != MirrorPreset.QuartersMirrored) Assert.Equal(-1, plan.PartOf(new MapPos(cx, cy)));
+                }
+    }
+
+    /// <summary>
+    /// The tilted mirror applied to a shipped map: every copied height and pattern is the original's at the mirrored place, and
+    /// the two sides offer the same building spots (the maintainer's tester: "both players or teams on such map will have
+    /// completely identical sides"): every cell whose surroundings lie inside one side and inside the map has the spot of its
+    /// image, but where the game's cliff markers differ around it (<c>CliffMarker::ResolveCell</c> S 0067bca0 marks one cell
+    /// of a steep step, chosen in the order of its pass, so a mirrored step may be marked on its other cell) or the original
+    /// side has an object its placement rule refuses (a shipped map's deposit on a shore or mining cell, a logic object). One
+    /// Undo gives the map back.
+    /// </summary>
+    [Fact]
+    public void TheTiltedMirrorMakesTheSidesTheSame()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, MirrorPreset.Tilted);
+        var before = Export(world);
+        var heights = map.Heights.ToArray();
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        var patterns = copies[0].Cells.ToDictionary(p => p.Source, p => map.PatternAt(p.Source));
+        edit.Begin("mirror");
+        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows());
+        var record = edit.End();
+        foreach (var (t, s) in copies[0].Vertices) Assert.Equal(heights[s.Y * map.VertexWidth + s.X], map.HeightAt(t));
+        foreach (var (t, s) in copies[0].Cells) Assert.Equal(patterns[s], map.PatternAt(t));
+
+        var query = GameQuery.AllOwnedBy(map, EditorOverlays.AskedPlayer);
+        bool Inside(MapPos c, int part) => HexGrid.Spiral(c, 4).All(n => map.InMap(n) && plan.PartOf(n) == part);
+        bool Alike(MapPos c, uint bits) => HexGrid.Spiral(c, 4).All(n => map.HasBits(n, bits) == map.HasBits(plan.TargetOf(1, n), bits));
+        int compared = 0, spots = 0, cliffs = 0, refused = 0;
+        var different = new List<string>();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                var c = new MapPos(x, y);
+                var t = plan.TargetOf(1, c);
+                if (!Inside(c, plan.Original) || !map.InMap(t) || !Inside(t, 1 - plan.Original)) continue;
+                uint a = EditorOverlays.SpotFlags(query, c), b = EditorOverlays.SpotFlags(query, t);
+                compared++;
+                if ((a & 0x1f) != 0) spots++;
+                if (a == b) continue;
+                if (!Alike(c, GridBits.Cliff)) cliffs++;
+                else if (!Alike(c, GridBits.Deposit | GridBits.LogicObject)) refused++;
+                else different.Add($"{c}→{t}: {a:x}/{b:x}");
+            }
+        output.WriteLine($"compared {compared} cells, {spots} building spots; different by the cliff markers {cliffs}, by refused objects " +
+            $"{refused}, else {different.Count}: {string.Join(", ", different.Take(12))}");
+        Assert.True(spots > 100);
+        Assert.Empty(different);
+
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
     }
 
     /// <summary>

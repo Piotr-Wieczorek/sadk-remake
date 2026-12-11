@@ -10,12 +10,13 @@ namespace Core.MapEditor.Modes;
 /// them (<c>nMenu::Debug::HandleToolClick</c> S 00604dd0, mode 15; <c>ai::editor::DebugShipRouteTool</c>, map-editor-devtools.md
 /// §3.6) and shaped by hand.
 /// <list type="bullet">
-/// <item><b>A new route</b>: a click on one harbour and then on another. Of the two harbours' free exits, the pair that may be
-/// joined (<c>CheckHarborExitPair</c> S 0052d920: two harbours, free exits, more than two cells apart) and whose route costs least
-/// gets the route, found by the editor's route search with the DnG map converter's costs (<see cref="Core.Game.Editing.RouteSearch"/>: free
-/// water, never across another route or another harbour's exit, away from shallows, coasts, the edge and other harbours, and
-/// straight), with a buoy at each end. The original's tool (<c>DebugShipRouteTool::AddPoint</c> S 0078d960) starts on an exit
-/// and extends the path click by click; the remake finds the whole way between the harbours at once.</item>
+/// <item><b>A new route</b>: a click on a buoy spot (a harbour's free exit, drawn blue) and then on a buoy spot of another harbour
+/// (the maintainer, 2026-12-11: the route uses the spots clicked). The two may be joined when <c>CheckHarborExitPair</c>
+/// S 0052d920 allows it (two harbours, free exits, more than two cells apart); the way between them is found by the editor's route
+/// search with the DnG map converter's costs (<see cref="Core.Game.Editing.RouteSearch"/>: free water, never across another route
+/// or another harbour's exit, away from shallows, coasts, the edge and other harbours, and straight), with a buoy at each end.
+/// The original's tool (<c>DebugShipRouteTool::AddPoint</c> S 0078d960) starts on an exit too and extends the path click by
+/// click; the remake finds the whole way between the two spots at once.</item>
 /// <item><b>Shaping it</b>: a click on a buoy chooses its route; dragging a point of the chosen route makes it a waypoint the
 /// route passes (a waypoint dragged again moves), the way found again through the waypoints leg by leg. Where it cannot pass, the
 /// dragged part is drawn red and the last good way stays; the release keeps the last good way.</item>
@@ -35,7 +36,7 @@ public sealed class RoutesMode : EditorMode
     static Color Chosen => new(1f, 0.9f, 0.25f);
     static Color Waypoint => new(1f, 1f, 1f);
 
-    Harbour? first;
+    MapPos? first;                  // the buoy spot the new route starts at
     EntityId chosen = EntityId.None;
     List<MapPos>? dragPoints;       // the waypoints while one is dragged
     int dragIndex = -1;
@@ -55,7 +56,7 @@ public sealed class RoutesMode : EditorMode
     protected override MeshInstance3D? MakeCursor(EditorPoint at)
     {
         var buoy = Context.Edit.RouteAtBuoy(at.Cell) is not null;
-        var colour = buoy ? NavyMarks.Buoy : HarbourNear(at.Cell) is not null ? NavyMarks.Harbour : new Color(1, 1, 1);
+        var colour = buoy ? NavyMarks.Buoy : Context.Edit.IsFreeHarbourExit(at.Cell) ? NavyMarks.Exit : new Color(1, 1, 1);
         return GroundMarks.CellHexagons(Context, [(at.Cell, colour with { A = GroundMarks.InsideAlpha * 2 })], onTop: true);
     }
 
@@ -105,16 +106,22 @@ public sealed class RoutesMode : EditorMode
             return true;
         }
         if (Route is { } route && StartDrag(route, p.Cell)) return true;
-        if (HarbourNear(p.Cell) is { } h)
+        if (Context.Edit.IsFreeHarbourExit(p.Cell))
         {
-            if (first is null || first == h)
+            var harbour = Context.Edit.HarbourAt(p.Cell);
+            if (first is not { } from || Context.Edit.HarbourAt(from) == harbour)
             {
-                first = h;
+                first = p.Cell;
                 chosen = EntityId.None;
                 Context.Say("!core.mapeditor.routes.second");
             }
-            else Join(first, h);
+            else Join(from, p.Cell);
             Dirty();
+            return true;
+        }
+        if (HarbourNear(p.Cell) is not null)
+        {
+            Context.Say("!core.mapeditor.routes.spot");
             return true;
         }
         first = null;
@@ -134,10 +141,16 @@ public sealed class RoutesMode : EditorMode
         return null;
     }
 
-    void Join(Harbour a, Harbour b)
+    // the route between two buoy spots, when they may be joined and water joins them
+    void Join(MapPos a, MapPos b)
     {
         first = null;
-        if (Context.Edit.FindRouteBetween(a, b) is not { } path)
+        if (!Context.Edit.CheckHarbourExitPair(a, b))
+        {
+            Context.Say("!core.mapeditor.routes.near");
+            return;
+        }
+        if (Context.Edit.FindRoute(a, b, []) is not { } path)
         {
             Context.Say("!core.mapeditor.routes.noway");
             return;
@@ -231,7 +244,15 @@ public sealed class RoutesMode : EditorMode
     Node3D? Draw()
     {
         var cells = new List<(MapPos, Color)>();
-        if (first is not null) cells.AddRange(NavyMarks.Of(first, 0.9f));
+        // every free buoy spot, where a new route can start or end (also with the harbours overlay off)
+        foreach (var h in Context.Edit.Harbours)
+            foreach (var e in h.Exits)
+                if (!e.Route.IsValid) cells.Add((e.Cell, NavyMarks.Exit with { A = 0.6f }));
+        if (first is { } from)
+        {
+            if (Context.Edit.HarbourAt(from) is { } h) cells.AddRange(NavyMarks.Of(h, 0.9f));
+            cells.Add((from, Chosen with { A = 0.9f }));
+        }
         if (Route is { } route)
         {
             var path = good ?? route.Path;

@@ -12,8 +12,10 @@ namespace Core.MapEditor.Mirror;
 /// Mirror (I; docs/remake/map-editor.md §3.4): a fair multiplayer map from one part of it, or a part of the map turned over. The
 /// remake's own mode, beside Copy and Rotate, whose transforms it shares; the original editor has no mirror.
 /// <list type="bullet">
-/// <item><b>Make the map fair</b> (<see cref="MirrorPlan"/>): the preset's parts are drawn on the map and the minimap, the
-/// original white, the copies blue, a copy switched off faint, the start positions the copies make numbered in blue. A left click
+/// <item><b>Make the map fair</b> (<see cref="MirrorPlan"/>): the presets are picture buttons (<see cref="PresetPicture"/>), with
+/// the centre's cell below them (<see cref="MirrorFits.At"/>, at first the map's middle); the preset's parts are drawn on the map
+/// and the minimap, the original white, the copies blue, a copy switched off faint, the start positions the copies make numbered
+/// in blue. A left click
 /// on a copy switches it, on the original (or Enter, or the panel's button) applies; a right click makes the part under the cursor
 /// the original.</item>
 /// <item><b>Turn a part over</b> (<see cref="PartTurn"/>): a left drag draws the rectangle (or the panel's from–to cells); with
@@ -31,13 +33,14 @@ public sealed class MirrorMode : EditorMode
     /// </summary>
     public const string Id = "core.mapeditor.mirror";
 
-    static readonly Color Source = new(1, 1, 1);
-    static readonly Color Target = new(0.35f, 0.6f, 1f);
+    internal static readonly Color Source = new(1, 1, 1);
+    internal static readonly Color Target = new(0.35f, 0.6f, 1f);
     const float Faint = 0.07f;
 
     // kept while the editor runs, as the other modes keep their options
     static bool turning;
     static MirrorPreset preset = MirrorPreset.HalfTurn;
+    static MapPos? centre;
     static readonly MirrorRows rows = new();
     static readonly PartTurn part = new() { From = new MapPos(-1, -1), To = new MapPos(-1, -1) };
     static bool hasPart;
@@ -52,8 +55,13 @@ public sealed class MirrorMode : EditorMode
     MapCopy? listed;
     VBoxContainer? fairBox, turnBox, copiesBox;
     GridContainer? playersGrid;
-    Label? fitLine, recommend, report;
-    OptionButton? fitChoice, lineChoice, presetChoice, whatChoice;
+    Label? fitLine, recommend, report, presetName;
+    OptionButton? fitChoice, lineChoice, whatChoice;
+    readonly List<Button> presetButtons = new();
+    readonly List<PresetPicture> pictures = new();
+    SpinBox? centreX, centreY;
+    Button? middle;
+    bool showingCentre;
     Control? lineRow;
     SpinBox? fromX, fromY, toX, toY, atX, atY;
     CheckBox? inPlace;
@@ -71,11 +79,21 @@ public sealed class MirrorMode : EditorMode
     {
         get
         {
-            if (plan is null || plan.Width != Context.Map.Width || plan.Height != Context.Map.Height || plan.Preset != preset)
+            if (centre is { } c && !Context.Map.InMap(c)) centre = null;
+            if (plan is null || plan.Width != Context.Map.Width || plan.Height != Context.Map.Height || plan.Preset != preset
+                || plan.Centre != centre)
             {
                 var old = plan;
-                plan = new MirrorPlan(Context.Map.Width, Context.Map.Height, preset);
-                if (old is not null && old.Parts == plan.Parts) plan.Original = old.Original;
+                plan = new MirrorPlan(Context.Map.Width, Context.Map.Height, preset, centre);
+                if (old is not null && old.Parts == plan.Parts)
+                {
+                    plan.Original = old.Original;
+                    if (old.Preset == plan.Preset)
+                    {
+                        plan.Across = old.Across;
+                        Array.Copy(old.Targets, plan.Targets, plan.Targets.Length);
+                    }
+                }
                 else if (Context.Edit.StartPositions.Count > 0 && plan.PartOf(Context.Edit.StartPositions[0]) is var p and >= 0)
                     plan.Original = p;
                 DefaultNumbers();
@@ -93,8 +111,25 @@ public sealed class MirrorMode : EditorMode
     void Changed()
     {
         drawStale = true;
+        foreach (var picture in pictures)
+            if (GodotObject.IsInstanceValid(picture)) picture.QueueRedraw();
         RedrawCursor();
     }
+
+    // the plan a preset's picture shows: the mode's own for the chosen preset, else the one choosing it would make
+    MirrorPlan PictureOf(MirrorPreset shown)
+    {
+        var p = Plan;
+        if (shown == p.Preset) return p;
+        var sample = new MirrorPlan(p.Width, p.Height, shown, centre);
+        if (sample.Parts == p.Parts) sample.Original = p.Original;
+        else if (Context.Edit.StartPositions.Count > 0 && sample.PartOf(Context.Edit.StartPositions[0]) is var k and >= 0) sample.Original = k;
+        return sample;
+    }
+
+    // the ways the chosen preset lies: about the chosen centre one, else the preset's about the map's middle
+    IReadOnlyList<MirrorFit> Fits() =>
+        centre is { } c ? [MirrorFits.At(preset, c)] : MirrorFits.Of(preset, Context.Map.Width, Context.Map.Height);
 
     // ── The panel ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -156,23 +191,67 @@ public sealed class MirrorMode : EditorMode
     VBoxContainer BuildFair()
     {
         var box = new VBoxContainer();
-        var presets = Enum.GetValues<MirrorPreset>();
-        presetChoice = DialogRows.Choice(presets.Select(p => string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{KeyOf(p)}"),
-            MirrorFits.Players(p))), Array.IndexOf(presets, preset), i =>
+        // the presets as pictures (DnG's mirroring tool shows them so), three to a row, the chosen one's name below
+        var grid = new GridContainer { Columns = 3 };
+        grid.AddThemeConstantOverride("h_separation", 6);
+        grid.AddThemeConstantOverride("v_separation", 6);
+        var group = new ButtonGroup();
+        presetButtons.Clear();
+        pictures.Clear();
+        // the chosen preset framed in the panel's accent colour
+        var chosen = new StyleBoxFlat
         {
-            preset = presets[i];
-            FillFair();
-            listed = null;
-            ShowSource();
-            Changed();
-        });
-        box.AddChild(Narrow(presetChoice));
+            BgColor = new Color(1, 1, 1, 0.1f), BorderColor = new Color(0.98f, 0.78f, 0.35f),
+            CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4,
+        };
+        chosen.SetBorderWidthAll(2);
+        foreach (var shown in Enum.GetValues<MirrorPreset>())
+        {
+            var b = new Button
+            {
+                ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.None,
+                CustomMinimumSize = new Vector2(0, 80), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                TooltipText = PresetText(shown), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+                ButtonPressed = shown == preset,
+            };
+            b.AddThemeStyleboxOverride("pressed", chosen);
+            b.AddThemeStyleboxOverride("hover_pressed", chosen);
+            var picture = new PresetPicture(shown, PictureOf) { MouseFilter = Control.MouseFilterEnum.Ignore };
+            picture.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            picture.OffsetLeft = picture.OffsetTop = 5;
+            picture.OffsetRight = picture.OffsetBottom = -5;
+            b.AddChild(picture);
+            b.Pressed += () => ChoosePreset(shown);
+            grid.AddChild(b);
+            presetButtons.Add(b);
+            pictures.Add(picture);
+        }
+        box.AddChild(grid);
+        presetName = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+        };
+        box.AddChild(presetName);
+        // the centre the lines go through, below the presets (the maintainer's tester, 2026-12-11)
+        int w = Context.Map.Width - 1, h = Context.Map.Height - 1;
+        centreX = DialogRows.Number(0, w, 1, 0, _ => CentreTyped());
+        centreY = DialogRows.Number(0, h, 1, 0, _ => CentreTyped());
+        box.AddChild(Pair("!core.mapeditor.mirror.centre", centreX, centreY));
+        middle = new Button { Text = "!core.mapeditor.mirror.centre.middle", TooltipText = "!core.mapeditor.mirror.centre.tip" };
+        middle.Pressed += () =>
+        {
+            centre = null;
+            CentreChanged();
+        };
+        box.AddChild(middle);
+        box.AddChild(new HSeparator());
         fitLine = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
         box.AddChild(fitLine);
         fitChoice = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, TooltipText = "!core.mapeditor.mirror.fit.tip" };
         fitChoice.ItemSelected += i =>
         {
-            var fits = MirrorFits.Of(preset, Context.Map.Width, Context.Map.Height);
+            var fits = Fits();
             if (i >= 0 && i < fits.Count) Plan.Fit = fits[(int)i];
             FillFair();
             Changed();
@@ -204,8 +283,36 @@ public sealed class MirrorMode : EditorMode
         MirrorPreset.TopBottom => "topbottom",
         MirrorPreset.HalfTurn => "halfturn",
         MirrorPreset.QuartersMirrored => "quartersmirrored",
-        _ => "quartersturned",
+        MirrorPreset.QuartersTurned => "quartersturned",
+        _ => "tilted",
     };
+
+    static string PresetText(MirrorPreset p) =>
+        string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{KeyOf(p)}"), MirrorFits.Players(p));
+
+    void ChoosePreset(MirrorPreset chosen)
+    {
+        preset = chosen;
+        FillFair();
+        listed = null;
+        ShowSource();
+        Changed();
+    }
+
+    void CentreTyped()
+    {
+        if (showingCentre || centreX is null || centreY is null) return;
+        centre = new MapPos((int)centreX.Value, (int)centreY.Value);
+        CentreChanged();
+    }
+
+    void CentreChanged()
+    {
+        FillFair();
+        listed = null;
+        ShowSource();
+        Changed();
+    }
 
     // the part's name: a half or a quarter of the map (the minimap's top is the map's far side, its larger y)
     string PartName(int k)
@@ -223,7 +330,22 @@ public sealed class MirrorMode : EditorMode
         if (fitLine is null || fitChoice is null || recommend is null || copiesBox is null || lineRow is null) return;
         var p = Plan;
         int w = Context.Map.Width, h = Context.Map.Height;
-        var fits = MirrorFits.Of(preset, w, h);
+        var fits = Fits();
+        var presets = Enum.GetValues<MirrorPreset>();
+        for (int i = 0; i < presetButtons.Count; i++)
+            if (GodotObject.IsInstanceValid(presetButtons[i])) presetButtons[i].SetPressedNoSignal(presets[i] == preset);
+        if (presetName is not null) presetName.Text = PresetText(preset);
+        if (centreX is not null && centreY is not null)
+        {
+            var shown = centre ?? MirrorFits.Middle(w, h);
+            showingCentre = true;
+            centreX.MaxValue = w - 1;
+            centreY.MaxValue = h - 1;
+            centreX.Value = shown.X;
+            centreY.Value = shown.Y;
+            showingCentre = false;
+        }
+        if (middle is not null) middle.Disabled = centre is null;
         fitChoice.Clear();
         foreach (var f in fits) fitChoice.AddItem(FitText(f));
         int at = fits.ToList().IndexOf(p.Fit);
@@ -423,12 +545,13 @@ public sealed class MirrorMode : EditorMode
     /// <c>core.mapeditor.mirror.fair</c>: "Make the map fair" with a preset, its fit (an index of <see cref="MirrorFits.Of"/>), the
     /// original part, the half turn's line and the copies switched off, as the panel's rows and the map's clicks set them.
     /// </summary>
-    public void Fair(MirrorPreset chosen, int? fit, int? original, bool? across, IEnumerable<int> off)
+    public void Fair(MirrorPreset chosen, int? fit, int? original, bool? across, IEnumerable<int> off, MapPos? at = null)
     {
         turning = false;
         preset = chosen;
+        centre = at;
         var p = Plan;
-        var fits = MirrorFits.Of(preset, p.Width, p.Height);
+        var fits = Fits();
         if (fit is >= 0 && fit < fits.Count) p.Fit = fits[fit.Value];
         if (across is { } a) p.Across = a;
         if (original is >= 0 && original < p.Parts)
@@ -438,7 +561,6 @@ public sealed class MirrorMode : EditorMode
         }
         for (int k = 0; k < p.Parts; k++) p.Targets[k] = !off.Contains(k);
         whatChoice?.Select(0);
-        presetChoice?.Select(Array.IndexOf(Enum.GetValues<MirrorPreset>(), preset));
         ShowBoxes();
         FillFair();
         Changed();
@@ -652,8 +774,7 @@ public sealed class MirrorMode : EditorMode
             {
                 var colour = k == p.Original ? Source with { A = GroundMarks.InsideAlpha }
                     : p.Targets[k] ? Target with { A = GroundMarks.InsideAlpha } : Target with { A = Faint };
-                var (x0, y0, x1, y1) = p.Bounds(k);
-                added += Quad(mesh, x0, y0, x1, y1, colour, k == p.Original ? outline : null, minimap);
+                added += Polygon(mesh, p.Outline(k), colour, k == p.Original ? outline : null, minimap);
             }
         }
         if (added == 0)
@@ -758,6 +879,62 @@ public sealed class MirrorMode : EditorMode
         Vector2 Flat(double x, double y) => new(o.X + (float)(x / 2 * g.StepX), o.Z - (float)(y * g.StepZ));
         minimap.Add(([Flat(x0, y0), Flat(x1, y0), Flat(x1, y1), Flat(x0, y1)], colour with { A = Math.Max(colour.A, 0.12f) }));
         return 2 * nx * ny;
+    }
+
+    // a convex polygon in half columns on the ground (a part's outline): its fan's triangles cut into a grid that follows the
+    // terrain, as Quad's rectangle
+    int Polygon(ImmediateMesh mesh, IReadOnlyList<(double X, double Y)> points, Color colour, List<(Vector3, Vector3)>? outline,
+        List<(Vector2[], Color)> minimap)
+    {
+        if (points.Count < 3) return 0;
+        var g = Context.Geometry;
+        var o = g.Vertex(0, 0);
+        Vector3 At(double x, double y)
+        {
+            float gx = o.X + (float)(x / 2 * g.StepX), gz = o.Z - (float)(y * g.StepZ);
+            return new Vector3(gx, MathF.Max(g.HeightAt(gx, gz), g.WaterY) + GroundMarks.Lift, gz);
+        }
+        static int Steps((double X, double Y) a, (double X, double Y) b) =>
+            Math.Clamp((int)Math.Ceiling(Math.Max(Math.Abs(b.X - a.X) / 16, Math.Abs(b.Y - a.Y) / 8)), 1, 48);
+        int n = 1;
+        for (int i = 0; i < points.Count; i++) n = Math.Max(n, Steps(points[i], points[(i + 1) % points.Count]));
+        int added = 0;
+        var a = points[0];
+        var grid = new Vector3[n + 1, n + 1];
+        for (int t = 1; t + 1 < points.Count; t++)
+        {
+            var (b, c) = (points[t], points[t + 1]);
+            for (int j = 0; j <= n; j++)
+                for (int i = 0; i + j <= n; i++)
+                    grid[i, j] = At(a.X + ((b.X - a.X) * i + (c.X - a.X) * j) / n, a.Y + ((b.Y - a.Y) * i + (c.Y - a.Y) * j) / n);
+            void Triangle(Vector3 p0, Vector3 p1, Vector3 p2)
+            {
+                foreach (var v in new[] { p0, p1, p2 })
+                {
+                    mesh.SurfaceSetColor(colour);
+                    mesh.SurfaceAddVertex(v);
+                }
+                added++;
+            }
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i + j < n; i++)
+                {
+                    Triangle(grid[i, j], grid[i + 1, j], grid[i, j + 1]);
+                    if (i + j + 1 < n) Triangle(grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]);
+                }
+        }
+        if (outline is not null)
+            for (int i = 0; i < points.Count; i++)
+            {
+                var (p0, p1) = (points[i], points[(i + 1) % points.Count]);
+                int m = Steps(p0, p1);
+                for (int e = 0; e < m; e++)
+                    outline.Add((At(p0.X + (p1.X - p0.X) * e / m, p0.Y + (p1.Y - p0.Y) * e / m),
+                        At(p0.X + (p1.X - p0.X) * (e + 1) / m, p0.Y + (p1.Y - p0.Y) * (e + 1) / m)));
+            }
+        Vector2 Flat(double x, double y) => new(o.X + (float)(x / 2 * g.StepX), o.Z - (float)(y * g.StepZ));
+        minimap.Add((points.Select(q => Flat(q.X, q.Y)).ToArray(), colour with { A = Math.Max(colour.A, 0.12f) }));
+        return added;
     }
 
     public override void Dispose()

@@ -25,13 +25,15 @@
 !core.mapeditor.harbours.check.harbournexttoit	No harbour here: another harbour stands next to it
 !core.mapeditor.harbours.check.notonland	No harbour here: the cell is on no land
 !core.mapeditor.harbours.check.nowayout	No harbour here: no way out to free water in any direction
-!core.mapeditor.routes.help	Click a harbour, then another: a new route · click a buoy: choose its route, drag the route to shape it · right click on a buoy: remove the route
+!core.mapeditor.routes.help	Click a blue buoy spot of a harbour, then one of another harbour: a new route between them · click a buoy: choose its route, drag the route to shape it · right click on a buoy: remove the route
 !core.mapeditor.routes.add	New route
 !core.mapeditor.routes.shape	Shape route
 !core.mapeditor.routes.remove	Remove route
-!core.mapeditor.routes.second	Now click the harbour the route goes to
-!core.mapeditor.routes.noway	No route: the two harbours have no free exits joined by water without another route
+!core.mapeditor.routes.second	Now click a buoy spot of the harbour the route goes to
+!core.mapeditor.routes.noway	No route: no water joins the two buoy spots without crossing another route
 !core.mapeditor.routes.blocked	The route cannot pass there: it keeps its last way
+!core.mapeditor.routes.spot	Click one of the harbour's buoy spots (blue): the route starts or ends there
+!core.mapeditor.routes.near	These buoy spots cannot be joined: they must belong to two harbours and lie more than two cells apart
 !core.mapeditor.copy.help	First left click: copy what lies under the hexagon · further left clicks: put the copy down · right click: drop it · Ctrl + wheel: radius
 !core.mapeditor.copy.paste	Put down copy
 !core.mapeditor.copy.preset	The original editor's paste presets

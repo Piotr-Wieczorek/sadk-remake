@@ -173,6 +173,12 @@ public abstract class ObjectSection : IEditorEntry
     public virtual Texture2D? Picture(EditorContext c, ObjectEntry entry) => null;
 
     /// <summary>
+    /// Small pictures shown after the entry's name in the list, each with its tooltip (a text key), none at first; asked with
+    /// <see cref="Picture"/>. The textures show what can be built on them (<see cref="ObjectPictures.ConstructionIcon"/>).
+    /// </summary>
+    public virtual IEnumerable<(Texture2D Icon, string Tip)> Badges(EditorContext c, ObjectEntry entry) => [];
+
+    /// <summary>
     /// The entry was clicked in the list (the Ambient Sounds section plays the sound, <see cref="SoundPreview"/>).
     /// </summary>
     public virtual void Preview(EditorContext c, ObjectEntry entry) { }

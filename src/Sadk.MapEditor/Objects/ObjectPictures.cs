@@ -1,3 +1,4 @@
+using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Engine;
@@ -22,6 +23,8 @@ public sealed class ObjectPictures
     static readonly Dictionary<Rgba, Texture2D> swatches = new();
     readonly EditorContext c;
     Dictionary<int, TerrainRecord>? records;
+    Image? atlas;
+    readonly Dictionary<int, Texture2D?> icons = new();
 
     public ObjectPictures(EditorContext c) => this.c = c;
 
@@ -43,6 +46,41 @@ public sealed class ObjectPictures
         if (records.TryGetValue(pattern.Id, out var r) && (r.TextureSource ?? r.Pattern) is { Texture: { } path } && c.Render.Texture(path) is { } t)
             return t;
         return Swatch(def.MiniMapColor);
+    }
+
+    /// <summary>
+    /// One of the game's construction-place icons (<see cref="ConstructionIcons"/>: the build overlay's atlas, 88 pixels each;
+    /// the second row, <see cref="ConstructionIcons.FirstRow"/> on, has them without the flag ring: large, medium, small,
+    /// mine, harbour, flag) scaled to the list's picture size; null when the installation has no atlas.
+    /// </summary>
+    public Texture2D? ConstructionIcon(int index)
+    {
+        if (icons.TryGetValue(index, out var made)) return made;
+        if (atlas is null && (c.Render.Texture(ConstructionIcons.Atlas) ?? c.Render.Texture(ConstructionIcons.CursorAtlas)) is { } t
+            && t.GetImage() is { } image)
+        {
+            if (image.IsCompressed()) image.Decompress();
+            atlas = image;
+        }
+        Texture2D? icon = null;
+        if (atlas is not null)
+        {
+            var r = ConstructionIcons.Pixels(index);
+            float scale = atlas.GetWidth() / ConstructionIcons.AtlasSize;
+            var part = atlas.GetRegion(new Rect2I((int)(r.Position.X * scale), (int)(r.Position.Y * scale), (int)(r.Size.X * scale), (int)(r.Size.Y * scale)));
+            // the picture without the tile's empty margin, kept square and centred
+            var used = part.GetUsedRect();
+            if (used.Size.X > 0 && used.Size.Y > 0)
+            {
+                int side = Math.Max(used.Size.X, used.Size.Y);
+                var square = Image.CreateEmpty(side, side, false, part.GetFormat());
+                square.BlitRect(part, used, new Vector2I((side - used.Size.X) / 2, (side - used.Size.Y) / 2));
+                part = square;
+            }
+            part.Resize(Size, Size, Image.Interpolation.Lanczos);
+            icon = ImageTexture.CreateFromImage(part);
+        }
+        return icons[index] = icon;
     }
 
     /// <summary>

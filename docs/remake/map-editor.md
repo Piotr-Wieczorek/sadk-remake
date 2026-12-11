@@ -508,11 +508,20 @@ tests `MirrorTests`]
   | Turned half round | 2 | one half turned by 180° about the map's centre onto the other: each player's side is the other's, seen from the opposite edge; the line between the halves runs between left and right or between top and bottom (at first the one that splits the map's longer side) |
   | Four quarters, mirrored | 4 | one quarter mirrored to the side, up or down, and both ways into the opposite corner (DnG's first preset) |
   | Four quarters, turned | 4 | one quarter turned by 90°, 180° and 270°; not exact on this grid (below) |
+  | Left and right, tilted by 30° | 2 | one half mirrored onto the other across a line 30° from upright, its top to the left and its bottom to the right (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image; exact on the cells, the corners beyond the line's reach have no partner |
 
   A right click on a half or quarter in the map view makes it the original (at first the part of player 1's start position); a
-  left click on a copy switches it off or on, on the original applies. The presets are chosen from a list by their names
-  [TODO: pictures drawn from the map's minimap with arrows to the copies; choosing the original with a click on the minimap,
-  whose click moves the view].
+  left click on a copy switches it off or on, on the original applies. The presets are picture buttons, three to a row, the
+  chosen one framed and its name below (DnG's mirroring tool shows its presets as pictures): each picture is the open map in
+  its proportions with its parts as the map view colours them, arrows from the original to its copies (straight across a
+  mirror's line, round the centre for a turn) and the centre as a dot, drawn from the plan the preset would make
+  (`PresetPicture`, `MirrorPlan.Outline`) [implemented]. [TODO: the minimap's picture under them; choosing the original with
+  a click on the minimap, whose click moves the view].
+
+  **Centre** (below the presets; the maintainer's tester, 2026-12-11) [implemented: `MirrorFits.At`]: the cell the lines (or
+  the turn's centre) go through, at first the map's middle with the ways each preset fits there (the table below). A chosen
+  cell puts the lines through its middle, which lands every cell on a cell for every preset (a turn by 90° excepted); the cells
+  whose partner falls outside the map stay as they are. "Back to the middle of the map" returns to the first.
 - **Turn a part over**: a part of the map, dragged as a rectangle on the map or typed as from–to cells (DnG's range), turned
   over from left to right, from top to bottom or both, and put back where it was or with its centre on another cell, chosen by
   a click outside the rectangle or typed, shown as a blue frame on the map (what DnG's offset sets). A click inside the
@@ -560,6 +569,7 @@ match), so the start positions are the only players' objects a mirror numbers. [
 | Turned half round | exact when the map's height is even; when it is odd, the line half a cell aside as left and right, or a top or bottom row left out |
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
+| Left and right, tilted by 30° | about a cell's middle (at first the cell nearest the map's middle), `(X, Y) → (−(X + 3Y) / 2, (Y − X) / 2)` about it: the plane's mirror across the line along direction 1 = `(4, −4)`; it takes the west step `(−8, 0)` to the south-east one `(4, 4)` and every vertex and cell onto a vertex and a cell [PROVEN: `MirrorTests`]. A rectangle is no mirror image of itself across a tilted line, so its corners beyond the line's reach (on a square map about a sixth of the cells) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
 choices where there are several (the side of the half-cell shift or the row left out) and recommends the exact preset (for two
@@ -567,6 +577,15 @@ players, the half turn on a map of even height and top and bottom on one of odd 
 without a partner stays as it is. A place on a mirror's line is its own image and stays; the half turn's line is turned with
 the half its other coordinate points to; the lines between quarters go with the original's side, so the copies across them carry
 them. The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
+
+**The building spots** of the two sides after the tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
+on MP_2P_steinfjord: of 4299 cells compared away from the line and the edges, 969 building spots, 165 differ by the cliff
+markers, 18 by objects the placement rules refuse, none otherwise]: the heights, textures and objects are copied exactly,
+but two things of the game keep the sides from being identical to the cell. The game marks one cell of a steep step as a
+cliff (`CliffMarker::ResolveCell` S 0067bca0), chosen in the order of its pass over the map, so a mirrored step may be
+marked on its other cell; and a shipped map holds objects its own placement rules refuse (deposits on shore or mining
+cells), which the copy does not put down. [TODO, the maintainer's decision: a cliff rule that does not depend on the pass's
+order would change the game's cliff markers, a rule of the simulation.]
 
 Maps for three or six players are made with the Rotate mode (§4.3): the cells form an equilateral triangular
 lattice, so its turns by 120° and 60° are exact.
@@ -822,7 +841,7 @@ mod adds biomes and entries. The list's sections:
 |---|---|
 | Deposits | trees, stones and the other deposits settlers harvest |
 | Resources | ground resources (ore, coal, gold, salt, gems, water, fish, …), each with a swatch of its colour (the Resources overlay's) |
-| Textures | ground textures, the base game's, the mods' and the map's own (§4.4) |
+| Textures | ground textures, the base game's, the mods' and the map's own (§4.4); after each name the game's construction icons for what it lets be built (the maintainer, 2026-12-11): a house for buildings (`pa_setForBuilding`), a pickaxe for mines (`pa_setForMining`), an anchor for ship ground (`pa_setForShip` on a texture neither for building nor blocked: the bit a shipyard needs, S 0067b650, S 0052f460), a flag for flags and streets (not `pa_setBlocked`, S 0052f8a0); slope and objects still decide [implemented: `ObjectSection.Badges`, `ObjectPictures.ConstructionIcon`] |
 | Doodads | non-blocking doodads (on the finer grid) |
 | Blocking Doodads | doodads that block their cells |
 | Caves | animal caves (what spawns there) |
@@ -982,7 +1001,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
 - **Height**: **off** (the heights are not copied), **no change** (copied as they are), **add** (the copied relief over
   its lowest vertex added to the ground where it is put down: a hill on a slope stays a hill), **subtract** (taken away
-  from it: a hollow) [implemented].
+  from it: a hollow) [implemented]. The heights go down first and the ground's cliff markers follow them before any object
+  is placed, so each object is tested against the ground it lands on. [original-bug] S 00602780: the original pastes cell
+  by cell and runs the elevation flush (`MapModifier_FlushDirtyRects`) after the last, so its placement tests read the
+  cliff markers of the ground before the paste (a tree refused on flat ground that was a cliff, one let onto a new cliff).
 - **The clicks**: the first left click copies what lies under the hexagon of the radius, as far as the tools reach (the
   original copies on the release, its radius the distance dragged); every further left click puts the copy down, shown
   at the cursor before, one undo step each; a right click drops it [implemented]. A doodad a pasted deposit pushes off is
@@ -1087,14 +1109,16 @@ original's editor has none. [implemented] (`CliffMode`, `CliffMarks`, `CliffReac
   overlay marks them (`MapEditor_DrawHarborOverlay` S 00604340).
 
 **Routes** (T): the ship routes between harbours (the maintainer, 2026-12-10). [implemented] (`RoutesMode`,
-`MapEditing.FindRouteBetween` / `AddRoute` / `SetRoutePath` / `RemoveRoute`, the original's ShipRoutes tool, S 00604dd0
+`MapEditing.FindRoute` / `AddRoute` / `SetRoutePath` / `RemoveRoute`, the original's ShipRoutes tool, S 00604dd0
 mode 15).
 
-- **A new route**: a click on one harbour and then on another creates a **buoy** at each (the harbour's exit to the
-  water: a harbour may have several, one per route) and finds the route between them (the two buoys more than two cells
-  apart, `CheckHarborExitPair` S 0052d920). Of the two harbours' free exits, the pair whose route costs least gets it.
-  The original's tool starts on an exit and extends the path click by click; the remake finds the whole way at once. The
-  route is drawn on the water.
+- **A new route**: a click on a **buoy spot** (a harbour's free exit to the water, drawn blue: a harbour may have
+  several, one per route) and then on a buoy spot of another harbour creates a **buoy** on each and finds the route
+  between them (the maintainer, 2026-12-11: the route uses the spots clicked). The two must belong to two harbours and lie
+  more than two cells apart (`CheckHarborExitPair` S 0052d920); a click on a harbour itself asks for one of its spots.
+  The original's tool starts on an exit too and extends the path click by click; the remake finds the whole way at once.
+  The route is drawn on the water. (Mirror's last resort for a copied route is the cheapest pair of the copied harbours'
+  free exits, `MapEditing.FindRouteBetween`.)
 - **The route search uses the DnG map converter's costs** (DnG-AdK-Mapedit `HexPathfinding.cs`, the maintainer,
   2026-12-11; `Core.Game.Editing.RouteSearch`, the values in `RouteCosts`, which a mod changes) [implemented]. A route
   enters only free water (DnG's land, a cell at or above the water level or holding a spawn point or blocking doodad, is

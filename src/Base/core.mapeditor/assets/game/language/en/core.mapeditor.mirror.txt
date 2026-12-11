@@ -14,6 +14,12 @@
 !core.mapeditor.mirror.preset.halfturn	Turned half round ({0} players)
 !core.mapeditor.mirror.preset.quartersmirrored	Four quarters, mirrored ({0} players)
 !core.mapeditor.mirror.preset.quartersturned	Four quarters, turned ({0} players)
+!core.mapeditor.mirror.preset.tilted	Left and right, tilted by 30° ({0} players)
+!core.mapeditor.mirror.fit.tilted	Along the grid's slant: every cell lands on a cell
+!core.mapeditor.mirror.fit.centre	Through the chosen centre: every cell lands on a cell
+!core.mapeditor.mirror.centre	Centre
+!core.mapeditor.mirror.centre.middle	Back to the middle of the map
+!core.mapeditor.mirror.centre.tip	The lines through the middle of the map again, with the ways the preset fits there
 !core.mapeditor.mirror.fit.tip	Where the line lies on the grid of cells
 !core.mapeditor.mirror.fit.exact	Exact
 !core.mapeditor.mirror.fit.oddrows	Line half a cell to the left: the last cell of every odd row has no partner

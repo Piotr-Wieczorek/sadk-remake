@@ -14,6 +14,12 @@
 !core.mapeditor.mirror.preset.halfturn	Halb herumgedreht ({0} Spieler)
 !core.mapeditor.mirror.preset.quartersmirrored	Vier Viertel, gespiegelt ({0} Spieler)
 !core.mapeditor.mirror.preset.quartersturned	Vier Viertel, gedreht ({0} Spieler)
+!core.mapeditor.mirror.preset.tilted	Links und rechts, um 30° geneigt ({0} Spieler)
+!core.mapeditor.mirror.fit.tilted	Entlang der Schräge des Rasters: jede Zelle landet auf einer Zelle
+!core.mapeditor.mirror.fit.centre	Durch die gewählte Mitte: jede Zelle landet auf einer Zelle
+!core.mapeditor.mirror.centre	Mitte
+!core.mapeditor.mirror.centre.middle	Zurück zur Kartenmitte
+!core.mapeditor.mirror.centre.tip	Die Linien wieder durch die Kartenmitte, mit den Lagen, die die Vorlage dort hat
 !core.mapeditor.mirror.fit.tip	Wo die Linie auf dem Raster der Zellen liegt
 !core.mapeditor.mirror.fit.exact	Genau
 !core.mapeditor.mirror.fit.oddrows	Linie eine halbe Zelle nach links: die letzte Zelle jeder ungeraden Reihe hat keinen Partner

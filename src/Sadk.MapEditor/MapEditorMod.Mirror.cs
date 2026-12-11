@@ -28,10 +28,11 @@ public sealed partial class MapEditorMod
     }
 
     /// <summary>
-    /// <c>core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?}</c>: Mirror's "Make the map fair" (map-editor.md §3.4):
-    /// <c>preset</c> <c>leftright</c>, <c>topbottom</c>, <c>halfturn</c>, <c>quartersmirrored</c> or <c>quartersturned</c>; <c>fit</c>
-    /// the line's choice (0 the recommended); <c>original</c> the part (halves 0 and 1, quarters 0 .. 3: x side + 2 · y side);
-    /// <c>across</c> the half turn's line between top and bottom; <c>off</c> the parts whose copies are switched off ("1,3").
+    /// <c>core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?, x?, y?}</c>: Mirror's "Make the map fair"
+    /// (map-editor.md §3.4): <c>preset</c> <c>leftright</c>, <c>topbottom</c>, <c>halfturn</c>, <c>quartersmirrored</c>,
+    /// <c>quartersturned</c> or <c>tilted</c>; <c>fit</c> the line's choice (0 the recommended); <c>original</c> the part (halves 0
+    /// and 1, quarters 0 .. 3: x side + 2 · y side); <c>across</c> the half turn's line between top and bottom; <c>off</c> the parts
+    /// whose copies are switched off ("1,3"); <c>x</c>, <c>y</c> the cell the lines go through (without them, the map's middle).
     /// </summary>
     [Handler("core.mapeditor.mirror.fair")]
     void MirrorFair(MirrorFairParams p)
@@ -39,7 +40,7 @@ public sealed partial class MapEditorMod
         var preset = Enum.GetValues<MirrorPreset>().FirstOrDefault(x => string.Equals(x.ToString(), p.Preset, StringComparison.OrdinalIgnoreCase));
         var off = (p.Off ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => int.TryParse(x, out int k) ? k : -1).ToList();
-        Mirror()?.Fair(preset, p.Fit, p.Original, p.Across, off);
+        Mirror()?.Fair(preset, p.Fit, p.Original, p.Across, off, p.X is { } x && p.Y is { } y ? new MapPos(x, y) : null);
     }
 
     /// <summary>
@@ -62,7 +63,8 @@ public sealed partial class MapEditorMod
 /// <summary>
 /// The parameters of <c>core.mapeditor.mirror.fair</c>.
 /// </summary>
-public sealed record MirrorFairParams(string Preset, int? Fit = null, int? Original = null, bool? Across = null, string? Off = null);
+public sealed record MirrorFairParams(string Preset, int? Fit = null, int? Original = null, bool? Across = null, string? Off = null,
+    int? X = null, int? Y = null);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.mirror.turn</c>.

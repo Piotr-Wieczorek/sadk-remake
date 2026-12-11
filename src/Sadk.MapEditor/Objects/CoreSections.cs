@@ -200,6 +200,26 @@ public sealed class TextureSection() : RegistrySection(SectionId, "!core.mapedit
         c.Map.InMap(at.Cell) && c.Registry.TryGetById(Kind, c.Map.PatternAt(at.Cell), out var p) ? EntryOf(c, p) : null;
 
     public override Texture2D? Picture(EditorContext c, ObjectEntry entry) => entry.Entry is { } p ? c.Pictures.Ground(p) : null;
+
+    /// <summary>
+    /// What can be built on the texture, as the game's construction icons (the maintainer, 2026-12-11): a house where buildings
+    /// may stand (<c>pa_setForBuilding</c>), a pickaxe for mines (<c>pa_setForMining</c>), an anchor for ship ground
+    /// (<c>pa_setForShip</c> on a pattern neither for building nor blocked: the cell's bit 0x20000 a shipyard needs,
+    /// <c>RefreshBit17FromPattern</c> S 0067b650, <c>IsBuildingFootprintFree</c> S 0052f460) and a flag where flags and streets
+    /// may go (not <c>pa_setBlocked</c>, <c>CanPlaceFlagAt</c> S 0052f8a0). The slope and the objects on a cell still decide.
+    /// </summary>
+    public override IEnumerable<(Texture2D Icon, string Tip)> Badges(EditorContext c, ObjectEntry entry)
+    {
+        if (entry.Entry?.Definition is not PatternDef p) yield break;
+        int first = Core.Game.Rendering.BuildMode.ConstructionIcons.FirstRow;
+        var shown = new List<(int Icon, string Tip)>();
+        if (p.ForBuilding) shown.Add((first + 2, "!core.mapeditor.objects.builds.buildings"));
+        if (p.ForMining) shown.Add((first + 3, "!core.mapeditor.objects.builds.mines"));
+        if (p.ForShip && !p.ForBuilding && !p.Blocked) shown.Add((first + 4, "!core.mapeditor.objects.builds.shipyards"));
+        if (!p.Blocked) shown.Add((first + 5, "!core.mapeditor.objects.builds.flags"));
+        foreach (var (icon, tip) in shown)
+            if (c.Pictures.ConstructionIcon(icon) is { } texture) yield return (texture, tip);
+    }
 }
 
 /// <summary>

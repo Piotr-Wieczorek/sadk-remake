@@ -69,3 +69,7 @@
 !core.mapeditor.brushes.size	Distance
 !core.mapeditor.brushes.removeentry	Take the entry out of the brush
 !core.mapeditor.brushes.addentry	Add the object list's chosen entry
+!core.mapeditor.objects.builds.buildings	Buildings can stand here (where the ground is flat enough)
+!core.mapeditor.objects.builds.mines	Mines can stand here
+!core.mapeditor.objects.builds.shipyards	Ship ground: shipyards can stand here
+!core.mapeditor.objects.builds.flags	Flags and streets can go here

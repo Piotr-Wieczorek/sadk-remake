@@ -75,6 +75,11 @@ public sealed partial class ObjectsTab : VBoxContainer
             TextureFilter = TextureFilterEnum.LinearWithMipmaps,
         };
         tree.ItemSelected += Selected;
+        // a badge after a name (ObjectSection.Badges) only shows something: a click on it chooses its entry
+        tree.ButtonClicked += (item, _, _, _) =>
+        {
+            if (item.IsSelectable(0)) item.Select(0);
+        };
         tree.ItemCollapsed += item =>
         {
             if (filling || item.GetMetadata(0).AsString() is not { Length: > 0 } id || id.Contains('\n')) return;
@@ -189,11 +194,14 @@ public sealed partial class ObjectsTab : VBoxContainer
     {
         if (!pictureless.Remove(header, out var waiting)) return;
         foreach (var (item, section, entry) in waiting)
+        {
             if (section.Picture(c, entry) is { } picture)
             {
                 item.SetIcon(0, picture);
                 item.SetIconMaxWidth(0, ObjectPictures.Size);
             }
+            foreach (var (icon, tip) in section.Badges(c, entry)) item.AddButton(0, icon, -1, false, Locale.Fetch(tip));
+        }
     }
 
     bool Shows(ObjectSection section, ObjectEntry e, string text)

@@ -69,3 +69,7 @@
 !core.mapeditor.brushes.size	Abstand
 !core.mapeditor.brushes.removeentry	Den Eintrag aus dem Pinsel nehmen
 !core.mapeditor.brushes.addentry	Den gewählten Eintrag der Objektliste hinzufügen
+!core.mapeditor.objects.builds.buildings	Hier können Gebäude stehen (wo der Boden eben genug ist)
+!core.mapeditor.objects.builds.mines	Hier können Minen stehen
+!core.mapeditor.objects.builds.shipyards	Schiffsgrund: hier können Werften stehen
+!core.mapeditor.objects.builds.flags	Hier können Flaggen und Straßen hin
