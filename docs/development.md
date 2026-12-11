@@ -798,6 +798,12 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.generate.use {id}`, `.value {id, value}` | Generate: the generator chosen (`core.mapeditor.noise`, `core.mapeditor.infomap`, a mod's) and one of its parameters, as the Settings dialog's rows set them |
 | `core.mapeditor.generate.target {new, width?, height?, elevation?, name?}` | the open Generate map dialog's target: the open map, or a new map of that size |
 | `core.mapeditor.heightmap.picture {file, black?, white?}` | the open Apply heightmap dialog's picture and the heights of black and white |
+| `core.mapeditor.environment.zone {x, z, inner, outer, partial?}` | an environment zone added at a point of the original's axes (Godot's x, −z), the map's values (`partial`: only its fog), one undo step (map-editor.md §3.3) |
+| `core.mapeditor.water.set {preset}` | Edit, Water shader without the dialog: the map's water preset (the index of a `graphics.xml` `<WaterProperty>`), one undo step |
+| `core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?}` | Mirror's "Make the map fair" (map-editor.md §3.4): `preset` `leftright`, `topbottom`, `halfturn`, `quartersmirrored` or `quartersturned`, `fit` the line's choice (0 the recommended), `original` the part (halves 0, 1; quarters 0 .. 3, x side + 2 · y side), `across` the half turn's line between top and bottom, `off` the parts whose copies are off (`1,3`) |
+| `core.mapeditor.mirror.turn {x0, y0, x1, y1, flipx?, flipy?, x?, y?}` | Mirror's "Turn a part over": the rectangle of cells, the flips (left to right at first), the cell its centre lands on (back in place without) |
+| `core.mapeditor.mirror.apply` | Mirror's Apply, one undo step |
+| `core.mapeditor.resize.set {width?, height?, stretch?, place?, x?, y?, odd?, heights?, total?, density?, seed?, ground?, elevation?, blend?}` | the open Resize map dialog's values (map-editor.md §3.5): the size, Stretch to fit with its rules (`heights` scaled, `total` per field, `density`, `seed`), or placed freely at one of the nine places (`topleft` … `centre` … `bottomright`, the top the map's far side) or with the old centre on the cell `x`, `y`, odd row moves, the added land's `ground` (a pattern key), `elevation` and `blend` |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

@@ -1,0 +1,383 @@
+using Core.Game.Editing;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.MapEditor;
+using Core.MapEditor.Mirror;
+using Core.MapEditor.Shaping;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+using Sadk.Tests.Simulation;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Sadk.Tests.MapEditor;
+
+/// <summary>
+/// Mirror (docs/remake/map-editor.md §3.4): the lattice maps and which preset is exact for which map size, proved over every cell
+/// of the shipped maps' sizes; the Apply through the set-up mode with the heights, patterns, start positions and harbours of its
+/// copies, undone to the byte; a part turned over.
+/// </summary>
+[Collection(EditKindsCollection.Name)]
+public sealed class MirrorTests(ITestOutputHelper output)
+{
+    static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
+
+    static byte[] Export(World world)
+    {
+        var m = world.ExportMapPart(world.StartClock);
+        m.UidCounter = 0;
+        return S2mWriter.Write(m);
+    }
+
+    static readonly MirrorPreset[] Presets = Enum.GetValues<MirrorPreset>();
+
+    /// <summary>
+    /// A map of the lattice that the cell rule calls exact lands every cell's sample vertex on a cell's sample vertex, and every
+    /// vertex on a vertex; inverting it gives the place back.
+    /// </summary>
+    [Fact]
+    public void LatticeMapsAreExactWhereTheRuleSays()
+    {
+        foreach (int sx in new[] { -1, 1 })
+            foreach (int sy in new[] { -1, 1 })
+                for (int tx = -9; tx <= 9; tx++)
+                    for (int ty = -9; ty <= 9; ty++)
+                    {
+                        var m = new LatticeMap(sx, tx, sy, ty);
+                        bool cells = true;
+                        for (int cy = 0; cy < 6; cy++)
+                            for (int cx = 0; cx < 6; cx++)
+                            {
+                                var (x, y) = LatticeMap.Half(new MapPos(cx, cy));
+                                var (ax, ay) = m.Apply(x, y);
+                                cells &= LatticeMap.IsCell(ax, ay);
+                                if (LatticeMap.IsCell(ax, ay)) Assert.Equal(new MapPos(cx, cy), m.Invert(m.Apply(new MapPos(cx, cy))));
+                            }
+                        Assert.Equal(m.OnCells, cells);
+                        if (!m.OnVertices) continue;
+                        for (int vy = 0; vy < 9; vy++)
+                            for (int vx = 0; vx < 9; vx++)
+                            {
+                                var v = new FinePos(vx, vy);
+                                var t = m.Apply(v);
+                                Assert.Equal(LatticeMap.Half(t), m.Apply(LatticeMap.Half(v).X, LatticeMap.Half(v).Y));
+                                Assert.Equal(v, m.Invert(t));
+                            }
+                    }
+    }
+
+    /// <summary>
+    /// "The grid" (map-editor.md §3.4) over every shipped free-game map's size: every fit but the quarter turn's lands each cell of a
+    /// copy on a cell; an exact fit leaves no cell without a partner; left and right is never exact; top and bottom is exact when
+    /// the height is odd, the half turn when it is even; the recommended preset for two players is exact.
+    /// </summary>
+    [Fact]
+    public void TheFitsOfTheShippedSizes()
+    {
+        if (!MatchKit.Available) return;
+        var sizes = MatchKit.FreeGameMaps.Select(n => MatchKit.Map(n)).Select(m => (m.Map.Width, m.Map.Height)).Distinct().ToList();
+        output.WriteLine("sizes: " + string.Join(", ", sizes.Select(s => $"{s.Width}×{s.Height}")));
+        foreach (var (w, h) in sizes)
+            foreach (var preset in Presets)
+            {
+                var fits = MirrorFits.Of(preset, w, h);
+                Assert.NotEmpty(fits);
+                Assert.Equal(preset == MirrorPreset.TopBottom && h % 2 == 1 || preset == MirrorPreset.HalfTurn && h % 2 == 0,
+                    fits[0].Kind == FitKind.Exact);
+                foreach (var fit in fits)
+                {
+                    int unpartnered = 0;
+                    for (int original = 0; original < MirrorFits.Players(preset); original++)
+                    {
+                        var plan = new MirrorPlan(w, h, preset) { Fit = fit, Original = original };
+                        if (fit.Kind == FitKind.BorderLeftOut) Assert.True(plan.Unpartnered() > 0, $"{preset} {fit} {original}");
+                        if (fit.Kind == FitKind.Exact) Assert.Equal(0, plan.Unpartnered());
+                        foreach (int k in plan.Copies)
+                        {
+                            var m = plan.ExactTo(k);
+                            if (preset != MirrorPreset.QuartersTurned || m is not null) Assert.True(m is { OnCells: true }, $"{preset} {fit} {k}");
+                            int without = plan.WithoutPartner(k);
+                            if (fit.Kind == FitKind.Exact) Assert.Equal(0, without);
+                            if (preset is MirrorPreset.LeftRight or MirrorPreset.TopBottom) Assert.InRange(without, 0, Math.Max(w, h));
+                            unpartnered += without;
+                        }
+                    }
+                    // a border left out lies in one of the two halves: either original sees it
+                    if (fit.Kind == FitKind.BorderLeftOut && preset is MirrorPreset.LeftRight or MirrorPreset.TopBottom)
+                        Assert.True(unpartnered > 0, $"{preset} {fit}");
+                }
+                if (preset == MirrorPreset.LeftRight) Assert.All(fits, f => Assert.NotEqual(FitKind.Exact, f.Kind));
+            }
+        foreach (var (w, h) in sizes)
+        {
+            var recommended = MirrorFits.Recommended(2, h);
+            Assert.Equal(FitKind.Exact, MirrorFits.Of(recommended, w, h)[0].Kind);
+        }
+    }
+
+    /// <summary>
+    /// Every place of the map lies in one part or on a line, the copies switched on write their parts only, and the quarters cover
+    /// the map whatever quarter is the original.
+    /// </summary>
+    [Fact]
+    public void ThePartsSplitTheMap()
+    {
+        foreach (var preset in Presets)
+            for (int original = 0; original < MirrorFits.Players(preset); original++)
+            {
+                var plan = new MirrorPlan(40, 31, preset) { Original = original };
+                var copies = plan.Make(4 * 40 + 1, 4 * 31 + 1);
+                Assert.Equal(MirrorFits.Players(preset) - 1, copies.Count);
+                foreach (var c in copies)
+                {
+                    Assert.All(c.Cells, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
+                    Assert.All(c.Vertices, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
+                    Assert.True(c.Cells.Count > 250);
+                }
+                int lines = 0;
+                for (int y = 0; y < 31; y++)
+                    for (int x = 0; x < 40; x++)
+                        if (plan.PartOf(new MapPos(x, y)) < 0) lines++;
+                if (preset is MirrorPreset.QuartersMirrored or MirrorPreset.QuartersTurned) Assert.Equal(0, lines);
+            }
+    }
+
+    /// <summary>
+    /// The half turn on a map of even height: every height and pattern of the copy is the original's at the turned place, the start
+    /// positions are one per half numbered after the original's, and the Apply is one edit that undoes and redoes to the byte.
+    /// </summary>
+    [Fact]
+    public void AHalfTurnIsCopiedAndUndone()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, map.Height % 2 == 0 ? MirrorPreset.HalfTurn : MirrorPreset.TopBottom);
+        var starts = edit.StartPositions.ToList();
+        plan.Original = plan.PartOf(starts[0]);
+        var before = Export(world);
+        var heights = map.Heights.ToArray();
+        var patterns = new Dictionary<MapPos, int>();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                patterns[new MapPos(x, y)] = map.PatternAt(new MapPos(x, y));
+
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        var originals = starts.Where(s => plan.PartOf(s) == plan.Original).ToList();
+        copies[0].Numbers = Enumerable.Range(originals.Count + 1, originals.Count).ToList();
+        var rows = new MirrorRows();
+        for (int i = 0, n = 1; i < starts.Count; i++)
+            if (plan.PartOf(starts[i]) == plan.Original) rows.Kept[i] = n++;
+        edit.Begin("mirror");
+        var report = MirrorApply.Run(edit, copies, new PasteOptions(), rows);
+        var record = edit.End();
+        Assert.True(report.Done > 0);
+        output.WriteLine($"done {report.Done}, left out {report.LeftOut.Count}: {string.Join(", ", report.LeftOut)}");
+
+        var m = plan.ExactTo(copies[0].Part)!.Value;
+        int checkedVertices = 0;
+        foreach (var (t, s) in copies[0].Vertices)
+        {
+            Assert.Equal(s, m.Invert(t));
+            Assert.Equal(heights[s.Y * map.VertexWidth + s.X], map.HeightAt(t));
+            checkedVertices++;
+        }
+        Assert.True(checkedVertices > map.VertexWidth * map.VertexHeight / 3);
+        foreach (var (t, s) in copies[0].Cells) Assert.Equal(patterns[s], map.PatternAt(t));
+        Assert.Equal(2 * originals.Count, edit.StartPositions.Count);
+        for (int i = 0; i < originals.Count; i++)
+        {
+            Assert.Equal(originals[i], edit.StartPositions[i]);
+            Assert.Equal(m.Apply(originals[i]), edit.StartPositions[originals.Count + i]);
+        }
+
+        var after = Export(world);
+        var startsAfter = edit.StartPositions.ToList();
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+        Assert.Equal(starts, edit.StartPositions);
+        edit.Redo(record);
+        Assert.Equal(after, Export(world));
+        Assert.Equal(startsAfter, edit.StartPositions);
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// The environment zones follow a half turn (<see cref="MirrorZones"/>): a zone in the original part stays and gets a copy at its
+    /// turned place, a zone in the copy's part goes; made inside the mirror's edit, it is one step with it: one Undo gives the map
+    /// and the environment back to the byte.
+    /// </summary>
+    [Fact]
+    public void TheZonesFollowAHalfTurnInOneStep()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
+        var map = s.World.System<MapSystem>();
+        var g = new Core.Game.Rendering.MapGeometry(s.Opened, (1.2f, 0.01f, 1.04f));
+        var plan = new MirrorPlan(map.Width, map.Height, map.Height % 2 == 0 ? MirrorPreset.HalfTurn : MirrorPreset.TopBottom);
+        var start = s.Edit.StartPositions[0];
+        plan.Original = plan.PartOf(start);
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        var copy = copies[0];
+        var inCopy = copy.Cells.First(c => plan.PartOf(c.Target) == copy.Part).Target;
+        (float X, float Z) At(MapPos c) => ZoneSpace.FromVertex(g, c.SampleVertex.X + 0.5f * (c.SampleVertex.Y & 1), c.SampleVertex.Y);
+        var env = new Sadk.Formats.Settings.EnvData();
+        var (ox, oz) = At(start);
+        var (cx, cz) = At(inCopy);
+        env.Spheres.Add(new Sadk.Formats.Settings.EnvSphere(ox, oz, 10, 20, new Sadk.Formats.Settings.EnvData()));
+        env.Spheres.Add(new Sadk.Formats.Settings.EnvSphere(cx, cz, 5, 9, new Sadk.Formats.Settings.EnvData()));
+        var state = s.StartEnvironment(env, own: true);
+        var zonesBefore = state.FileBytes();
+        var worldBefore = Export(s.World);
+
+        s.Edit.Begin("mirror");
+        MirrorApply.Run(s.Edit, copies, new PasteOptions(), new MirrorRows());
+        Assert.True(MirrorZones.Run(state, g, map.Width, map.Height, copies, (c, x, y) => plan.TargetOf(c.Part, x, y)));
+        s.History.Add(s.Edit.End());
+
+        var zones = state.Env.Spheres;
+        Assert.Equal(2, zones.Count);
+        Assert.Equal((ox, oz), (zones[0].CentreX, zones[0].CentreZ));
+        var (vx, vy) = ZoneSpace.ToVertex(g, ox, oz);
+        var (tx, ty) = plan.TargetOf(copy.Part, vx, vy);
+        var (ex, ez) = ZoneSpace.FromVertex(g, (float)tx, (float)ty);
+        Assert.Equal(ex, zones[1].CentreX, 3);
+        Assert.Equal(ez, zones[1].CentreZ, 3);
+        Assert.Equal((10f, 20f), (zones[1].Inner, zones[1].Outer));
+        // the turned centre lies on the start position's copy
+        Assert.Equal(plan.TargetOf(copy.Part, start), MirrorZones.CellAt(tx, ty, map.Width, map.Height));
+
+        var undone = s.History.UndoEntry();
+        Assert.NotNull(undone?.Record);
+        Assert.NotNull(undone?.Step);
+        Assert.Equal(zonesBefore, state.FileBytes());
+        Assert.Equal(worldBefore, Export(s.World));
+    }
+
+    /// <summary>
+    /// The quarters turned on a four-player map: the opposite quarter is the exact half turn, the two beside it resampled; one start
+    /// position per quarter; undone to the byte.
+    /// </summary>
+    [Fact]
+    public void QuartersTurnedAreCopiedAndUndone()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_4P_icicles");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, MirrorPreset.QuartersTurned);
+        var starts = edit.StartPositions.ToList();
+        plan.Original = plan.PartOf(starts[0]);
+        var before = Export(world);
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        var originals = starts.Where(s => plan.PartOf(s) == plan.Original).ToList();
+        for (int j = 0; j < copies.Count; j++) copies[j].Numbers = Enumerable.Range(originals.Count * (j + 1) + 1, originals.Count).ToList();
+        var rows = new MirrorRows();
+        for (int i = 0, n = 1; i < starts.Count; i++)
+            if (plan.PartOf(starts[i]) == plan.Original) rows.Kept[i] = n++;
+
+        edit.Begin("mirror");
+        MirrorApply.Run(edit, copies, new PasteOptions(), rows);
+        var record = edit.End();
+        Assert.Equal(4 * originals.Count, edit.StartPositions.Count);
+        Assert.Equal(4, edit.StartPositions.Select(plan.PartOf).Distinct().Count());
+        var opposite = copies.Single(c => plan.ExactTo(c.Part) is not null);
+        foreach (var (t, s) in opposite.Vertices) Assert.Equal(map.HeightAt(t), map.HeightAt(s));
+
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+        Assert.Equal(starts, edit.StartPositions);
+    }
+
+    /// <summary>
+    /// Left and right on a map with harbours and routes: the harbours of the original half stand at their mirrored places in the
+    /// copy, turned to a facing whose exits land where the mirrored ones do, or are listed; the copied routes join copied harbours;
+    /// undone to the byte.
+    /// </summary>
+    [Fact]
+    public void HarboursAndRoutesAreMirrored()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_6P_ship_ahoi");
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, MirrorPreset.LeftRight);
+        // the continents are derived and kept by no edit (ShapingState.EnsureContinents): computed before both exports
+        map.RebuildContinents();
+        var before = Export(world);
+        int inSource = navy.Harbours.Count(h => plan.PartOf(h.Cell) == 0);
+        int inOther = navy.Harbours.Count(h => plan.PartOf(h.Cell) < 0);
+        Assert.True(inSource > 0);
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+
+        edit.Begin("mirror");
+        var report = MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false });
+        var record = edit.End();
+        int leftOut = report.LeftOut.Count(l => l.Text.EndsWith(".harbour"));
+        output.WriteLine($"harbours in the source {inSource}, left out {leftOut}; routes {navy.Routes.Count}; notes: {string.Join(", ", report.LeftOut)}");
+        Assert.Equal(inSource + inOther + inSource - leftOut, navy.Harbours.Count);
+        Assert.True(leftOut < inSource, "most harbours fit their mirrored place");
+        var m = plan.ExactTo(1)!.Value;
+        foreach (var h in navy.Harbours.Where(h => plan.PartOf(h.Cell) == 1))
+            Assert.Contains(navy.Harbours, o => plan.PartOf(o.Cell) == 0 && m.Apply(o.Cell) == h.Cell);
+        foreach (var r in navy.Routes)
+        {
+            Assert.True(r.Linked);
+            var a = navy.HarbourById(r.HarbourA)!;
+            var b = navy.HarbourById(r.HarbourB)!;
+            Assert.True(plan.PartOf(a.Cell) == plan.PartOf(b.Cell) || plan.PartOf(a.Cell) < 0 || plan.PartOf(b.Cell) < 0);
+        }
+
+        edit.Undo(record);
+        map.RebuildContinents();
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// A part turned over from left to right and put back: the rows of the centre row's kind land on the rectangle, the others one
+    /// cell aside, every height at its turned place; from top to bottom with an odd number of rows it lands on the rectangle; the
+    /// turn undoes to the byte.
+    /// </summary>
+    [Fact]
+    public void APartIsTurnedOver()
+    {
+        var turn = new PartTurn { From = new MapPos(10, 10), To = new MapPos(20, 18), FlipX = true };
+        var centre = turn.Centre;
+        foreach (var t in new[] { new MapPos(10, 12), new MapPos(20, 13), new MapPos(15, 11) })
+        {
+            var landed = turn.Map.Apply(t);
+            Assert.Equal(t.Y, landed.Y);
+            int aside = (t.Y & 1) == (centre.Y & 1) ? 0 : (centre.Y & 1) == 0 ? -1 : 1;
+            Assert.Equal(2 * centre.X - t.X + aside, landed.X);
+        }
+        turn.FlipX = false;
+        turn.FlipY = true;
+        Assert.True(turn.Landing(100, 100).ToHashSet().SetEquals(
+            Enumerable.Range(10, 11).SelectMany(x => Enumerable.Range(10, 9).Select(y => new MapPos(x, y)))));
+
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        turn = new PartTurn { From = new MapPos(20, 20), To = new MapPos(40, 36), FlipX = true, FlipY = true };
+        var heights = map.Heights.ToArray();
+        var copy = turn.Make(map.Width, map.Height, map.VertexWidth, map.VertexHeight, edit.StartPositions);
+        var rows = new MirrorRows();
+        PartTurn.KeepOrder(rows, edit.StartPositions.Count);
+        edit.Begin("turn");
+        MirrorApply.Run(edit, [copy], new PasteOptions(), rows);
+        var record = edit.End();
+        foreach (var (t, s) in copy.Vertices) Assert.Equal(heights[s.Y * map.VertexWidth + s.X], map.HeightAt(t));
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+    }
+}

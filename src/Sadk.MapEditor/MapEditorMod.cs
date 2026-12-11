@@ -61,6 +61,9 @@ public sealed partial class MapEditorMod : IClientMod
         LoadFormat(own);
         LoadLogic(own);
         LoadGenerate(own);
+        LoadMirror(own);
+        LoadResize(own);
+        LoadEnvironment(own);
         ToolsLoaded(ctx);
     }
 
@@ -74,6 +77,11 @@ public sealed partial class MapEditorMod : IClientMod
     partial void LoadFormat(List<IDisposable> registrations);
     partial void LoadLogic(List<IDisposable> registrations);
     partial void LoadGenerate(List<IDisposable> registrations);
+    // version 2, round 2: the Mirror mode (MapEditorMod.Mirror.cs), Resize map (MapEditorMod.Resize.cs), Environment and the
+    // Water shader (MapEditorMod.Environment.cs)
+    partial void LoadMirror(List<IDisposable> registrations);
+    partial void LoadResize(List<IDisposable> registrations);
+    partial void LoadEnvironment(List<IDisposable> registrations);
 
     public void OnUnload(ModContext ctx)
     {

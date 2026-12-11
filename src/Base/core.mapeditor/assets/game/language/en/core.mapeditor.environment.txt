@@ -1,0 +1,67 @@
+// core.mapeditor's texts of Edit, Environment and Edit, Water shader (key TAB text; docs/remake/map-editor.md §3.3); {0}, {1}, ... are filled in by the code
+!core.mapeditor.environment.title	Environment
+!core.mapeditor.environment.map	Map (its own values)
+!core.mapeditor.environment.zone	Zone {0}: centre {1:0}, {2:0}, radii {3:0} to {4:0}
+!core.mapeditor.environment.addzone	Add zone
+!core.mapeditor.environment.removezone	Remove zone
+!core.mapeditor.environment.onmap	Zones on the map
+!core.mapeditor.environment.probe	Probe: light the map as at the cursor
+!core.mapeditor.environment.probe.tip	The map view shows the environment blended at the cursor instead of at the camera's focus, to check a zone's edge without moving the camera.
+!core.mapeditor.environment.skydome	Sky dome
+!core.mapeditor.environment.heading	Light heading (°)
+!core.mapeditor.environment.elevation	Light elevation (°)
+!core.mapeditor.environment.centrex	Centre x
+!core.mapeditor.environment.centrez	Centre z
+!core.mapeditor.environment.inner	Inner radius (whole)
+!core.mapeditor.environment.outer	Outer radius (blended out)
+!core.mapeditor.environment.blend	Blend
+!core.mapeditor.environment.blend.linear	Linear (the original's)
+!core.mapeditor.environment.blend.smooth	Smooth curve
+!core.mapeditor.environment.remakeonly	In the Original format a zone names every value and blends linearly: what only the Remake format holds is greyed out, and Save writes the zone with the map's values in place of those it does not name.
+!core.mapeditor.environment.background	Background and fog colour
+!core.mapeditor.environment.ambient	Ambient light
+!core.mapeditor.environment.light	Sunlight
+!core.mapeditor.environment.shadow	Shadow intensity
+!core.mapeditor.environment.fogstart	Fog starts at
+!core.mapeditor.environment.fogend	Fog is full at
+!core.mapeditor.environment.names	sets
+!core.mapeditor.environment.names.tip	Whether the zone sets this value (a partial zone sets only some; the others come from the map). Remake format only.
+!core.mapeditor.environment.default	Take the game's default
+!core.mapeditor.environment.default.tip	The map's own values (sky dome, light, colours, shadow, fog) from the game's local_enviroment.xml; the zones stay.
+!core.mapeditor.environment.nodefault	The game has no complete default environment (local_enviroment.xml).
+!core.mapeditor.environment.defaulttaken	The game's default environment taken over.
+!core.mapeditor.environment.zoneadded	Zone {0} added.
+!core.mapeditor.environment.zoneremoved	Zone removed.
+!core.mapeditor.environment.zones.help	Left: choose a zone, drag it or its circles; on a free place a new zone; drag the sun's end to set the light. Right: remove a zone.
+!core.mapeditor.mode.zones	Zones
+!core.mapeditor.environment.step.addzone	Add zone
+!core.mapeditor.environment.step.removezone	Remove zone
+!core.mapeditor.environment.step.zone	Move or size zone
+!core.mapeditor.environment.step.sun	Set the light
+!core.mapeditor.environment.step.skydome	Sky dome
+!core.mapeditor.environment.step.heading	Light heading
+!core.mapeditor.environment.step.elevation	Light elevation
+!core.mapeditor.environment.step.x	Zone centre
+!core.mapeditor.environment.step.z	Zone centre
+!core.mapeditor.environment.step.inner	Zone inner radius
+!core.mapeditor.environment.step.outer	Zone outer radius
+!core.mapeditor.environment.step.blend	Zone blend
+!core.mapeditor.environment.step.names	Zone values set
+!core.mapeditor.environment.step.background	Background colour
+!core.mapeditor.environment.step.ambient	Ambient light
+!core.mapeditor.environment.step.light	Sunlight
+!core.mapeditor.environment.step.shadow	Shadow intensity
+!core.mapeditor.environment.step.fogstart	Fog start
+!core.mapeditor.environment.step.fogend	Fog end
+!core.mapeditor.environment.step.default	Game's default environment
+!core.mapeditor.environment.step.preset	Environment preset
+!core.mapeditor.status.zone	Zone
+!core.mapeditor.status.zone.one	zone {0} {1:0}%
+!core.mapeditor.status.zone.none	no zone
+!core.mapeditor.water.title	Water shader
+!core.mapeditor.water.about	The map's water look: one of the game's water presets (graphics.xml), saved in the map in both formats. It sets the water's colours, waves and reflection and the tint of the ground under the water.
+!core.mapeditor.water.step	Water shader
+!core.mapeditor.water.set	Water look: {0}.
+!core.mapeditor.water.none	The game has no water presets (graphics.xml): no water is drawn.
+!core.mapeditor.water.outofrange	The map names water preset {0}, which the game does not have: it is drawn with the first.
+!core.mapeditor.water.values	Water {0}, waves {1}, opacity {2}, reflection {3}; ground under water from {4} (shallow) to {5} (deep).

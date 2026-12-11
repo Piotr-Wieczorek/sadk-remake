@@ -120,6 +120,12 @@ public abstract class EditDialog : IDisposable
     protected virtual bool AppliesAsEdit => true;
 
     /// <summary>
+    /// Whether the dialog has an Apply button; false for a dialog whose every change is made, and kept as an undo step, at once
+    /// (Edit, Environment and Water shader, map-editor.md §3.3).
+    /// </summary>
+    protected virtual bool HasApply => true;
+
+    /// <summary>
     /// Apply's button text (a text key).
     /// </summary>
     protected virtual string ApplyText => "!core.mapeditor.dialog.apply";
@@ -209,6 +215,9 @@ public abstract class EditDialog : IDisposable
             AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
         };
         window.CloseRequested += Close;
+        // the window is a viewport of its own: the editor's keys with Ctrl (Undo, Redo, Save, the menus') reach the editor from
+        // it when no field of the dialog took them (a text field keeps its own Ctrl + Z)
+        window.AddChild(new EditorKeys(Context));
         var panel = new PanelContainer();
         panel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         window.AddChild(panel);
@@ -376,9 +385,12 @@ public abstract class EditDialog : IDisposable
             collect.Pressed += () => CollectNow();
             row.AddChild(collect);
         }
-        var apply = new Button { Text = Locale.Fetch(ApplyText), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
-        apply.Pressed += () => ApplyNow();
-        row.AddChild(apply);
+        if (HasApply)
+        {
+            var apply = new Button { Text = Locale.Fetch(ApplyText), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+            apply.Pressed += () => ApplyNow();
+            row.AddChild(apply);
+        }
         var close = new Button { Text = Locale.Fetch("!core.mapeditor.dialog.close"), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
         close.Pressed += Close;
         row.AddChild(close);
@@ -476,4 +488,20 @@ public abstract class EditDialog : IDisposable
     }
 
     public void Dispose() => Close();
+}
+
+/// <summary>
+/// Hands the keys with Ctrl that nothing in an editor window took to the editor (<see cref="EditorScreen.HandleCtrlKey"/>): an
+/// open dialog is a viewport of its own, and the editor's unhandled input sees only the main one's keys.
+/// </summary>
+sealed partial class EditorKeys(EditorContext context) : Node
+{
+    public EditorKeys() : this(null!) { }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (context is not null && e is InputEventKey { Pressed: true, Echo: false, CtrlPressed: true } k
+            && context.Screen?.HandleCtrlKey(k) == true)
+            GetViewport().SetInputAsHandled();
+    }
 }

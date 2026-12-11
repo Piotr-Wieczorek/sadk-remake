@@ -6,7 +6,6 @@ public sealed partial class EditorContext
 {
     ObjectChoice? objects;
     ObjectData? objectData;
-    NamedPoints? namedPoints;
     BrushStore? brushes;
     ObjectPictures? pictures;
 
@@ -33,9 +32,10 @@ public sealed partial class EditorContext
     public ObjectPictures Pictures => pictures ??= new ObjectPictures(this);
 
     /// <summary>
-    /// The map's named points (map-editor.md §4.2): the editor's own data, kept in its file beside the map.
+    /// The map's named points (map-editor.md §4.2): the editor's own data, kept in its file beside the map. The session's
+    /// (<see cref="EditorSession.NamedPoints"/>), so an edit of them undoes on the same list after the view was built again.
     /// </summary>
-    public NamedPoints NamedPoints => namedPoints ??= new NamedPoints();
+    public NamedPoints NamedPoints => Session.NamedPoints;
 
     /// <summary>
     /// The editor's own random numbers (probability, brushes, scatter): never the simulation's generator, as the original

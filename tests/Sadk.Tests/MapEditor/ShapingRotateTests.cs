@@ -12,8 +12,13 @@ namespace Sadk.Tests.MapEditor;
 /// Rotate's turn (<see cref="MapTurn"/>; docs/remake/map-editor.md §4.3, Rotate): exact on the lattice, its triangles tiling the
 /// hexagon around the centre, and the copies put down through the set-up mode with their undo.
 /// </summary>
-public sealed class ShapingRotateTests
+[Collection(EditKindsCollection.Name)]
+public sealed class ShapingRotateTests : IDisposable
 {
+    // caves are copied, added and removed here: their undo needs the spawn points' kind, which the editor registers when it loads
+    readonly IDisposable spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+
+    public void Dispose() => spawnKind.Dispose();
     /// <summary>
     /// A sixth of a turn moves a vertex's place in the plane by 60° (towards the rows) and lands on a vertex; six of them bring it
     /// back; a cell's centre turned about a cell's centre is a cell's centre, from either kind of row.

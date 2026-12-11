@@ -25,10 +25,12 @@ public static class EnvDataBin
     public const int HeadSize = 64, SphereSize = 64;
 
     /// <summary>
-    /// The <c>.bin</c> bytes of an environment: <see cref="HeadSize"/> + <see cref="SphereSize"/> per sphere.
+    /// The <c>.bin</c> bytes of an environment: <see cref="HeadSize"/> + <see cref="SphereSize"/> per sphere. What only the remake
+    /// knows (partial zones, the smooth blend) is written as the original holds it (<see cref="EnvData.AsOriginal"/>).
     /// </summary>
     public static byte[] Write(EnvData env)
     {
+        if (env.HasRemakeParts) env = env.AsOriginal();
         var b = new byte[HeadSize + SphereSize * env.Spheres.Count];
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(0), env.Skydome);
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), env.Heading);

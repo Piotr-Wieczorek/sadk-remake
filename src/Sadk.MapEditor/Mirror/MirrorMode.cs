@@ -1,0 +1,771 @@
+using System.Globalization;
+using Core.Game.Rendering;
+using Core.MapEditor.Dialogs;
+using Core.MapEditor.Shaping;
+using Godot;
+using Sadk.Engine.Simulation;
+using Sadk.Engine.Text;
+
+namespace Core.MapEditor.Mirror;
+
+/// <summary>
+/// Mirror (I; docs/remake/map-editor.md §3.4): a fair multiplayer map from one part of it, or a part of the map turned over. The
+/// remake's own mode, beside Copy and Rotate, whose transforms it shares; the original editor has no mirror.
+/// <list type="bullet">
+/// <item><b>Make the map fair</b> (<see cref="MirrorPlan"/>): the preset's parts are drawn on the map and the minimap, the
+/// original white, the copies blue, a copy switched off faint, the start positions the copies make numbered in blue. A left click
+/// on a copy switches it, on the original (or Enter, or the panel's button) applies; a right click makes the part under the cursor
+/// the original.</item>
+/// <item><b>Turn a part over</b> (<see cref="PartTurn"/>): a left drag draws the rectangle (or the panel's from–to cells); with
+/// "Put back where it was" off a left click outside it sets where its centre lands, drawn as a blue frame; a left click inside it
+/// (or Enter) applies; a right click lets the rectangle go.</item>
+/// </list>
+/// The panel's lower half is what it applies to: Copy's layers and height (<see cref="PasteOptionsPanel"/>, listing the original
+/// part's types), start positions, harbours and ship routes; Apply is one undo step (<see cref="MirrorApply"/>). [TODO] Choosing
+/// the original with a click on the minimap (map-editor.md §3.4; the minimap's click moves the view).
+/// </summary>
+public sealed class MirrorMode : EditorMode
+{
+    /// <summary>
+    /// The mode's id.
+    /// </summary>
+    public const string Id = "core.mapeditor.mirror";
+
+    static readonly Color Source = new(1, 1, 1);
+    static readonly Color Target = new(0.35f, 0.6f, 1f);
+    const float Faint = 0.07f;
+
+    // kept while the editor runs, as the other modes keep their options
+    static bool turning;
+    static MirrorPreset preset = MirrorPreset.HalfTurn;
+    static readonly MirrorRows rows = new();
+    static readonly PartTurn part = new() { From = new MapPos(-1, -1), To = new MapPos(-1, -1) };
+    static bool hasPart;
+
+    readonly PasteOptionsPanel panel;
+    readonly Func<int, Color> palette;
+    MirrorPlan? plan;
+    readonly Dictionary<(int Part, int Row), int> numbers = new();
+    MapPos? dragFrom;
+    Node3D? drawing;
+    bool drawStale = true;
+    MapCopy? listed;
+    VBoxContainer? fairBox, turnBox, copiesBox;
+    GridContainer? playersGrid;
+    Label? fitLine, recommend, report;
+    OptionButton? fitChoice, lineChoice, presetChoice, whatChoice;
+    Control? lineRow;
+    SpinBox? fromX, fromY, toX, toY, atX, atY;
+    CheckBox? inPlace;
+
+    public MirrorMode(EditorContext context) : base(context)
+    {
+        panel = new PasteOptionsPanel(() => Context.Shaping.Paste, () => { }) { Context = context };
+        palette = MatchView.PlayerPalette(context.Render);
+        Context.MapEdited += OnMapEdited;
+    }
+
+    public override string Help => turning ? "!core.mapeditor.mirror.turn.help" : "!core.mapeditor.mirror.fair.help";
+
+    MirrorPlan Plan
+    {
+        get
+        {
+            if (plan is null || plan.Width != Context.Map.Width || plan.Height != Context.Map.Height || plan.Preset != preset)
+            {
+                var old = plan;
+                plan = new MirrorPlan(Context.Map.Width, Context.Map.Height, preset);
+                if (old is not null && old.Parts == plan.Parts) plan.Original = old.Original;
+                else if (Context.Edit.StartPositions.Count > 0 && plan.PartOf(Context.Edit.StartPositions[0]) is var p and >= 0)
+                    plan.Original = p;
+                DefaultNumbers();
+            }
+            return plan;
+        }
+    }
+
+    void OnMapEdited(GridRect _)
+    {
+        listed = null;
+        Changed();
+    }
+
+    void Changed()
+    {
+        drawStale = true;
+        RedrawCursor();
+    }
+
+    // ── The panel ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public override Control? Options()
+    {
+        var box = new VBoxContainer();
+        box.AddChild(new Label { Text = "!core.mapeditor.mirror.what", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        whatChoice = DialogRows.Choice(["!core.mapeditor.mirror.fair", "!core.mapeditor.mirror.turn"], turning ? 1 : 0, i =>
+        {
+            turning = i == 1;
+            ShowBoxes();
+            Changed();
+        });
+        box.AddChild(Narrow(whatChoice));
+        fairBox = BuildFair();
+        turnBox = BuildTurn();
+        box.AddChild(fairBox);
+        box.AddChild(turnBox);
+        box.AddChild(new HSeparator());
+        box.AddChild(new Label { Text = "!core.mapeditor.mirror.applies", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        box.AddChild(panel.Build(flips: false));
+        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.starts", rows.Starts, on =>
+        {
+            rows.Starts = on;
+            Changed();
+        }));
+        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.harbours", rows.Harbours, on => rows.Harbours = on));
+        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.zones", rows.Zones, on => rows.Zones = on));
+        var apply = new Button { Text = "!core.mapeditor.mirror.apply" };
+        apply.Pressed += Apply;
+        box.AddChild(apply);
+        report = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        box.AddChild(report);
+        ShowBoxes();
+        FillFair();
+        FillTurn();
+        ShowSource();
+        return box;
+    }
+
+    // a choice that never widens the narrow tool panel: its text cut to the panel's width
+    static OptionButton Narrow(OptionButton b)
+    {
+        b.FitToLongestItem = false;
+        b.ClipText = true;
+        b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        b.CustomMinimumSize = new Vector2(80, 0);
+        return b;
+    }
+
+    void ShowBoxes()
+    {
+        if (fairBox is not null) fairBox.Visible = !turning;
+        if (turnBox is not null) turnBox.Visible = turning;
+        listed = null;
+        ShowSource();
+    }
+
+    VBoxContainer BuildFair()
+    {
+        var box = new VBoxContainer();
+        var presets = Enum.GetValues<MirrorPreset>();
+        presetChoice = DialogRows.Choice(presets.Select(p => string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{KeyOf(p)}"),
+            MirrorFits.Players(p))), Array.IndexOf(presets, preset), i =>
+        {
+            preset = presets[i];
+            FillFair();
+            listed = null;
+            ShowSource();
+            Changed();
+        });
+        box.AddChild(Narrow(presetChoice));
+        fitLine = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        box.AddChild(fitLine);
+        fitChoice = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, TooltipText = "!core.mapeditor.mirror.fit.tip" };
+        fitChoice.ItemSelected += i =>
+        {
+            var fits = MirrorFits.Of(preset, Context.Map.Width, Context.Map.Height);
+            if (i >= 0 && i < fits.Count) Plan.Fit = fits[(int)i];
+            FillFair();
+            Changed();
+        };
+        box.AddChild(Narrow(fitChoice));
+        lineChoice = DialogRows.Choice(["!core.mapeditor.mirror.line.along", "!core.mapeditor.mirror.line.across"], 0, i =>
+        {
+            Plan.Across = i == 1;
+            listed = null;
+            ShowSource();
+            Changed();
+        });
+        lineRow = DialogRows.Grid(("!core.mapeditor.mirror.line", Narrow(lineChoice)));
+        box.AddChild(lineRow);
+        recommend = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        box.AddChild(recommend);
+        box.AddChild(new Label { Text = "!core.mapeditor.mirror.copies", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        copiesBox = new VBoxContainer();
+        box.AddChild(copiesBox);
+        box.AddChild(new Label { Text = "!core.mapeditor.mirror.players", AutowrapMode = TextServer.AutowrapMode.WordSmart, TooltipText = "!core.mapeditor.mirror.players.tip", MouseFilter = Control.MouseFilterEnum.Pass });
+        playersGrid = new GridContainer();
+        box.AddChild(playersGrid);
+        return box;
+    }
+
+    static string KeyOf(MirrorPreset p) => p switch
+    {
+        MirrorPreset.LeftRight => "leftright",
+        MirrorPreset.TopBottom => "topbottom",
+        MirrorPreset.HalfTurn => "halfturn",
+        MirrorPreset.QuartersMirrored => "quartersmirrored",
+        _ => "quartersturned",
+    };
+
+    // the part's name: a half or a quarter of the map (the minimap's top is the map's far side, its larger y)
+    string PartName(int k)
+    {
+        var p = Plan;
+        string key = p.Parts == 4 ? k switch { 0 => "bottomleft", 1 => "bottomright", 2 => "topleft", _ => "topright" }
+            : p.Preset == MirrorPreset.TopBottom || p.Preset == MirrorPreset.HalfTurn && p.Across ? (k == 0 ? "bottom" : "top")
+            : k == 0 ? "left" : "right";
+        return Locale.Fetch($"!core.mapeditor.mirror.part.{key}");
+    }
+
+    // the preset's rows: the fit's line and its choices, the half turn's line, the recommendation, the copies, the players table
+    void FillFair()
+    {
+        if (fitLine is null || fitChoice is null || recommend is null || copiesBox is null || lineRow is null) return;
+        var p = Plan;
+        int w = Context.Map.Width, h = Context.Map.Height;
+        var fits = MirrorFits.Of(preset, w, h);
+        fitChoice.Clear();
+        foreach (var f in fits) fitChoice.AddItem(FitText(f));
+        int at = fits.ToList().IndexOf(p.Fit);
+        if (at >= 0) fitChoice.Select(at);
+        fitChoice.Visible = fits.Count > 1;
+        int without = p.Unpartnered();
+        fitLine.Text = string.Format(Locale.Fetch($"!core.mapeditor.mirror.kind.{p.Fit.Kind.ToString().ToLowerInvariant()}"), w, h, without);
+        lineRow.Visible = preset == MirrorPreset.HalfTurn;
+        lineChoice?.Select(p.Across ? 1 : 0);
+        var best = MirrorFits.Recommended(MirrorFits.Players(preset), h);
+        recommend.Text = best == preset ? Locale.Fetch("!core.mapeditor.mirror.recommended.this")
+            : string.Format(Locale.Fetch("!core.mapeditor.mirror.recommended.other"),
+                string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{KeyOf(best)}"), MirrorFits.Players(best)));
+        foreach (var c in copiesBox.GetChildren()) c.QueueFree();
+        for (int k = 0; k < p.Parts; k++)
+        {
+            int part = k;
+            var row = OptionRows.Check(k == p.Original
+                    ? string.Format(Locale.Fetch("!core.mapeditor.mirror.original"), PartName(k))
+                    : PartName(k), k == p.Original || p.Targets[k], on =>
+            {
+                p.Targets[part] = on;
+                Changed();
+            });
+            row.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+            row.Disabled = k == p.Original;
+            copiesBox.AddChild(row);
+        }
+        FillPlayers();
+    }
+
+    string FitText(MirrorFit f) => string.Join("; ", f.Text.Split('|').Select(Locale.Fetch));
+
+    // the start positions of the original part, in their order
+    List<int> Originals()
+    {
+        var p = Plan;
+        var starts = Context.Edit.StartPositions;
+        return Enumerable.Range(0, starts.Count).Where(i => p.PartOf(starts[i]) == p.Original).ToList();
+    }
+
+    // player 1's part gives the next numbers to the copies, in the parts' order (map-editor.md §3.4, Players)
+    void DefaultNumbers()
+    {
+        numbers.Clear();
+        if (plan is null) return;
+        var originals = Originals();
+        int n = originals.Count, j = 0;
+        for (int k = 0; k < plan.Parts; k++)
+        {
+            int block = k == plan.Original ? 0 : ++j;
+            for (int i = 0; i < n; i++) numbers[(k, i)] = block * n + i + 1;
+        }
+    }
+
+    void FillPlayers()
+    {
+        if (playersGrid is null) return;
+        foreach (var c in playersGrid.GetChildren()) c.QueueFree();
+        var p = Plan;
+        var originals = Originals();
+        playersGrid.Columns = p.Parts;
+        if (originals.Count == 0)
+        {
+            playersGrid.Columns = 1;
+            playersGrid.AddChild(new Label { Text = "!core.mapeditor.mirror.players.none", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+            return;
+        }
+        var order = Enumerable.Range(0, p.Parts).OrderBy(k => k == p.Original ? 0 : 1).ThenBy(k => k).ToList();
+        foreach (int k in order)
+            playersGrid.AddChild(new Label { Text = PartName(k), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, ClipText = true,
+                CustomMinimumSize = new Vector2(60, 0) });
+        for (int i = 0; i < originals.Count; i++)
+            foreach (int k in order)
+            {
+                var key = (k, i);
+                playersGrid.AddChild(DialogRows.Number(1, 64, 1, numbers.GetValueOrDefault(key, 1), v =>
+                {
+                    numbers[key] = (int)v;
+                    Changed();
+                }));
+            }
+    }
+
+    VBoxContainer BuildTurn()
+    {
+        var box = new VBoxContainer();
+        SpinBox Cell(int max, Action<int> set) => DialogRows.Number(0, max, 1, 0, v =>
+        {
+            set((int)v);
+            hasPart = true;
+            listed = null;
+            ShowSource();
+            Changed();
+        });
+        int w = Context.Map.Width - 1, h = Context.Map.Height - 1;
+        fromX = Cell(w, v => part.From = part.From with { X = v });
+        fromY = Cell(h, v => part.From = part.From with { Y = v });
+        toX = Cell(w, v => part.To = part.To with { X = v });
+        toY = Cell(h, v => part.To = part.To with { Y = v });
+        atX = Cell(w, v => part.At = new MapPos(v, part.At?.Y ?? part.Centre.Y));
+        atY = Cell(h, v => part.At = new MapPos(part.At?.X ?? part.Centre.X, v));
+        box.AddChild(Pair("!core.mapeditor.mirror.turn.from", fromX, fromY));
+        box.AddChild(Pair("!core.mapeditor.mirror.turn.to", toX, toY));
+        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.turn.flipx", part.FlipX, on =>
+        {
+            part.FlipX = on;
+            Changed();
+        }));
+        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.turn.flipy", part.FlipY, on =>
+        {
+            part.FlipY = on;
+            Changed();
+        }));
+        inPlace = OptionRows.Check("!core.mapeditor.mirror.turn.inplace", part.At is null, on =>
+        {
+            part.At = on ? null : part.Centre;
+            FillTurn();
+            Changed();
+        });
+        box.AddChild(inPlace);
+        box.AddChild(Pair("!core.mapeditor.mirror.turn.at", atX, atY));
+        return box;
+    }
+
+    static HBoxContainer Pair(string text, SpinBox x, SpinBox y)
+    {
+        var row = new HBoxContainer();
+        row.AddChild(new Label { Text = text, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        row.AddChild(x);
+        row.AddChild(y);
+        return row;
+    }
+
+    void FillTurn()
+    {
+        if (fromX is null || fromY is null || toX is null || toY is null || atX is null || atY is null || inPlace is null) return;
+        Normalise();
+        fromX.SetValueNoSignal(part.From.X);
+        fromY.SetValueNoSignal(part.From.Y);
+        toX.SetValueNoSignal(part.To.X);
+        toY.SetValueNoSignal(part.To.Y);
+        var at = part.At ?? part.Centre;
+        atX.SetValueNoSignal(at.X);
+        atY.SetValueNoSignal(at.Y);
+        atX.Editable = atY.Editable = part.At is not null;
+        inPlace.SetPressedNoSignal(part.At is null);
+    }
+
+    // the rectangle with its first cell the smaller one, inside the map
+    void Normalise()
+    {
+        int w = Context.Map.Width - 1, h = Context.Map.Height - 1;
+        var a = part.From;
+        var b = part.To;
+        part.From = new MapPos(Math.Clamp(Math.Min(a.X, b.X), 0, w), Math.Clamp(Math.Min(a.Y, b.Y), 0, h));
+        part.To = new MapPos(Math.Clamp(Math.Max(a.X, b.X), 0, w), Math.Clamp(Math.Max(a.Y, b.Y), 0, h));
+    }
+
+    // what the original part (or the rectangle) holds, listed under the panel's layers; taken again after an edit
+    void ShowSource()
+    {
+        if (listed is null)
+        {
+            var world = Context.Session.World;
+            var map = Context.Map;
+            if (turning)
+            {
+                if (hasPart)
+                {
+                    var cells = new List<MapPos>();
+                    for (int y = part.From.Y; y <= part.To.Y; y++)
+                        for (int x = part.From.X; x <= part.To.X; x++) cells.Add(new MapPos(x, y));
+                    listed = MapCopy.CaptureCells(world, part.Centre.SampleVertex, cells);
+                }
+            }
+            else
+            {
+                var p = Plan;
+                var cells = new List<(MapPos, MapPos)>();
+                var vertices = new List<(FinePos, FinePos)>();
+                for (int y = 0; y < map.Height; y++)
+                    for (int x = 0; x < map.Width; x++)
+                        if (p.PartOf(new MapPos(x, y)) == p.Original) cells.Add((new MapPos(x, y), new MapPos(x, y)));
+                for (int y = 0; y < map.VertexHeight; y++)
+                    for (int x = 0; x < map.VertexWidth; x++)
+                        if (p.PartOf(new FinePos(x, y)) == p.Original) vertices.Add((new FinePos(x, y), new FinePos(x, y)));
+                listed = MapCopy.CapturePairs(world, vertices, cells);
+            }
+        }
+        panel.Show(listed);
+    }
+
+    // ── Intents (MapEditorMod.Mirror.cs) ──
+
+    /// <summary>
+    /// <c>core.mapeditor.mirror.fair</c>: "Make the map fair" with a preset, its fit (an index of <see cref="MirrorFits.Of"/>), the
+    /// original part, the half turn's line and the copies switched off, as the panel's rows and the map's clicks set them.
+    /// </summary>
+    public void Fair(MirrorPreset chosen, int? fit, int? original, bool? across, IEnumerable<int> off)
+    {
+        turning = false;
+        preset = chosen;
+        var p = Plan;
+        var fits = MirrorFits.Of(preset, p.Width, p.Height);
+        if (fit is >= 0 && fit < fits.Count) p.Fit = fits[fit.Value];
+        if (across is { } a) p.Across = a;
+        if (original is >= 0 && original < p.Parts)
+        {
+            p.Original = original.Value;
+            DefaultNumbers();
+        }
+        for (int k = 0; k < p.Parts; k++) p.Targets[k] = !off.Contains(k);
+        whatChoice?.Select(0);
+        presetChoice?.Select(Array.IndexOf(Enum.GetValues<MirrorPreset>(), preset));
+        ShowBoxes();
+        FillFair();
+        Changed();
+    }
+
+    /// <summary>
+    /// <c>core.mapeditor.mirror.turn</c>: "Turn a part over" with the rectangle's cells, the flips and where its centre lands (null:
+    /// back where it was), as the panel's rows and the map's drag set them.
+    /// </summary>
+    public void Turn(MapPos from, MapPos to, bool flipX, bool flipY, MapPos? at)
+    {
+        turning = true;
+        part.From = from;
+        part.To = to;
+        part.FlipX = flipX;
+        part.FlipY = flipY;
+        part.At = at;
+        hasPart = true;
+        whatChoice?.Select(1);
+        ShowBoxes();
+        FillTurn();
+        Changed();
+    }
+
+    // ── Apply ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Apply (its button, Enter, a click on the original part, <c>core.mapeditor.mirror.apply</c>): one undo step.
+    /// </summary>
+    public void Apply()
+    {
+        var map = Context.Map;
+        var edit = Context.Edit;
+        List<MirrorCopy> copies;
+        if (turning)
+        {
+            if (!hasPart) return;
+            Normalise();
+            copies = [part.Make(map.Width, map.Height, map.VertexWidth, map.VertexHeight, edit.StartPositions)];
+            PartTurn.KeepOrder(rows, edit.StartPositions.Count);
+        }
+        else
+        {
+            var p = Plan;
+            var originals = Originals();
+            rows.Kept.Clear();
+            for (int i = 0; i < originals.Count; i++) rows.Kept[originals[i]] = numbers.GetValueOrDefault((p.Original, i), i + 1);
+            copies = p.Make(map.VertexWidth, map.VertexHeight);
+            foreach (var c in copies) c.Numbers = originals.Select((_, i) => numbers.GetValueOrDefault((c.Part, i), 0)).ToList();
+            var all = rows.Kept.Values.Concat(copies.SelectMany(c => c.Numbers!)).ToList();
+            if (all.Distinct().Count() != all.Count)
+            {
+                Context.Say("!core.mapeditor.mirror.twice");
+                return;
+            }
+            if (copies.Count == 0)
+            {
+                Context.Say("!core.mapeditor.mirror.nocopy");
+                return;
+            }
+        }
+        BeginStroke("!core.mapeditor.mode.mirror");
+        var result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows);
+        // the zones inside the edit, so the step joins it: one Undo
+        if (rows.Zones && Context.Session.Environment is { } env)
+        {
+            var plan = turning ? null : Plan;
+            var turn = part.Map;
+            MirrorZones.Run(env, Context.Geometry, map.Width, map.Height, copies,
+                (c, x, y) => plan is null ? turn.ApplyPoint(x, y) : plan.TargetOf(c.Part, x, y));
+        }
+        EndStroke();
+        Context.Shaping.ContinentsStale = true;
+        Context.Say(string.Format(Locale.Fetch("!core.mapeditor.mirror.done"), result.Done, result.LeftOut.Count));
+        if (report is not null)
+            report.Text = string.Join("\n", result.LeftOut.Take(12).Select(l =>
+                string.Format(Locale.Fetch(l.Text), l.Cell.X.ToString(CultureInfo.InvariantCulture), l.Cell.Y.ToString(CultureInfo.InvariantCulture))))
+                + (result.LeftOut.Count > 12 ? "\n…" : "");
+        if (!turning) FillPlayers();
+        listed = null;
+        ShowSource();
+        Changed();
+    }
+
+    // ── The map ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public override bool Input(InputEvent e, EditorPoint? at)
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
+        {
+            Apply();
+            return true;
+        }
+        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } b) return false;
+        return turning ? TurnInput(b, at) : FairInput(b, at);
+    }
+
+    bool FairInput(InputEventMouseButton b, EditorPoint? at)
+    {
+        if (!b.Pressed || at is not { } p) return false;
+        var mirror = Plan;
+        int k = mirror.PartOf(p.Vertex);
+        if (k < 0) return true;
+        if (b.ButtonIndex == MouseButton.Right)
+        {
+            mirror.Original = k;
+            DefaultNumbers();
+            FillFair();
+            listed = null;
+            ShowSource();
+            Context.Say(string.Format(Locale.Fetch("!core.mapeditor.mirror.chosen"), PartName(k)));
+        }
+        else if (k == mirror.Original) Apply();
+        else
+        {
+            mirror.Targets[k] = !mirror.Targets[k];
+            FillFair();
+        }
+        Changed();
+        return true;
+    }
+
+    bool TurnInput(InputEventMouseButton b, EditorPoint? at)
+    {
+        if (b.ButtonIndex == MouseButton.Right)
+        {
+            if (!b.Pressed) return true;
+            hasPart = false;
+            dragFrom = null;
+            listed = null;
+            ShowSource();
+            Changed();
+            return true;
+        }
+        if (b.Pressed)
+        {
+            if (at is not { } p) return false;
+            if (hasPart && part.Contains(p.Cell))
+            {
+                Apply();
+                return true;
+            }
+            if (hasPart && part.At is not null)
+            {
+                part.At = p.Cell;
+                FillTurn();
+                Changed();
+                return true;
+            }
+            dragFrom = p.Cell;
+            part.From = part.To = p.Cell;
+            hasPart = true;
+            Changed();
+            return true;
+        }
+        if (dragFrom is null) return false;
+        if (at is { } q) part.To = q.Cell;
+        dragFrom = null;
+        FillTurn();
+        listed = null;
+        ShowSource();
+        Changed();
+        return true;
+    }
+
+    public override void Process(double delta, EditorPoint? at)
+    {
+        if (dragFrom is { } from && at is { } p && p.Cell != part.To)
+        {
+            part.From = from;
+            part.To = p.Cell;
+            drawStale = true;
+        }
+        base.Process(delta, at);
+        if (drawStale) Draw();
+    }
+
+    protected override MeshInstance3D? MakeCursor(EditorPoint at) =>
+        GroundMarks.CellHexagons(Context, [(at.Cell, Source with { A = GroundMarks.InsideAlpha })], onTop: true);
+
+    // the parts (or the rectangle and its landing) on the map and on the minimap, with the start positions the copies make
+    void Draw()
+    {
+        drawStale = false;
+        drawing?.QueueFree();
+        drawing = new Node3D { Name = "Mirror" };
+        var mesh = new ImmediateMesh();
+        var outline = new List<(Vector3, Vector3)>();
+        var minimap = new List<(Vector2[], Color)>();
+        mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, GroundMarks.Material(onTop: true));
+        int added = 0;
+        if (turning)
+        {
+            if (hasPart)
+            {
+                var (sx0, sy0, sx1, sy1) = Box(part.From, part.To);
+                added += Quad(mesh, sx0, sy0, sx1, sy1, Source with { A = GroundMarks.InsideAlpha }, outline, minimap);
+                if (part.At is not null || part.FlipX || part.FlipY)
+                {
+                    var m = part.Map;
+                    var (a, bb) = (m.Apply(part.From), m.Apply(part.To));
+                    var (tx0, ty0, tx1, ty1) = Box(new MapPos(Math.Min(a.X, bb.X), Math.Min(a.Y, bb.Y)), new MapPos(Math.Max(a.X, bb.X), Math.Max(a.Y, bb.Y)));
+                    if (part.At is not null) added += Quad(mesh, tx0, ty0, tx1, ty1, Target with { A = GroundMarks.InsideAlpha }, outline, minimap);
+                }
+            }
+        }
+        else
+        {
+            var p = Plan;
+            for (int k = 0; k < p.Parts; k++)
+            {
+                var colour = k == p.Original ? Source with { A = GroundMarks.InsideAlpha }
+                    : p.Targets[k] ? Target with { A = GroundMarks.InsideAlpha } : Target with { A = Faint };
+                var (x0, y0, x1, y1) = p.Bounds(k);
+                added += Quad(mesh, x0, y0, x1, y1, colour, k == p.Original ? outline : null, minimap);
+            }
+        }
+        if (added == 0)
+            for (int i = 0; i < 3; i++) mesh.SurfaceAddVertex(Vector3.Zero);
+        mesh.SurfaceEnd();
+        if (outline.Count > 0)
+        {
+            mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, GroundMarks.Material(onTop: true));
+            foreach (var (a, b) in outline)
+            {
+                mesh.SurfaceSetColor(Source);
+                mesh.SurfaceAddVertex(a);
+                mesh.SurfaceSetColor(Source);
+                mesh.SurfaceAddVertex(b);
+            }
+            mesh.SurfaceEnd();
+        }
+        drawing.AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        if (rows.Starts) DrawStarts(drawing);
+        Context.Marks.AddChild(drawing);
+        Context.MinimapMarks.Set(minimap);
+    }
+
+    // the start positions the Apply makes, in blue with their numbers
+    void DrawStarts(Node3D node)
+    {
+        var starts = Context.Edit.StartPositions;
+        var marks = new List<(MapPos Cell, string Number)>();
+        if (turning)
+        {
+            if (!hasPart || part.At is null && !part.FlipX && !part.FlipY) return;
+            var m = part.Map;
+            for (int i = 0; i < starts.Count; i++)
+                if (part.Contains(starts[i])) marks.Add((m.Apply(starts[i]), part.At is null ? $"{i + 1}" : "+"));
+        }
+        else
+        {
+            var p = Plan;
+            var originals = Originals();
+            foreach (int k in p.Copies)
+                for (int i = 0; i < originals.Count; i++)
+                    marks.Add((p.TargetOf(k, starts[originals[i]]), numbers.GetValueOrDefault((k, i), 0).ToString(CultureInfo.InvariantCulture)));
+        }
+        marks.RemoveAll(m => !Context.Map.InMap(m.Cell));
+        if (marks.Count == 0) return;
+        node.AddChild(GroundMarks.CellHexagons(Context, marks.Select(m => (m.Cell, Target with { A = 0.6f })), onTop: true));
+        foreach (var (cell, number) in marks)
+            node.AddChild(new Label3D
+            {
+                Text = number,
+                Position = GroundMarks.At(Context, cell.SampleVertex) + new Vector3(0, Context.Geometry.StepX * 3, 0),
+                Modulate = Target, OutlineModulate = Colors.Black, FontSize = 96, OutlineSize = 18,
+                PixelSize = Context.Geometry.StepX * 0.02f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
+                AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+            });
+    }
+
+    // a rectangle of cells as a box in half columns, from the first cell's sample vertex to the last cell's far corner
+    static (double, double, double, double) Box(MapPos from, MapPos to)
+    {
+        var (x0, y0) = LatticeMap.Half(from);
+        var (x1, y1) = LatticeMap.Half(to);
+        return (Math.Min(x0, x1) - 4, Math.Min(y0, y1) - 2, Math.Max(x0, x1) + 4, Math.Max(y0, y1) + 2);
+    }
+
+    // a box in half columns as a surface on the ground and the water, through the hills, with its outline (when a list is given) and
+    // its corners for the minimap; returns how many triangles it added
+    int Quad(ImmediateMesh mesh, double x0, double y0, double x1, double y1, Color colour, List<(Vector3, Vector3)>? outline,
+        List<(Vector2[], Color)> minimap)
+    {
+        var g = Context.Geometry;
+        var o = g.Vertex(0, 0);
+        Vector3 At(double x, double y)
+        {
+            float gx = o.X + (float)(x / 2 * g.StepX), gz = o.Z - (float)(y * g.StepZ);
+            return new Vector3(gx, MathF.Max(g.HeightAt(gx, gz), g.WaterY) + GroundMarks.Lift, gz);
+        }
+        int nx = Math.Clamp((int)Math.Ceiling((x1 - x0) / 16), 1, 48), ny = Math.Clamp((int)Math.Ceiling((y1 - y0) / 8), 1, 48);
+        var grid = new Vector3[nx + 1, ny + 1];
+        for (int j = 0; j <= ny; j++)
+            for (int i = 0; i <= nx; i++) grid[i, j] = At(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny);
+        for (int j = 0; j < ny; j++)
+            for (int i = 0; i < nx; i++)
+                foreach (var v in new[] { grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j], grid[i + 1, j + 1], grid[i, j + 1] })
+                {
+                    mesh.SurfaceSetColor(colour);
+                    mesh.SurfaceAddVertex(v);
+                }
+        if (outline is not null)
+        {
+            for (int i = 0; i < nx; i++)
+            {
+                outline.Add((grid[i, 0], grid[i + 1, 0]));
+                outline.Add((grid[i, ny], grid[i + 1, ny]));
+            }
+            for (int j = 0; j < ny; j++)
+            {
+                outline.Add((grid[0, j], grid[0, j + 1]));
+                outline.Add((grid[nx, j], grid[nx, j + 1]));
+            }
+        }
+        Vector2 Flat(double x, double y) => new(o.X + (float)(x / 2 * g.StepX), o.Z - (float)(y * g.StepZ));
+        minimap.Add(([Flat(x0, y0), Flat(x1, y0), Flat(x1, y1), Flat(x0, y1)], colour with { A = Math.Max(colour.A, 0.12f) }));
+        return 2 * nx * ny;
+    }
+
+    public override void Dispose()
+    {
+        Context.MapEdited -= OnMapEdited;
+        drawing?.QueueFree();
+        drawing = null;
+        Context.MinimapMarks.Set([]);
+        base.Dispose();
+    }
+}

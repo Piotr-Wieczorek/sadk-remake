@@ -296,6 +296,18 @@ public sealed class EditorScreen : IDisposable
     }
 
     /// <summary>
+    /// A key with Ctrl pressed in a window of the editor (a dialog): a menu entry's shortcut is activated, Ctrl + Shift + Z redoes
+    /// as it does over the map; true when the key was the editor's.
+    /// </summary>
+    internal bool HandleCtrlKey(InputEventKey k)
+    {
+        if (HandleShortcut(k)) return true;
+        if (!k.ShiftPressed || k.Keycode != Key.Z) return false;
+        context.Redo();
+        return true;
+    }
+
+    /// <summary>
     /// A key that is a menu entry's shortcut: the entry is activated and true returned.
     /// </summary>
     internal bool HandleShortcut(InputEventKey k)
@@ -615,6 +627,7 @@ public sealed class EditorScreen : IDisposable
         MapEditorParts.Modes.Changed -= Rebuild;
         MapEditorParts.Dialogs.Changed -= Rebuild;
         context.Session.FormatChanged -= Rebuild;
+        context.Session.History.Changed -= Refresh;
         root.QueueFree();
     }
 

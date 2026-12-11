@@ -2247,15 +2247,17 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3),
   `EditorOverlays` (since 0.3), `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3),
   `EditorRegistry<T>` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
-  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `FormatDialog` (since 0.3),
-  `GroundMarks` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3),
-  `IEditorReach` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3),
-  `MapDataLayers` (since 0.3), `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3),
-  `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapStatistics` (since 0.3), `NewMaps` (since 0.3),
-  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
-  `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
-  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3),
-  `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolOptions` (since 0.3), `WholeDisc` (since 0.3)
+  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EnvironmentDialog` (since 0.3),
+  `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3),
+  `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3),
+  `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3),
+  `MapChecks` (since 0.3), `MapDataLayers` (since 0.3), `MapEditorParts` (since 0.3), `MapFormat` (since 0.3),
+  `MapFormats` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapStatistics` (since 0.3),
+  `MinimapMarks` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3), `OriginalChecks` (since 0.3),
+  `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3),
+  `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
+  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
+  `ToolOptions` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)
@@ -2276,6 +2278,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `LogicRuleList` (since 0.3), `LogicRun` (since 0.3), `LogicStep` (since 0.3), `ObjectFilter` (since 0.3),
   `SpawnLogicKind` (since 0.3), `StepEditor` (since 0.3), `SwapDialog` (since 0.3), `SwapLine` (since 0.3),
   `SwapResult` (since 0.3), `Swaps` (since 0.3)
+- `Core.MapEditor.Mirror`: `FitKind` (since 0.3), `LatticeMap` (since 0.3), `MirrorApply` (since 0.3),
+  `MirrorCopy` (since 0.3), `MirrorFit` (since 0.3), `MirrorFits` (since 0.3), `MirrorPlan` (since 0.3),
+  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorZones` (since 0.3),
+  `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
   `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
   `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `CellOutline` (since 0.3),
@@ -2285,6 +2291,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectsTab` (since 0.3),
   `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ScatterPreset` (since 0.3),
   `ScatterPresets` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+- `Core.MapEditor.Resize`: `MapResize` (since 0.3), `ObjectRule` (since 0.3), `ResizeNote` (since 0.3),
+  `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
+  `ResourceRule` (since 0.3)
 - `Core.MapEditor.Shaping`: `CliffEdge` (since 0.3), `CliffEdges` (since 0.3), `CliffOverlay` (since 0.3),
   `CliffReach` (since 0.3), `CliffShaper` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3),
   `CopyVertex` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3),
@@ -2362,6 +2371,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
   `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
+Stack Trace:
+     at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+     at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
 
 ## Rules that keep the game stable
 

@@ -20,9 +20,13 @@ public sealed partial class EditorView
     void ReadyTools(EditorContext c)
     {
         c.MapEdited += _ => PutMoveTo(c.Map.Info.StartPositions.Count);
-        c.NamedPoints.Changed += () => PutMoveToPoints(c);
+        pointsChanged = () => PutMoveToPoints(c);
+        c.NamedPoints.Changed += pointsChanged;
         PutMoveToPoints(c);
     }
+
+    // the named points are the session's and outlive the view: its subscription goes when the view closes
+    Action? pointsChanged;
 
     // Move to's entries of the named points (map-editor.md §4.2), after the players' (the maintainer, 2026-12-10): one per
     // point by its name, in the points' order
@@ -31,7 +35,11 @@ public sealed partial class EditorView
             p.Name, "core.mapeditor.moveto", $"point={i + 1}", 300 + i, Separator: i == 0)).ToList());
 
     // the view closes
-    void ClosedTools(EditorContext c) { }
+    void ClosedTools(EditorContext c)
+    {
+        if (pointsChanged is not null) c.NamedPoints.Changed -= pointsChanged;
+        pointsChanged = null;
+    }
 
     // ── Move to (§3) ─────────────────────────────────────────────────────────────────────────────────────────────────
 

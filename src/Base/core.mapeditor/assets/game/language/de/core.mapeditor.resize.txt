@@ -1,0 +1,51 @@
+// core.mapeditor's texts of Edit, Resize map (key TAB text); {0}, {1}, ... are filled in
+!core.mapeditor.resize.title	Kartengröße ändern
+!core.mapeditor.resize.apply	Größe ändern
+!core.mapeditor.resize.width	Breite (Felder)
+!core.mapeditor.resize.height	Höhe (Felder)
+!core.mapeditor.resize.stretch	An die Größe anpassen (ganze Karte strecken)
+!core.mapeditor.resize.scaleheights	Höhen mitstrecken (Hänge bleiben so steil)
+!core.mapeditor.resize.resources	Bodenschätze
+!core.mapeditor.resize.resources.percell	Menge je Feld behalten
+!core.mapeditor.resize.resources.total	Gesamtmenge jedes Vorkommens behalten
+!core.mapeditor.resize.objects	Bäume, Steine, Doodads, Tiere
+!core.mapeditor.resize.objects.number	Ihre Anzahl behalten
+!core.mapeditor.resize.objects.density	Ihre Dichte behalten
+!core.mapeditor.resize.seed	Startwert
+!core.mapeditor.resize.place	Alte Karte
+!core.mapeditor.resize.place.topleft	Oben links
+!core.mapeditor.resize.place.top	Oben
+!core.mapeditor.resize.place.topright	Oben rechts
+!core.mapeditor.resize.place.left	Links
+!core.mapeditor.resize.place.centre	Mitte
+!core.mapeditor.resize.place.right	Rechts
+!core.mapeditor.resize.place.bottomleft	Unten links
+!core.mapeditor.resize.place.bottom	Unten
+!core.mapeditor.resize.place.bottomright	Unten rechts
+!core.mapeditor.resize.centre	Mittelpunkt (x, y)
+!core.mapeditor.resize.oddrows	Ungerade Zeilen (ein halbes Feld zur Seite)
+!core.mapeditor.resize.ground	Boden des neuen Landes
+!core.mapeditor.resize.elevation	Höhe des neuen Landes
+!core.mapeditor.resize.seaground	Meeresgrund unter Wasser
+!core.mapeditor.resize.blend	Übergang über (Felder)
+!core.mapeditor.resize.summary	Aus {0} × {1} Feldern werden {2} × {3}.
+!core.mapeditor.resize.factor	Gestreckt {0:0.##} × in der Breite, {1:0.##} × in der Höhe.
+!core.mapeditor.resize.moved	Die alte Karte rückt um {0}, {1} Felder.
+!core.mapeditor.resize.halfcell	Eine ungerade Zahl Zeilen: ein halbes Feld weiter rechts.
+!core.mapeditor.resize.cut	Der neue Rand schneidet ab:
+!core.mapeditor.resize.alldone	Größe geändert: alles wurde übernommen.
+!core.mapeditor.resize.leftout	Größe geändert; weggelassen oder versetzt:
+!core.mapeditor.resize.same	Die Karte behält Größe und Lage: nichts zu tun.
+!core.mapeditor.resize.done	Größe auf {0} × {1} Felder geändert ({2} Hinweise).
+!core.mapeditor.resize.note.startcut	Startposition {0} liegt außerhalb der neuen Karte: die Spieler danach rücken eine Nummer vor.
+!core.mapeditor.resize.note.startmisfit	Startposition {0} fand in der Nähe kein Feld, auf das ein Start passt, und steht auf {1}, {2}: bitte prüfen.
+!core.mapeditor.resize.note.harbourcut	Der Hafen bei {0}, {1} liegt außerhalb der neuen Karte.
+!core.mapeditor.resize.note.harbourmisfit	Der Hafen bei {0}, {1} fand keinen Platz, an dem er stehen darf.
+!core.mapeditor.resize.note.routecut	Eine Schiffsroute von {0} Feldern fällt mit ihrem Hafen oder am Rand weg.
+!core.mapeditor.resize.note.routemisfit	Eine Schiffsroute von {0} Feldern fand keinen Weg zwischen ihren Häfen.
+!core.mapeditor.resize.note.point	Der benannte Punkt {0} liegt außerhalb der neuen Karte.
+!core.mapeditor.resize.note.chestcut	Der Truhenplatz bei {0}, {1} liegt außerhalb der neuen Karte.
+!core.mapeditor.resize.note.objectscut	Außerdem außerhalb: {0} Vorkommen, {1} Doodads, {2} Tiere, {3} Höhlen, {4} Umgebungsgeräusche.
+!core.mapeditor.resize.note.objects	Objekte: {0} abgeschnitten, {1} ohne Platz, {2} ausgedünnt, {3} neu verteilt.
+!core.mapeditor.resize.note.resources	Bodenschätze: {0} Felder konnten ihre nicht behalten; {1} Einheiten über dem, was die Felder fassen, entfielen.
+!core.mapeditor.resize.note.script	Das Skript der Karte nennt Orte in {0} Zeilen mit Koordinaten (zuerst {1}): die Größenänderung kann sie nicht umschreiben. Benannte Punkte wandern mit der Karte.

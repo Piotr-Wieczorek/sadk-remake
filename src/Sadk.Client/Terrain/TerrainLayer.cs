@@ -495,6 +495,18 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// their pattern patches anew (<see cref="TerrainMesher.PatternsChanged"/>) and are rebuilt the same way; a pattern new to
     /// the map gets its materials.
     /// </summary>
+    /// <summary>
+    /// The shown map's water preset changed (<see cref="MapData.Water"/>, the map editor's Edit, Water shader): the under-water
+    /// tint takes the new preset's shallow and deep colours (<see cref="TerrainMesher.SetWater"/>; none without a complete one),
+    /// every block built again.
+    /// </summary>
+    public void SetWater(WaterPreset? water)
+    {
+        if (mesher is null || rebuilds is null) return;
+        mesher.SetWater(water is { IsComplete: true } ? water : null);
+        rebuilds.Changed(mesher.BlocksTouching(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue));
+    }
+
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
         if (mesher is null || chain is null || rebuilds is null) return;

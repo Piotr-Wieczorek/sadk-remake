@@ -105,8 +105,8 @@ public static class EditorStatus
 
     /// <summary>
     /// core.mapeditor's own fields (§2): Coordinates, Height, Ground, Tool, Map and Messages on at first; Slope, Resource, Objects,
-    /// Building spot, Player area, Continent and Selection to choose. [TODO] Zone (the environment zone at the cursor) comes with
-    /// the environment editor (§3.3, version 2).
+    /// Building spot, Player area, Continent and Selection to choose. Zone (the environment zones at the cursor) is registered by the
+    /// environment editor (§3.3, <c>MapEditorMod.ZoneFieldId</c>).
     /// </summary>
     internal static IDisposable RegisterFields()
     {

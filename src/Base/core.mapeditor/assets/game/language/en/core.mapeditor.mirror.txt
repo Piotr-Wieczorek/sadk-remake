@@ -1,0 +1,60 @@
+// core.mapeditor's texts of the Mirror mode (key TAB text)
+!core.mapeditor.mirror.fair.help	Click a blue part: switch its copy on or off · click the white part or Enter: apply · right click: make that part the original
+!core.mapeditor.mirror.turn.help	Drag: the part to turn over · click outside it: where it lands (with "Put back where it was" off) · click inside it or Enter: apply · right click: let it go
+!core.mapeditor.mirror.what	What to do
+!core.mapeditor.mirror.fair	Make the map fair
+!core.mapeditor.mirror.turn	Turn a part over
+!core.mapeditor.mirror.applies	What it applies to
+!core.mapeditor.mirror.starts	Start positions (one per copy)
+!core.mapeditor.mirror.harbours	Harbours and ship routes
+!core.mapeditor.mirror.zones	Environment zones
+!core.mapeditor.mirror.apply	Apply
+!core.mapeditor.mirror.preset.leftright	Left and right ({0} players)
+!core.mapeditor.mirror.preset.topbottom	Top and bottom ({0} players)
+!core.mapeditor.mirror.preset.halfturn	Turned half round ({0} players)
+!core.mapeditor.mirror.preset.quartersmirrored	Four quarters, mirrored ({0} players)
+!core.mapeditor.mirror.preset.quartersturned	Four quarters, turned ({0} players)
+!core.mapeditor.mirror.fit.tip	Where the line lies on the grid of cells
+!core.mapeditor.mirror.fit.exact	Exact
+!core.mapeditor.mirror.fit.oddrows	Line half a cell to the left: the last cell of every odd row has no partner
+!core.mapeditor.mirror.fit.evenrows	Line half a cell to the right: the first cell of every even row has no partner
+!core.mapeditor.mirror.fit.lastrow	Exact, the top row left out
+!core.mapeditor.mirror.fit.firstrow	Exact, the bottom row left out
+!core.mapeditor.mirror.fit.shiftleft	The copy half a cell to the left
+!core.mapeditor.mirror.fit.shiftright	The copy half a cell to the right
+!core.mapeditor.mirror.kind.exact	Exact on this map ({0} × {1}): every cell has a partner.
+!core.mapeditor.mirror.kind.borderleftout	On this map ({0} × {1}) every cell lands on a cell, but {2} border cells have no partner and stay as they are.
+!core.mapeditor.mirror.kind.halfcelloff	On this map ({0} × {1}) every cell lands on a cell, but the copy lies half a cell beside the true mirror image; {2} cells have no partner.
+!core.mapeditor.mirror.kind.resampled	Never exact: a quarter turn does not fit the grid, the copies beside the original are resampled to the nearest cell (map {0} × {1}).
+!core.mapeditor.mirror.recommended.this	Recommended for this map: exact where it can be.
+!core.mapeditor.mirror.recommended.other	Recommended for this map: {0}.
+!core.mapeditor.mirror.line	Line
+!core.mapeditor.mirror.line.along	Between left and right
+!core.mapeditor.mirror.line.across	Between top and bottom
+!core.mapeditor.mirror.copies	Parts (a click on the map switches a copy)
+!core.mapeditor.mirror.original	{0} (the original)
+!core.mapeditor.mirror.players	Players
+!core.mapeditor.mirror.players.tip	The number of the player who owns each copied start position; a row per start position of the original part
+!core.mapeditor.mirror.players.none	The original part has no start position.
+!core.mapeditor.mirror.part.left	Left half
+!core.mapeditor.mirror.part.right	Right half
+!core.mapeditor.mirror.part.bottom	Bottom half
+!core.mapeditor.mirror.part.top	Top half
+!core.mapeditor.mirror.part.bottomleft	Bottom left
+!core.mapeditor.mirror.part.bottomright	Bottom right
+!core.mapeditor.mirror.part.topleft	Top left
+!core.mapeditor.mirror.part.topright	Top right
+!core.mapeditor.mirror.turn.from	From cell
+!core.mapeditor.mirror.turn.to	To cell
+!core.mapeditor.mirror.turn.flipx	Left to right
+!core.mapeditor.mirror.turn.flipy	Top to bottom
+!core.mapeditor.mirror.turn.inplace	Put back where it was
+!core.mapeditor.mirror.turn.at	Its centre to cell
+!core.mapeditor.mirror.twice	Two start positions would get the same player number: change the players table
+!core.mapeditor.mirror.nocopy	Every copy is switched off
+!core.mapeditor.mirror.done	Mirrored: {0} changes, {1} left out
+!core.mapeditor.mirror.chosen	{0} is the original
+!core.mapeditor.mirror.left.crossing	Route from ({0}, {1}) into another part not copied
+!core.mapeditor.mirror.left.harbour	Harbour left out at ({0}, {1}): it may not stand there
+!core.mapeditor.mirror.left.route	Route left out at ({0}, {1}): no way between the copied harbours
+!core.mapeditor.mirror.left.start	Start position left out at ({0}, {1})

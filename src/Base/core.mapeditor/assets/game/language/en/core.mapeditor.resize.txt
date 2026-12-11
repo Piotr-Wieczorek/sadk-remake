@@ -1,0 +1,51 @@
+// core.mapeditor's texts of Edit, Resize map (key TAB text); {0}, {1}, ... are filled in
+!core.mapeditor.resize.title	Resize map
+!core.mapeditor.resize.apply	Resize
+!core.mapeditor.resize.width	Width (cells)
+!core.mapeditor.resize.height	Height (cells)
+!core.mapeditor.resize.stretch	Stretch to fit (the whole map scaled to the new size)
+!core.mapeditor.resize.scaleheights	Scale the heights too (slopes keep their steepness)
+!core.mapeditor.resize.resources	Ground resources
+!core.mapeditor.resize.resources.percell	Keep the amount per cell
+!core.mapeditor.resize.resources.total	Keep each field's total
+!core.mapeditor.resize.objects	Trees, stones, doodads, animals
+!core.mapeditor.resize.objects.number	Keep their number
+!core.mapeditor.resize.objects.density	Keep their density
+!core.mapeditor.resize.seed	Seed
+!core.mapeditor.resize.place	Old map at
+!core.mapeditor.resize.place.topleft	Top left
+!core.mapeditor.resize.place.top	Top
+!core.mapeditor.resize.place.topright	Top right
+!core.mapeditor.resize.place.left	Left
+!core.mapeditor.resize.place.centre	Centre
+!core.mapeditor.resize.place.right	Right
+!core.mapeditor.resize.place.bottomleft	Bottom left
+!core.mapeditor.resize.place.bottom	Bottom
+!core.mapeditor.resize.place.bottomright	Bottom right
+!core.mapeditor.resize.centre	Centre point (x, y)
+!core.mapeditor.resize.oddrows	Odd row moves (half a cell sideways)
+!core.mapeditor.resize.ground	Added land's ground
+!core.mapeditor.resize.elevation	Added land's height
+!core.mapeditor.resize.seaground	Sea ground under water
+!core.mapeditor.resize.blend	Blend over (cells)
+!core.mapeditor.resize.summary	{0} × {1} cells become {2} × {3}.
+!core.mapeditor.resize.factor	Stretched {0:0.##} × wide, {1:0.##} × high.
+!core.mapeditor.resize.moved	The old map moves by {0}, {1} cells.
+!core.mapeditor.resize.halfcell	An odd number of rows: half a cell further to the right.
+!core.mapeditor.resize.cut	The new edge cuts off:
+!core.mapeditor.resize.alldone	Resized: everything was carried over.
+!core.mapeditor.resize.leftout	Resized; left out or moved:
+!core.mapeditor.resize.same	The map keeps its size and place: nothing to do.
+!core.mapeditor.resize.done	Resized to {0} × {1} cells ({2} notes).
+!core.mapeditor.resize.note.startcut	Start position {0} lies outside the new map: the players after it move up a number.
+!core.mapeditor.resize.note.startmisfit	Start position {0} found no cell where a start fits nearby and stands on {1}, {2}: check it.
+!core.mapeditor.resize.note.harbourcut	The harbour at {0}, {1} lies outside the new map.
+!core.mapeditor.resize.note.harbourmisfit	The harbour at {0}, {1} found no place where it may stand.
+!core.mapeditor.resize.note.routecut	A ship route of {0} cells is cut off with its harbour or the edge.
+!core.mapeditor.resize.note.routemisfit	A ship route of {0} cells found no way between its harbours.
+!core.mapeditor.resize.note.point	The named point {0} lies outside the new map.
+!core.mapeditor.resize.note.chestcut	The chest position at {0}, {1} lies outside the new map.
+!core.mapeditor.resize.note.objectscut	Also outside: {0} deposits, {1} doodads, {2} animals, {3} caves, {4} ambient sounds.
+!core.mapeditor.resize.note.objects	Objects: {0} cut off, {1} found no place, {2} thinned out, {3} scattered anew.
+!core.mapeditor.resize.note.resources	Ground resources: {0} cells could not keep theirs; {1} units more than the cells hold were left out.
+!core.mapeditor.resize.note.script	The map's script names places by coordinates in {0} lines (first {1}): the resize cannot rewrite them. Named points move with the map.

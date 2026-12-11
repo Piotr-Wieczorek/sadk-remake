@@ -21,8 +21,13 @@ namespace Sadk.Tests.MapEditor;
 /// shipped presets (the original's whole-map tools rebuilt as rules, map-editor-devtools.md §3.5) against the original's code as
 /// read, each undone to the byte.
 /// </summary>
-public sealed class LogicTests(ITestOutputHelper output)
+[Collection(EditKindsCollection.Name)]
+public sealed class LogicTests(ITestOutputHelper output) : IDisposable
 {
+    // caves are copied, added and removed here: their undo needs the spawn points' kind, which the editor registers when it loads
+    readonly IDisposable spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+
+    public void Dispose() => spawnKind.Dispose();
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
 
     static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));

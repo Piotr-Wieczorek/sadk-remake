@@ -1216,8 +1216,8 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
   S 0068a610), not the look-at point (RE §3.13: squared distances compared, weight 1 inside the inner radius, linear
   to 0 at the outer, a sphere exactly at the outer radius counted with weight 0, every weight multiplied by
   `(float)(1 ÷ count)`, the rest from the map's default); with inner = outer the remake gives weight 1 where the
-  original divides 0 by 0 (a stated presentation-only deviation). It sets the light, fog and colour globals and the
-  sun's direction and shadow factor.
+  original divides 0 by 0 ([original-bug] S 006ae700: a hard edge). It sets the light, fog and colour globals and the
+  sun's direction and shadow factor. The remake's partial zones and blend curve: §11.2.
 - **Refined water** [implemented, sadk-remake, 2026-10-25]: `RenderSettings.WaterLook` is `Original` (the default) or
   `Refined`. `water.xml` declares the looks: `<Look name="Refined" shader shore="3">` with `<Reflection>` variants (the
   shaders `water/refined.gdshaderinc`, `refined`, `refined_plain`, `refined_ssr`) and `<Value>` tunables
@@ -1270,6 +1270,24 @@ Godot's depth fog stays on with the same distances as the fallback for materials
 `FOG = sadk_fog…` or declares `fog_disabled`. Residual: Godot mixes the fog in linear light, the original in gamma
 space; both agree at no fog and at full fog, in between Godot's is lighter (black half fogged towards 0.5: 0.37
 instead of 0.25), and the final pixel colour is known only after Godot's light pass, so it cannot be pre-corrected.
+
+### 11.2 The map's zones: partial zones and the blend curve
+
+[implemented, `MapEnvironment.Blend`; tests `EnvironmentZoneTests`] The map editor's zones (map-editor.md §3.3) are the
+original's spheres with two additions, stored in `world/environment.xml` and blended at runtime as the editor shows them:
+
+- **Partial zones**: a zone names only some of its values (`EnvData.Sets`: background, ambient, sunlight, shadow intensity,
+  fog; the attributes its `<Values>` carries). Each of these five groups is blended over the zones that name it alone, by
+  the original's rule (weights from the radii, every weight times `(float)(1 ÷ count)` with `count` the counted zones that
+  name the group, the first such zone assigned and the others added, the map's value added with `1 − sum` when the sum is
+  below 1); a group no counted zone names is the map's. The sky dome and the light's direction are the map's alone, as in
+  the original.
+- **The blend curve**: a zone with `blend="smooth"` turns its linear weight `w` (between the radii) into `w²(3 − 2w)`, which
+  has no kink at either radius; the original's linear weight stays the default.
+- Zones that name every value and blend linearly give the original's arithmetic float for float (the single pass of
+  `MapEnvData::Update` S 006ae700); equal radii are a hard edge (above).
+- **The probe** (`MapEnvironmentLayer.Probe`): a point that replaces the camera's focus as the blend point, which the editor
+  sets to the cursor; `NoFog` draws the blended light without fog (the editor's View, Fog off).
 
 ## 12. Map objects [draft]
 

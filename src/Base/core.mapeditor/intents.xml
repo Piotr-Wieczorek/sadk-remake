@@ -197,9 +197,10 @@
       <Set name="id" value="core.mapeditor.edit.mirror"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.mirror"/>
-      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
       <Set name="params" value="id=core.mapeditor.mirror"/>
       <Set name="order" value="400"/>
+      <Set name="mode" value="core.mapeditor.mirror"/>
     </On>
     <On id="core.mapeditor.item.edit.resize" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.resize"/>
@@ -579,6 +580,15 @@
       <Set name="params" value="id=core.mapeditor.rotate"/>
       <Set name="order" value="1400"/>
       <Set name="mode" value="core.mapeditor.rotate"/>
+    </On>
+    <On id="core.mapeditor.icon.mirror" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.mirror"/>
+      <Set name="icon" value="mapeditor/icons/mirror.svg"/>
+      <Set name="text" value="!core.mapeditor.mode.mirror"/>
+      <Set name="emit" value="core.mapeditor.mode"/>
+      <Set name="params" value="id=core.mapeditor.mirror"/>
+      <Set name="order" value="1450"/>
+      <Set name="mode" value="core.mapeditor.mirror"/>
     </On>
     <On id="core.mapeditor.icon.harbours" event="engine.start" emit="core.mapeditor.addicon">
       <Set name="id" value="core.mapeditor.icon.harbours"/>

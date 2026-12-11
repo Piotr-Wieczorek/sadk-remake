@@ -1,0 +1,67 @@
+// core.mapeditor's texts of Edit, Environment and Edit, Water shader (key TAB text; docs/remake/map-editor.md §3.3); {0}, {1}, ... are filled in by the code
+!core.mapeditor.environment.title	Umgebung
+!core.mapeditor.environment.map	Karte (ihre eigenen Werte)
+!core.mapeditor.environment.zone	Zone {0}: Mitte {1:0}, {2:0}, Radien {3:0} bis {4:0}
+!core.mapeditor.environment.addzone	Zone hinzufügen
+!core.mapeditor.environment.removezone	Zone entfernen
+!core.mapeditor.environment.onmap	Zonen auf der Karte
+!core.mapeditor.environment.probe	Sonde: Karte wie am Mauszeiger beleuchten
+!core.mapeditor.environment.probe.tip	Die Kartenansicht zeigt die Umgebung, wie sie am Mauszeiger statt im Blickpunkt der Kamera gemischt wird, um den Rand einer Zone zu prüfen, ohne die Kamera zu bewegen.
+!core.mapeditor.environment.skydome	Himmelskuppel
+!core.mapeditor.environment.heading	Lichtrichtung (°)
+!core.mapeditor.environment.elevation	Lichthöhe (°)
+!core.mapeditor.environment.centrex	Mitte x
+!core.mapeditor.environment.centrez	Mitte z
+!core.mapeditor.environment.inner	Innerer Radius (ganz)
+!core.mapeditor.environment.outer	Äußerer Radius (ausgeblendet)
+!core.mapeditor.environment.blend	Übergang
+!core.mapeditor.environment.blend.linear	Linear (wie das Original)
+!core.mapeditor.environment.blend.smooth	Weiche Kurve
+!core.mapeditor.environment.remakeonly	Im Originalformat setzt eine Zone jeden Wert und geht linear über: Was nur das Remake-Format kennt, ist ausgegraut, und Speichern schreibt die Zone mit den Werten der Karte anstelle derer, die sie nicht setzt.
+!core.mapeditor.environment.background	Hintergrund- und Nebelfarbe
+!core.mapeditor.environment.ambient	Umgebungslicht
+!core.mapeditor.environment.light	Sonnenlicht
+!core.mapeditor.environment.shadow	Schattenstärke
+!core.mapeditor.environment.fogstart	Nebel beginnt bei
+!core.mapeditor.environment.fogend	Nebel ist voll bei
+!core.mapeditor.environment.names	setzt
+!core.mapeditor.environment.names.tip	Ob die Zone diesen Wert setzt (eine Teilzone setzt nur einige; die anderen kommen von der Karte). Nur im Remake-Format.
+!core.mapeditor.environment.default	Vorgabe des Spiels übernehmen
+!core.mapeditor.environment.default.tip	Die eigenen Werte der Karte (Himmelskuppel, Licht, Farben, Schatten, Nebel) aus der local_enviroment.xml des Spiels; die Zonen bleiben.
+!core.mapeditor.environment.nodefault	Das Spiel hat keine vollständige Vorgabe-Umgebung (local_enviroment.xml).
+!core.mapeditor.environment.defaulttaken	Die Vorgabe-Umgebung des Spiels übernommen.
+!core.mapeditor.environment.zoneadded	Zone {0} hinzugefügt.
+!core.mapeditor.environment.zoneremoved	Zone entfernt.
+!core.mapeditor.environment.zones.help	Links: Zone wählen, sie oder ihre Kreise ziehen; auf freiem Platz eine neue Zone; das Ende der Sonne ziehen setzt das Licht. Rechts: Zone entfernen.
+!core.mapeditor.mode.zones	Zonen
+!core.mapeditor.environment.step.addzone	Zone hinzufügen
+!core.mapeditor.environment.step.removezone	Zone entfernen
+!core.mapeditor.environment.step.zone	Zone verschieben oder skalieren
+!core.mapeditor.environment.step.sun	Licht setzen
+!core.mapeditor.environment.step.skydome	Himmelskuppel
+!core.mapeditor.environment.step.heading	Lichtrichtung
+!core.mapeditor.environment.step.elevation	Lichthöhe
+!core.mapeditor.environment.step.x	Zonenmitte
+!core.mapeditor.environment.step.z	Zonenmitte
+!core.mapeditor.environment.step.inner	Innerer Zonenradius
+!core.mapeditor.environment.step.outer	Äußerer Zonenradius
+!core.mapeditor.environment.step.blend	Zonenübergang
+!core.mapeditor.environment.step.names	Gesetzte Zonenwerte
+!core.mapeditor.environment.step.background	Hintergrundfarbe
+!core.mapeditor.environment.step.ambient	Umgebungslicht
+!core.mapeditor.environment.step.light	Sonnenlicht
+!core.mapeditor.environment.step.shadow	Schattenstärke
+!core.mapeditor.environment.step.fogstart	Nebelbeginn
+!core.mapeditor.environment.step.fogend	Nebelende
+!core.mapeditor.environment.step.default	Vorgabe-Umgebung des Spiels
+!core.mapeditor.environment.step.preset	Umgebungsvorlage
+!core.mapeditor.status.zone	Zone
+!core.mapeditor.status.zone.one	Zone {0} {1:0} %
+!core.mapeditor.status.zone.none	keine Zone
+!core.mapeditor.water.title	Wasser-Shader
+!core.mapeditor.water.about	Das Wasser der Karte: eine der Wasservorlagen des Spiels (graphics.xml), in beiden Formaten in der Karte gespeichert. Sie bestimmt Farben, Wellen und Spiegelung des Wassers und die Tönung des Bodens unter Wasser.
+!core.mapeditor.water.step	Wasser-Shader
+!core.mapeditor.water.set	Wasser: {0}.
+!core.mapeditor.water.none	Das Spiel hat keine Wasservorlagen (graphics.xml): Es wird kein Wasser gezeichnet.
+!core.mapeditor.water.outofrange	Die Karte nennt die Wasservorlage {0}, die das Spiel nicht hat: Sie wird mit der ersten gezeichnet.
+!core.mapeditor.water.values	Wasser {0}, Wellen {1}, Deckkraft {2}, Spiegelung {3}; Boden unter Wasser von {4} (seicht) bis {5} (tief).

@@ -67,7 +67,8 @@ public sealed class MapCopy
         }
         void CountId(PasteLayer layer, string kind, int id)
         {
-            if (id < 0 || registry is null || !registry.TryGetById(kind, id, out var e)) return;
+            // none is −1; a mod's entry may have any other id, negative ones too (its key's hash)
+            if (id == -1 || registry is null || !registry.TryGetById(kind, id, out var e)) return;
             counts[(layer, e)] = counts.GetValueOrDefault((layer, e)) + 1;
         }
         foreach (var c in Cells)
@@ -138,12 +139,8 @@ public sealed class MapCopy
     /// </summary>
     public static MapCopy Capture(World world, FinePos centre, IEnumerable<FinePos> vertices, int radius, bool cellsBySample)
     {
-        var map = world.System<MapSystem>();
-        var resources = world.System<ResourceSystem>();
-        var doodads = world.System<DoodadSystem>();
-        var ambients = world.System<AmbientSystem>();
-        var spawns = world.System<SpawnPointSystem>();
-        var registry = world.Registry;
+        var read = new Reader(world);
+        var map = read.Map;
         var copy = new MapCopy { Radius = radius };
         var seen = new HashSet<MapPos>();
         var all = vertices as IReadOnlyCollection<FinePos> ?? vertices.ToList();
@@ -151,20 +148,61 @@ public sealed class MapCopy
         foreach (var v in all)
         {
             if (!map.InVertexGrid(v)) continue;
-            copy.Vertices.Add(new CopyVertex(v.X - centre.X, v.Y - centre.Y, map.HeightAt(v), doodads.FindAt(v)?.Type?.Key));
+            copy.Vertices.Add(read.Vertex(v, v.X - centre.X, v.Y - centre.Y));
             var cell = HexGrid.CellOfVertex(v);
             if (!map.InMap(cell) || (set is not null && !set.Contains(cell.SampleVertex)) || !seen.Add(cell)) continue;
             var sv = cell.SampleVertex;
-            var res = map.ResourceAt(cell);
+            copy.Cells.Add(read.Cell(cell, sv.X - centre.X, sv.Y - centre.Y));
+        }
+        return copy;
+    }
+
+    /// <summary>
+    /// A copy read from other places than it is kept at (Mirror, docs/remake/map-editor.md §3.4: a part of the map mirrored, turned
+    /// or resampled): each vertex pair's target keeps the source's height and doodad, each cell pair's target sample vertex the
+    /// source cell's values, read as <see cref="Capture(World, FinePos, IEnumerable{FinePos}, int, bool)"/> reads them; the places
+    /// are absolute (offsets from the vertex (0, 0)), so <see cref="PasteMapped"/> with no centre puts it down where the targets
+    /// are. A source outside the map is skipped.
+    /// </summary>
+    public static MapCopy CapturePairs(World world, IEnumerable<(FinePos Target, FinePos Source)> vertices,
+        IEnumerable<(MapPos Target, MapPos Source)> cells)
+    {
+        var read = new Reader(world);
+        var copy = new MapCopy();
+        foreach (var (t, s) in vertices)
+            if (read.Map.InVertexGrid(s)) copy.Vertices.Add(read.Vertex(s, t.X, t.Y));
+        foreach (var (t, s) in cells)
+        {
+            if (!read.Map.InMap(s)) continue;
+            var sv = t.SampleVertex;
+            copy.Cells.Add(read.Cell(s, sv.X, sv.Y));
+        }
+        return copy;
+    }
+
+    // what a capture reads of a vertex and a cell (MapCellInfo_Query S 006011b0, the remake's resource and cave added), kept at
+    // the offset given
+    sealed class Reader(World world)
+    {
+        public readonly MapSystem Map = world.System<MapSystem>();
+        readonly ResourceSystem resources = world.System<ResourceSystem>();
+        readonly DoodadSystem doodads = world.System<DoodadSystem>();
+        readonly AmbientSystem ambients = world.System<AmbientSystem>();
+        readonly SpawnPointSystem spawns = world.System<SpawnPointSystem>();
+        readonly Sadk.Engine.Registry.Registry? registry = world.Registry;
+
+        public CopyVertex Vertex(FinePos v, int x, int y) => new(x, y, Map.HeightAt(v), doodads.FindAt(v)?.Type?.Key);
+
+        public CopyCell Cell(MapPos cell, int x, int y)
+        {
+            var res = Map.ResourceAt(cell);
             int ambient = ambients.FindAt(cell);
             string? sound = ambient >= 0 && registry is not null
                 && registry.TryGetById(BaseKinds.Sound, ambients.Ambients[ambient].Sound, out var se) ? se.Key : null;
             string? cave = spawns.FindSpawnAt(cell)?.Type is { Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } ct ? ct.Key : null;
-            copy.Cells.Add(new CopyCell(sv.X - centre.X, sv.Y - centre.Y, map.PatternAt(cell),
-                resources.DepositAt(cell)?.Type?.Key, resources.AnimalsAt(cell) is { Count: > 0 } a ? a[0].Type?.Key : null,
-                res.Type >= 0 ? res : null, sound, cave));
+            return new CopyCell(x, y, Map.PatternAt(cell), resources.DepositAt(cell)?.Type?.Key,
+                resources.AnimalsAt(cell) is { Count: > 0 } a ? a[0].Type?.Key : null, res.Type != -1 ? res : null, sound, cave);
         }
-        return copy;
     }
 
     /// <summary>
@@ -214,6 +252,14 @@ public sealed class MapCopy
     /// </summary>
     public int PasteTurned(MapEditing edit, FinePos centre, PasteOptions o, int sixths) =>
         Put(edit, centre, o, (x, y) => MapTurn.Rotated(x, y, sixths), _ => true);
+
+    /// <summary>
+    /// The copy put down as <see cref="Paste"/> does through any map of the lattice (Mirror, docs/remake/map-editor.md §3.4): each
+    /// place's offset from <paramref name="centre"/> moved by <paramref name="place"/> (null: kept), everywhere in the map, what would
+    /// land outside it cut off. The flips of the options are not used. Returns how many things were put down.
+    /// </summary>
+    public int PasteMapped(MapEditing edit, FinePos centre, PasteOptions o, Func<int, int, (int X, int Y)>? place = null) =>
+        Put(edit, centre, o, place ?? ((x, y) => (x, y)), _ => true);
 
     int Put(MapEditing edit, FinePos centre, PasteOptions o, Func<int, int, (int X, int Y)> place, Func<FinePos, bool> isReached)
     {

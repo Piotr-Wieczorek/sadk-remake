@@ -125,7 +125,7 @@ an edit; the view's frame is outlined on it, and a click or a drag with the left
 user picks: a right click on it, or the small button at its end, lists the fields to switch on, and they can be dragged into
 another order; the choice is kept in the editor's settings (`core.mapeditor.statusfields`, the fields' ids in their order).
 Fields too long for the bar are cut, and the whole text is in the field's tooltip. Every field is an entry of
-`MapEditorParts.StatusFields`, so a mod adds its own. [implemented; Zone [TODO] with the environment editor, §3.3]
+`MapEditorParts.StatusFields`, so a mod adds its own. [implemented]
 
 | Field | Shows | At first |
 |---|---|---|
@@ -219,10 +219,10 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 | Entry | |
 |---|---|
 | Undo, Redo | every edit undoable (§5) |
-| Environment | the environment editor (§3.3): the map's sky, light, colours and fog, its zones, water colour, weather, time of day, custom textures |
-| Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over |
-| Resize map | a new size, the map stretched to it or placed freely on it (§3.5) |
-| Water shader | the map's water look |
+| Environment | the environment editor (§3.3): the map's sky, light, colours and fog, its zones, water colour, weather, time of day, custom textures [implemented: `core.mapeditor.environment`, the original's fields and the zones with the remake's partial zones, blend curve and probe; the extras [TODO] version 3] |
+| Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over [implemented: `core.mapeditor.mirror`] |
+| Resize map | a new size, the map stretched to it or placed freely on it (§3.5) [implemented: `core.mapeditor.resize`] |
+| Water shader | the map's water look: one of `graphics.xml`'s water presets, the index the map info keeps (below) [implemented: `core.mapeditor.water`] |
 | Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
 | Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) [implemented: `core.mapeditor.logic`] |
 | Use pre-made logical editor preset | runs a saved rule of the logical editor at once, on the map or the selection (§3.7) [implemented: `core.mapeditor.logicpreset`] |
@@ -230,7 +230,8 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 **What the Edit and Generate dialogs share** [implemented: the base, `Core.MapEditor.Dialogs.EditDialog`]: each dialog is a
 window over the map that stays open while the map is looked at and edited, one per dialog; its entries in the menus and the
 icon bar open it (`core.mapeditor.dialog {id}`) and are disabled while no dialog of their id is registered
-(`MapEditorParts.Dialogs`, which a mod adds to). Below the dialog's own controls:
+(`MapEditorParts.Dialogs`, which a mod adds to). The editor's keys with Ctrl (Undo, Redo, Save, the menus' shortcuts) work while
+a dialog has the keyboard, unless one of its fields takes the key (a text field's own Ctrl + Z). Below the dialog's own controls:
 
 - **Preset**: the dialog's settings saved under a name, loaded and deleted (`EditorPresets`): a mod ships presets as
   `mapeditor/presets/<kind>/*.xml`, the user's are files in `<user data>/mapeditor/presets/<kind>/`, one per preset, so they
@@ -426,6 +427,52 @@ only what is drawn and heard, never the simulation.
 Shaders are not part of the environment: a map that wants its own (a sky, a screen effect) embeds a mod that brings
 them (§6.1, SDK guide "Shaders for the world").
 
+**As built** [implemented, version 2 round 2; `src/Sadk.MapEditor/Environment/`]:
+
+- **The state** (`EnvironmentState`, on the session: `EditorSession.Environment`): the environment as it stands, changed only
+  through it; every change is a step of the history (`IHistoryStep`) that keeps the whole environment before and after, so undo
+  gives the file back to the byte. **The step's grain**: one change of one value; changes of the same value of the same target
+  that follow each other within 1.5 s with nothing else kept between them (a spin box held, a colour dragged in the picker, a zone
+  or the sun dragged) stay one step. A map without a file of its own shows `local_enviroment.xml`'s default and gets its file with
+  its first change; undoing that takes the file away again. Save and test play write it over the files carried over
+  (`EditorSession.ReplacedFiles`). The map view follows every change at once (`EnvironmentView`: the shown map's environment
+  replaced, the environment layer told, `MapEnvironmentLayer.Refresh`).
+- **The dialog** (`EnvironmentDialog`, Edit, Environment and the sun's icon; no Apply, every change is made at once): the map and
+  its zones as a list, Add zone (at the view's centre) and Remove zone; for the map the sky dome (`graphics.xml`'s), the light's
+  heading and elevation, for a zone its centre (the original's world x, z: Godot's x, −z), inner and outer radius and blend; then
+  the values (background and fog colour, ambient light, sunlight, shadow intensity, fog start and end), for a zone each with
+  **sets** ticked when the zone names it (a value it does not name shows the map's). Take the game's default puts
+  `local_enviroment.xml`'s values in place of the map's own (the zones stay). Presets of kind `environment` keep the map's own
+  values. The probe check box lights the view as at the cursor (`MapEnvironmentLayer.Probe`).
+- **On the map** (the mode `core.mapeditor.environment.zones`, which the dialog chooses while it is open, "Zones on the map"):
+  each zone two circles (the chosen one yellow) and a cross at its centre, the sun's arrow on the ground at the view's centre
+  pointing the way the light falls. Left click on a free place adds a zone (the map's values; the radii of the zone chosen last,
+  else a twentieth of the map's width and twice that); a press on a zone chooses it, dragged from inside it moves it, from one of
+  its circles sizes that radius (the outer never under the inner); the sun's end dragged sets the heading and the elevation (the
+  nearer the end to the view's centre, the higher the sun); right click removes a zone. Each press to release is one step.
+- **The file**: a partial zone's `<Values>` carries only the attributes it names; a smooth zone says `blend="smooth"` on its
+  `<Sphere>`; an environment without either is written as the converter writes it. The runtime blend is core.game's
+  ([renderer.md](renderer.md) §11.2), so a match draws the map as the editor shows it.
+- **The Original format** (§6.4): the partial zones' "sets" boxes and the blend are greyed "Remake format only" (a box may be
+  ticked back, a smooth zone set back to linear); Save writes the `.bin` and the package's environment with every zone whole (a
+  value it does not name taken from the map's) and linear (`EnvData.AsOriginal`). [TODO] setting a map to Original does not yet
+  reduce the open environment as one undo step with the format; until Save the view shows the partial zones.
+- **The zones' API** for Mirror and Resize: `EnvironmentState.TransformZones(name, zone → zones)` (none: the zone goes; one:
+  moved and sized; more: copies) and `MoveAndScaleZones(name, centre → centre, radius factor)`, each one step, which joins
+  the world's edit when it is made while one is open (Mirror's Apply: one Undo takes both back, `EditHistory.Add`);
+  `ZoneSpace` converts between the original's x, z and a map's vertices (the origin depends on the map's size: a resize
+  converts through the old map's geometry and back through the new one's).
+- **The status bar's Zone field**: the zones whose blend reaches the cursor, each with its weight before the share.
+
+**Water shader** (`WaterDialog`, `core.mapeditor.water`) [implemented]: what the original keeps per map for its water is one
+number, the map info's water preset (`+0x1cc`, map-format.md §4.2), whose only reader is `CMapRenderer::InitForMap`
+S 006883e0 → `WorldRenderer::SetWaterPreset` S 006a66e0: the index of one of `graphics.xml`'s `<WaterProperty>` presets (its
+normal maps, its water and wave colours, opacity and reflection, the shallow and deep colours of the ground under the water;
+an index out of range is preset 0) [known]. The `.bin` holds nothing of the water. The dialog lists the presets with their
+values and sets the index through set-up mode (`MapEditing.SetWaterPreset`): one undo step, saved in the `.s2m` in both
+formats, the water and the ground's under-water tint drawn with it at once (`WaterLayer.SetPreset`, `TerrainLayer.SetWater`).
+The water's own colour is the environment's extra above (version 3).
+
 ### 3.4 Mirror map
 
 The map editor of DnG (§6.5), in which the community makes AdK maps, has a mirroring tool: three presets as pictures (the top left quarter copied to
@@ -435,113 +482,159 @@ pictures have no words, the difference between a preset and a flip, and what the
 there is no preview, and nothing tells what happens to the players' start positions, buildings and ship routes. The
 remake's tool does the same jobs and says what it does at every step, and the user chooses what it applies to.
 
-Mirror is a mode on the icon bar (the maintainer's tester, 2026-12-11: beside Copy and Rotate, whose transforms it shares),
+Mirror (I) is a mode on the icon bar (the maintainer's tester, 2026-12-11: beside Copy and Rotate, whose transforms it shares),
 its icon a triangle and its mirror image on either side of a dashed line; the Edit menu's "Mirror map" chooses it. Its tool
-panel asks two questions in words; the map view and the minimap show the result before Apply, as Rotate draws its
-triangles: the original part lit white, its copies blue, a copy switched off faint. Apply (its button, Enter or a click on
-the original part) is one undoable step (§5).
+panel asks two questions in words; the map view and the minimap show the result before Apply: the original part lit white, its
+copies blue, a copy switched off faint, and the start positions the copies make in blue with their players' numbers. Apply (its
+button, Enter or a click on the original part) is one undoable step (§5). [implemented: `Core.MapEditor.Mirror` (`MirrorMode`,
+`MirrorPlan`, `MirrorFits`, `LatticeMap`, `PartTurn`, `MirrorApply`); the parts on the minimap through `EditorContext.MinimapMarks`;
+tests `MirrorTests`]
 
 **1. What to do**
 
 - **Make the map fair**: one part of the map is the original, and copies of it, mirrored or turned, replace the rest.
-  The presets, each a picture drawn from the map's own minimap with the original part lit and arrows to its copies:
 
   | Preset | Players | The copies |
   |---|---|---|
   | Left and right | 2 | the left half mirrored onto the right (or the right onto the left) |
   | Top and bottom | 2 | the top half mirrored down (or the bottom up) |
-  | Turned half round | 2 | one half turned by 180° onto the other: each player's side is the other's, seen from the opposite edge |
-  | Four quarters, mirrored | 4 | one quarter mirrored to the side, down, and both ways into the opposite corner (DnG's first preset) |
+  | Turned half round | 2 | one half turned by 180° about the map's centre onto the other: each player's side is the other's, seen from the opposite edge; the line between the halves runs between left and right or between top and bottom (at first the one that splits the map's longer side) |
+  | Four quarters, mirrored | 4 | one quarter mirrored to the side, up or down, and both ways into the opposite corner (DnG's first preset) |
   | Four quarters, turned | 4 | one quarter turned by 90°, 180° and 270°; not exact on this grid (below) |
 
-  Which part is the original is chosen with a click on it in the map view or on the minimap (any half or quarter, not only
-  the top left one); a click on a copy switches it off or on.
-- **Turn a part over**: a part of the map, dragged as a rectangle on the map or typed as from–to cells (DnG's range),
-  turned over from left to right, from top to bottom or both, and put back where it was or at another place, shown as
-  a frame on the map (what DnG's offset sets).
+  A right click on a half or quarter in the map view makes it the original (at first the part of player 1's start position); a
+  left click on a copy switches it off or on, on the original applies. The presets are chosen from a list by their names
+  [TODO: pictures drawn from the map's minimap with arrows to the copies; choosing the original with a click on the minimap,
+  whose click moves the view].
+- **Turn a part over**: a part of the map, dragged as a rectangle on the map or typed as from–to cells (DnG's range), turned
+  over from left to right, from top to bottom or both, and put back where it was or with its centre on another cell, chosen by
+  a click outside the rectangle or typed, shown as a blue frame on the map (what DnG's offset sets). A click inside the
+  rectangle (or Enter) applies, a right click lets it go. The turn is about the rectangle's middle cell: a rectangle of cells
+  is no rectangle in the plane (its odd rows lie half a cell to the right), so turned over from left to right and put back, the
+  rows of the middle cell's kind land on the rectangle (exactly when its width is odd) and the others one cell aside; from top
+  to bottom it lands on the rectangle when its number of rows is odd, else one row lower [PROVEN: `MirrorTests`]. Put back, its
+  start positions move with it; put elsewhere, they are copied as new players after the last. [implemented]
 
-**2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part holds), the
-height, and the rows below, all on at first.
+**2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part or the rectangle
+holds), the height (Copy's off, no change, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
+part loses the objects of the types it takes and gets the original's; a type switched off stays as it is there.
 
 | Layer | What happens |
 |---|---|
-| Heights | mirrored with the cells; [TODO] a seam smoothed over a number of cells (0 = none), since a turned copy meets its original with a step |
-| Ground patterns | as the heights |
-| Resources and deposits | as the heights |
-| Trees, stones, doodads, animals | at the mirrored place, facing the mirrored way |
-| Buildings and the players' objects | at the mirrored place and facing, owned by the copy's player (below); a building whose footprint does not fit there is left out and listed |
-| Start positions | one per copy, numbered by the table below |
-| Harbours and ship routes | the harbours as buildings; a route with its waypoints, linked to the copied harbours; [TODO] a route that crosses from the original into a copy |
-| Ambient sounds, environment zones | at the mirrored place |
+| Heights | mirrored with the vertices [implemented]; [TODO] a seam smoothed over a number of cells (0 = none), since a turned copy meets its original with a step |
+| Ground patterns, resources and deposits | as the heights, each object where its rule lets it stand (Copy's paste, `MapCopy.PasteMapped`) [implemented] |
+| Trees, stones, doodads, animals, ambient sounds, caves | at the mirrored place [implemented] |
+| Harbours | at the mirrored place, turned to the facing whose exits land where the mirrored exits do; one that may not stand there is left out and listed [implemented] |
+| Start positions | one per copy, numbered by the table below; those on a copy's part give way [implemented] |
+| Ship routes | a route between two harbours of the original part joins their copies along its mirrored cells, else through them as waypoints, else as the cheapest route between the two; one without a way is listed [implemented]; [TODO] a route that crosses from the original into a copy (listed, not copied) |
+| Environment zones | a zone on a copy's part goes, a zone of the original part gets a copy at its mirrored place (radii and values kept), in the same undo step as the mirror [implemented: `MirrorZones`] |
 
-Models are never drawn mirrored (writing and light would be wrong): an object at a mirrored place is turned to face the
-mirrored way.
+Models are never drawn mirrored (writing and light would be wrong): a harbour at a mirrored place is turned to face the mirrored
+way. The map keeps no heading for its other objects [known: a doodad's or deposit's turn is drawn from the renderer's random
+numbers within its landscape element's range, `MapObjLayer::AddInstance` S 0068dd40, read 2026-12-11; an animal's follows its
+steps], so they need no turn.
 
-**Players**: a table names, for every player who owns something in the original part, the player who owns its copy in
-each copied part. It is filled in by the start positions' numbers (player 1's quarter gives players 2, 3 and 4 in the
-copies) and can be changed; objects of no player stay of no player.
+**Players**: a table names, for every start position in the original part, the player who owns it and its copy in each copied
+part. It is filled in by the start positions' numbers (player 1's quarter gives players 2, 3 and 4 in the copies) and can be
+changed; two start positions with the same number are refused. Start positions outside the parts the copies replace keep their
+order after the numbered ones. A map keeps no building and its harbours belong to no player (their flag is placed in a
+match), so the start positions are the only players' objects a mirror numbers. [implemented]
 
-**The grid** [inferred: worked out from the cell layout, to be checked with the shipped map sizes]: the map's rows of
-cells are offset by half a cell in turn (a cell's sample vertex is `(4·x + 2·(y & 1), 4·y)`, map-format.md §5.2), so a
-mirror lands exactly on cells only where it keeps the rows' offset:
+**The grid** [PROVEN: `MirrorTests` over every cell of the shipped maps' sizes, 100 × 100, 110 × 110, 115 × 115, 118 × 118,
+120 × 120, 125 × 125, 130 × 130]: the map's rows of cells are offset by half a cell in turn (a cell's sample vertex is
+`(4·x + 2·(y & 1), 4·y)`, map-format.md §5.2). Counted in half columns (`X = 2·vx + (vy & 1)`), a cell lies at
+`X ≡ Y (mod 8)`, `Y ≡ 0 (mod 4)`, and a mirror or half turn `(X, Y) → (±X + Tx, ±Y + Ty)` lands every cell on a cell exactly when
+`Ty ≡ 0 (mod 4)` and `Tx ≡ Ty (mod 8)` (`LatticeMap`). The cells span `X ∈ [0, 8w − 4]`, `Y ∈ [0, 4h − 4]`, so:
 
 | Preset | On this grid |
 |---|---|
-| Left and right | exact, but every other row has one border cell without a partner |
-| Top and bottom | exact when the map's height is odd; when it is even, half a cell off, or exact with one border row left out |
-| Turned half round | exact when the map's height is even (every cell has a partner); when it is odd, as left and right |
-| Four quarters, mirrored | as left and right and top and bottom together |
-| Four quarters, turned | never exact (a quarter turn does not fit a triangular lattice): the cells are resampled to the nearest |
+| Left and right | never exact: the line goes half a cell to the left (the last cell of every odd row has no partner) or to the right (the first cell of every even row), every other cell lands on a cell |
+| Top and bottom | exact when the map's height is odd; when it is even, exact with the top or the bottom row left out, or the copy half a cell to the left or the right |
+| Turned half round | exact when the map's height is even; when it is odd, the line half a cell aside as left and right, or a top or bottom row left out |
+| Four quarters, mirrored | left and right's line with top and bottom's |
+| Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
 
-The tool panel shows this line for the chosen preset and this map, and recommends the exact choice (for two players on a
-map of even height, the half turn). Where a preset is half a cell off, the user chooses the side the copy shifts to,
-and the preview shows it. The heights and everything else on the vertex grid follow the same centre and are exact
-wherever the cells are.
+The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
+choices where there are several (the side of the half-cell shift or the row left out) and recommends the exact preset (for two
+players, the half turn on a map of even height and top and bottom on one of odd height; for four, the quarters mirrored). A cell
+without a partner stays as it is. A place on a mirror's line is its own image and stays; the half turn's line is turned with
+the half its other coordinate points to; the lines between quarters go with the original's side, so the copies across them carry
+them. The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
 
 Maps for three or six players are made with the Rotate mode (§4.3): the cells form an equilateral triangular
 lattice, so its turns by 120° and 60° are exact.
 
 **Afterwards**: Tools, Check map compares the players' parts (resources and building spots in each start area, the
-distances between the start positions; Tools, Statistics), so a map made fair is seen to be fair.
+distances between the start positions; Tools, Statistics), so a map made fair is seen to be fair. [TODO: the comparison in Check
+map]
 
 ### 3.5 Resize map
 
 DnG's editor's resizer takes the new width and height as numbers and places the old map on the new one by one of
 nine buttons (a corner, an edge's middle or the centre); the added land is plain, the cut land is gone. The remake's is
 one canvas that shows the new map with the old one on it, and its numbers follow what is dragged (the maintainer,
-2026-12-10):
+2026-12-10). The original has no resize; this is the remake's own tool, built on the original's placement rules that set-up
+mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; tests `ResizeTests`]
 
-- **The new size**: typed, or set by dragging the new map's edges and corners on the canvas. The tool has no size limit
-  of its own (the map format stores the width and height as 32-bit numbers, map-format.md); [TODO] the largest map the
-  renderer and the simulation carry well, as a warning, not a limit.
+- **The canvas** (`ResizeCanvas`) shows the map as the minimap does (its top the map's far side): the new map's frame, the
+  old map's picture (Render map's, `MapPicture`) stretched over it or placed, the added land in the fill's colour (green, blue
+  under water), what the new edge cuts reddened, the start positions with their numbers where they land, the old map's centre
+  as a cross. The new map's edges and corners are dragged to set the size; the old map is dragged to place it.
+- **The new size**: typed, or set by dragging the new map's edges and corners on the canvas (a drag of the left or bottom edge
+  keeps the old map where it lies). The tool has no size limit of its own (the map format stores the width and height as
+  32-bit numbers, map-format.md); [TODO] the largest map the renderer and the simulation carry well, as a warning, not a
+  limit.
 - **Stretch to fit** (a check box): the whole map is scaled to the new size, its width and height each by their own
   factor, with everything on it:
 
   | Layer | Stretched |
   |---|---|
-  | Heights | resampled on the vertex grid (smoothly, not by repeating vertices); a check box scales the heights by the same factor, so slopes keep their steepness |
-  | Ground patterns | each cell takes the pattern of the old cell under it |
-  | Resources | spread over the scaled area; the user chooses to keep the amount per cell or the total of each field |
-  | Deposits, trees, stones, doodads, animals | at their scaled places; the user chooses to keep their number (spread out or closer together) or their density (scattered anew to fill a bigger area, thinned for a smaller one) |
-  | Buildings, start positions, harbours | at their scaled places, on the nearest cell where they fit; one that fits nowhere near is listed |
-  | Ship routes | their waypoints scaled, still linked to their harbours |
-  | Environment zones, ambient sounds | centres and radii scaled |
+  | Heights | resampled on the vertex lattice by a cubic (Catmull–Rom) kernel along the rows (each with its half-step offset) and across them, clamped to the four nearest heights, so no peak or pit the map did not have; a check box scales the heights about the water level by the geometric mean of the two factors, so slopes keep their steepness |
+  | Ground patterns | each cell takes the pattern of the old cell nearest to its scaled centre |
+  | Resources | each cell the old cell's; the user chooses to keep the amount per cell or the total of each field (the connected cells of one good: its total spread evenly over the cells it covers now, at most what a cell holds; a field with an unlimited cell keeps its amounts per cell); a cell keeps it where it is water or mining ground as the old one was, or where the editor's tool would put it (`CanHoldResourceAtCell` S 00674210), the rest are counted |
+  | Deposits, trees, stones, doodads, animals, caves, ambient sounds | at their scaled places, the nearest place where the game's rules let them stand (`CanPlaceDepositAt` S 0052eb10, `Map_IsCellFreeForSpawn` S 0052e4e0, `Map_IsCellWalkable` S 0052df20, `Ambients::FindAt` S 00536590, the doodad tool's rule S 00604dd0 mode 8); the user chooses to keep their number (spread out or closer together) or their density (each object copied the area ratio's number of times, rounded at random, the copies scattered within the area its old cell covers now: more on a bigger map, thinned on a smaller one), from a seed with the editor's random numbers |
+  | Start positions | at their scaled places, on the nearest cell (within 6) where a start fits (Check map's test: land, not blocked, room for a building); one that fits nowhere near stays where it landed and is listed; their order, so every player keeps the number |
+  | Harbours | at their scaled places, on the nearest cell (within 4) where `CanPlaceHarborAt` S 0052eda0 lets one stand, with its own facing or else the one that fits the shore there; one that fits nowhere near is listed |
+  | Ship routes | found anew between the new harbours, from the free exit nearest each old end through the old path's turns scaled (at least four cells apart), else directly; one that finds no way is listed |
+  | Named points, chest positions | the nearest cell |
+  | Environment zones | centres moved with the map (stretched or placed), radii scaled by the stretch's geometric mean; the environment edited before the resize goes along, and undoing the resize shows the old map's as it was [implemented: `ResizeStep.ZoneMap`, `EditorSession.CarryEnvironment`] |
+  | Buildings, ships, chests as objects | [TODO] version 3 (a version-2 map keeps none) |
 
 - **Placed freely** (Stretch to fit off): the old map is a rectangle with its own picture that is dragged anywhere on
-  the new one, also partly over its edge; the nine places of DnG's buttons remain as snap points and buttons. The
-  added land gets a ground pattern and a height the user chooses (grass, or sea ground under water), with a slope
-  blended over a number of cells where it meets the old map's edge. Whatever lies outside the new map is cut, and the
-  objects cut with it (start positions first) are listed before Apply.
+  the new one, also partly over its edge; the nine places of DnG's buttons remain as buttons and as snap points that pull
+  the dragged map in within two cells. The added land gets a ground pattern and a height the user chooses (the first ground,
+  or with "Sea ground under water" the pattern the map has most on its water cells at the map's mean water depth), with a
+  smoothstep slope blended over a number of cells from the old map's nearest edge height. Every height, cell, resource and
+  object is carried exactly, as the map's author put it (without the editor tools' tests: the shipped maps keep deposits on the
+  shore and fish away from it, which the tools would refuse); routes go back as they lay (`MapEditing.PutRouteBack`: a shipped
+  map's route may cross another). Whatever lies outside the new map is cut, and what is cut (start positions first, then
+  harbours, routes, named points, chest positions, the other objects counted) is listed before Apply (`MapResize.Cut`).
 - **The centre point** (the maintainer, 2026-12-10): where the old map's centre lies on the new map, typed as a cell
   (on the logical grid) as well as dragged, so a resize can be repeated exactly and a map keeps coordinates a script or
-  an older version of the map relies on (moved by a known amount, shown in the dialog).
-- **Rows** [inferred from the cell layout, §3.4]: the rows of cells are offset by half a cell in turn, so a move by an
-  odd number of rows would shift every cell by half a cell. The drag moves by two rows at a time; an odd move is offered
-  as an option, and then the cells are resampled.
-- **Map scripts**: a map whose Lua or C# script names cells by their coordinates gets a warning, since the resize
-  cannot rewrite them. Named points (§4.2), which a script uses instead of coordinates, move with the map.
+  an older version of the map relies on (moved by a known amount, shown in the dialog). The dialog's presets (kind `resize`)
+  keep the size, the centre point and the rules.
+- **Rows** [known: the lattice arithmetic, `ResizeTests.PlacingKeepsTheLattice`]: a cell's sample vertex is
+  `(4x + 2(y & 1), 4y)` and the odd rows of vertices lie half a step to the right, so the vertices form a triangular lattice and a
+  placement moves every vertex by `(4·dx + 2·(dy & 1), 4·dy)`: a whole lattice translation for any number of rows, which
+  carries every height and cell exactly, also by an odd number. An odd move flips the rows' offset, so the map moves half a
+  cell further to the right than `dx` says (an old cell (x, y) lands on (x + dx, y + dy) for even y, (x + dx + 1, y + dy) for
+  odd y); the dialog says so. The drag and the typed centre move by two rows at a time; odd moves are an option. A harbour's
+  exits and docks lie at fixed cell offsets from it whatever its row (`Harbor::CreateExits` S 005b5850 adds `harbors.lua`'s
+  offsets to the cell), so after an odd move they may point elsewhere: such a harbour takes the facing that fits, and its routes
+  are found anew.
+- **Map scripts**: a map whose Lua script names cells by their coordinates gets a warning, since the resize cannot rewrite
+  them: a line counts when, outside a comment, it holds two whole numbers side by side or a name ending in x or y given a whole
+  number [inferred: how the shipped scripts write places, `ShipDockPos = {{55,17}}`, `PlayerPosX = 49`,
+  `cutscene.addPosition(…)`]. [TODO] C# scripts (version 3). Named points (§4.2), which a script uses instead of coordinates,
+  move with the map.
 
-The preview shows the result on the canvas before Apply; Apply is one undoable step (§5).
+**Apply** builds a world of the new size from the map so made (as File, New builds one: `EditorSession.Open`), with its derived
+data computed as a new map's (the pattern bits S 00673050, the water, shore and cliff bits and the construction flags
+S 00672f30, the continents), and puts everything on it through set-up mode (`MapResize.Run`); the map info, the slots, the
+starting goods and sacrifices and the id counter are taken over, and so are the map's package, name, format and companions
+(its environment file and script; the editor's sidecar with the named points moved). The editor then opens on the new world as
+File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
+moved. Apply is one undoable step (§5).
 
 ### 3.6 Swap objects
 
@@ -933,6 +1026,8 @@ a border: where the copies land; a target switched off is drawn faint.
   and its copies lie at 120° and 240°, so nothing is left out.
 - **Apply**: Enter, or a click on the white triangle, one undo step; right click lets go of the centre.
 
+**Mirror** (I): a fair multiplayer map from one part of it, or a part turned over (§3.4) [implemented].
+
 **Cliff mode** (K): makes and removes cliffs by shaping the ground (the maintainer, 2026-12-11: the mode only changes the
 heights, so the game's own cliff pass sees the cliff, in the remake and in the original alike, and a map in any format
 keeps it). The remake's own mode: the original's editor has none. [implemented] (`CliffMode`, `CliffShaper`, `CliffEdges`,
@@ -1077,7 +1172,11 @@ steps in order (an object taken away or put down, through the registered `IEditO
 animals now, the same object and id coming back on undo) and the mods' own changes (`IEditChange`). Undo writes the
 values back exactly, derived bits included, and runs the steps backwards; redo forwards. A brush held down shows each
 application at once (`MapEditing.Show`, as the original flushes after each, S 00601a40) and stays one record. The
-history (`EditHistory`) holds 512 MiB of records at most.
+history (`EditHistory`) holds 512 MiB of records at most. A resize (§3.5) builds the world anew, so its step (`ResizeStep`, an `IHistoryStep`) holds the
+world before and the world after, which share one history: Undo hands the history back to the old world (`EditHistory.Rebind`,
+so the edits before the resize undo on the world they were made on) and shows it, Redo shows the new world again as it was
+left, to the byte; it counts as the larger of the two worlds against the limit. The named points are the session's, so their
+edits undo on the same list after the view is built again.
 
 ## 6. The map format and the package [draft]
 
@@ -1276,8 +1375,11 @@ and undo (§1, §5); the screen from data with the keyboard kept for the editor 
 play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
 list, Buildings, Ships and Chests (with the sectioned format, version 3).
 
-Version 2 is half built [implemented, 2026-12-11]: the base the Edit and Generate dialogs share (§3, `Core.MapEditor.Dialogs`:
+Version 2 is built [implemented, 2026-12-11]: the base the Edit and Generate dialogs share (§3, `Core.MapEditor.Dialogs`:
 Where, Collect, Apply as one undo step, presets); File, Set map format and saving in the Original format with Check map's
 original rules (§6.4); Swap objects (§3.6), the logical editor and its pre-made presets (§3.7); the Generate menu: Apply
 heightmap (§3.2), Settings and Generate map with the original's noise terrain generator and Infomap as generators of an open
-registry. Still to come in version 2: Environment (§3.3), Mirror map (§3.4), Resize map (§3.5) and Water shader.
+registry; Environment with the zones' partial values, blend curve and probe, and Water shader (§3.3); the Mirror mode (§3.4);
+Resize map with undo across the size change (§3.5, §5). The history keeps the world's edits and the other steps (the
+environment, a resize) in one order; a step made inside a world edit joins it (`EditHistory`, `IHistoryStep`). What each part
+leaves open is tagged [TODO] where it is described.

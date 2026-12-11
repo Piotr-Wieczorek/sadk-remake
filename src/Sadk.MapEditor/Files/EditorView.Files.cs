@@ -337,6 +337,7 @@ public sealed partial class EditorView
                 previous = XDocument.Load(stream).Root;
             }
         }
+        companions = s.WithReplacedFiles(companions);
         return MapPackages.Build(name, map, preview, editor, companions, previous, s.Format);
     }
 

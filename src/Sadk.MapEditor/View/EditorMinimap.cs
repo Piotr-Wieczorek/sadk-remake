@@ -51,6 +51,7 @@ internal sealed partial class EditorMinimap : Control
         frameLayer.SetAnchorsPreset(LayoutPreset.FullRect);
         frameLayer.Draw += () =>
         {
+            DrawMarks();
             if (frame.Length == 4) frameLayer.DrawPolyline([.. frame, frame[0]], new Color(1, 1, 1, 0.9f), 1.5f);
         };
         AddChild(frameLayer);
@@ -73,7 +74,7 @@ internal sealed partial class EditorMinimap : Control
     {
         if (redrawIn >= 0 && (redrawIn -= delta) < 0) overview.Request();
         var corners = ViewFrame();
-        if (!corners.AsSpan().SequenceEqual(frame))
+        if (!corners.AsSpan().SequenceEqual(frame) || MarksChanged)
         {
             frame = corners;
             frameLayer.QueueRedraw();

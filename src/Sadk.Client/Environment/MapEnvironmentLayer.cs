@@ -25,12 +25,34 @@ public sealed class MapEnvironmentLayer : IMapLayer
     public EnvValues Current { get; private set; }
 
     /// <summary>
+    /// Where the environment is blended instead of the camera's focus point, in the original's x, z, or null for the focus
+    /// (the map editor's probe, docs/remake/map-editor.md §3.3: the environment at the cursor).
+    /// </summary>
+    public (float X, float Z)? Probe { get; set; }
+
+    /// <summary>
+    /// Draws the blended environment without its fog while true (the map editor's View, Fog switched off).
+    /// </summary>
+    public bool NoFog { get; set; }
+
+    /// <summary>
     /// Takes up a map: the sun's direction and the skydome.
     /// </summary>
     public void Show(MapRenderer r, MapData m)
     {
         renderer = r;
         map = m;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Takes up the shown map's environment again after it changed (<see cref="MapData.Environment"/> replaced, or its skydome or
+    /// light's direction edited): the sun's direction, the skydome and the frame's light. The colours, shadow and fog are blended
+    /// every frame anyway.
+    /// </summary>
+    public void Refresh()
+    {
+        if (renderer is not { } r || map is not { } m) return;
         report.Clear();
         if (m.Environment is { } env)
         {
@@ -78,11 +100,11 @@ public sealed class MapEnvironmentLayer : IMapLayer
     public void Frame(double delta)
     {
         if (renderer is null || map?.Environment is not { } env) return;
-        var (x, z) = BlendPoint(renderer, map);
+        var (x, z) = Probe ?? BlendPoint(renderer, map);
         var v = Current = MapEnvironment.Blend(env, x, z);
         renderer.Environment.SetLight(new WorldLight(v.LightColor, v.Ambient,
             EnvironmentMath.ShadowFactor(env.Elevation, v.ShadowIntensity, renderer.Settings.ShadowDarkness),
-            v.Background, v.FogStart, v.FogEnd));
+            v.Background, NoFog ? 0 : v.FogStart, NoFog ? 0 : v.FogEnd));
     }
 
     /// <summary>

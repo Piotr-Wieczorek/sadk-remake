@@ -136,6 +136,17 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         ApplySettings();
     }
 
+    /// <summary>
+    /// The shown map's water preset changed (<see cref="MapData.Water"/>, the map editor's Edit, Water shader: the map's water
+    /// preset index, <c>WorldRenderer::SetWaterPreset</c> S 006a66e0): the water is built again with the new preset's values.
+    /// </summary>
+    public void SetPreset(MapData map)
+    {
+        if (renderer is not { } r) return;
+        Clear();
+        Show(r, map);
+    }
+
     // where the mirror picture is read: the blocks at or below the water level, up to the water's height
     void RequestMirror(MapData map)
     {

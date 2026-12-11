@@ -60,6 +60,7 @@
 !core.mapeditor.mode.select	Select
 !core.mapeditor.mode.starts	Start positions
 !core.mapeditor.mode.rotate	Rotate
+!core.mapeditor.mode.mirror	Mirror
 !core.mapeditor.mode.harbours	Harbours
 !core.mapeditor.mode.routes	Routes
 !core.mapeditor.icon.new	New

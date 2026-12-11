@@ -26,15 +26,24 @@ public static class MapEnvironment
     /// map's default is added with <c>1 − sum</c> only when <c>1 &gt; sum</c>. With none counted the default applies alone. A value
     /// the data does not have counts as zero (no fog when the fog's end is 0).
     /// <para>
-    /// One deliberate deviation (presentation only): where <c>outer == inner</c> and <c>dsq == inner²</c> exactly, the original
-    /// divides 0 by 0 and lights that frame with NaN; the remake gives the weight 1 (the limit from inside).
+    /// [original-bug] S 006ae700: where <c>outer == inner</c> and <c>dsq == inner²</c> exactly, the original divides 0 by 0 and
+    /// lights that frame with NaN; the remake gives the weight 1, so a zone with equal radii has a hard edge (presentation only).
+    /// </para>
+    /// <para>
+    /// The remake's additions (docs/remake/map-editor.md §3.3, renderer.md §11.2): a <b>partial zone</b> names only some values
+    /// (<see cref="EnvData.Sets"/>), and each group of values (background, ambient, sunlight, shadow intensity, fog) is blended
+    /// over the zones that name it alone, by the rule above (a group no counted zone names is the map's); a zone with the
+    /// <b>smooth</b> blend (<see cref="EnvBlend.Smooth"/>) turns its linear weight <c>w</c> into <c>w²(3 − 2w)</c>. Zones that
+    /// name every value and blend linearly give the original's arithmetic, float for float.
     /// </para>
     /// </summary>
     public static EnvValues Blend(EnvData env, float x, float z)
     {
-        var weights = new float[env.Spheres.Count];
+        int n = env.Spheres.Count;
+        var weights = new float[n];
+        var counted = new bool[n];
         int count = 0;
-        for (int k = 0; k < weights.Length; k++)
+        for (int k = 0; k < n; k++)
         {
             var sp = env.Spheres[k];
             float dx = sp.CentreX - x, dz = sp.CentreZ - z;
@@ -44,6 +53,7 @@ public static class MapEnvironment
             if (inner2 > dsq)
             {
                 weights[k] = 1;
+                counted[k] = true;
                 count++;
             }
             else if (outer2 < dsq) weights[k] = 0;
@@ -51,29 +61,51 @@ public static class MapEnvironment
             {
                 float d = (float)Math.Sqrt(dsq);
                 double span = (double)sp.Outer - sp.Inner;
-                weights[k] = span == 0 ? 1f : (float)(1.0 - ((double)d - sp.Inner) / span);
+                float w = span == 0 ? 1f : (float)(1.0 - ((double)d - sp.Inner) / span);
+                if (sp.Blend == EnvBlend.Smooth) w = w * w * (3 - 2 * w);
+                weights[k] = w;
+                counted[k] = true;
                 count++;
             }
         }
-        if (count == 0) return Values(env);
-        float inv = (float)(1.0 / count);
-        var b = new float[12];
-        float sum = 0;
-        for (int k = 0; k < weights.Length; k++)
+        var b = Raw(env);
+        if (count == 0) return From(b);
+        foreach (var (field, at, length) in Groups)
         {
-            float w = inv * weights[k];
-            var v = Raw(env.Spheres[k].Env);
-            for (int i = 0; i < 12; i++) b[i] = k == 0 ? w * v[i] : (float)((double)v[i] * w + b[i]);
-            sum = w + sum;
-        }
-        if (1 > sum)
-        {
-            float w = 1 - sum;
-            var v = Raw(env);
-            for (int i = 0; i < 12; i++) b[i] = (float)((double)v[i] * w + b[i]);
+            int groupCount = 0;
+            for (int k = 0; k < n; k++)
+                if (counted[k] && Names(env.Spheres[k], field)) groupCount++;
+            if (groupCount == 0) continue;
+            float inv = (float)(1.0 / groupCount);
+            var g = new float[length];
+            float sum = 0;
+            bool first = true;
+            for (int k = 0; k < n; k++)
+            {
+                if (!Names(env.Spheres[k], field)) continue;
+                float w = inv * weights[k];
+                var v = Raw(env.Spheres[k].Env);
+                for (int i = 0; i < length; i++) g[i] = first ? w * v[at + i] : (float)((double)v[at + i] * w + g[i]);
+                first = false;
+                sum = w + sum;
+            }
+            if (1 > sum)
+            {
+                float w = 1 - sum;
+                for (int i = 0; i < length; i++) g[i] = (float)((double)b[at + i] * w + g[i]);
+            }
+            Array.Copy(g, 0, b, at, length);
         }
         return From(b);
     }
+
+    // the groups of values the blend weighs together: where they lie among the 12 floats, how many
+    static readonly (EnvFields Field, int At, int Length)[] Groups =
+    [
+        (EnvFields.Background, 0, 3), (EnvFields.Ambient, 3, 3), (EnvFields.LightColor, 6, 3), (EnvFields.Shadow, 9, 1), (EnvFields.Fog, 10, 2),
+    ];
+
+    static bool Names(EnvSphere s, EnvFields field) => (s.Env.Sets & field) != 0;
 
     static EnvValues Values(EnvData env) => From(Raw(env));
 

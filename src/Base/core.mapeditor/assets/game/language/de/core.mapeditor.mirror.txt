@@ -1,0 +1,60 @@
+// Texte des Spiegeln-Modus von core.mapeditor (Schlüssel TAB Text)
+!core.mapeditor.mirror.fair.help	Klick auf einen blauen Teil: seine Kopie an oder aus · Klick auf den weißen Teil oder Enter: anwenden · Rechtsklick: diesen Teil zum Original machen
+!core.mapeditor.mirror.turn.help	Ziehen: der Teil, der gewendet wird · Klick daneben: wohin er kommt („An seinen Platz zurück“ aus) · Klick hinein oder Enter: anwenden · Rechtsklick: loslassen
+!core.mapeditor.mirror.what	Was geschieht
+!core.mapeditor.mirror.fair	Die Karte fair machen
+!core.mapeditor.mirror.turn	Einen Teil wenden
+!core.mapeditor.mirror.applies	Worauf es wirkt
+!core.mapeditor.mirror.starts	Startpositionen (eine je Kopie)
+!core.mapeditor.mirror.harbours	Häfen und Schiffsrouten
+!core.mapeditor.mirror.zones	Umgebungszonen
+!core.mapeditor.mirror.apply	Anwenden
+!core.mapeditor.mirror.preset.leftright	Links und rechts ({0} Spieler)
+!core.mapeditor.mirror.preset.topbottom	Oben und unten ({0} Spieler)
+!core.mapeditor.mirror.preset.halfturn	Halb herumgedreht ({0} Spieler)
+!core.mapeditor.mirror.preset.quartersmirrored	Vier Viertel, gespiegelt ({0} Spieler)
+!core.mapeditor.mirror.preset.quartersturned	Vier Viertel, gedreht ({0} Spieler)
+!core.mapeditor.mirror.fit.tip	Wo die Linie auf dem Raster der Zellen liegt
+!core.mapeditor.mirror.fit.exact	Genau
+!core.mapeditor.mirror.fit.oddrows	Linie eine halbe Zelle nach links: die letzte Zelle jeder ungeraden Reihe hat keinen Partner
+!core.mapeditor.mirror.fit.evenrows	Linie eine halbe Zelle nach rechts: die erste Zelle jeder geraden Reihe hat keinen Partner
+!core.mapeditor.mirror.fit.lastrow	Genau, ohne die oberste Reihe
+!core.mapeditor.mirror.fit.firstrow	Genau, ohne die unterste Reihe
+!core.mapeditor.mirror.fit.shiftleft	Die Kopie eine halbe Zelle nach links
+!core.mapeditor.mirror.fit.shiftright	Die Kopie eine halbe Zelle nach rechts
+!core.mapeditor.mirror.kind.exact	Genau auf dieser Karte ({0} × {1}): jede Zelle hat einen Partner.
+!core.mapeditor.mirror.kind.borderleftout	Auf dieser Karte ({0} × {1}) landet jede Zelle auf einer Zelle, aber {2} Randzellen haben keinen Partner und bleiben, wie sie sind.
+!core.mapeditor.mirror.kind.halfcelloff	Auf dieser Karte ({0} × {1}) landet jede Zelle auf einer Zelle, aber die Kopie liegt eine halbe Zelle neben dem wahren Spiegelbild; {2} Zellen haben keinen Partner.
+!core.mapeditor.mirror.kind.resampled	Nie genau: eine Vierteldrehung passt nicht auf das Raster, die Kopien neben dem Original nehmen die nächste Zelle (Karte {0} × {1}).
+!core.mapeditor.mirror.recommended.this	Empfohlen für diese Karte: genau, wo es geht.
+!core.mapeditor.mirror.recommended.other	Empfohlen für diese Karte: {0}.
+!core.mapeditor.mirror.line	Linie
+!core.mapeditor.mirror.line.along	Zwischen links und rechts
+!core.mapeditor.mirror.line.across	Zwischen oben und unten
+!core.mapeditor.mirror.copies	Teile (ein Klick auf der Karte schaltet eine Kopie)
+!core.mapeditor.mirror.original	{0} (das Original)
+!core.mapeditor.mirror.players	Spieler
+!core.mapeditor.mirror.players.tip	Die Nummer des Spielers, dem jede kopierte Startposition gehört; eine Zeile je Startposition des Originals
+!core.mapeditor.mirror.players.none	Das Original hat keine Startposition.
+!core.mapeditor.mirror.part.left	Linke Hälfte
+!core.mapeditor.mirror.part.right	Rechte Hälfte
+!core.mapeditor.mirror.part.bottom	Untere Hälfte
+!core.mapeditor.mirror.part.top	Obere Hälfte
+!core.mapeditor.mirror.part.bottomleft	Unten links
+!core.mapeditor.mirror.part.bottomright	Unten rechts
+!core.mapeditor.mirror.part.topleft	Oben links
+!core.mapeditor.mirror.part.topright	Oben rechts
+!core.mapeditor.mirror.turn.from	Von Zelle
+!core.mapeditor.mirror.turn.to	Bis Zelle
+!core.mapeditor.mirror.turn.flipx	Links nach rechts
+!core.mapeditor.mirror.turn.flipy	Oben nach unten
+!core.mapeditor.mirror.turn.inplace	An seinen Platz zurück
+!core.mapeditor.mirror.turn.at	Seine Mitte auf Zelle
+!core.mapeditor.mirror.twice	Zwei Startpositionen bekämen dieselbe Spielernummer: die Spielertabelle ändern
+!core.mapeditor.mirror.nocopy	Jede Kopie ist ausgeschaltet
+!core.mapeditor.mirror.done	Gespiegelt: {0} Änderungen, {1} ausgelassen
+!core.mapeditor.mirror.chosen	{0} ist das Original
+!core.mapeditor.mirror.left.crossing	Route von ({0}, {1}) in einen anderen Teil nicht kopiert
+!core.mapeditor.mirror.left.harbour	Hafen bei ({0}, {1}) ausgelassen: er darf dort nicht stehen
+!core.mapeditor.mirror.left.route	Route bei ({0}, {1}) ausgelassen: kein Weg zwischen den kopierten Häfen
+!core.mapeditor.mirror.left.start	Startposition bei ({0}, {1}) ausgelassen

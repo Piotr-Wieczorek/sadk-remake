@@ -126,12 +126,13 @@ public static class OriginalFiles
         path.StartsWith("assets/", StringComparison.Ordinal) || path.StartsWith("mods/", StringComparison.Ordinal);
 
     /// <summary>
-    /// An environment file as the <c>.bin</c> holds it: read and written again through <see cref="EnvData"/>.
+    /// An environment file as the <c>.bin</c> holds it: read and written again through <see cref="EnvData"/>, the remake's partial
+    /// zones filled from the map's values and every zone blended linearly (<see cref="EnvData.AsOriginal"/>, map-editor.md §3.3).
     /// </summary>
     public static byte[] Environment(byte[] xml)
     {
         using var s = new MemoryStream(xml);
-        var env = EnvData.FromXml(XDocument.Load(s).Root!);
+        var env = EnvData.FromXml(XDocument.Load(s).Root!).AsOriginal();
         var settings = new System.Xml.XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false), NewLineChars = "\n" };
         using var ms = new MemoryStream();
         using (var w = System.Xml.XmlWriter.Create(ms, settings)) new XDocument(env.ToXml()).Save(w);

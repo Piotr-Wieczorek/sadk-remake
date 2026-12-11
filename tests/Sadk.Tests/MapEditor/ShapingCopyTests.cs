@@ -16,6 +16,7 @@ namespace Sadk.Tests.MapEditor;
 /// Copy mode's copies (<see cref="MapCopy"/>, <see cref="PasteOptions"/>; docs/remake/map-editor.md §4.3, Copy): the capture, the
 /// paste through the set-up mode with its undo, the turns on the lattice, the original's presets and copy buffer read as data.
 /// </summary>
+[Collection(EditKindsCollection.Name)]
 public sealed class ShapingCopyTests
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));

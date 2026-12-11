@@ -20,11 +20,6 @@ public sealed partial class EditorContext
     internal Func<string, bool>? OverlayQuery { get; set; }
 
     /// <summary>
-    /// The map's light with its fog, kept while the View menu's Fog is off.
-    /// </summary>
-    internal WorldLight? MapLight { get; set; }
-
-    /// <summary>
     /// The map as Save would write its map part now (<see cref="EditorWorlds.ExportMap"/>), made when it is first asked for after
     /// an edit and kept until the next: what the overlays of the map's lists (deposits, doodads, animals, ambients, harbours,
     /// routes, spawn points; Map data) and Check map read. Read only.

@@ -346,8 +346,9 @@ internal sealed class FlagOverlay : IEditorOverlay
 }
 
 /// <summary>
-/// Fog: the map's fog (its environment's distances, <c>world/environment.xml</c>) while on; off, the light without fog, the map's
-/// kept to come back.
+/// Fog: the map's fog (its environment's distances, <c>world/environment.xml</c>) while on; off, the environment layer draws the
+/// blended light without fog (<see cref="MapEnvironmentLayer.NoFog"/>: the layer sets the light every frame, so the switch lives
+/// there).
 /// </summary>
 internal sealed class FogOverlay : IEditorOverlay
 {
@@ -356,8 +357,7 @@ internal sealed class FogOverlay : IEditorOverlay
     public FogOverlay(EditorContext c)
     {
         this.c = c;
-        if (c.MapLight is { } light) c.Renderer.Environment.SetLight(light);
-        c.MapLight = null;
+        if (c.Renderer.Layer<MapEnvironmentLayer>() is { } layer) layer.NoFog = false;
     }
 
     public Node3D Node { get; } = new() { Name = "fog" };
@@ -365,9 +365,7 @@ internal sealed class FogOverlay : IEditorOverlay
     public void Dispose()
     {
         if (!GodotObject.IsInstanceValid(c.Renderer)) return;
-        var light = c.Renderer.Environment.Light;
-        c.MapLight = light;
-        c.Renderer.Environment.SetLight(light with { FogStart = 0, FogEnd = 0 });
+        if (c.Renderer.Layer<MapEnvironmentLayer>() is { } layer) layer.NoFog = true;
     }
 }
 

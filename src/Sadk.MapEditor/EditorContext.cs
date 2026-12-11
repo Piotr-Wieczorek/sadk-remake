@@ -174,9 +174,9 @@ public sealed partial class EditorContext
     /// </summary>
     public bool Undo()
     {
-        if (Session.History.Undo() is not { } r) return false;
-        Say(string.Format(Locale.Fetch("!core.mapeditor.message.undone"), Locale.Fetch(r.Name)));
-        MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));
+        if (Session.History.UndoEntry() is not { } e) return false;
+        Say(string.Format(Locale.Fetch("!core.mapeditor.message.undone"), Locale.Fetch(e.Name)));
+        if (e.Record is { } r) MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));
         return true;
     }
 
@@ -185,9 +185,9 @@ public sealed partial class EditorContext
     /// </summary>
     public bool Redo()
     {
-        if (Session.History.Redo() is not { } r) return false;
-        Say(string.Format(Locale.Fetch("!core.mapeditor.message.redone"), Locale.Fetch(r.Name)));
-        MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));
+        if (Session.History.RedoEntry() is not { } e) return false;
+        Say(string.Format(Locale.Fetch("!core.mapeditor.message.redone"), Locale.Fetch(e.Name)));
+        if (e.Record is { } r) MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));
         return true;
     }
 

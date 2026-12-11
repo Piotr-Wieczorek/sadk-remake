@@ -34,16 +34,21 @@ public sealed class MapData : IDisposable
     public required S2mMap Map { get; init; }
     public required MapGeometry Geometry { get; init; }
     /// <summary>
-    /// The map's environment (<c>world/environment.xml</c>, else <c>local_enviroment.xml</c>); null when neither gives one.
+    /// The map's environment (<c>world/environment.xml</c>, else <c>local_enviroment.xml</c>); null when neither gives one. The
+    /// map editor replaces it while it edits the environment (docs/remake/map-editor.md §3.3) and tells the environment layer
+    /// (<see cref="Core.Game.Rendering.MapEnvironmentLayer.Refresh"/>); the default of <c>local_enviroment.xml</c> is shared, so
+    /// it is never changed in place.
     /// </summary>
-    public required EnvData? Environment { get; init; }
+    public required EnvData? Environment { get; set; }
 
     /// <summary>
     /// The water preset the map names (<c>graphics.xml &lt;WaterProperty&gt;</c>); null when there is none. A preset may
     /// be incomplete (<see cref="WaterPreset.IsComplete"/>): the files give no value for some field, and the original has
-    /// no default for it.
+    /// no default for it. The map editor replaces it when the map's water preset is chosen (Edit, Water shader) and tells the
+    /// water and terrain layers (<see cref="Core.Game.Rendering.WaterLayer.SetPreset"/>,
+    /// <see cref="Core.Game.Rendering.Terrain.TerrainLayer.SetWater"/>).
     /// </summary>
-    public required WaterPreset? Water { get; init; }
+    public required WaterPreset? Water { get; set; }
     public required GameSettings Settings { get; init; }
     public required Sadk.Engine.Registry.Registry Registry { get; init; }
 

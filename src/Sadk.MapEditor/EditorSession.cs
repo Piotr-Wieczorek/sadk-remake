@@ -41,7 +41,7 @@ public sealed partial class EditorSession
 
     public World World { get; }
     public MapEditing Edit { get; }
-    public EditHistory History { get; }
+    public EditHistory History { get; private set; }
 
     /// <summary>
     /// The cells the tools that work on a selection work on (map-editor.md §4.3, Select).
@@ -89,27 +89,77 @@ public enum MapFormat
 }
 
 /// <summary>
-/// The editor's history (map-editor.md §5): the edits made, to undo, and the ones undone, to redo. It has no fixed number of
-/// steps: it is bounded by the memory its records take (<see cref="Limit"/>), the oldest going first, and it lasts until the
-/// editor closes; saving does not clear it (<see cref="MarkSaved"/> only remembers where the saved map stands).
+/// A step of the editor's history that is not an edit of the world through <see cref="MapEditing"/> (map-editor.md §5): the
+/// environment's values and zones, a resize that builds the world anew. It undoes and makes itself again, and updates what it
+/// changed; the history keeps it in order with the world's edits (<see cref="EditHistory.Add(IHistoryStep)"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IHistoryStep
+{
+    /// <summary>
+    /// What the step is: a text key or a plain name.
+    /// </summary>
+    string Name { get; }
+
+    /// <summary>
+    /// The memory the step keeps, in bytes (it counts against <see cref="EditHistory.Limit"/>).
+    /// </summary>
+    long Bytes { get; }
+
+    /// <summary>
+    /// Takes the step back.
+    /// </summary>
+    void Undo();
+
+    /// <summary>
+    /// Makes the step again after <see cref="Undo"/>.
+    /// </summary>
+    void Redo();
+}
+
+/// <summary>
+/// What <see cref="EditHistory.UndoEntry"/> took back or <see cref="EditHistory.RedoEntry"/> made again: its name, the world's
+/// edit record when it was one, and its other step (an <see cref="IHistoryStep"/> alone, or one that joined the edit).
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct HistoryEntry(string Name, EditRecord? Record, IHistoryStep? Step);
+
+/// <summary>
+/// The editor's history (map-editor.md §5): the edits made, to undo, and the ones undone, to redo: the world's edits
+/// (<see cref="EditRecord"/>) and the other steps (<see cref="IHistoryStep"/>) in one order. It has no fixed number of steps:
+/// it is bounded by the memory its entries take (<see cref="Limit"/>), the oldest going first, and it lasts until the editor
+/// closes; saving does not clear it (<see cref="MarkSaved"/> only remembers where the saved map stands).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class EditHistory
 {
-    readonly MapEditing edit;
-    readonly List<(EditRecord Record, long Serial)> done = new();
-    readonly List<(EditRecord Record, long Serial)> undone = new();
+    MapEditing edit;
+    readonly List<(HistoryEntry Entry, long Serial)> done = new();
+    readonly List<(HistoryEntry Entry, long Serial)> undone = new();
+    readonly List<IHistoryStep> joining = new();
     long serial, saved;
 
     public EditHistory(MapEditing edit) => this.edit = edit;
 
     /// <summary>
-    /// The most memory the kept records may take, in bytes (a setting of the editor; 512 MiB at first).
+    /// The world in set-up mode whose edits the history undoes and makes again: the session's at first; a step that builds the
+    /// world anew (a resize, map-editor.md §3.5, §5) hands the history to the other world with <see cref="Rebind"/> when it is
+    /// undone or made again, so the edits before it undo on the world they were made on.
+    /// </summary>
+    public MapEditing Editing => edit;
+
+    /// <summary>
+    /// The history's edits go to another world from now on (<see cref="Editing"/>).
+    /// </summary>
+    public void Rebind(MapEditing to) => edit = to;
+
+    /// <summary>
+    /// The most memory the kept entries may take, in bytes (a setting of the editor; 512 MiB at first).
     /// </summary>
     public long Limit { get; set; } = 512L << 20;
 
     /// <summary>
-    /// The memory the kept records take, in bytes.
+    /// The memory the kept entries take, in bytes.
     /// </summary>
     public long Bytes { get; private set; }
 
@@ -117,14 +167,14 @@ public sealed class EditHistory
     public bool CanRedo => undone.Count > 0;
 
     /// <summary>
-    /// The name of the edit that Undo takes back, or null.
+    /// The name of the entry that Undo takes back, or null.
     /// </summary>
-    public string? UndoName => done.Count > 0 ? done[^1].Record.Name : null;
+    public string? UndoName => done.Count > 0 ? done[^1].Entry.Name : null;
 
     /// <summary>
-    /// The name of the edit that Redo makes again, or null.
+    /// The name of the entry that Redo makes again, or null.
     /// </summary>
-    public string? RedoName => undone.Count > 0 ? undone[^1].Record.Name : null;
+    public string? RedoName => undone.Count > 0 ? undone[^1].Entry.Name : null;
 
     /// <summary>
     /// Whether the map differs from the one last saved (or opened).
@@ -132,56 +182,106 @@ public sealed class EditHistory
     public bool Unsaved => (done.Count > 0 ? done[^1].Serial : 0) != saved;
 
     /// <summary>
-    /// The history changed: an edit added, undone or redone, the map saved.
+    /// The history changed: an entry added, undone or redone, the map saved.
     /// </summary>
     public event Action? Changed;
 
     /// <summary>
-    /// Keeps a closed edit (nothing for an edit that changed nothing); the edits undone before it can no longer be redone. The
-    /// oldest records go while the kept ones take more than <see cref="Limit"/>, the newest always stays.
+    /// Keeps a closed edit (nothing for an edit that changed nothing); the entries undone before it can no longer be redone. The
+    /// oldest entries go while the kept ones take more than <see cref="Limit"/>, the newest always stays.
     /// </summary>
     public void Add(EditRecord record)
     {
-        if (record.IsEmpty) return;
-        foreach (var (r, _) in undone) Bytes -= r.Bytes;
+        IHistoryStep? joined = joining.Count switch { 0 => null, 1 => joining[0], _ => new Steps(joining.ToArray()) };
+        joining.Clear();
+        if (record.IsEmpty && joined is null) return;
+        Keep(new HistoryEntry(record.Name, record.IsEmpty ? null : record, joined));
+    }
+
+    /// <summary>
+    /// Keeps a step that is not an edit of the world, already made, as <see cref="Add(EditRecord)"/> keeps an edit. A step made
+    /// while an edit of the world is open (<see cref="MapEditing.Open"/>: a Mirror's zones, a tool's change of the environment
+    /// beside its world edit) joins that edit's entry when it is kept, so one Undo takes both back.
+    /// </summary>
+    public void Add(IHistoryStep step)
+    {
+        if (edit?.Open is not null) joining.Add(step);
+        else Keep(new HistoryEntry(step.Name, null, step));
+    }
+
+    // the steps that joined one edit, undone in the reverse order
+    sealed class Steps(IHistoryStep[] steps) : IHistoryStep
+    {
+        public string Name => steps[0].Name;
+        public long Bytes => steps.Sum(s => s.Bytes);
+        public void Undo()
+        {
+            for (int i = steps.Length - 1; i >= 0; i--) steps[i].Undo();
+        }
+        public void Redo()
+        {
+            foreach (var s in steps) s.Redo();
+        }
+    }
+
+    static long BytesOf(HistoryEntry e) => (e.Record?.Bytes ?? 0) + (e.Step?.Bytes ?? 0);
+
+    void Keep(HistoryEntry entry)
+    {
+        foreach (var (e, _) in undone) Bytes -= BytesOf(e);
         undone.Clear();
-        done.Add((record, ++serial));
-        Bytes += record.Bytes;
+        done.Add((entry, ++serial));
+        Bytes += BytesOf(entry);
         while (Bytes > Limit && done.Count > 1)
         {
-            Bytes -= done[0].Record.Bytes;
+            Bytes -= BytesOf(done[0].Entry);
             done.RemoveAt(0);
         }
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// Undoes the last edit kept; null when there is none.
+    /// Undoes the last entry kept; null when there is none.
     /// </summary>
-    public EditRecord? Undo()
+    public HistoryEntry? UndoEntry()
     {
         if (done.Count == 0) return null;
         var last = done[^1];
         done.RemoveAt(done.Count - 1);
-        edit.Undo(last.Record);
+        // a joined step was made inside the edit: taken back first, made again last
+        last.Entry.Step?.Undo();
+        if (last.Entry.Record is { } r) edit.Undo(r);
         undone.Add(last);
         Changed?.Invoke();
-        return last.Record;
+        return last.Entry;
     }
 
     /// <summary>
-    /// Makes the last undone edit again; null when there is none.
+    /// Makes the last undone entry again; null when there is none.
     /// </summary>
-    public EditRecord? Redo()
+    public HistoryEntry? RedoEntry()
     {
         if (undone.Count == 0) return null;
         var next = undone[^1];
         undone.RemoveAt(undone.Count - 1);
-        edit.Redo(next.Record);
+        if (next.Entry.Record is { } r) edit.Redo(r);
+        next.Entry.Step?.Redo();
         done.Add(next);
         Changed?.Invoke();
-        return next.Record;
+        return next.Entry;
     }
+
+    /// <summary>
+    /// Undoes the last entry kept (<see cref="UndoEntry"/>) and returns its record when it was an edit of the world; null when
+    /// there is none or it was another step.
+    /// </summary>
+    public EditRecord? Undo() => UndoEntry()?.Record;
+
+    /// <summary>
+    /// Makes the last undone entry again (<see cref="RedoEntry"/>) and returns its record when it was an edit of the world; null
+    /// when there is none or it was another step.
+    /// </summary>
+    public EditRecord? Redo() => RedoEntry()?.Record;
 
     /// <summary>
     /// The map was saved as it stands now.

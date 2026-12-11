@@ -21,6 +21,7 @@ namespace Sadk.Tests.MapEditor;
 /// object part on the converted shipped maps, their undo to the byte, the object list's data (biomes, ground resources), Fill's
 /// region and Select's magic wand.
 /// </summary>
+[Collection(EditKindsCollection.Name)]
 public sealed class ObjectsTests(ITestOutputHelper output)
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
