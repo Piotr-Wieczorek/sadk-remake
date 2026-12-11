@@ -72,6 +72,26 @@ public sealed class OverlayMesh(MapGeometry g)
     }
 
     /// <summary>
+    /// A small flat hexagon around a vertex of the detailed grid, following the terrain: the vertex's share of the lattice (a cell's
+    /// hexagon a quarter as wide), 7 points. <paramref name="scale"/> 1 touches the neighbours' hexagons.
+    /// </summary>
+    public void VertexHex(FinePos v, Color c, float scale = 0.85f)
+    {
+        float r = scale * g.StepX / MathF.Sqrt(3);
+        var ctr = g.Vertex(v.X, v.Y);
+        int b = pos.Count;
+        pos.Add(new Vector3(ctr.X, Ground(ctr.X, ctr.Z), ctr.Z));
+        for (int k = 0; k < 6; k++)
+        {
+            float a = Mathf.DegToRad(30 + 60 * k);
+            float x = ctr.X + MathF.Cos(a) * r, z = ctr.Z + MathF.Sin(a) * r;
+            pos.Add(new Vector3(x, Ground(x, z), z));
+        }
+        for (int k = 0; k < 7; k++) col.Add(c);
+        for (int k = 0; k < 6; k++) idx.AddRange([b, b + 1 + k, b + 1 + (k + 1) % 6]);
+    }
+
+    /// <summary>
     /// A flat band from <paramref name="a"/> to <paramref name="b"/> on the ground, <paramref name="width"/> wide.
     /// </summary>
     public void Dash(Vector3 a, Vector3 b, float width, Color c, float lift = Lift)

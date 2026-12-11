@@ -156,7 +156,7 @@ public sealed partial class EditorView
             return;
         }
         var refreshed = ValidateMap(c);
-        var problems = MapChecks.Run(new MapCheckInput(c.Session.World, c.Snapshot, c.Registry));
+        var problems = MapChecks.Run(CheckInput(c));
         if (checkWindow is null || !IsInstanceValid(checkWindow))
         {
             checkWindow = new CheckWindow(this);

@@ -32,7 +32,12 @@ public sealed partial class EditorView
         var loaded = MatchMaps.Load(rc.Vfs, rc.Registry, path);
         var session = EditorSession.Open(catalog, rc.Registry, loaded);
         session.PackagePath = loaded.Ref.Path;
-        if (rc.Vfs.Find(loaded.Ref.Path) is { } entry) session.SidecarRead = MapPackages.ReadEditorXml(rc.Vfs.ReadAllBytes(entry));
+        if (rc.Vfs.Find(loaded.Ref.Path) is { } entry)
+        {
+            var bytes = rc.Vfs.ReadAllBytes(entry);
+            session.SidecarRead = MapPackages.ReadEditorXml(bytes);
+            session.Format = MapFormats.Of(MapFormats.Manifest(bytes));
+        }
         return session;
     }
 
@@ -267,7 +272,7 @@ public sealed partial class EditorView
         var editor = MapPackages.EditorXml(c);
         MapPicture.Render(this, c, MapPicture.PreviewSide, MapPicture.PreviewSide, false, image =>
         {
-            try { Finish(c, name, image?.SavePngToBuffer(), editor, after); }
+            try { Finish(c, name, image?.SavePngToBuffer(), editor, after, image); }
             finally
             {
                 saving = false;
@@ -278,13 +283,15 @@ public sealed partial class EditorView
         });
     }
 
-    void Finish(EditorContext c, string name, byte[]? preview, XElement? editor, Action? after)
+    void Finish(EditorContext c, string name, byte[]? preview, XElement? editor, Action? after, Image? picture = null)
     {
         var s = c.Session;
         try
         {
             var bytes = PackageBytes(c, name, preview, editor);
             var file = EditorMaps.Write(name, bytes);
+            // the Original format: the original's files beside the package (map-editor.md §6.4, EditorView.Format.cs)
+            if (s.Format == MapFormat.Original) WriteOriginal(c, name, bytes, picture);
             EditorMaps.Mount(c.Render.Vfs);
             s.Name = name;
             s.PackagePath = EditorMaps.LogicalPath(name);
@@ -330,7 +337,7 @@ public sealed partial class EditorView
                 previous = XDocument.Load(stream).Root;
             }
         }
-        return MapPackages.Build(name, map, preview, editor, companions, previous);
+        return MapPackages.Build(name, map, preview, editor, companions, previous, s.Format);
     }
 
     // ── Unsaved changes ──────────────────────────────────────────────────────────────────────────────────────────────

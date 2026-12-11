@@ -760,7 +760,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 
 ### Map editor (`core.mapeditor`)
 
-The built-in map editor (docs/remake/map-editor.md; version 1 in progress), *MAP EDITOR* on the main menu's Extras panel.
+The built-in map editor (docs/remake/map-editor.md; version 1 built, version 2 in progress), *MAP EDITOR* on the main menu's Extras panel.
 It opens a map package's world without running a tick and edits it in set-up mode; the menus, icons and status fields
 come from `src/Base/core.mapeditor` (`intents.xml`, `assets/mapeditor/screen.xml`, `assets/game/language/*/core.mapeditor.txt`).
 The camera is the map view's: the middle button drags the map, Shift + middle turns it, the wheel zooms; Ctrl + wheel
@@ -789,9 +789,15 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.render {width?, height?, file?, overlays?}` | Render map (§3.1) into a PNG |
 | `core.mapeditor.testplay`, `.resume` | test play (§8, F5) and the way back from the match |
 | `core.mapeditor.mapdata` | the window of the map's data layers |
+| `core.mapeditor.dialog {id}` | opens an Edit or Generate dialog (`MapEditorParts.Dialogs`: `core.mapeditor.swap`, `.logic`, `.heightmap`, …) |
+| `core.mapeditor.dialog.collect {id}`, `.apply {id}`, `.close {id}`, `.preset {id, preset}` | the open dialog's buttons and its presets row, for script flows |
 | `core.mapeditor.check`, `.statistics`, `.help` | Check map, Statistics, the key list (F1) |
 | `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
 | `core.mapeditor.moveto {player?}` | the view to a start position (1, 2, …) or the map's centre (0) |
+| `core.mapeditor.format.set {format}` | File, Set map format without the dialog: `original` or `remake` (a mod's texture or object replaced by its default); Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
+| `core.mapeditor.generate.use {id}`, `.value {id, value}` | Generate: the generator chosen (`core.mapeditor.noise`, `core.mapeditor.infomap`, a mod's) and one of its parameters, as the Settings dialog's rows set them |
+| `core.mapeditor.generate.target {new, width?, height?, elevation?, name?}` | the open Generate map dialog's target: the open map, or a new map of that size |
+| `core.mapeditor.heightmap.picture {file, black?, white?}` | the open Apply heightmap dialog's picture and the heights of black and white |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

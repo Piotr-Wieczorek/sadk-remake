@@ -1,0 +1,20 @@
+// Texte von core.mapeditor, die die Dialoge der Menüs Bearbeiten und Erzeugen teilen (Schlüssel TAB Text); {0}, {1}, ... füllt der Code
+!core.mapeditor.dialog.where	Wo:
+!core.mapeditor.dialog.where.map	Die ganze Karte
+!core.mapeditor.dialog.where.selection	Die Auswahl ({0} Felder)
+!core.mapeditor.dialog.preset	Vorlage:
+!core.mapeditor.dialog.preset.save	Speichern …
+!core.mapeditor.dialog.preset.delete	Löschen
+!core.mapeditor.dialog.preset.savetitle	Vorlage speichern
+!core.mapeditor.dialog.preset.name	Name
+!core.mapeditor.dialog.preset.saved	Vorlage {0} gespeichert.
+!core.mapeditor.dialog.preset.loaded	Vorlage {0} geladen.
+!core.mapeditor.dialog.preset.deleted	Vorlage {0} gelöscht.
+!core.mapeditor.dialog.collect	Sammeln
+!core.mapeditor.dialog.apply	Anwenden
+!core.mapeditor.dialog.close	Schließen
+!core.mapeditor.dialog.newseed	Neuer Startwert
+!core.mapeditor.dialog.collected	{0} Stellen gefunden.
+!core.mapeditor.dialog.nothing	Nichts geändert.
+!core.mapeditor.dialog.failed	Fehlgeschlagen: {0}
+!core.mapeditor.dialog.unknown	Kein Dialog {0}.

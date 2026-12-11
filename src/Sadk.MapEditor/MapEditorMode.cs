@@ -153,6 +153,7 @@ public sealed partial class EditorView : Node3D
         Context = new EditorContext(ctx, rc, intents, session, renderer, shown, camera, marks, SetMode);
         Context.MapEdited += _ => Context.Edited();
         Context.OverlayQuery = overlays.ContainsKey;
+        Context.DialogOpener = OpenDialog;
         Screen = new EditorScreen(mod, Context, ui);
         if (stash?.Pose(camera) != true) PoseCamera();
         var mode = stash?.Mode ?? p.Mode ?? Modes.HeightsMode.Id;
@@ -410,6 +411,7 @@ public sealed partial class EditorView : Node3D
             c.Mode?.Dispose();
             c.Mode = null;
         }
+        CloseDialogs();
         foreach (var o in overlays.Values) o.Dispose();
         overlays.Clear();
         Closed();

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap lists core.mapeditor ships (docs/remake/map-editor.md §3.6), as examples of the form a mod's or a user's list takes:
+     each <Swap> line turns every "from" of its kind into the "to" of its "tokind" (the same kind when absent; an empty "to" takes
+     them away), the lines run from top to bottom. -->
+<Presets>
+  <Preset id="core.mapeditor.swap.preset.thaw" name="!core.mapeditor.swap.preset.thaw">
+    <Swap kind="core.mapeditor.logic.textures" from="pattern_snow" to="pattern_meadow"/>
+  </Preset>
+  <Preset id="core.mapeditor.swap.preset.stonestodeer" name="!core.mapeditor.swap.preset.stonestodeer">
+    <Swap kind="core.mapeditor.logic.stones" from="stone_06" tokind="core.mapeditor.logic.caves" to="deerSpawn"/>
+  </Preset>
+</Presets>

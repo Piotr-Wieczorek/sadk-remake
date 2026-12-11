@@ -32,6 +32,32 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
     /// The world's map: heights, patterns, grid bits, continents.
     /// </summary>
     public MapSystem Grid => World.System<MapSystem>();
+
+    /// <summary>
+    /// The map's format (map-editor.md §6.4): the checks of a format (<see cref="MapCheck.Format"/>) run only in it.
+    /// </summary>
+    public MapFormat Format { get; init; } = MapFormat.Remake;
+
+    /// <summary>
+    /// The name Save writes the map under (the file's base name), or null when it has none yet.
+    /// </summary>
+    public string? Name { get; init; }
+
+    /// <summary>
+    /// The catalog that tells the base game's registry entries from the mods' (<see cref="MapFormats.InOriginal"/>), or null.
+    /// </summary>
+    public SimulationCatalog? Catalog { get; init; }
+
+    /// <summary>
+    /// The other maps the game knows (every map package's name and identity but the map's own package): a map's identity is its
+    /// own (map-format.md §7 X18).
+    /// </summary>
+    public IReadOnlyList<(string Name, Guid Id)> OtherMaps { get; init; } = [];
+
+    /// <summary>
+    /// The files of the package the map was read from or last saved to (its environment, scripts), or null for a new map.
+    /// </summary>
+    public byte[]? Package { get; init; }
 }
 
 /// <summary>
@@ -42,7 +68,13 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed record MapCheck(string Id, int Order, Func<MapCheckInput, IEnumerable<MapProblem>> Run) : IEditorEntry;
+public sealed record MapCheck(string Id, int Order, Func<MapCheckInput, IEnumerable<MapProblem>> Run) : IEditorEntry
+{
+    /// <summary>
+    /// The format the check belongs to (the Original format's rules, map-editor.md §6.4), or null for a check of every format.
+    /// </summary>
+    public MapFormat? Format { get; init; }
+}
 
 /// <summary>
 /// Check map (docs/remake/map-editor.md §3, Tools): the original's Validate Map and the remake's own checks.
@@ -86,6 +118,7 @@ public static class MapChecks
         var problems = new List<MapProblem>();
         foreach (var check in Registry.All)
         {
+            if (check.Format is { } format && format != input.Format) continue;
             try { problems.AddRange(check.Run(input)); }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException or KeyNotFoundException or NullReferenceException)
             {
@@ -161,6 +194,8 @@ public static class MapChecks
     /// </summary>
     public static IEnumerable<MapProblem> MapInfo(MapCheckInput input)
     {
+        // the Original format's rules say it as an error (OriginalChecks.MapInfo: the original reads them as written)
+        if (input.Format == MapFormat.Original) yield break;
         var info = input.Map.Info;
         foreach (var tribe in input.Registry.EntriesById(BaseKinds.Tribe).Where(e => e.Definition is TribeDef))
         {

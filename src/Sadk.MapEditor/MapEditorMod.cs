@@ -58,6 +58,9 @@ public sealed partial class MapEditorMod : IClientMod
         LoadObjects(own);
         LoadShaping(own);
         LoadTools(own);
+        LoadFormat(own);
+        LoadLogic(own);
+        LoadGenerate(own);
         ToolsLoaded(ctx);
     }
 
@@ -66,6 +69,11 @@ public sealed partial class MapEditorMod : IClientMod
     partial void LoadObjects(List<IDisposable> registrations);
     partial void LoadShaping(List<IDisposable> registrations);
     partial void LoadTools(List<IDisposable> registrations);
+    // version 2 (map-editor.md §9): the Original format (MapEditorMod.Format.cs), Swap objects and the logical editor
+    // (MapEditorMod.Logic.cs), the Generate menu (MapEditorMod.Generate.cs)
+    partial void LoadFormat(List<IDisposable> registrations);
+    partial void LoadLogic(List<IDisposable> registrations);
+    partial void LoadGenerate(List<IDisposable> registrations);
 
     public void OnUnload(ModContext ctx)
     {
@@ -151,6 +159,41 @@ public sealed partial class MapEditorMod : IClientMod
     void Redo() => View?.Context?.Redo();
 
     /// <summary>
+    /// The intent that opens an Edit or Generate dialog: <c>core.mapeditor.dialog {id}</c> (<see cref="MapEditorParts.Dialogs"/>).
+    /// </summary>
+    public const string DialogIntent = "core.mapeditor.dialog";
+
+    /// <summary>
+    /// <c>core.mapeditor.dialog {id}</c>: opens the dialog of the id (map-editor.md §3), or brings the open one to the front.
+    /// </summary>
+    [Handler(DialogIntent)]
+    void Dialog(EntryId dialog) => View?.OpenDialog(dialog.Id);
+
+    /// <summary>
+    /// <c>core.mapeditor.dialog.collect {id}</c>: the open dialog's Collect, as its button (for script flows).
+    /// </summary>
+    [Handler("core.mapeditor.dialog.collect")]
+    void DialogCollect(EntryId dialog) => View?.Dialog(dialog.Id)?.CollectNow();
+
+    /// <summary>
+    /// <c>core.mapeditor.dialog.apply {id}</c>: the open dialog's Apply, as its button (for script flows).
+    /// </summary>
+    [Handler("core.mapeditor.dialog.apply")]
+    void DialogApply(EntryId dialog) => View?.Dialog(dialog.Id)?.ApplyNow();
+
+    /// <summary>
+    /// <c>core.mapeditor.dialog.close {id}</c>: closes the open dialog.
+    /// </summary>
+    [Handler("core.mapeditor.dialog.close")]
+    void DialogClose(EntryId dialog) => View?.Dialog(dialog.Id)?.Close();
+
+    /// <summary>
+    /// <c>core.mapeditor.dialog.preset {id, preset}</c>: the open dialog loads the preset of its kind, as its presets row does.
+    /// </summary>
+    [Handler("core.mapeditor.dialog.preset")]
+    void DialogPreset(DialogPresetParams p) => View?.Dialog(p.Id)?.ChoosePreset(p.Preset);
+
+    /// <summary>
     /// <c>core.mapeditor.overlay {id}</c>: a View menu entry switches the overlay of the id on or off.
     /// </summary>
     [Handler("core.mapeditor.overlay")]
@@ -196,3 +239,8 @@ public sealed record IconItem(string Id, string? Icon = null, string Text = "", 
 /// The parameters of an intent that names one thing by its id.
 /// </summary>
 public sealed record EntryId(string Id);
+
+/// <summary>
+/// The parameters of <c>core.mapeditor.dialog.preset</c>: the dialog's id and the preset's.
+/// </summary>
+public sealed record DialogPresetParams(string Id, string Preset);

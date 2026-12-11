@@ -99,8 +99,10 @@ public sealed partial class ObjectsTab : VBoxContainer
         c.Objects.Changed += ChoiceChanged;
         c.NamedPoints.Changed += Refill;
         ObjectParts.Sections.Changed += Refill;
+        c.Session.FormatChanged += Refill;
         TreeExiting += () =>
         {
+            c.Session.FormatChanged -= Refill;
             c.Objects.Changed -= ChoiceChanged;
             c.NamedPoints.Changed -= Refill;
             ObjectParts.Sections.Changed -= Refill;
@@ -161,11 +163,14 @@ public sealed partial class ObjectsTab : VBoxContainer
                 {
                     var item = tree.CreateItem(header);
                     item.SetText(0, e.Name);
-                    item.SetTooltipText(0, section.Unavailable is { } why ? $"{e.Id}\n{Locale.Fetch(why)}" : e.Id);
+                    // an entry only a mod brings, while the map is in the Original format (map-editor.md §6.4)
+                    bool remakeOnly = c.Session.Format != MapFormat.Remake && e.Entry is { } re && !MapFormats.InOriginal(re, c.Mod.Simulation);
+                    item.SetTooltipText(0, section.Unavailable is { } why ? $"{e.Id}\n{Locale.Fetch(why)}"
+                        : remakeOnly ? $"{e.Id}\n{Locale.Fetch("!core.mapeditor.remakeonly")}" : e.Id);
                     item.SetMetadata(0, $"{section.Id}\n{e.Id}");
                     if (!pictureless.TryGetValue(header, out var waiting)) pictureless[header] = waiting = new();
                     waiting.Add((item, section, e));
-                    if (section.Unavailable is not null)
+                    if (section.Unavailable is not null || remakeOnly)
                     {
                         item.SetSelectable(0, false);
                         item.SetCustomColor(0, new Color(1, 1, 1, 0.4f));

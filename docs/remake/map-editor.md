@@ -1,4 +1,4 @@
-# The map editor [draft; version 1 built]
+# The map editor [draft; version 1 built, version 2 half built]
 
 The remake's map editor: making and changing maps for the remake, and the map package's new capabilities that come
 with it (bundled mods, C# map scripts). A draft of the maintainer's plan (2026-12-10), not complete; the UI follows a
@@ -154,15 +154,15 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 | Open | a map package: an original map (converted, `.s2m` inside) or a remake map; asks first what becomes of unsaved changes |
 | Open user maps folder | the folder Save writes to (`<user data>/maps/`) in the system's file browser, to copy maps in and out (the maintainer, 2026-12-11: instead of file pickers for Open and Save) |
 | Import DnG map | a map made in the editor of *The Settlers II: 10th Anniversary* (DnG), converted (§6.5) |
-| Set map format | Remake or Original: what Save writes, and what the editor offers and checks (§6.4); version 1 has Remake only, the entry stays disabled until saving in the Original format comes (version 2) |
+| Set map format | Remake or Original: what Save writes, and what the editor offers and checks (§6.4) |
 | Save, Save as | the map in its format (§6.4); Ctrl + S, Ctrl + Shift + S |
 | Render map | an image of the whole map from above, made the way the map's preview is (§3.1), at a resolution and into a folder the user chooses |
 | Test play | the map started as a free game without saving it, and back into the editor where it was left (§8); F5 |
 | the four maps opened last | |
 | Exit editor | back to the main menu; asks first what becomes of unsaved changes |
 
-[implemented: New, Open, Open user maps folder, Save, Save as, Render map, Test play, the maps opened last, Exit editor;
-Import DnG map and Set map format [TODO] (versions 3 and 2)] Saved maps go into the user folder's `maps/`
+[implemented: New, Open, Open user maps folder, Set map format, Save, Save as (in both formats), Render map, Test play, the
+maps opened last, Exit editor; Import DnG map [TODO] (version 3)] Saved maps go into the user folder's `maps/`
 (`maps/<name>.sadkmap` in the virtual file system, the layer `core.mapeditor:maps`), where the free game's map list finds
 them the next time it opens (`SaveTests.ASavedMapIsOfferedByTheFreeGame`). Maps copied into the folder or out of it by
 hand are listed once the game's window has the focus again (`EditorMaps.Refresh`: the layer is mounted again when the
@@ -174,9 +174,41 @@ place of the shipped one, which comes back when the file is deleted.
 
 | Entry | |
 |---|---|
-| Settings | the generator's parameters |
-| Generate map | a new map from the settings. The original has two generators: the image-driven "Infomap" tool and an unreachable noise terrain generator (map-editor-devtools.md §3.11, `TerrainGenerator` S 006b0e60); the remake ports both and lets mods add generators |
-| Apply heightmap | the ground's heights from a grayscale image (§3.2) |
+| Settings | the generator (one of an open registry) and its parameters, a small preview of what they make, presets of kind `generator.<id>` (`core.mapeditor.generate.settings`); its button opens Generate map |
+| Generate map | a map from the settings, either on the open map inside Where as one undo step, or as a new map of a chosen size, ground and height made as File, New makes one, with the generation as its first undo step (`core.mapeditor.generate.map`) |
+| Apply heightmap | the ground's heights from a grayscale image (§3.2; `core.mapeditor.heightmap`) |
+
+**The generators** are an open registry (`MapGenerators.Registry`, `MapGeneratorType`: id, name, description, a factory of
+the `MapGenerator`); a generator names its parameters (`GeneratorParameter`: number, whole number, choice, file, seed, switch,
+each with its range, text and tooltip), from which the Settings dialog builds its rows, and works on a `GeneratorRun`: the
+world in set-up mode with its edit open, Where, the values, the registry, the terrain grid's frame and the pictures its file
+parameters name. A mod registers its own the same way. The settings stay while the game runs; presets keep them. Both of the
+original's generators are ported whole, their bugs fixed:
+
+- **Noise terrain** (`core.mapeditor.noise`, `NoiseGenerator`): the original's `ai::terrain::TerrainGenerator` (S 006b0e60, run
+  S 006b24f0), which its game never starts (map-editor-devtools.md §3.11, §10 q6). Four modes: Perlin noise sets every
+  height to `trunc(amplitude · noise + 0.5)`; FBM and multifractal noise add `amplitude · noise` to the heights; fault lines
+  raise one side of a line between two border points and lower the other by a random step, as often as the octaves say.
+  The eight noise parameters, the extent in x and y, the height factor and the fault lines' seed are the dialog's rows
+  (the constructor's values as defaults: 8 octaves, every factor 1, amplitude 1000, seed `0x5432ACE0`). The noise is the
+  original's (`OriginalNoise`, ported in float32 in the original's order) with three fixes: the Perlin lattice hash uses the
+  classic constant and mask, where the original's (one hex digit short each) keep the noise between 0.875 and 1, so its
+  terrain is nearly flat ([original-bug] S 006b0f20); FBM and multifractal noise double the sample point after each term,
+  where the original samples every term at the same point ([original-bug] S 006b1760, S 006b1800); and the last row and
+  column of vertices are generated, which the original leaves unchanged ([original-bug] S 006b1910, S 006b1a90, S 006b1c30,
+  S 006b1dd0).
+- **Infomap** (`core.mapeditor.infomap`, `InfomapGenerator`): the original editor's Infomap tool (S 006048f0) from two pictures
+  the user picks. The info map's blue channel gives the heights, `(blue − 90) / 255 · 30000` plus a random ±200, and the heights
+  the ground (meadow, rock, snow, sea ground around water), fish below 20, ground water and stones; the land map's exact
+  colours give rock with coal (red), gold (yellow) and iron ore (magenta), stones (blue), trees and plants (green) and start
+  positions (white), each pixel the vertex of its place. The random numbers are the C runtime's `rand()` from the dialog's
+  seed in the original's order; offset, scale and noise are parameters with the original's values. Fixed: the original
+  reads both pictures from the UI's textures by name, which on a shipped install resolves `infoMap` to the in-game info
+  map overlay (512 × 64 DXT3, read as 32-bit pixels past its end: the crash) and `landMap` to nothing ([original-bug]
+  S 006033d0, S 00603d60); a white area adds a start position per pixel, the remake one per cell ([original-bug] S 00603d60).
+
+[implemented: the registry, both generators, the three dialogs, the presets of the noise generator (the original's
+defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 
 **Edit**
 
@@ -187,9 +219,24 @@ place of the shipped one, which comes back when the file is deleted.
 | Mirror map | a fair multiplayer map from one part of it, or a part turned over (§3.4) |
 | Resize map | a new size, the map stretched to it or placed freely on it (§3.5) |
 | Water shader | the map's water look |
-| Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) |
-| Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) |
-| Use pre-made logical editor preset | runs a saved rule of the logical editor at once, on the map or the selection (§3.7) |
+| Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
+| Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) [implemented: `core.mapeditor.logic`] |
+| Use pre-made logical editor preset | runs a saved rule of the logical editor at once, on the map or the selection (§3.7) [implemented: `core.mapeditor.logicpreset`] |
+
+**What the Edit and Generate dialogs share** [implemented: the base, `Core.MapEditor.Dialogs.EditDialog`]: each dialog is a
+window over the map that stays open while the map is looked at and edited, one per dialog; its entries in the menus and the
+icon bar open it (`core.mapeditor.dialog {id}`) and are disabled while no dialog of their id is registered
+(`MapEditorParts.Dialogs`, which a mod adds to). Below the dialog's own controls:
+
+- **Preset**: the dialog's settings saved under a name, loaded and deleted (`EditorPresets`): a mod ships presets as
+  `mapeditor/presets/<kind>/*.xml`, the user's are files in `<user data>/mapeditor/presets/<kind>/`, one per preset, so they
+  can be shared; the user's copy of a mod's preset covers it until it is deleted.
+- **Where**: the whole map or the selection (the selection at first when there is one); a vertex of the detailed grid is in
+  the selection when its nearest cell is (`EditScope`).
+- **Collect** draws the places Apply would change on the map, each in its colour (a rule's, a swap's), and counts them, until
+  Apply, Close or an edit of the map; drawn a few milliseconds a frame, nearest the view first, so a large map never stalls the
+  editor (`EditPreview`, `PreviewMarks`).
+- **Apply** is one undoable step (§5); an Apply that fails takes back what it changed and keeps nothing.
 
 **View** (each entry a check box)
 
@@ -303,10 +350,15 @@ Takes a grayscale image and sets every height of the detailed grid from it, in o
 - **Afterwards** the map recomputes what a height change recomputes (§3.3 of map-editor-devtools.md): the water bit of
   every vertex that crossed the water level, the slopes and blocked heights, the build places.
 
+[implemented: `Heightmap`, `HeightmapDialog`: the picture through Godot's file dialog (PNG read by the editor's own reader with
+its 16 bits, every other picture Godot reads as 8 bits), a colour picture's luminance by the Rec. 709 weights, the heights of
+black and white (at first −5000 and 10000, about the shipped maps' 5th and 95th percentile), the bar with the water level,
+the preview, Where, Collect (vertices going up orange, down blue), presets of kind `heightmap`; tests `GenerateTests`]
+
 The original's "Infomap" tool is the same idea, a height per pixel, with a fixed scale (`(blue − 90) / 255 · 30000` plus
-noise, `MapEditor_ApplyInfoMapImage` S 006033d0) and patterns and resources derived from the heights; on a shipped
-install it crashes (map-editor-devtools.md §3.11). Apply heightmap sets only the heights; the textures, fish and doodads
-the original derives from them are a preset of the logical editor ("Infomap", §3.7), run after it when wanted.
+noise, `MapEditor_ApplyInfoMapImage` S 006033d0), and derives the ground, fish, water, stones and from a second picture the
+ore, trees and start positions; on a shipped install it crashes (map-editor-devtools.md §3.11). In the remake it is a
+generator of the Generate menu (Generate, above), ported whole; Apply heightmap sets only the heights.
 
 ### 3.3 Environment
 
@@ -487,20 +539,32 @@ The preview shows the result on the canvas before Apply; Apply is one undoable s
 One ground texture or kind of object is replaced by another wherever it is, as DnG-AdK-Mapedit's swapping does
 (the maintainer, 2026-12-10): the user picks an entry from a list and its replacement from a second list.
 
-- **The lists**, by kind: ground textures, trees, stones, blocking doodads, non-blocking doodads (listed apart: they lie
-  on the finer grid, not on the cells), animals, resources, deposits. Each entry shows its picture and how often the
-  map has it. A replacement may come from another kind where that makes sense: a tree or a stone replaced by an animal
-  cave, a resource by another resource (salt or gems, which DnG maps lack).
-- **A list of swaps**: several swaps are collected and run from top to bottom, so one swap can build on the one before;
-  each line shows how many cells or objects it changes, and the preview shows the result before Apply.
+- **The lists**, by kind: ground textures, resources, trees, stones (the deposits of `wood` and of `stone`, as the
+  original's Trees and Stones tools list them, S 00608160 modes 2, 3), the other deposits, blocking doodads, non-blocking
+  doodads (listed apart: they lie on the finer grid, not on the cells), animals, animal caves, the other spawn points. Each
+  entry shows its picture (the object list's, where it has one) and how often Where has it; the entries Where has come first.
+  A replacement may come from another kind where that makes sense: an object on the cells by any other object on the cells
+  (a tree or a stone replaced by an animal cave), a resource by another resource (salt or gems, which DnG maps lack); an
+  object or a resource may also be taken away. A texture is only replaced.
+- **A list of swaps**: several swaps are collected and run from top to bottom, each over Where on the map as the lines
+  before it left it, so one swap can build on the one before; Collect shows each line's places in its colour and how many
+  places it changes.
 - **Where**: the whole map or the selection.
-- **Presets**: a list of swaps is saved under a name and loaded for the next map (DnG-AdK-Mapedit's map presets);
-  the import of DnG maps (§6.5) starts from one.
+- **Presets** (kind `swap`): a list of swaps is saved under a name and loaded for the next map (DnG-AdK-Mapedit's map
+  presets); the import of DnG maps (§6.5) starts from one. A line is `<Swap kind="…" from="…" tokind="…" to="…"/>`.
 - After a texture swap the cells' flags (blocked, building spot, mining ground, ship ground) are derived anew from the
-  new texture, and a cell whose flags change loses its ground resource, as the original does (DnG-AdK-Mapedit,
-  `S2mRules.RecomputePatternBits`); the dialog says how many cells that are.
+  new texture, and a cell whose flags change loses its ground resource, as the original does (`MapModifier::SetCellPattern`
+  S 00674360; DnG-AdK-Mapedit, `S2mRules.RecomputePatternBits`); the dialog says how many cells that are.
+- An object swapped is taken away and the new one put on its place by the game's placement rule; where the new one may not
+  stand, the old one is put back. A resource swapped keeps its amount where the cell may hold the new good.
 
 Apply is one undoable step (§5).
+
+[implemented] `Core.MapEditor.Logic.SwapDialog` over `Swaps`: each line runs as one rule of the logical editor (§3.7) on the
+grid of what it swaps (a texture: Ground texture → Set ground texture; a resource: Resource → Set resource, mode "change the
+kind"; an object: Contains object → Replace object or Remove object), so a mod's kind of object (`LogicParts.ObjectKinds`)
+appears in the lists and swaps like the base game's. The shipped swap presets are two examples
+(`mapeditor/presets/swap/base.xml`); [TODO] the DnG preset waits for the DnG import (§6.5, version 3).
 
 ### 3.7 Logical editor
 
@@ -513,7 +577,10 @@ conditions and operations below and the rules made clear:
 
 - **The grid** a rule runs on: the logical grid (cells: textures, objects, resources) or the detailed grid (vertices:
   heights, non-blocking doodads), as Tools, Mesh settings. The dialog offers the conditions and operations of that grid;
-  a cell's height is the height at its sample vertex.
+  a cell's height is the height at its sample vertex, and a height operation on a cell changes every vertex whose nearest
+  cell it is (the vertices Where counts to it). On the logical grid a cell holds its cell objects and the non-blocking
+  doodads whose nearest cell it is; on the detailed grid a vertex holds its doodads and the cell objects of the cell whose
+  sample vertex it is.
 - **Where**: the whole map or the selection.
 - **A list of rules** (the maintainer, 2026-12-10): the dialog holds several rules, in an order the user sets (moved up
   and down). At every place the rules are gone through in that order: each rule whose conditions hold runs its
@@ -521,32 +588,37 @@ conditions and operations below and the rules made clear:
   done. So a list can say "rock where it is steep, and nothing more there; else sand by the water; then trees on
   whatever is grass".
 - **What a rule sees**: the place as the rules before it in the list left it (a rule builds on the one before), and the
-  other places (Neighbours, Distance, Slope) as the map was before Apply, so a change at one place never decides
-  another (raising the heights next to water does not spread over the new land).
-- **Collect** goes through the list without changing anything: it marks the places each rule would change, counts them
-  per rule ("rule 1: 1,204 places; rule 2: 310"), and shows them on the map in the rule's colour.
+  other places (Neighbours, Distance, Slope; the mean Smooth height takes) as the map was before Apply, so a change at one
+  place never decides another (raising the heights next to water does not spread over the new land).
+- **Collect** goes through the list without changing anything: it marks the places each rule changes, counts them
+  per rule ("rule 1: 1,204 places; rule 2: 310"), and shows them on the map in the rule's colour. It runs the list on a
+  copy of the world (the map as Save writes it, built once per edit of the map, each Collect undone on it), so it shows
+  exactly what Apply changes, the game's placement rules included.
 - **Apply** changes them, as Collect showed. One undoable step (§5).
-- **Repeatable**: Probability and Noise draw from a seed shown in the dialog; the same seed collects the same places.
+- **Repeatable**: Probability, Noise and the drawn operations (Set object, Set ground texture, Replace object with several
+  entries) draw from a seed shown in the dialog, for each place from the seed, the step and the place, whatever the order
+  the places are gone through; the same seed collects the same places.
 
 **Conditions** (all must hold; each can be negated, and "Flip conditions" negates them together, as in DnG; groups
-where any one may hold come in a later version):
+where any one may hold come in a later version [TODO]):
 
 | Condition | Holds where | |
 |---|---|---|
 | None | everywhere | DnG |
-| Contains object | the place holds an object of the chosen kinds (a tree, a doodad, an animal, a building, …) | DnG |
-| Grid state | a cell flag is set: water, shore, blocked, building spot, mining ground, ship ground, … | DnG |
+| Contains object | the place holds an object of the chosen kinds or types (a tree, a doodad, an animal, …; any object when none is chosen) | DnG |
+| Grid state | a cell flag is set: water, shore, blocked, building spot, mining ground, ship ground, cliff, deposit, … (`LogicBase.GridFlags`, which a mod extends) | DnG |
 | Is even or odd | X, Y or the height is even or odd | DnG |
 | Is in range | X, Y or the height lies between two values | DnG |
 | Probability | a share of the places, in % | DnG |
 | Ground texture | the cell has one of the chosen textures | new |
-| Resource | the cell holds the chosen resource, its amount between two values | new |
+| Resource | the cell holds the chosen resource (or any), its amount between two values | new |
 | Slope | the steepest height difference to the neighbours lies between two values (rock on cliffs, no trees on steep ground) | new |
 | Height above water | the height relative to the map's water level lies between two values | new |
-| Distance | the distance to the nearest water, shore, map edge, start position or object of a kind lies between two values | new |
-| Neighbours | at least or at most n places within a radius meet a condition of their own (a coast: land with water next to it) | new |
+| Distance | the steps to the nearest water, shore, map edge, start position, object of a kind or texture lie between two values | new |
+| Neighbours | at least or at most n places around meet a condition of their own (a coast: land with water next to it); around is a radius, or the eight steps of the original's Create Seaground (S 006021d0: the six neighbours and the cells two rows above and below) | new |
 | Noise | a smooth noise over the map (its scale and seed) lies between two values: patches that look grown, where Probability scatters evenly | new |
-| Area | inside the selection, a player's start area (a radius around the start position) or an environment zone | new |
+| Area | inside the selection, or a player's start area (a radius around the start position); [TODO] an environment zone (§3.3) | new |
+| Room for object | one of the chosen types may stand on the place by the game's rule, as the original's Forest and Stones tools ask before they place (S 00601750, S 006025d0) | new |
 
 **Operations** (in their order, at every collected place):
 
@@ -554,24 +626,50 @@ where any one may hold come in a later version):
 |---|---|---|
 | Modify height | add, subtract, multiply, divide by a value; flip (mirrored around a height, the water level by default) | DnG |
 | Remove object | removes the objects of the chosen kinds (all when none is chosen) | DnG |
-| Set object | places an object of a kind; with several kinds, one drawn by the seed | DnG |
-| Set height | to a value | new |
+| Set object | places an object of a kind where the game's rule lets it stand; with several kinds, one drawn by the seed; a non-blocking doodad set on a cell may be moved a few steps (spread), as the original's Forest tool puts its small doodads | DnG |
+| Set height | to a value, absolute or relative to the water level | new |
 | Clamp height | to a lowest and a highest value (DnG's "-7500 truncate") | new |
-| Smooth height | towards the mean of the neighbours, by a strength | new |
+| Smooth height | towards the mean of the neighbours, by a strength (the original's smoothing brush's step, S 00601c00) | new |
 | Add noise to height | by an amount, a scale and the seed | new |
-| Set ground texture | to a texture (the cell's flags follow it, §3.6) | new |
-| Set resource | a resource and its amount, or add to or take from it | new |
+| Set ground texture | to a texture, or one of several drawn by the seed (the cell's flags follow it, §3.6) | new |
+| Set resource | a resource and its amount (drawn between two values), or add to, take from, clear it, or change its kind | new |
 | Replace object | one kind by another, where the place holds it (Swap objects for the collected places only) | new |
-| Turn object | to a direction, or to one drawn by the seed | new |
+| Turn object | [TODO] the map's deposits, doodads and animals carry no direction the map file keeps; it comes with the sectioned format (version 3) | new |
 | Select | adds the places to the editor's selection, for the other tools (copy, mirror, resize) | new |
 
 **Presets**: a list of rules (one or more, with their order and End processing), saved under a name; Save and
 Delete as in DnG. The editor ships the useful ones of DnG's list rebuilt as rules (fish in deep water,
 sea ground under water, grass on bare land, the map's edge in rock in DnG's six variants, raise, lower, invert,
 truncate, remove animals, doodads, fish, …), and the original's whole-map tools as rules too (forest, stones, fill with
-grass, sea ground, mountain, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
+grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
 that can be shared; a mod can ship presets. Edit, Use pre-made logical editor preset runs one without opening the
 dialog. A rule is data, not code: it runs without the question of §6.3.
+
+[implemented] `Core.MapEditor.Logic`: the rule engine (`LogicRun`, `LogicEngine`) needs no window and runs on any world in
+set-up mode; the conditions, operations and kinds of objects are open registries (`LogicParts.Conditions`, `.Operations`,
+`.ObjectKinds`): each type has its id, its parameters (`LogicParam`: a number, a choice, a list of entries, a flag), from
+which the dialog builds its row, and its XML form, so a mod's condition needs no dialog code. A rule list in XML:
+
+```xml
+<Logic grid="cells" seed="1">
+  <Rule name="Fish" colour="#a8c8e0" end="false" flip="false">
+    <If type="core.mapeditor.logic.gridstate" flag="water"/>
+    <Do type="core.mapeditor.logic.setresource" good="fish" mode="set" min="1" max="7"/>
+  </Rule>
+</Logic>
+```
+
+The shipped presets (`mapeditor/presets/logic/`):
+
+- `original.xml`, the original's Tools list as rules: Forest (`MapEditor_PlaceRandomDepositSetA` S 00601750 over
+  `Tool_ScatterDepositSetA` S 00602890), Stones (S 006025d0 over S 006029a0), Fill with gras (S 00601120), Create
+  Seaground (S 006021d0), Create Fish (S 006020e0). The original's Forest and Stones place five times within one cell of the
+  cursor; a rule has no cursor, so the presets place on 10 % and 5 % of the cells of Where (a selection limits them). Create
+  Mountain has no case in the original's code (S 00604dd0) and so no preset. [original-bug] S 006020e0: the original's
+  Create Fish never ends on a water cell with an unlimited resource; the remake's Set resource empties it at once.
+- `dng.xml`, DnG's list rebuilt from the names alone [inferred]: DnG's own definitions are not at hand, so the values
+  (fish below 1000 under the water level, 1000 for raise, lower and deepen, the six edge variants as widths 1 to 3 in the
+  standard rock and width 1 in the lowland, mountain and highland rocks) are the remake's choice.
 
 ## 4. Editing modes and tools [draft]
 
@@ -911,8 +1009,9 @@ mode 15).
 **The original's tool modes** (map-editor-devtools.md §2.3, §3.4–§3.8) are all ported, and each has its place: its Add
 categories are the object list's sections and the modes Start positions, Harbours and Routes; its elevation brushes are the
 Heights mode; its ground patterns and scatter presets are textures and brushes; its copy and paste presets are kept
-copies of the Copy mode; its whole-map tools (forest, stones, fill with grass, sea ground, mountain, fish) are presets
-of the logical editor (§3.7); Validate map is Tools, Check map.
+copies of the Copy mode; its whole-map tools (forest, stones, fill with grass, sea ground, fish) are presets
+of the logical editor (§3.7) [implemented] (Create Mountain has no code in the original, S 00604dd0); Infomap is a generator
+of the Generate menu; Validate map is Tools, Check map.
 
 The terrain types and materials mods add (renderer.md principle 13) appear in the lists like the base game's.
 
@@ -969,7 +1068,7 @@ Version 1 (the maintainer, 2026-12-10) saves a remake map package with the map a
 back through the save path's map part, `EditorWorlds.ExportMap`, after the whole-map passes the original's editor runs
 before saving) and a sidecar of what only the editor keeps (named points); the sectioned format below comes
 in version 3 (§9). [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
-format, `originalClients="false"`), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
+format and `mapFormat`, `originalClients` true only in the Original format, §6.4), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
 opened map's other files carried over (its environment, texts and script). Saving the same map twice gives the same bytes;
 a map saved under another name gets a new identity. A saved map opens in the free game's map list like any other.
@@ -1054,9 +1153,51 @@ tests what the original's loader needs:
   rule, its reason not given]. Check map warns about each.
 - **The script** is Lua 5.0, as the original runs it ([lua.md](lua.md)).
 - [TODO] whether the original loads an unencrypted `.s2m` or the editor must encrypt it as the shipped maps are
-  (DnG-AdK-Mapedit's output, which the original loads, is the comparison).
+  (DnG-AdK-Mapedit's output, which the original loads, is the comparison). The editor writes it encrypted as the shipped
+  maps are, so saving does not wait for the answer.
 
 The Remake format holds everything above; an original map opened in the editor keeps its format until it is changed.
+
+**As built** [implemented, version 2 round 1; `src/Sadk.MapEditor/Format/`]:
+
+- **The format of a map** (`MapFormats`): `map.xml` records it as `mapFormat="remake|original"`; an Original-format
+  package also says `originalClients="true"`. A package without the attribute is a converted map of the installation
+  (`originalClients="true"`), which opens in the Original format; a new map is a Remake one. The status bar shows it.
+- **Set map format** (`FormatDialog`, `core.mapeditor.format`; without the dialog `core.mapeditor.format.set {format}`):
+  setting a map to Original surveys it (`RemakeOnly`): every registry entry its cells and objects use that only a mod
+  brings (textures, ground resources, deposits, doodads, animals, spawn points, ambient sounds, harbours), with its count
+  and a replacement chosen from the base game's entries of its kind (a texture must get one, at first the first base
+  texture of the same ground flags; an object may be removed, which it is at first); and the package's parts the
+  original files lack, each saying what becomes of it (bundled mods and the map's own assets are not saved any more, the
+  required mods are dropped, the environment keeps what the `.bin` holds, a script without the original's own text and a
+  script profile other than `original` are noted). The replacements and the change of format are **one undo step**:
+  Undo sets the format back too. An entry is the base game's when it has the original's id and an owner that is the
+  engine or a built-in mod of the match set (`MapFormats.InOriginal`) [inferred: the converted installation's entries are
+  core.game's; a mod's entries carry the mod's id]. [TODO] the map info's references to a mod's tribes, goods or
+  sacrifices are listed and are Check map errors, but replaced by hand (with the players' settings, version 3).
+- **Greyed out in the Original format**: the menu entries and icons flagged `RemakeOnly` (`MenuItem`, `EditorModeType`,
+  `EditorDialogType`; an entry that opens a Remake-only dialog or mode too), and in the object list every entry a mod
+  brings; each says "Remake format only". In version 2 none of core.mapeditor's own menus, modes and dialogs is
+  Remake-only: every one of them makes what the `.s2m` holds (named points are the editor's sidecar and stay in both
+  formats). [TODO] the brushes still place a mod's entry they name (Check map reports it).
+- **Save in the Original format** (`OriginalFiles`) writes the package as in the Remake format (so the remake lists and
+  reopens the map; without the Remake-only parts above) and, made from it, the original files into
+  `<user data>/maps/original/<name>/` (File, Open user maps folder shows it), from where the map maker copies them into
+  the original's `data\maps\freeGameMaps` (or `campaignMaps`): `<name>.s2m` (the package's world part, encrypted as the
+  shipped maps are), `<name>.bin` (the package's `world/environment.xml` written back, `EnvDataBin`, the inverse of
+  `MapEnvData::LoadBin` S 006aea80; every shipped `.bin` written again gives its bytes back), `<name>.bmp` (Save's
+  preview in the shipped previews' form: 128 × 128, 32 bits, bottom-up, 72 dpi, 65,592 bytes, `BmpWriter`), `<name>.lua`
+  and `<name>_*.lua` (the script and its cutscene paths: the original's own text, `.lua.orig`, where the package keeps
+  it). A file of these kinds that a later save does not write is deleted. A saved map's original files convert back
+  through the converter's map job to the same world part and environment (`FormatTests`).
+- **Check map's original rules** (`OriginalChecks`, run in the Original format only, `MapCheck.Format`): a name with a
+  dot (the environment is asked for by the name cut at its last dot, S 00685580); no valid UUID, or another map's;
+  missing starting goods or sacrifices of a tribe (errors here; the Remake format's check warns); the id counter not
+  above every object's id; cells whose building, mining or ship ground differs from their texture; property ids the base
+  game does not have or only a mod brings (map-format.md §7 X16); earlier original files without their preview; several
+  start positions without the `MP_` name (the original's multiplayer lobby offers only `MP_` maps, S 00459f40); an
+  environment of its own (found only below `data`); DnG-AdK-Mapedit's limits as data (`mapeditor/original.xml`: the
+  name's length, 20; more salt than gold). Every shipped free-game map passes without an error.
 
 ### 6.5 Importing DnG maps
 
@@ -1110,10 +1251,16 @@ The maintainer's split (2026-12-10):
 | 2 | the Edit menu's dialogs (Environment, Mirror, Resize, Swap objects, the Logical editor), saving in the Original format (§6.4), the Generate menu |
 | 3 | the sectioned map format (§6) with buildings, ships and chests in a map (§4.2), embedded and required mods with the player's consent (§6.1, §6.3), C# map scripts (§6.2), DnG import (§6.5), custom textures (§4.4), importing one's own ambient sounds (§4.2), the environment's remake extras, a handbook, the game's look |
 
-Version 1 is built [implemented, 2026-12-11; the maintainer's play-test open]: the editor as the built-in mod
+Version 1 is built [implemented, 2026-12-11; play-tested by the maintainer, 2026-12-11]: the editor as the built-in mod
 `core.mapeditor` (`src/Sadk.MapEditor`, data in `src/Base/core.mapeditor`), opened from the main menu's Extras panel
 (`core.mapeditor.open {map?, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?}`); set-up mode, the grid-bit passes
 and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's music and ambient sounds
 (§1); all twelve modes of §4.3 and the object and brush lists of §4.2; File, View, Tools, Move to and Help of §3; test
 play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
-list, Buildings, Ships and Chests (with the sectioned format, version 3), saving in the Original format (version 2).
+list, Buildings, Ships and Chests (with the sectioned format, version 3).
+
+Version 2 is half built [implemented, 2026-12-11]: the base the Edit and Generate dialogs share (§3, `Core.MapEditor.Dialogs`:
+Where, Collect, Apply as one undo step, presets); File, Set map format and saving in the Original format with Check map's
+original rules (§6.4); Swap objects (§3.6), the logical editor and its pre-made presets (§3.7); the Generate menu: Apply
+heightmap (§3.2), Settings and Generate map with the original's noise terrain generator and Infomap as generators of an open
+registry. Still to come in version 2: Environment (§3.3), Mirror map (§3.4), Resize map (§3.5) and Water shader.

@@ -49,9 +49,26 @@ public sealed partial class EditorSession
     public CellSelection Selection { get; }
 
     /// <summary>
-    /// The map's format: what Save writes and what the editor offers (map-editor.md §6.4). Version 1 writes the Remake format only.
+    /// The map's format: what Save writes and what the editor offers (map-editor.md §6.4): set from the package the map was read
+    /// from (<see cref="MapFormats.Of"/>) and by File, Set map format; <see cref="FormatChanged"/> tells the screen.
     /// </summary>
-    public MapFormat Format { get; set; } = MapFormat.Remake;
+    public MapFormat Format
+    {
+        get => format;
+        set
+        {
+            if (value == format) return;
+            format = value;
+            FormatChanged?.Invoke();
+        }
+    }
+
+    MapFormat format = MapFormat.Remake;
+
+    /// <summary>
+    /// The map's format changed: what is offered as Remake format only is shown again.
+    /// </summary>
+    public event Action? FormatChanged;
 }
 
 /// <summary>

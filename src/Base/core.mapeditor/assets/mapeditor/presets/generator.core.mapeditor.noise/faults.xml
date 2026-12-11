@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A preset of the noise terrain generator (core.mapeditor.noise); docs/remake/map-editor.md §3, Generate. -->
+<Preset id="faults" name="!core.mapeditor.generate.noise.preset.faults" generator="core.mapeditor.noise">
+  <Value id="mode" value="1" />
+  <Value id="seedx" value="0" />
+  <Value id="seedy" value="0" />
+  <Value id="octaves" value="64" />
+  <Value id="persistence" value="1" />
+  <Value id="frequency" value="1" />
+  <Value id="amplitude" value="1" />
+  <Value id="gain" value="1" />
+  <Value id="bias" value="1" />
+  <Value id="scalex" value="1" />
+  <Value id="scaley" value="1" />
+  <Value id="height" value="300" />
+  <Value id="seed" value="1412607200" />
+</Preset>

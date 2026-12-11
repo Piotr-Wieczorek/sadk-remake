@@ -1,0 +1,20 @@
+// core.mapeditor's texts shared by the Edit and Generate dialogs (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.dialog.where	Where:
+!core.mapeditor.dialog.where.map	The whole map
+!core.mapeditor.dialog.where.selection	The selection ({0} cells)
+!core.mapeditor.dialog.preset	Preset:
+!core.mapeditor.dialog.preset.save	Save …
+!core.mapeditor.dialog.preset.delete	Delete
+!core.mapeditor.dialog.preset.savetitle	Save preset
+!core.mapeditor.dialog.preset.name	Name
+!core.mapeditor.dialog.preset.saved	Preset {0} saved.
+!core.mapeditor.dialog.preset.loaded	Preset {0} loaded.
+!core.mapeditor.dialog.preset.deleted	Preset {0} deleted.
+!core.mapeditor.dialog.collect	Collect
+!core.mapeditor.dialog.apply	Apply
+!core.mapeditor.dialog.close	Close
+!core.mapeditor.dialog.newseed	New seed
+!core.mapeditor.dialog.collected	{0} places found.
+!core.mapeditor.dialog.nothing	Nothing changed.
+!core.mapeditor.dialog.failed	Failed: {0}
+!core.mapeditor.dialog.unknown	No dialog {0}.

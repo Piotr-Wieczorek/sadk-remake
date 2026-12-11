@@ -133,6 +133,12 @@ public static class MapEditorParts
     public static EditorRegistry<SidecarPart> Sidecar { get; } = new();
 
     /// <summary>
+    /// The dialogs of the Edit and Generate menus (§3, §3.2–§3.7; <see cref="Dialogs.EditDialog"/>), opened by
+    /// <c>core.mapeditor.dialog {id}</c>; a menu entry or icon that opens one is disabled while none is registered for its id.
+    /// </summary>
+    public static EditorRegistry<EditorDialogType> Dialogs { get; } = new();
+
+    /// <summary>
     /// An editor was opened: its context is complete (the screen built, the first mode set). A part that works in every mode
     /// (the cliffs' reach, <see cref="EditorContext.Reach"/>) sets itself up here.
     /// </summary>
@@ -212,6 +218,20 @@ public sealed record EditorModeType(string Id, string Text, int Order, Func<Edit
 
     /// <summary>
     /// Whether only the Remake format offers the mode (map-editor.md §6.4).
+    /// </summary>
+    public bool RemakeOnly { get; init; }
+}
+
+/// <summary>
+/// A dialog of the Edit or Generate menu (map-editor.md §3; <see cref="Dialogs.EditDialog"/>): its id (what
+/// <c>core.mapeditor.dialog</c> names), its name (a text key), its order, what makes it for an open editor, and whether only the
+/// Remake format offers it (§6.4).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record EditorDialogType(string Id, string Text, int Order, Func<EditorContext, Dialogs.EditDialog> Create) : IEditorEntry
+{
+    /// <summary>
+    /// Whether only the Remake format offers the dialog (map-editor.md §6.4).
     /// </summary>
     public bool RemakeOnly { get; init; }
 }

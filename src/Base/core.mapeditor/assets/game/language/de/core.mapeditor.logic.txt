@@ -1,0 +1,172 @@
+// core.mapeditor's texts of Swap objects and the logical editor (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.logic.title	Logischer Editor
+!core.mapeditor.logic.grid	Raster:
+!core.mapeditor.logic.grid.cells	Logisches Raster (Zellen)
+!core.mapeditor.logic.grid.vertices	Feines Raster (Eckpunkte)
+!core.mapeditor.logic.seed	Startwert:
+!core.mapeditor.logic.rules	Regeln (an jeder Stelle in dieser Reihenfolge):
+!core.mapeditor.logic.rule.add	Regel hinzufügen
+!core.mapeditor.logic.rule.copy	Kopieren
+!core.mapeditor.logic.rule.remove	Entfernen
+!core.mapeditor.logic.rule.up	Nach oben
+!core.mapeditor.logic.rule.down	Nach unten
+!core.mapeditor.logic.rule.name	Regel {0}
+!core.mapeditor.logic.rule.title	Name:
+!core.mapeditor.logic.rule.colour	Farbe:
+!core.mapeditor.logic.rule.end	Verarbeitung beenden:
+!core.mapeditor.logic.rule.flip	Bedingungen umkehren:
+!core.mapeditor.logic.norule	Füge eine Regel hinzu oder wähle eine aus der Liste.
+!core.mapeditor.logic.norules	Die Liste hat keine Regeln.
+!core.mapeditor.logic.conditions	Bedingungen (alle müssen gelten):
+!core.mapeditor.logic.operations	Operationen (in dieser Reihenfolge):
+!core.mapeditor.logic.addcondition	Bedingung hinzufügen
+!core.mapeditor.logic.addoperation	Operation hinzufügen
+!core.mapeditor.logic.not	Nicht
+!core.mapeditor.logic.removestep	Entfernen
+!core.mapeditor.logic.child	Jede dieser Stellen:
+!core.mapeditor.logic.nonechosen	(keine)
+!core.mapeditor.logic.chosen	{0} gewählt
+!core.mapeditor.logic.places	{0} Stellen
+!core.mapeditor.logic.collected	Regel {0} ({1}): {2} Stellen
+!core.mapeditor.logic.any	beliebig
+!core.mapeditor.logic.even	gerade
+!core.mapeditor.logic.odd	ungerade
+!core.mapeditor.logic.axis.x	X
+!core.mapeditor.logic.axis.y	Y
+!core.mapeditor.logic.axis.height	Höhe
+!core.mapeditor.logic.if.none	Keine (überall)
+!core.mapeditor.logic.if.object	Enthält Objekt
+!core.mapeditor.logic.if.gridstate	Rasterzustand
+!core.mapeditor.logic.if.parity	Ist gerade oder ungerade
+!core.mapeditor.logic.if.range	Liegt im Bereich
+!core.mapeditor.logic.if.probability	Wahrscheinlichkeit
+!core.mapeditor.logic.if.texture	Bodentextur
+!core.mapeditor.logic.if.resource	Rohstoff
+!core.mapeditor.logic.if.slope	Steigung
+!core.mapeditor.logic.if.abovewater	Höhe über dem Wasser
+!core.mapeditor.logic.if.distance	Abstand
+!core.mapeditor.logic.if.neighbours	Nachbarn
+!core.mapeditor.logic.if.noise	Rauschen
+!core.mapeditor.logic.if.area	Gebiet
+!core.mapeditor.logic.if.room	Platz für Objekt
+!core.mapeditor.logic.do.modifyheight	Höhe verändern
+!core.mapeditor.logic.do.setheight	Höhe setzen
+!core.mapeditor.logic.do.clampheight	Höhe begrenzen
+!core.mapeditor.logic.do.smoothheight	Höhe glätten
+!core.mapeditor.logic.do.noiseheight	Rauschen auf die Höhe
+!core.mapeditor.logic.do.removeobject	Objekt entfernen
+!core.mapeditor.logic.do.setobject	Objekt setzen
+!core.mapeditor.logic.do.replaceobject	Objekt ersetzen
+!core.mapeditor.logic.do.settexture	Bodentextur setzen
+!core.mapeditor.logic.do.setresource	Rohstoff setzen
+!core.mapeditor.logic.do.select	Auswählen
+!core.mapeditor.logic.param.objects	Objekte:
+!core.mapeditor.logic.param.flag	Merkmal:
+!core.mapeditor.logic.param.axis	Von:
+!core.mapeditor.logic.param.parity	Ist:
+!core.mapeditor.logic.param.min	Von:
+!core.mapeditor.logic.param.max	Bis:
+!core.mapeditor.logic.param.percent	Prozent:
+!core.mapeditor.logic.param.textures	Texturen:
+!core.mapeditor.logic.param.good	Rohstoff:
+!core.mapeditor.logic.param.to	Zu:
+!core.mapeditor.logic.param.shape	Umgebung:
+!core.mapeditor.logic.param.radius	Radius:
+!core.mapeditor.logic.param.mode	Anzahl:
+!core.mapeditor.logic.param.count	Stellen:
+!core.mapeditor.logic.param.scale	Maßstab:
+!core.mapeditor.logic.param.area	Gebiet:
+!core.mapeditor.logic.param.player	Spieler:
+!core.mapeditor.logic.param.op	Operation:
+!core.mapeditor.logic.param.value	Wert:
+!core.mapeditor.logic.param.aroundwater	Am Wasserspiegel spiegeln:
+!core.mapeditor.logic.param.relative	Relativ zum Wasserspiegel:
+!core.mapeditor.logic.param.strength	Stärke:
+!core.mapeditor.logic.param.amount	Stärke:
+!core.mapeditor.logic.param.spread	Streuung (Schritte):
+!core.mapeditor.logic.param.from	Ersetzen:
+!core.mapeditor.logic.flag.water	Wasser
+!core.mapeditor.logic.flag.shore	Ufer
+!core.mapeditor.logic.flag.blocked	Blockiert
+!core.mapeditor.logic.flag.buildable	Bauplatz
+!core.mapeditor.logic.flag.mining	Bergbaugrund
+!core.mapeditor.logic.flag.shipground	Schiffsgrund
+!core.mapeditor.logic.flag.cliff	Klippe
+!core.mapeditor.logic.flag.deposit	Vorkommen
+!core.mapeditor.logic.flag.logicobject	Logikobjekt
+!core.mapeditor.logic.flag.street	Straße
+!core.mapeditor.logic.flag.harbour	Hafen
+!core.mapeditor.logic.flag.harbourexit	Hafenausfahrt
+!core.mapeditor.logic.flag.dock	Anleger
+!core.mapeditor.logic.flag.shiproute	Schiffsroute
+!core.mapeditor.logic.to.water	Wasser
+!core.mapeditor.logic.to.shore	Ufer
+!core.mapeditor.logic.to.edge	Kartenrand
+!core.mapeditor.logic.to.start	Startposition
+!core.mapeditor.logic.to.object	Objekt
+!core.mapeditor.logic.to.texture	Textur
+!core.mapeditor.logic.shape.disc	Radius
+!core.mapeditor.logic.shape.steps8	Die acht Schritte (Meeresgrund)
+!core.mapeditor.logic.mode.atleast	Mindestens
+!core.mapeditor.logic.mode.atmost	Höchstens
+!core.mapeditor.logic.area.selection	Die Auswahl
+!core.mapeditor.logic.area.start	Startgebiet eines Spielers
+!core.mapeditor.logic.op.add	Addieren
+!core.mapeditor.logic.op.subtract	Subtrahieren
+!core.mapeditor.logic.op.multiply	Multiplizieren
+!core.mapeditor.logic.op.divide	Dividieren
+!core.mapeditor.logic.op.flip	Spiegeln
+!core.mapeditor.logic.res.set	Setzen
+!core.mapeditor.logic.res.add	Hinzufügen
+!core.mapeditor.logic.res.take	Wegnehmen
+!core.mapeditor.logic.res.clear	Leeren
+!core.mapeditor.logic.res.retype	Art ändern
+!core.mapeditor.logic.kind.trees	Bäume
+!core.mapeditor.logic.kind.stones	Steine
+!core.mapeditor.logic.kind.deposits	Andere Vorkommen
+!core.mapeditor.logic.kind.blockingdoodads	Blockierende Dekoobjekte
+!core.mapeditor.logic.kind.doodads	Dekoobjekte
+!core.mapeditor.logic.kind.animals	Tiere
+!core.mapeditor.logic.kind.caves	Tierhöhlen
+!core.mapeditor.logic.kind.spawns	Spawnpunkte
+!core.mapeditor.logic.preset.forest	Wald (Original)
+!core.mapeditor.logic.preset.stones	Steine (Original)
+!core.mapeditor.logic.preset.fillgrass	Mit Gras füllen (Original)
+!core.mapeditor.logic.preset.seaground	Meeresgrund erzeugen (Original)
+!core.mapeditor.logic.preset.fish	Fische erzeugen (Original)
+!core.mapeditor.logic.preset.dng.createfish	CreateFish (DnG)
+!core.mapeditor.logic.preset.dng.createseaground	CreateSeaground (DnG)
+!core.mapeditor.logic.preset.dng.deepenwater	DeepenWaterDepth (DnG)
+!core.mapeditor.logic.preset.dng.fillwithgras	FillWithGras (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1standardrock	FixBorder1StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder2standardrock	FixBorder2StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder3standardrock	FixBorder3StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1lowlandrock	FixBorder1LowlandRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1mountainrock	FixBorder1MountainRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1highlandrock	FixBorder1HighlandRock (DnG)
+!core.mapeditor.logic.preset.dng.invertheights	InvertHeights (DnG)
+!core.mapeditor.logic.preset.dng.raiseheights	RaiseHeights (DnG)
+!core.mapeditor.logic.preset.dng.lowerheights	LowerHeights (DnG)
+!core.mapeditor.logic.preset.dng.truncate7500	-7500 truncate (DnG)
+!core.mapeditor.logic.preset.dng.removeanimals	RemoveAnimals (DnG)
+!core.mapeditor.logic.preset.dng.removedoodads	RemoveDoodads (DnG)
+!core.mapeditor.logic.preset.dng.removefish	RemoveFish (DnG)
+!core.mapeditor.logicpreset.title	Fertige Vorlage des logischen Editors anwenden
+!core.mapeditor.logicpreset.preset	Vorlage:
+!core.mapeditor.logicpreset.aboutcells	Auf dem logischen Raster: {0}
+!core.mapeditor.logicpreset.aboutvertices	Auf dem feinen Raster: {0}
+!core.mapeditor.logicpreset.none	Wähle zuerst eine Vorlage.
+!core.mapeditor.swap.title	Objekte tauschen
+!core.mapeditor.swap.from	Ersetzen:
+!core.mapeditor.swap.to	Durch:
+!core.mapeditor.swap.kind.textures	Bodentexturen
+!core.mapeditor.swap.kind.resources	Rohstoffe
+!core.mapeditor.swap.remove	(entfernen)
+!core.mapeditor.swap.add	Tausch hinzufügen
+!core.mapeditor.swap.lines	Tausche (von oben nach unten):
+!core.mapeditor.swap.lost	{0} Zellen verlieren ihren Rohstoff
+!core.mapeditor.swap.collected	Tausch {0}: {1} Stellen
+!core.mapeditor.swap.nolines	Die Liste hat keine Tausche.
+!core.mapeditor.swap.applied	{0} Stellen geändert; {1} Zellen verloren ihren Rohstoff
+!core.mapeditor.swap.preset.thaw	Schnee zu Wiese
+!core.mapeditor.swap.preset.stonestodeer	Große Steine zu Hirsch-Spawnpunkten

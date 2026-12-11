@@ -1,0 +1,45 @@
+// core.mapeditor's texts of the Original format (key TAB text): File, Set map format, Save in the Original format, Check map's original rules (docs/remake/map-editor.md §6.4); {0}, {1}, ... are filled in by the code
+!core.mapeditor.format.title	Set map format
+!core.mapeditor.format.set	Set format
+!core.mapeditor.format.choice	Format:
+!core.mapeditor.format.remake.about	Remake: the map is saved as a remake map package (.sadkmap) and holds everything the editor offers, the mods' textures and objects included. Only the remake plays it.
+!core.mapeditor.format.original.about	Original: Save writes the package and the original game's files of the same map (.s2m, .bin, .bmp, .lua) into the user folder's maps/original/<name>/. What only the Remake format holds is disabled and says "Remake format only"; Check map tests the original's rules.
+!core.mapeditor.format.nothing	The map has nothing that only the Remake format holds.
+!core.mapeditor.format.found	The map has what only the Remake format holds; this becomes of it:
+!core.mapeditor.format.use	{0}: {1} ({2}), {3}×
+!core.mapeditor.format.remove	(remove)
+!core.mapeditor.format.kind.pattern	Texture
+!core.mapeditor.format.kind.good	Ground resource
+!core.mapeditor.format.kind.deposit	Deposit
+!core.mapeditor.format.kind.doodad	Doodad
+!core.mapeditor.format.kind.animal	Animal
+!core.mapeditor.format.kind.spawnPointType	Spawn point
+!core.mapeditor.format.kind.sound	Ambient sound
+!core.mapeditor.format.kind.harbour	Harbour
+!core.mapeditor.format.note.tribe	The map info names the tribe {0}, which only a mod brings: Check map reports it; set the players' tribes to the base game's.
+!core.mapeditor.format.note.good	The map info's starting goods name the good {0}, which only a mod brings: Check map reports it.
+!core.mapeditor.format.note.sacrifice	The map info's sacrifices name {0}, which only a mod brings: Check map reports it.
+!core.mapeditor.format.note.bundledmod	The bundled mod {0} is not saved any more (the original loads no mods).
+!core.mapeditor.format.note.assets	The map's own assets ({0} files) are not saved any more.
+!core.mapeditor.format.note.requiredmod	The map no longer requires the mod {0}.
+!core.mapeditor.format.note.environment	The environment's additions the original does not know (zones beyond its spheres, the remake's extras) are dropped; its sky, light, colours, fog and round zones stay.
+!core.mapeditor.format.note.scriptapi	The map's script is written for the profile {0}; the original runs only its own Lua 5.0 scripts.
+!core.mapeditor.format.note.script	The script {0} is not the original's own text (no .orig): it is written as it is; check that it runs in Lua 5.0.
+!core.mapeditor.format.same	The map already has this format.
+!core.mapeditor.format.done	The map's format is {0} ({1} places changed).
+!core.mapeditor.format.nopreview	The preview could not be rendered: the original files lack <name>.bmp, without which the original crashes; save again.
+!core.mapeditor.format.written	The original files of {0} are in {1}.
+!core.mapeditor.check.original.namedot	The map's name {0} has a dot: the original asks for its environment as {1} (LoadMapEnvData cuts the name at its last dot).
+!core.mapeditor.check.original.namelong	The map's name {0} has {1} characters; DnG-AdK-Mapedit allows {2} at most.
+!core.mapeditor.check.original.noguid	The map has no valid identity (UUID): the original matches maps by it.
+!core.mapeditor.check.original.sameguid	The map has the identity of the map {0}: the original would take one for the other. Save it under another name to give it its own.
+!core.mapeditor.check.original.nogoods	No starting goods for the tribe {0}: the original reads the map info as written (version 15) and gives its players an empty store.
+!core.mapeditor.check.original.nosacrifices	No sacrifices for the tribe {0}: the original reads the map info as written (version 15) and gives its temple none.
+!core.mapeditor.check.original.idcounter	The id counter ({0}) is not above every object's id (the highest is {1}): the first objects of a match would replace the map's.
+!core.mapeditor.check.original.cellflags	{0} cells' building, mining or ship ground differs from their textures (Tools, Check map refreshes them).
+!core.mapeditor.check.original.unknown	A {0} of id {1} that the base game does not have ({2}×).
+!core.mapeditor.check.original.modentry	The {0} {1} only the mod {2} brings ({3}×): the original does not know it (File, Set map format replaces it).
+!core.mapeditor.check.original.nopreview	The original files in maps/original/{0}/ have no preview .bmp: the original crashes without it. Save again.
+!core.mapeditor.check.original.mpname	{0} has several start positions but its name does not start with MP_: the original's multiplayer lobby offers only MP_ maps of data\maps\freeGameMaps, so it is a map for the free game alone.
+!core.mapeditor.check.original.environment	The map has an environment of its own: the original finds {0}.bin only below its data folder, so copy the map into data\maps\freeGameMaps (not the documents folder's SAdK\maps).
+!core.mapeditor.check.original.resources	{0} on {1} cells, {2} on {3}: DnG-AdK-Mapedit wants more {0} than {2} (its reason is not given).

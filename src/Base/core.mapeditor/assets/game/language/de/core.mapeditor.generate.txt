@@ -1,0 +1,79 @@
+// Texte des Menüs Erzeugen von core.mapeditor: Einstellungen, Karte erzeugen, Höhenkarte anwenden und die Generatoren (Schlüssel TAB Text); {0}, {1}, ... setzt der Code ein
+!core.mapeditor.generate.nofile	Die Datei {0} gibt es nicht.
+!core.mapeditor.generate.badfile	{0} ist kein Bild, das der Editor lesen kann.
+!core.mapeditor.generate.nopicture	kein Bild
+!core.mapeditor.generate.clearpicture	Kein Bild
+!core.mapeditor.generate.none	kein Generator
+!core.mapeditor.generate.settings.title	Erzeugen: Einstellungen
+!core.mapeditor.generate.settings.generator	Generator:
+!core.mapeditor.generate.settings.generate	Karte erzeugen…
+!core.mapeditor.generate.settings.nopreview	Dieser Generator zeigt keine Vorschau.
+!core.mapeditor.generate.map.title	Karte erzeugen
+!core.mapeditor.generate.map.settings	Einstellungen…
+!core.mapeditor.generate.map.target	Erzeugen:
+!core.mapeditor.generate.map.open	auf der offenen Karte
+!core.mapeditor.generate.map.new	als neue Karte
+!core.mapeditor.generate.map.generator	Generator: {0}
+!core.mapeditor.generate.map.apply	Erzeugen
+!core.mapeditor.generate.heightmap.title	Höhenkarte anwenden
+!core.mapeditor.generate.heightmap.file	Bild:
+!core.mapeditor.generate.heightmap.black	Höhe von Schwarz:
+!core.mapeditor.generate.heightmap.white	Höhe von Weiß:
+!core.mapeditor.generate.heightmap.water	Wasserspiegel {0}
+!core.mapeditor.generate.heightmap.size	Wähle ein Graustufenbild: ein Pixel je Eckpunkt bei {0} × {1} Pixeln; jede andere Größe wird umgerechnet.
+!core.mapeditor.generate.heightmap.exact	{0} × {1} Pixel, {2} Bit: ein Pixel je Eckpunkt.
+!core.mapeditor.generate.heightmap.resampled	{0} × {1} Pixel, {2} Bit: umgerechnet auf die {3} × {4} Eckpunkte.
+!core.mapeditor.generate.heightmap.nopicture	Wähle zuerst ein Bild.
+!core.mapeditor.generate.noise	Rauschgelände (des Originals)
+!core.mapeditor.generate.noise.description	Der Geländegenerator des Originals, den sein Spiel nie startet: Perlin-Rauschen setzt die Höhen; Bruchlinien, FBM- und Multifraktal-Rauschen verändern sie.
+!core.mapeditor.generate.noise.mode	Modus:
+!core.mapeditor.generate.noise.mode.perlin	Perlin-Rauschen (setzt die Höhen)
+!core.mapeditor.generate.noise.mode.faults	Bruchlinien (heben und senken)
+!core.mapeditor.generate.noise.mode.fbm	FBM-Rauschen (addiert)
+!core.mapeditor.generate.noise.mode.multifractal	Multifraktal-Rauschen (addiert)
+!core.mapeditor.generate.noise.mode.tip	Perlin setzt jede Höhe; die anderen Modi verändern die Höhen der Karte.
+!core.mapeditor.generate.noise.seedx	Versatz x:
+!core.mapeditor.generate.noise.seedx.tip	Verschiebt das Rauschen entlang x (sein eigener Startwert; Parameter 1).
+!core.mapeditor.generate.noise.seedy	Versatz y:
+!core.mapeditor.generate.noise.seedy.tip	Verschiebt das Rauschen entlang y (Parameter 2).
+!core.mapeditor.generate.noise.octaves	Oktaven / Brüche:
+!core.mapeditor.generate.noise.octaves.tip	Perlin: die summierten Oktaven; FBM, Multifraktal: ein Term weniger; Bruchlinien: wie viele Brüche (Parameter 3).
+!core.mapeditor.generate.noise.persistence	Persistenz:
+!core.mapeditor.generate.noise.persistence.tip	Nur Perlin: Oktave i wiegt Persistenz hoch i (Parameter 4).
+!core.mapeditor.generate.noise.frequency	Frequenz:
+!core.mapeditor.generate.noise.frequency.tip	FBM, Multifraktal: der Maßstab des Abtastpunkts (Parameter 5).
+!core.mapeditor.generate.noise.amplitude	Erstes Gewicht:
+!core.mapeditor.generate.noise.amplitude.tip	FBM, Multifraktal: das Gewicht des ersten Terms (Parameter 6).
+!core.mapeditor.generate.noise.gain	Verstärkung:
+!core.mapeditor.generate.noise.gain.tip	Perlin: der Faktor der Summe; FBM: der Faktor des Gewichts je Term und der Summe; Multifraktal: der Faktor des Gewichts je Term (Parameter 7).
+!core.mapeditor.generate.noise.bias	Grundwert / Versatz:
+!core.mapeditor.generate.noise.bias.tip	Perlin, FBM: zum Ergebnis addiert; Multifraktal: Faktor jedes Terms (Parameter 8).
+!core.mapeditor.generate.noise.scalex	Ausdehnung x:
+!core.mapeditor.generate.noise.scalex.tip	Wie weit das Rauschen über die Karte in x reicht: der Eckpunkt x tastet bei x · Ausdehnung / Breite ab.
+!core.mapeditor.generate.noise.scaley	Ausdehnung y:
+!core.mapeditor.generate.noise.scaley.tip	Dasselbe in y.
+!core.mapeditor.generate.noise.height	Höhenfaktor:
+!core.mapeditor.generate.noise.height.tip	Das Rauschen mal diesem Wert ist die Höhe (Perlin) oder die Änderung (FBM, Multifraktal); die größte Stufe eines Bruchs.
+!core.mapeditor.generate.noise.seed	Startwert der Brüche:
+!core.mapeditor.generate.noise.seed.tip	Die Zufallszahlen der Bruchlinien; derselbe Startwert zieht dieselben Brüche.
+!core.mapeditor.generate.infomap	Infomap (des Originals)
+!core.mapeditor.generate.infomap.description	Das Infomap-Werkzeug des Original-Editors: der Blaukanal der Infokarte gibt die Höhen, die Höhen den Boden, Fische, Wasser und Steine; die Farben der Landkarte fügen Fels mit Kohle (rot), Gold (gelb) und Eisenerz (magenta), Steine (blau), Bäume (grün) und Startpositionen (weiß) hinzu. Ein Pixel je Eckpunkt: (4 · Breite + 1) × (4 · Höhe + 1).
+!core.mapeditor.generate.infomap.infomap	Infokarte:
+!core.mapeditor.generate.infomap.infomap.tip	Höhen aus dem Blaukanal: (Blau − Versatz) / 255 · Maßstab, plus Rauschen; leer: der Durchgang entfällt.
+!core.mapeditor.generate.infomap.landmap	Landkarte:
+!core.mapeditor.generate.infomap.landmap.tip	Genaue Farben: rot, gelb, magenta Fels mit Kohle, Gold, Eisenerz; blau Steine; grün Bäume; weiß Startpositionen. Leer: der Durchgang entfällt.
+!core.mapeditor.generate.infomap.offset	Versatz von Blau:
+!core.mapeditor.generate.infomap.offset.tip	Der Blauwert der Höhe 0 (im Original 90).
+!core.mapeditor.generate.infomap.scale	Maßstab:
+!core.mapeditor.generate.infomap.scale.tip	Die Höhe von 255 Blauwerten über dem Versatz (im Original 30000).
+!core.mapeditor.generate.infomap.noise	Rauschen:
+!core.mapeditor.generate.infomap.noise.tip	Jede Höhe ändert sich um einen Zufallsbetrag darunter, nach oben oder unten (im Original 200).
+!core.mapeditor.generate.infomap.seed	Startwert:
+!core.mapeditor.generate.infomap.seed.tip	Die Zufallszahlen (rand() der C-Laufzeit); derselbe Startwert gibt dieselbe Karte.
+!core.mapeditor.generate.infomap.nopictures	Wähle zuerst eine Infokarte, eine Landkarte oder beide.
+!core.mapeditor.generate.infomap.missing	Ausgelassen, nicht in den Spieldaten: {0}.
+!core.mapeditor.generate.noise.preset.original	Die Vorgaben des Originals (fast flach)
+!core.mapeditor.generate.noise.preset.hills	Hügel (Perlin)
+!core.mapeditor.generate.noise.preset.faults	Bruchlinien
+!core.mapeditor.generate.noise.preset.rough	Unebener Boden (FBM, addiert)
+!core.mapeditor.generate.unknown	Kein Generator hat die Kennung {0}.

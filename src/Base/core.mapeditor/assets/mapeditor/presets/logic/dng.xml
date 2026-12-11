@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DnG's own list of logical-editor presets (The Settlers II: 10th Anniversary's editor; docs/remake/map-editor.md §3.7),
+     rebuilt as rules from their names alone [inferred]: DnG's definitions are not at hand, so each rule says what its name says,
+     with the values chosen here. -->
+<Presets>
+  <Preset id="core.mapeditor.logic.preset.dng.createfish" name="!core.mapeditor.logic.preset.dng.createfish">
+    <Logic grid="cells" seed="1">
+      <Rule name="Fish in deep water" colour="#a8c8e0">
+        <If type="core.mapeditor.logic.gridstate" flag="water"/>
+        <If type="core.mapeditor.logic.abovewater" min="-100000" max="-1000"/>
+        <Do type="core.mapeditor.logic.setresource" good="fish" mode="set" min="1" max="7"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.createseaground" name="!core.mapeditor.logic.preset.dng.createseaground">
+    <Logic grid="cells" seed="1">
+      <Rule name="Sea ground under water" colour="#2050a0">
+        <If type="core.mapeditor.logic.gridstate" flag="water"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_seaground"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.deepenwater" name="!core.mapeditor.logic.preset.dng.deepenwater">
+    <Logic grid="vertices" seed="1">
+      <Rule name="Deeper water" colour="#203070">
+        <If type="core.mapeditor.logic.abovewater" min="-100000" max="-1"/>
+        <Do type="core.mapeditor.logic.modifyheight" op="subtract" value="1000"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fillwithgras" name="!core.mapeditor.logic.preset.dng.fillwithgras">
+    <Logic grid="cells" seed="1">
+      <Rule name="Grass on bare land" colour="#7cc04a">
+        <If type="core.mapeditor.logic.gridstate" flag="water" not="true"/>
+        <If type="core.mapeditor.logic.gridstate" flag="blocked" not="true"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_meadow"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder1standardrock" name="!core.mapeditor.logic.preset.dng.fixborder1standardrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in rock" colour="#606060">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_rock"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder2standardrock" name="!core.mapeditor.logic.preset.dng.fixborder2standardrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in rock" colour="#606060">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="1"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_rock"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder3standardrock" name="!core.mapeditor.logic.preset.dng.fixborder3standardrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in rock" colour="#606060">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="2"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_rock"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder1lowlandrock" name="!core.mapeditor.logic.preset.dng.fixborder1lowlandrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in lowland rock" colour="#706050">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_l_rock_00"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder1mountainrock" name="!core.mapeditor.logic.preset.dng.fixborder1mountainrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in mountain rock" colour="#505060">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_m_rock_00"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.fixborder1highlandrock" name="!core.mapeditor.logic.preset.dng.fixborder1highlandrock">
+    <Logic grid="cells" seed="1">
+      <Rule name="Edge in highland rock" colour="#605850">
+        <If type="core.mapeditor.logic.distance" to="edge" min="0" max="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_h_rock_00"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.invertheights" name="!core.mapeditor.logic.preset.dng.invertheights">
+    <Logic grid="vertices" seed="1">
+      <Rule name="Invert" colour="#c080ff">
+        <If type="core.mapeditor.logic.none"/>
+        <Do type="core.mapeditor.logic.modifyheight" op="flip" value="0" water="true"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.raiseheights" name="!core.mapeditor.logic.preset.dng.raiseheights">
+    <Logic grid="vertices" seed="1">
+      <Rule name="Raise" colour="#e0a040">
+        <If type="core.mapeditor.logic.none"/>
+        <Do type="core.mapeditor.logic.modifyheight" op="add" value="1000"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.lowerheights" name="!core.mapeditor.logic.preset.dng.lowerheights">
+    <Logic grid="vertices" seed="1">
+      <Rule name="Lower" colour="#a06020">
+        <If type="core.mapeditor.logic.none"/>
+        <Do type="core.mapeditor.logic.modifyheight" op="subtract" value="1000"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.truncate7500" name="!core.mapeditor.logic.preset.dng.truncate7500">
+    <Logic grid="vertices" seed="1">
+      <Rule name="No height below -7500" colour="#ff4040">
+        <If type="core.mapeditor.logic.range" axis="height" min="-100000" max="-7501"/>
+        <Do type="core.mapeditor.logic.clampheight" min="-7500" max="100000"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.removeanimals" name="!core.mapeditor.logic.preset.dng.removeanimals">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove animals" colour="#c04040">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.animals"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.animals"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.removedoodads" name="!core.mapeditor.logic.preset.dng.removedoodads">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove doodads" colour="#c06040">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.doodads core.mapeditor.logic.blockingdoodads"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.doodads core.mapeditor.logic.blockingdoodads"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.removefish" name="!core.mapeditor.logic.preset.dng.removefish">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove fish" colour="#c0c0e0">
+        <If type="core.mapeditor.logic.resource" good="fish" min="0" max="100000"/>
+        <Do type="core.mapeditor.logic.setresource" good="fish" mode="clear"/>
+      </Rule>
+    </Logic>
+  </Preset>
+</Presets>

@@ -1,0 +1,79 @@
+// core.mapeditor's texts of the Generate menu: Settings, Generate map, Apply heightmap and the generators (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.generate.nofile	The file {0} does not exist.
+!core.mapeditor.generate.badfile	{0} is not a picture the editor can read.
+!core.mapeditor.generate.nopicture	no picture
+!core.mapeditor.generate.clearpicture	No picture
+!core.mapeditor.generate.none	no generator
+!core.mapeditor.generate.settings.title	Generate: settings
+!core.mapeditor.generate.settings.generator	Generator:
+!core.mapeditor.generate.settings.generate	Generate map…
+!core.mapeditor.generate.settings.nopreview	This generator shows no preview.
+!core.mapeditor.generate.map.title	Generate map
+!core.mapeditor.generate.map.settings	Settings…
+!core.mapeditor.generate.map.target	Make it:
+!core.mapeditor.generate.map.open	on the open map
+!core.mapeditor.generate.map.new	as a new map
+!core.mapeditor.generate.map.generator	Generator: {0}
+!core.mapeditor.generate.map.apply	Generate
+!core.mapeditor.generate.heightmap.title	Apply heightmap
+!core.mapeditor.generate.heightmap.file	Picture:
+!core.mapeditor.generate.heightmap.black	Height of black:
+!core.mapeditor.generate.heightmap.white	Height of white:
+!core.mapeditor.generate.heightmap.water	water level {0}
+!core.mapeditor.generate.heightmap.size	Pick a gray picture: a pixel per vertex at {0} × {1} pixels; any other size is resampled.
+!core.mapeditor.generate.heightmap.exact	{0} × {1} pixels, {2} bits: a pixel per vertex.
+!core.mapeditor.generate.heightmap.resampled	{0} × {1} pixels, {2} bits: resampled to the {3} × {4} vertices.
+!core.mapeditor.generate.heightmap.nopicture	Pick a picture first.
+!core.mapeditor.generate.noise	Noise terrain (the original's)
+!core.mapeditor.generate.noise.description	The original's terrain generator, which its game never starts: Perlin noise sets the heights; fault lines, FBM and multifractal noise change them.
+!core.mapeditor.generate.noise.mode	Mode:
+!core.mapeditor.generate.noise.mode.perlin	Perlin noise (sets the heights)
+!core.mapeditor.generate.noise.mode.faults	Fault lines (raise and lower)
+!core.mapeditor.generate.noise.mode.fbm	FBM noise (added)
+!core.mapeditor.generate.noise.mode.multifractal	Multifractal noise (added)
+!core.mapeditor.generate.noise.mode.tip	Perlin sets every height; the other modes change the heights the map has.
+!core.mapeditor.generate.noise.seedx	Offset x:
+!core.mapeditor.generate.noise.seedx.tip	Moves the noise along x (the noise's own seed; parameter 1).
+!core.mapeditor.generate.noise.seedy	Offset y:
+!core.mapeditor.generate.noise.seedy.tip	Moves the noise along y (parameter 2).
+!core.mapeditor.generate.noise.octaves	Octaves / faults:
+!core.mapeditor.generate.noise.octaves.tip	Perlin: the octaves summed; FBM, multifractal: one term fewer; fault lines: how many faults (parameter 3).
+!core.mapeditor.generate.noise.persistence	Persistence:
+!core.mapeditor.generate.noise.persistence.tip	Perlin only: octave i weighs persistence to the power i (parameter 4).
+!core.mapeditor.generate.noise.frequency	Frequency:
+!core.mapeditor.generate.noise.frequency.tip	FBM, multifractal: the scale of the sample point (parameter 5).
+!core.mapeditor.generate.noise.amplitude	First weight:
+!core.mapeditor.generate.noise.amplitude.tip	FBM, multifractal: the weight of the first term (parameter 6).
+!core.mapeditor.generate.noise.gain	Gain:
+!core.mapeditor.generate.noise.gain.tip	Perlin: the sum's factor; FBM: the weight's factor per term and the sum's factor; multifractal: the weight's factor per term (parameter 7).
+!core.mapeditor.generate.noise.bias	Bias / offset:
+!core.mapeditor.generate.noise.bias.tip	Perlin, FBM: added to the result; multifractal: every term's factor (parameter 8).
+!core.mapeditor.generate.noise.scalex	Extent x:
+!core.mapeditor.generate.noise.scalex.tip	How far the noise reaches across the map in x: the vertex x samples at x · extent / width.
+!core.mapeditor.generate.noise.scaley	Extent y:
+!core.mapeditor.generate.noise.scaley.tip	The same in y.
+!core.mapeditor.generate.noise.height	Height factor:
+!core.mapeditor.generate.noise.height.tip	The noise times this is the height (Perlin) or the change (FBM, multifractal); the largest step of a fault.
+!core.mapeditor.generate.noise.seed	Seed of the faults:
+!core.mapeditor.generate.noise.seed.tip	The random numbers of the fault lines; the same seed draws the same faults.
+!core.mapeditor.generate.infomap	Infomap (the original's)
+!core.mapeditor.generate.infomap.description	The original editor's Infomap tool: the info map's blue channel gives the heights, and the heights the ground, fish, water and stones; the land map's colours add rock with coal (red), gold (yellow) and iron ore (magenta), stones (blue), trees (green) and start positions (white). A pixel per vertex: (4 · width + 1) × (4 · height + 1).
+!core.mapeditor.generate.infomap.infomap	Info map:
+!core.mapeditor.generate.infomap.infomap.tip	Heights from the blue channel: (blue − offset) / 255 · scale, plus noise; empty: the pass is left out.
+!core.mapeditor.generate.infomap.landmap	Land map:
+!core.mapeditor.generate.infomap.landmap.tip	Exact colours: red, yellow, magenta rock with coal, gold, iron ore; blue stones; green trees; white start positions. Empty: the pass is left out.
+!core.mapeditor.generate.infomap.offset	Offset of blue:
+!core.mapeditor.generate.infomap.offset.tip	The blue value of height 0 (the original's 90).
+!core.mapeditor.generate.infomap.scale	Scale:
+!core.mapeditor.generate.infomap.scale.tip	The height of 255 blue values above the offset (the original's 30000).
+!core.mapeditor.generate.infomap.noise	Noise:
+!core.mapeditor.generate.infomap.noise.tip	Every height moves by a random amount below this, up or down (the original's 200).
+!core.mapeditor.generate.infomap.seed	Seed:
+!core.mapeditor.generate.infomap.seed.tip	The random numbers (the C runtime's rand()); the same seed gives the same map.
+!core.mapeditor.generate.infomap.nopictures	Pick an info map, a land map or both first.
+!core.mapeditor.generate.infomap.missing	Left out, not in the game's data: {0}.
+!core.mapeditor.generate.noise.preset.original	The original's defaults (nearly flat)
+!core.mapeditor.generate.noise.preset.hills	Hills (Perlin)
+!core.mapeditor.generate.noise.preset.faults	Fault lines
+!core.mapeditor.generate.noise.preset.rough	Rough ground (FBM, added)
+!core.mapeditor.generate.unknown	No generator has the id {0}.

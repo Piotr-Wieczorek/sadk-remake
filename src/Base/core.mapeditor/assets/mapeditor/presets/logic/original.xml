@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The original editor's whole-map tools (Tools list, mode 11; map-editor-devtools.md §3.5; nMenu::Debug::HandleToolClick
+     S 00604dd0) as presets of the logical editor (docs/remake/map-editor.md §3.7, §4.3). Where a rule says it differently from
+     the original's code, the comment says how.
+     "Create Mountain" (entry 5) has no case in the original's code: it does nothing, and so there is no preset for it.
+     "Infomap" (entry 2) is a generator of the Generate menu; "Validate Map" (entry 7) is Tools, Check map. -->
+<Presets>
+  <!-- Forest: Tool_ScatterDepositSetA S 00602890 tries 5 times a cell within one of the cursor's and runs
+       MapEditor_PlaceRandomDepositSetA S 00601750 there: where CanPlaceDepositAt allows tree_02, one of tree_02 .. tree_07
+       (tree_08 is in the table and never drawn), the pattern meadow4 or meadow5 under it, and one of three small doodads on the
+       cell's sample vertex moved 0 or 1 step in one of six directions where no doodad stands. As a rule: the same on 10 % of the
+       cells of Where (the original's five tries around the cursor have no counterpart in a rule; a selection limits it). -->
+  <Preset id="core.mapeditor.logic.preset.forest" name="!core.mapeditor.logic.preset.forest">
+    <Logic grid="cells" seed="1">
+      <Rule name="Forest" colour="#2e8b3a">
+        <If type="core.mapeditor.logic.probability" percent="10"/>
+        <If type="core.mapeditor.logic.room" objects="tree_02"/>
+        <Do type="core.mapeditor.logic.setobject" objects="tree_02 tree_03 tree_04 tree_05 tree_06 tree_07" spread="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_meadow4 pattern_meadow5"/>
+        <Do type="core.mapeditor.logic.setobject" objects="doodad_grass_0 doodad_plants_5 doodad_plants_6" spread="1"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <!-- Stones: Tool_ScatterDepositSetB S 006029a0 over MapEditor_PlaceRandomDepositSetB S 006025d0: where CanPlaceDepositAt
+       allows stone_01, one of stone_01 .. stone_06, the pattern meadow2, one of four small stone doodads next to it. As a rule on
+       5 % of the cells of Where. -->
+  <Preset id="core.mapeditor.logic.preset.stones" name="!core.mapeditor.logic.preset.stones">
+    <Logic grid="cells" seed="1">
+      <Rule name="Stones" colour="#8c8c8c">
+        <If type="core.mapeditor.logic.probability" percent="5"/>
+        <If type="core.mapeditor.logic.room" objects="stone_01"/>
+        <Do type="core.mapeditor.logic.setobject" objects="stone_01 stone_02 stone_03 stone_04 stone_05 stone_06" spread="0"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_meadow2"/>
+        <Do type="core.mapeditor.logic.setobject" objects="doodad_stones_0 doodad_stones_1 doodad_stones_2 doodad_stones_3" spread="1"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <!-- Fill with gras: MapEditor_FillAllCellsPattern S 00601120 with pattern_meadow on every cell. -->
+  <Preset id="core.mapeditor.logic.preset.fillgrass" name="!core.mapeditor.logic.preset.fillgrass">
+    <Logic grid="cells" seed="1">
+      <Rule name="Grass" colour="#7cc04a">
+        <If type="core.mapeditor.logic.none"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_meadow"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <!-- Create Seaground: MapEditor_Tool_PaintPatternAroundFlaggedCells S 006021d0: pattern_seaground on every water cell (grid
+       bit 0x4) and on the cells one step away in the directions 0..7 (the six neighbours and the cells two rows above and below). -->
+  <Preset id="core.mapeditor.logic.preset.seaground" name="!core.mapeditor.logic.preset.seaground">
+    <Logic grid="cells" seed="1">
+      <Rule name="Water" colour="#2050a0">
+        <If type="core.mapeditor.logic.gridstate" flag="water"/>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_seaground"/>
+      </Rule>
+      <Rule name="Around the water" colour="#4f8fd0">
+        <If type="core.mapeditor.logic.neighbours" shape="steps8" radius="1" mode="atleast" count="1">
+          <If type="core.mapeditor.logic.gridstate" flag="water"/>
+        </If>
+        <Do type="core.mapeditor.logic.settexture" textures="pattern_seaground"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <!-- Create Fish: MapEditor_Tool_ReseedResourceOnFlaggedCells S 006020e0: every water cell emptied of its ground resource, then
+       AddResourceAtCell(fish, rand() % 7 + 1) where the cell may hold fish. -->
+  <Preset id="core.mapeditor.logic.preset.fish" name="!core.mapeditor.logic.preset.fish">
+    <Logic grid="cells" seed="1">
+      <Rule name="Fish" colour="#a8c8e0">
+        <If type="core.mapeditor.logic.gridstate" flag="water"/>
+        <Do type="core.mapeditor.logic.setresource" good="fish" mode="set" min="1" max="7"/>
+      </Rule>
+    </Logic>
+  </Preset>
+</Presets>

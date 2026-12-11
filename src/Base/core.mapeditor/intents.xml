@@ -3,9 +3,10 @@
      (an entry of the icon bar), added at every start. A mod adds to them the same way, replaces an entry by its id and takes one
      away by removing the listener that adds it (<On id="core.mapeditor.item.file.new" remove="true"/>).
 
-     An entry without emit is shown disabled: a part of the draft that is not built yet. An entry with check shows the state of
-     an overlay (check="overlay:<id>") or of a screen region (check="region:<id>") as a check box. remakeOnly: offered by the
-     Remake format only (§6.4). The icon bar's entries with mode stay pressed while that mode is active. -->
+     An entry without emit is shown disabled: a part of the draft that is not built yet; so is an entry that opens a dialog
+     (emit="core.mapeditor.dialog", params="id=<dialog>") while no dialog of that id is registered (MapEditorParts.Dialogs). An
+     entry with check shows the state of an overlay (check="overlay:<id>") or of a screen region (check="region:<id>") as a check
+     box. remakeOnly: offered by the Remake format only (§6.4). The icon bar's entries with mode stay pressed while that mode is active. -->
 <Intents>
   <Listeners>
     <!-- the main menu's "Mods & tools" panel -->
@@ -86,6 +87,8 @@
       <Set name="id" value="core.mapeditor.file.format"/>
       <Set name="menu" value="file"/>
       <Set name="text" value="!core.mapeditor.item.file.format"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.format"/>
       <Set name="order" value="400"/>
       <Set name="separator" value="true"/>
     </On>
@@ -135,18 +138,24 @@
       <Set name="id" value="core.mapeditor.generate.settings"/>
       <Set name="menu" value="generate"/>
       <Set name="text" value="!core.mapeditor.item.generate.settings"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.generate.settings"/>
       <Set name="order" value="100"/>
     </On>
     <On id="core.mapeditor.item.generate.generate" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.generate.generate"/>
       <Set name="menu" value="generate"/>
       <Set name="text" value="!core.mapeditor.item.generate.generate"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.generate.map"/>
       <Set name="order" value="200"/>
     </On>
     <On id="core.mapeditor.item.generate.heightmap" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.generate.heightmap"/>
       <Set name="menu" value="generate"/>
       <Set name="text" value="!core.mapeditor.item.generate.heightmap"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.heightmap"/>
       <Set name="order" value="300"/>
     </On>
 
@@ -179,6 +188,8 @@
       <Set name="id" value="core.mapeditor.edit.environment"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.environment"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.environment"/>
       <Set name="order" value="300"/>
       <Set name="separator" value="true"/>
     </On>
@@ -186,36 +197,48 @@
       <Set name="id" value="core.mapeditor.edit.mirror"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.mirror"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.mirror"/>
       <Set name="order" value="400"/>
     </On>
     <On id="core.mapeditor.item.edit.resize" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.resize"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.resize"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.resize"/>
       <Set name="order" value="500"/>
     </On>
     <On id="core.mapeditor.item.edit.water" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.water"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.water"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.water"/>
       <Set name="order" value="600"/>
     </On>
     <On id="core.mapeditor.item.edit.swap" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.swap"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.swap"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.swap"/>
       <Set name="order" value="700"/>
     </On>
     <On id="core.mapeditor.item.edit.logic" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.logic"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.logic"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.logic"/>
       <Set name="order" value="800"/>
     </On>
     <On id="core.mapeditor.item.edit.logicpreset" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.logicpreset"/>
       <Set name="menu" value="edit"/>
       <Set name="text" value="!core.mapeditor.item.edit.logicpreset"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.logicpreset"/>
       <Set name="order" value="900"/>
     </On>
 
@@ -580,12 +603,16 @@
       <Set name="id" value="core.mapeditor.icon.environment"/>
       <Set name="icon" value="mapeditor/icons/environment.svg"/>
       <Set name="text" value="!core.mapeditor.icon.environment"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.environment"/>
       <Set name="order" value="1700"/>
     </On>
     <On id="core.mapeditor.icon.logic" event="engine.start" emit="core.mapeditor.addicon">
       <Set name="id" value="core.mapeditor.icon.logic"/>
       <Set name="icon" value="mapeditor/icons/logic.svg"/>
       <Set name="text" value="!core.mapeditor.icon.logic"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.logic"/>
       <Set name="order" value="1800"/>
     </On>
   </Listeners>

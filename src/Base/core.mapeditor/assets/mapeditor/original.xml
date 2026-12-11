@@ -1,0 +1,12 @@
+<!-- The Original format's rules that are data (docs/remake/map-editor.md §6.4), read by Core.MapEditor.OriginalRules; Check map
+     runs them in the Original format. Every mod's file of this path is read after this one; a later value replaces an earlier.
+
+     These are DnG-AdK-Mapedit's rules (the community's DnG-to-AdK converter, whose maps the original loads); its reasons are not
+     given, so Check map warns and does not refuse:
+     - Name maxLength: the longest map name it lets through.
+     - Resources more="salt" than="gold": a map holds more cells of the first ground resource than of the second (goods by their
+       registry keys). -->
+<OriginalRules>
+  <Name maxLength="20"/>
+  <Resources more="salt" than="gold"/>
+</OriginalRules>

@@ -50,6 +50,8 @@ public sealed class EditorScreen : IDisposable
         MapEditorParts.Regions.Changed += Rebuild;
         MapEditorParts.Tabs.Changed += Rebuild;
         MapEditorParts.Modes.Changed += Rebuild;
+        MapEditorParts.Dialogs.Changed += Rebuild;
+        context.Session.FormatChanged += Rebuild;
         context.ModeChanged += Refresh;
         context.MessageChanged += Refresh;
         context.Session.History.Changed += Refresh;
@@ -200,8 +202,11 @@ public sealed class EditorScreen : IDisposable
                     checks.Add((popup, at, item));
                 }
                 else popup.AddItem(item.Text, i);
-                popup.SetItemDisabled(at, item.Emit is null);
-                if (item.Emit is null) popup.SetItemTooltip(at, "!core.mapeditor.later");
+                bool offered = Offered(item.Emit, item.Params);
+                bool remakeOnly = RemakeOnly(item);
+                popup.SetItemDisabled(at, !offered || remakeOnly);
+                if (!offered) popup.SetItemTooltip(at, "!core.mapeditor.later");
+                else if (remakeOnly) popup.SetItemTooltip(at, "!core.mapeditor.remakeonly");
                 if (item.Shortcut is { } text && ParseShortcut(text) is { } key)
                 {
                     popup.SetItemShortcut(at, new Shortcut { Events = [key] }, global: false);
@@ -215,10 +220,33 @@ public sealed class EditorScreen : IDisposable
         return panel;
     }
 
+    // whether an entry does something: it emits an intent, and one that opens a dialog (core.mapeditor.dialog) names a registered
+    // dialog (an entry of a part not built yet is shown disabled)
+    static bool Offered([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? emit, string? query)
+    {
+        if (emit is null) return false;
+        if (emit != MapEditorMod.DialogIntent) return true;
+        var id = Intent.Parse(query is { Length: > 0 } ? $"{emit}?{query}" : emit).String("id");
+        return id is not null && MapEditorParts.Dialogs.Get(id) is not null;
+    }
+
+    // whether the open map's format leaves an entry out (map-editor.md §6.4): the entry is Remake-only, or opens a dialog or a mode
+    // that is, while the map is in another format
+    bool RemakeOnly(MenuItem item) => context.Session.Format != MapFormat.Remake
+        && (item.RemakeOnly || RemakeOnlyTarget(item.Emit, item.Params));
+
+    static bool RemakeOnlyTarget(string? emit, string? query)
+    {
+        if (emit is not (MapEditorMod.DialogIntent or "core.mapeditor.mode")) return false;
+        var id = Intent.Parse(query is { Length: > 0 } ? $"{emit}?{query}" : emit).String("id");
+        if (id is null) return false;
+        return emit == MapEditorMod.DialogIntent ? MapEditorParts.Dialogs.Get(id)?.RemakeOnly == true : MapEditorParts.Modes.Get(id)?.RemakeOnly == true;
+    }
+
     void Activate(MenuItem item)
     {
-        if (item.Emit is null) return;
-        if (item.RemakeOnly && context.Session.Format != MapFormat.Remake)
+        if (!Offered(item.Emit, item.Params)) return;
+        if (RemakeOnly(item))
         {
             context.Say("!core.mapeditor.remakeonly");
             return;
@@ -233,7 +261,7 @@ public sealed class EditorScreen : IDisposable
     {
         foreach (var (item, key) in shortcuts)
             if (key.Keycode == k.Keycode && key.CtrlPressed == k.CtrlPressed && key.ShiftPressed == k.ShiftPressed
-                && key.AltPressed == k.AltPressed && item.Emit is not null)
+                && key.AltPressed == k.AltPressed && Offered(item.Emit, item.Params))
             {
                 Activate(item);
                 return true;
@@ -277,12 +305,17 @@ public sealed class EditorScreen : IDisposable
             {
                 Flat = true, ToggleMode = item.Mode is not null, FocusMode = Control.FocusModeEnum.None,
                 CustomMinimumSize = new Vector2(34, 34), ExpandIcon = true,
-                Disabled = item.Emit is null || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode) is null),
+                Disabled = !Offered(item.Emit, item.Params) || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode) is null),
             };
+            // an entry the open map's format leaves out (map-editor.md §6.4): disabled, and its tooltip says why
+            bool remakeOnly = context.Session.Format != MapFormat.Remake && (RemakeOnlyTarget(item.Emit, item.Params)
+                || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode)?.RemakeOnly == true));
+            if (remakeOnly) b.Disabled = true;
             if (EditorIcons.Load(context, item.Icon) is { } texture) b.Icon = texture;
             else b.Text = item.Text;
             var key = item.Mode is not null ? MapEditorParts.Modes.Get(item.Mode)?.Key ?? Key.None : Key.None;
             b.TooltipText = key != Key.None ? $"{Locale.Fetch(item.Text)} ({OS.GetKeycodeString(key)})" : item.Text;
+            if (remakeOnly) b.TooltipText = $"{Locale.Fetch(item.Text)}: {Locale.Fetch("!core.mapeditor.remakeonly")}";
             var entry = item;
             b.Pressed += () =>
             {
@@ -538,6 +571,8 @@ public sealed class EditorScreen : IDisposable
         MapEditorParts.Regions.Changed -= Rebuild;
         MapEditorParts.Tabs.Changed -= Rebuild;
         MapEditorParts.Modes.Changed -= Rebuild;
+        MapEditorParts.Dialogs.Changed -= Rebuild;
+        context.Session.FormatChanged -= Rebuild;
         root.QueueFree();
     }
 

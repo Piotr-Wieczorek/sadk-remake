@@ -1,0 +1,172 @@
+// core.mapeditor's texts of Swap objects and the logical editor (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.logic.title	Logical editor
+!core.mapeditor.logic.grid	Grid:
+!core.mapeditor.logic.grid.cells	Logical grid (cells)
+!core.mapeditor.logic.grid.vertices	Detailed grid (vertices)
+!core.mapeditor.logic.seed	Seed:
+!core.mapeditor.logic.rules	Rules (gone through in this order at every place):
+!core.mapeditor.logic.rule.add	Add rule
+!core.mapeditor.logic.rule.copy	Copy
+!core.mapeditor.logic.rule.remove	Remove
+!core.mapeditor.logic.rule.up	Up
+!core.mapeditor.logic.rule.down	Down
+!core.mapeditor.logic.rule.name	Rule {0}
+!core.mapeditor.logic.rule.title	Name:
+!core.mapeditor.logic.rule.colour	Colour:
+!core.mapeditor.logic.rule.end	End processing:
+!core.mapeditor.logic.rule.flip	Flip conditions:
+!core.mapeditor.logic.norule	Add a rule or choose one in the list.
+!core.mapeditor.logic.norules	The list has no rules.
+!core.mapeditor.logic.conditions	Conditions (all must hold):
+!core.mapeditor.logic.operations	Operations (in this order):
+!core.mapeditor.logic.addcondition	Add condition
+!core.mapeditor.logic.addoperation	Add operation
+!core.mapeditor.logic.not	Not
+!core.mapeditor.logic.removestep	Remove
+!core.mapeditor.logic.child	Each of those places:
+!core.mapeditor.logic.nonechosen	(none)
+!core.mapeditor.logic.chosen	{0} chosen
+!core.mapeditor.logic.places	{0} places
+!core.mapeditor.logic.collected	rule {0} ({1}): {2} places
+!core.mapeditor.logic.any	any
+!core.mapeditor.logic.even	even
+!core.mapeditor.logic.odd	odd
+!core.mapeditor.logic.axis.x	X
+!core.mapeditor.logic.axis.y	Y
+!core.mapeditor.logic.axis.height	Height
+!core.mapeditor.logic.if.none	None (everywhere)
+!core.mapeditor.logic.if.object	Contains object
+!core.mapeditor.logic.if.gridstate	Grid state
+!core.mapeditor.logic.if.parity	Is even or odd
+!core.mapeditor.logic.if.range	Is in range
+!core.mapeditor.logic.if.probability	Probability
+!core.mapeditor.logic.if.texture	Ground texture
+!core.mapeditor.logic.if.resource	Resource
+!core.mapeditor.logic.if.slope	Slope
+!core.mapeditor.logic.if.abovewater	Height above water
+!core.mapeditor.logic.if.distance	Distance
+!core.mapeditor.logic.if.neighbours	Neighbours
+!core.mapeditor.logic.if.noise	Noise
+!core.mapeditor.logic.if.area	Area
+!core.mapeditor.logic.if.room	Room for object
+!core.mapeditor.logic.do.modifyheight	Modify height
+!core.mapeditor.logic.do.setheight	Set height
+!core.mapeditor.logic.do.clampheight	Clamp height
+!core.mapeditor.logic.do.smoothheight	Smooth height
+!core.mapeditor.logic.do.noiseheight	Add noise to height
+!core.mapeditor.logic.do.removeobject	Remove object
+!core.mapeditor.logic.do.setobject	Set object
+!core.mapeditor.logic.do.replaceobject	Replace object
+!core.mapeditor.logic.do.settexture	Set ground texture
+!core.mapeditor.logic.do.setresource	Set resource
+!core.mapeditor.logic.do.select	Select
+!core.mapeditor.logic.param.objects	Objects:
+!core.mapeditor.logic.param.flag	Flag:
+!core.mapeditor.logic.param.axis	Of:
+!core.mapeditor.logic.param.parity	Is:
+!core.mapeditor.logic.param.min	From:
+!core.mapeditor.logic.param.max	To:
+!core.mapeditor.logic.param.percent	Percent:
+!core.mapeditor.logic.param.textures	Textures:
+!core.mapeditor.logic.param.good	Resource:
+!core.mapeditor.logic.param.to	To:
+!core.mapeditor.logic.param.shape	Around:
+!core.mapeditor.logic.param.radius	Radius:
+!core.mapeditor.logic.param.mode	Count:
+!core.mapeditor.logic.param.count	Places:
+!core.mapeditor.logic.param.scale	Scale:
+!core.mapeditor.logic.param.area	Area:
+!core.mapeditor.logic.param.player	Player:
+!core.mapeditor.logic.param.op	Operation:
+!core.mapeditor.logic.param.value	Value:
+!core.mapeditor.logic.param.aroundwater	Flip around the water level:
+!core.mapeditor.logic.param.relative	Relative to the water level:
+!core.mapeditor.logic.param.strength	Strength:
+!core.mapeditor.logic.param.amount	Amount:
+!core.mapeditor.logic.param.spread	Spread (steps):
+!core.mapeditor.logic.param.from	Replace:
+!core.mapeditor.logic.flag.water	Water
+!core.mapeditor.logic.flag.shore	Shore
+!core.mapeditor.logic.flag.blocked	Blocked
+!core.mapeditor.logic.flag.buildable	Building spot
+!core.mapeditor.logic.flag.mining	Mining ground
+!core.mapeditor.logic.flag.shipground	Ship ground
+!core.mapeditor.logic.flag.cliff	Cliff
+!core.mapeditor.logic.flag.deposit	Deposit
+!core.mapeditor.logic.flag.logicobject	Logic object
+!core.mapeditor.logic.flag.street	Street
+!core.mapeditor.logic.flag.harbour	Harbour
+!core.mapeditor.logic.flag.harbourexit	Harbour exit
+!core.mapeditor.logic.flag.dock	Dock
+!core.mapeditor.logic.flag.shiproute	Ship route
+!core.mapeditor.logic.to.water	Water
+!core.mapeditor.logic.to.shore	Shore
+!core.mapeditor.logic.to.edge	Map edge
+!core.mapeditor.logic.to.start	Start position
+!core.mapeditor.logic.to.object	Object
+!core.mapeditor.logic.to.texture	Texture
+!core.mapeditor.logic.shape.disc	Radius
+!core.mapeditor.logic.shape.steps8	The eight steps (Create Seaground)
+!core.mapeditor.logic.mode.atleast	At least
+!core.mapeditor.logic.mode.atmost	At most
+!core.mapeditor.logic.area.selection	The selection
+!core.mapeditor.logic.area.start	A player's start area
+!core.mapeditor.logic.op.add	Add
+!core.mapeditor.logic.op.subtract	Subtract
+!core.mapeditor.logic.op.multiply	Multiply
+!core.mapeditor.logic.op.divide	Divide
+!core.mapeditor.logic.op.flip	Flip
+!core.mapeditor.logic.res.set	Set
+!core.mapeditor.logic.res.add	Add to
+!core.mapeditor.logic.res.take	Take from
+!core.mapeditor.logic.res.clear	Clear
+!core.mapeditor.logic.res.retype	Change the kind
+!core.mapeditor.logic.kind.trees	Trees
+!core.mapeditor.logic.kind.stones	Stones
+!core.mapeditor.logic.kind.deposits	Other deposits
+!core.mapeditor.logic.kind.blockingdoodads	Blocking doodads
+!core.mapeditor.logic.kind.doodads	Doodads
+!core.mapeditor.logic.kind.animals	Animals
+!core.mapeditor.logic.kind.caves	Animal caves
+!core.mapeditor.logic.kind.spawns	Spawn points
+!core.mapeditor.logic.preset.forest	Forest (original)
+!core.mapeditor.logic.preset.stones	Stones (original)
+!core.mapeditor.logic.preset.fillgrass	Fill with grass (original)
+!core.mapeditor.logic.preset.seaground	Create sea ground (original)
+!core.mapeditor.logic.preset.fish	Create fish (original)
+!core.mapeditor.logic.preset.dng.createfish	CreateFish (DnG)
+!core.mapeditor.logic.preset.dng.createseaground	CreateSeaground (DnG)
+!core.mapeditor.logic.preset.dng.deepenwater	DeepenWaterDepth (DnG)
+!core.mapeditor.logic.preset.dng.fillwithgras	FillWithGras (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1standardrock	FixBorder1StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder2standardrock	FixBorder2StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder3standardrock	FixBorder3StandardRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1lowlandrock	FixBorder1LowlandRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1mountainrock	FixBorder1MountainRock (DnG)
+!core.mapeditor.logic.preset.dng.fixborder1highlandrock	FixBorder1HighlandRock (DnG)
+!core.mapeditor.logic.preset.dng.invertheights	InvertHeights (DnG)
+!core.mapeditor.logic.preset.dng.raiseheights	RaiseHeights (DnG)
+!core.mapeditor.logic.preset.dng.lowerheights	LowerHeights (DnG)
+!core.mapeditor.logic.preset.dng.truncate7500	-7500 truncate (DnG)
+!core.mapeditor.logic.preset.dng.removeanimals	RemoveAnimals (DnG)
+!core.mapeditor.logic.preset.dng.removedoodads	RemoveDoodads (DnG)
+!core.mapeditor.logic.preset.dng.removefish	RemoveFish (DnG)
+!core.mapeditor.logicpreset.title	Use pre-made logical editor preset
+!core.mapeditor.logicpreset.preset	Preset:
+!core.mapeditor.logicpreset.aboutcells	On the logical grid: {0}
+!core.mapeditor.logicpreset.aboutvertices	On the detailed grid: {0}
+!core.mapeditor.logicpreset.none	Choose a preset first.
+!core.mapeditor.swap.title	Swap objects
+!core.mapeditor.swap.from	Replace:
+!core.mapeditor.swap.to	By:
+!core.mapeditor.swap.kind.textures	Ground textures
+!core.mapeditor.swap.kind.resources	Resources
+!core.mapeditor.swap.remove	(take away)
+!core.mapeditor.swap.add	Add swap
+!core.mapeditor.swap.lines	Swaps (run from top to bottom):
+!core.mapeditor.swap.lost	{0} cells lose their resource
+!core.mapeditor.swap.collected	swap {0}: {1} places
+!core.mapeditor.swap.nolines	The list has no swaps.
+!core.mapeditor.swap.applied	{0} places changed; {1} cells lost their resource
+!core.mapeditor.swap.preset.thaw	Snow to meadow
+!core.mapeditor.swap.preset.stonestodeer	Large stones to deer spawns

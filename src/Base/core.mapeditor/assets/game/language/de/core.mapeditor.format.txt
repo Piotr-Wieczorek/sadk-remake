@@ -1,0 +1,45 @@
+// core.mapeditor's texts of the Original format (key TAB text): File, Set map format, Save in the Original format, Check map's original rules (docs/remake/map-editor.md §6.4); {0}, {1}, ... are filled in by the code
+!core.mapeditor.format.title	Kartenformat festlegen
+!core.mapeditor.format.set	Format festlegen
+!core.mapeditor.format.choice	Format:
+!core.mapeditor.format.remake.about	Remake: Die Karte wird als Kartenpaket des Remakes (.sadkmap) gespeichert und enthält alles, was der Editor bietet, auch die Texturen und Objekte der Mods. Nur das Remake spielt sie.
+!core.mapeditor.format.original.about	Original: Speichern schreibt das Paket und die Dateien des Originalspiels für dieselbe Karte (.s2m, .bin, .bmp, .lua) in den Ordner maps/original/<Name>/ des Benutzerordners. Was nur das Remake-Format kennt, ist abgeschaltet und zeigt „Nur im Remake-Format“; Karte prüfen testet die Regeln des Originals.
+!core.mapeditor.format.nothing	Die Karte enthält nichts, was nur das Remake-Format kennt.
+!core.mapeditor.format.found	Die Karte enthält, was nur das Remake-Format kennt; daraus wird:
+!core.mapeditor.format.use	{0}: {1} ({2}), {3}×
+!core.mapeditor.format.remove	(entfernen)
+!core.mapeditor.format.kind.pattern	Textur
+!core.mapeditor.format.kind.good	Bodenschatz
+!core.mapeditor.format.kind.deposit	Vorkommen
+!core.mapeditor.format.kind.doodad	Dekoration
+!core.mapeditor.format.kind.animal	Tier
+!core.mapeditor.format.kind.spawnPointType	Spawnpunkt
+!core.mapeditor.format.kind.sound	Umgebungsgeräusch
+!core.mapeditor.format.kind.harbour	Hafen
+!core.mapeditor.format.note.tribe	Die Karteninfo nennt das Volk {0}, das nur eine Mod mitbringt: Karte prüfen meldet es; gib den Spielern Völker des Grundspiels.
+!core.mapeditor.format.note.good	Die Startwaren der Karteninfo nennen die Ware {0}, die nur eine Mod mitbringt: Karte prüfen meldet es.
+!core.mapeditor.format.note.sacrifice	Die Opfer der Karteninfo nennen {0}, das nur eine Mod mitbringt: Karte prüfen meldet es.
+!core.mapeditor.format.note.bundledmod	Die mitgebrachte Mod {0} wird nicht mehr gespeichert (das Original lädt keine Mods).
+!core.mapeditor.format.note.assets	Die eigenen Assets der Karte ({0} Dateien) werden nicht mehr gespeichert.
+!core.mapeditor.format.note.requiredmod	Die Karte verlangt die Mod {0} nicht mehr.
+!core.mapeditor.format.note.environment	Was das Original an der Umgebung nicht kennt (Zonen über seine Kugeln hinaus, die Zusätze des Remakes), fällt weg; Himmel, Licht, Farben, Nebel und runde Zonen bleiben.
+!core.mapeditor.format.note.scriptapi	Das Skript der Karte ist für das Profil {0} geschrieben; das Original führt nur seine eigenen Lua-5.0-Skripte aus.
+!core.mapeditor.format.note.script	Das Skript {0} ist nicht der Originaltext (kein .orig): es wird geschrieben, wie es ist; prüfe, dass es unter Lua 5.0 läuft.
+!core.mapeditor.format.same	Die Karte hat dieses Format schon.
+!core.mapeditor.format.done	Das Format der Karte ist {0} ({1} Stellen geändert).
+!core.mapeditor.format.nopreview	Die Vorschau ließ sich nicht zeichnen: den Originaldateien fehlt <Name>.bmp, ohne die das Original abstürzt; speichere erneut.
+!core.mapeditor.format.written	Die Originaldateien von {0} liegen in {1}.
+!core.mapeditor.check.original.namedot	Der Kartenname {0} enthält einen Punkt: das Original sucht seine Umgebung als {1} (LoadMapEnvData schneidet den Namen am letzten Punkt ab).
+!core.mapeditor.check.original.namelong	Der Kartenname {0} hat {1} Zeichen; DnG-AdK-Mapedit erlaubt höchstens {2}.
+!core.mapeditor.check.original.noguid	Die Karte hat keine gültige Kennung (UUID): das Original erkennt Karten daran.
+!core.mapeditor.check.original.sameguid	Die Karte hat die Kennung der Karte {0}: das Original hielte die eine für die andere. Speichere sie unter anderem Namen, damit sie eine eigene bekommt.
+!core.mapeditor.check.original.nogoods	Keine Startwaren für das Volk {0}: das Original liest die Karteninfo, wie sie geschrieben ist (Version 15), und gibt seinen Spielern ein leeres Lager.
+!core.mapeditor.check.original.nosacrifices	Keine Opfer für das Volk {0}: das Original liest die Karteninfo, wie sie geschrieben ist (Version 15), und gibt seinem Tempel keine.
+!core.mapeditor.check.original.idcounter	Der Kennungszähler ({0}) liegt nicht über allen Kennungen der Objekte (die höchste ist {1}): die ersten Objekte einer Partie ersetzten die der Karte.
+!core.mapeditor.check.original.cellflags	Bei {0} Feldern passt Bau-, Berg- oder Schiffsgrund nicht zu ihren Texturen (Werkzeuge, Karte prüfen frischt sie auf).
+!core.mapeditor.check.original.unknown	Ein {0} mit der Kennung {1}, die das Grundspiel nicht hat ({2}×).
+!core.mapeditor.check.original.modentry	{0} {1} bringt nur die Mod {2} mit ({3}×): das Original kennt es nicht (Datei, Kartenformat festlegen ersetzt es).
+!core.mapeditor.check.original.nopreview	Den Originaldateien in maps/original/{0}/ fehlt die Vorschau (.bmp): ohne sie stürzt das Original ab. Speichere erneut.
+!core.mapeditor.check.original.mpname	{0} hat mehrere Startpositionen, sein Name beginnt aber nicht mit MP_: die Mehrspieler-Lobby des Originals bietet nur MP_-Karten aus data\maps\freeGameMaps an, sie ist also nur eine Karte für das freie Spiel.
+!core.mapeditor.check.original.environment	Die Karte hat eine eigene Umgebung: das Original findet {0}.bin nur unterhalb seines data-Ordners; kopiere die Karte also nach data\maps\freeGameMaps (nicht in SAdK\maps im Dokumente-Ordner).
+!core.mapeditor.check.original.resources	{0} auf {1} Feldern, {2} auf {3}: DnG-AdK-Mapedit will mehr {0} als {2} (ohne Begründung).
