@@ -192,6 +192,8 @@ public sealed class MapCopy
         }
         if (o.Height != HeightPaste.Off)
         {
+            // the heights' water and shore bits once, before the cells read them (MapEditing.DeferWater)
+            using var water = edit.DeferWater();
             int lowest = BaseHeight;
             foreach (var v in Vertices)
             {

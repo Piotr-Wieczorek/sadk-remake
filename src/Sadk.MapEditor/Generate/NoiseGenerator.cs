@@ -70,7 +70,9 @@ public sealed class NoiseGenerator : MapGenerator
 
     public override string? Generate(GeneratorRun run)
     {
-        TerrainGenerator.Run(run.Heights, Settings(run.Values), run.Frame);
+        // heights only: their water and shore bits once at the end (MapEditing.DeferWater)
+        using (run.Edit.DeferWater())
+            TerrainGenerator.Run(run.Heights, Settings(run.Values), run.Frame);
         return null;
     }
 

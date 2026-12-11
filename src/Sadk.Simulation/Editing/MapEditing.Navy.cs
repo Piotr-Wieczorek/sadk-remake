@@ -76,6 +76,7 @@ public sealed partial class MapEditing
     /// </summary>
     public HarbourCheck CheckHarbour(RegistryEntry type, MapPos cell)
     {
+        FlushWater();
         if (!Map.InMap(cell)) return HarbourCheck.OutsideMap;
         uint blocked = GridBits.Harbour | GridBits.Border | GridBits.Water | GridBits.Cliff | GridBits.LogicObject | GridBits.Blocked
             | GridBits.Deposit | GridBits.Building;
@@ -108,6 +109,7 @@ public sealed partial class MapEditing
     /// </summary>
     public bool IsHarbourOrientationValid(HarbourDef def, MapPos cell, int dir)
     {
+        FlushWater();
         if (NavySystem.ExitOf(def, cell, dir) is not { } e) return false;
         bool Free(MapPos c) => Map.InMap(c) && (Map.GridStateAt(c) & (GridBits.Water | GridBits.LogicObject)) == GridBits.Water
             && !Map.HasBits(c, GridBits.HarbourExit | GridBits.ShipRoute);
@@ -323,6 +325,7 @@ public sealed partial class MapEditing
     /// </summary>
     public bool IsRoutePath(IReadOnlyList<MapPos> path, ShipRoute? own = null)
     {
+        FlushWater();
         if (path.Count < 2) return false;
         var seen = new HashSet<MapPos>();
         var mine = own is null ? null : new HashSet<MapPos>(own.Path);

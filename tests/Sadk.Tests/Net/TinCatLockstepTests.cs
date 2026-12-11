@@ -130,7 +130,10 @@ public sealed class TinCatLockstepTests
                 Assert.Equal(expectedChecksums, p.Host!.Log.Checksums);
                 Assert.Equal(expectedHash, p.World!.ComputeStateHash());
                 Assert.True(p.Session.InSync, p.Session.ChecksumReport);
-                Assert.Equal(1, p.World.Session.NetTickLength);
+                // the length the pings give depends on the machine's load (real sockets, real waits): every peer applies the
+                // host's, within the rule's bounds (the formula itself: LockstepTests, NetTickLengthFor)
+                Assert.Equal(peers[0].World!.Session.NetTickLength, p.World.Session.NetTickLength);
+                Assert.InRange(p.World.Session.NetTickLength, 1, 10);
             }
             // Client 1's chat relayed via host to Client 2 over TinCat CUSTOMDATA
             Assert.Contains(receivedChat, m => m.Text == "hello over tincat");

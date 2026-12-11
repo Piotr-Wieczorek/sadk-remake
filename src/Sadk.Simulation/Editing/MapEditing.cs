@@ -146,7 +146,9 @@ public sealed partial class MapEditing
         var c0 = ClampCell(HexGrid.CellOfVertex(new FinePos(v.X0, v.Y0)));
         var c1 = ClampCell(HexGrid.CellOfVertex(new FinePos(v.X1, v.Y1)));
         var cells = new GridRect(c0.X, c0.Y, c1.X, c1.Y);
-        CaptureCells(cells);
+        // the cliff pass runs over [c0, c1) but marks a neighbour of a cell it resolves (CliffMarker::ResolveCell S 0067bca0),
+        // one cell beyond it: kept for the undo too (inclusive up to c1 covers the high side)
+        CaptureCells(new GridRect(c0.X - 1, c0.Y - 1, c1.X, c1.Y));
         Bits.UpdateCliffs(c0.X, c0.Y, c1.X, c1.Y);
         Map.RecomputeConstruction(cells);
         elevationDirty = GridRect.Empty;
@@ -157,12 +159,13 @@ public sealed partial class MapEditing
     /// <summary>
     /// <c>MapModifier::SetVertexElevation(vertex, height, deferred = 1)</c> S 006736a0 (read 2026-12-10): nothing when the height
     /// is the same; else stored, and when it crossed the water level the water and shore bits refreshed around the vertex
-    /// (<see cref="GridBitPasses.RefreshWaterAround"/>); the vertex joins the edit's elevation rectangle, flushed at
-    /// <see cref="End"/>. A vertex outside the grid is skipped.
+    /// (<see cref="GridBitPasses.RefreshWaterAround"/>), or, inside <see cref="DeferWater"/>, once for all such vertices when
+    /// the scope ends; the vertex joins the edit's elevation rectangle, flushed at <see cref="End"/>. A vertex outside the grid
+    /// is skipped.
     /// </summary>
     public void SetHeight(FinePos v, int height)
     {
-        Require();
+        OpenRecord();
         if (!Map.InVertexGrid(v)) return;
         int old = Map.HeightAt(v);
         if (old == height) return;
@@ -171,10 +174,14 @@ public sealed partial class MapEditing
         int level = Map.WaterLevel;
         if (old < level != height < level)
         {
-            // the water pass's [cx − 2, cx + 2) and the shore pass's ring around one cell wider, with the neighbours it marks
             var c = HexGrid.CellOfVertex(v);
-            CaptureCells(new GridRect(c.X - 4, c.Y - 4, c.X + 3, c.Y + 3));
-            Bits.RefreshWaterAround(v);
+            if (deferWater > 0) Defer(c);
+            else
+            {
+                // the water pass's [cx − 2, cx + 2) and the shore pass's ring around one cell wider, with the neighbours it marks
+                CaptureCells(WaterCapture(c));
+                Bits.RefreshWaterAround(v);
+            }
         }
         var at = new GridRect(v.X, v.Y, v.X, v.Y);
         elevationDirty = elevationDirty.Union(at);
@@ -354,11 +361,19 @@ public sealed partial class MapEditing
 
     // ── Keeping the values ───────────────────────────────────────────────────────────────────────────────────────────
 
-    EditRecord Require() => open ?? throw new InvalidOperationException("no edit is open (MapEditing.Begin)");
+    // the open edit, the deferred water and shore bits brought up to date first (every operation but SetHeight)
+    EditRecord Require()
+    {
+        var r = OpenRecord();
+        FlushWater();
+        return r;
+    }
+
+    EditRecord OpenRecord() => open ?? throw new InvalidOperationException("no edit is open (MapEditing.Begin)");
 
     void CaptureHeight(FinePos v)
     {
-        var r = Require();
+        var r = OpenRecord();
         int index = v.Y * Map.VertexWidth + v.X;
         if (!r.HeightSeen.Add(index)) return;
         r.HeightIndex.Add(index);
@@ -368,7 +383,7 @@ public sealed partial class MapEditing
 
     void CaptureCell(MapPos c)
     {
-        var r = Require();
+        var r = OpenRecord();
         int index = c.Y * Map.Width + c.X;
         if (!r.CellSeen.Add(index)) return;
         r.CellIndex.Add(index);

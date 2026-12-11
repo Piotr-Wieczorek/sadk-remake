@@ -305,8 +305,20 @@ public sealed class LogicRun
     {
         public int HeightAt(FinePos v) => run.Map.HeightAt(v);
         public int PatternAt(MapPos c) => run.Map.PatternAt(c);
-        public uint GridStateAt(MapPos c) => run.Map.GridStateAt(c);
-        public CellResource ResourceAt(MapPos c) => run.Map.ResourceAt(c);
+        // the water and shore bits of the heights written so far first (MapEditing.DeferWater: a water bit that changes empties
+        // the ground resource)
+        public uint GridStateAt(MapPos c)
+        {
+            run.Edit.FlushWater();
+            return run.Map.GridStateAt(c);
+        }
+
+        public CellResource ResourceAt(MapPos c)
+        {
+            run.Edit.FlushWater();
+            return run.Map.ResourceAt(c);
+        }
+
         public void ObjectsAt(LogicPlace place, List<LogicObject> into) => run.LiveObjects(place, into);
     }
 
@@ -350,7 +362,11 @@ public sealed class LogicResult
 public static class LogicEngine
 {
     /// <summary>
-    /// Runs the list inside the open edit of <see cref="LogicRun.Edit"/>.
+    /// Runs the list inside the open edit of <see cref="LogicRun.Edit"/>. When every condition of the list is one of the base
+    /// game's, which read the grid bits and ground resources only through the run's maps (<see cref="LogicRun.Live"/> brings
+    /// them up to date), the heights' water and shore bits are deferred over the whole run (<see cref="MapEditing.DeferWater"/>),
+    /// and brought up to date before every operation that is not one of the base game's height operations: the result is the
+    /// vertex-by-vertex one, many times faster over a large Where. A list with a mod's condition runs without deferring.
     /// </summary>
     public static LogicResult Run(LogicRun run, LogicRuleList list)
     {
@@ -361,6 +377,9 @@ public static class LogicEngine
             result.Changed.Add(new List<LogicPlace>());
             rules.Add(Compile(run, list.Rules[r], r, result.Problems));
         }
+        var own = typeof(LogicEngine).Assembly;
+        bool defer = rules.All(r => r is not { } rule || rule.If.All(c => c.GetType().Assembly == own));
+        using var water = defer ? run.Edit.DeferWater() : null;
         foreach (var place in run.Places())
             for (int r = 0; r < rules.Count; r++)
             {
@@ -370,7 +389,11 @@ public static class LogicEngine
                     all = rule.If[i].Holds(run, place, run.Live) != rule.Not[i];
                 if (all == rule.Flip) continue;
                 bool changed = false;
-                foreach (var op in rule.Do) changed |= op.Run(run, place);
+                foreach (var op in rule.Do)
+                {
+                    if (op is not IHeightOnlyOperation) run.Edit.FlushWater();
+                    changed |= op.Run(run, place);
+                }
                 if (changed) result.Changed[r].Add(place);
                 if (rule.End) break;
             }
@@ -418,3 +441,9 @@ public static class LogicEngine
 
     static int Salt(int rule, int step) => rule * 7919 + step * 104729 + 1;
 }
+
+/// <summary>
+/// A base game's operation that writes only heights (<see cref="MapEditing.SetHeight"/>) and reads only heights: inside a run
+/// whose water and shore bits are deferred, none are brought up to date before it.
+/// </summary>
+internal interface IHeightOnlyOperation;

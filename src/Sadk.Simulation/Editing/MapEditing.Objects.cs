@@ -65,14 +65,14 @@ public sealed partial class MapEditing
     /// <c>Map_IsCellWalkable</c> S 0052df20: in the map and none of the bits blocked, water, cliff, building footprint, logic
     /// object; the rule of animals, spawn points and chests.
     /// </summary>
-    public bool IsWalkable(MapPos cell) => Map.InMap(cell) && Map.Grid.IsWalkable(MapGrid.Of(cell));
+    public bool IsWalkable(MapPos cell) => Settle() && Map.InMap(cell) && Map.Grid.IsWalkable(MapGrid.Of(cell));
 
     /// <summary>
     /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 (<see cref="ResourceSystem.CanPlaceDepositAt"/>), the rule of the
     /// editor's Trees and Stones tools (S 00604dd0 modes 2, 3).
     /// </summary>
     public bool CanPlaceDeposit(MapPos cell, RegistryEntry type) =>
-        type.Definition is DepositDef def && resources.CanPlaceDepositAt(cell, def);
+        Settle() && type.Definition is DepositDef def && resources.CanPlaceDepositAt(cell, def);
 
     /// <summary>
     /// The doodad tool's rule (S 00604dd0 mode 8): a vertex in the grid without a doodad (<c>FindDoodadAtFinePos</c> S 00544080),
@@ -80,7 +80,7 @@ public sealed partial class MapEditing
     /// </summary>
     public bool CanPlaceDoodad(RegistryEntry type, FinePos at)
     {
-        if (type.Definition is not DoodadDef def || !Map.InVertexGrid(at)) return false;
+        if (!Settle() || type.Definition is not DoodadDef def || !Map.InVertexGrid(at)) return false;
         if (def.Blocking && doodads.FindAtCell(HexGrid.NearestCell(at, Map.Width, Map.Height), def.Type) is not null) return false;
         return doodads.FindAt(def.Blocking ? HexGrid.NearestCell(at, Map.Width, Map.Height).SampleVertex : at) is null;
     }

@@ -44,15 +44,19 @@ public sealed class GridBitPasses
     /// </summary>
     public void RefreshWater(int x0, int y0, int x1, int y1)
     {
-        int level = map.WaterLevel;
         for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++)
-            {
-                var c = new MapPos(x, y);
-                if (!map.InMap(c)) continue;
-                map.ClearBits(c, GridBits.Shore);
-                Refresh(c, GridBits.Water, map.SampleHeight(c) < level);
-            }
+            for (int x = x0; x < x1; x++) RefreshWaterAt(new MapPos(x, y));
+    }
+
+    /// <summary>
+    /// The water pass of <see cref="RefreshWater"/> on one cell (nothing outside the map): its shore bit cleared, its water bit
+    /// from its sample vertex's height.
+    /// </summary>
+    public void RefreshWaterAt(MapPos c)
+    {
+        if (!map.InMap(c)) return;
+        map.ClearBits(c, GridBits.Shore);
+        Refresh(c, GridBits.Water, map.SampleHeight(c) < map.WaterLevel);
     }
 
     /// <summary>
@@ -63,16 +67,21 @@ public sealed class GridBitPasses
     public void RefreshShore(int x0, int y0, int x1, int y1)
     {
         for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++)
-            {
-                var c = new MapPos(x, y);
-                if (!map.InMap(c) || !map.HasBits(c, GridBits.Water)) continue;
-                for (int dir = 0; dir < 6; dir++)
-                {
-                    var n = HexGrid.Step(c, dir);
-                    if (map.InMap(n) && !map.HasBits(n, GridBits.Water | GridBits.Shore)) map.SetBits(n, GridBits.Shore);
-                }
-            }
+            for (int x = x0; x < x1; x++) RefreshShoreAt(new MapPos(x, y));
+    }
+
+    /// <summary>
+    /// The shore pass of <see cref="RefreshShore"/> on one cell: when it is water, each in-map neighbour without the water and
+    /// the shore bit gets the shore bit.
+    /// </summary>
+    public void RefreshShoreAt(MapPos c)
+    {
+        if (!map.InMap(c) || !map.HasBits(c, GridBits.Water)) return;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (map.InMap(n) && !map.HasBits(n, GridBits.Water | GridBits.Shore)) map.SetBits(n, GridBits.Shore);
+        }
     }
 
     /// <summary>

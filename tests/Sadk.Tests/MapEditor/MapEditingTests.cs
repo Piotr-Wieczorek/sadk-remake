@@ -161,6 +161,51 @@ public sealed class MapEditingTests(ITestOutputHelper output)
         Assert.Equal(before, Export(world));
     }
 
+    /// <summary>
+    /// Heights written inside <see cref="MapEditing.DeferWater"/> leave the map as the same writes one by one do: the whole map
+    /// flipped about the water level (nearly every vertex crosses it) and a disc raised across a coast, on four shipped maps, the
+    /// map parts equal byte for byte; undone, the map as before.
+    /// </summary>
+    [Theory]
+    [InlineData("MP_2P_steinfjord")]
+    [InlineData("MP_6P_ship_ahoi")]
+    [InlineData("MP_4P_icicles")]
+    [InlineData("C01")]
+    public void DeferredWaterBitsAreTheVertexByVertexOnes(string name)
+    {
+        if (!MatchKit.Available) return;
+        foreach (var change in new[] { "flip", "disc" })
+        {
+            byte[]? one = null;
+            foreach (bool deferred in new[] { false, true })
+            {
+                var world = Open(name);
+                var map = world.System<MapSystem>();
+                var edit = new MapEditing(world);
+                var before = Export(world);
+                int level = map.WaterLevel;
+                // a disc around the first shore cell's sample vertex
+                var shore = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width))
+                    .First(c => map.HasBits(c, GridBits.Shore));
+                var vertices = change == "flip"
+                    ? Enumerable.Range(0, map.VertexWidth * map.VertexHeight).Select(i => new FinePos(i % map.VertexWidth, i / map.VertexWidth)).ToList()
+                    : HexGrid.Spiral(shore.SampleVertex, 24).Where(map.InVertexGrid).ToList();
+                edit.Begin("heights");
+                using (deferred ? edit.DeferWater() : null)
+                    foreach (var v in vertices)
+                        edit.SetHeight(v, change == "flip" ? 2 * level - map.HeightAt(v) : map.HeightAt(v) + 900);
+                var record = edit.End();
+                var after = Export(world);
+                if (one is null) one = after;
+                else Assert.True(one.AsSpan().SequenceEqual(after), $"{name} {change}: the deferred bits differ");
+                edit.Undo(record);
+                var undone = Export(world);
+                int at = before.AsSpan().CommonPrefixLength(undone);
+                Assert.True(at == before.Length && undone.Length == before.Length, $"{name} {change} deferred={deferred}: undo differs at byte {at} of {before.Length}");
+            }
+        }
+    }
+
     static byte[] Export(World world)
     {
         var m = world.ExportMapPart(world.StartClock);

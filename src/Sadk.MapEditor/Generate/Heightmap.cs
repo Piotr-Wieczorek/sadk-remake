@@ -55,6 +55,8 @@ public static class Heightmap
     public static int Apply(MapEditing edit, EditScope where, RasterImage image, int black, int white)
     {
         int vw = edit.Map.VertexWidth, vh = edit.Map.VertexHeight, changed = 0;
+        // heights only: their water and shore bits once at the end (MapEditing.DeferWater)
+        using var water = edit.DeferWater();
         foreach (var v in where.Vertices())
         {
             int h = HeightAt(image, v.X, v.Y, vw, vh, black, white);
