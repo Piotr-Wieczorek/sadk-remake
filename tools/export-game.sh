@@ -66,9 +66,11 @@ for platform in "$@"; do
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"
   for mod in "$game"/mods/*/; do rm -rf "$target/mods/$(basename "$mod")"; done
-  # the base game was a pair of mods before it moved into the engine (2026-10-22), and refined a shipped mod until its fixes
-  # became core.game's (0.3): an older export's copies go
-  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu" "$target/mods/core.mapeditor" "$target/mods/refined"
+  # the base game was a pair of mods before it moved into the engine (2026-10-22), refined a shipped mod until its fixes
+  # became core.game's (0.3), and the map viewer a tool until the map editor took its layers over (0.3): an older export's
+  # copies go (an old tools.mapviewer kept running from an export updated in place: the maintainer's tester, 2026-12-11)
+  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu" "$target/mods/core.mapeditor" "$target/mods/refined" \
+    "$target/mods/tools.mapviewer"
   cp -r "$stage"/* "$target/"
   cp -r "$game/engine" "$target/"
   rm -f "$target/engine/.gdignore"   # only the editor's project needs it
@@ -78,6 +80,16 @@ for platform in "$@"; do
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
   # the source mods (above; tools/source-mod.sh replaces a built copy of the same id)
   for mod in $source_mods; do "$repo/tools/source-mod.sh" "$repo/$mod" "$target/mods" > /dev/null; done
+  # every assembly a shipped mod's mod.xml names (<Simulation>, <Client>) is there: a mod without its code does not load
+  # ("cannot load its code: bin/<Mod>.dll not found in the mod", the maintainer's tester, 2026-12-11)
+  missing=0
+  for mod in "$game"/mods/*/; do
+    id=$(basename "$mod")
+    for dll in $(sed -n 's:.*<\(Simulation\|Client\)>\([^<]*\)</\(Simulation\|Client\)>.*:\2:p' "$target/mods/$id/mod.xml"); do
+      [ -f "$target/mods/$id/$dll" ] || { echo "$platform: mods/$id/$dll is missing" >&2; missing=1; }
+    done
+  done
+  [ "$missing" = 0 ] || exit 1
   cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"

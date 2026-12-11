@@ -28,7 +28,7 @@ and why: [design-principles.md](design-principles.md).
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
 | `tools/KexCheck/` | The viewer's whole-install model check (its checks also run inside the conversion; the maps' full parse is `Sadk.Headless verify`'s). |
-| `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. |
+| `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. It fails when a shipped mod lacks an assembly its `mod.xml` names, and removes the mods an older export shipped that are gone (`refined`, `tools.mapviewer`). The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
 ## Code
