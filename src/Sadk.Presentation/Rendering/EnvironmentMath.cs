@@ -1,3 +1,5 @@
+using Godot;
+
 namespace Sadk.Presentation.Rendering;
 
 /// <summary>
@@ -32,10 +34,25 @@ public static class EnvironmentMath
     }
 
     /// <summary>
-    /// The camera's far plane: just beyond the fog's end, where nothing more is seen; 3000 without fog (the remake's own
-    /// values).
+    /// The camera's far plane: just beyond the fog's end, where nothing more is seen; without fog 3000, or just beyond
+    /// <paramref name="reach"/> (the world's farthest point from the eye, <see cref="Reach"/>) when that is farther, so a free
+    /// camera far out over a large map sees all of it (the maintainer's tester, 2026-12-11: the map editor cut a map's far
+    /// part off, with the fog off) (the remake's own values).
     /// </summary>
-    public static float FarPlane((float Start, float End)? fog) => fog is { } f ? f.End * 1.02f : 3000f;
+    public static float FarPlane((float Start, float End)? fog, float reach = 0) =>
+        fog is { } f ? f.End * 1.02f : MathF.Max(3000f, reach * 1.02f);
+
+    /// <summary>
+    /// The distance from the eye to the farthest corner of the world's extent (x0, x1, z0, z1) on the ground plane (y 0);
+    /// 0 without an extent.
+    /// </summary>
+    public static float Reach(Vector3 eye, (float X0, float X1, float Z0, float Z1)? bounds)
+    {
+        if (bounds is not { } b) return 0;
+        float dx = MathF.Max(MathF.Abs(eye.X - b.X0), MathF.Abs(eye.X - b.X1));
+        float dz = MathF.Max(MathF.Abs(eye.Z - b.Z0), MathF.Abs(eye.Z - b.Z1));
+        return MathF.Sqrt(dx * dx + dz * dz + eye.Y * eye.Y);
+    }
 
     /// <summary>
     /// How far the sun's shadow map reaches: <c>range</c> times the eye distance, at least 30 and at most 1500 units, and

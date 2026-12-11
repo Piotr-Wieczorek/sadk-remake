@@ -1249,6 +1249,10 @@ original's relation between the view and its haze.
   is seen, below the horizon the sky is the fog colour), the shadow range, the mirror view's range, the distance bands
   of the terrain LOD (§10.3) and of the object LODs. Zooming out therefore costs more only as far as more is really
   seen, and a high view over the whole map never fogs out.
+- **Without fog** (the fog off, or a world without one) the far plane is 3000 units, or just beyond the world's
+  farthest corner from the eye when that is farther (`EnvironmentMath.Reach`): a free camera far out over a large map
+  (the map editor's, the map view's) sees all of it (the maintainer's tester, 2026-12-11: the editor cut a large map's
+  far part off) [implemented].
 - The sky stays unfogged in the fog pass: the cloud layer fades into the fog colour at the horizon by itself.
 - A setting keeps the faithful behaviour (the map's fixed distances at any zoom) for comparison.
 

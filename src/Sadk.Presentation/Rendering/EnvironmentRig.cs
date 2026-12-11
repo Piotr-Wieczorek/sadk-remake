@@ -314,7 +314,7 @@ public sealed partial class EnvironmentRig : Node3D
             }
             env.FogEnabled = Fog is not null && (env == Environment || s.ReflectionFog);
         }
-        FarPlane = EnvironmentMath.FarPlane(Fog);
+        FarPlane = EnvironmentMath.FarPlane(Fog, EnvironmentMath.Reach(eye, renderer.Bounds));
         if (renderer.Camera.Far != FarPlane) renderer.Camera.Far = FarPlane;
         Sun.DirectionalShadowMaxDistance = EnvironmentMath.ShadowDistance(renderer.EyeDistance, s.ShadowRange, FarPlane);
         MirrorSun.Transform = Sun.Transform;

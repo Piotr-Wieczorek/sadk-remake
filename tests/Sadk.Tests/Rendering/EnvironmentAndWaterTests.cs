@@ -124,6 +124,14 @@ public sealed class EnvironmentAndWaterTests
     public void TheFarPlaneAndTheShadowRangeEndWithTheFog()
     {
         Assert.Equal(204f, EnvironmentMath.FarPlane((100, 200)), 3);
+        Assert.Equal(204f, EnvironmentMath.FarPlane((100, 200), 5000), 3);       // the fog hides the rest
+        // without fog: 3000, or past the world's farthest corner (the map editor's camera far out over a large map)
+        Assert.Equal(3000f, EnvironmentMath.FarPlane(null), 3);
+        Assert.Equal(3000f, EnvironmentMath.FarPlane(null, 1000), 3);
+        float reach = EnvironmentMath.Reach(new Godot.Vector3(0, 2000, 3000), (-400, 400, -400, 400));
+        Assert.Equal(MathF.Sqrt(400 * 400 + 3400 * 3400 + 2000 * 2000), reach, 1);
+        Assert.Equal(reach * 1.02f, EnvironmentMath.FarPlane(null, reach), 1);
+        Assert.Equal(0f, EnvironmentMath.Reach(new Godot.Vector3(1, 2, 3), null));
         Assert.Equal(30f, EnvironmentMath.ShadowDistance(5, 2.5f, 1000));          // at least 30
         Assert.Equal(1500f, EnvironmentMath.ShadowDistance(5000, 2.5f, 9000));     // at most 1500
         Assert.Equal(204f, EnvironmentMath.ShadowDistance(100, 2.5f, 204));        // never beyond the far plane
