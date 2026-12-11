@@ -597,6 +597,7 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
   | Harbours | at their scaled places, on the nearest cell (within 4) where `CanPlaceHarborAt` S 0052eda0 lets one stand, with its own facing or else the one that fits the shore there; one that fits nowhere near is listed |
   | Ship routes | found anew between the new harbours, from the free exit nearest each old end through the old path's turns scaled (at least four cells apart), else directly; one that finds no way is listed |
   | Named points, chest positions | the nearest cell |
+  | Drawn cliffs (Cliff mode) | an edge of the new map is drawn when its two cells' centres, taken back onto the old map, lie in two cells a drawn edge parts: placed freely the lines move whole, stretched a wall stays closed; added land gets none [implemented: `MapResize.MoveCliffs`] |
   | Environment zones | centres moved with the map (stretched or placed), radii scaled by the stretch's geometric mean; the environment edited before the resize goes along, and undoing the resize shows the old map's as it was [implemented: `ResizeStep.ZoneMap`, `EditorSession.CarryEnvironment`] |
   | Buildings, ships, chests as objects | [TODO] version 3 (a version-2 map keeps none) |
 
@@ -632,7 +633,7 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
 data computed as a new map's (the pattern bits S 00673050, the water, shore and cliff bits and the construction flags
 S 00672f30, the continents), and puts everything on it through set-up mode (`MapResize.Run`); the map info, the slots, the
 starting goods and sacrifices and the id counter are taken over, and so are the map's package, name, format and companions
-(its environment file and script; the editor's sidecar with the named points moved). The editor then opens on the new world as
+(its environment file and script; the editor's sidecar with the named points and the drawn cliffs moved). The editor then opens on the new world as
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
 
@@ -790,7 +791,7 @@ The editor is always in one editing mode, chosen in the icon bar or by its key (
 | Rotate | O | triangle, white; its targets blue | copies a triangle of the map, turned, onto the triangles around a centre |
 | Harbours | P | | places harbours by their flag |
 | Routes | T | | connects two harbours by a ship route between two new buoys, and reshapes routes |
-| Cliff mode | K | the edge, orange | shapes the ground into cliffs and back, which the other tools do not reach across |
+| Cliff mode | K | the edge, orange | draws cliffs, lines the other tools do not reach across; changes no height |
 
 Start positions' cursor is the cell's hexagon in the colour of the player whose start position comes next; Harbours' is
 red where a harbour may not stand; Routes' takes the colour of the buoy or harbour under it, white elsewhere [implemented].
@@ -924,15 +925,17 @@ is the disc's vertex hexagon in red.
 **Heights** (H): options **radius** and **strength**.
 
 - Left click raises, right click lowers, held for as long as the button is pressed.
-- **Space** switches to smoothing (a click then smooths the ground in the radius) and back.
+- **Space** held with the left button smooths the ground in the radius instead (Space is the modifier, not a switch: the
+  maintainer's tester, 2026-12-11).
 - **Shift** and **Ctrl** speed up raising, lowering and smoothing: each by two, both together by four.
 - The ground recomputes what a height change recomputes (map-editor-devtools.md §3.3: water, shore, slopes, building
   spots).
 
 **Brushes** (B): paints the brush selected in the brush list.
 
-- Options: **radius**; **probability** (%); the **categories** the brush paints (textures, deposits, blocking doodads,
-  doodads, animals), each one switchable for this stroke.
+- Options: **radius**; **probability** (%); **allow replacements** (Add's: an object already there is replaced; without it
+  the place is skipped; the maintainer's tester, 2026-12-11); the **categories** the brush paints (textures, deposits,
+  blocking doodads, doodads, animals), each one switchable for this stroke.
 - The cursor is a circle on a hexagonal grid: a cell or vertex only partly inside the circle gets the probability
   times the share of it the circle covers, so a brush's edge thins out instead of ending in a jagged hexagon.
 - Left click and drag paint; right click and drag remove, inside the circle, what the brush paints (as Add's right
@@ -963,6 +966,11 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   while the editor runs (`PasteOptions.Skipped`); the presets set the layers only. An ambient sound is put down where the
   cell has none (the original's `useAmbient`), a cave (an animal spawn point, the remake's) where the spawn-point tool may
   place one. Buildings are not offered: a map keeps none.
+- **Replace what is there** (off at first; the maintainer's tester, 2026-12-11) [implemented: `PasteOptions.Replace`]: the
+  target first loses its objects of every layer that is on and of every type not switched off (types the source does not
+  hold included: deposits, animals, doodads, blocking doodads, resources, ambient sounds, caves), so it holds what the
+  source holds and what the source lacks is gone; a type switched off stays where it was. Off, the paste only adds where the
+  target is free, as the original's does. Rotate shares it.
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
 - **Height**: **off** (the heights are not copied), **no change** (copied as they are), **add** (the copied relief over
@@ -984,7 +992,8 @@ over the cells connected to it.
 - [implemented] `core.mapeditor.fill` (a remake tool; the original has none): breadth first over the neighbours the tools
   reach from each cell (`EditorContext.Reach`), on the clicked cell's side of the coast (land from land, water from water),
   inside the selection (a click outside it fills nothing); each cell gets the entry through its section's rule, with the
-  probability and Add's "allow replacements"; one click is one undo step. A named point is not filled. Its cursor is the
+  probability and Add's "allow replacements"; an entry on the detailed grid (doodads) goes on every vertex of the filled
+  cells as Add puts it, each vertex its nearest cell's (`FillMode.Places`), not one per cell; one click is one undo step. A named point is not filled. Its cursor is the
   cell in yellow [inferred: the draft names no cursor].
 
 **Start positions** (S): the players' start positions (MapInfo's start positions, map-format.md §4.2). [implemented]
@@ -1028,30 +1037,26 @@ a border: where the copies land; a target switched off is drawn faint.
 
 **Mirror** (I): a fair multiplayer map from one part of it, or a part turned over (§3.4) [implemented].
 
-**Cliff mode** (K): makes and removes cliffs by shaping the ground (the maintainer, 2026-12-11: the mode only changes the
-heights, so the game's own cliff pass sees the cliff, in the remake and in the original alike, and a map in any format
-keeps it). The remake's own mode: the original's editor has none. [implemented] (`CliffMode`, `CliffShaper`, `CliffEdges`,
-`CliffReach`, `CliffOverlay`).
+**Cliff mode** (K): draws cliffs, lines the height tools do not reach across, so the ground on one side of a cliff can be
+raised, lowered or smoothed without touching the other side (the maintainer's tester, 2026-12-11). The remake's own mode: the
+original's editor has none. [implemented] (`CliffMode`, `CliffMarks`, `CliffReach`, `CliffOverlay`).
 
-- **A cliff is the game's**: an edge between two land cells whose sample heights differ by more than 2400 (slope class 4,
-  `Elevation_HeightDiffToSlopeClass` S 00675d30), where the cliff pass marks one of the two cells (bit 0x40,
-  `CliffMarker::UpdateRect` S 0067be50, map-format.md §5.7): no settler walks across it, and it splits the continents.
-  The editor draws every such edge in red (the overlay `core.mapeditor.overlay.cliffs`, on at first).
-- **Add cliff**: the drag draws the cliff's line along the edges between cells (the edge nearest to the cursor along the
-  way the mouse goes), shown in orange; let go, the side that stands higher rises and the other sinks, half each, until
-  every edge of the line is a step of the **cliff height** (3000 at first, at least 2401); on level ground the side left
-  of the drag rises. **Remove cliff** gathers the cliffs within the radius of the drag; let go, each becomes a slope of at
-  most the **slope left** (1200 at first, a slope settlers walk). Left drag uses the chosen tool, right drag the other;
-  one undo step.
-- **The ground behind follows**: each cell of the line moves as a whole, so the wall stands on the edge; the ground behind
-  it follows less and less, over the radius at least and over as many cells as keep the change from one cell to the next
-  within 600, so a slope behind the cliff seldom becomes a second one (ground that was nearly a cliff already can be).
-  Past the line's ends the two sides blend into each other, so the cliff stops where the line does.
+- **A drawn cliff changes nothing in the world**: no height, no cell bit; the game never reads it. It is a line on the edges
+  between cells (`CliffMarks`), kept in the editor's file beside the map (the sidecar part `core.mapeditor.cliffs`, §6), the
+  session's (`EditorSession.Cliffs`), so its undo finds it after the view was built again (test play, a resize).
+- **Red lines are only the drawn ones**: the overlay `core.mapeditor.overlay.cliffs` (on at first) draws the drawn cliffs in
+  red and nothing else. The game's own cliff cells (bit 0x40, derived from the slopes by `CliffMarker::UpdateRect`
+  S 0067be50, map-format.md §5.7) are not drawn as lines; the status bar names a cell's flags, and the logical editor tests
+  them.
+- **Add cliff**: the drag marks the edge nearest to the cursor along the way the mouse goes, so a drag draws a wall.
+  **Remove cliff** takes away the drawn edges within the radius of the drag (the nearest edge at radius 0). Left drag uses
+  the chosen tool, right drag the other; one undo step.
 - **What a cliff does to the tools**: with **Cliffs stop the tools** (on at first), every other tool affects only the part
   of its cursor on the cliff's side where the cursor's centre is: the places it reaches from the centre without crossing
-  a cliff (`EditorContext.Reach`, through which every mode with a radius walks its disc). Raising the land above a cliff
-  leaves the ground below it alone. **Coast as a cliff** (off at first) lets the coast stop them too: a beach painted then
-  stops at the water. The cursors are drawn cut as the reach cuts them.
+  a drawn cliff (`EditorContext.Reach`, through which every mode with a radius walks its disc). Raising the land above a
+  cliff leaves the ground below it alone. **Coast as a cliff** (off at first) lets the coast stop them too: a beach painted
+  then stops at the water. The cursors are drawn cut as the reach cuts them.
+- [TODO] Copy, Rotate and Mirror do not carry the drawn cliffs; Resize map does (§3.5).
 
 **Harbours** (P): places the map's harbours (the maintainer, 2026-12-10). [implemented] (`HarboursMode`,
 `MapEditing.CheckHarbour` / `AddHarbour` / `RemoveHarbour`, the original's Harbors tool, S 00604dd0 mode 14).
@@ -1175,14 +1180,14 @@ application at once (`MapEditing.Show`, as the original flushes after each, S 00
 history (`EditHistory`) holds 512 MiB of records at most. A resize (§3.5) builds the world anew, so its step (`ResizeStep`, an `IHistoryStep`) holds the
 world before and the world after, which share one history: Undo hands the history back to the old world (`EditHistory.Rebind`,
 so the edits before the resize undo on the world they were made on) and shows it, Redo shows the new world again as it was
-left, to the byte; it counts as the larger of the two worlds against the limit. The named points are the session's, so their
-edits undo on the same list after the view is built again.
+left, to the byte; it counts as the larger of the two worlds against the limit. The named points and the drawn cliffs are the
+session's, so their edits undo on the same list after the view is built again.
 
 ## 6. The map format and the package [draft]
 
 Version 1 (the maintainer, 2026-12-10) saves a remake map package with the map as `world/<name>.s2m` (the world written
 back through the save path's map part, `EditorWorlds.ExportMap`, after the whole-map passes the original's editor runs
-before saving) and a sidecar of what only the editor keeps (named points); the sectioned format below comes
+before saving) and a sidecar of what only the editor keeps (named points, drawn cliffs); the sectioned format below comes
 in version 3 (§9). [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
 format and `mapFormat`, `originalClients` true only in the Original format, §6.4), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
@@ -1294,8 +1299,8 @@ The Remake format holds everything above; an original map opened in the editor k
 - **Greyed out in the Original format**: the menu entries and icons flagged `RemakeOnly` (`MenuItem`, `EditorModeType`,
   `EditorDialogType`; an entry that opens a Remake-only dialog or mode too), and in the object list every entry a mod
   brings; each says "Remake format only". In version 2 none of core.mapeditor's own menus, modes and dialogs is
-  Remake-only: every one of them makes what the `.s2m` holds (named points are the editor's sidecar and stay in both
-  formats). [TODO] the brushes still place a mod's entry they name (Check map reports it).
+  Remake-only: every one of them makes what the `.s2m` holds (named points and drawn cliffs are the editor's sidecar and
+  stay in both formats). [TODO] the brushes still place a mod's entry they name (Check map reports it).
 - **Save in the Original format** (`OriginalFiles`) writes the package as in the Remake format (so the remake lists and
   reopens the map; without the Remake-only parts above) and, made from it, the original files into
   `<user data>/maps/original/<name>/` (File, Open user maps folder shows it), from where the map maker copies them into

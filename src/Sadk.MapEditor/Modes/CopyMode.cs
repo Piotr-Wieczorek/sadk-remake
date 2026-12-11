@@ -64,7 +64,7 @@ public sealed class CopyMode : EditorMode
     public override Control? Options()
     {
         var box = new VBoxContainer();
-        holding = new Label { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        holding = new Label { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         box.AddChild(holding);
 
         var presets = new OptionButton { TooltipText = "!core.mapeditor.copy.preset" };

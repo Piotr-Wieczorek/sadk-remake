@@ -2294,12 +2294,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.MapEditor.Resize`: `MapResize` (since 0.3), `ObjectRule` (since 0.3), `ResizeNote` (since 0.3),
   `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
   `ResourceRule` (since 0.3)
-- `Core.MapEditor.Shaping`: `CliffEdge` (since 0.3), `CliffEdges` (since 0.3), `CliffOverlay` (since 0.3),
-  `CliffReach` (since 0.3), `CliffShaper` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3),
-  `CopyVertex` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3),
-  `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteLayer` (since 0.3),
-  `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `ShapingState` (since 0.3),
-  `StartMarks` (since 0.3)
+- `Core.MapEditor.Shaping`: `CliffChange` (since 0.3), `CliffMarks` (since 0.3), `CliffOverlay` (since 0.3),
+  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyVertex` (since 0.3),
+  `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3), `MapTurn` (since 0.3),
+  `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteLayer` (since 0.3), `PasteOptions` (since 0.3),
+  `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,

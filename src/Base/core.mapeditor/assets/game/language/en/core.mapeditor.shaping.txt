@@ -1,10 +1,8 @@
 // core.mapeditor's texts of the shaping modes: Cliff mode, Start positions, Harbours, Routes, Copy, Rotate (key TAB text)
-!core.mapeditor.cliffs.help	Left drag: the chosen tool · right drag: the other · let go to shape the ground · Ctrl + wheel: radius
+!core.mapeditor.cliffs.help	Left drag: the chosen tool · right drag: the other · Ctrl + wheel: radius (remove)
 !core.mapeditor.cliffs.add	Add cliff
 !core.mapeditor.cliffs.remove	Remove cliff
 !core.mapeditor.cliffs.coast	Coast as a cliff
-!core.mapeditor.cliffs.height	Cliff height
-!core.mapeditor.cliffs.slope	Slope left
 !core.mapeditor.cliffs.stop	Cliffs stop the tools
 !core.mapeditor.overlay.cliffs	Cliffs
 !core.mapeditor.starts.help	Left click: place the next player's start position, or choose one · right click: remove it
@@ -48,6 +46,7 @@
 !core.mapeditor.copy.resources	Resources
 !core.mapeditor.copy.ambients	Ambient sounds
 !core.mapeditor.copy.caves	Caves
+!core.mapeditor.copy.replace	Replace what is there
 !core.mapeditor.copy.flipx	Flip x
 !core.mapeditor.copy.flipy	Flip y
 !core.mapeditor.copy.height	Height

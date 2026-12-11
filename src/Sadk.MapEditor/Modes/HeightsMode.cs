@@ -4,8 +4,9 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Modes;
 
 /// <summary>
-/// Heights (H; docs/remake/map-editor.md §4.3): left raises, right lowers, for as long as the button is held; Space switches to
-/// smoothing and back; Shift and Ctrl speed it up, each by two, both by four. Options: radius and strength. The ground recomputes
+/// Heights (H; docs/remake/map-editor.md §4.3): left raises, right lowers, for as long as the button is held; left with Space
+/// held smooths (Space is held when the button goes down); Shift and Ctrl speed it up, each by two, both by four. Options:
+/// radius and strength. A drawn cliff (Cliff mode, <see cref="EditorContext.Reach"/>) keeps every brush on its cursor's side. The ground recomputes
 /// what a height change recomputes (water, shore, cliffs, building places: <see cref="Core.Game.Editing.MapEditing.SetHeight"/>).
 /// <para>
 /// The brushes are the original editor's (map-editor-devtools.md §3.5): raising and lowering is <c>ApplyElevationBrush</c>
@@ -38,13 +39,12 @@ public sealed class HeightsMode : EditorMode
     int direction;
     bool smoothing;
     double since;
-    CheckButton? smoothBox;
 
     public HeightsMode(EditorContext context) : base(context) { }
 
     public override bool HasRadius => true;
 
-    public override string Help => smoothing ? "!core.mapeditor.heights.help.smooth" : "!core.mapeditor.heights.help";
+    public override string Help => "!core.mapeditor.heights.help";
 
     protected override Color CursorColour => new(0.35f, 0.95f, 0.35f);
 
@@ -55,26 +55,19 @@ public sealed class HeightsMode : EditorMode
             () => Context.Tools.Radius, v => Context.Tools.Radius = v, Context.Tools));
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.strength", 1, 10,
             () => Context.Tools.Strength, v => Context.Tools.Strength = v, Context.Tools));
-        smoothBox = new CheckButton { Text = "!core.mapeditor.heights.smooth", ButtonPressed = smoothing };
-        smoothBox.Toggled += on => smoothing = on;
-        box.AddChild(smoothBox);
         return box;
     }
 
     public override bool Input(InputEvent e, EditorPoint? at)
     {
-        if (e is InputEventKey { Keycode: Key.Space, Pressed: true, Echo: false })
-        {
-            smoothing = !smoothing;
-            smoothBox?.SetPressedNoSignal(smoothing);
-            Context.Say(smoothing ? "!core.mapeditor.heights.smoothing" : "!core.mapeditor.heights.raising");
-            return true;
-        }
+        // Space is the smoothing modifier: held, not a switch
+        if (e is InputEventKey { Keycode: Key.Space }) return true;
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } b) return false;
         if (b.Pressed)
         {
-            if (at is null) return false;
+            if (at is null || direction != 0) return at is not null;
             direction = b.ButtonIndex == MouseButton.Left ? 1 : -1;
+            smoothing = direction == 1 && Godot.Input.IsKeyPressed(Key.Space);
             BeginStroke(smoothing ? "!core.mapeditor.heights.smooth" : "!core.mapeditor.mode.heights");
             Apply(at.Value);
             Context.Edit.Show();

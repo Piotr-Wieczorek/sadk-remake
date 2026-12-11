@@ -4,14 +4,13 @@ namespace Core.MapEditor;
 
 public sealed partial class EditorContext
 {
-    CliffEdges? cliffs;
     ShapingState? shaping;
 
     /// <summary>
-    /// The map's cliffs as the game sees them and the switches that let them stop the tools (map-editor.md §4.3, Cliff mode;
-    /// <see cref="Reach"/>).
+    /// The cliffs drawn on the map, which stop the tools (map-editor.md §4.3, Cliff mode; <see cref="Reach"/>): the session's
+    /// (<see cref="EditorSession.Cliffs"/>).
     /// </summary>
-    public CliffEdges Cliffs => cliffs ??= new CliffEdges(Map);
+    public CliffMarks Cliffs => Session.Cliffs;
 
     /// <summary>
     /// What the shaping modes keep while the editor is open and another mode is chosen: the copy (Copy), the kept copies, the

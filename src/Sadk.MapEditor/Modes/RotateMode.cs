@@ -166,7 +166,7 @@ public sealed class RotateMode : EditorMode
         };
         sectorsRow.AddChild(sectors);
         box.AddChild(sectorsRow);
-        box.AddChild(new Label { Text = "!core.mapeditor.rotate.targets" });
+        box.AddChild(new Label { Text = "!core.mapeditor.rotate.targets", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         targetsBox = new VBoxContainer();
         box.AddChild(targetsBox);
         box.AddChild(new HSeparator());

@@ -83,6 +83,7 @@ public sealed class BrushesMode : EditorMode
             () => Context.Tools.Radius, v => Context.Tools.Radius = v, Context.Tools));
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.probability", 1, 100,
             () => Context.Tools.Probability, v => Context.Tools.Probability = v, Context.Tools));
+        box.AddChild(OptionRows.Check("!core.mapeditor.add.replace", Context.Objects.Replace, on => Context.Objects.Replace = on));
         categories = new VBoxContainer();
         box.AddChild(categories);
         void ShowName() => name.Text = Brush is { } b
@@ -243,7 +244,7 @@ public sealed class BrushesMode : EditorMode
                 ? (vertices ??= Vertices(at).ToList()).Select(x => (Place: new ObjectPlace(HexGrid.NearestCell(x.Vertex, Context.Map.Width, Context.Map.Height), x.Vertex), x.Share))
                 : (cells ??= Cells(at).ToList()).Select(x => (Place: ObjectPlace.OfCell(x.Cell), x.Share));
             foreach (var (place, share) in places)
-                if (ObjectTools.Draw(Context, share) && Weighted(entries) is { } entry) section.Place(Context, entry, place, false);
+                if (ObjectTools.Draw(Context, share) && Weighted(entries) is { } entry) section.Place(Context, entry, place, Context.Objects.Replace);
         }
     }
 
@@ -265,7 +266,7 @@ public sealed class BrushesMode : EditorMode
             if (!Context.Map.InVertexGrid(target)) continue;
             var cell = HexGrid.CellOfVertex(target);
             if (!reached.Contains(cell)) continue;
-            if (!section.Place(Context, entry, new ObjectPlace(cell, target), false) || ground.Count == 0) continue;
+            if (!section.Place(Context, entry, new ObjectPlace(cell, target), Context.Objects.Replace) || ground.Count == 0) continue;
             float total = ground.Sum(g => g.Weight);
             float t = Rand01() * total, acc = 0;
             foreach (var g in ground)

@@ -71,11 +71,8 @@
 !core.mapeditor.icon.logic	Logik-Editor
 !core.mapeditor.option.radius	Radius
 !core.mapeditor.option.strength	Stärke
-!core.mapeditor.heights.help	Links: anheben · rechts: absenken (gehalten) · Leertaste: glätten · Umschalt, Strg: schneller · Strg + Mausrad: Radius
-!core.mapeditor.heights.help.smooth	Links oder rechts: glätten (gehalten) · Leertaste: anheben und absenken · Umschalt, Strg: schneller · Strg + Mausrad: Radius
-!core.mapeditor.heights.smooth	Glätten (Leertaste)
-!core.mapeditor.heights.smoothing	Höhen: glätten
-!core.mapeditor.heights.raising	Höhen: anheben und absenken
+!core.mapeditor.heights.help	Links: anheben · rechts: absenken (gehalten) · Leertaste + links: glätten · Umschalt, Strg: schneller · Strg + Mausrad: Radius
+!core.mapeditor.heights.smooth	Glätten
 !core.mapeditor.message.changed	{0:N0} Stellen geändert
 !core.mapeditor.message.undone	Rückgängig: {0}
 !core.mapeditor.message.redone	Wiederholt: {0}

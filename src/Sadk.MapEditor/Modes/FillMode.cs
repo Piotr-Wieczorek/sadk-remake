@@ -14,7 +14,9 @@ namespace Core.MapEditor.Modes;
 /// <see cref="EditorContext.Reach"/>: a step to a neighbour counts when the cell's disc of radius 1 reaches it) and at the
 /// selection's edge when there is a selection (a click outside the selection fills nothing). One click is one undoable step.
 /// Each cell gets the entry through its section (<see cref="ObjectSection.Place"/>: the game's placement rules, a refused cell
-/// is skipped; "allow replacements" as Add's). A remake tool; the original has none.
+/// is skipped; "allow replacements" as Add's). A section on the detailed grid (doodads) fills as Add places it: every vertex of
+/// the filled cells (each vertex its nearest cell's, <see cref="Places"/>) is a place, thinned by the probability, so the fill
+/// shows no grid of one doodad per cell. A remake tool; the original has none.
 /// </summary>
 public sealed class FillMode : EditorMode
 {
@@ -76,11 +78,32 @@ public sealed class FillMode : EditorMode
         }
         Context.BeginEdit("!core.mapeditor.mode.fill");
         int placed = 0;
-        foreach (var cell in cells)
-            if (ObjectTools.Draw(Context) && section.Place(Context, entry, ObjectPlace.OfCell(cell), Context.Objects.Replace)) placed++;
+        foreach (var place in Places(Context.Map, cells, section.OnVertices))
+            if (ObjectTools.Draw(Context) && section.Place(Context, entry, place, Context.Objects.Replace)) placed++;
         Context.EndEdit();
         Context.Say(string.Format(Locale.Fetch("!core.mapeditor.fill.done"), cells.Count, placed));
         return true;
+    }
+
+    /// <summary>
+    /// The places a fill of these cells puts an entry: each cell (at its sample vertex), or for a section on the detailed grid
+    /// (<paramref name="onVertices"/>) every vertex whose nearest cell is one of them, cell by cell in the hex walk's order.
+    /// </summary>
+    public static IEnumerable<ObjectPlace> Places(MapSystem map, IReadOnlyList<MapPos> cells, bool onVertices)
+    {
+        foreach (var cell in cells)
+        {
+            if (!onVertices)
+            {
+                yield return ObjectPlace.OfCell(cell);
+                continue;
+            }
+            // a cell's hexagon spans two steps of the detailed grid from its sample vertex; a border cell also owns the vertices
+            // between it and the grid's edge, up to six steps away in a corner
+            bool border = cell.X == 0 || cell.Y == 0 || cell.X == map.Width - 1 || cell.Y == map.Height - 1;
+            foreach (var v in HexGrid.Spiral(cell.SampleVertex, border ? 6 : 3))
+                if (map.InVertexGrid(v) && HexGrid.NearestCell(v, map.Width, map.Height) == cell) yield return new ObjectPlace(cell, v);
+        }
     }
 
     /// <summary>

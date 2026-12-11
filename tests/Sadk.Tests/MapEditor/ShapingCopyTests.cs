@@ -113,6 +113,62 @@ public sealed class ShapingCopyTests
     }
 
     /// <summary>
+    /// Replace what is there (map-editor.md §4.3, Copy): the target's deposits of a type taken are gone where the source has
+    /// none and its deposits are the source's; a type switched off stays where it was; without the switch the paste only adds.
+    /// Undone, the target is as before, to the byte.
+    /// </summary>
+    [Fact]
+    public void ReplacingLeavesTheTargetAsTheSource()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var edit = new MapEditing(world);
+        var depositCells = resources.Deposits.Select(d => d.Cell).ToHashSet();
+        // a source and a target of the same size, both with deposits
+        var (from, to) = (from f in depositCells
+                          from t in depositCells
+                          where HexGrid.Distance(f, t) > 20 && f.X > 10 && f.Y > 10 && t.X > 10 && t.Y > 10
+                              && f.X < map.Width - 10 && f.Y < map.Height - 10 && t.X < map.Width - 10 && t.Y < map.Height - 10
+                          select (f, t)).First();
+        var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 8);
+        var o = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Animals = false, Doodads = false, BlockingDoodads = false,
+            Resources = false, Ambients = false, Caves = false };
+        var target = copy.CellsAt(to, o, map.Width, map.Height).ToList();
+        var source = copy.Cells.ToDictionary(c => HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y)), c => c.Deposit);
+        string? DepositAt(MapPos c) => resources.DepositAt(c)?.Type?.Key;
+        var before = LogicTests.Export(world);
+        var kept = target.Select(DepositAt).OfType<string>().First();
+
+        // only adding: every deposit the target had is still there
+        var had = target.ToDictionary(c => c, DepositAt);
+        edit.Begin("add");
+        copy.Paste(edit, WholeDisc.Instance, to, o);
+        var added = edit.End();
+        Assert.All(had.Where(kv => kv.Value is not null), kv => Assert.Equal(kv.Value, DepositAt(kv.Key)));
+        edit.Undo(added);
+        Assert.Equal(before, LogicTests.Export(world));
+
+        // replacing: where the source has none, the target has none, except the type switched off
+        o.Replace = true;
+        var keptType = MatchKit.Registry.Get(BaseKinds.Deposit, kept);
+        o.Take(keptType, false);
+        var keptCells = target.Where(c => DepositAt(c) == kept).ToList();
+        edit.Begin("replace");
+        copy.Paste(edit, WholeDisc.Instance, to, o);
+        var replaced = edit.End();
+        foreach (var c in target)
+        {
+            if (keptCells.Contains(c)) Assert.Equal(kept, DepositAt(c));
+            else if (source.GetValueOrDefault(c) is null) Assert.Null(DepositAt(c));
+        }
+        Assert.Contains(target, c => source.GetValueOrDefault(c) is { } k && k != kept && DepositAt(c) == k);
+        edit.Undo(replaced);
+        Assert.Equal(before, LogicTests.Export(world));
+    }
+
+    /// <summary>
     /// The fine choice of what is copied (map-editor.md §4.3, Copy: "What is copied"): a copy lists its types by layer with how often
     /// they are there, and a type switched off is not put down while the others of its layer are; the switch outlives a clone.
     /// </summary>

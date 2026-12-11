@@ -1,10 +1,8 @@
 // Texte von core.mapeditor für die formenden Modi: Klippen, Startpositionen, Häfen, Routen, Kopieren, Drehen (Schlüssel TAB Text)
-!core.mapeditor.cliffs.help	Links ziehen: gewähltes Werkzeug · rechts ziehen: das andere · loslassen formt den Boden · Strg + Mausrad: Radius
+!core.mapeditor.cliffs.help	Links ziehen: gewähltes Werkzeug · rechts ziehen: das andere · Strg + Mausrad: Radius (Entfernen)
 !core.mapeditor.cliffs.add	Klippe setzen
 !core.mapeditor.cliffs.remove	Klippe entfernen
 !core.mapeditor.cliffs.coast	Küste als Klippe
-!core.mapeditor.cliffs.height	Klippenhöhe
-!core.mapeditor.cliffs.slope	Verbleibender Hang
 !core.mapeditor.cliffs.stop	Klippen halten Werkzeuge auf
 !core.mapeditor.overlay.cliffs	Klippen
 !core.mapeditor.starts.help	Linksklick: Startposition des nächsten Spielers setzen oder eine wählen · Rechtsklick: entfernen
@@ -48,6 +46,7 @@
 !core.mapeditor.copy.resources	Rohstoffe
 !core.mapeditor.copy.ambients	Umgebungsgeräusche
 !core.mapeditor.copy.caves	Höhlen
+!core.mapeditor.copy.replace	Vorhandenes ersetzen
 !core.mapeditor.copy.flipx	Spiegeln in x
 !core.mapeditor.copy.flipy	Spiegeln in y
 !core.mapeditor.copy.height	Höhe

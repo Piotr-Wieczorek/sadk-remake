@@ -298,11 +298,15 @@ public sealed class MapCopy
         // a cell is put down when one of its copied vertices lands where the tools reach, as the original's records carry their
         // cell's objects with each vertex (a cell at the disc's rim keeps its sample vertex outside it)
         var cells = new HashSet<MapPos>();
+        var vertices = new List<FinePos>();
         foreach (var v in Vertices)
         {
             var t = Target(v.X, v.Y);
-            if (map.InVertexGrid(t) && isReached(t)) cells.Add(HexGrid.CellOfVertex(t));
+            if (!map.InVertexGrid(t) || !isReached(t)) continue;
+            cells.Add(HexGrid.CellOfVertex(t));
+            vertices.Add(t);
         }
+        if (o.Replace) done += Clear(edit, o, cells, vertices);
         foreach (var c in Cells)
         {
             var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
@@ -352,6 +356,42 @@ public sealed class MapCopy
                 edit.AddDoodad(doodad, t);
                 done++;
             }
+        return done;
+    }
+
+    // Replace what is there (PasteOptions.Replace): the target's objects of the layers put down and of the types taken, away
+    static int Clear(MapEditing edit, PasteOptions o, IEnumerable<MapPos> cells, IEnumerable<FinePos> vertices)
+    {
+        var map = edit.Map;
+        var world = edit.World;
+        var registry = world.Registry;
+        var ambients = world.System<AmbientSystem>();
+        int done = 0;
+        bool Taken(RegistryEntry? type) => type is null || o.Takes(type);
+        foreach (var cell in cells)
+        {
+            if (o.Deposits && edit.DepositAt(cell) is { } d && Taken(d.Type) && edit.Remove(d.Id)) done++;
+            if (o.Animals)
+                while (edit.AnimalAt(cell) is { } a && Taken(a.Type) && edit.Remove(a.Id)) done++;
+            if (o.Resources && map.ResourceAt(cell) is { Type: not -1 } r
+                && (registry is null || !registry.TryGetById(BaseKinds.Good, r.Type, out var good) || o.Takes(good)))
+            {
+                edit.SetResource(cell, CellResource.None);
+                done++;
+            }
+            if (o.Ambients && ambients.FindAt(cell) is >= 0 and var i
+                && (registry is null || !registry.TryGetById(BaseKinds.Sound, ambients.Ambients[i].Sound, out var sound) || o.Takes(sound))
+                && edit.RemoveAmbientAt(cell))
+                done++;
+            if (o.Caves && edit.SpawnAt(cell) is { Type: { Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } cave } s
+                && o.Takes(cave) && edit.Remove(s.Id))
+                done++;
+        }
+        if (o.Doodads || o.BlockingDoodads)
+            foreach (var v in vertices)
+                if (edit.DoodadAt(v) is { } dd && (dd.Type?.Definition is DoodadDef { Blocking: true } ? o.BlockingDoodads : o.Doodads)
+                    && Taken(dd.Type) && edit.Remove(dd.Id))
+                    done++;
         return done;
     }
 

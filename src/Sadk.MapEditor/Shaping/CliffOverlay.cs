@@ -5,9 +5,10 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Shaping;
 
 /// <summary>
-/// The cliffs drawn on the map (docs/remake/map-editor.md §4.3, Cliff mode: shown in red): every edge the game's cliff pass sees
-/// as a cliff (<see cref="CliffEdges"/>) a red band along the edge between its two cells, following the ground. Shown in every
-/// mode, since cliffs stop the tools; drawn again when the heights change.
+/// The cliffs drawn on the map (docs/remake/map-editor.md §4.3, Cliff mode: shown in red): every marked edge
+/// (<see cref="CliffMarks"/>) a red band along the edge between its two cells, following the ground. Only what Cliff mode drew:
+/// the game's own cliff cells are not drawn here (the status bar names a cell's flags). Shown in every mode, since the drawn
+/// cliffs stop the tools; drawn again when the marks or the heights change.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class CliffOverlay : IEditorOverlay
@@ -31,6 +32,7 @@ public sealed class CliffOverlay : IEditorOverlay
         this.context = context;
         Node = new Node3D { Name = "Cliffs" };
         Node.Ready += Redraw;
+        context.Cliffs.Changed += Dirty;
     }
 
     public Node3D Node { get; }
@@ -50,12 +52,12 @@ public sealed class CliffOverlay : IEditorOverlay
         if (!dirty || !GodotObject.IsInstanceValid(Node)) return;
         dirty = false;
         drawn?.QueueFree();
-        drawn = Draw(context, context.Cliffs.All(), Colour);
+        drawn = Draw(context, context.Cliffs.Marked(), Colour);
         if (drawn is not null) Node.AddChild(drawn);
     }
 
     /// <summary>
-    /// A band along each edge (its named form, <see cref="CliffEdges.Edge"/>), in a colour; null for none.
+    /// A band along each edge (its stored form, <see cref="CliffMarks.Edge"/>), in a colour; null for none.
     /// </summary>
     public static MeshInstance3D? Draw(EditorContext c, IEnumerable<(MapPos Cell, int Dir)> edges, Color colour)
     {
@@ -109,5 +111,10 @@ public sealed class CliffOverlay : IEditorOverlay
         }
     }
 
-    public void Dispose() => drawn = null;
+    // the marks are the session's and outlive the view
+    public void Dispose()
+    {
+        context.Cliffs.Changed -= Dirty;
+        drawn = null;
+    }
 }

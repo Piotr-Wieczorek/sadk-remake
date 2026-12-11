@@ -4,6 +4,7 @@ using Core.Game.Editing;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.MapEditor.Objects;
+using Core.MapEditor.Shaping;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -66,6 +67,64 @@ public static class MapResize
     public static int StartSearch { get; set; } = 6;
 
     /// <summary>
+    /// The cliffs drawn on the old map (<see cref="CliffMarks"/>, Cliff mode) moved onto the new one, with their switches: an edge
+    /// of the new map is marked when the centres of its two cells, taken back onto the old map (<see cref="ResizePlan.ToOld"/>),
+    /// lie in two old cells a marked edge parts (the walk from one to the other, a step at a time towards it, crosses one).
+    /// Placed freely, that is the marks moved whole (the odd rows' half cell too); stretched, a drawn wall stays closed, as thick
+    /// as one edge. A cell whose centre falls outside the old map (added land) parts nothing.
+    /// </summary>
+    public static void MoveCliffs(CliffMarks old, ResizePlan plan, CliffMarks into)
+    {
+        into.CliffsStop = old.CliffsStop;
+        into.CoastIsCliff = old.CoastIsCliff;
+        if (old.Count == 0) return;
+        var back = new MapPos?[plan.Width * plan.Height];
+        for (int y = 0; y < plan.Height; y++)
+            for (int x = 0; x < plan.Width; x++)
+                back[y * plan.Width + x] = OldCell(plan, new MapPos(x, y));
+        for (int y = 0; y < plan.Height; y++)
+            for (int x = 0; x < plan.Width; x++)
+            {
+                var c = new MapPos(x, y);
+                if (back[y * plan.Width + x] is not { } a) continue;
+                for (int dir = 0; dir < 3; dir++)
+                {
+                    var n = HexGrid.Step(c, dir);
+                    if (plan.InNew(n) && back[n.Y * plan.Width + n.X] is { } b && a != b && Parted(old, a, b)) into.Set(c, dir, true);
+                }
+            }
+    }
+
+    // the old cell under a new cell's centre, or none when the centre lies outside the old map
+    static MapPos? OldCell(ResizePlan plan, MapPos c)
+    {
+        var (gx, gy) = plan.ToOld(4 * c.X + 2 * (c.Y & 1), 4 * c.Y);
+        var o = ResizePlan.NearestCell(gx, gy, plan.OldWidth, plan.OldHeight);
+        double dx = gx - (4 * o.X + 2 * (o.Y & 1)), dy = (gy - 4 * o.Y) * ResizePlan.RowStep;
+        // within the hexagon's corners (4 / √3 from its centre, in the lattice's x units)
+        return dx * dx + dy * dy <= 16.0 / 3 + 1e-6 ? o : null;
+    }
+
+    // whether a marked edge lies on the way from one old cell to another, a step at a time towards it
+    static bool Parted(CliffMarks old, MapPos a, MapPos b)
+    {
+        var at = a;
+        while (at != b)
+        {
+            int best = 0, bestD = int.MaxValue;
+            for (int dir = 0; dir < 6; dir++)
+                if (HexGrid.Distance(HexGrid.Step(at, dir), b) is var d && d < bestD)
+                {
+                    bestD = d;
+                    best = dir;
+                }
+            if (old.IsMarked(at, best)) return true;
+            at = HexGrid.Step(at, best);
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Resizes the open map: a new session of the new size with the old one's name, package and format (its history its own
     /// until <see cref="ResizeStep.Commit"/> hands it the old one's), and the notes of what was left out. The old session is not
     /// changed.
@@ -102,6 +161,7 @@ public static class MapResize
         finally { edit.End(); }
         edit.Map.RebuildContinents();
         session.Follow(from);
+        MoveCliffs(from.Cliffs, plan, session.Cliffs);
         var moved = new List<NamedPoint>();
         foreach (var p in from.NamedPoints.All)
         {

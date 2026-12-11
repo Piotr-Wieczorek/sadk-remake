@@ -195,6 +195,23 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     /// selection when there is one, and over the clicked cell's texture alone with "check texture"; a click outside the selection
     /// fills nothing.
     /// </summary>
+    /// <summary>
+    /// A fill on the detailed grid (doodads) puts its entry at every vertex of the filled cells, each vertex once and with its
+    /// nearest cell, so a whole map's fill reaches every vertex; on cells it is one place per cell at its sample vertex.
+    /// </summary>
+    [Fact]
+    public void AFillOnTheDetailedGridReachesEveryVertexOnce()
+    {
+        if (!MatchKit.Available) return;
+        var map = Open("MP_2P_steinfjord").System<MapSystem>();
+        var cells = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width)).ToList();
+        var places = FillMode.Places(map, cells, onVertices: true).ToList();
+        Assert.Equal(map.VertexWidth * map.VertexHeight, places.Select(p => p.Vertex).Distinct().Count());
+        Assert.Equal(places.Count, places.Select(p => p.Vertex).Distinct().Count());
+        Assert.All(places, p => Assert.Equal(HexGrid.NearestCell(p.Vertex, map.Width, map.Height), p.Cell));
+        Assert.Equal(cells.Select(c => c.SampleVertex), FillMode.Places(map, cells, onVertices: false).Select(p => p.Vertex));
+    }
+
     [Fact]
     public void FillStopsAtTheCoastAndTheSelection()
     {

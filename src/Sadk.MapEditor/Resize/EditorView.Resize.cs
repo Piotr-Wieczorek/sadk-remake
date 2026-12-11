@@ -32,16 +32,17 @@ public sealed partial class EditorView
     }
 
     /// <summary>
-    /// The editor's file of the open map, and the one of the map after a resize: the same parts with the named points of the new
-    /// session (moved with the map).
+    /// The editor's file of the open map, and the one of the map after a resize: the same parts with the named points and the
+    /// drawn cliffs of the new session (moved with the map).
     /// </summary>
     internal (XElement? Before, XElement? After) ResizeSidecars(EditorSession after)
     {
         if (Context is not { } c) return (null, null);
         var before = MapPackages.EditorXml(c);
         var result = before is null ? new XElement("Editor", new XAttribute("version", 1)) : new XElement(before);
-        result.Elements("Part").Where(e => (string?)e.Attribute("id") == NamedPoints.PartId).Remove();
+        result.Elements("Part").Where(e => (string?)e.Attribute("id") is NamedPoints.PartId or Shaping.CliffMarks.SidecarId).Remove();
         if (after.NamedPoints.Save() is { } points) result.Add(new XElement("Part", new XAttribute("id", NamedPoints.PartId), points));
+        if (after.Cliffs.ToXml() is { } cliffs) result.Add(new XElement("Part", new XAttribute("id", Shaping.CliffMarks.SidecarId), cliffs));
         return (before, result.HasElements ? result : null);
     }
 }

@@ -71,11 +71,8 @@
 !core.mapeditor.icon.logic	Logical editor
 !core.mapeditor.option.radius	Radius
 !core.mapeditor.option.strength	Strength
-!core.mapeditor.heights.help	Left: raise · right: lower (held) · Space: smooth · Shift, Ctrl: faster · Ctrl + wheel: radius
-!core.mapeditor.heights.help.smooth	Left or right: smooth (held) · Space: raise and lower · Shift, Ctrl: faster · Ctrl + wheel: radius
-!core.mapeditor.heights.smooth	Smooth (Space)
-!core.mapeditor.heights.smoothing	Heights: smoothing
-!core.mapeditor.heights.raising	Heights: raising and lowering
+!core.mapeditor.heights.help	Left: raise · right: lower (held) · Space + left: smooth · Shift, Ctrl: faster · Ctrl + wheel: radius
+!core.mapeditor.heights.smooth	Smooth
 !core.mapeditor.message.changed	{0:N0} places changed
 !core.mapeditor.message.undone	Undone: {0}
 !core.mapeditor.message.redone	Redone: {0}

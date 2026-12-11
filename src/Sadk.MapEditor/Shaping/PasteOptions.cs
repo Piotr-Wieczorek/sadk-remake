@@ -112,6 +112,14 @@ public sealed class PasteOptions
     public HeightPaste Height { get; set; } = HeightPaste.NoChange;
 
     /// <summary>
+    /// Whether the paste replaces what is there (the remake's; the maintainer's tester, 2026-12-11): the target's objects of every
+    /// layer the paste puts down and of every type not switched off (<see cref="Skipped"/>) are taken away first, so the target
+    /// holds what the source holds, and what the source does not have is gone. Off (at first), the paste only adds, where the
+    /// target is free, as the original's does.
+    /// </summary>
+    public bool Replace { get; set; }
+
+    /// <summary>
     /// The types left out of their layers (<see cref="SkipKey"/>): a layer puts down only the types it takes (the remake's; the
     /// maintainer's tester, 2026-12-11: a very fine choice of what is copied over). Kept while the editor runs, across copies and
     /// presets, so a type switched off stays off for the next copy.
