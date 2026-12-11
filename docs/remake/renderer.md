@@ -1294,7 +1294,8 @@ instead of 0.25), and the final pixel colour is known only after Godot's light p
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`
   (a fire emitter at the box centre on its first visible frame), `mapobject.routebuoy` (bobbing in the vertex shader;
-  `Buoy_Fire` while the route is established and has a ship assigned, the maintainer, 2026-12-10), `mapobject.flag` (owner colour, wave),
+  `Buoy_Fire` while one of the route's assigned ships is a live ship, `RouteBuoy::Tick` S 006dbd10, from the route's state on
+  every sampled frame, a loaded save's included; `RouteBuoyFires` [implemented]), `mapobject.flag` (owner colour, wave),
   `mapobject.plain`.
 - **Level fade**: `DepositDepleted` starts the 20-tick fade (the pile sinks by `level × extentY`); removal follows.
 - **Foliage as opaque cutouts** (maintainer, 2026-10-15): the elements the original blends (blend mode 1 and the

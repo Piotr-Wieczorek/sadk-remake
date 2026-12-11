@@ -22,6 +22,7 @@ public sealed class WorldFeeds : IDisposable
     readonly AnimalFeed animals = new();
     DepositGrowth? growth;
     MapChangeRelay? mapChanges;
+    RouteBuoyFires? buoyFires;
     EntrancePasses? doors;
     SettlerFeed? settlers;
     ShipFeed? ships;
@@ -68,6 +69,10 @@ public sealed class WorldFeeds : IDisposable
         var shown = c.World;
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, shown.Map!);
+        // the sea route buoys' fire (RouteBuoy::Tick S 006dbd10)
+        if (renderer.Layer<ObjectLayer>() is { } buoyObjects)
+            buoyFires = new RouteBuoyFires(renderer.Services.Get<Particles.IParticles>(), buoyObjects, map.Geometry,
+                renderer.Services.Get<FogOfWar.IFogOfWar>());
         if (renderer.Layer<BuildingLayer>() is { } layer)
         {
             layer.Source = Buildings;
@@ -198,7 +203,11 @@ public sealed class WorldFeeds : IDisposable
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
-            using (FrameProfile.Time("feeds.objects")) Objects.Apply(e);
+            using (FrameProfile.Time("feeds.objects"))
+            {
+                Objects.Apply(e);
+                buoyFires?.Apply(e);
+            }
             using (FrameProfile.Time("feeds.buildings")) Buildings.Apply(e);
             using (FrameProfile.Time("feeds.streets")) streets.Apply(e);
             using (FrameProfile.Time("feeds.growth")) growth?.Apply(e);
@@ -233,6 +242,7 @@ public sealed class WorldFeeds : IDisposable
         if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(world, characters, map.Geometry);
         goods?.Sample(world);
         Buildings.Sample(world);
+        buoyFires?.Sample(world);
     }
 
     /// <summary>
