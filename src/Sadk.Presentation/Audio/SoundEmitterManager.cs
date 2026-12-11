@@ -30,6 +30,9 @@ public sealed class SoundEmitterManager
     static int nextKey;
     // +0x28: applied to the channels started later
     bool paused;
+    // the remake's hold (the map editor's preview of one ambient sound): the channels silent as while paused, apart from the
+    // game's pause, so neither ends the other
+    bool held;
 
     internal SoundEmitterManager(SoundSystem owner, ISoundOutput output)
     {
@@ -170,7 +173,7 @@ public sealed class SoundEmitterManager
             channels[channel] = record;
             soundToChannel[emitter.SoundId] = channel;
             UpdateChannelVolume(record, listener, dt);
-            output.SetPaused(channel, paused);
+            output.SetPaused(channel, paused || held);
             owner.NoteStarted("emitter", emitter.Record.Id, emitter.SoundId);
         }
     }
@@ -223,7 +226,26 @@ public sealed class SoundEmitterManager
     internal void SetPausedAll(bool on)
     {
         paused = on;
-        foreach (var r in channels.Values) output.SetPaused(r.Channel, on);
+        ApplyPause();
+    }
+
+    /// <summary>
+    /// The ambient sounds held silent or let go again (<see cref="AudioService.AmbientsHeld"/>): the channels, and the ones
+    /// started later, paused while held or paused.
+    /// </summary>
+    public bool Held
+    {
+        get => held;
+        set
+        {
+            held = value;
+            ApplyPause();
+        }
+    }
+
+    void ApplyPause()
+    {
+        foreach (var r in channels.Values) output.SetPaused(r.Channel, paused || held);
     }
 
     /// <summary>

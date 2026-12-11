@@ -28,7 +28,7 @@
 !core.mapeditor.format.same	The map already has this format.
 !core.mapeditor.format.done	The map's format is {0} ({1} places changed).
 !core.mapeditor.format.nopreview	The preview could not be rendered: the original files lack <name>.bmp, without which the original crashes; save again.
-!core.mapeditor.format.written	The original files of {0} are in {1}.
+!core.mapeditor.format.written	The original files of {0} are in {1}. Copy the files into Documents\SAdK\maps to play the map in the original.
 !core.mapeditor.check.original.namedot	The map's name {0} has a dot: the original asks for its environment as {1} (LoadMapEnvData cuts the name at its last dot).
 !core.mapeditor.check.original.namelong	The map's name {0} has {1} characters; DnG-AdK-Mapedit allows {2} at most.
 !core.mapeditor.check.original.noguid	The map has no valid identity (UUID): the original matches maps by it.

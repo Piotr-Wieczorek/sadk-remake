@@ -53,7 +53,7 @@
 !core.mapeditor.copy.flipy	Spiegeln in y
 !core.mapeditor.copy.height	Höhe
 !core.mapeditor.copy.height.off	Aus
-!core.mapeditor.copy.height.nochange	Unverändert
+!core.mapeditor.copy.height.copy	Kopieren
 !core.mapeditor.copy.height.add	Addieren
 !core.mapeditor.copy.height.subtract	Abziehen
 !core.mapeditor.copy.name	Name der Kopie

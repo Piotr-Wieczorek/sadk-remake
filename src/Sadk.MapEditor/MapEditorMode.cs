@@ -249,10 +249,11 @@ public sealed partial class EditorView : Node3D
 
     /// <summary>
     /// The editor's sound is a match's (<see cref="Sadk.Presentation.Audio.MatchAudio"/> over the standing world, with the
-    /// editor's clock): the main menu's music hands over to the game's music, the listener follows the camera, and the map's
-    /// ambient sounds play where they lie. The editor's world sets no player up (no slot is active, no tribe chosen), so the
-    /// playlist gets every tribe's tracks (<see cref="Sadk.Presentation.Audio.GameMusicState.AddEveryTribe"/>; with no tracks
-    /// the menu's theme played on); the battle loop never comes, nothing fights. An ambient sound placed, removed, undone or
+    /// editor's clock) without music (the maintainer, 2026-12-11: the editor plays no music; the main menu's theme stops,
+    /// <see cref="Sadk.Presentation.Audio.MatchAudio.StopMusic"/>, and plays again when the main menu is back): the listener
+    /// follows the camera, and the map's ambient sounds play where they lie, held silent while the object list plays one alone
+    /// (<see cref="Objects.SoundPreview"/>). The editor's world sets no player up (no slot is active, no tribe chosen), so no
+    /// tribe's tracks join the playlist and the battle loop never comes. An ambient sound placed, removed, undone or
     /// redone is heard at once (<see cref="Publish"/>), as the original's editor hands its list's changes to the sound
     /// (<c>Sound_AddEmitterAtCell</c> S 0078c320, <c>Sound_RemoveEmitterAtCell</c> S 0078c370).
     /// </summary>
@@ -263,7 +264,7 @@ public sealed partial class EditorView : Node3D
         audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, world, Clock, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), -1);
         AddChild(audio);
-        audio.Music?.AddEveryTribe();
+        audio.StopMusic();
         // the world's list, not the file's: after a test play the editor comes back with its unsaved changes
         foreach (var a in c.Edit.Ambients) audio.AddEmitter(a.Sound, AmbientPlace(a.Cell));
     }
@@ -285,7 +286,7 @@ public sealed partial class EditorView : Node3D
     Control? uiRoot;
     EditorKeyboard? keyboard;
 
-    // the game's music in the editor instead of the main menu's (the maintainer, 2026-12-10)
+    // the world's ambient sounds, without music
     Sadk.Presentation.Audio.MatchAudio? audio;
 
     public override void _Ready()

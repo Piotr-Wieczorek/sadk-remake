@@ -212,6 +212,36 @@ public sealed class AudioTests
         Assert.DoesNotContain(output.Channels.Values, c => c.Paused);
     }
 
+    /// <summary>
+    /// The map editor's hold of the world's ambient sounds (<see cref="SoundEmitterManager.Held"/>, while its object list plays one
+    /// sound alone): the ambient channels pause, those started meanwhile start paused, the effects play on; the hold and the game's
+    /// pause do not end each other.
+    /// </summary>
+    [Fact]
+    public void AHoldSilencesTheAmbientSoundsApartFromThePause()
+    {
+        var (sys, output) = System(Rec(1, "steps", audibleSq: 1e6f), Rec(4, "beach", SoundType.Ambient, volume: 64, r: 50),
+            Rec(5, "birds", SoundType.Ambient, volume: 64, r: 50));
+        sys.Emitters.Add(4, Vector3.Zero);
+        sys.Update(0.1f);
+        sys.Emitters.Held = true;
+        sys.Play3D(1, Vector3.Zero);
+        sys.Emitters.Add(5, Vector3.Zero);
+        sys.Update(0.1f);
+        Assert.All(output.Channels.Values.Where(c => c.Bus == AudioBuses.Ambience), c => Assert.True(c.Paused));
+        Assert.Equal(2, output.Channels.Values.Count(c => c.Bus == AudioBuses.Ambience));
+        Assert.DoesNotContain(output.Channels.Values, c => c.Bus == AudioBuses.Effects && c.Paused);
+        // the pause ends while held: still silent; the hold ends while paused: still paused
+        sys.PauseAll();
+        sys.ResumeAll();
+        Assert.All(output.Channels.Values.Where(c => c.Bus == AudioBuses.Ambience), c => Assert.True(c.Paused));
+        sys.PauseAll();
+        sys.Emitters.Held = false;
+        Assert.All(output.Channels.Values.Where(c => c.Bus == AudioBuses.Ambience), c => Assert.True(c.Paused));
+        sys.ResumeAll();
+        Assert.DoesNotContain(output.Channels.Values, c => c.Paused);
+    }
+
     // ── emitters ──
 
     [Fact]

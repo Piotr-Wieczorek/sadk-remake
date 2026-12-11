@@ -53,7 +53,7 @@
 !core.mapeditor.copy.flipy	Flip y
 !core.mapeditor.copy.height	Height
 !core.mapeditor.copy.height.off	Off
-!core.mapeditor.copy.height.nochange	No change
+!core.mapeditor.copy.height.copy	Copy
 !core.mapeditor.copy.height.add	Add
 !core.mapeditor.copy.height.subtract	Subtract
 !core.mapeditor.copy.name	Name of the copy

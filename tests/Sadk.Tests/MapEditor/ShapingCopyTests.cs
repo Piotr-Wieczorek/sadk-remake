@@ -300,7 +300,7 @@ public sealed class ShapingCopyTests
         var presets = PastePresets.Read(MatchKit.Vfs, log.Add);
         Assert.Empty(log);
         Assert.Equal(new[] { "Height", "HeightAdd", "HeightSub", "Doodads", "Deposit" }, presets.Select(p => p.Name));
-        Assert.Equal(HeightPaste.NoChange, presets[0].Height);
+        Assert.Equal(HeightPaste.Copy, presets[0].Height);
         Assert.Equal(HeightPaste.Add, presets[1].Height);
         Assert.Equal(HeightPaste.Subtract, presets[2].Height);
         Assert.True(presets[3].Doodads && presets[3].BlockingDoodads && presets[3].Height == HeightPaste.Off && !presets[3].Patterns);

@@ -242,6 +242,17 @@ public sealed partial class AudioService : Node, IEffectSounds
     public void RemoveEmitter(int id, Vector3 position) => System.Emitters.Remove(id, position);
 
     /// <summary>
+    /// The world's ambient sounds held silent (their channels paused, and those started meanwhile), as while a match is paused
+    /// but apart from that pause: the map editor holds them while it plays one sound of its list alone (the maintainer,
+    /// 2026-12-11), and lets them go when that ends.
+    /// </summary>
+    public bool AmbientsHeld
+    {
+        get => System.Emitters.Held;
+        set => System.Emitters.Held = value;
+    }
+
+    /// <summary>
     /// The listener (<c>FSOUND_3D_Listener_SetAttributes</c>), set every frame by whoever shows a world (in a match by the rule
     /// of <see cref="AudioMath.Listener"/>).
     /// </summary>

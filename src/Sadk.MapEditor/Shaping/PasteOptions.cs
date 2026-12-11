@@ -16,8 +16,8 @@ public enum HeightPaste
     /// <summary>0: the heights are not copied.</summary>
     Off,
 
-    /// <summary>1 (any value but 0, 2, 3): the copied heights as they are.</summary>
-    NoChange,
+    /// <summary>1 (any value but 0, 2, 3): the copied heights as they are ("Copy"; the maintainer's tester, 2026-12-11).</summary>
+    Copy,
 
     /// <summary>2: the copied heights added to the ground where it is put down.</summary>
     Add,
@@ -109,7 +109,7 @@ public sealed class PasteOptions
     public bool FlipY { get; set; }
 
     /// <summary><c>heightMode</c>.</summary>
-    public HeightPaste Height { get; set; } = HeightPaste.NoChange;
+    public HeightPaste Height { get; set; } = HeightPaste.Copy;
 
     /// <summary>
     /// Whether the paste replaces what is there (the remake's; the maintainer's tester, 2026-12-11): the target's objects of every
@@ -213,7 +213,7 @@ public sealed class PasteOptions
         0 => HeightPaste.Off,
         2 => HeightPaste.Add,
         3 => HeightPaste.Subtract,
-        _ => HeightPaste.NoChange,
+        _ => HeightPaste.Copy,
     };
 }
 

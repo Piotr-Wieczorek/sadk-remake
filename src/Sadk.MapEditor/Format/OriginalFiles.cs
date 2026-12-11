@@ -30,7 +30,9 @@ namespace Core.MapEditor;
 /// script.</description></item>
 /// </list>
 /// They go into <see cref="Folder"/> (<c>&lt;user data&gt;/maps/original/&lt;name&gt;/</c>, beside the packages, which File, Open
-/// user maps folder shows), from where the map maker copies them into the original's map folder.
+/// user maps folder shows), from where the map maker copies them into the original's folder of user maps,
+/// <c>Documents\SAdK\maps\</c> (where the maintainer saw a map saved so load and play in the original, 2026-12-11, its preview
+/// shown; <c>ResourcePath::ctor</c> S 004bdc60 looks for the preview there after <c>[data]\maps\freeGameMaps</c>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class OriginalFiles

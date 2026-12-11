@@ -27,12 +27,14 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
   match's (`WorldFeeds` with a `FeedTarget`), so the view shows each change as the game would. Because nothing ticks it,
   the editor holds the concrete world, the one exception to the presentation's views-only rule (sim-boundary.md §4,
   `Repository/ClientBoundaryTests`); test play runs a match like any other.
-- **Its sound is a match's** (the maintainer, 2026-12-10): opening the editor hands the main menu's music over to the game's
-  (the match's audio, `MatchAudio`, over the standing world with the editor's clock: every tribe's music, since the editor's
-  world sets no player up; the battle loop never comes), the listener follows the camera and the map's ambient sounds play
-  where they lie, an ambient sound placed, removed, undone or redone at once (the original's editor hands its list's changes
-  to the sound: `Sound_AddEmitterAtCell` S 0078c320, `Sound_RemoveEmitterAtCell` S 0078c370); leaving it gives the main
-  menu its music back [implemented].
+- **Its sound is a match's without music** (the maintainer, 2026-12-10; no music since 2026-12-11): opening the editor stops
+  the main menu's music and leaves the playlist empty (the match's audio, `MatchAudio`, over the standing world with the
+  editor's clock, `MatchAudio.StopMusic`; the editor's world sets no player up, so no tribe's tracks join and the battle loop
+  never comes); the listener follows the camera and the map's ambient sounds play where they lie, an ambient sound placed,
+  removed, undone or redone at once (the original's editor hands its list's changes to the sound: `Sound_AddEmitterAtCell`
+  S 0078c320, `Sound_RemoveEmitterAtCell` S 0078c370). While the object list plays an ambient sound on a click, the map's
+  ambient sounds are held silent (`AudioService.AmbientsHeld`, apart from the game's pause), so the one chosen is heard alone.
+  Leaving the editor gives the main menu its music back [implemented].
 - Its UI is layout XML like every moddable UI (no `.tscn`, the design rule "UI from layouts"), and its parts are open
   registries: a mod adds categories, brushes, generator settings, menu entries and panels.
 
@@ -538,7 +540,7 @@ tests `MirrorTests`]
   start positions move with it; put elsewhere, they are copied as new players after the last. [implemented]
 
 **2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part or the rectangle
-holds), the height (Copy's off, no change, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
+holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
 part loses the objects of the types it takes and gets the original's; a type switched off stays as it is there.
 
 | Layer | What happens |
@@ -1005,7 +1007,7 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   target is free, as the original's does. Rotate shares it.
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
-- **Height**: **off** (the heights are not copied), **no change** (copied as they are), **add** (the copied relief over
+- **Height**: **off** (the heights are not copied), **copy** (copied as they are; the maintainer's tester, 2026-12-11: "no change" read as "off"), **add** (the copied relief over
   its lowest vertex added to the ground where it is put down: a hill on a slope stays a hill), **subtract** (taken away
   from it: a hollow) [implemented]. The heights go down first and the ground's cliff markers follow them before any object
   is placed, so each object is tested against the ground it lands on. [original-bug] S 00602780: the original pastes cell
@@ -1050,7 +1052,7 @@ players (the maintainer, 2026-12-10). The remake's own tool: the original's edit
 the part that is copied. The targets are the same triangle turned about the centre, partly transparent and blue, without
 a border: where the copies land; a target switched off is drawn faint.
 
-- **What is copied** and **Height** (**off**, **no change**, **add**, **subtract**): Copy's, the same options and the same
+- **What is copied** and **Height** (**off**, **copy**, **add**, **subtract**): Copy's, the same options and the same
   rows in the tool panel (Copy's flips are not offered); the tree lists the held triangle's types (none while it turns).
 - **Exact on this grid**: the vertices form an equilateral triangular lattice (`graphics.xml` `<Map scaling="1.5 0.001
   1.2990375"/>`: the rows' step is the columns' times √3/2, rendering.md §2.1), and so do the cells' centres; a turn
@@ -1357,8 +1359,14 @@ The Remake format holds everything above; an original map opened in the editor k
   stay in both formats). [TODO] the brushes still place a mod's entry they name (Check map reports it).
 - **Save in the Original format** (`OriginalFiles`) writes the package as in the Remake format (so the remake lists and
   reopens the map; without the Remake-only parts above) and, made from it, the original files into
-  `<user data>/maps/original/<name>/` (File, Open user maps folder shows it), from where the map maker copies them into
-  the original's `data\maps\freeGameMaps` (or `campaignMaps`): `<name>.s2m` (the package's world part, encrypted as the
+  `<user data>/maps/original/<name>/` (File, Open user maps folder shows it), from where the map maker copies them, the
+  files themselves and not their folder, into the original's own folder of user maps, `Documents\SAdK\maps\` (or its
+  `data\maps\freeGameMaps`, `campaignMaps`). [PROVEN: the maintainer, 2026-12-11: a map saved so loads and plays in the
+  original, its preview shown from `Documents\SAdK\maps\`. [known] The original looks for a preview at
+  `[data]\maps\freeGameMaps\<name>.bmp`, then `Documents\SAdK\maps\<name>.bmp`, then
+  `Documents\SAdK\mp_saves\<name>.mps.bmp` (`ResourcePath::ctor` S 004bdc60, kind 3, the map list scanning each folder
+  flat, `MapSelect_FillMapList` S 00614ec0). From the game's `freeGameMaps` the maintainer saw no preview; the file is the
+  shipped previews' form to the byte, so the cause lies outside it, [TODO] not found.] The files: `<name>.s2m` (the package's world part, encrypted as the
   shipped maps are), `<name>.bin` (the package's `world/environment.xml` written back, `EnvDataBin`, the inverse of
   `MapEnvData::LoadBin` S 006aea80; every shipped `.bin` written again gives its bytes back), `<name>.bmp` (Save's
   preview in the shipped previews' form: 128 × 128, 32 bits, bottom-up, 72 dpi, 65,592 bytes, `BmpWriter`), `<name>.lua`
@@ -1429,7 +1437,7 @@ The maintainer's split (2026-12-10):
 Version 1 is built [implemented, 2026-12-11; play-tested by the maintainer, 2026-12-11]: the editor as the built-in mod
 `core.mapeditor` (`src/Sadk.MapEditor`, data in `src/Base/core.mapeditor`), opened from the main menu's Extras panel
 (`core.mapeditor.open {map?, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?}`); set-up mode, the grid-bit passes
-and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's music and ambient sounds
+and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's ambient sounds (no music)
 (§1); all twelve modes of §4.3 and the object and brush lists of §4.2; File, View, Tools, Move to and Help of §3; test
 play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
 list, Buildings, Ships and Chests (with the sectioned format, version 3).

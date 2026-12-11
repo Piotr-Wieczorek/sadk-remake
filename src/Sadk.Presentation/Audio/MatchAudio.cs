@@ -95,6 +95,19 @@ public sealed partial class MatchAudio : Node
     public GameMusicState? Music => music;
 
     /// <summary>
+    /// No music while the world is shown (the map editor, which plays only its world's ambient sounds): the music playing stops
+    /// (the menu's theme, which a match's first track would fade out) and the playlist is left empty, as
+    /// <c>nMenu::System::StopMusic</c> S 005d9850 does with no game screen open. A world whose local slot has a tribe adds its
+    /// tracks again as it updates (<see cref="GameMusicState.Update"/>); the editor's world has none.
+    /// </summary>
+    public void StopMusic()
+    {
+        if (Closed) return;
+        audio!.System.StopMusic();
+        audio.Playlist.Reset();
+    }
+
+    /// <summary>
     /// The world's ambient emitters join the engine's audio once the match's world is shown (<c>Ambients::PostLoad</c>
     /// S 005366f0 hands every record to the <c>nGame::Sound</c> observer, whose <c>Sound_AddEmitterAtCell</c> S 0078c320 adds
     /// an emitter of the record's sound at the place, in record order). The game hands them over as data (in core.game the

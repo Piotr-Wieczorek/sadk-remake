@@ -28,7 +28,7 @@
 !core.mapeditor.format.same	Die Karte hat dieses Format schon.
 !core.mapeditor.format.done	Das Format der Karte ist {0} ({1} Stellen geändert).
 !core.mapeditor.format.nopreview	Die Vorschau ließ sich nicht zeichnen: den Originaldateien fehlt <Name>.bmp, ohne die das Original abstürzt; speichere erneut.
-!core.mapeditor.format.written	Die Originaldateien von {0} liegen in {1}.
+!core.mapeditor.format.written	Die Originaldateien von {0} liegen in {1}. Kopiere die Dateien nach Dokumente\SAdK\maps, um die Karte im Original zu spielen.
 !core.mapeditor.check.original.namedot	Der Kartenname {0} enthält einen Punkt: das Original sucht seine Umgebung als {1} (LoadMapEnvData schneidet den Namen am letzten Punkt ab).
 !core.mapeditor.check.original.namelong	Der Kartenname {0} hat {1} Zeichen; DnG-AdK-Mapedit erlaubt höchstens {2}.
 !core.mapeditor.check.original.noguid	Die Karte hat keine gültige Kennung (UUID): das Original erkennt Karten daran.
