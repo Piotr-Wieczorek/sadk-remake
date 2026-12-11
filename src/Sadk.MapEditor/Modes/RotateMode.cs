@@ -18,7 +18,7 @@ namespace Core.MapEditor.Modes;
 /// again. Right click lets go of the centre.</item>
 /// </list>
 /// The tool panel chooses six or three players, the targets, and what is copied (Copy's categories and height,
-/// <see cref="PasteOptionsPanel"/>; the flips are Copy's alone). The cliff marks do not cut the triangles: the turn is a tool for
+/// <see cref="PasteOptionsPanel"/>; the flips are Copy's alone). The cliffs do not cut the triangles: the turn is a tool for
 /// the whole map. [TODO] the doc's drawing of the triangles as the cells they cover (hexagons per cell): a turn over a whole
 /// map covers some ten thousand cells, redrawn at every mouse move, so v1 draws the triangles as surfaces that follow the
 /// ground and the water.

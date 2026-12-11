@@ -126,7 +126,7 @@ public sealed class HeightsMode : EditorMode
             Context.Edit.SetHeight(centre, map.HeightAt(centre) + amount);
             return;
         }
-        // the disc the tools reach (the whole disc unless cliff marks stop it, EditorContext.Reach)
+        // the disc the tools reach (the whole disc unless cliffs stop it, EditorContext.Reach)
         int h0 = map.HeightAt(centre);
         foreach (var v in Context.Reach.Vertices(centre, radius))
         {

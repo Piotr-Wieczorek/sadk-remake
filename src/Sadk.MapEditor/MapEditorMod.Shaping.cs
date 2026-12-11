@@ -9,8 +9,7 @@ public sealed partial class MapEditorMod
 {
     /// <summary>
     /// The modes that shape the map, its players and its navy (docs/remake/map-editor.md §4.3): Cliff mode with the tools' reach,
-    /// Start positions, Harbours, Routes, Copy and Rotate; the cliff marks' overlay and their part of the editor's file, the
-    /// harbours' and routes' overlay and their kinds for the undo (<see cref="EditObjectKinds.Harbours"/>,
+    /// Start positions, Harbours, Routes, Copy and Rotate; the cliffs' overlay, the harbours' and routes' overlay and their kinds for the undo (<see cref="EditObjectKinds.Harbours"/>,
     /// <see cref="EditObjectKinds.ShipRoutes"/>).
     /// </summary>
     partial void LoadShaping(List<IDisposable> registrations)
@@ -44,8 +43,6 @@ public sealed partial class MapEditorMod
             c => new CliffOverlay(c))));
         registrations.Add(MapEditorParts.Overlays.Register(new EditorOverlay(NavyOverlay.Id, "!core.mapeditor.overlay.navy", 60, true,
             c => new NavyOverlay(c))));
-        registrations.Add(MapEditorParts.Sidecar.Register(new SidecarPart(CliffMarks.SidecarId, c => c.Cliffs.ToXml(),
-            (c, part) => c.Cliffs.FromXml(part))));
         registrations.Add(EditObjectKinds.Register(EditObjectKinds.Harbours));
         registrations.Add(EditObjectKinds.Register(EditObjectKinds.ShipRoutes));
         registrations.Add(new OpenedHandler(c =>

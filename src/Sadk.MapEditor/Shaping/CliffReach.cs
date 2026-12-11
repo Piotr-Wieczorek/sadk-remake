@@ -5,32 +5,31 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Shaping;
 
 /// <summary>
-/// The tools' reach with cliff marks (docs/remake/map-editor.md §4.3, Cliff mode): of a disc, only the part reached from its centre
-/// without crossing a marked edge (<see cref="CliffMarks"/>), or the coast while it counts as a cliff. Raising the land above a
-/// cliff leaves the ground below it alone; a beach painted with the coast as a cliff stops at the water. The remake's own rule.
+/// The tools' reach at cliffs (docs/remake/map-editor.md §4.3, Cliff mode): of a disc, only the part reached from its centre
+/// without crossing a cliff the game sees (<see cref="CliffEdges"/>) while cliffs stop the tools, or the coast while it counts as
+/// a cliff. Raising the land above a cliff leaves the ground below it alone; a beach painted with the coast as a cliff stops at
+/// the water. The remake's own rule.
 /// <para>
 /// The places are walked from the centre, step by step to their six neighbours inside the disc; a step between two vertices of
 /// different cells (each vertex belongs to its nearest cell, <see cref="HexGrid.NearestCell"/>, the cell whose hexagon holds it)
-/// crosses those cells' edge. The result keeps the hex walk's order (<see cref="HexGrid.Spiral(FinePos, int)"/>). Without marks
-/// and with the coast free it is the whole disc (<see cref="WholeDisc"/>).
+/// crosses those cells' edge. The result keeps the hex walk's order (<see cref="HexGrid.Spiral(FinePos, int)"/>). With both
+/// switches off it is the whole disc (<see cref="WholeDisc"/>).
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class CliffReach : IEditorReach
 {
-    readonly CliffMarks marks;
+    readonly CliffEdges cliffs;
     readonly MapSystem map;
     int[]? cellOfVertex;
 
-    public CliffReach(CliffMarks marks, MapSystem map)
+    public CliffReach(CliffEdges cliffs, MapSystem map)
     {
-        this.marks = marks;
+        this.cliffs = cliffs;
         this.map = map;
     }
 
-    bool Free => marks.Count == 0 && !marks.CoastIsCliff;
-
-    bool IsWater(MapPos c) => map.HasBits(c, GridBits.Water);
+    bool Free => cliffs.Free;
 
     public IEnumerable<FinePos> Vertices(FinePos centre, int radius)
     {
@@ -46,7 +45,7 @@ public sealed class CliffReach : IEditorReach
             {
                 var w = HexGrid.Step(v, dir);
                 if (!map.InVertexGrid(w) || HexGrid.Distance(w, centre) > radius || reached.Contains(w)) continue;
-                if (marks.Stops(cv, CellOf(w), IsWater)) continue;
+                if (cliffs.Stops(cv, CellOf(w))) continue;
                 reached.Add(w);
                 queue.Enqueue(w);
             }
@@ -67,7 +66,7 @@ public sealed class CliffReach : IEditorReach
             {
                 var n = HexGrid.Step(c, dir);
                 if (!map.InMap(n) || HexGrid.Distance(n, centre) > radius || reached.Contains(n)) continue;
-                if (marks.Stops(c, n, IsWater)) continue;
+                if (cliffs.Stops(c, n)) continue;
                 reached.Add(n);
                 queue.Enqueue(n);
             }

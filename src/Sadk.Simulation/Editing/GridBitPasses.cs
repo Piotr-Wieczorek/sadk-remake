@@ -210,7 +210,21 @@ public sealed class GridBitPasses
         return false;
     }
 
-    bool IsCliffStep(MapPos from, MapPos to) => Math.Abs(SlopeRules.SlopeClass(map.SampleHeight(to) - map.SampleHeight(from))) == 4;
+    bool IsCliffStep(MapPos from, MapPos to) => IsCliffStep(map, from, to);
+
+    /// <summary>
+    /// The step between two cells is a cliff's: their sample heights differ by slope class ±4 (more than 2400,
+    /// <c>GetSlopeClassBetween</c> S 00676200), the test of <c>CliffMarker::ResolveCell</c> S 0067bca0.
+    /// </summary>
+    public static bool IsCliffStep(MapSystem map, MapPos from, MapPos to) =>
+        Math.Abs(SlopeRules.SlopeClass(map.SampleHeight(to) - map.SampleHeight(from))) == 4;
+
+    /// <summary>
+    /// The edge between two neighbouring cells in the map is one the cliff pass marks (<see cref="UpdateCliffs"/>): neither cell
+    /// is water (0x4) and the step between them is a cliff's (<see cref="IsCliffStep(MapSystem, MapPos, MapPos)"/>).
+    /// </summary>
+    public static bool IsCliffEdge(MapSystem map, MapPos a, MapPos b) =>
+        map.InMap(a) && map.InMap(b) && !map.HasBits(a, GridBits.Water) && !map.HasBits(b, GridBits.Water) && IsCliffStep(map, a, b);
 
     // ── Whole map ────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -10,7 +10,7 @@ namespace Core.MapEditor.Modes;
 /// Fill (F; docs/remake/map-editor.md §4.3): fills like a paint program's bucket, with the entry chosen in the object list, from
 /// the clicked cell over the cells connected to it. Option check texture: the fill spreads only over cells with the clicked
 /// cell's texture; the probability of the tools thins it (each cell gets the entry with that chance). The fill stops at the
-/// coast (it stays on land from a land cell and on water from a water cell), at the cliff marks (the tools' reach,
+/// coast (it stays on land from a land cell and on water from a water cell), at the cliffs (the tools' reach,
 /// <see cref="EditorContext.Reach"/>: a step to a neighbour counts when the cell's disc of radius 1 reaches it) and at the
 /// selection's edge when there is a selection (a click outside the selection fills nothing). One click is one undoable step.
 /// Each cell gets the entry through its section (<see cref="ObjectSection.Place"/>: the game's placement rules, a refused cell
@@ -92,7 +92,7 @@ public sealed class FillMode : EditorMode
 
     /// <summary>
     /// The cells a fill from a cell spreads over, in the order it reaches them (breadth first): connected to it, on its side of
-    /// the coast (water cells from a water cell, land cells from a land cell), reached across no cliff mark (a step to a
+    /// the coast (water cells from a water cell, land cells from a land cell), reached across no cliff (a step to a
     /// neighbour counts when <paramref name="reach"/> reaches it from the cell), inside the selection when there is one, and with
     /// the start's texture when <paramref name="byTexture"/>. Empty when the cell lies outside the map or the selection.
     /// </summary>

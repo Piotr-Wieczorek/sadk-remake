@@ -15,7 +15,8 @@
      and doodads), which maps of every landscape use. An <Entry kind="..." key="..." biomes="a b"/> names the biomes of one entry
      by its registry kind and key and wins over the prefixes (the lava trees, named LavaTreeA..C without a prefix). The Textures,
      Deposits, Doodads, Blocking Doodads and Caves sections are narrowed by the biome; the others always show. The original's
-     names know no desert set: its Mediterranean set (!!!MED, !!MED: sand, cypress, olive, camel) is the dry landscape. -->
+     names know no desert set: its Mediterranean set (!!!MED, !!MED: sand, cypress, olive, camel) is the dry landscape, the
+     editor's Desert (the maintainer, 2026-12-11). -->
 <Objects>
   <Resources>
     <Good key="gold" colour="#e8c21e"/>
@@ -32,7 +33,7 @@
   <Biome id="highland" text="!core.mapeditor.biome.highland" default="true">
     <Name prefix="__Highland"/>
   </Biome>
-  <Biome id="mediterranean" text="!core.mapeditor.biome.mediterranean" default="true">
+  <Biome id="desert" text="!core.mapeditor.biome.desert" default="true">
     <Name prefix="!!!MED"/>
     <Name prefix="!!MED"/>
   </Biome>

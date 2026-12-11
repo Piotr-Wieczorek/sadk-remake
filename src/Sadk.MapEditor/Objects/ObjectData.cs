@@ -7,9 +7,9 @@ namespace Core.MapEditor.Objects;
 
 /// <summary>
 /// A biome of the object list (docs/remake/map-editor.md §4.2): its id, its name (a text key), and how its entries are found: by
-/// the prefixes of the original's display names (the original names its highland, Mediterranean, snow and lava entries
-/// <c>__Highland …</c>, <c>!!!MED …</c>, <c>--Snow …</c>, <c>((00 LAVA …</c>), by explicit entries, and whether it takes the
-/// entries no rule names (<c>Default</c>: the original's common set, which maps of every landscape use).
+/// the prefixes of the original's display names (the original names its highland, Mediterranean (the editor's desert), snow
+/// and lava entries <c>__Highland …</c>, <c>!!!MED …</c>, <c>--Snow …</c>, <c>((00 LAVA …</c>), by explicit entries, and
+/// whether it takes the entries no rule names (<c>Default</c>: the original's common set, which maps of every landscape use).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record Biome(string Id, string Text, IReadOnlyList<string> Prefixes, bool Default);
@@ -22,7 +22,7 @@ public sealed record Biome(string Id, string Text, IReadOnlyList<string> Prefixe
 /// <Objects>
 ///   <Resources><Good key="gold"/></Resources>
 ///   <Biome id="highland" text="!core.mapeditor.biome.highland"><Name prefix="__Highland"/></Biome>
-///   <Entry kind="deposit" key="tree_cypress_a" biomes="mediterranean"/>
+///   <Entry kind="deposit" key="tree_cypress_a" biomes="desert"/>
 /// </Objects>
 /// ]]></code>
 /// </summary>

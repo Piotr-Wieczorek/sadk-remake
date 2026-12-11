@@ -32,8 +32,8 @@ namespace Core.MapEditor.Modes;
 /// tool (S 00604dd0 mode 8), so a blocking doodad could land beside another on one cell; the remake's sections use the doodad
 /// tool's rule everywhere. Buildings are not placed yet (the Buildings section, [TODO] S 0055a090). The original's map-update
 /// batch and flush are the stroke's edit (<see cref="Core.Game.Editing.MapEditing.Show"/>). A point the tools do not reach from the
-/// cursor cell (a cliff mark between, <see cref="EditorContext.Reach"/>) is skipped, as an object the rules refuse is (a remake
-/// tool option; the original has no cliff marks).
+/// cursor cell (a cliff between, <see cref="EditorContext.Reach"/>) is skipped, as an object the rules refuse is (a remake
+/// tool option; the original's tools are not stopped by cliffs).
 /// </para>
 /// </summary>
 public sealed class BrushesMode : EditorMode
@@ -252,7 +252,7 @@ public sealed class BrushesMode : EditorMode
     void Scatter(EditorPoint at, Brush brush, List<(ObjectSection Section, List<(ObjectEntry Entry, float Weight)> Entries)> groups)
     {
         var centre = at.Cell.SampleVertex;
-        // the cells the tools reach from the cursor cell (cliff marks stop them), as far as the six points lie
+        // the cells the tools reach from the cursor cell (cliffs stop them), as far as the six points lie
         var reached = Context.Reach.Cells(at.Cell, brush.Size / 4 + 2).ToHashSet();
         var ground = groups.Where(g => !g.Section.IsObject).SelectMany(g => g.Entries.Select(e => (g.Section, e.Entry, e.Weight))).ToList();
         foreach (var (section, entry, weight) in Ordered(brush, groups))

@@ -587,7 +587,7 @@ The editor is always in one editing mode, chosen in the icon bar or by its key (
 | Rotate | O | triangle, white; its targets blue | copies a triangle of the map, turned, onto the triangles around a centre |
 | Harbours | P | | places harbours by their flag |
 | Routes | T | | connects two harbours by a ship route between two new buoys, and reshapes routes |
-| Cliff mode | K | red | marks cliffs, which the other tools do not reach across |
+| Cliff mode | K | the edge, orange | shapes the ground into cliffs and back, which the other tools do not reach across |
 
 Start positions' cursor is the cell's hexagon in the colour of the player whose start position comes next; Harbours' is
 red where a harbour may not stand; Routes' takes the colour of the buoy or harbour under it, white elsewhere [implemented].
@@ -616,7 +616,7 @@ mod adds biomes and entries. The list's sections:
 | Blocking Doodads | doodads that block their cells |
 | Caves | animal caves (what spawns there) |
 | Animals | animals |
-| Ambient Sounds | ambient sound sources; a click on one in the list plays it (the maintainer, 2026-12-10) |
+| Ambient Sounds | ambient sound sources; a click on one in the list plays it (the maintainer, 2026-12-10). Importing sound files of one's own waits for version 3 (the maintainer, 2026-12-11) |
 | Buildings | buildings, with a drop-down for the player they belong to |
 | Ships | ships, with the same drop-down |
 | Chests | chest places (the chests a network match distributes) |
@@ -636,14 +636,16 @@ installation's and the mods'), named by the original's display names. Each place
 Resources tool (S 006010f0), only where the cell may hold the good; doodads where none stands on the vertex (a blocking one
 also none of its type on the cell, S 00543dc0); animals, caves and spawn points on a walkable cell without one
 (S 0052df20, S 0052e4e0); ambient sounds where the cell has none. Caves are the spawn-point types that make animals; Spawn
-points are the other spawn-point types (the base game has none: every shipped spawn-point type makes animals). The choice
+points are the other spawn-point types (the base game has none: every shipped spawn-point type makes animals), so the
+section stays empty until a mod brings one (the maintainer, 2026-12-11). The choice
 goes into `EditorPick.Entry` and `EditorContext.Objects` (`core.mapeditor.objects.choose {section, entry}` chooses as a
 click does).
 
 - **Biomes** are data: `mapeditor/objects.xml` (every mod's file of that path is read too) names the biomes and how their
   entries are found. The base game's are made from the original's display names, which carry the landscape their entries
   were made for (`patterns.lua`, `deposits.lua`, `doodads.lua`, `spawnpoints.lua`): Highland (`__Highland …`),
-  Mediterranean (`!!!MED …`, `!!MED …`: the original's dry landscape; its names know no desert set), Snow (`--Snow …`),
+  Desert (`!!!MED …`, `!!MED …`: the original's Mediterranean set, its dry landscape; its names know no desert set; the
+  name Desert is the maintainer's, 2026-12-11), Snow (`--Snow …`),
   Lava (`((00 LAVA …`, `((LAVA …`, and the lava trees by key), and "do not use" (`DO NOT USE`, `DoNotUse…`). A name without
   a prefix is the original's common set (water, rock, seaground, meadow, the plain trees and doodads), which maps of every
   landscape use: it belongs to every landscape biome. Textures, Deposits, Doodads, Blocking Doodads and Caves are narrowed
@@ -662,7 +664,8 @@ click does).
   the sectioned map format (§6) carries them where the game and the C# map scripts (§6.2) read them.
 - [TODO] Buildings, Ships and Chests are listed but not placeable: the map version 1 saves holds none of them (the
   original's map export removes them, `GameFile_ResetWorldForMapExport`, map-editor-devtools.md §3.9, and a map starts
-  without them); they come with the sectioned format, with an undo kind each (a building with its territory, a ship with its
+  without them); they come with the sectioned format in version 3 (ships and chests: the maintainer, 2026-12-11), with an
+  undo kind each (a building with its territory, a ship with its
   owner): S 00604dd0 modes 6 (`PlaceBuilding` S 0055a090 with the rule of §3.4 there), 18 (`CreateShip` S 005b42f0) and 19
   (`AddChest` S 0052d560, `SetContentGood(sel, 10)` S 005391e0).
 
@@ -695,7 +698,7 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
 - [implemented] `core.mapeditor.add` (`Core.MapEditor.Modes.AddMode`): the original's Add tools, one per mode
   (`HandleToolClick` S 00604dd0, buttons 0 and 1, map-editor-devtools.md §3.4), are the sections' placements over the
   disc of the radius: the cells whose sample vertices it holds, or its vertices for non-blocking doodads, as the tools
-  reach them (cliff marks stop them), each with the probability. The original places on the cursor cell alone (patterns on
+  reach them (cliffs stop them), each with the probability. The original places on the cursor cell alone (patterns on
   a disc of 0, 2 or 4 by the modifiers, `PaintPatternBrush` S 00601920); the radius and the probability are the remake's
   options. A held button works again on each cell the cursor reaches (a vertex for an entry on the detailed grid); a
   ground resource gets its 2 once per click and cell, where the original adds them on every frame. A named point is one
@@ -766,7 +769,7 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 over the cells connected to it.
 
 - Option **check texture**: the fill spreads only over cells with the clicked cell's texture.
-- The fill stops at the coast and at cliff marks (Cliff mode), and at the selection's edge when there is a selection.
+- The fill stops at the coast and at cliffs (Cliff mode), and at the selection's edge when there is a selection.
 - [implemented] `core.mapeditor.fill` (a remake tool; the original has none): breadth first over the neighbours the tools
   reach from each cell (`EditorContext.Reach`), on the clicked cell's side of the coast (land from land, water from water),
   inside the selection (a click outside it fills nothing); each cell gets the entry through its section's rule, with the
@@ -799,7 +802,7 @@ a border: where the copies land; a target switched off is drawn faint.
   by a multiple of 60° about a cell's centre therefore lands every cell and vertex on a cell and a vertex (computed in
   whole numbers). The triangles are half open, so the source and its turns cover every vertex around the centre exactly
   once, and each cell is copied by its centre. Only the map's rectangle does not turn onto itself: a copy that reaches
-  over the map's edge is cut there. The cliff marks do not cut the triangles.
+  over the map's edge is cut there. The cliffs do not cut the triangles.
 - **Drawn** following the ground and the water, through the hills when they would be hidden: as triangle surfaces
   [implemented]; as the cells a triangle covers drawn as hexagons [TODO] (a turn over a whole map covers some ten
   thousand cells, redrawn at every mouse move).
@@ -812,22 +815,30 @@ a border: where the copies land; a target switched off is drawn faint.
   and its copies lie at 120° and 240°, so nothing is left out.
 - **Apply**: Enter, or a click on the white triangle, one undo step; right click lets go of the centre.
 
-**Cliff mode** (K): marks cliffs, shown in red, which split the other tools' cursors (the maintainer, 2026-12-10). The
-remake's own mode: the original's editor has no marks. [implemented] (`CliffMode`, `CliffMarks`, `CliffReach`,
-`CliffOverlay`).
+**Cliff mode** (K): makes and removes cliffs by shaping the ground (the maintainer, 2026-12-11: the mode only changes the
+heights, so the game's own cliff pass sees the cliff, in the remake and in the original alike, and a map in any format
+keeps it). The remake's own mode: the original's editor has none. [implemented] (`CliffMode`, `CliffShaper`, `CliffEdges`,
+`CliffReach`, `CliffOverlay`).
 
-- **Add cliff** paints cliff marks (red): a drag marks the edge nearest to the cursor along the way the mouse goes, so it
-  draws a wall; **remove cliff** takes away the marks within the radius (the nearest edge at radius 0). Left drag uses the
-  chosen tool, right drag the other; a stroke is one undo step.
-- **Coast as a cliff** (check box): the coast counts as a cliff too, without being painted.
-- **What a cliff does**: every other tool then affects only the part of its cursor on the cliff's side where the cursor's
-  centre is: the places it reaches from the centre without crossing a cliff (`EditorContext.Reach`, through which every
-  mode with a radius walks its disc). Raising the land above a cliff leaves the ground below it alone; a beach painted
-  with the coast as a cliff stops at the water. The cursors are drawn cut as the reach cuts them.
-- The marks lie on the **edges between cells**, which divide the map cleanly, and are the editor's alone: they are kept
-  beside the map (the editor's sidecar part `core.mapeditor.cliffs`) and change nothing in the game. The game's own cliff cells (bit
-  0x40) stay derived from the slopes, as the original derives them (map-format.md §5.3, `RefreshWaterAndCliffsAll`
-  S 00672f30). [TODO] whether an Original format map keeps its marks in a file beside it or drops them.
+- **A cliff is the game's**: an edge between two land cells whose sample heights differ by more than 2400 (slope class 4,
+  `Elevation_HeightDiffToSlopeClass` S 00675d30), where the cliff pass marks one of the two cells (bit 0x40,
+  `CliffMarker::UpdateRect` S 0067be50, map-format.md §5.7): no settler walks across it, and it splits the continents.
+  The editor draws every such edge in red (the overlay `core.mapeditor.overlay.cliffs`, on at first).
+- **Add cliff**: the drag draws the cliff's line along the edges between cells (the edge nearest to the cursor along the
+  way the mouse goes), shown in orange; let go, the side that stands higher rises and the other sinks, half each, until
+  every edge of the line is a step of the **cliff height** (3000 at first, at least 2401); on level ground the side left
+  of the drag rises. **Remove cliff** gathers the cliffs within the radius of the drag; let go, each becomes a slope of at
+  most the **slope left** (1200 at first, a slope settlers walk). Left drag uses the chosen tool, right drag the other;
+  one undo step.
+- **The ground behind follows**: each cell of the line moves as a whole, so the wall stands on the edge; the ground behind
+  it follows less and less, over the radius at least and over as many cells as keep the change from one cell to the next
+  within 600, so a slope behind the cliff seldom becomes a second one (ground that was nearly a cliff already can be).
+  Past the line's ends the two sides blend into each other, so the cliff stops where the line does.
+- **What a cliff does to the tools**: with **Cliffs stop the tools** (on at first), every other tool affects only the part
+  of its cursor on the cliff's side where the cursor's centre is: the places it reaches from the centre without crossing
+  a cliff (`EditorContext.Reach`, through which every mode with a radius walks its disc). Raising the land above a cliff
+  leaves the ground below it alone. **Coast as a cliff** (off at first) lets the coast stop them too: a beach painted then
+  stops at the water. The cursors are drawn cut as the reach cuts them.
 
 **Harbours** (P): places the map's harbours (the maintainer, 2026-12-10). [implemented] (`HarboursMode`,
 `MapEditing.CheckHarbour` / `AddHarbour` / `RemoveHarbour`, the original's Harbors tool, S 00604dd0 mode 14).
@@ -951,7 +962,7 @@ history (`EditHistory`) holds 512 MiB of records at most.
 
 Version 1 (the maintainer, 2026-12-10) saves a remake map package with the map as `world/<name>.s2m` (the world written
 back through the save path's map part, `EditorWorlds.ExportMap`, after the whole-map passes the original's editor runs
-before saving) and a sidecar of what only the editor keeps (cliff marks, named points); the sectioned format below comes
+before saving) and a sidecar of what only the editor keeps (named points); the sectioned format below comes
 in version 3 (§9). [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
 format, `originalClients="false"`), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
@@ -1092,7 +1103,7 @@ The maintainer's split (2026-12-10):
 |---|---|
 | 1 | open a map, edit it, save it, test play: the object list and brushes, the modes of §4.3 (Add, Remove, Heights, Cliff mode, Brushes, Copy, Fill, Select, Start positions, Rotate, Harbours, Routes), undo (§5), the File menu with Render map, Check map, Statistics, the status bar, the minimap, the View menu's overlays (the map viewer's layers; `tools.mapviewer` is retired), Move to, Game speed (presentation only), test play; saved as §6 says for version 1 |
 | 2 | the Edit menu's dialogs (Environment, Mirror, Resize, Swap objects, the Logical editor), saving in the Original format (§6.4), the Generate menu |
-| 3 | the sectioned map format (§6), embedded and required mods with the player's consent (§6.1, §6.3), C# map scripts (§6.2), DnG import (§6.5), custom textures (§4.4), the environment's remake extras, a handbook, the game's look |
+| 3 | the sectioned map format (§6) with buildings, ships and chests in a map (§4.2), embedded and required mods with the player's consent (§6.1, §6.3), C# map scripts (§6.2), DnG import (§6.5), custom textures (§4.4), importing one's own ambient sounds (§4.2), the environment's remake extras, a handbook, the game's look |
 
 Version 1 is built [implemented, 2026-12-11; the maintainer's play-test open]: the editor as the built-in mod
 `core.mapeditor` (`src/Sadk.MapEditor`, data in `src/Base/core.mapeditor`), opened from the main menu's Extras panel

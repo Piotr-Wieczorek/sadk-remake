@@ -163,12 +163,12 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     {
         var data = ShippedObjectData();
         Assert.Equal(new[] { "highland" }, data.BiomesOf(BaseKinds.Pattern, "pattern_h_rock", "__Highland rock").ToArray());
-        Assert.Equal(new[] { "mediterranean" }, data.BiomesOf(BaseKinds.Doodad, "x", "!!MED rock 1").ToArray());
+        Assert.Equal(new[] { "desert" }, data.BiomesOf(BaseKinds.Doodad, "x", "!!MED rock 1").ToArray());
         Assert.Equal(new[] { "lava" }, data.BiomesOf(BaseKinds.Pattern, "x", "((00 LAVA rock").ToArray());
         Assert.Equal(new[] { "unused" }, data.BiomesOf(BaseKinds.Pattern, "pattern_acre", "DO NOT USE").ToArray());
         Assert.Equal(new[] { "lava" }, data.BiomesOf(BaseKinds.Deposit, "tree_lava_01", "LavaTreeA").ToArray());
         var common = data.BiomesOf(BaseKinds.Pattern, "pattern_water", "water");
-        Assert.Equal(new[] { "meadow", "highland", "mediterranean", "snow", "lava" }, common.ToArray());
+        Assert.Equal(new[] { "meadow", "highland", "desert", "snow", "lava" }, common.ToArray());
         if (!MatchKit.Available) return;
         var registry = MatchKit.Registry;
         foreach (var key in data.Resources) Assert.True(registry.TryGet(BaseKinds.Good, key, out _), key);

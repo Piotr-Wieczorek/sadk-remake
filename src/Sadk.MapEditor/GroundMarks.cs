@@ -27,7 +27,7 @@ public static class GroundMarks
     /// The disc of the detailed grid within <paramref name="radius"/> steps of a vertex (the hexagon the radius counts on,
     /// map-editor.md §4.1), its triangles filled and its edge drawn; radius 0 is a small hexagon around the vertex. On top: drawn
     /// through the hills that would hide it. With a reach (<see cref="EditorContext.Reach"/>), only the part of the disc the tools
-    /// reach is drawn (map-editor.md §4.3, Cliff mode: the marks split the cursors).
+    /// reach is drawn (map-editor.md §4.3, Cliff mode: cliffs split the cursors).
     /// </summary>
     public static MeshInstance3D VertexHexagon(EditorContext c, FinePos centre, int radius, Color colour, bool onTop = false,
         IEditorReach? reach = null)

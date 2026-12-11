@@ -32,7 +32,7 @@
 !core.mapeditor.biome.all	Alle Biome
 !core.mapeditor.biome.meadow	Wiese
 !core.mapeditor.biome.highland	Hochland
-!core.mapeditor.biome.mediterranean	Mittelmeer
+!core.mapeditor.biome.desert	Wüste
 !core.mapeditor.biome.snow	Schnee
 !core.mapeditor.biome.lava	Lava
 !core.mapeditor.biome.unused	Als „nicht verwenden“ markiert

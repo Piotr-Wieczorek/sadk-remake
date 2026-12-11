@@ -32,7 +32,7 @@
 !core.mapeditor.biome.all	All biomes
 !core.mapeditor.biome.meadow	Meadow
 !core.mapeditor.biome.highland	Highland
-!core.mapeditor.biome.mediterranean	Mediterranean
+!core.mapeditor.biome.desert	Desert
 !core.mapeditor.biome.snow	Snow
 !core.mapeditor.biome.lava	Lava
 !core.mapeditor.biome.unused	Marked “do not use”

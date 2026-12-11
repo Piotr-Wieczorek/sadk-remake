@@ -5,9 +5,9 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Shaping;
 
 /// <summary>
-/// The cliff marks drawn on the map (docs/remake/map-editor.md §4.3, Cliff mode: shown in red): every marked edge a red band along
-/// the edge between its two cells, following the ground. Shown in every mode, since the marks stop every tool; drawn again when
-/// the marks or the heights change.
+/// The cliffs drawn on the map (docs/remake/map-editor.md §4.3, Cliff mode: shown in red): every edge the game's cliff pass sees
+/// as a cliff (<see cref="CliffEdges"/>) a red band along the edge between its two cells, following the ground. Shown in every
+/// mode, since cliffs stop the tools; drawn again when the heights change.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class CliffOverlay : IEditorOverlay
@@ -18,7 +18,7 @@ public sealed class CliffOverlay : IEditorOverlay
     public const string Id = "core.mapeditor.overlay.cliffs";
 
     /// <summary>
-    /// The marks' colour.
+    /// The cliffs' colour.
     /// </summary>
     public static Color Colour => new(0.95f, 0.12f, 0.1f);
 
@@ -29,14 +29,13 @@ public sealed class CliffOverlay : IEditorOverlay
     public CliffOverlay(EditorContext context)
     {
         this.context = context;
-        Node = new Node3D { Name = "CliffMarks" };
+        Node = new Node3D { Name = "Cliffs" };
         Node.Ready += Redraw;
-        context.Cliffs.Changed += Dirty;
     }
 
     public Node3D Node { get; }
 
-    // drawn after the frame's changes, so a stroke of many marks draws once a frame
+    // drawn after the frame's changes, so a stroke of many changes draws once a frame
     void Dirty()
     {
         if (dirty) return;
@@ -51,12 +50,12 @@ public sealed class CliffOverlay : IEditorOverlay
         if (!dirty || !GodotObject.IsInstanceValid(Node)) return;
         dirty = false;
         drawn?.QueueFree();
-        drawn = Draw(context, context.Cliffs.Marked(), Colour);
+        drawn = Draw(context, context.Cliffs.All(), Colour);
         if (drawn is not null) Node.AddChild(drawn);
     }
 
     /// <summary>
-    /// A band along each edge (its stored form, <see cref="CliffMarks.Edge"/>), in a colour; null for none.
+    /// A band along each edge (its named form, <see cref="CliffEdges.Edge"/>), in a colour; null for none.
     /// </summary>
     public static MeshInstance3D? Draw(EditorContext c, IEnumerable<(MapPos Cell, int Dir)> edges, Color colour)
     {
@@ -110,9 +109,5 @@ public sealed class CliffOverlay : IEditorOverlay
         }
     }
 
-    public void Dispose()
-    {
-        context.Cliffs.Changed -= Dirty;
-        drawn = null;
-    }
+    public void Dispose() => drawn = null;
 }

@@ -7,7 +7,7 @@ namespace Core.MapEditor.Objects;
 
 /// <summary>
 /// What the object modes share (docs/remake/map-editor.md §4.1, §4.3): the places of a tool's disc as the tools reach them
-/// (<see cref="EditorContext.Reach"/>: cliff marks stop them), the probability draw, picking the object under the cursor, and
+/// (<see cref="EditorContext.Reach"/>: cliffs stop them), the probability draw, picking the object under the cursor, and
 /// taking objects away.
 /// </summary>
 [ModApi(Since = "0.3")]
