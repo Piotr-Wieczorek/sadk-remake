@@ -186,6 +186,37 @@ public sealed class SaveTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// A saved map is offered by the free game: the edited copy of a free-game map under its own name and a new map from File,
+    /// New, both in the saved maps' folder as the editor mounts it, are in the list the free game's Select map shows
+    /// (<see cref="Core.Game.Rendering.FreeGame.FreeGameMaps.List"/>), with their player counts and sizes.
+    /// </summary>
+    [Fact]
+    public void ASavedMapIsOfferedByTheFreeGame()
+    {
+        if (!MatchKit.Available) return;
+        var edited = Save(EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord")), "steinfjord_mine");
+        var registry = MatchKit.Registry;
+        var created = NewMaps.Create(registry, "blank_mine", 64, 48, NewMaps.Grounds(registry)[0].Id);
+        var s = NewMaps.Session(MatchKit.Catalog(), registry, created);
+        s.Edit.Begin("start");
+        s.Edit.AddStartPosition(new MapPos(20, 20));
+        s.History.Add(s.Edit.End());
+        var blank = MapPackages.Build("blank_mine", EditorWorlds.ExportMap(s.World, s.Opened), null, null, new Dictionary<string, byte[]>(), null);
+
+        Read("steinfjord_mine", edited, out var first);
+        first.Dispose();
+        Read("blank_mine", blank, out var vfs);
+        using (vfs)
+        {
+            var maps = Core.Game.Rendering.FreeGame.FreeGameMaps.List(vfs, "en", "en");
+            var mine = Assert.Single(maps, m => m.Path == EditorMaps.LogicalPath("steinfjord_mine"));
+            Assert.Equal(2, mine.Players);
+            var made = Assert.Single(maps, m => m.Path == EditorMaps.LogicalPath("blank_mine"));
+            Assert.Equal((1, 64, 48), (made.Players, made.Width, made.Height));
+        }
+    }
+
+    /// <summary>
     /// A map's name as a file name: the characters <c>GameFile_Save</c> replaces, and the two it leaves that Windows refuses.
     /// </summary>
     [Theory]

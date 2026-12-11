@@ -162,7 +162,10 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 
 [implemented: New, Open, Save, Save as, Render map, Test play, the maps opened last, Exit editor; Import DnG map and Set map
 format [TODO] (versions 3 and 2)] Saved maps go into the user folder's `maps/` (`maps/<name>.sadkmap` in the virtual file
-system, the layer `core.mapeditor:maps`), where the free game's map list finds them.
+system, the layer `core.mapeditor:maps`), where the free game's map list finds them the next time it opens
+(`SaveTests.ASavedMapIsOfferedByTheFreeGame`). A map keeps the type of the package it came from (a free-game map stays one,
+a campaign map stays out of the list) and a new map is a free-game map; a saved map with a shipped map's name stands in
+place of the shipped one, which comes back when the file is deleted.
 
 **Generate**
 
