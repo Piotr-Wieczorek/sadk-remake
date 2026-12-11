@@ -134,8 +134,8 @@ public sealed partial class MapEditing
     /// <summary>
     /// A player slot's tribe (MapInfo's per slot, map-format.md §4.2): a tribe's id, or −1 for none. A campaign map's players have
     /// it (<c>Game_CreatePlayersFromDescriptor</c> S 005abb60); the original's free game takes every row's tribe from its tribe
-    /// list instead (<c>SetMap</c> S 005e8410), the remake's free game takes the map's (map-editor.md §4.3). False when nothing
-    /// changes or the id is no tribe.
+    /// list instead (<c>SetMap</c> S 005e8410), the remake's free game takes the map's for a computer (map-editor.md §4.3). False
+    /// when nothing changes or the id is no tribe.
     /// </summary>
     [ModApi(Since = "0.3")]
     public bool SetPlayerTribe(int slot, int tribe) =>

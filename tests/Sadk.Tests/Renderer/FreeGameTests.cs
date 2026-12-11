@@ -39,7 +39,7 @@ public sealed class FreeGameTests
             var s = setup.Slot(r);
             Assert.Equal(r, setup.StartOf(r));
             Assert.Equal(r, s.Team);                                   // team = row index
-            Assert.Equal(Tribe("bavarians"), s.Tribe);                 // the map's (icicles stores the Bavarians in every slot)
+            Assert.Equal(Tribe("bavarians"), s.Tribe);                 // the combo's, or a computer's from the map (icicles: Bavarians)
             Assert.Equal(fromMap[r].Colour, s.Colour);                 // colours and levels stay the map's
             Assert.Equal(fromMap[r].AiLevel, s.AiLevel);
             if (r > 0) Assert.Equal(fromMap[r].Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman ? SlotKind.Closed : fromMap[r].Kind, s.Kind);
@@ -54,8 +54,9 @@ public sealed class FreeGameTests
     }
 
     /// <summary>
-    /// The remake's own (map-editor.md §4.3): each row takes the tribe the map stores for its slot, which the original's
-    /// <c>SetMap</c> S 005e8410 writes over with the combo's; a slot without a tribe the list has keeps the combo's.
+    /// The remake's own (map-editor.md §4.3): a computer row takes the tribe the map stores for its slot, which the original's
+    /// <c>SetMap</c> S 005e8410 writes over with the combo's; the player's row, a closed row and a slot without a tribe the list
+    /// has keep the combo's.
     /// </summary>
     [Fact]
     public void SetMapTakesTheMapsTribes()
@@ -65,11 +66,19 @@ public sealed class FreeGameTests
         var fromMap = MatchSetups.MapSlots(map.Map);
         var setup = OnMap("MP_4P_white_desert_sun");
         Assert.Equal(Tribe("egyptians"), fromMap[1].Tribe);
+        Assert.Equal(Tribe("egyptians"), fromMap[0].Tribe);
+        Assert.Equal(Tribe("bavarians"), setup.Slot(0).Tribe);                  // the player: the combo's, entry 0 at first
         for (int r = 0; r < FreeGameSetup.Rows; r++)
         {
-            Assert.Equal(fromMap[r].Tribe, setup.Slot(r).Tribe);
-            Assert.Equal(fromMap[r].Tribe, setup.TribeOf(setup.TribeEntry(r)));   // the combo shows it
+            var expected = setup.Slot(r).Kind == SlotKind.Computer ? fromMap[r].Tribe : Tribe("bavarians");
+            Assert.Equal(expected, setup.Slot(r).Tribe);
+            Assert.Equal(expected, setup.TribeOf(setup.TribeEntry(r)));        // the combo shows it
         }
+        Assert.Equal(Tribe("egyptians"), setup.Slot(1).Tribe);
+        // the player's choice stays on the next map
+        setup.SetTribe(0, 1);
+        setup.SetMap(map.Ref.Path, map.Map);
+        Assert.Equal(Tribe("scots"), setup.Slot(0).Tribe);
         // a map slot without a tribe: the row's combo
         map.Map.Info.Players[1] = map.Map.Info.Players[1] with { Tribe = -1 };
         setup.SetTribe(1, 1);

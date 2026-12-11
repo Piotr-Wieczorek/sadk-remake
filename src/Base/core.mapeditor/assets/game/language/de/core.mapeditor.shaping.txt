@@ -25,7 +25,7 @@
 !core.mapeditor.starts.ai.1	Mittel
 !core.mapeditor.starts.ai.2	Schwer
 !core.mapeditor.starts.tribe	Volk
-!core.mapeditor.starts.tribe.tip	Das Volk des Spielers: auf einer Kampagnenkarte, und die Vorgabe der Zeile im freien Spiel (keins: die Wahl des freien Spiels)
+!core.mapeditor.starts.tribe.tip	Das Volk des Spielers: auf einer Kampagnenkarte, und die Vorgabe eines Computers im freien Spiel (keins: die Wahl des freien Spiels)
 !core.mapeditor.starts.tribe.none	Keins
 !core.mapeditor.overlay.navy	Häfen und Routen
 !core.mapeditor.harbours.help	Linksklick: Hafen an seiner Flagge setzen · Rechtsklick: Hafen mit seinen Routen entfernen

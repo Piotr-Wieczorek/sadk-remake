@@ -25,7 +25,7 @@
 !core.mapeditor.starts.ai.1	Medium
 !core.mapeditor.starts.ai.2	Hard
 !core.mapeditor.starts.tribe	Tribe
-!core.mapeditor.starts.tribe.tip	The player's tribe: on a campaign map, and the default of the row in a free game (none: the free game's choice)
+!core.mapeditor.starts.tribe.tip	The player's tribe: on a campaign map, and a computer's default in a free game (none: the free game's choice)
 !core.mapeditor.starts.tribe.none	None
 !core.mapeditor.overlay.navy	Harbours and routes
 !core.mapeditor.harbours.help	Left click: place a harbour by its flag · right click: remove the harbour with its routes
