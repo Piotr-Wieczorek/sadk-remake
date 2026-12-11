@@ -106,3 +106,5 @@
 !core.mapeditor.message.nothingselected	Nichts ist ausgewählt
 !core.mapeditor.stats.selection	Auswahl
 !core.mapeditor.moveto.atpoint	Bei {0} ({1}, {2})
+!core.mapeditor.item.file.mapsfolder	Ordner der eigenen Karten öffnen
+!core.mapeditor.file.folderopened	Der Kartenordner: {0}

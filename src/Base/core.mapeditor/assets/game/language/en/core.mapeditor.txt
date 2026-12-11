@@ -106,3 +106,5 @@
 !core.mapeditor.message.nothingselected	Nothing is selected
 !core.mapeditor.stats.selection	Selection
 !core.mapeditor.moveto.atpoint	At {0} ({1}, {2})
+!core.mapeditor.item.file.mapsfolder	Open user maps folder
+!core.mapeditor.file.folderopened	The maps folder: {0}

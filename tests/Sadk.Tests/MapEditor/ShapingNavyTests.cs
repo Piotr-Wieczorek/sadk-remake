@@ -168,7 +168,7 @@ public sealed class ShapingNavyTests
 
     /// <summary>
     /// The route search follows the DnG map converter's costs (<see cref="RouteSearch"/>): each route of the map taken away and
-    /// found again between its two exits is a valid route that never enters another harbour's exit, its cost counted cell by cell
+    /// found again between its two exits is a valid route that never enters an exit that has a route, its cost counted cell by cell
     /// (<see cref="RouteSearch.StepCost"/> plus a turn wherever the direction changes) is the cost the search names, and it costs
     /// no more than the map's own route did by the same costs wherever that route is one the search may take.
     /// </summary>
@@ -180,7 +180,6 @@ public sealed class ShapingNavyTests
         var navy = world.System<NavySystem>();
         var edit = new MapEditing(world);
         var costs = RouteCosts.Default;
-        var exits = navy.Harbours.SelectMany(h => h.Exits).Select(e => e.Cell).ToHashSet();
         int compared = 0;
         foreach (var route in navy.Routes.ToList())
         {
@@ -195,7 +194,8 @@ public sealed class ShapingNavyTests
             Assert.True(edit.IsRoutePath(path));
             Assert.Equal(old[0], path[0]);
             Assert.Equal(old[^1], path[^1]);
-            Assert.All(path.Skip(1).SkipLast(1), c => Assert.DoesNotContain(c, exits));
+            var routed = navy.Harbours.SelectMany(h => h.Exits).Where(e => e.Route.IsValid).Select(e => e.Cell).ToHashSet();
+            Assert.All(path.Skip(1).SkipLast(1), c => Assert.DoesNotContain(c, routed));
             var search = new RouteSearch(world, costs, [old[0], old[^1]]);
             Assert.Equal(found.Cost, Cost(search, costs, path));
             if (old.Skip(1).SkipLast(1).All(c => search.Enterable(c)))
@@ -206,6 +206,39 @@ public sealed class ShapingNavyTests
             edit.Undo(lifted);
         }
         Assert.True(compared > 0);
+    }
+
+    /// <summary>
+    /// An exit without a route does not wall off a channel (the maintainer, 2026-12-11): with every cell of the map blocked but
+    /// a one-cell channel through such an exit, the way leads through it, at the cost of another harbour's exit; an exit that
+    /// has a route stays shut.
+    /// </summary>
+    [Fact]
+    public void AnEmptyExitDoesNotWallOffAChannel()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var search = new RouteSearch(world, RouteCosts.Default, []);
+        bool Clear(MapPos c) => map.InMap(c) && (map.GridStateAt(c) & (GridBits.Water | GridBits.LogicObject | GridBits.ShipRoute)) == GridBits.Water;
+        var (exit, a, b) = navy.Harbours.SelectMany(h => h.Exits).Where(e => !e.Route.IsValid)
+            .SelectMany(e => Enumerable.Range(0, 3).Select(d => (e.Cell, A: HexGrid.Step(e.Cell, d), B: HexGrid.Step(e.Cell, d + 3))))
+            .First(x => Clear(x.Cell) && Clear(x.A) && Clear(x.B));
+        Assert.True(search.Enterable(exit));
+        Assert.True(search.StepCost(exit) >= RouteCosts.Default.Base + RouteCosts.Default.ForeignEnd);
+
+        var blocked = new HashSet<MapPos>();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                blocked.Add(new MapPos(x, y));
+        blocked.Remove(exit);
+        blocked.Remove(a);
+        blocked.Remove(b);
+        Assert.Equal(new[] { a, exit, b }, search.Find(a, b, -1, blocked)!.Cells);
+
+        var taken = navy.Routes[0].Path[0];
+        Assert.False(search.Enterable(taken));
     }
 
     // a path's cost by the search's costs: every cell after the first, and a turn wherever the direction changes

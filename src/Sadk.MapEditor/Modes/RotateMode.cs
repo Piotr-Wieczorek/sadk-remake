@@ -19,9 +19,9 @@ namespace Core.MapEditor.Modes;
 /// </list>
 /// The tool panel chooses six or three players, the targets, and what is copied (Copy's categories and height,
 /// <see cref="PasteOptionsPanel"/>; the flips are Copy's alone). The cliffs do not cut the triangles: the turn is a tool for
-/// the whole map. [TODO] the doc's drawing of the triangles as the cells they cover (hexagons per cell): a turn over a whole
-/// map covers some ten thousand cells, redrawn at every mouse move, so v1 draws the triangles as surfaces that follow the
-/// ground and the water.
+/// the whole map. The triangles are drawn as surfaces that follow the ground and the water (the maintainer, 2026-12-11: good
+/// enough for now; as the hexagons of the cells they cover they would be some ten thousand cells, redrawn at every mouse
+/// move).
 /// </summary>
 public sealed class RotateMode : EditorMode
 {

@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Text;
 
 namespace Core.MapEditor;
 
@@ -38,10 +39,22 @@ public sealed partial class MapEditorMod
         intents = ctx.Intents;
         ctx.AddSettingsStage(new EditorSettings());
         EditorMaps.Mount(ctx.Vfs);
+        vfs = ctx.Vfs;
+        if (Godot.Engine.GetMainLoop() is SceneTree tree) tree.Root.FocusEntered += RefreshMaps;
+    }
+
+    VirtualFileSystem? vfs;
+
+    // back in the game's window (from the file browser of File, Open user maps folder): maps copied in or out are listed
+    void RefreshMaps()
+    {
+        if (vfs is not null) EditorMaps.Refresh(vfs);
     }
 
     partial void ToolsUnloaded(ModContext ctx)
     {
+        if (Godot.Engine.GetMainLoop() is SceneTree tree) tree.Root.FocusEntered -= RefreshMaps;
+        vfs = null;
         stash = null;
         TestPlayMaps.Unmount(ctx.Vfs);
         EditorMaps.Unmount(ctx.Vfs);
@@ -85,6 +98,20 @@ public sealed partial class MapEditorMod
     /// </summary>
     [Handler("core.mapeditor.openmap")]
     void OpenMap(OpenMapParams p) => View?.OpenMap(p.Map);
+
+    /// <summary>
+    /// File, Open user maps folder: the folder the editor saves into (<c>&lt;user data&gt;/maps</c>, made when missing) shown in
+    /// the system's file browser, to copy maps in and out (the maintainer, 2026-12-11); back in the game, the map lists show
+    /// what changed (<see cref="EditorMaps.Refresh"/>).
+    /// </summary>
+    [Handler("core.mapeditor.mapsfolder")]
+    void MapsFolder()
+    {
+        Directory.CreateDirectory(EditorMaps.Folder);
+        var error = OS.ShellShowInFileManager(EditorMaps.Folder, true);
+        if (error != Error.Ok) GD.PushWarning($"core.mapeditor: the maps folder {EditorMaps.Folder} did not open: {error}");
+        View?.Context?.Say(string.Format(Locale.Fetch("!core.mapeditor.file.folderopened"), EditorMaps.Folder));
+    }
 
     /// <summary>
     /// File, Save (Ctrl + S).

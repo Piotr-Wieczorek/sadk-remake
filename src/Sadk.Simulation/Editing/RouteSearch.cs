@@ -50,8 +50,8 @@ public sealed class RouteCosts
     public int EdgeMargin { get; set; } = 2;
 
     /// <summary>
-    /// A cell that is another route's end (a harbour exit that is not one of the route's own two) or next to one: 12, so routes
-    /// keep clear of other harbours.
+    /// A cell that is another harbour exit (one that is not the route's own end) or next to one: 12, so routes keep clear of
+    /// other harbours and pass an exit without a route only where there is no other way.
     /// </summary>
     public int ForeignEnd { get; set; } = 12;
 }
@@ -70,14 +70,16 @@ public sealed record RouteLeg(List<MapPos> Cells, int Cost, int Heading);
 /// <list type="bullet">
 /// <item>A route enters only free water (water 0x4 without a logic object 0x400): DnG's land is a cell whose sample vertex is
 /// at or above the water level, and it counts cells with spawn points and blocking doodads as land; the game's water bit is
-/// exactly that test. It never enters another route's cell (0x8000, the route being reshaped excepted), another harbour exit
-/// (DnG: the start and target of every other connection) or its own start again; its target it always may.</item>
+/// exactly that test. It never enters another route's cell (0x8000, the route being reshaped excepted; so never an exit that
+/// has a route, DnG's start and target of every other connection) or its own start again; its target it always may. An exit
+/// without a route it may cross, at <see cref="RouteCosts.ForeignEnd"/> (the maintainer, 2026-12-11: a narrow channel past an
+/// empty exit stays open); the exit then lies on the route and gets none of its own.</item>
 /// <item>Each cell entered costs <see cref="RouteCosts.Base"/>; <see cref="RouteCosts.Shallow"/> when a waterway may be built
 /// there (core.game's <c>Map_IsShallowWaterCell</c> S 0052e550 with the data's <c>cfg_setMaxWaterStreetWaterDepth</c>, 4000
 /// in the shipped data: DnG's −4000 measured from the map's water level) or when it is next to land (a neighbour in the map
 /// that is not free water), and <see cref="RouteCosts.Coast"/> more next to land; <see cref="RouteCosts.Edge"/> near the
-/// map's edge; <see cref="RouteCosts.ForeignEnd"/> on or next to another route's end; <see cref="RouteCosts.Turn"/> when the
-/// step turns.</item>
+/// map's edge; <see cref="RouteCosts.ForeignEnd"/> on or next to another harbour exit; <see cref="RouteCosts.Turn"/> when
+/// the step turns.</item>
 /// </list>
 /// For the editor it takes the place of the original route tool's search (<c>DebugShipRouteTool::AddPoint</c> S 0078d960
 /// over <c>NNavy::ShipRouteAStar</c>, <c>GetStepCost</c> S 005bb9d0 and S 005bba90: 1 per cell, 2 next to land or the edge,
@@ -107,7 +109,7 @@ public sealed class RouteSearch
 
     /// <param name="world">the editor's world</param>
     /// <param name="costs">the costs</param>
-    /// <param name="ends">the route's own two ends (harbour exits that do not count as other routes' ends)</param>
+    /// <param name="ends">the route's own two ends (harbour exits that cost nothing extra)</param>
     /// <param name="own">the cells of the route being reshaped, which do not stop it, or null</param>
     public RouteSearch(World world, RouteCosts costs, IEnumerable<MapPos> ends, IReadOnlySet<MapPos>? own = null)
     {
@@ -139,8 +141,7 @@ public sealed class RouteSearch
     public bool Enterable(MapPos c, IReadOnlySet<MapPos>? blocked = null) =>
         IsFreeWater(c)
         && (!map.HasBits(c, GridBits.ShipRoute) || own?.Contains(c) == true)
-        && blocked?.Contains(c) != true
-        && !(exits.Contains(c) && !ends.Contains(c));
+        && blocked?.Contains(c) != true;
 
     /// <summary>
     /// What entering the cell costs, the turn aside.

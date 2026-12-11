@@ -57,6 +57,34 @@ public static class EditorMaps
     {
         if (vfs.Layers.FirstOrDefault(l => l.Name == LayerName) is { } old) vfs.Unmount(old);
         if (Directory.Exists(Folder)) vfs.Mount(new MapsLayer(LayerName, Folder));
+        mounted = Signature();
+    }
+
+    /// <summary>
+    /// Mounts the layer again when the folder's maps changed since it was mounted (added, removed, replaced by hand: File,
+    /// Open user maps folder), so the map lists show them without a restart; nothing when they did not.
+    /// </summary>
+    public static bool Refresh(VirtualFileSystem vfs)
+    {
+        if (Signature() == mounted) return false;
+        Mount(vfs);
+        return true;
+    }
+
+    static string? mounted;
+
+    // the folder's maps as they stand: every package's name, size and time, in name order
+    static string Signature()
+    {
+        if (!Directory.Exists(Folder)) return "";
+        var sb = new System.Text.StringBuilder();
+        foreach (var f in Directory.EnumerateFiles(Folder, "*" + AssetKinds.Map.Extensions[0], SearchOption.TopDirectoryOnly)
+                     .OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var info = new FileInfo(f);
+            sb.Append(info.Name).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('\n');
+        }
+        return sb.ToString();
     }
 
     /// <summary>

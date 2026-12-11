@@ -69,6 +69,13 @@
       <Set name="emit" value="core.mapeditor.openmap"/>
       <Set name="order" value="200"/>
     </On>
+    <On id="core.mapeditor.item.file.mapsfolder" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.mapsfolder"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.mapsfolder"/>
+      <Set name="emit" value="core.mapeditor.mapsfolder"/>
+      <Set name="order" value="250"/>
+    </On>
     <On id="core.mapeditor.item.file.importdng" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.file.importdng"/>
       <Set name="menu" value="file"/>

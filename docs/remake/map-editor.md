@@ -152,6 +152,7 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 |---|---|
 | New | an empty map of a chosen size and ground |
 | Open | a map package: an original map (converted, `.s2m` inside) or a remake map; asks first what becomes of unsaved changes |
+| Open user maps folder | the folder Save writes to (`<user data>/maps/`) in the system's file browser, to copy maps in and out (the maintainer, 2026-12-11: instead of file pickers for Open and Save) |
 | Import DnG map | a map made in the editor of *The Settlers II: 10th Anniversary* (DnG), converted (§6.5) |
 | Set map format | Remake or Original: what Save writes, and what the editor offers and checks (§6.4); version 1 has Remake only, the entry stays disabled until saving in the Original format comes (version 2) |
 | Save, Save as | the map in its format (§6.4); Ctrl + S, Ctrl + Shift + S |
@@ -160,10 +161,12 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 | the four maps opened last | |
 | Exit editor | back to the main menu; asks first what becomes of unsaved changes |
 
-[implemented: New, Open, Save, Save as, Render map, Test play, the maps opened last, Exit editor; Import DnG map and Set map
-format [TODO] (versions 3 and 2)] Saved maps go into the user folder's `maps/` (`maps/<name>.sadkmap` in the virtual file
-system, the layer `core.mapeditor:maps`), where the free game's map list finds them the next time it opens
-(`SaveTests.ASavedMapIsOfferedByTheFreeGame`). A map keeps the type of the package it came from (a free-game map stays one,
+[implemented: New, Open, Open user maps folder, Save, Save as, Render map, Test play, the maps opened last, Exit editor;
+Import DnG map and Set map format [TODO] (versions 3 and 2)] Saved maps go into the user folder's `maps/`
+(`maps/<name>.sadkmap` in the virtual file system, the layer `core.mapeditor:maps`), where the free game's map list finds
+them the next time it opens (`SaveTests.ASavedMapIsOfferedByTheFreeGame`). Maps copied into the folder or out of it by
+hand are listed once the game's window has the focus again (`EditorMaps.Refresh`: the layer is mounted again when the
+folder's packages changed). A map keeps the type of the package it came from (a free-game map stays one,
 a campaign map stays out of the list) and a new map is a free-game map; a saved map with a shipped map's name stands in
 place of the shipped one, which comes back when the file is deleted.
 
@@ -664,7 +667,7 @@ click does).
   the sectioned map format (§6) carries them where the game and the C# map scripts (§6.2) read them.
 - [TODO] Buildings, Ships and Chests are listed but not placeable: the map version 1 saves holds none of them (the
   original's map export removes them, `GameFile_ResetWorldForMapExport`, map-editor-devtools.md §3.9, and a map starts
-  without them); they come with the sectioned format in version 3 (ships and chests: the maintainer, 2026-12-11), with an
+  without them); they come with the sectioned format in version 3 (the maintainer, 2026-12-11), with an
   undo kind each (a building with its territory, a ship with its
   owner): S 00604dd0 modes 6 (`PlaceBuilding` S 0055a090 with the rule of §3.4 there), 18 (`CreateShip` S 005b42f0) and 19
   (`AddChest` S 0052d560, `SetContentGood(sel, 10)` S 005391e0).
@@ -804,8 +807,8 @@ a border: where the copies land; a target switched off is drawn faint.
   once, and each cell is copied by its centre. Only the map's rectangle does not turn onto itself: a copy that reaches
   over the map's edge is cut there. The cliffs do not cut the triangles.
 - **Drawn** following the ground and the water, through the hills when they would be hidden: as triangle surfaces
-  [implemented]; as the cells a triangle covers drawn as hexagons [TODO] (a turn over a whole map covers some ten
-  thousand cells, redrawn at every mouse move).
+  [implemented] (the maintainer, 2026-12-11: good enough for now; the cells a triangle covers drawn as hexagons would be
+  some ten thousand cells, redrawn at every mouse move).
 - **The centre** is set by a click (the maintainer, 2026-12-10), on the clicked cell's centre; the white triangle has its
   tip there and turns with the mouse around it, the middle of its far side under the mouse (a side within 3° of one of
   the grid's directions snaps onto it); a click holds it, a click away from the triangles lets it turn again.
@@ -873,8 +876,10 @@ mode 15).
 - **The route search uses the DnG map converter's costs** (DnG-AdK-Mapedit `HexPathfinding.cs`, the maintainer,
   2026-12-11; `Core.Game.Editing.RouteSearch`, the values in `RouteCosts`, which a mod changes) [implemented]. A route
   enters only free water (DnG's land, a cell at or above the water level or holding a spawn point or blocking doodad, is
-  the game's "not free water"), never another route's cell, another harbour's exit or its own start again. Each cell it
-  enters costs 1; +2 where a waterway may be built (the game's shallow-water rule with the data's depth, 4000: DnG's
+  the game's "not free water"), never another route's cell (so never an exit that has a route) or its own start again.
+  An exit without a route it may cross at the cost of another harbour's exit, so a narrow channel past an empty exit stays
+  open (the maintainer, 2026-12-11); that exit then lies on the route and gets none of its own. Each cell it enters
+  costs 1; +2 where a waterway may be built (the game's shallow-water rule with the data's depth, 4000: DnG's
   −4000 measured from the map's water level) or next to land, +1 more next to land; +2 within two cells of the map's edge;
   +12 on or next to another harbour's exit; +1 for each change of direction. So routes keep to deep open water, away from
   coasts and other harbours, and run straight. It replaces, for the editor, the original route tool's search
@@ -1111,5 +1116,4 @@ Version 1 is built [implemented, 2026-12-11; the maintainer's play-test open]: t
 and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's music and ambient sounds
 (§1); all twelve modes of §4.3 and the object and brush lists of §4.2; File, View, Tools, Move to and Help of §3; test
 play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
-list, Buildings, Ships and Chests (with the sectioned format), Rotate's triangles drawn per cell, saving in the Original
-format (version 2).
+list, Buildings, Ships and Chests (with the sectioned format, version 3), saving in the Original format (version 2).
