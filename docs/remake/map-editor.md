@@ -1078,8 +1078,20 @@ over the cells connected to it.
 - Left click places a start position for the next player without one (the HQ stands there at the match's start). A
   cell where a headquarters cannot stand is still taken, as in the original; the status bar says so and Check map lists
   it.
-- Left click on an existing start position chooses it; the tool panel then sets that player's colour (MapInfo's colour
-  per player slot) and its number (two start positions trade numbers).
+- Left click on an existing start position chooses it; the tool panel then sets that player's number (two start
+  positions trade numbers) and MapInfo's player slot (map-format.md §4.2): its **colour**, its **player** (closed,
+  computer, human, remote human), its **AI difficulty** (easy, medium, hard; a computer's) and its **tribe** (none, or
+  a tribe of the registry; a player's) (the maintainer's tester, 2026-12-11) [implemented: `MapEditing.SetPlayerColour`,
+  `SetPlayerKind`, `SetPlayerAiLevel`, `SetPlayerTribe`]. All are the original's fields and saved in both formats. A
+  campaign map creates its players from them (`Game_CreatePlayersFromDescriptor` S 005abb60); a free game makes
+  player 1 the local human, starts the other rows closed or as computers of that difficulty
+  (`FreeGamePanel::SetMap` S 005e8410), and in the remake takes the map's tribe for each row when the tribe list has
+  it, where the original's free game takes every row's tribe from its list (the remake's own, the maintainer,
+  2026-12-11; the tribes of the shipped maps then show, Egyptians on the desert maps).
+- A start position placed (by the tool, Mirror or Generate) seats its player when the slot is closed: the local human
+  for player 1, a computer for every other, as every shipped map has them. A new map's slots are all closed
+  (`MapInfo::Reset` S 0052b8d0), and the original's editor leaves them so, so a free game on such a map would start
+  with every row but the player's closed (the remake's own).
 - Right click removes the start position under the cursor; the later ones move up a number. (The original's removal
   runs past the list's end on a cell without a start position, a bug the remake fixes.)
 - The start positions are numbered on the map in their player's colour; the cursor has the colour of the player the

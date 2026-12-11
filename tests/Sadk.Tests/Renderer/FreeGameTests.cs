@@ -39,7 +39,7 @@ public sealed class FreeGameTests
             var s = setup.Slot(r);
             Assert.Equal(r, setup.StartOf(r));
             Assert.Equal(r, s.Team);                                   // team = row index
-            Assert.Equal(Tribe("bavarians"), s.Tribe);                 // every tribe combo starts on entry 0
+            Assert.Equal(Tribe("bavarians"), s.Tribe);                 // the map's (icicles stores the Bavarians in every slot)
             Assert.Equal(fromMap[r].Colour, s.Colour);                 // colours and levels stay the map's
             Assert.Equal(fromMap[r].AiLevel, s.AiLevel);
             if (r > 0) Assert.Equal(fromMap[r].Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman ? SlotKind.Closed : fromMap[r].Kind, s.Kind);
@@ -51,6 +51,30 @@ public sealed class FreeGameTests
         Assert.True(setup.Active(0));
         Assert.Equal(setup.Slot(1).Kind == SlotKind.Computer, setup.Active(1));
         Assert.True(setup.CanStart);
+    }
+
+    /// <summary>
+    /// The remake's own (map-editor.md §4.3): each row takes the tribe the map stores for its slot, which the original's
+    /// <c>SetMap</c> S 005e8410 writes over with the combo's; a slot without a tribe the list has keeps the combo's.
+    /// </summary>
+    [Fact]
+    public void SetMapTakesTheMapsTribes()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_4P_white_desert_sun");
+        var fromMap = MatchSetups.MapSlots(map.Map);
+        var setup = OnMap("MP_4P_white_desert_sun");
+        Assert.Equal(Tribe("egyptians"), fromMap[1].Tribe);
+        for (int r = 0; r < FreeGameSetup.Rows; r++)
+        {
+            Assert.Equal(fromMap[r].Tribe, setup.Slot(r).Tribe);
+            Assert.Equal(fromMap[r].Tribe, setup.TribeOf(setup.TribeEntry(r)));   // the combo shows it
+        }
+        // a map slot without a tribe: the row's combo
+        map.Map.Info.Players[1] = map.Map.Info.Players[1] with { Tribe = -1 };
+        setup.SetTribe(1, 1);
+        setup.SetMap(map.Ref.Path, map.Map);
+        Assert.Equal(Tribe("scots"), setup.Slot(1).Tribe);
     }
 
     [Fact]

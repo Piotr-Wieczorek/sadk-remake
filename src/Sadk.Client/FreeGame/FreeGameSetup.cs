@@ -128,9 +128,15 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// <c>SetMap</c> S 005e8410: the map's slots into the descriptor; slot 0 the local human; rows 1..5 that the map gives a
-    /// human closed; each row on its own start position and team; each row's tribe from its tribe combo (the Bavarians when
-    /// the combo gives none); start resources low. The map's colours, computer levels and closed or computer kinds stay, so
-    /// the map decides which rows start closed and which as computers. The fog and win options keep their values.
+    /// human closed; each row on its own start position and team; start resources low. The map's colours, computer levels and
+    /// closed or computer kinds stay, so the map decides which rows start closed and which as computers. The fog and win options
+    /// keep their values.
+    /// <para>
+    /// Each row's tribe is the map's when the tribe list has it (the map editor sets it per start position, map-editor.md §4.3),
+    /// else its tribe combo's (the Bavarians when the combo gives none). The remake's own: the original writes every row's
+    /// combo tribe over the map's, so the tribes stored in a map (each shipped map has one per slot) reach only its campaign
+    /// start (the maintainer, 2026-12-11: a map's default tribe per start position).
+    /// </para>
     /// </summary>
     public void SetMap(string path, S2mMap map)
     {
@@ -146,7 +152,8 @@ public sealed class FreeGameSetup
             var s = slots[r];
             if (r > 0 && s.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman) s = s with { Kind = SlotKind.Closed };
             start[r] = r;
-            slots[r] = s with { Team = r, Tribe = TribeOf(tribeEntry[r]) ?? FallbackTribe };
+            int? mapTribe = s.Tribe != -1 && Enumerable.Range(0, Tribes.Count).Any(t => TribeOf(t) == s.Tribe) ? s.Tribe : null;
+            slots[r] = s with { Team = r, Tribe = mapTribe ?? TribeOf(tribeEntry[r]) ?? FallbackTribe };
             Refresh(r);
         }
         StartResources = MapStartResources;

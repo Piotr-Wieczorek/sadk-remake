@@ -13,6 +13,20 @@
 !core.mapeditor.starts.chosen	Spieler {0} bei {1}, {2}
 !core.mapeditor.starts.none	Eine Startposition anklicken, um sie zu wählen
 !core.mapeditor.starts.unusable	Die Startposition liegt auf Wasser oder einem blockierten Feld: dort kann kein Hauptquartier stehen
+!core.mapeditor.starts.kind	Spieler
+!core.mapeditor.starts.kind.tip	Wer von hier aus spielt. Eine Kampagnenkarte legt ihre Spieler so an; ein freies Spiel macht Spieler 1 zu dir, die anderen beginnen als Computer oder geschlossen
+!core.mapeditor.starts.kind.0	Geschlossen
+!core.mapeditor.starts.kind.1	Computer
+!core.mapeditor.starts.kind.2	Mensch
+!core.mapeditor.starts.kind.3	Mensch im Netz
+!core.mapeditor.starts.ai	KI-Stärke
+!core.mapeditor.starts.ai.tip	Die Stärke des Computers: auf einer Kampagnenkarte, und die Vorgabe der Zeile im freien Spiel
+!core.mapeditor.starts.ai.0	Leicht
+!core.mapeditor.starts.ai.1	Mittel
+!core.mapeditor.starts.ai.2	Schwer
+!core.mapeditor.starts.tribe	Volk
+!core.mapeditor.starts.tribe.tip	Das Volk des Spielers: auf einer Kampagnenkarte, und die Vorgabe der Zeile im freien Spiel (keins: die Wahl des freien Spiels)
+!core.mapeditor.starts.tribe.none	Keins
 !core.mapeditor.overlay.navy	Häfen und Routen
 !core.mapeditor.harbours.help	Linksklick: Hafen an seiner Flagge setzen · Rechtsklick: Hafen mit seinen Routen entfernen
 !core.mapeditor.harbours.add	Hafen setzen

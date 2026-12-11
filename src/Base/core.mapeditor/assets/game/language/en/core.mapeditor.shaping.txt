@@ -13,6 +13,20 @@
 !core.mapeditor.starts.chosen	Player {0} at {1}, {2}
 !core.mapeditor.starts.none	Click a start position to choose it
 !core.mapeditor.starts.unusable	The start position lies on water or on a blocked cell: no headquarters can stand there
+!core.mapeditor.starts.kind	Player
+!core.mapeditor.starts.kind.tip	Who plays from here. A campaign map creates its players so; a free game makes player 1 you, the others start as computers or closed
+!core.mapeditor.starts.kind.0	Closed
+!core.mapeditor.starts.kind.1	Computer
+!core.mapeditor.starts.kind.2	Human
+!core.mapeditor.starts.kind.3	Remote human
+!core.mapeditor.starts.ai	AI difficulty
+!core.mapeditor.starts.ai.tip	The computer's level: on a campaign map, and the default of the row in a free game
+!core.mapeditor.starts.ai.0	Easy
+!core.mapeditor.starts.ai.1	Medium
+!core.mapeditor.starts.ai.2	Hard
+!core.mapeditor.starts.tribe	Tribe
+!core.mapeditor.starts.tribe.tip	The player's tribe: on a campaign map, and the default of the row in a free game (none: the free game's choice)
+!core.mapeditor.starts.tribe.none	None
 !core.mapeditor.overlay.navy	Harbours and routes
 !core.mapeditor.harbours.help	Left click: place a harbour by its flag · right click: remove the harbour with its routes
 !core.mapeditor.harbours.add	Place harbour

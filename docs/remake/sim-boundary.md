@@ -652,8 +652,9 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   `core.game.freegame {map?, back?}`; the handlers `.map`, `.row`, `.options`, `.choosemap` and `.start` drive it
   unattended, `core.game.gameend` the end dialog.
 - **Panel** (FS §3.4): built from `menufreegame.xml` with the original's rules in `FreeGameSetup`: `SetMap`
-  S 005e8410 (every tribe from its combo, Bavarian at first; every team its row number; colours, computer levels
-  and closed or computer rows from the map), the row controls S 005e8050 / S 005e8200, the start rule S 005e77c0,
+  S 005e8410 (every team its row number; colours, computer levels and closed or computer rows from the map; each
+  row's tribe the map's when the tribe list has it, else its combo's, Bavarian at first: the remake's own, the original
+  takes every tribe from its combo, [map-editor.md](map-editor.md) §4.3), the row controls S 005e8050 / S 005e8200, the start rule S 005e77c0,
   the start's copy of each row into the slot of its chosen start position S 005e7350, the start markers
   S 005e7cc0.
 - **Maps** (FS §3.5): the converted packages whose manifest has `type="free"` (20: 15 `MP_*` and 5 `sp*`), titled

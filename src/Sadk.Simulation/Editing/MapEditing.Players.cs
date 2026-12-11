@@ -1,4 +1,5 @@
 using Sadk.Engine;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Editing;
@@ -22,8 +23,8 @@ public sealed partial class MapEditing
     /// The original editor's Start Positions tool, left button (<c>nMenu::Debug::HandleToolClick</c> S 00604dd0, mode 1): when the
     /// cell is not a start position yet (<c>MapInfo::HasStartPosition</c> S 00529870), it is appended
     /// (<c>MapInfo::AddStartPosition</c> S 005294c0) and becomes the start position of the next player without one; no terrain
-    /// test and no upper count, as the original's. Returns the new start position's index, or −1 when the cell was one already
-    /// or lies outside the map.
+    /// test and no upper count, as the original's. Its player, when closed, is seated (<see cref="Seated"/>). Returns the new
+    /// start position's index, or −1 when the cell was one already or lies outside the map.
     /// </summary>
     [ModApi(Since = "0.3")]
     public int AddStartPosition(MapPos cell)
@@ -31,8 +32,22 @@ public sealed partial class MapEditing
         Require();
         if (!Map.InMap(cell) || StartPositions.Contains(cell)) return -1;
         var after = StartPositions.Append(cell).ToArray();
-        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), after, Colours(), Colours()));
+        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), after, Slots(), Seated(Slots(), after.Length)));
         return after.Length - 1;
+    }
+
+    /// <summary>
+    /// The slots with the players of the first <paramref name="starts"/> start positions seated: a closed one (<see cref="SlotKind.Closed"/>,
+    /// every slot of a new map, <c>MapInfo::Reset</c> S 0052b8d0) becomes the local human for player 1 and a computer for every
+    /// other, as in every shipped map, so a free game on the map starts with its rows open (<c>FreeGamePanel::SetMap</c>
+    /// S 005e8410 keeps the map's closed and computer kinds). The remake's own: the original editor's tool leaves the slots as
+    /// they are, and the free game then shows every row but the player's closed.
+    /// </summary>
+    static MatchSlot[] Seated(MatchSlot[] slots, int starts)
+    {
+        for (int k = 0; k < Math.Min(starts, slots.Length); k++)
+            if (slots[k].Kind == SlotKind.Closed) slots[k] = slots[k] with { Kind = k == 0 ? SlotKind.LocalHuman : SlotKind.Computer };
+        return slots;
     }
 
     /// <summary>
@@ -51,7 +66,7 @@ public sealed partial class MapEditing
         int at = list.IndexOf(cell);
         if (at < 0) return false;
         list.RemoveAt(at);
-        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), list.ToArray(), Colours(), Colours()));
+        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), list.ToArray(), Slots(), Slots()));
         return true;
     }
 
@@ -67,7 +82,7 @@ public sealed partial class MapEditing
         if (a == b || a < 0 || b < 0 || a >= StartPositions.Count || b >= StartPositions.Count) return false;
         var list = StartPositions.ToArray();
         (list[a], list[b]) = (list[b], list[a]);
-        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), list, Colours(), Colours()));
+        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), list, Slots(), Slots()));
         return true;
     }
 
@@ -80,17 +95,66 @@ public sealed partial class MapEditing
     public bool SetPlayerColour(int slot, int colour)
     {
         Require();
-        var before = Colours();
-        if (slot < 0 || slot >= before.Length || before[slot] == colour) return false;
-        var after = before.ToArray();
-        int other = Array.IndexOf(before, colour);
-        if (other >= 0) after[other] = before[slot];
-        after[slot] = colour;
+        var before = Slots();
+        if (slot < 0 || slot >= before.Length || before[slot].Colour == colour) return false;
+        var after = Slots();
+        int other = Array.FindIndex(before, s => s.Colour == colour);
+        if (other >= 0) after[other] = after[other] with { Colour = before[slot].Colour };
+        after[slot] = after[slot] with { Colour = colour };
         Apply(new StartsChange(Map.Info, StartPositions.ToArray(), StartPositions.ToArray(), before, after));
         return true;
     }
 
-    int[] Colours() => PlayerSlots.Select(s => s.Colour).ToArray();
+    /// <summary>
+    /// The computer levels a slot can have (MapInfo's computer level per slot, map-format.md §4.2): 0 easy, 1 medium, 2 hard, the
+    /// free game's <c>!CPU Easy</c> .. <c>!CPU Hard</c> (<c>FreeGamePanel</c>, S 005e8200) and the AI profiles 1..3 a computer
+    /// player is activated with (<c>Game_CreatePlayersFromDescriptor</c> S 005abb60).
+    /// </summary>
+    public const int AiLevels = 3;
+
+    /// <summary>
+    /// A player slot's kind (MapInfo's controller per slot, map-format.md §4.2): which players a campaign map
+    /// (<c>MapTypes.Campaign</c>) creates and how, and which rows a free game on the map starts closed or as computers
+    /// (<c>FreeGamePanel::SetMap</c> S 005e8410, which makes slot 0 the local human and closes a human elsewhere). The remake's
+    /// own editor control (map-editor.md §4.3). False when nothing changes.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool SetPlayerKind(int slot, SlotKind kind) =>
+        Enum.IsDefined(kind) && ChangeSlot(slot, s => s with { Kind = kind });
+
+    /// <summary>
+    /// A player slot's computer level, 0 .. <see cref="AiLevels"/> − 1 (MapInfo's per slot, map-format.md §4.2): the level of a
+    /// computer on the map, the free game's default for the row (<c>SetMap</c> S 005e8410 keeps it). The remake's own editor
+    /// control (map-editor.md §4.3). False when nothing changes or the level is none of them.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool SetPlayerAiLevel(int slot, int level) =>
+        level is >= 0 and < AiLevels && ChangeSlot(slot, s => s with { AiLevel = level });
+
+    /// <summary>
+    /// A player slot's tribe (MapInfo's per slot, map-format.md §4.2): a tribe's id, or −1 for none. A campaign map's players have
+    /// it (<c>Game_CreatePlayersFromDescriptor</c> S 005abb60); the original's free game takes every row's tribe from its tribe
+    /// list instead (<c>SetMap</c> S 005e8410), the remake's free game takes the map's (map-editor.md §4.3). False when nothing
+    /// changes or the id is no tribe.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool SetPlayerTribe(int slot, int tribe) =>
+        (tribe == -1 || World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out _))
+        && ChangeSlot(slot, s => s with { Tribe = tribe });
+
+    bool ChangeSlot(int slot, Func<MatchSlot, MatchSlot> change)
+    {
+        Require();
+        var before = Slots();
+        if (slot < 0 || slot >= before.Length) return false;
+        var after = Slots();
+        after[slot] = change(before[slot]);
+        if (after[slot] == before[slot]) return false;
+        Apply(new StartsChange(Map.Info, StartPositions.ToArray(), StartPositions.ToArray(), before, after));
+        return true;
+    }
+
+    MatchSlot[] Slots() => PlayerSlots.ToArray();
 
     void Apply(StartsChange change)
     {
@@ -99,22 +163,22 @@ public sealed partial class MapEditing
     }
 
     /// <summary>
-    /// A change of the start positions and the slots' colours, before and after.
+    /// A change of the start positions and the player slots, before and after.
     /// </summary>
-    sealed class StartsChange(Map.MapInfoState info, MapPos[] startsBefore, MapPos[] startsAfter, int[] coloursBefore, int[] coloursAfter)
-        : IEditChange
+    sealed class StartsChange(Map.MapInfoState info, MapPos[] startsBefore, MapPos[] startsAfter, MatchSlot[] slotsBefore,
+        MatchSlot[] slotsAfter) : IEditChange
     {
-        public void Undo(World world) => Write(startsBefore, coloursBefore);
+        public void Undo(World world) => Write(startsBefore, slotsBefore);
 
-        public void Redo(World world) => Write(startsAfter, coloursAfter);
+        public void Redo(World world) => Write(startsAfter, slotsAfter);
 
-        void Write(MapPos[] starts, int[] colours)
+        void Write(MapPos[] starts, MatchSlot[] slots)
         {
             info.SetStartPositions(starts);
-            for (int k = 0; k < colours.Length; k++)
-                if (info.Slots[k].Colour != colours[k]) info.SetSlot(k, info.Slots[k] with { Colour = colours[k] });
+            for (int k = 0; k < slots.Length; k++)
+                if (info.Slots[k] != slots[k]) info.SetSlot(k, slots[k]);
         }
 
-        public long Bytes => 64 + (startsBefore.Length + startsAfter.Length) * 8L + 64;
+        public long Bytes => 64 + (startsBefore.Length + startsAfter.Length) * 8L + (slotsBefore.Length + slotsAfter.Length) * 48L;
     }
 }

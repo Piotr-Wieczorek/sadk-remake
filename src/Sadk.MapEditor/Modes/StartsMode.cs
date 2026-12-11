@@ -1,6 +1,8 @@
+using Core.Game.Editing;
 using Core.MapEditor.Shaping;
 using Core.Game.Rendering;
 using Godot;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
 
@@ -12,8 +14,9 @@ namespace Core.MapEditor.Modes;
 /// <list type="bullet">
 /// <item>Left click on a free cell places the start position of the next player without one, as the original editor's tool
 /// (<c>nMenu::Debug::HandleToolClick</c> S 00604dd0, mode 1: <see cref="Core.Game.Editing.MapEditing.AddStartPosition"/>).</item>
-/// <item>Left click on a start position (or next to it) chooses it: the tool panel then sets its player's colour and its
-/// number (two start positions trade numbers); the remake's own, the original's editor has neither.</item>
+/// <item>Left click on a start position (or next to it) chooses it: the tool panel then sets its player's number (two start
+/// positions trade numbers), colour, kind, AI difficulty and tribe (MapInfo's slot, map-format.md §4.2); the remake's own, the
+/// original's editor has none of them.</item>
 /// <item>Right click removes the start position under the cursor (S 00604dd0, mode 1, right button), later ones move up a
 /// number.</item>
 /// </list>
@@ -33,7 +36,9 @@ public sealed class StartsMode : EditorMode
     int selected = -1;
     bool dirty = true;
     Label? title;
-    OptionButton? number, colour;
+    OptionButton? number, colour, kind, level, tribe;
+    // the tribe list's entries: −1 (none), then the registry's tribes with a name
+    readonly List<int> tribes = [];
     bool filling;
 
     public StartsMode(EditorContext context) : base(context)
@@ -75,8 +80,41 @@ public sealed class StartsMode : EditorMode
         colour.ItemSelected += i => { if (!filling) Recolour((int)i); };
         colourRow.AddChild(colour);
         box.AddChild(colourRow);
+        kind = Row(box, "!core.mapeditor.starts.kind");
+        foreach (var k in Enum.GetValues<SlotKind>()) kind.AddItem(Locale.Fetch($"!core.mapeditor.starts.kind.{(int)k}"), (int)k);
+        kind.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.kind", (e, s) => e.SetPlayerKind(s, (SlotKind)kind.GetItemId((int)i))); };
+        level = Row(box, "!core.mapeditor.starts.ai");
+        for (int k = 0; k < MapEditing.AiLevels; k++) level.AddItem(Locale.Fetch($"!core.mapeditor.starts.ai.{k}"), k);
+        level.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.ai", (e, s) => e.SetPlayerAiLevel(s, (int)i)); };
+        tribe = Row(box, "!core.mapeditor.starts.tribe");
+        tribes.Clear();
+        tribes.Add(-1);
+        tribe.AddItem(Locale.Fetch("!core.mapeditor.starts.tribe.none"));
+        foreach (var t in Context.Registry.Entries(BaseKinds.Tribe))
+            if (t.Definition is TribeDef { Name.Length: > 0 } d)
+            {
+                tribes.Add(t.Id);
+                tribe.AddItem(Locale.Fetch("!" + d.Name));
+            }
+        tribe.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.tribe", (e, s) => e.SetPlayerTribe(s, tribes[(int)i])); };
         Fill();
         return box;
+    }
+
+    // a labelled list in the panel, its tooltip the label's key with ".tip"
+    static OptionButton Row(VBoxContainer box, string text)
+    {
+        string tip = Locale.Fetch(text + ".tip");
+        var row = new HBoxContainer();
+        row.AddChild(new Label
+        {
+            Text = Locale.Fetch(text), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Stop,
+            TooltipText = tip, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+        });
+        var list = new OptionButton { TooltipText = tip, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        row.AddChild(list);
+        box.AddChild(row);
+        return list;
     }
 
     public override bool Input(InputEvent e, EditorPoint? at)
@@ -153,10 +191,20 @@ public sealed class StartsMode : EditorMode
         dirty = true;
     }
 
-    // the panel shows the chosen start position's number and colour
+    // the chosen start position's player slot changed, one step of the history
+    void ChangeSlot(string text, Func<MapEditing, int, bool> change)
+    {
+        if (selected < 0) return;
+        BeginStroke(text);
+        change(Context.Edit, selected);
+        EndStroke();
+        dirty = true;
+    }
+
+    // the panel shows the chosen start position's number, colour, kind, AI difficulty and tribe
     void Fill()
     {
-        if (title is null || number is null || colour is null) return;
+        if (title is null || number is null || colour is null || kind is null || level is null || tribe is null) return;
         filling = true;
         var starts = Context.Edit.StartPositions;
         bool any = selected >= 0 && selected < starts.Count;
@@ -165,12 +213,20 @@ public sealed class StartsMode : EditorMode
             : Locale.Fetch("!core.mapeditor.starts.none");
         number.Clear();
         for (int k = 0; k < starts.Count; k++) number.AddItem($"{k + 1}", k);
-        number.Disabled = colour.Disabled = !any;
-        if (any)
+        number.Disabled = colour.Disabled = kind.Disabled = !any;
+        var slot = any ? Context.Edit.PlayerSlots[selected] : null;
+        // the difficulty counts for a computer, the tribe for any player the map has
+        level.Disabled = slot is not { Kind: SlotKind.Computer };
+        tribe.Disabled = slot is null || slot.Kind == SlotKind.Closed;
+        if (slot is not null)
         {
             number.Select(selected);
-            colour.Select(Context.Edit.PlayerSlots[selected].Colour is var c and >= 0 and < StartMarks.Colours ? c : -1);
+            colour.Select(slot.Colour is var c and >= 0 and < StartMarks.Colours ? c : -1);
+            kind.Select(kind.GetItemIndex((int)slot.Kind));
+            level.Select(slot.AiLevel is var l and >= 0 and < MapEditing.AiLevels ? l : -1);
+            tribe.Select(tribes.IndexOf(slot.Tribe));
         }
+        else foreach (var list in new[] { kind, level, tribe }) list.Select(-1);
         filling = false;
     }
 
