@@ -34,9 +34,13 @@ public static class ObjectTools
     }
 
     /// <summary>
-    /// The area of a tool's disc, for taking objects away.
+    /// The area of a tool's disc, for taking objects away: on the detailed grid, the disc's vertices (in the grid, as reached;
+    /// <see cref="ObjectArea.OfVertices"/>), or, with <paramref name="onVertices"/> false, the disc's cells (Add's right click for
+    /// a section on cells, whose cursor shows the cells).
     /// </summary>
-    public static ObjectArea Area(EditorContext c, EditorPoint at, int radius) => new(Cells(c, at.Cell, radius));
+    public static ObjectArea Area(EditorContext c, EditorPoint at, int radius, bool onVertices = true) => onVertices
+        ? ObjectArea.OfVertices(c.Reach.Vertices(at.Vertex, radius).Where(c.Map.InVertexGrid), c.Map.Width, c.Map.Height)
+        : new(Cells(c, at.Cell, radius));
 
     /// <summary>
     /// Whether a place gets the entry: drawn with the tools' probability (map-editor.md §4.3, Add: "each place in the radius gets

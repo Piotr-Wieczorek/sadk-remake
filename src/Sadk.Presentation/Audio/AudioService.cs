@@ -248,6 +248,11 @@ public sealed partial class AudioService : Node, IEffectSounds
     public void SetListener(Vector3 position, Vector3 forward, Vector3 up) => output.SetListener(position, forward, up);
 
     /// <summary>
+    /// Where the listener is (<see cref="SetListener"/>): a sound played there is heard at its full volume.
+    /// </summary>
+    public Vector3 ListenerPosition => output.ListenerPosition;
+
+    /// <summary>
     /// No world is shown: the listener goes back to the viewport's camera.
     /// </summary>
     public void ClearListener() => output.ClearListener();

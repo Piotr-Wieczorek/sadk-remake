@@ -50,7 +50,8 @@ public abstract class RegistrySection : ObjectSection
     }
 
     /// <summary>
-    /// Takes the entities of a kind in the area away whose type the section lists and <paramref name="only"/> accepts.
+    /// Takes the entities of a kind in the area away whose type the section lists and <paramref name="only"/> accepts: by their
+    /// vertex when the section places on vertices (<see cref="ObjectArea.Contains(MapPos, FinePos, bool)"/>).
     /// </summary>
     protected int TakeEntities(EditorContext c, EntityKind kind, ObjectArea area, Predicate<string>? only)
     {
@@ -58,7 +59,7 @@ public abstract class RegistrySection : ObjectSection
         if (area.Bounds.IsEmpty) return 0;
         foreach (var o in c.Edit.ObjectsIn(kind, area.Bounds))
         {
-            if (!area.Contains(o.Cell) || o.Type is not { } type || !Lists(type) || only?.Invoke(type.Key) == false) continue;
+            if (!area.Contains(o.Cell, o.FinePos, OnVertices) || o.Type is not { } type || !Lists(type) || only?.Invoke(type.Key) == false) continue;
             if (c.Edit.Remove(o.Id)) n++;
         }
         return n;

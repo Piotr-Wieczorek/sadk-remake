@@ -7,8 +7,10 @@ namespace Core.MapEditor.Modes;
 /// <summary>
 /// Remove (R; docs/remake/map-editor.md §4.3): option radius; left click removes the objects in the radius (every section's
 /// objects: deposits, doodads, caves and spawn points, animals, ambient sounds, named points; a texture cannot be removed, only
-/// replaced, and ground resources are taken with Add's right click). A held button removes along the cursor's way. The cursor
-/// is a red hexagon of the disc's cells.
+/// replaced, and ground resources are taken with Add's right click). The disc lies on the detailed grid (the maintainer,
+/// 2026-12-11): a doodad that does not block goes when its vertex is in the disc, an object on cells when its cell is the
+/// nearest cell of one of the disc's vertices (<see cref="ObjectArea.OfVertices"/>), so radius 0 takes the doodad under the
+/// cursor alone. A held button removes along the cursor's way, once per vertex. The cursor is the disc's red vertex hexagon.
 /// <para>
 /// The original's removing tools are the right button of each Add mode (<c>HandleToolClick</c> S 00604dd0 button 1,
 /// map-editor-devtools.md §3.4: <c>RemoveResourceAt</c>, the doodad at the vertex, <c>RemoveFirstAnimalAt</c>,
@@ -34,9 +36,8 @@ public sealed class RemoveMode : EditorMode
 
     public override string Help => "!core.mapeditor.remove.help";
 
+    // the base cursor: the disc's vertex hexagon as the tools reach it, as the removal takes
     protected override Color CursorColour => Red;
-
-    protected override MeshInstance3D? MakeCursor(EditorPoint at) => ObjectTools.Cursor(Context, at, Context.Tools.Radius, false, Red);
 
     public override Control? Options()
     {
@@ -66,12 +67,12 @@ public sealed class RemoveMode : EditorMode
     public override void Process(double delta, EditorPoint? at)
     {
         base.Process(delta, at);
-        if (held && at is { } p && p.Cell.SampleVertex != last) Apply(p);
+        if (held && at is { } p && p.Vertex != last) Apply(p);
     }
 
     void Apply(EditorPoint at)
     {
-        last = at.Cell.SampleVertex;
+        last = at.Vertex;
         ObjectTools.TakeObjects(Context, ObjectTools.Area(Context, at, Context.Tools.Radius));
         Context.Edit.Show();
     }

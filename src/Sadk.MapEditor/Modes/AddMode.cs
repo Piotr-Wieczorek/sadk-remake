@@ -118,7 +118,7 @@ public sealed class AddMode : EditorMode
             foreach (var place in ObjectTools.Places(Context, section, at, radius))
                 if (ObjectTools.Draw(Context)) section.Place(Context, entry, place, Context.Objects.Replace);
         }
-        else section.Take(Context, ObjectTools.Area(Context, at, radius), id => id == entry.Id);
+        else section.Take(Context, ObjectTools.Area(Context, at, radius, section.OnVertices), id => id == entry.Id);
         Context.Edit.Show();
     }
 

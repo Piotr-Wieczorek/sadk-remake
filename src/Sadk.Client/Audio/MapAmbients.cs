@@ -19,5 +19,12 @@ public static class MapAmbients
     /// <param name="cellCentre">a cell's centre in the world (its height is dropped)</param>
     public static IEnumerable<(int Sound, Vector3 At)> Emitters(IEnumerable<Sadk.Formats.Map.Ambient> ambients,
         Func<Sadk.Formats.Map.Cell, Vector3> cellCentre) =>
-        ambients.Select(a => (a.Type, cellCentre(a.Cell) with { Y = 0f }));
+        ambients.Select(a => (a.Type, EmitterAt(cellCentre(a.Cell))));
+
+    /// <summary>
+    /// The place of a cell's ambient emitter: the cell's centre at <c>y = 0</c> (<c>Sound_AddEmitterAtCell</c> S 0078c320; its
+    /// removal, <c>Sound_RemoveEmitterAtCell</c> S 0078c370, looks there too).
+    /// </summary>
+    /// <param name="cellCentre">the cell's centre in the world</param>
+    public static Vector3 EmitterAt(Vector3 cellCentre) => cellCentre with { Y = 0f };
 }

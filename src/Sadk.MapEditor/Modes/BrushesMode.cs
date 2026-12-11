@@ -220,7 +220,8 @@ public sealed class BrushesMode : EditorMode
         var groups = Groups(brush, all: false);
         if (button < 0)
         {
-            var area = new ObjectArea(Cells(at).Select(x => x.Cell));
+            // on the detailed grid: a doodad goes when its vertex is in the circle, an object on cells when its cell is nearest
+            var area = ObjectArea.OfVertices(Vertices(at).Select(x => x.Vertex), Context.Map.Width, Context.Map.Height);
             foreach (var (section, entries) in groups)
             {
                 var ids = entries.Select(x => x.Entry.Id).ToHashSet();

@@ -243,4 +243,35 @@ public sealed class ObjectsTests(ITestOutputHelper output)
             foreach (var n in HexGrid.Neighbours(c))
                 if (map.InMap(n) && map.PatternAt(n) == pattern) Assert.Contains(n, set);
     }
+
+    /// <summary>
+    /// The removing tools' disc lies on the detailed grid (the maintainer, 2026-12-11; <see cref="ObjectArea.OfVertices"/>): of
+    /// two doodads that do not block on one cell, a disc of one vertex holds the one on it and not the other; an object on cells
+    /// counts by its cell, the disc's vertex's nearest cell; a cell area (the selection) holds both by their cell.
+    /// </summary>
+    [Fact]
+    public void RemovalTakesDoodadsByTheirVertex()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var free = edit.ObjectsIn(EntityKind.Doodad, GridRect.All(map.Width, map.Height))
+            .Where(o => o.Type?.Definition is DoodadDef { Blocking: false }).ToList();
+        var cell = free.GroupBy(o => o.Cell).First(g => g.Select(o => o.FinePos).Distinct().Count() >= 2).ToList();
+        var a = cell[0];
+        var b = cell.First(o => o.FinePos != a.FinePos);
+        output.WriteLine($"cell {a.Cell}: doodads at {a.FinePos} and {b.FinePos}");
+
+        var disc = ObjectArea.OfVertices([a.FinePos], map.Width, map.Height);
+        Assert.True(disc.Contains(a.Cell, a.FinePos, onVertices: true));
+        Assert.False(disc.Contains(b.Cell, b.FinePos, onVertices: true));
+        Assert.Equal([HexGrid.NearestCell(a.FinePos, map.Width, map.Height)], disc.Cells);
+        Assert.True(disc.Contains(a.Cell, a.Cell.SampleVertex, onVertices: false));
+
+        var cells = new ObjectArea([a.Cell]);
+        Assert.Null(cells.Vertices);
+        Assert.True(cells.Contains(a.Cell, a.FinePos, onVertices: true));
+        Assert.True(cells.Contains(b.Cell, b.FinePos, onVertices: true));
+    }
 }

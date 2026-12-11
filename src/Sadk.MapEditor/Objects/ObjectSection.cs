@@ -36,7 +36,10 @@ public readonly record struct ObjectPlace(MapPos Cell, FinePos Vertex)
 }
 
 /// <summary>
-/// The cells a removal reaches (the disc of a tool, a fill): every object whose cell is among them goes.
+/// The places a removal reaches. A cell area (the selection, a fill) takes every object whose cell is among its cells. A vertex
+/// area (<see cref="OfVertices"/>: the removing tools' disc on the detailed grid, where Add places a section on vertices) takes
+/// an object on vertices (a doodad that does not block) whose vertex is among its vertices, and an object on cells whose cell is
+/// the nearest cell of one of them (<see cref="Cells"/>), so a small disc takes one doodad, not every doodad of its cell.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class ObjectArea
@@ -47,7 +50,24 @@ public sealed class ObjectArea
             if (Cells.Add(c)) Bounds = Bounds.Include(c.X, c.Y);
     }
 
+    ObjectArea(HashSet<FinePos> vertices, IEnumerable<MapPos> cells) : this(cells) => Vertices = vertices;
+
+    /// <summary>
+    /// The area of vertices of a map of <paramref name="width"/> × <paramref name="height"/> cells; its cells are the vertices'
+    /// nearest cells (<see cref="HexGrid.NearestCell"/>).
+    /// </summary>
+    public static ObjectArea OfVertices(IEnumerable<FinePos> vertices, int width, int height)
+    {
+        var set = vertices.ToHashSet();
+        return new ObjectArea(set, set.Select(v => HexGrid.NearestCell(v, width, height)));
+    }
+
     public HashSet<MapPos> Cells { get; } = new();
+
+    /// <summary>
+    /// The vertices of a vertex area; null for a cell area.
+    /// </summary>
+    public HashSet<FinePos>? Vertices { get; }
 
     /// <summary>
     /// The rectangle around the cells (for one area query per kind).
@@ -55,6 +75,13 @@ public sealed class ObjectArea
     public GridRect Bounds { get; } = GridRect.Empty;
 
     public bool Contains(MapPos c) => Cells.Contains(c);
+
+    /// <summary>
+    /// Whether an object is in the area: by its vertex when it stands on vertices (<paramref name="onVertices"/>) and the area is
+    /// one of vertices, else by its cell.
+    /// </summary>
+    public bool Contains(MapPos cell, FinePos vertex, bool onVertices) =>
+        onVertices && Vertices is { } v ? v.Contains(vertex) : Cells.Contains(cell);
 }
 
 /// <summary>

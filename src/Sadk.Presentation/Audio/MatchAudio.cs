@@ -103,12 +103,30 @@ public sealed partial class MatchAudio : Node
     /// <param name="emitters">each emitter's sound record id and place</param>
     public void PlaceEmitters(IEnumerable<(int Sound, Vector3 At)> emitters)
     {
+        foreach (var (sound, at) in emitters) AddEmitter(sound, at);
+    }
+
+    /// <summary>
+    /// An ambient source put on the map while it is shown (the map editor): <c>Ambients::Add</c> S 00536f40 calls the
+    /// <c>nGame::Sound</c> observer's slot 0, <c>Sound_AddEmitterAtCell</c> S 0078c320 (audio.md, the observer of the ambient list).
+    /// </summary>
+    public void AddEmitter(int sound, Vector3 at)
+    {
         if (Closed) return;
-        foreach (var (sound, at) in emitters)
-        {
-            audio!.AddEmitter(sound, at);
-            Emitters++;
-        }
+        audio!.AddEmitter(sound, at);
+        Emitters++;
+    }
+
+    /// <summary>
+    /// An ambient source taken off the map while it is shown: <c>Ambients::RemoveAt</c> S 00536970 calls the observer's slot 1,
+    /// <c>Sound_RemoveEmitterAtCell</c> S 0078c370, the emitter of the sound at the same place (<c>RemoveEmitter</c> S 0056d270).
+    /// </summary>
+    public void RemoveEmitter(int sound, Vector3 at)
+    {
+        if (Closed) return;
+        int before = audio!.System.Emitters.Emitters.Count;
+        audio.RemoveEmitter(sound, at);
+        if (audio.System.Emitters.Emitters.Count < before) Emitters--;
     }
 
     /// <summary>

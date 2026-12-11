@@ -28,10 +28,11 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
   the editor holds the concrete world, the one exception to the presentation's views-only rule (sim-boundary.md §4,
   `Repository/ClientBoundaryTests`); test play runs a match like any other.
 - **Its sound is a match's** (the maintainer, 2026-12-10): opening the editor hands the main menu's music over to the game's
-  (the match's audio, `MatchAudio`, over the standing world with the editor's clock: the music of the first player slot's
-  tribe; the battle loop never comes), the listener follows the camera and the map's ambient sounds play where they lie;
-  leaving it gives the main menu its music back [implemented]. [TODO] ambient sounds added or removed in the editor are
-  heard after the map is opened again.
+  (the match's audio, `MatchAudio`, over the standing world with the editor's clock: every tribe's music, since the editor's
+  world sets no player up; the battle loop never comes), the listener follows the camera and the map's ambient sounds play
+  where they lie, an ambient sound placed, removed, undone or redone at once (the original's editor hands its list's changes
+  to the sound: `Sound_AddEmitterAtCell` S 0078c320, `Sound_RemoveEmitterAtCell` S 0078c370); leaving it gives the main
+  menu its music back [implemented].
 - Its UI is layout XML like every moddable UI (no `.tscn`, the design rule "UI from layouts"), and its parts are open
   registries: a mod adds categories, brushes, generator settings, menu entries and panels.
 
@@ -717,7 +718,7 @@ mod adds biomes and entries. The list's sections:
 | Blocking Doodads | doodads that block their cells |
 | Caves | animal caves (what spawns there) |
 | Animals | animals |
-| Ambient Sounds | ambient sound sources; a click on one in the list plays it (the maintainer, 2026-12-10). Importing sound files of one's own waits for version 3 (the maintainer, 2026-12-11) |
+| Ambient Sounds | ambient sound sources; a click on one in the list plays it at the listener, so it is heard at its full volume (the maintainer, 2026-12-10). Importing sound files of one's own waits for version 3 (the maintainer, 2026-12-11) |
 | Buildings | buildings, with a drop-down for the player they belong to |
 | Ships | ships, with the same drop-down |
 | Chests | chest places (the chests a network match distributes) |
@@ -811,10 +812,13 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
 **Remove** (R): option **radius**. Left click removes the objects in the radius (a texture cannot be removed, only
 replaced).
 
-[implemented] `core.mapeditor.remove`: every section's objects whose cells lie in the disc (deposits, doodads, caves and
-spawn points, animals, ambient sounds, named points; ground resources are taken with Add's right click), held along the
-way; the original's removing tools are the right buttons of its Add modes, each on the cursor cell (§3.4 there). The cursor
-is the disc's cells in red.
+[implemented] `core.mapeditor.remove`: every section's objects in the disc (deposits, doodads, caves and spawn points,
+animals, ambient sounds, named points; ground resources are taken with Add's right click), held along the way. The disc
+lies on the detailed grid (the maintainer, 2026-12-11): a doodad that does not block goes when its vertex is in the disc, an
+object on cells when its cell is the nearest cell of one of the disc's vertices, so radius 0 takes the doodad under the
+cursor alone. Add's right click on a section on vertices and the Brushes mode's right click take their objects the same
+way. The original's removing tools are the right buttons of its Add modes, each on the cursor cell (§3.4 there). The cursor
+is the disc's vertex hexagon in red.
 
 **Heights** (H): options **radius** and **strength**.
 

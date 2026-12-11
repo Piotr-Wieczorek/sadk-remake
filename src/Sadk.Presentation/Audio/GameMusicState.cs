@@ -137,6 +137,19 @@ public sealed class GameMusicState
             if (r.Type == SoundType.Music && r.MusicTribe == tribe) sound.Playlist.AddTrack(r.Id);
     }
 
+    /// <summary>
+    /// Every tribe's music (the records of type Music with a tribe, in id order) into the playlist, for a screen that shows a
+    /// world with no local player but plays the game's music: the map editor, whose world sets no player up (the maintainer,
+    /// 2026-12-10: the game's music in the editor, not the menu's). The playlist's first track fades the menu's theme out. The
+    /// original has no such screen (its editor runs inside a match).
+    /// </summary>
+    public void AddEveryTribe()
+    {
+        if (!sound.Enabled) return;
+        foreach (var r in sound.Library.Records)
+            if (r.Type == SoundType.Music && r.MusicTribe >= 0) sound.Playlist.AddTrack(r.Id);
+    }
+
     // PlayerTable_HasActiveType2 and FindLocalPlayer: a local human player exists
     bool HasLocal(IPlayerContactsView players, int local) => local >= 0 && local < Math.Min(players.Slots, TribeTracksAdded.Length) && players.IsActive(local);
 

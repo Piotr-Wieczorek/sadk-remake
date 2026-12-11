@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Core.Game.Rendering;
 using Godot;
 using Sadk.Engine.Intents;
@@ -248,22 +249,34 @@ public sealed partial class EditorView : Node3D
 
     /// <summary>
     /// The editor's sound is a match's (<see cref="Sadk.Presentation.Audio.MatchAudio"/> over the standing world, with the
-    /// editor's clock): the main menu's music hands over to the game's music of the first player slot's tribe (the battle loop
-    /// never comes, nothing fights), the listener follows the camera, and the map's ambient sounds play where they lie when the
-    /// map is opened. [TODO] ambient sounds added or removed in the editor are heard after the map is opened again.
+    /// editor's clock): the main menu's music hands over to the game's music, the listener follows the camera, and the map's
+    /// ambient sounds play where they lie. The editor's world sets no player up (no slot is active, no tribe chosen), so the
+    /// playlist gets every tribe's tracks (<see cref="Sadk.Presentation.Audio.GameMusicState.AddEveryTribe"/>; with no tracks
+    /// the menu's theme played on); the battle loop never comes, nothing fights. An ambient sound placed, removed, undone or
+    /// redone is heard at once (<see cref="Publish"/>), as the original's editor hands its list's changes to the sound
+    /// (<c>Sound_AddEmitterAtCell</c> S 0078c320, <c>Sound_RemoveEmitterAtCell</c> S 0078c370).
     /// </summary>
     void StartAudio(EditorContext c)
     {
         var world = c.Session.World;
-        int local = 0;
-        if (world.View<IPlayerContactsView>() is { } players)
-            for (int i = 0; i < players.Slots; i++)
-                if (players.IsActive(i)) { local = i; break; }
         var geometry = c.Geometry;
         audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, world, Clock, renderer.Camera,
-            (x, z) => geometry.HeightAt(x, z), local);
+            (x, z) => geometry.HeightAt(x, z), -1);
         AddChild(audio);
-        audio.PlaceEmitters(Core.Game.Rendering.Audio.MapAmbients.Emitters(c.Session.Opened.Ambients, cell => geometry.CellCenter(cell)));
+        audio.Music?.AddEveryTribe();
+        // the world's list, not the file's: after a test play the editor comes back with its unsaved changes
+        foreach (var a in c.Edit.Ambients) audio.AddEmitter(a.Sound, AmbientPlace(a.Cell));
+    }
+
+    Vector3 AmbientPlace(MapPos cell) => Core.Game.Rendering.Audio.MapAmbients.EmitterAt(Context!.Geometry.CellCenter(cell));
+
+    // the ambient list's changes to the sound (the observer's slots 0 and 1 in the original)
+    void HearAmbients(Sadk.Engine.Simulation.SimEvent[] events)
+    {
+        if (audio is null) return;
+        foreach (var e in events)
+            if (e is AmbientAdded added) audio.AddEmitter(added.Sound, AmbientPlace(added.Cell));
+            else if (e is AmbientRemoved removed) audio.RemoveEmitter(removed.Sound, AmbientPlace(removed.Cell));
     }
 
     // ── Frames and input ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -315,6 +328,7 @@ public sealed partial class EditorView : Node3D
         var events = c.Session.World.TakeEvents();
         if (events.Length == 0) return;
         c.Session.Journal.AddRange(events);
+        HearAmbients(events);
         var record = new TickRecord(0, true, events, null, 0);
         feeds.NoteMapChanges(record);
         feeds.Apply(record, c.Session.World);
