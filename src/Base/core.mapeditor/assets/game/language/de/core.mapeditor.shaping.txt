@@ -44,8 +44,8 @@
 !core.mapeditor.copy.doodads	Doodads
 !core.mapeditor.copy.blocking	Blockierende Doodads
 !core.mapeditor.copy.resources	Rohstoffe
-!core.mapeditor.copy.ambients	Umgebungsklänge (noch nicht)
-!core.mapeditor.copy.caves	Höhlen (noch nicht)
+!core.mapeditor.copy.ambients	Umgebungsgeräusche
+!core.mapeditor.copy.caves	Höhlen
 !core.mapeditor.copy.flipx	Spiegeln in x
 !core.mapeditor.copy.flipy	Spiegeln in y
 !core.mapeditor.copy.height	Höhe

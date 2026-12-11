@@ -854,9 +854,9 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 - **Copy the selection** (a check box; the maintainer, 2026-12-10): with a selection, the first click copies the selected
   cells instead of the hexagon, kept as they lie around the clicked cell [implemented].
 
-- What is copied (check boxes): **textures, deposits, animals, doodads, blocking doodads, resources** [implemented];
-  **ambient sounds, caves** [TODO]: shown switched off, the editor does not edit the map's ambient sounds and spawn points
-  yet. Buildings are not offered: a map keeps none.
+- What is copied (check boxes): **textures, deposits, animals, doodads, blocking doodads, resources, ambient sounds,
+  caves** [implemented]: an ambient sound where the cell has none (the original's `useAmbient`), a cave (an animal spawn
+  point, the remake's) where the spawn-point tool may place one. Buildings are not offered: a map keeps none.
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
 - **Height**: **off** (the heights are not copied), **no change** (copied as they are), **add** (the copied relief over
@@ -901,7 +901,7 @@ the part that is copied. The targets are the same triangle turned about the cent
 a border: where the copies land; a target switched off is drawn faint.
 
 - What is copied (check boxes) and **Height** (**off**, **no change**, **add**, **subtract**): Copy's, the same options
-  and the same rows in the tool panel (ambient sounds and caves [TODO] as there; Copy's flips are not offered).
+  and the same rows in the tool panel (Copy's flips are not offered).
 - **Exact on this grid**: the vertices form an equilateral triangular lattice (`graphics.xml` `<Map scaling="1.5 0.001
   1.2990375"/>`: the rows' step is the columns' times √3/2, rendering.md §2.1), and so do the cells' centres; a turn
   by a multiple of 60° about a cell's centre therefore lands every cell and vertex on a cell and a vertex (computed in

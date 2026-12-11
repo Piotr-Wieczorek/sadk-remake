@@ -111,6 +111,60 @@ public sealed class ShapingCopyTests
     }
 
     /// <summary>
+    /// A copy keeps a cell's ambient sound (<c>MapCellInfo_Query</c> S 006011b0: the first on the cell) and its animal cave (the
+    /// remake's), puts them down where the cell has no ambient (<c>MapEditor_PasteCell</c> S 00601300, <c>useAmbient</c>) and a
+    /// spawn point may stand, undone to the byte; a kept copy's file keeps both; the original's presets start with both off.
+    /// </summary>
+    [Fact]
+    public void ACopyCarriesAmbientSoundsAndCaves()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var registry = MatchKit.Registry;
+        var cave = registry.Entries(BaseKinds.SpawnPointType).First(e => e.Definition is SpawnPointTypeDef { Type: SpawnType.Animal });
+        var sound = registry.Entries(BaseKinds.Sound).First(e => e.Definition is SoundDef { Type: SoundType.Ambient });
+        var inner = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width))
+            .Where(c => c.X > 10 && c.Y > 10 && c.X < map.Width - 10 && c.Y < map.Height - 10).ToList();
+        bool Free(MapPos c) => edit.CanPlaceSpawn(c) && edit.CanPlaceAmbient(c);
+        var from = inner.First(Free);
+        var to = inner.First(c => Free(c) && HexGrid.Distance(c.SampleVertex, from.SampleVertex) > 80);
+
+        edit.Begin("objects");
+        Assert.True(edit.AddSpawn(cave, from).IsValid);
+        edit.AddAmbient(sound.Id, from);
+        edit.End();
+        var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 4);
+        var centre = copy.Cells.Single(c => c.X == 0 && c.Y == 0);
+        Assert.Equal(sound.Key, centre.Ambient);
+        Assert.Equal(cave.Key, centre.Cave);
+
+        var only = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Deposits = false, Animals = false, Doodads = false,
+            BlockingDoodads = false, Resources = false };
+        var before = Export(world);
+        edit.Begin("paste");
+        Assert.True(copy.Paste(edit, WholeDisc.Instance, to, only) >= 2);
+        var pasted = edit.End();
+        var ambients = world.System<AmbientSystem>();
+        Assert.Equal(sound.Id, ambients.Ambients[ambients.FindAt(to)].Sound);
+        Assert.Equal(cave, edit.SpawnAt(to)?.Type);
+        // a second paste puts nothing on the cells that now have them
+        edit.Begin("again");
+        copy.Paste(edit, WholeDisc.Instance, to, only);
+        var again = edit.End();
+        Assert.Equal(1, ambients.Ambients.Count(a => a.Cell == to));
+        edit.Undo(again);
+        edit.Undo(pasted);
+        Assert.Equal(before, Export(world));
+
+        var kept = MapCopy.FromXml(copy.ToXml());
+        Assert.Equal(copy.Cells, kept.Cells);
+        Assert.False(PasteOptions.Preset("x").Ambients || PasteOptions.Preset("x").Caves);
+    }
+
+    /// <summary>
     /// The installation's <c>copypaste.lua</c> gives the original's five paste presets, each with what its calls set and the rest
     /// off (<c>FindOrAddPasteSetting</c> S 00608f50).
     /// </summary>
@@ -131,7 +185,7 @@ public sealed class ShapingCopyTests
 
     /// <summary>
     /// The original's copy buffer file (<c>copypaste.dat</c>, S 00606050) is read into a copy: each vertex once with its height and
-    /// doodad, each cell once with the first record's pattern and deposit.
+    /// doodad, each cell once with the first record's pattern, deposit and ambient sound.
     /// </summary>
     [Fact]
     public void TheOriginalsCopyBufferIsRead()
@@ -139,9 +193,10 @@ public sealed class ShapingCopyTests
         if (!MatchKit.Available) return;
         var registry = MatchKit.Registry;
         var tree = registry.Entries(BaseKinds.Deposit)[0];
+        var sound = registry.Entries(BaseKinds.Sound).First(e => e.Definition is SoundDef { Type: SoundType.Ambient });
         var records = new List<int[]>();
         foreach (var v in HexGrid.Spiral(new FinePos(0, 0), 2))
-            records.Add([v.X, v.Y, 100 + v.X, 5, v == new FinePos(0, 0) ? tree.Id : -1, -1, -1, -1, -1]);
+            records.Add([v.X, v.Y, 100 + v.X, 5, v == new FinePos(0, 0) ? tree.Id : -1, -1, -1, -1, v == new FinePos(0, 0) ? sound.Id : -1]);
         var data = new List<byte>();
         data.AddRange(BitConverter.GetBytes(1));
         data.AddRange(BitConverter.GetBytes(records.Count));
@@ -155,6 +210,7 @@ public sealed class ShapingCopyTests
         Assert.Equal(2, copy.Radius);
         Assert.All(copy.Vertices, v => Assert.Equal(100 + v.X, v.Height));
         Assert.Equal(tree.Key, copy.Cells.Single(c => c.X == 0 && c.Y == 0).Deposit);
+        Assert.Equal(sound.Key, copy.Cells.Single(c => c.X == 0 && c.Y == 0).Ambient);
         Assert.All(copy.Cells, c => Assert.Equal(5, c.Pattern));
         Assert.Null(MapCopy.FromCopyPasteDat([1, 0, 0], registry, "short"));
     }

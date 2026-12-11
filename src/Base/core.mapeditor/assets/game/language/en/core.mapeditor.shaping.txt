@@ -44,8 +44,8 @@
 !core.mapeditor.copy.doodads	Doodads
 !core.mapeditor.copy.blocking	Blocking doodads
 !core.mapeditor.copy.resources	Resources
-!core.mapeditor.copy.ambients	Ambient sounds (not yet)
-!core.mapeditor.copy.caves	Caves (not yet)
+!core.mapeditor.copy.ambients	Ambient sounds
+!core.mapeditor.copy.caves	Caves
 !core.mapeditor.copy.flipx	Flip x
 !core.mapeditor.copy.flipy	Flip y
 !core.mapeditor.copy.height	Height

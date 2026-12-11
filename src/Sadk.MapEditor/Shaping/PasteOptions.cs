@@ -30,7 +30,7 @@ public enum HeightPaste
 /// 0x28 bytes, map-editor-devtools.md §2.4: <c>usePattern</c>, <c>useDeposit</c>, <c>useAnimal</c>, <c>useBuilding</c>,
 /// <c>useDoodad</c>, <c>useAmbient</c>, <c>invertX</c>, <c>invertY</c>, <c>heightMode</c>). The remake splits the doodads into
 /// blocking and other ones and adds the ground resources; buildings are not offered, since a map keeps none (map-editor-devtools.md
-/// §3.9). [TODO] ambient sounds and caves: the editor does not edit the map's ambient sounds and spawn points yet.
+/// §3.9). The animal caves are the remake's too.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class PasteOptions
@@ -56,11 +56,11 @@ public sealed class PasteOptions
     /// <summary>The cells' ground resources (the remake's: the original's copy keeps none).</summary>
     public bool Resources { get; set; } = true;
 
-    /// <summary><c>useAmbient</c>. [TODO] not copied yet.</summary>
-    public bool Ambients { get; set; }
+    /// <summary><c>useAmbient</c>: the cells' ambient sounds.</summary>
+    public bool Ambients { get; set; } = true;
 
-    /// <summary>The animal caves (spawn points). [TODO] not copied yet.</summary>
-    public bool Caves { get; set; }
+    /// <summary>The cells' animal caves (spawn points of animals; the remake's).</summary>
+    public bool Caves { get; set; } = true;
 
     /// <summary><c>invertX</c>: turned over from left to right.</summary>
     public bool FlipX { get; set; }
@@ -78,7 +78,7 @@ public sealed class PasteOptions
     public static PasteOptions Preset(string name) => new()
     {
         Name = name, Patterns = false, Deposits = false, Animals = false, Doodads = false, BlockingDoodads = false, Resources = false,
-        Height = HeightPaste.Off,
+        Ambients = false, Caves = false, Height = HeightPaste.Off,
     };
 
     /// <summary>

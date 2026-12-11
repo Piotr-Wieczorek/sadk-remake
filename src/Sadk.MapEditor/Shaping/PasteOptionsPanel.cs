@@ -6,8 +6,7 @@ namespace Core.MapEditor.Shaping;
 
 /// <summary>
 /// The tool panel's rows for what a copy puts down (<see cref="PasteOptions"/>; Copy and Rotate, docs/remake/map-editor.md
-/// §4.3): a check box per category, flip x and y where the mode turns copies over, and the height. Ambient sounds and caves are
-/// shown switched off: the editor does not edit them yet.
+/// §4.3): a check box per category, flip x and y where the mode turns copies over, and the height.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class PasteOptionsPanel
@@ -51,8 +50,8 @@ public sealed class PasteOptionsPanel
         Check("!core.mapeditor.copy.doodads", o => o.Doodads, (o, v) => o.Doodads = v);
         Check("!core.mapeditor.copy.blocking", o => o.BlockingDoodads, (o, v) => o.BlockingDoodads = v);
         Check("!core.mapeditor.copy.resources", o => o.Resources, (o, v) => o.Resources = v);
-        Check("!core.mapeditor.copy.ambients", o => o.Ambients, (o, v) => o.Ambients = v, enabled: false);
-        Check("!core.mapeditor.copy.caves", o => o.Caves, (o, v) => o.Caves = v, enabled: false);
+        Check("!core.mapeditor.copy.ambients", o => o.Ambients, (o, v) => o.Ambients = v);
+        Check("!core.mapeditor.copy.caves", o => o.Caves, (o, v) => o.Caves = v);
         if (flips)
         {
             Check("!core.mapeditor.copy.flipx", o => o.FlipX, (o, v) => o.FlipX = v);

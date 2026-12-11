@@ -14,8 +14,8 @@ namespace Core.MapEditor.Shaping;
 /// <summary>
 /// A copied part of the map (docs/remake/map-editor.md §4.3, Copy; the original's copy buffer, map-editor-devtools.md §3.7): the
 /// vertices of a hexagon on the detailed grid with their heights and the doodad standing exactly there, and the cells under them
-/// with their pattern, deposit, first animal and ground resource; every place as its offset from the copy's centre (a cell's
-/// sample vertex). A copy is put down anywhere (Copy mode); a kept copy has a name and lives in the user folder.
+/// with their pattern, deposit, first animal, ground resource, ambient sound and animal cave; every place as its offset from the
+/// copy's centre (a cell's sample vertex). A copy is put down anywhere (Copy mode); a kept copy has a name and lives in the user folder.
 /// <para>
 /// The original keeps one record per vertex with the objects of the cell holding it (<c>CopyPasteCell</c>, filled by
 /// <c>MapCellInfo_Query</c> S 006011b0), about sixteen records per cell. The remake keeps each cell once, by its sample vertex's
@@ -37,8 +37,8 @@ public sealed class MapCopy
     public List<CopyVertex> Vertices { get; } = new();
 
     /// <summary>
-    /// The copied cells: their sample vertex's offset from the centre, pattern, deposit type, first animal's type and ground
-    /// resource (null where the cell had none).
+    /// The copied cells: their sample vertex's offset from the centre, pattern, deposit type, first animal's type, ground
+    /// resource, ambient sound and animal cave (null where the cell had none).
     /// </summary>
     public List<CopyCell> Cells { get; } = new();
 
@@ -56,10 +56,10 @@ public sealed class MapCopy
     /// The capture (<c>nMenu::Debug::Update</c> S 00609130, the copy branch, with <c>MapCellInfo_Query</c> S 006011b0): every
     /// vertex of the hex disc of <paramref name="radius"/> around <paramref name="centre"/> (a cell's sample vertex) that lies in
     /// the vertex grid and that the tools reach (<see cref="IEditorReach"/>), with its height and the doodad at exactly it; and
-    /// every cell holding one of them (<c>MapPos::SetFromFinePos</c>), once, with its pattern, its deposit, its first animal and
-    /// its ground resource. [TODO] S 006011b0: the cell's ambient sound and the animal caves (the map's ambients and spawn
-    /// points are not editable yet); the building on the cell is left out, since a map keeps no buildings (map-editor-devtools.md
-    /// §3.9).
+    /// every cell holding one of them (<c>MapPos::SetFromFinePos</c>), once, with its pattern, its deposit, its first animal, its
+    /// ground resource, its ambient sound (the first on the cell, <c>NLogic::Ambients::FindAt</c>) and its animal cave (the
+    /// remake's: the original's record keeps no spawn point). The building on the cell is left out, since a map keeps no
+    /// buildings (map-editor-devtools.md §3.9).
     /// </summary>
     public static MapCopy Capture(World world, IEditorReach reach, FinePos centre, int radius) =>
         Capture(world, centre, reach.Vertices(centre, radius), radius, cellsBySample: false);
@@ -104,6 +104,9 @@ public sealed class MapCopy
         var map = world.System<MapSystem>();
         var resources = world.System<ResourceSystem>();
         var doodads = world.System<DoodadSystem>();
+        var ambients = world.System<AmbientSystem>();
+        var spawns = world.System<SpawnPointSystem>();
+        var registry = world.Registry;
         var copy = new MapCopy { Radius = radius };
         var seen = new HashSet<MapPos>();
         var all = vertices as IReadOnlyCollection<FinePos> ?? vertices.ToList();
@@ -116,9 +119,13 @@ public sealed class MapCopy
             if (!map.InMap(cell) || (set is not null && !set.Contains(cell.SampleVertex)) || !seen.Add(cell)) continue;
             var sv = cell.SampleVertex;
             var res = map.ResourceAt(cell);
+            int ambient = ambients.FindAt(cell);
+            string? sound = ambient >= 0 && registry is not null
+                && registry.TryGetById(BaseKinds.Sound, ambients.Ambients[ambient].Sound, out var se) ? se.Key : null;
+            string? cave = spawns.FindSpawnAt(cell)?.Type is { Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } ct ? ct.Key : null;
             copy.Cells.Add(new CopyCell(sv.X - centre.X, sv.Y - centre.Y, map.PatternAt(cell),
                 resources.DepositAt(cell)?.Type?.Key, resources.AnimalsAt(cell) is { Count: > 0 } a ? a[0].Type?.Key : null,
-                res.Type >= 0 ? res : null));
+                res.Type >= 0 ? res : null, sound, cave));
         }
         return copy;
     }
@@ -147,13 +154,14 @@ public sealed class MapCopy
     /// <item>Each cell in the map: its pattern; its deposit where the cell has none and the deposit may stand there
     /// (<c>GameQuery::CanPlaceDepositAt</c> S 0052eb10); its first animal where the cell has none and is walkable
     /// (<c>Map_IsCellWalkable</c> S 0052df20); its ground resource where the cell can hold it (<c>CanHoldResourceAtCell</c>
-    /// S 00674210, the remake's).</item>
+    /// S 00674210, the remake's); its ambient sound where the cell has none (<c>useAmbient</c>: <c>NLogic::Ambients::FindAt</c>
+    /// S 00536590, <c>Ambients::Add</c> S 00536f40); its animal cave where a spawn point may stand (the remake's, the spawn-point
+    /// tool's rule <c>Map_IsCellFreeForSpawn</c> S 0052e4e0).</item>
     /// <item>The doodads, each at its vertex where no doodad stands exactly there (<c>FindDoodadAtFinePos</c>).</item>
     /// </list>
     /// The original handles one vertex record at a time (its height, its cell's objects, its doodad); the remake puts down all
-    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped. [TODO] S 00601300:
-    /// <c>useBuilding</c> (no buildings in a map) and <c>useAmbient</c> (ambient sounds not edited yet). Returns how many things
-    /// were put down.
+    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped. <c>useBuilding</c> is not
+    /// offered (a map keeps no buildings). Returns how many things were put down.
     /// </summary>
     public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o)
     {
@@ -233,6 +241,15 @@ public sealed class MapCopy
                 edit.SetResource(cell, r);
                 done++;
             }
+            if (o.Ambients && c.Ambient is { } sk && registry is not null && registry.TryGet(BaseKinds.Sound, sk, out var sound)
+                && edit.CanPlaceAmbient(cell))
+            {
+                edit.AddAmbient(sound.Id, cell);
+                done++;
+            }
+            if (o.Caves && c.Cave is { } ck && registry is not null && registry.TryGet(BaseKinds.SpawnPointType, ck, out var cave)
+                && edit.CanPlaceSpawn(cell) && edit.AddSpawn(cave, cell).IsValid)
+                done++;
         }
         if (o.Doodads || o.BlockingDoodads)
             foreach (var v in Vertices)
@@ -266,8 +283,8 @@ public sealed class MapCopy
 
     /// <summary>
     /// The copy as a kept copy's file holds it: <c>&lt;Copy name radius&gt;</c> with <c>&lt;V x y h doodad?/&gt;</c> and
-    /// <c>&lt;C x y pattern deposit? animal? resource? amount?/&gt;</c>; objects by their registry key, so a copy outlives a change
-    /// of ids.
+    /// <c>&lt;C x y pattern deposit? animal? resource? amount? ambient? cave?/&gt;</c>; objects by their registry key, so a copy
+    /// outlives a change of ids.
     /// </summary>
     public XElement ToXml()
     {
@@ -288,6 +305,8 @@ public sealed class MapCopy
                 e.Add(new XAttribute("resource", r.Type));
                 e.Add(new XAttribute("amount", r.Amount));
             }
+            if (c.Ambient is { } s) e.Add(new XAttribute("ambient", s));
+            if (c.Cave is { } k) e.Add(new XAttribute("cave", k));
             root.Add(e);
         }
         return root;
@@ -304,7 +323,8 @@ public sealed class MapCopy
             copy.Vertices.Add(new CopyVertex(I(v, "x"), I(v, "y"), I(v, "h"), (string?)v.Attribute("doodad")));
         foreach (var c in root.Elements("C"))
             copy.Cells.Add(new CopyCell(I(c, "x"), I(c, "y"), I(c, "pattern"), (string?)c.Attribute("deposit"), (string?)c.Attribute("animal"),
-                c.Attribute("resource") is null ? null : new CellResource(I(c, "amount"), I(c, "resource"))));
+                c.Attribute("resource") is null ? null : new CellResource(I(c, "amount"), I(c, "resource")),
+                (string?)c.Attribute("ambient"), (string?)c.Attribute("cave")));
         return copy;
     }
 
@@ -314,7 +334,7 @@ public sealed class MapCopy
     /// <c>u32 1</c> and nine <c>i32</c> (dx, dy, height, pattern, deposit, animal, building, doodad, ambient), little-endian, the
     /// ids the original's property ids. Read into a copy as the remake keeps it: each vertex once, each cell once (the first
     /// record of the cell decides, the cell of a vertex by <c>MapPos::SetFromFinePos</c> relative to a centre on an even cell row
-    /// [inferred: the file does not keep the centre's row]); the buildings and the ambients are left out (see
+    /// [inferred: the file does not keep the centre's row]); the buildings are left out (see
     /// <see cref="Capture(World, IEditorReach, FinePos, int)"/>). Null when the file is not such a file.
     /// </summary>
     public static MapCopy? FromCopyPasteDat(byte[] data, Registry registry, string name)
@@ -336,7 +356,8 @@ public sealed class MapCopy
             var cell = HexGrid.CellOfVertex(new FinePos(dx, dy));
             if (!seen.Add(cell)) continue;
             var sv = cell.SampleVertex;
-            copy.Cells.Add(new CopyCell(sv.X, sv.Y, F(3), Key(BaseKinds.Deposit, F(4)), Key(BaseKinds.Animal, F(5)), null));
+            copy.Cells.Add(new CopyCell(sv.X, sv.Y, F(3), Key(BaseKinds.Deposit, F(4)), Key(BaseKinds.Animal, F(5)), null,
+                Key(BaseKinds.Sound, F(8))));
         }
         return copy;
     }
@@ -350,7 +371,8 @@ public readonly record struct CopyVertex(int X, int Y, int Height, string? Dooda
 
 /// <summary>
 /// A copied cell (<see cref="MapCopy"/>): its sample vertex's offset from the copy's centre, its pattern id (−1: none), the keys of
-/// its deposit and of its first animal, its ground resource.
+/// its deposit and of its first animal, its ground resource, the keys of its first ambient sound and of its animal cave.
 /// </summary>
 [ModApi(Since = "0.3")]
-public readonly record struct CopyCell(int X, int Y, int Pattern, string? Deposit, string? Animal, CellResource? Resource);
+public readonly record struct CopyCell(int X, int Y, int Pattern, string? Deposit, string? Animal, CellResource? Resource,
+    string? Ambient = null, string? Cave = null);
