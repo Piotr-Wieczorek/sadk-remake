@@ -172,15 +172,31 @@ public sealed class OverlayMesh(MapGeometry g)
     }
 
     /// <summary>
-    /// A label of constant screen size above a point, drawn through the terrain, in the overlays' render layer.
+    /// The font size of a label (<see cref="Label"/>).
     /// </summary>
-    public static Label3D Label(Vector3 at, string text, Color colour, int size = 32) => new()
+    public const int LabelSize = 24;
+
+    /// <summary>
+    /// The font size of a start position's label, larger than the others and laid out first (<see cref="OverlayLabels"/>).
+    /// </summary>
+    public const int StartLabelSize = 34;
+
+    /// <summary>
+    /// A label of constant screen size above a point, drawn through the terrain, in the overlays' render layer; one that would
+    /// overlap another on the screen is hidden (<see cref="OverlayLabels"/>).
+    /// </summary>
+    public static Label3D Label(Vector3 at, string text, Color colour, int size = LabelSize)
     {
-        Text = text, Position = at + new Vector3(0, 1.5f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
-        FixedSize = true, FontSize = size, PixelSize = 0.00035f, Modulate = new Color(colour.Lightened(0.4f), 1),
-        OutlineSize = 10, OutlineModulate = new Color(0, 0, 0), RenderPriority = 120, Layers = RenderLayers.Overlays,
-        AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
-    };
+        var label = new Label3D
+        {
+            Text = text, Position = at + new Vector3(0, 1.5f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
+            FixedSize = true, FontSize = size, PixelSize = 0.00035f, Modulate = new Color(colour.Lightened(0.4f), 1),
+            OutlineSize = 8, OutlineModulate = new Color(0, 0, 0), RenderPriority = 120, Layers = RenderLayers.Overlays,
+            AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+        };
+        label.AddToGroup(OverlayLabels.Group);
+        return label;
+    }
 
     /// <summary>
     /// A colour from a name, the same in every run.
@@ -200,30 +216,48 @@ public sealed class OverlayMesh(MapGeometry g)
 [ModApi(Since = "0.3")]
 public static class OverlayLook
 {
-    static StandardMaterial3D? material;
+    static Material? material;
+    static bool onTop;
 
     /// <summary>
-    /// The overlays' material: unshaded, the vertices' colours, transparent, drawn after the map.
+    /// The overlays' material: the marks' (<see cref="GroundMarks.Make"/>: unshaded, the vertices' colours, transparent, drawn
+    /// after the map, pulled towards the eye so the terrain cuts no holes into them).
     /// </summary>
-    public static StandardMaterial3D Material => material ??= new StandardMaterial3D
+    public static Material Material
     {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        VertexColorUseAsAlbedo = true,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        RenderPriority = 100,
-    };
+        get
+        {
+            // made again once the marks' shaders are loaded
+            if (material is null || material is StandardMaterial3D && GroundMarks.Shaders is not null) material = Make(onTop);
+            return material;
+        }
+    }
+
+    static Material Make(bool through)
+    {
+        var made = GroundMarks.Make(false);
+        Apply(made, through);
+        return made;
+    }
+
+    // through the hills or not: the shader's variant, or the plain material's depth test
+    static void Apply(Material m, bool through)
+    {
+        if (m is ShaderMaterial s && GroundMarks.Shaders is { } shaders) s.Shader = through ? shaders.OnTop : shaders.Normal;
+        else if (m is StandardMaterial3D plain) plain.NoDepthTest = through;
+        m.RenderPriority = through ? 110 : 100;
+    }
 
     /// <summary>
     /// The overlays are drawn through the hills.
     /// </summary>
     public static bool OnTop
     {
-        get => Material.NoDepthTest;
+        get => onTop;
         set
         {
-            Material.NoDepthTest = value;
-            Material.RenderPriority = value ? 110 : 100;
+            onTop = value;
+            Apply(Material, value);
         }
     }
 }

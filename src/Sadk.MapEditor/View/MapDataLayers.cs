@@ -213,7 +213,7 @@ public static class MapDataLayers
             var colour = OverlayMesh.Hashed("player" + i);
             var at = Pos(m.Info.StartPositions[i]);
             mesh.Hex(at, colour, 3);
-            labels.AddChild(OverlayMesh.Label(mesh.OnGround(c.Geometry.CellCenter(at)), T("!core.mapeditor.view.start", i + 1), colour, 44));
+            labels.AddChild(OverlayMesh.Label(mesh.OnGround(c.Geometry.CellCenter(at)), T("!core.mapeditor.view.start", i + 1), colour, OverlayMesh.StartLabelSize));
             legend.Add((colour, T("!core.mapeditor.data.legend.start", i + 1, $"({at.X}, {at.Y})")));
         }
     }
@@ -226,20 +226,51 @@ public static class MapDataLayers
     }
 
     /// <summary>
-    /// Ambient sound emitters (map-format.md §4.14): each one's cell, its sound's name, and the ring of its 3D range
-    /// (<c>sn_set3DMaxDistance</c>, <see cref="SoundDef.MaxDistance3D"/>) where the sound has one.
+    /// How far apart two emitters of one sound may lie to share a label, in cells (<see cref="Ambients"/>).
+    /// </summary>
+    public const int AmbientLabelReach = 8;
+
+    /// <summary>
+    /// Ambient sound emitters (map-format.md §4.14): each one's cell and the ring of its 3D range (<c>sn_set3DMaxDistance</c>,
+    /// <see cref="SoundDef.MaxDistance3D"/>) where the sound has one; their sound's name once for a group of emitters of the same
+    /// sound within <see cref="AmbientLabelReach"/> cells of the group's first (in the map's order), with their number when there
+    /// are several ("Strong desert wind ×5"), at the group's middle (the maintainer's tester, 2026-12-11: a name per emitter piled up).
     /// </summary>
     public static void Ambients(EditorContext c, S2mMap m, OverlayMesh mesh, Node3D labels, List<(Color, string)> legend)
     {
+        var emitters = new List<(int Type, Vector3 At)>();
         foreach (var a in m.Ambients)
         {
             var colour = OverlayMesh.Hashed(Name(c.Registry, BaseKinds.Sound, a.Type));
             var at = c.Geometry.CellCenter(Pos(a.Cell));
             mesh.Hex(Pos(a.Cell), colour);
             if (Def<SoundDef>(c.Registry, BaseKinds.Sound, a.Type) is { MaxDistance3D: > 0 } sound) mesh.Ring(at, sound.MaxDistance3D, colour with { A = 0.8f });
-            labels.AddChild(OverlayMesh.Label(mesh.OnGround(at), Name(c.Registry, BaseKinds.Sound, a.Type), colour));
+            emitters.Add((a.Type, at));
+        }
+        foreach (var (type, middle, count) in LabelGroups(emitters, AmbientLabelReach * 4 * c.Geometry.StepX))
+        {
+            string name = Name(c.Registry, BaseKinds.Sound, type);
+            labels.AddChild(OverlayMesh.Label(mesh.OnGround(middle), count > 1 ? T("!core.mapeditor.data.label.many", name, count) : name,
+                OverlayMesh.Hashed(name)));
         }
         legend.Add((new Color(1, 1, 1), T("!core.mapeditor.data.legend.ambients", m.Ambients.Count)));
+    }
+
+    /// <summary>
+    /// Emitters grouped for their labels (<see cref="Ambients"/>): in their order, each joins the first group of its type whose
+    /// first emitter lies within <paramref name="reach"/> on the ground (x and z), else starts one; a group's label stands at
+    /// its emitters' middle.
+    /// </summary>
+    public static List<(int Type, Vector3 Middle, int Count)> LabelGroups(IEnumerable<(int Type, Vector3 At)> emitters, float reach)
+    {
+        var groups = new List<(int Type, Vector3 First, Vector3 Sum, int Count)>();
+        foreach (var (type, at) in emitters)
+        {
+            int g = groups.FindIndex(x => x.Type == type && new Vector2(x.First.X - at.X, x.First.Z - at.Z).Length() <= reach);
+            if (g < 0) groups.Add((type, at, at, 1));
+            else groups[g] = groups[g] with { Sum = groups[g].Sum + at, Count = groups[g].Count + 1 };
+        }
+        return groups.Select(x => (x.Type, x.Sum / x.Count, x.Count)).ToList();
     }
 
     static void Continents(EditorContext c, S2mMap m, OverlayMesh mesh, Node3D labels, List<(Color, string)> legend)

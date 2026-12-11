@@ -51,19 +51,28 @@ public static class ObjectTools
 
     /// <summary>
     /// The entry of the object under the cursor (Add's Shift + press, the original's unreachable "pick" branch of
-    /// <c>HandleToolClick</c> S 00604dd0, button 2): in the chosen section first, then in every other section in the list's order,
-    /// textures last (every cell has one). Null when nothing lies there.
+    /// <c>HandleToolClick</c> S 00604dd0, button 2): the objects' sections in the list's order, then the others (textures, which
+    /// every cell has), never a section that is not <see cref="ObjectSection.Pickable"/> (ground resources). What is chosen does
+    /// not count: a pick always takes what lies there, even when it is what is chosen already (the maintainer's tester,
+    /// 2026-12-11: with a resource chosen, the pick found it under the cursor first and changed nothing). Null when nothing lies
+    /// there.
     /// </summary>
     public static (ObjectSection Section, ObjectEntry Entry)? Pick(EditorContext c, EditorPoint at)
     {
         var place = new ObjectPlace(at.Cell, at.Vertex);
-        var sections = ObjectParts.Sections.All;
-        var order = sections.Where(s => s == c.Objects.Section)
-            .Concat(sections.Where(s => s != c.Objects.Section && s.IsObject))
-            .Concat(sections.Where(s => s != c.Objects.Section && !s.IsObject));
-        foreach (var s in order)
+        foreach (var s in PickOrder(ObjectParts.Sections.All))
             if (s.Unavailable is null && s.At(c, place) is { } e) return (s, e);
         return null;
+    }
+
+    /// <summary>
+    /// The sections a pick asks in turn (<see cref="Pick"/>): the pickable objects' sections in the list's order, then the other
+    /// pickable ones (textures).
+    /// </summary>
+    public static IEnumerable<ObjectSection> PickOrder(IEnumerable<ObjectSection> sections)
+    {
+        var pickable = sections.Where(s => s.Pickable).ToList();
+        return pickable.Where(s => s.IsObject).Concat(pickable.Where(s => !s.IsObject));
     }
 
     /// <summary>

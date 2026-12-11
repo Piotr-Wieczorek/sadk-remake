@@ -161,22 +161,67 @@ public static class GroundMarks
     static MeshInstance3D Instance(ImmediateMesh mesh) =>
         new() { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
-    static StandardMaterial3D? normal, through;
+    static Material? normal, through;
+
+    /// <summary>
+    /// The marks' shader (core.mapeditor's asset): the vertices' colours, unshaded, each vertex pulled towards the eye so the
+    /// finer drawn terrain cuts no holes into a mark; <see cref="OnTopShaderPath"/> draws through the hills.
+    /// </summary>
+    public const string ShaderPath = "shaders/mapeditor/marks.gdshader";
+
+    /// <summary>
+    /// The marks' shader drawn through the hills.
+    /// </summary>
+    public const string OnTopShaderPath = "shaders/mapeditor/marks_ontop.gdshader";
+
+    /// <summary>
+    /// The marks' shaders, loaded once from the render context (<see cref="LoadShaders"/>); null until then or when they could
+    /// not be loaded, and the marks drawn with a plain material instead.
+    /// </summary>
+    internal static (Shader Normal, Shader OnTop)? Shaders { get; private set; }
+
+    /// <summary>
+    /// Loads the marks' shaders (the editor, when it opens); a shader that cannot be loaded is reported and the marks keep a plain
+    /// material, without the pull.
+    /// </summary>
+    public static void LoadShaders(RenderContext rc, Action<string> report)
+    {
+        if (Shaders is not null) return;
+        try
+        {
+            Shaders = (rc.Assets.Load<Shader>(ShaderPath, Sadk.Engine.Assets.AssetKinds.Shader),
+                rc.Assets.Load<Shader>(OnTopShaderPath, Sadk.Engine.Assets.AssetKinds.Shader));
+            normal = through = null;
+        }
+        catch (Sadk.Engine.Assets.AssetLoadException e)
+        {
+            report($"{ShaderPath}: {e.Message}; the marks are drawn without their shader");
+        }
+    }
 
     /// <summary>
     /// The marks' material: unshaded, the vertices' colours, transparent, drawn after the map (and through it, on top).
     /// </summary>
-    public static StandardMaterial3D Material(bool onTop) => onTop
+    public static Material Material(bool onTop) => onTop
         ? through ??= Make(true)
         : normal ??= Make(false);
 
-    static StandardMaterial3D Make(bool onTop) => new()
+    /// <summary>
+    /// A material of the marks: their shader's (<see cref="ShaderPath"/>, <see cref="OnTopShaderPath"/>) when it is loaded, else
+    /// a plain one.
+    /// </summary>
+    internal static Material Make(bool onTop)
     {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        VertexColorUseAsAlbedo = true,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        NoDepthTest = onTop,
-        RenderPriority = onTop ? 110 : 100,
-    };
+        int priority = onTop ? 110 : 100;
+        if (Shaders is { } s) return new ShaderMaterial { Shader = onTop ? s.OnTop : s.Normal, RenderPriority = priority };
+        return new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            VertexColorUseAsAlbedo = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NoDepthTest = onTop,
+            RenderPriority = priority,
+        };
+    }
 }

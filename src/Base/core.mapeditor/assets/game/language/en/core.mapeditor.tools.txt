@@ -90,7 +90,8 @@
 !core.mapeditor.data.legend.docks	{0} docks
 !core.mapeditor.data.legend.start	start {0} at {1}
 !core.mapeditor.data.legend.chests	{0} chest candidate cells (filled at match start)
-!core.mapeditor.data.legend.ambients	{0} emitters (label: sound name)
+!core.mapeditor.data.legend.ambients	{0} emitters (label: the sound's name, ×n for n emitters of it close together)
+!core.mapeditor.data.label.many	{0} ×{1}
 !core.mapeditor.data.legend.continents	{0} land masses, {1} water bodies, {2} cells in none
 !core.mapeditor.data.legend.pattern	{0} ({1}): {2}
 !core.mapeditor.data.cell.head	[b]Cell {0}[/b]  vertex ({1}, {2}), height {3}

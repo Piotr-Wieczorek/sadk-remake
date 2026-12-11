@@ -2255,10 +2255,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapPackages` (since 0.3),
   `MapProblem` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `NewMaps` (since 0.3),
   `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
-  `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
-  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3),
-  `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolOptions` (since 0.3), `WaterDialog` (since 0.3),
-  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `Preview` (since 0.3),
+  `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SidecarPart` (since 0.3),
+  `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolOptions` (since 0.3),
+  `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)

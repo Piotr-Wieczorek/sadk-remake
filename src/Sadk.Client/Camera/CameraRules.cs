@@ -431,6 +431,18 @@ public sealed class CameraRules
     }
 
     /// <summary>
+    /// The angle above the ground of the unlocked zoom's view at an eye distance (the map editor's camera, which flattens as it
+    /// comes near as a match's does): the zoom the distance over the eye distance per zoom unit (0.3 · <paramref name="distanceScale"/>),
+    /// its tilt (<see cref="TiltOf"/>) the height of a view direction of length 1, whose height <c>ComputeEyeFromFocus</c>
+    /// S 00785040 takes 1.4 times: about 39° at the nearest, 46° at zoom 1 and 62° from zoom 2 on.
+    /// </summary>
+    public static float PitchAt(float eyeDistance, float distanceScale = 70f)
+    {
+        float y = TiltOf(eyeDistance / (0.3f * distanceScale));
+        return MathF.Atan2(-1.4f * y, MathF.Sqrt(1f - y * y));
+    }
+
+    /// <summary>
     /// The tilt the view takes now: the step's (<see cref="StepTilt"/> of the zoom asked for, as the original) or, unlocked,
     /// <see cref="TiltOf"/> the eased zoom, so that it moves with the eye's distance.
     /// </summary>

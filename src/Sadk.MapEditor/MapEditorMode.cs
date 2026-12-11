@@ -98,9 +98,13 @@ public sealed partial class EditorView : Node3D
         this.p = p;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
-        camera = new OrbitCamera(renderer) { Takes = CameraTakes };
+        // the view flattens near the ground as a match's does with its zoom (the maintainer's tester, 2026-12-11: zoomed in, the
+        // camera ran into the ground instead of turning away from it)
+        camera = new OrbitCamera(renderer) { Takes = CameraTakes, PitchLimit = d => Core.Game.Rendering.Camera.CameraRules.PitchAt(d) };
         AddChild(camera);
         AddChild(marks);
+        AddChild(new OverlayLabelLayout(() => renderer.Camera));
+        GroundMarks.LoadShaders(rc, m => GD.PushWarning($"core.mapeditor: {m}"));
         var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
         var ui = UiTheme.Root("Ui");
@@ -386,8 +390,7 @@ public sealed partial class EditorView : Node3D
             else
             {
                 camera.Yaw -= d.X * 0.006f;
-                camera.Pitch = Math.Clamp(camera.Pitch + d.Y * 0.006f, Mathf.DegToRad(2), Mathf.DegToRad(89));
-                camera.Apply();
+                camera.Tilt(d.Y * 0.006f);
             }
             return true;
         }

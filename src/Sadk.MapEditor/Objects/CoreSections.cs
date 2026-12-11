@@ -132,6 +132,8 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
 
     public override bool IsObject => false;
 
+    public override bool Pickable => false;
+
     protected override string? NameOf(RegistryEntry e) => (e.Definition as GoodDef)?.Name;
 
     public override IEnumerable<ObjectEntry> Entries(EditorContext c)

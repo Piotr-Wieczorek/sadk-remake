@@ -292,4 +292,18 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         Assert.True(cells.Contains(a.Cell, a.FinePos, onVertices: true));
         Assert.True(cells.Contains(b.Cell, b.FinePos, onVertices: true));
     }
+
+    /// <summary>
+    /// Add's Shift + press (map-editor.md §4.3; the maintainer's tester, 2026-12-11): it asks the objects' sections in the list's
+    /// order and the textures last, never the ground resources, and the section chosen before has no say.
+    /// </summary>
+    [Fact]
+    public void ThePickTakesObjectsThenTexturesNeverResources()
+    {
+        ObjectSection textures = new TextureSection(), resources = new ResourceSection(), deposits = new DepositSection(),
+            doodads = new DoodadSection(false), animals = new AnimalSection();
+        Assert.False(resources.Pickable);
+        Assert.Equal([deposits, doodads, animals, textures],
+            ObjectTools.PickOrder([deposits, resources, textures, doodads, animals]).ToList());
+    }
 }

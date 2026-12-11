@@ -45,6 +45,28 @@ public sealed partial class OrbitCamera : Node
     public float Pitch { get; set; } = DefaultPitch;
 
     /// <summary>
+    /// The steepest tilt at an eye distance (null: none, the tilt is <see cref="Pitch"/> at every distance): a view that flattens
+    /// as it comes near the ground, as a match's camera does with its zoom (the map editor's, map-editor.md §3). The tilt shown is
+    /// the smaller of the two (<see cref="ShownPitch"/>); <see cref="Pitch"/> is kept, so zoomed out again the view is as steep as
+    /// before.
+    /// </summary>
+    public Func<float, float>? PitchLimit { get; set; }
+
+    /// <summary>
+    /// The tilt the view has now: <see cref="Pitch"/>, held to <see cref="PitchLimit"/> at the current distance.
+    /// </summary>
+    public float ShownPitch => PitchLimit is { } limit ? MathF.Min(Pitch, limit(Distance)) : Pitch;
+
+    /// <summary>
+    /// Tilts the view by an angle from the tilt it shows (a turn with the mouse), within 2° to 89°.
+    /// </summary>
+    public void Tilt(float by)
+    {
+        Pitch = Math.Clamp(ShownPitch + by, Mathf.DegToRad(2), Mathf.DegToRad(89));
+        Apply();
+    }
+
+    /// <summary>
     /// The tilt the camera starts with and <see cref="ResetOrientation"/> returns to: 50° (the remake's own).
     /// </summary>
     public static readonly float DefaultPitch = Mathf.DegToRad(50);
@@ -106,7 +128,8 @@ public sealed partial class OrbitCamera : Node
         }
         f.Y = renderer.GroundHeight(f.X, f.Z);
         Focus = f;
-        var offset = new Vector3(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), MathF.Cos(Yaw) * MathF.Cos(Pitch)) * Distance;
+        float pitch = ShownPitch;
+        var offset = new Vector3(MathF.Sin(Yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(Yaw) * MathF.Cos(pitch)) * Distance;
         var eye = Focus + offset;
         eye.Y = MathF.Max(eye.Y, renderer.GroundHeight(eye.X, eye.Z) + Clearance);
         renderer.Camera.LookAtFromPosition(eye, Focus, Vector3.Up);
@@ -182,8 +205,7 @@ public sealed partial class OrbitCamera : Node
             else if (held.Contains(CameraActions.Orbit))
             {
                 Yaw -= mm.Relative.X * 0.006f;
-                Pitch = Math.Clamp(Pitch + mm.Relative.Y * 0.006f, Mathf.DegToRad(2), Mathf.DegToRad(89));
-                Apply();
+                Tilt(mm.Relative.Y * 0.006f);
             }
         }
         else if (e.IsActionPressed(CameraActions.ZoomIn)) { Distance = MathF.Max(Distance * 0.88f, MinDistance); Apply(); }

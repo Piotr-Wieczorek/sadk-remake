@@ -140,6 +140,12 @@ public abstract class ObjectSection : IEditorEntry
     public virtual bool IsObject => true;
 
     /// <summary>
+    /// Whether Add's Shift + press takes what the section has under the cursor (<see cref="ObjectTools.Pick"/>): not for ground
+    /// resources, which lie unseen under what the user points at (the maintainer's tester, 2026-12-11).
+    /// </summary>
+    public virtual bool Pickable => true;
+
+    /// <summary>
     /// Why its entries cannot be placed yet (a text key), or null: the entries are listed and shown disabled.
     /// </summary>
     public virtual string? Unavailable => null;

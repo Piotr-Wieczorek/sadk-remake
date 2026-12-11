@@ -281,6 +281,22 @@ under the cursor. [implemented; Toolbar as a submenu of radio entries (a menu en
 check), Status bar, Object list, Minimap as the regions' check boxes; Deposits and
 Doodads [TODO]: the game's object layer has no visibility per kind yet]
 
+The overlays' labels (start positions, harbours, spawn points, ambient sounds) keep one size on the screen; one that would
+overlap another there is hidden until the view moves them apart, the start positions' larger labels first, and the emitters of
+one sound within 8 cells share one label with their number, "Strong desert wind ×5" (the maintainer's tester, 2026-12-11: a
+name per emitter piled up into a block) [implemented: `OverlayLabels`, `MapDataLayers.LabelGroups`]. The marks on the ground
+(the overlays' cells, dashes, rings and grid lines, the modes' cursors) drape over a few points of each cell while the terrain
+is drawn from the finer vertex grid, so the ground between the points could rise above a mark and cut holes into it; their
+shader (`shaders/mapeditor/marks.gdshader` of `core.mapeditor`) pulls every vertex one world unit towards the eye along its
+line of sight, the same pixel nearer in depth, so the ground no longer cuts them (the maintainer's tester, 2026-12-11)
+[implemented: `GroundMarks.Material`, `OverlayLook`].
+
+**The camera** turns, tilts, pans and zooms freely (the engine's `OrbitCamera`); its tilt flattens as it comes near the ground,
+as a match's camera does with its zoom: no steeper than the original's tilt by zoom at the eye's distance (about 39° at the
+nearest, 46° at a zoom of 1 and 62° from 2 on, `CameraRules.PitchAt`; the editor starts at 50°, so the view flattens only within
+about two zoom steps), while the tilt the user chose comes back further out (the maintainer's tester, 2026-12-11: zoomed in,
+the camera ran into the ground instead of turning away from it) [implemented: `OrbitCamera.PitchLimit`].
+
 **Tools**
 
 | Entry | |
@@ -951,7 +967,8 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
 - Options: **allow replacements** (an object already there is replaced; without it the place is skipped; not for
   textures, which always replace), **radius**, **probability** (%: each place in the radius gets the entry with this
   chance).
-- Left click: add. **Shift + press**: take the object or texture under the cursor as the selected entry. Right click:
+- Left click: add. **Shift + press**: take the object or texture under the cursor as the selected entry (never a ground
+  resource, which lies unseen under what is pointed at; whatever is selected before: the maintainer's tester, 2026-12-11). Right click:
   remove every object in the radius that is the selected entry.
 - [implemented] `core.mapeditor.add` (`Core.MapEditor.Modes.AddMode`): the original's Add tools, one per mode
   (`HandleToolClick` S 00604dd0, buttons 0 and 1, map-editor-devtools.md §3.4), are the sections' placements over the
@@ -960,8 +977,9 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
   a disc of 0, 2 or 4 by the modifiers, `PaintPatternBrush` S 00601920); the radius and the probability are the remake's
   options. A held button works again on each cell the cursor reaches (a vertex for an entry on the detailed grid); a
   ground resource gets its 2 once per click and cell, where the original adds them on every frame. A named point is one
-  per click, at the cursor's cell. Shift + press is the original's pick branch (button 2, unreachable there), over every
-  section: the chosen section first, the textures last. The right click on a texture removes nothing (the original's right
+  per click, at the cursor's cell. Shift + press is the original's pick branch (button 2, unreachable there), over the
+  sections in the list's order, the textures last, the ground resources never (`ObjectSection.Pickable`); what is chosen
+  before does not count, so a pick always takes what lies there. The right click on a texture removes nothing (the original's right
   button painted `pattern_meadow`); on a ground resource it takes one unit (`ConsumeResourceAtCell` S 00674650). The cursor
   is the disc's cells in blue.
 

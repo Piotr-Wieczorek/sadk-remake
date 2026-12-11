@@ -84,4 +84,42 @@ public sealed class OverlayTests(ITestOutputHelper output)
         Assert.True(sizes.GetValueOrDefault(3u) > 0);
         Assert.True(sizes.GetValueOrDefault(1u) > 0);
     }
+
+    /// <summary>
+    /// The ambient sounds' labels (the maintainer's tester, 2026-12-11: a name per emitter piled up): emitters of one sound within
+    /// the reach of a group's first share its label, at their middle, with their number; another sound, or one farther away, has a
+    /// label of its own; the order of the map decides the groups.
+    /// </summary>
+    [Fact]
+    public void AmbientEmittersCloseTogetherShareALabel()
+    {
+        var groups = MapDataLayers.LabelGroups(
+        [
+            (7, new Godot.Vector3(0, 5, 0)), (7, new Godot.Vector3(10, 9, 0)), (3, new Godot.Vector3(5, 0, 5)),
+            (7, new Godot.Vector3(0, 0, 20)), (7, new Godot.Vector3(100, 0, 0)),
+        ], 30);
+        Assert.Equal(3, groups.Count);
+        Assert.Equal((7, 3), (groups[0].Type, groups[0].Count));
+        Assert.Equal(new Godot.Vector3(10 / 3f, 14 / 3f, 20 / 3f), groups[0].Middle);
+        Assert.Equal((3, 1), (groups[1].Type, groups[1].Count));
+        Assert.Equal((7, new Godot.Vector3(100, 0, 0), 1), groups[2]);
+    }
+
+    /// <summary>
+    /// The editor camera's steepest tilt by its distance (map-editor.md §3, the camera; the maintainer's tester, 2026-12-11: zoomed
+    /// in, the camera ran into the ground): the match camera's unlocked zoom tilt (<c>CameraRules.TiltOf</c>, the original's −0.5,
+    /// −0.6 and −0.8 at zoom 0, 1 and 2 with the eye's height taken 1.4 times): about 39°, 46° and 62°, never steeper farther out.
+    /// </summary>
+    [Fact]
+    public void TheEditorCameraFlattensNearTheGround()
+    {
+        float Degrees(float d) => Godot.Mathf.RadToDeg(Core.Game.Rendering.Camera.CameraRules.PitchAt(d));
+        Assert.Equal(38.94f, Degrees(0), 1);
+        Assert.Equal(46.40f, Degrees(21), 1);
+        Assert.Equal(61.82f, Degrees(42), 1);
+        Assert.Equal(61.82f, Degrees(3000), 1);
+        for (float d = 0; d < 60; d += 0.5f) Assert.True(Degrees(d + 0.5f) >= Degrees(d) - 1e-4f);
+        // the editor's start tilt of 50° holds from about two zoom steps out, nearer it flattens
+        Assert.True(Degrees(10) < 50 && Degrees(40) > 50);
+    }
 }

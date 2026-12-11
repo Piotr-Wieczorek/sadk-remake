@@ -90,7 +90,8 @@
 !core.mapeditor.data.legend.docks	{0} Anleger
 !core.mapeditor.data.legend.start	Start {0} bei {1}
 !core.mapeditor.data.legend.chests	{0} mögliche Truhenzellen (beim Spielstart gefüllt)
-!core.mapeditor.data.legend.ambients	{0} Geräuschquellen (Beschriftung: Name des Geräuschs)
+!core.mapeditor.data.legend.ambients	{0} Geräuschquellen (Beschriftung: Name des Geräuschs, ×n für n nahe beieinander)
+!core.mapeditor.data.label.many	{0} ×{1}
 !core.mapeditor.data.legend.continents	{0} Landmassen, {1} Gewässer, {2} Zellen in keinem
 !core.mapeditor.data.legend.pattern	{0} ({1}): {2}
 !core.mapeditor.data.cell.head	[b]Zelle {0}[/b]  Eckpunkt ({1}, {2}), Höhe {3}
