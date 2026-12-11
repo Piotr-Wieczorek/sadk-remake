@@ -45,7 +45,20 @@ public sealed partial class MapEditing
         Map = world.System<MapSystem>();
         resources = world.System<ResourceSystem>();
         doodads = world.System<DoodadSystem>();
-        Bits = new GridBitPasses(world);
+        Bits = new GridBitPasses(world) { Rule = CliffRule.Symmetric };
+    }
+
+    /// <summary>
+    /// Every cliff mark rebuilt by the rule of <see cref="Bits"/> (<see cref="GridBitPasses.RebuildCliffsAll"/>) and the whole
+    /// map's construction flags recomputed, as the save does (<see cref="RefreshForSave"/>). The editor runs it when it opens a
+    /// map, so the marks the map was saved with (by the original editor's rule, <see cref="CliffRule.Original"/>) do not meet the
+    /// rule's own at the edge of an edit. Inside an open edit its record keeps the cells' values; outside one nothing is kept.
+    /// </summary>
+    public void RebuildCliffs()
+    {
+        if (open is not null) CaptureCells(Map.All);
+        Bits.RebuildCliffsAll();
+        Map.RecomputeConstruction(Map.All);
     }
 
     public World World { get; }

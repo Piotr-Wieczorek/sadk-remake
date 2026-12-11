@@ -200,10 +200,9 @@ public sealed class MirrorTests(ITestOutputHelper output)
     /// The tilted mirror applied to a shipped map: every copied height and pattern is the original's at the mirrored place, and
     /// the two sides offer the same building spots (the maintainer's tester: "both players or teams on such map will have
     /// completely identical sides"): every cell whose surroundings lie inside one side and inside the map has the spot of its
-    /// image, but where the game's cliff markers differ around it (<c>CliffMarker::ResolveCell</c> S 0067bca0 marks one cell
-    /// of a steep step, chosen in the order of its pass, so a mirrored step may be marked on its other cell) or the original
-    /// side has an object its placement rule refuses (a shipped map's deposit on a shore or mining cell, a logic object). One
-    /// Undo gives the map back.
+    /// image and the same cliff marks around it (the editor's rule, <see cref="CliffRule.Symmetric"/>, rebuilt over the map as
+    /// the editor does when it opens one; a mark whose ground within three cells the map's edge cuts on one side aside), but where the original side has an object its placement rule refuses (a shipped
+    /// map's deposit on a shore or mining cell, a logic object). One Undo gives the map back.
     /// </summary>
     [Theory]
     [InlineData(MirrorPreset.Tilted30, true)]
@@ -215,6 +214,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
+        edit.RebuildCliffs();
         var plan = new MirrorPlan(map.Width, map.Height, preset);
         var before = Export(world);
         var heights = map.Heights.ToArray();
@@ -229,7 +229,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
         var query = GameQuery.AllOwnedBy(map, EditorOverlays.AskedPlayer);
         bool Inside(MapPos c, int part) => HexGrid.Spiral(c, 4).All(n => map.InMap(n) && plan.PartOf(n) == part);
         bool Alike(MapPos c, uint bits) => HexGrid.Spiral(c, 4).All(n => map.HasBits(n, bits) == map.HasBits(plan.TargetOf(1, n), bits));
-        int compared = 0, spots = 0, cliffs = 0, refused = 0;
+        int compared = 0, spots = 0, cliffs = 0, cliffsAtEdge = 0, refused = 0;
         var different = new List<string>();
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
@@ -241,13 +241,21 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 compared++;
                 if ((a & 0x1f) != 0) spots++;
                 if (a == b) continue;
-                if (!Alike(c, GridBits.Cliff)) cliffs++;
+                if (!Alike(c, GridBits.Cliff))
+                {
+                    // a mark follows from the ground within three cells of it: where the map's edge cuts that ground on one side
+                    // only, the sides may differ
+                    bool Whole(MapPos n) => HexGrid.Spiral(n, 3).All(map.InMap) && HexGrid.Spiral(plan.TargetOf(1, n), 3).All(map.InMap);
+                    if (HexGrid.Spiral(c, 4).Any(n => !Whole(n))) cliffsAtEdge++;
+                    else cliffs++;
+                }
                 else if (!Alike(c, GridBits.Deposit | GridBits.LogicObject)) refused++;
                 else different.Add($"{c}→{t}: {a:x}/{b:x}");
             }
-        output.WriteLine($"{preset}: compared {compared} cells, {spots} building spots; different by the cliff markers {cliffs}, " +
+        output.WriteLine($"{preset}: compared {compared} cells, {spots} building spots; different by the cliff markers {cliffs} (at the map's edge {cliffsAtEdge}), " +
             $"by refused objects {refused}, else {different.Count}: {string.Join(", ", different.Take(12))}");
         Assert.True(spots > 100);
+        Assert.Equal(0, cliffs);
         // the line 60° from upright does not keep a building's way to its flag: its sides may differ where the ground is uneven
         if (sameSpots) Assert.Empty(different);
 

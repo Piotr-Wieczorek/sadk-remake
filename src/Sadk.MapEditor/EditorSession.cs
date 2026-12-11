@@ -19,6 +19,8 @@ public sealed partial class EditorSession
         Opened = loaded.Map;
         World = world;
         Edit = new MapEditing(world);
+        // the map's cliff marks by the editor's rule, as its save will make them (map-editor.md §5)
+        Edit.RebuildCliffs();
         History = new EditHistory(Edit);
         Selection = new CellSelection(Edit.Map.Width, Edit.Map.Height);
     }

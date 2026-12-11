@@ -585,15 +585,12 @@ the half its other coordinate points to; the lines between quarters go with the 
 them. The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
 
 **The building spots** of the two sides after a tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
-on MP_2P_steinfjord. The line 30° from upright: of 4299 cells compared away from the line and the edges, 969 building spots,
-165 differ by the cliff markers, 18 by objects the placement rules refuse, none otherwise. The line 60° from upright: of
-4176 cells, 978 spots, 289 by the cliff markers, 72 by refused objects and 253 otherwise, mostly mines and large buildings,
-whose flag (direction 1) the mirror does not keep]: the heights, textures and objects are copied exactly, but for the line
-30° from upright two things of the game keep the sides from being identical to the cell. The game marks one cell of a steep step as a
-cliff (`CliffMarker::ResolveCell` S 0067bca0), chosen in the order of its pass over the map, so a mirrored step may be
-marked on its other cell; and a shipped map holds objects its own placement rules refuse (deposits on shore or mining
-cells), which the copy does not put down. [TODO, the maintainer's decision: a cliff rule that does not depend on the pass's
-order would change the game's cliff markers, a rule of the simulation.]
+on MP_2P_steinfjord. The line 30° from upright: of 4299 cells compared away from the line and the edges, 961 building spots,
+none differ by the cliff marks, 21 by objects the placement rules refuse, none otherwise. The line 60° from upright: of 4176
+cells, 971 spots, none by the cliff marks (one where the map's edge cuts the ground of a mark on one side only), 94 by
+refused objects and 428 otherwise, mostly mines and large buildings, whose flag (direction 1) the mirror does not keep]: the
+heights, textures, objects and cliff marks (§6, the editor's cliff rule) are copied exactly; a shipped map holds objects its
+own placement rules refuse (deposits on shore or mining cells), which the copy does not put down.
 
 Maps for three or six players are made with the Rotate mode (§4.3): the cells form an equilateral triangular
 lattice, so its turns by 120° and 60° are exact.
@@ -1234,6 +1231,22 @@ format and `mapFormat`, `originalClients` true only in the Original format, §6.
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
 opened map's other files carried over (its environment, texts and script). Saving the same map twice gives the same bytes;
 a map saved under another name gets a new identity. A saved map opens in the free game's map list like any other.
+
+**The cliff marks** (the grid bit 0x40: a cell no one walks over and nothing is built or grows on, so a steep step's mark makes
+the cliff a wall one cell thick) are the editor's own (the maintainer, 2026-12-11) [implemented: `CliffRule.Symmetric`, set by
+`MapEditing`]. The original's editor marks one cell of every steep step cell by cell in the order of its pass, the one that
+leaves fewer unmarked steps around (`CliffMarker::ResolveCell` S 0067bca0, kept as `CliffRule.Original`, which gives the
+shipped maps' stored bits back), so its marks depend on that order and a mirrored map's are not mirrored. The editor's rule
+marks every cell from the ground within three cells of it alone: of a steep step the cell with more steep steps around it (the
+higher on a tie), and a cell every steep neighbour of which is marked too gives its mark up unless a lower steep neighbour is
+such a cell as well (of two such cells the higher keeps its mark). Every steep step keeps a mark, a mirror or a turn of the ground gives the marks the same mirror or turn, and an edit
+marks as a whole rebuild does. On the twenty shipped free-game maps it makes 10980 marks to the original editor's 10890, 4240
+cells marked otherwise and 4021 cells' building spots changed [PROVEN: `MapEditingTests.TheSymmetricCliffRuleOnTheShippedMaps`].
+The editor rebuilds the marks of a map it opens (`MapEditing.RebuildCliffs`) and before every save, so the marks shown are the
+marks saved; a shipped map opened and saved has its marks moved accordingly. A match never computes cliff marks from the
+remake's editor's rule: the map's stored marks are read as they are [known: the original's one path in a match,
+`MapModifier_FlushDirtyRects` S 006730e0 after `logic.map_exchangePatternType` with streets levelled deferred
+(`Street::AppendCell` S 0066970d), runs the original's rule; [TODO] S 006730e0 in the remake].
 
 A map made or saved by the editor is a map package (`<name>.sadkmap`, [assets.md](assets.md) §7) in the remake's own
 format ([assets.md](assets.md) §7.2): a list of named, versioned sections, each owned by a system, so mods' layers fit in

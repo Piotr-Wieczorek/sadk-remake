@@ -167,8 +167,83 @@ public sealed class GridBitPasses
         x0 = Math.Max(x0, 0); y0 = Math.Max(y0, 0); x1 = Math.Min(x1, map.Width); y1 = Math.Min(y1, map.Height);
         for (int x = x0; x < x1; x++)
             for (int y = y0; y < y1; y++) map.ClearBits(new MapPos(x, y), GridBits.Cliff);
+        if (Rule == CliffRule.Symmetric)
+        {
+            for (int x = x0; x < x1; x++)
+                for (int y = y0; y < y1; y++)
+                    if (Marks(new MapPos(x, y))) map.SetBits(new MapPos(x, y), GridBits.Cliff);
+            return;
+        }
         for (int x = x0; x < x1; x++)
             for (int y = y0; y < y1; y++) ResolveCell(new MapPos(x, y));
+    }
+
+    /// <summary>
+    /// How <see cref="UpdateCliffs"/> chooses the cell of a steep step it marks; <see cref="CliffRule.Original"/> at first (the
+    /// map editor's <see cref="MapEditing"/> sets <see cref="CliffRule.Symmetric"/>). The marks of one rule meet those of another
+    /// at the edge of a rectangle: <see cref="RebuildCliffsAll"/> first when the map's marks were made by another rule.
+    /// </summary>
+    public CliffRule Rule { get; set; } = CliffRule.Original;
+
+    // ── CliffRule.Symmetric: a cell's mark is a function of the heights and the water within three cells of it ──────────
+
+    // whether the cell gets the mark: chosen by one of its steep steps, and not one whose every steep neighbour is chosen too,
+    // unless a lower steep neighbour is such a cell as well (of two such cells the higher keeps its mark, so no step loses both)
+    bool Marks(MapPos c)
+    {
+        if (!Chosen(c)) return false;
+        if (!Covered(c)) return true;
+        int h = map.SampleHeight(c);
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (IsSteep(c, n) && map.SampleHeight(n) < h && Covered(n)) return true;
+        }
+        return false;
+    }
+
+    // chosen by a steep step around it
+    bool Chosen(MapPos c)
+    {
+        if (!map.InMap(c) || map.HasBits(c, GridBits.Water)) return false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (IsSteep(c, n) && Takes(c, n)) return true;
+        }
+        return false;
+    }
+
+    // chosen, and every steep neighbour chosen too
+    bool Covered(MapPos c)
+    {
+        if (!Chosen(c)) return false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(c, dir);
+            if (IsSteep(c, n) && !Chosen(n)) return false;
+        }
+        return true;
+    }
+
+    // of the steep step from c to n, whether c is the cell taken: the one with more steep steps around it, the higher on a tie
+    bool Takes(MapPos c, MapPos n)
+    {
+        int sc = Steps(c), sn = Steps(n);
+        return sc != sn ? sc > sn : map.SampleHeight(c) > map.SampleHeight(n);
+    }
+
+    // a steep step between two in-map cells, neither of them water
+    bool IsSteep(MapPos c, MapPos n) =>
+        map.InMap(n) && !map.HasBits(n, GridBits.Water) && !map.HasBits(c, GridBits.Water) && IsCliffStep(c, n);
+
+    // the steep steps around a cell
+    int Steps(MapPos c)
+    {
+        int count = 0;
+        for (int dir = 0; dir < 6; dir++)
+            if (IsSteep(c, HexGrid.Step(c, dir))) count++;
+        return count;
     }
 
     /// <summary>
@@ -261,4 +336,31 @@ public sealed class GridBitPasses
 
     PatternDef PatternOf(int id) =>
         registry is not null && registry.TryGetById(BaseKinds.Pattern, id, out var e) && e.Definition is PatternDef p ? p : NoPattern;
+}
+
+/// <summary>
+/// How the cliff pass chooses which cell of a steep step (<see cref="GridBitPasses.IsCliffStep(MapSystem, MapPos, MapPos)"/>, two
+/// cells neither of them water) it marks with the cliff bit 0x40: the mark blocks walking, building, flags, streets and
+/// deposits on the cell, so the marks make the cliff a wall one cell thick (map-format.md §5.7).
+/// </summary>
+[ModApi(Since = "0.3")]
+public enum CliffRule
+{
+    /// <summary>
+    /// The original editor's (<c>CliffMarker::ResolveCell</c> S 0067bca0): cell by cell in the pass's order, the cell of the two
+    /// that leaves fewer unmarked steps around; it gives the shipped maps' stored bits back, but the marks depend on the order, so
+    /// a mirrored map's marks are not mirrored.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// The remake's editor's (2026-12-11): every cell's mark follows from the heights and the water within three cells of it,
+    /// whatever the order of the pass, so a mirrored map's marks are mirrored and an edit's marks are those of a whole rebuild.
+    /// Of a steep step the cell with more steep steps around it is taken (the higher on a tie), as the original's choice favours
+    /// the mark that covers more steps at once; a taken cell every steep neighbour of which is taken too gives its mark up, unless
+    /// a lower steep neighbour is such a cell as well (of two such cells the higher keeps its mark). Every steep step keeps a mark. On the
+    /// twenty shipped free-game maps it makes 10980 marks to the original's 10890, 4240 cells marked otherwise
+    /// [PROVEN: <c>MapEditingTests.TheSymmetricCliffRuleOnTheShippedMaps</c>].
+    /// </summary>
+    Symmetric,
 }

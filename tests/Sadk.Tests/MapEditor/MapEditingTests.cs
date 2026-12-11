@@ -58,6 +58,62 @@ public sealed class MapEditingTests(ITestOutputHelper output)
         Assert.Empty(differ);
     }
 
+    /// <summary>
+    /// The remake editor's cliff rule (<see cref="CliffRule.Symmetric"/>) on every shipped free-game map: every steep step keeps a
+    /// mark (the wall has no gap), the marks are about as many as the original editor's stored ones (within 3 %), and a rebuild
+    /// of a part of the map gives the marks of the whole rebuild there (the marks follow from the ground around them, not from
+    /// the order of the pass). The output names how many cells it marks otherwise than the original and how many cells' building
+    /// spots change.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FreeGameMaps))]
+    public void TheSymmetricCliffRuleOnTheShippedMaps(string name)
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(name);
+        var map = world.System<MapSystem>();
+        var stored = map.GridStates.ToArray();
+        var query = GameQuery.AllOwnedBy(map, Core.MapEditor.EditorOverlays.AskedPlayer);
+        uint[] Spots()
+        {
+            map.RecomputeConstruction(map.All);
+            var spots = new uint[stored.Length];
+            for (int i = 0; i < spots.Length; i++) spots[i] = Core.MapEditor.EditorOverlays.SpotFlags(query, new MapPos(i % map.Width, i / map.Width));
+            return spots;
+        }
+        var storedSpots = Spots();
+
+        var passes = new GridBitPasses(world) { Rule = CliffRule.Symmetric };
+        passes.RebuildCliffsAll();
+        var whole = map.GridStates.ToArray();
+        int gaps = 0, marks = 0, added = 0, gone = 0;
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                var c = new MapPos(x, y);
+                for (int dir = 0; dir < 3; dir++)
+                {
+                    var o = HexGrid.Step(c, dir);
+                    if (GridBitPasses.IsCliffEdge(map, c, o) && !map.HasBits(c, GridBits.Cliff) && !map.HasBits(o, GridBits.Cliff)) gaps++;
+                }
+                int i = y * map.Width + x;
+                bool was = (stored[i] & GridBits.Cliff) != 0, now = (whole[i] & GridBits.Cliff) != 0;
+                if (now) marks++;
+                if (now && !was) added++;
+                if (was && !now) gone++;
+            }
+        var spots = Spots();
+        int spotsChanged = Enumerable.Range(0, spots.Length).Count(i => spots[i] != storedSpots[i]);
+        int original = stored.Count(b => (b & GridBits.Cliff) != 0);
+        output.WriteLine($"{name}: original {original} marks, symmetric {marks} (+{added} −{gone}), building spots changed on {spotsChanged} cells");
+        Assert.Equal(0, gaps);
+        Assert.InRange(marks, original * 0.97, original * 1.03 + 10);
+
+        // a part rebuilt (a rectangle through the middle, its marks cleared first) gives the whole rebuild's marks back
+        passes.UpdateCliffs(map.Width / 4, map.Height / 3, map.Width * 3 / 4, map.Height * 2 / 3);
+        Assert.Equal(whole.Select(b => b & GridBits.Cliff), map.GridStates.ToArray().Select(b => b & GridBits.Cliff));
+    }
+
     public static TheoryData<string> FreeGameMaps()
     {
         var data = new TheoryData<string>();
