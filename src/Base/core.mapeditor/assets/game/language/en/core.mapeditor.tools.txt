@@ -177,9 +177,7 @@
 !core.mapeditor.check.chestwater	The chest place at ({0}, {1}) lies in the water
 !core.mapeditor.stats.title	Statistics
 !core.mapeditor.stats.map	Whole map
-!core.mapeditor.stats.group.cells	Cells
 !core.mapeditor.stats.group.resources	Ground resources (cells)
-!core.mapeditor.stats.group.amounts	Ground resources (amount; unlimited counts 1)
 !core.mapeditor.stats.group.deposits	Deposits
 !core.mapeditor.stats.group.doodads	Doodads
 !core.mapeditor.stats.group.animals	Animals
@@ -194,8 +192,28 @@
 !core.mapeditor.stats.spawn	spawn point {0}
 !core.mapeditor.stats.harbour	harbours
 !core.mapeditor.stats.chest	chest places
-!core.mapeditor.stats.ambient	ambient sounds
 !core.mapeditor.stats.route	ship routes
+!core.mapeditor.stats.scope	Scope
+!core.mapeditor.stats.refresh	Refresh
+!core.mapeditor.stats.save	Save to file
+!core.mapeditor.stats.saved	Saved: {0}
+!core.mapeditor.stats.heights	Heights
+!core.mapeditor.stats.lowest	Lowest
+!core.mapeditor.stats.highest	Highest
+!core.mapeditor.stats.mean	Mean
+!core.mapeditor.stats.waterlevel	Water level
+!core.mapeditor.stats.log	Logarithmic scale
+!core.mapeditor.stats.area	Usable area
+!core.mapeditor.stats.count	Count
+!core.mapeditor.stats.name	Name
+!core.mapeditor.stats.share	Share
+!core.mapeditor.stats.none	none
+!core.mapeditor.stats.bin	Heights {0} to {1}: {2} vertices
+!core.mapeditor.stats.amount	Amount {0} (unlimited counts 1)
+!core.mapeditor.stats.group.textures	Textures
+!core.mapeditor.stats.group.blockingdoodads	Blocking doodads
+!core.mapeditor.stats.group.caves	Caves
+!core.mapeditor.stats.group.ambients	Ambient sounds
 !core.mapeditor.help.title	Help: keys and mouse
 !core.mapeditor.help.camera	Camera
 !core.mapeditor.help.forward	move forward

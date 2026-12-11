@@ -213,7 +213,9 @@ public sealed partial class EditorView
         if (Context is not { } c || Ui is null) return;
         var w = new StatisticsWindow(c);
         Ui.AddChild(w);
-        w.Popup(new Rect2I(new Vector2I(300, 100), new Vector2I(Math.Min(360 + 80 * (c.Map.Info.StartPositions.Count + (c.Session.Selection.IsEmpty ? 1 : 2)), 1200), 600)));
+        // as large as the screen allows, up to three cards side by side
+        var room = Ui.GetViewportRect().Size;
+        w.PopupCentered(new Vector2I((int)Math.Min(1060, room.X - 40), (int)Math.Min(820, room.Y - 40)));
     }
 
     MapDataWindow? mapData;

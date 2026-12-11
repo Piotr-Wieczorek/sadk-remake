@@ -177,9 +177,7 @@
 !core.mapeditor.check.chestwater	Der Truhenplatz bei ({0}, {1}) liegt im Wasser
 !core.mapeditor.stats.title	Statistik
 !core.mapeditor.stats.map	Ganze Karte
-!core.mapeditor.stats.group.cells	Felder
 !core.mapeditor.stats.group.resources	Bodenrohstoffe (Felder)
-!core.mapeditor.stats.group.amounts	Bodenrohstoffe (Menge; unbegrenzt zählt 1)
 !core.mapeditor.stats.group.deposits	Vorkommen
 !core.mapeditor.stats.group.doodads	Zierobjekte
 !core.mapeditor.stats.group.animals	Tiere
@@ -194,8 +192,28 @@
 !core.mapeditor.stats.spawn	Spawnpunkt {0}
 !core.mapeditor.stats.harbour	Häfen
 !core.mapeditor.stats.chest	Truhenplätze
-!core.mapeditor.stats.ambient	Umgebungsgeräusche
 !core.mapeditor.stats.route	Schiffsrouten
+!core.mapeditor.stats.scope	Bereich
+!core.mapeditor.stats.refresh	Aktualisieren
+!core.mapeditor.stats.save	In Datei speichern
+!core.mapeditor.stats.saved	Gespeichert: {0}
+!core.mapeditor.stats.heights	Höhen
+!core.mapeditor.stats.lowest	Niedrigste
+!core.mapeditor.stats.highest	Höchste
+!core.mapeditor.stats.mean	Mittel
+!core.mapeditor.stats.waterlevel	Wasserspiegel
+!core.mapeditor.stats.log	Logarithmische Skala
+!core.mapeditor.stats.area	Nutzbare Fläche
+!core.mapeditor.stats.count	Anzahl
+!core.mapeditor.stats.name	Name
+!core.mapeditor.stats.share	Anteil
+!core.mapeditor.stats.none	keine
+!core.mapeditor.stats.bin	Höhen {0} bis {1}: {2} Punkte
+!core.mapeditor.stats.amount	Menge {0} (unbegrenzt zählt 1)
+!core.mapeditor.stats.group.textures	Texturen
+!core.mapeditor.stats.group.blockingdoodads	Blockierende Zierobjekte
+!core.mapeditor.stats.group.caves	Höhlen
+!core.mapeditor.stats.group.ambients	Umgebungsgeräusche
 !core.mapeditor.help.title	Hilfe: Tasten und Maus
 !core.mapeditor.help.camera	Kamera
 !core.mapeditor.help.forward	nach vorn

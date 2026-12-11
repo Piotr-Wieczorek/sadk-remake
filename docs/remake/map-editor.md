@@ -293,9 +293,16 @@ starting goods and sacrifices of every tribe, the harbours and ship routes (an e
 route's harbours there), deposits and chest places in the water, animals on the cells the original's save takes them off
 (`NResources::System::RemoveAnimalsOnBlockedCells` S 0053f4a0: bits 0x1, 0x40, 0x100, 0x400; the remake's save keeps them
 and Check map lists them). Each problem is an error, a warning or a note, marked on the map while the window is open; a
-click on it moves the view there. **Statistics** counts the cells (land, water, building spots by size), the ground
-resources (cells and amount), the deposits, doodads and animals by type and the other objects, for the whole map and for
-each start area (the cells nearest to a start position). **Game speed** sets the clock the presentation's feeds read; the
+click on it moves the view there. **Statistics** (laid out after DnG's statistics window, the maintainer's tester,
+2026-12-11) shows one scope at a time, chosen at its top: the whole map, a start area (the cells nearest to a start
+position) or the selection. For it: the heights' distribution as a histogram (below the water level blue, above it orange,
+logarithmic at first, linear on demand; a bar's tooltip names its heights and vertices) with the lowest, highest and mean
+height and the water level; the usable area (land, water, building spots by size, mine and harbour spots, each with its
+share of the scope's cells); and a card per kind (doodads, blocking doodads, deposits, animals, caves, ground resources,
+ambient sounds, textures, other objects) listing its types by count with their share; a ground resource's share is among
+the goods on its ground (water or land) and its amount is the count's tooltip. Refresh counts anew; Save to file writes
+every scope as CSV to `<user data>/mapeditor/statistics/<map>.csv` and shows the file (`MapStatistics.Compute`,
+`MapStatistics.Heights`, `StatisticsWindow`). **Game speed** sets the clock the presentation's feeds read; the
 world stands still at every speed. **Hardware cursor** switches the interface setting of the game's drawn cursor.
 [implemented; Mesh settings [TODO]: the tools snap to the grid their mode works on]
 

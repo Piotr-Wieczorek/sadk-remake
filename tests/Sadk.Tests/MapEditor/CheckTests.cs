@@ -105,5 +105,22 @@ public sealed class CheckTests(ITestOutputHelper output)
         foreach (var r in rows.Where(r => r.Group != "objects"))
             Assert.Equal(r.Counts[0], r.Counts.Skip(1).Sum());
         Assert.Contains(rows, r => r.Group == "deposits" && r.Counts[0] > 0);
+        // every cell has one texture; the water share of a good is part of its cells
+        Assert.Equal(land + water, rows.Where(r => r.Group == "textures").Sum(r => r.Counts[0]));
+        Assert.All(rows.Where(r => r.Group == "resources.water"),
+            w => Assert.True(w.Counts[0] <= rows.Single(r => r.Group == "resources" && r.Name == w.Name).Counts[0]));
+        Assert.DoesNotContain(rows, r => r.Group == "objects" && r.Name.StartsWith("spawn.", StringComparison.Ordinal)
+            && rows.Any(c => c.Group == "caves" && "spawn." + c.Name == r.Name));
+
+        // the heights: every vertex once in the whole map's bins and once in a start area's
+        var heights = MapStatistics.Heights(input.Map, map, 100);
+        long vertices = (long)map.VertexWidth * map.VertexHeight;
+        Assert.Equal(vertices, heights.Scopes[0].Vertices);
+        Assert.Equal(vertices, heights.Scopes[0].Bins.Sum());
+        Assert.Equal(vertices, heights.Scopes.Skip(1).Sum(s => s.Vertices));
+        Assert.Equal(heights.Low, heights.Scopes[0].Min);
+        Assert.Equal(heights.High, heights.Scopes[0].Max);
+        Assert.InRange(heights.Scopes[0].Mean, heights.Low, heights.High);
+        Assert.Equal(map.WaterLevel, heights.WaterLevel);
     }
 }
