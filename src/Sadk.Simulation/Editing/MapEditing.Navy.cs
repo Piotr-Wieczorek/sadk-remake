@@ -36,7 +36,11 @@ public enum HarbourCheck
 public sealed partial class MapEditing
 {
     NavySystem? navy;
-    AStar? routeSearch;
+
+    /// <summary>
+    /// The costs of the route search (<see cref="RouteSearch"/>), <see cref="Core.Game.Editing.RouteCosts.Default"/> unless set.
+    /// </summary>
+    public RouteCosts RouteCosts { get; set; } = RouteCosts.Default;
 
     NavySystem Navy => navy ??= World.System<NavySystem>();
 
@@ -248,71 +252,70 @@ public sealed partial class MapEditing
     }
 
     /// <summary>
-    /// One leg of a route found by the navy's route search (<c>NNavy::ShipRouteAStar</c>, <c>NNavy::System + 0x14</c>), as the
-    /// original's route tool runs it (<c>DebugShipRouteTool::AddPoint</c> S 0078d960, read 2026-12-10): the search from
-    /// <paramref name="start"/> (the route's end so far) to <paramref name="end"/> (the clicked cell), the ends on one continent
-    /// with the start free water (<c>NNavy::AStar::CanTraverse</c> S 005bb9a0); a step only onto free water without the route bit
-    /// 0x8000 (<c>ShipRouteAStar::GetStepCost</c> S 005bb9d0 over <c>NNavy::AStar::GetStepCost</c> S 005bba90,
-    /// <see cref="ShipStepCost"/>); the path read back randomised (<c>BuildPathReversed</c>), from a generator of the editor's own
-    /// with a fixed seed, so the world's generator is not drawn and the same click finds the same path. The cells of
-    /// <paramref name="own"/> (a route being reshaped) do not stop it, the cells of <paramref name="blocked"/> do (the legs
-    /// already found). Returns the cells from start to end, or null when there is no way.
+    /// One leg of a route (<see cref="RouteSearch"/>, the DnG map converter's costs; the maintainer, 2026-12-11) from
+    /// <paramref name="start"/> to <paramref name="end"/>, both counting as the route's own ends. The cells of
+    /// <paramref name="own"/> (a route being reshaped) do not stop it, the cells of <paramref name="blocked"/> do. Returns the
+    /// cells from start to end, or null when there is no way.
     /// </summary>
-    public List<MapPos>? FindRouteLeg(MapPos start, MapPos end, ShipRoute? own = null, IReadOnlySet<MapPos>? blocked = null)
-    {
-        if (!Map.InMap(start) || !Map.InMap(end)) return null;
-        if (start == end) return [start];
-        routeSearch ??= new AStar(Map.Grid);
-        var cost = new RouteStepCost(new ShipStepCost(Map), Map, own is null ? null : new HashSet<MapPos>(own.Path), blocked);
-        if (routeSearch.FindPath(MapGrid.Of(end), MapGrid.Of(start), cost, 0) != AStarState.Found) return null;
-        var cells = new List<GridCell>();
-        routeSearch.BuildPathReversed(cells, true, new SimRandom(SimRandom.DefaultSeed));
-        return cells.Select(MapGrid.Of).ToList();
-    }
+    public List<MapPos>? FindRouteLeg(MapPos start, MapPos end, ShipRoute? own = null, IReadOnlySet<MapPos>? blocked = null) =>
+        Search([start, end], own).Find(start, end, -1, blocked)?.Cells;
 
     /// <summary>
     /// A route from exit <paramref name="a"/> to exit <paramref name="b"/> through the waypoints in order (map-editor.md §4.3,
-    /// Routes: the remake's shaping by hand), each leg found by <see cref="FindRouteLeg"/> without crossing the legs before it.
-    /// Null when a leg has no way.
+    /// Routes: the remake's shaping by hand), each leg found by <see cref="RouteSearch"/> without crossing the legs before it and
+    /// entered in the direction the leg before it left (a turn at a waypoint costs as anywhere). Null when a leg has no way.
     /// </summary>
-    public List<MapPos>? FindRoute(MapPos a, MapPos b, IReadOnlyList<MapPos> waypoints, ShipRoute? own = null)
+    public List<MapPos>? FindRoute(MapPos a, MapPos b, IReadOnlyList<MapPos> waypoints, ShipRoute? own = null) =>
+        FindRouteLegs(a, b, waypoints, own)?.Cells;
+
+    /// <summary>
+    /// <see cref="FindRoute"/> with what the route costs (<see cref="RouteCosts"/>).
+    /// </summary>
+    public RouteLeg? FindRouteLegs(MapPos a, MapPos b, IReadOnlyList<MapPos> waypoints, ShipRoute? own = null)
     {
+        var search = Search([a, b], own);
         var points = new List<MapPos> { a };
         points.AddRange(waypoints);
         points.Add(b);
         var path = new List<MapPos> { a };
         var used = new HashSet<MapPos> { a };
+        int cost = 0, heading = -1;
         for (int i = 1; i < points.Count; i++)
         {
             used.Remove(points[i - 1]);
-            var leg = FindRouteLeg(points[i - 1], points[i], own, used);
+            var leg = search.Find(points[i - 1], points[i], heading, used);
             if (leg is null) return null;
-            for (int k = 1; k < leg.Count; k++)
+            for (int k = 1; k < leg.Cells.Count; k++)
             {
-                path.Add(leg[k]);
-                used.Add(leg[k]);
+                path.Add(leg.Cells[k]);
+                used.Add(leg.Cells[k]);
             }
             used.Add(points[i - 1]);
+            cost += leg.Cost;
+            heading = leg.Heading;
         }
-        return path;
+        return new RouteLeg(path, cost, heading);
     }
 
     /// <summary>
     /// The route between two harbours (map-editor.md §4.3, Routes: a click on one harbour and then on another): among the pairs
-    /// of their free exits that may be joined (<see cref="CheckHarbourExitPair"/>), the one with the shortest path
-    /// (<see cref="FindRoute"/>), the first pair in exit order on a tie. Null when no pair has a way.
+    /// of their free exits that may be joined (<see cref="CheckHarbourExitPair"/>), the one whose route costs least
+    /// (<see cref="FindRouteLegs"/>), the first pair in exit order on a tie. Null when no pair has a way.
     /// </summary>
     public List<MapPos>? FindRouteBetween(Harbour a, Harbour b)
     {
-        List<MapPos>? best = null;
+        RouteLeg? best = null;
         foreach (var ea in a.Exits)
             foreach (var eb in b.Exits)
             {
                 if (!CheckHarbourExitPair(ea.Cell, eb.Cell)) continue;
-                if (FindRoute(ea.Cell, eb.Cell, []) is { } path && (best is null || path.Count < best.Count)) best = path;
+                if (FindRouteLegs(ea.Cell, eb.Cell, []) is { } route && (best is null || route.Cost < best.Cost)) best = route;
             }
-        return best;
+        return best?.Cells;
     }
+
+    RouteSearch Search(IEnumerable<MapPos> ends, ShipRoute? own) =>
+        new(World, RouteCosts, ends, own is null ? null : new HashSet<MapPos>(own.Path));
 
     /// <summary>
     /// Whether a path may be a route's (map-format.md §6.4): at least two cells (R9), each the next one's neighbour and none twice
@@ -405,26 +408,5 @@ public sealed partial class MapEditing
         public void Redo(World world) => world.System<NavySystem>().SetRoutePath(route, after);
 
         public long Bytes => 64 + (before.Length + after.Length) * 8L;
-    }
-
-    /// <summary>
-    /// <c>NNavy::ShipRouteAStar</c> (vftable S 007eb598): <c>CanTraverse</c> and the step cost of the ships' search
-    /// (<see cref="ShipStepCost"/>), with −1 onto a cell with the route bit 0x8000 (<c>GetStepCost</c> S 005bb9d0); for the editor's
-    /// reshaping a route's own cells do not stop it and the given cells do.
-    /// </summary>
-    sealed class RouteStepCost(ShipStepCost ships, MapSystem map, HashSet<MapPos>? own, IReadOnlySet<MapPos>? blocked) : IAStarStepCost
-    {
-        public bool CanSearch(AStarQuery query, int arg) => ships.CanSearch(query, arg);
-
-        public void PrepareSearch(AStarQuery query) => ships.PrepareSearch(query);
-
-        public int GetStepCost(AStarQuery query, GridCell a, GridCell b, int arg)
-        {
-            var to = MapGrid.Of(b);
-            if (!map.InMap(to)) return -1;
-            if (blocked?.Contains(to) == true) return -1;
-            if (map.HasBits(to, GridBits.ShipRoute) && own?.Contains(to) != true) return -1;
-            return ships.GetStepCost(query, a, b, arg);
-        }
     }
 }

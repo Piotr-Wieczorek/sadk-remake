@@ -855,12 +855,22 @@ remake's own mode: the original's editor has no marks. [implemented] (`CliffMode
 mode 15).
 
 - **A new route**: a click on one harbour and then on another creates a **buoy** at each (the harbour's exit to the
-  water: a harbour may have several, one per route) and finds the route between them with the navy's path-finder, as the
-  original's route tool does (map-editor-devtools.md §3.6, `DebugShipRouteTool::AddPoint` S 0078d960 with the navy's
-  route search S 005bb9d0: over free water of one body of water, never across another route, and the two buoys more than
-  two cells apart, `CheckHarborExitPair` S 0052d920). Of the two harbours' free exits, the pair with the shortest way gets
-  the route. The original's tool starts on an exit and extends the path click by click; the remake finds the whole way at
-  once. The route is drawn on the water.
+  water: a harbour may have several, one per route) and finds the route between them (the two buoys more than two cells
+  apart, `CheckHarborExitPair` S 0052d920). Of the two harbours' free exits, the pair whose route costs least gets it.
+  The original's tool starts on an exit and extends the path click by click; the remake finds the whole way at once. The
+  route is drawn on the water.
+- **The route search uses the DnG map converter's costs** (DnG-AdK-Mapedit `HexPathfinding.cs`, the maintainer,
+  2026-12-11; `Core.Game.Editing.RouteSearch`, the values in `RouteCosts`, which a mod changes) [implemented]. A route
+  enters only free water (DnG's land, a cell at or above the water level or holding a spawn point or blocking doodad, is
+  the game's "not free water"), never another route's cell, another harbour's exit or its own start again. Each cell it
+  enters costs 1; +2 where a waterway may be built (the game's shallow-water rule with the data's depth, 4000: DnG's
+  −4000 measured from the map's water level) or next to land, +1 more next to land; +2 within two cells of the map's edge;
+  +12 on or next to another harbour's exit; +1 for each change of direction. So routes keep to deep open water, away from
+  coasts and other harbours, and run straight. It replaces, for the editor, the original route tool's search
+  (`DebugShipRouteTool::AddPoint` S 0078d960 over the navy's route search, `GetStepCost` S 005bb9d0 / S 005bba90:
+  1 per cell, 2 next to land or the edge, 12 on a dock, its path read back at random), which hugs coasts; ships in a match
+  still search with the original's costs. DnG also routes all of a map's connections together at the least total cost;
+  the editor makes one route at a time, so that part waits for a "connect all harbours" entry [TODO].
 - **Shaping it by hand**: the route is dragged where it should go: a dragged point becomes a waypoint the route passes
   (a waypoint dragged again moves), and the path is found again through the waypoints, leg by leg. Where it cannot pass
   (land, another route), the dragged part is drawn red and the last good path stays. The waypoints are the editor's; the

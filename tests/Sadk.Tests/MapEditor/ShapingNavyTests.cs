@@ -166,6 +166,61 @@ public sealed class ShapingNavyTests
         Assert.Equal(HarbourCheck.Blocked, edit.CheckHarbour(h.Type!, h.Cell));
     }
 
+    /// <summary>
+    /// The route search follows the DnG map converter's costs (<see cref="RouteSearch"/>): each route of the map taken away and
+    /// found again between its two exits is a valid route that never enters another harbour's exit, its cost counted cell by cell
+    /// (<see cref="RouteSearch.StepCost"/> plus a turn wherever the direction changes) is the cost the search names, and it costs
+    /// no more than the map's own route did by the same costs wherever that route is one the search may take.
+    /// </summary>
+    [Fact]
+    public void RoutesAreFoundAtTheLeastCostOfTheDnGCostSystem()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var costs = RouteCosts.Default;
+        var exits = navy.Harbours.SelectMany(h => h.Exits).Select(e => e.Cell).ToHashSet();
+        int compared = 0;
+        foreach (var route in navy.Routes.ToList())
+        {
+            var old = route.Path.ToList();
+            edit.Begin("lift");
+            Assert.True(edit.RemoveRoute(route.Id));
+            var lifted = edit.End();
+
+            var found = edit.FindRouteLegs(old[0], old[^1], []);
+            Assert.NotNull(found);
+            var path = found!.Cells;
+            Assert.True(edit.IsRoutePath(path));
+            Assert.Equal(old[0], path[0]);
+            Assert.Equal(old[^1], path[^1]);
+            Assert.All(path.Skip(1).SkipLast(1), c => Assert.DoesNotContain(c, exits));
+            var search = new RouteSearch(world, costs, [old[0], old[^1]]);
+            Assert.Equal(found.Cost, Cost(search, costs, path));
+            if (old.Skip(1).SkipLast(1).All(c => search.Enterable(c)))
+            {
+                Assert.True(found.Cost <= Cost(search, costs, old), $"route {old[0]} → {old[^1]}: {found.Cost} > {Cost(search, costs, old)}");
+                compared++;
+            }
+            edit.Undo(lifted);
+        }
+        Assert.True(compared > 0);
+    }
+
+    // a path's cost by the search's costs: every cell after the first, and a turn wherever the direction changes
+    static int Cost(RouteSearch search, RouteCosts costs, IReadOnlyList<MapPos> path)
+    {
+        int cost = 0, heading = -1;
+        for (int i = 1; i < path.Count; i++)
+        {
+            int dir = Enumerable.Range(0, 6).First(d => HexGrid.Step(path[i - 1], d) == path[i]);
+            cost += search.StepCost(path[i]) + (heading != -1 && heading != dir ? costs.Turn : 0);
+            heading = dir;
+        }
+        return cost;
+    }
+
     static byte[] Export(World world)
     {
         var m = world.ExportMapPart(world.StartClock);

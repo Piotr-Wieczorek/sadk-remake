@@ -11,10 +11,11 @@ namespace Core.MapEditor.Modes;
 /// §3.6) and shaped by hand.
 /// <list type="bullet">
 /// <item><b>A new route</b>: a click on one harbour and then on another. Of the two harbours' free exits, the pair that may be
-/// joined (<c>CheckHarborExitPair</c> S 0052d920: two harbours, free exits, more than two cells apart) and has the shortest way
-/// gets the route, found by the navy's route search (<c>DebugShipRouteTool::AddPoint</c> S 0078d960 with
-/// <c>NNavy::ShipRouteAStar</c>: free water of one body, never across another route), with a buoy at each end. The original's
-/// tool starts on an exit and extends the path click by click; the remake finds the whole way between the harbours at once.</item>
+/// joined (<c>CheckHarborExitPair</c> S 0052d920: two harbours, free exits, more than two cells apart) and whose route costs least
+/// gets the route, found by the editor's route search with the DnG map converter's costs (<see cref="Core.Game.Editing.RouteSearch"/>: free
+/// water, never across another route or another harbour's exit, away from shallows, coasts, the edge and other harbours, and
+/// straight), with a buoy at each end. The original's tool (<c>DebugShipRouteTool::AddPoint</c> S 0078d960) starts on an exit
+/// and extends the path click by click; the remake finds the whole way between the harbours at once.</item>
 /// <item><b>Shaping it</b>: a click on a buoy chooses its route; dragging a point of the chosen route makes it a waypoint the
 /// route passes (a waypoint dragged again moves), the way found again through the waypoints leg by leg. Where it cannot pass, the
 /// dragged part is drawn red and the last good way stays; the release keeps the last good way.</item>

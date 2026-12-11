@@ -2108,7 +2108,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
 - `Core.Game.Editing`: `EditObjectKinds` (since 0.3), `EditRecord` (since 0.3), `EditorWorlds` (since 0.3),
   `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3), `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3),
-  `MapEditing` (since 0.3), `SpawnPointEditKind` (since 0.3)
+  `MapEditing` (since 0.3), `RouteCosts` (since 0.3), `RouteLeg` (since 0.3), `RouteSearch` (since 0.3),
+  `SpawnPointEditKind` (since 0.3)
 - `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
   `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
   `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`,
