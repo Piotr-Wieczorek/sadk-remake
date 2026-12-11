@@ -9,6 +9,43 @@
 !core.mapeditor.mirror.harbours	Harbours and ship routes
 !core.mapeditor.mirror.zones	Environment zones
 !core.mapeditor.mirror.apply	Apply
+!core.mapeditor.mirror.symmetry	Symmetry
+!core.mapeditor.mirror.parts	Players
+!core.mapeditor.mirror.copykind	Copies
+!core.mapeditor.mirror.mirrored	Mirrored
+!core.mapeditor.mirror.turned	Turned
+!core.mapeditor.mirror.lines	Lines
+!core.mapeditor.mirror.picture.tip	The map with the parts: a click on a part makes it the original
+!core.mapeditor.mirror.shortcuts	Shortcuts
+!core.mapeditor.mirror.short.leftright	Left | right
+!core.mapeditor.mirror.short.topbottom	Top | bottom
+!core.mapeditor.mirror.short.halfturn	Half turn
+!core.mapeditor.mirror.short.quartersmirrored	Quarters
+!core.mapeditor.mirror.short.quartersturned	Quarters turned ≈
+!core.mapeditor.mirror.short.tilted30	Line 30°
+!core.mapeditor.mirror.short.tilted60	Line 60°
+!core.mapeditor.mirror.short.tiltedquarters	Tilted quarters
+!core.mapeditor.mirror.angle.0	upright
+!core.mapeditor.mirror.angle.30	30° from upright
+!core.mapeditor.mirror.angle.60	60° from upright
+!core.mapeditor.mirror.angle.90	level
+!core.mapeditor.mirror.angle.120	120° from upright
+!core.mapeditor.mirror.angle.150	150° from upright
+!core.mapeditor.mirror.angle.short.0	upright
+!core.mapeditor.mirror.angle.short.30	30°
+!core.mapeditor.mirror.angle.short.60	60°
+!core.mapeditor.mirror.angle.short.90	level
+!core.mapeditor.mirror.angle.short.120	120°
+!core.mapeditor.mirror.angle.short.150	150°
+!core.mapeditor.mirror.name.mirrored2	Two halves mirrored across the line {0}
+!core.mapeditor.mirror.name.turned2	Two halves, one turned by 180° onto the other, cut along the line {0}
+!core.mapeditor.mirror.name.turned3	Three parts turned by 120°, the first cut {0}
+!core.mapeditor.mirror.name.mirrored4	Four parts mirrored across the lines {0} and {1}
+!core.mapeditor.mirror.name.turned4	Four quarters turned by 90°: not exact, the grid has no quarter turn
+!core.mapeditor.mirror.name.mirrored6	Six parts mirrored across three lines, the first {0}
+!core.mapeditor.mirror.name.turned6	Six parts turned by 60°, the first cut {0}
+!core.mapeditor.mirror.spots.kept	Building spots: the same in both halves, since the line runs along a building's way to its flag.
+!core.mapeditor.mirror.spots.turned	Building spots: a building's way to its flag turns with the copies, so on uneven ground a large building's or a mine's spot may differ between the parts.
 !core.mapeditor.mirror.preset.leftright	Left and right ({0} players)
 !core.mapeditor.mirror.preset.topbottom	Top and bottom ({0} players)
 !core.mapeditor.mirror.preset.halfturn	Turned half round ({0} players)
@@ -17,7 +54,7 @@
 !core.mapeditor.mirror.preset.tilted30	Line tilted 30° from upright ({0} players)
 !core.mapeditor.mirror.preset.tilted60	Line tilted 60° from upright ({0} players)
 !core.mapeditor.mirror.preset.tiltedquarters	Four parts between two tilted lines ({0} players)
-!core.mapeditor.mirror.fit.tilted	Along the grid's slant: every cell lands on a cell
+!core.mapeditor.mirror.fit.lattice	About a cell: every cell lands on a cell
 !core.mapeditor.mirror.fit.centre	Through the chosen centre: every cell lands on a cell
 !core.mapeditor.mirror.centre	Centre
 !core.mapeditor.mirror.centre.middle	Back to the middle of the map
@@ -36,9 +73,6 @@
 !core.mapeditor.mirror.kind.resampled	Never exact: a quarter turn does not fit the grid, the copies beside the original are resampled to the nearest cell (map {0} × {1}).
 !core.mapeditor.mirror.recommended.this	Recommended for this map: exact where it can be.
 !core.mapeditor.mirror.recommended.other	Recommended for this map: {0}.
-!core.mapeditor.mirror.line	Line
-!core.mapeditor.mirror.line.along	Between left and right
-!core.mapeditor.mirror.line.across	Between top and bottom
 !core.mapeditor.mirror.copies	Parts (a click on the map switches a copy)
 !core.mapeditor.mirror.original	{0} (the original)
 !core.mapeditor.mirror.players	Players
@@ -56,6 +90,10 @@
 !core.mapeditor.mirror.part.wedgeleft	Left part
 !core.mapeditor.mirror.part.wedgeright	Right part
 !core.mapeditor.mirror.part.wedgetop	Top part
+!core.mapeditor.mirror.part.wedgetopleft	Top left part
+!core.mapeditor.mirror.part.wedgebottomleft	Bottom left part
+!core.mapeditor.mirror.part.wedgebottomright	Bottom right part
+!core.mapeditor.mirror.part.wedgetopright	Top right part
 !core.mapeditor.mirror.turn.from	From cell
 !core.mapeditor.mirror.turn.to	To cell
 !core.mapeditor.mirror.turn.flipx	Left to right

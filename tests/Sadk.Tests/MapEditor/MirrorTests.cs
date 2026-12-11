@@ -529,4 +529,131 @@ public sealed class MirrorTests(ITestOutputHelper output)
         edit.Undo(record);
         Assert.Equal(before, Export(world));
     }
+
+    // every symmetry the tool offers
+    static IEnumerable<MirrorSymmetry> Symmetries() =>
+        MirrorSymmetry.PartCounts.SelectMany(n => new[] { false, true }.SelectMany(turned =>
+            MirrorSymmetry.Angles(n, turned).Select(angle => new MirrorSymmetry(n, turned, angle))));
+
+    /// <summary>
+    /// The symmetries offered: two parts mirrored or turned at six angles, three turned at four, four mirrored at three (turned
+    /// only upright, the one not exact), six at two either way; the presets are among them, each found again from its symmetry;
+    /// the nearest symmetry turns three parts mirrored into three turned and an angle not offered into the first.
+    /// </summary>
+    [Fact]
+    public void TheSymmetriesOffered()
+    {
+        var all = Symmetries().ToList();
+        Assert.Equal(6 + 6 + 4 + 3 + 1 + 2 + 2, all.Count);
+        Assert.All(all, s => Assert.True(s.IsValid));
+        Assert.Equal([new MirrorSymmetry(4, true, 0)], all.Where(s => !s.Exact));
+        Assert.Equal([new MirrorSymmetry(2, false, 30)], all.Where(s => s.KeepsSpots));
+        foreach (var preset in Presets)
+        {
+            Assert.Equal(preset, MirrorSymmetry.Of(preset).Preset);
+            Assert.Equal(preset, MirrorSymmetry.Of(preset, across: true).Preset);
+            Assert.Equal(MirrorFits.IsTilted(preset), MirrorSymmetry.Of(preset).AboutACell);
+        }
+        Assert.Equal(new MirrorSymmetry(2, true, 90), MirrorSymmetry.Of(MirrorPreset.HalfTurn, across: true));
+        Assert.Equal(new MirrorSymmetry(3, true, 30), MirrorSymmetry.Nearest(3, false, 30));
+        Assert.Equal(new MirrorSymmetry(4, true, 0), MirrorSymmetry.Nearest(4, true, 60));
+        Assert.Equal(new MirrorSymmetry(2, false, 0), MirrorSymmetry.Nearest(5, false, 0));
+        Assert.False(new MirrorSymmetry(3, false, 0).IsValid);
+        Assert.Throws<ArgumentException>(() => new MirrorPlan(40, 31, new MirrorSymmetry(6, false, 60)));
+    }
+
+    /// <summary>
+    /// Every symmetry about a cell is the grid's own move, on every original part: a copy's cell takes its values from a cell of the
+    /// original part that lands on it again; neighbours land on neighbours, a step in one direction on a step in one direction,
+    /// turned by the same amount for every direction when the copies are turned, and taken the other way round when the part's
+    /// copy is a mirror image (the odd parts of a mirrored symmetry); a vertex's source lies in the original part. The half
+    /// turn cut along the line 60° from upright (the four-player map "Vier feine Feen" the maintainer's tester sent, 2026-12-11)
+    /// turns every step by three directions.
+    /// </summary>
+    [Theory]
+    [InlineData(40, 31)]
+    [InlineData(118, 118)]
+    public void EverySymmetryAboutACellKeepsTheLattice(int width, int height)
+    {
+        foreach (var symmetry in Symmetries().Where(s => s.AboutACell))
+            for (int original = 0; original < symmetry.Parts; original++)
+            {
+                var plan = new MirrorPlan(width, height, symmetry) { Original = original };
+                Assert.Equal(MirrorFits.Middle(width, height), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
+                int partnered = 0;
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        var c = new MapPos(x, y);
+                        int part = plan.PartOf(c);
+                        if (part < 0 || part == plan.Original) continue;
+                        var s = plan.SourceOf(part, c);
+                        Assert.Equal(c, plan.TargetOf(part, s));
+                        if (s.X >= 0 && s.Y >= 0 && s.X < width && s.Y < height)
+                        {
+                            Assert.Equal(plan.Original, plan.PartOf(s));
+                            partnered++;
+                        }
+                        if ((x + 3 * y) % 7 != 0) continue;
+                        // the steps from the source land on the steps from the cell, the directions turned or taken the other way
+                        int? turn = null, mirror = null;
+                        for (int d = 0; d < 6; d++)
+                        {
+                            var landed = plan.TargetOf(part, HexGrid.Step(s, d));
+                            Assert.Equal(1, HexGrid.Distance(c, landed));
+                            int to = HexGrid.DirectionTo(c, landed);
+                            turn ??= (to - d + 6) % 6;
+                            mirror ??= (to + d) % 6;
+                            bool flipped = !symmetry.Turned && (part - plan.Original) % 2 != 0;
+                            if (flipped) Assert.Equal(mirror, (to + d) % 6);
+                            else Assert.Equal(turn, (to - d + 6) % 6);
+                        }
+                        if (symmetry == new MirrorSymmetry(2, true, 60)) Assert.Equal(3, turn);
+                    }
+                for (int y = 0; y < 4 * height + 1; y += 5)
+                    for (int x = 0; x < 4 * width + 1; x += 3)
+                    {
+                        var v = new FinePos(x, y);
+                        int part = plan.PartOf(v);
+                        if (part < 0 || part == plan.Original) continue;
+                        var source = plan.SourceOf(part, v);
+                        Assert.Equal(1, HexGrid.Distance(plan.SourceOf(part, HexGrid.Step(v, 0)), source));
+                        if (source.X >= 0 && source.Y >= 0 && source.X <= 4 * width && source.Y <= 4 * height)
+                            Assert.Equal(plan.Original, plan.PartOf(source));
+                    }
+                // a part's share of the map: the corners a turn by 120° or 60° does not reach have no partner
+                Assert.True(partnered > width * height / (symmetry.Parts == 2 ? 4 : 10), $"{symmetry} {original}: {partnered}");
+            }
+    }
+
+    /// <summary>
+    /// The parts of every symmetry split the map: every place lies in one part or, with two parts mirrored, on the line (with two
+    /// parts turned, at the centre); with more than two parts in a part; the copies switched on write their parts only.
+    /// </summary>
+    [Fact]
+    public void ThePartsOfEverySymmetrySplitTheMap()
+    {
+        foreach (var symmetry in Symmetries())
+            for (int original = 0; original < symmetry.Parts; original += symmetry.Parts - 1)
+            {
+                var plan = new MirrorPlan(40, 31, symmetry) { Original = original };
+                var copies = plan.Make(4 * 40 + 1, 4 * 31 + 1);
+                Assert.Equal(symmetry.Parts - 1, copies.Count);
+                foreach (var c in copies)
+                {
+                    Assert.All(c.Cells, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
+                    Assert.All(c.Vertices, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
+                    Assert.True(c.Cells.Count > 40, $"{symmetry} {original} {c.Part}: {c.Cells.Count}");
+                }
+                int lines = 0;
+                var counts = new int[symmetry.Parts];
+                for (int y = 0; y < 31; y++)
+                    for (int x = 0; x < 40; x++)
+                        if (plan.PartOf(new MapPos(x, y)) is var k and >= 0) counts[k]++;
+                        else lines++;
+                if (symmetry.Parts > 2) Assert.Equal(0, lines);
+                else if (symmetry.Turned) Assert.InRange(lines, 0, 1);
+                Assert.All(counts, n => Assert.True(n > 0, $"{symmetry}: {string.Join(",", counts)}"));
+            }
+    }
 }

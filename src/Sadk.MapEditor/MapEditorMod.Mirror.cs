@@ -28,19 +28,28 @@ public sealed partial class MapEditorMod
     }
 
     /// <summary>
-    /// <c>core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?, x?, y?}</c>: Mirror's "Make the map fair"
-    /// (map-editor.md §3.4): <c>preset</c> <c>leftright</c>, <c>topbottom</c>, <c>halfturn</c>, <c>quartersmirrored</c>,
-    /// <c>quartersturned</c>, <c>tilted30</c>, <c>tilted60</c> or <c>tiltedquarters</c>; <c>fit</c> the line's choice (0 the recommended); <c>original</c> the part (halves 0
-    /// and 1, quarters 0 .. 3: x side + 2 · y side); <c>across</c> the half turn's line between top and bottom; <c>off</c> the parts
-    /// whose copies are switched off ("1,3"); <c>x</c>, <c>y</c> the cell the lines go through (without them, the map's middle).
+    /// <c>core.mapeditor.mirror.fair {parts?, turned?, angle?, preset?, across?, fit?, original?, off?, x?, y?}</c>: Mirror's "Make
+    /// the map fair" (map-editor.md §3.4) with a symmetry (<see cref="MirrorSymmetry"/>): <c>parts</c> 2, 3, 4 or 6, <c>turned</c>
+    /// the copies turned rather than mirrored, <c>angle</c> the first line's from upright, counter-clockwise, in degrees (the nearest
+    /// offered, <see cref="MirrorSymmetry.Nearest"/>); or a shortcut, <c>preset</c> <c>leftright</c>, <c>topbottom</c>,
+    /// <c>halfturn</c> (cut between top and bottom with <c>across</c>), <c>quartersmirrored</c>, <c>quartersturned</c>,
+    /// <c>tilted30</c>, <c>tilted60</c> or <c>tiltedquarters</c>. <c>fit</c> the line's choice (0 the recommended); <c>original</c>
+    /// the part (MirrorPlan's numbering: halves 0 and 1, quarters x side + 2 · y side, the parts about a cell counter-clockwise from
+    /// the first line); <c>off</c> the parts whose copies are switched off ("1,3"); <c>x</c>, <c>y</c> the cell the lines go
+    /// through (without them, the map's middle).
     /// </summary>
     [Handler("core.mapeditor.mirror.fair")]
     void MirrorFair(MirrorFairParams p)
     {
-        var preset = Enum.GetValues<MirrorPreset>().FirstOrDefault(x => string.Equals(x.ToString(), p.Preset, StringComparison.OrdinalIgnoreCase));
+        MirrorSymmetry symmetry;
+        if (p.Parts is { } parts) symmetry = MirrorSymmetry.Nearest(parts, p.Turned ?? false, p.Angle ?? 0);
+        else if (Enum.GetValues<MirrorPreset>().Where(x => string.Equals(x.ToString(), p.Preset, StringComparison.OrdinalIgnoreCase))
+                     .Select(x => (MirrorPreset?)x).FirstOrDefault() is { } preset)
+            symmetry = MirrorSymmetry.Of(preset, p.Across ?? false);
+        else return;
         var off = (p.Off ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => int.TryParse(x, out int k) ? k : -1).ToList();
-        Mirror()?.Fair(preset, p.Fit, p.Original, p.Across, off, p.X is { } x && p.Y is { } y ? new MapPos(x, y) : null);
+        Mirror()?.Fair(symmetry, p.Fit, p.Original, off, p.X is { } x && p.Y is { } y ? new MapPos(x, y) : null);
     }
 
     /// <summary>
@@ -63,8 +72,8 @@ public sealed partial class MapEditorMod
 /// <summary>
 /// The parameters of <c>core.mapeditor.mirror.fair</c>.
 /// </summary>
-public sealed record MirrorFairParams(string Preset, int? Fit = null, int? Original = null, bool? Across = null, string? Off = null,
-    int? X = null, int? Y = null);
+public sealed record MirrorFairParams(string? Preset = null, int? Fit = null, int? Original = null, bool? Across = null, string? Off = null,
+    int? X = null, int? Y = null, int? Parts = null, bool? Turned = null, int? Angle = null);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.mirror.turn</c>.

@@ -9,6 +9,43 @@
 !core.mapeditor.mirror.harbours	Häfen und Schiffsrouten
 !core.mapeditor.mirror.zones	Umgebungszonen
 !core.mapeditor.mirror.apply	Anwenden
+!core.mapeditor.mirror.symmetry	Symmetrie
+!core.mapeditor.mirror.parts	Spieler
+!core.mapeditor.mirror.copykind	Kopien
+!core.mapeditor.mirror.mirrored	Gespiegelt
+!core.mapeditor.mirror.turned	Gedreht
+!core.mapeditor.mirror.lines	Linien
+!core.mapeditor.mirror.picture.tip	Die Karte mit den Teilen: ein Klick auf einen Teil macht ihn zum Original
+!core.mapeditor.mirror.shortcuts	Schnellwahl
+!core.mapeditor.mirror.short.leftright	Links | rechts
+!core.mapeditor.mirror.short.topbottom	Oben | unten
+!core.mapeditor.mirror.short.halfturn	Halbe Drehung
+!core.mapeditor.mirror.short.quartersmirrored	Viertel
+!core.mapeditor.mirror.short.quartersturned	Viertel gedreht ≈
+!core.mapeditor.mirror.short.tilted30	Linie 30°
+!core.mapeditor.mirror.short.tilted60	Linie 60°
+!core.mapeditor.mirror.short.tiltedquarters	Schräge Viertel
+!core.mapeditor.mirror.angle.0	senkrecht
+!core.mapeditor.mirror.angle.30	30° gegen die Senkrechte
+!core.mapeditor.mirror.angle.60	60° gegen die Senkrechte
+!core.mapeditor.mirror.angle.90	waagerecht
+!core.mapeditor.mirror.angle.120	120° gegen die Senkrechte
+!core.mapeditor.mirror.angle.150	150° gegen die Senkrechte
+!core.mapeditor.mirror.angle.short.0	senkr.
+!core.mapeditor.mirror.angle.short.30	30°
+!core.mapeditor.mirror.angle.short.60	60°
+!core.mapeditor.mirror.angle.short.90	waager.
+!core.mapeditor.mirror.angle.short.120	120°
+!core.mapeditor.mirror.angle.short.150	150°
+!core.mapeditor.mirror.name.mirrored2	Zwei Hälften, gespiegelt an der Linie {0}
+!core.mapeditor.mirror.name.turned2	Zwei Hälften, eine um 180° auf die andere gedreht, getrennt entlang der Linie {0}
+!core.mapeditor.mirror.name.turned3	Drei Teile, um 120° gedreht, der erste Schnitt {0}
+!core.mapeditor.mirror.name.mirrored4	Vier Teile, gespiegelt an den Linien {0} und {1}
+!core.mapeditor.mirror.name.turned4	Vier Viertel, um 90° gedreht: nicht genau, das Raster kennt keine Vierteldrehung
+!core.mapeditor.mirror.name.mirrored6	Sechs Teile, gespiegelt an drei Linien, die erste {0}
+!core.mapeditor.mirror.name.turned6	Sechs Teile, um 60° gedreht, der erste Schnitt {0}
+!core.mapeditor.mirror.spots.kept	Bauplätze: in beiden Hälften gleich, denn die Linie folgt dem Weg eines Gebäudes zu seiner Flagge.
+!core.mapeditor.mirror.spots.turned	Bauplätze: der Weg eines Gebäudes zu seiner Flagge dreht sich mit den Kopien; auf unebenem Boden kann der Platz eines großen Gebäudes oder einer Mine zwischen den Teilen abweichen.
 !core.mapeditor.mirror.preset.leftright	Links und rechts ({0} Spieler)
 !core.mapeditor.mirror.preset.topbottom	Oben und unten ({0} Spieler)
 !core.mapeditor.mirror.preset.halfturn	Halb herumgedreht ({0} Spieler)
@@ -17,7 +54,7 @@
 !core.mapeditor.mirror.preset.tilted30	Linie um 30° gegen die Senkrechte geneigt ({0} Spieler)
 !core.mapeditor.mirror.preset.tilted60	Linie um 60° gegen die Senkrechte geneigt ({0} Spieler)
 !core.mapeditor.mirror.preset.tiltedquarters	Vier Teile zwischen zwei geneigten Linien ({0} Spieler)
-!core.mapeditor.mirror.fit.tilted	Entlang der Schräge des Rasters: jede Zelle landet auf einer Zelle
+!core.mapeditor.mirror.fit.lattice	Um eine Zelle: jede Zelle landet auf einer Zelle
 !core.mapeditor.mirror.fit.centre	Durch die gewählte Mitte: jede Zelle landet auf einer Zelle
 !core.mapeditor.mirror.centre	Mitte
 !core.mapeditor.mirror.centre.middle	Zurück zur Kartenmitte
@@ -36,9 +73,6 @@
 !core.mapeditor.mirror.kind.resampled	Nie genau: eine Vierteldrehung passt nicht auf das Raster, die Kopien neben dem Original nehmen die nächste Zelle (Karte {0} × {1}).
 !core.mapeditor.mirror.recommended.this	Empfohlen für diese Karte: genau, wo es geht.
 !core.mapeditor.mirror.recommended.other	Empfohlen für diese Karte: {0}.
-!core.mapeditor.mirror.line	Linie
-!core.mapeditor.mirror.line.along	Zwischen links und rechts
-!core.mapeditor.mirror.line.across	Zwischen oben und unten
 !core.mapeditor.mirror.copies	Teile (ein Klick auf der Karte schaltet eine Kopie)
 !core.mapeditor.mirror.original	{0} (das Original)
 !core.mapeditor.mirror.players	Spieler
@@ -56,6 +90,10 @@
 !core.mapeditor.mirror.part.wedgeleft	Linker Teil
 !core.mapeditor.mirror.part.wedgeright	Rechter Teil
 !core.mapeditor.mirror.part.wedgetop	Oberer Teil
+!core.mapeditor.mirror.part.wedgetopleft	Teil oben links
+!core.mapeditor.mirror.part.wedgebottomleft	Teil unten links
+!core.mapeditor.mirror.part.wedgebottomright	Teil unten rechts
+!core.mapeditor.mirror.part.wedgetopright	Teil oben rechts
 !core.mapeditor.mirror.turn.from	Von Zelle
 !core.mapeditor.mirror.turn.to	Bis Zelle
 !core.mapeditor.mirror.turn.flipx	Links nach rechts

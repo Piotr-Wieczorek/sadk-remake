@@ -2281,8 +2281,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SwapResult` (since 0.3), `Swaps` (since 0.3)
 - `Core.MapEditor.Mirror`: `FitKind` (since 0.3), `LatticeMap` (since 0.3), `MirrorApply` (since 0.3),
   `MirrorCopy` (since 0.3), `MirrorFit` (since 0.3), `MirrorFits` (since 0.3), `MirrorPlan` (since 0.3),
-  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorZones` (since 0.3),
-  `PartTurn` (since 0.3)
+  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorSymmetry` (since 0.3),
+  `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
   `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
   `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `CellOutline` (since 0.3),

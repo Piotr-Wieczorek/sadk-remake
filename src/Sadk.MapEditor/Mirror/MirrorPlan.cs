@@ -4,36 +4,37 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Mirror;
 
 /// <summary>
-/// "Make the map fair" (docs/remake/map-editor.md §3.4): a preset laid on a map of a size (<see cref="MirrorFits"/>), the part
-/// that is the original, and the copies switched on; which part every vertex and cell lies in, and where each copy's places come
-/// from. The remake's own tool: the original editor has no mirror (map-editor-devtools.md §2.3; its copy only flips, DnG's editor
-/// has the mirroring this follows, §3.4). Godot-free.
+/// "Make the map fair" (docs/remake/map-editor.md §3.4): a symmetry (<see cref="MirrorSymmetry"/>) laid on a map of a size, the
+/// part that is the original, and the copies switched on; which part every vertex and cell lies in, and where each copy's places
+/// come from. The remake's own tool: the original editor has no mirror (map-editor-devtools.md §2.3; its copy only flips, DnG's
+/// editor has the mirroring this follows, §3.4). Godot-free.
 /// <para>
-/// <b>The parts</b> are split by the fit's lines (half columns, <see cref="LatticeMap"/>): two halves (0 the one with the smaller
-/// X or Y, 1 the other) or four quarters (<c>(X side) + 2·(Y side)</c>). A place on a line of a mirror is its own image and lies
-/// in no part (−1); on the half turn's line it lies in the half its other coordinate points to, so the line is turned too; on a
-/// line between quarters it lies on the original's side, so a copy across that line carries it.
+/// <b>The five presets that fit between the cells</b> (<see cref="MirrorSymmetry.AboutACell"/> false: left and right, top and
+/// bottom, the half turn cut upright or level, the quarters mirrored and turned) lie as one of <see cref="MirrorFits.Of(MirrorPreset, int, int)"/>, their
+/// parts split by the fit's lines (half columns, <see cref="LatticeMap"/>): two halves (0 the one with the smaller X or Y, 1 the
+/// other) or four quarters (<c>(X side) + 2·(Y side)</c>). A place on a line of a mirror is its own image and lies in no part (−1);
+/// on the half turn's line it lies in the half its other coordinate points to, so the line is turned too; on a line between
+/// quarters it lies on the original's side, so a copy across that line carries it.
 /// </para>
 /// <para>
-/// <b>The tilted mirrors</b> (<see cref="MirrorFits.IsTilted"/>) are the lattice's own mirrors across lines through the fit's
-/// centre <c>(C/2, D/2)</c>, a cell's sample vertex. About it (<c>a = X − C/2</c>, <c>b = Y − D/2</c>, half columns):
-/// <list type="bullet">
-/// <item>30° from upright (<see cref="MirrorPreset.Tilted30"/>, along direction 1 ↔ 4): <c>(a, b) → (−(a + 3b) / 2, (b − a) / 2)</c>,
-/// the side <c>a + b</c> (part 0 left, part 1 right); it keeps direction 1 = <c>(4, −4)</c> and takes the west step
-/// <c>(−8, 0)</c> to the south-east one <c>(4, 4)</c>, so a large building's four cells land on themselves.</item>
-/// <item>60° from upright (<see cref="MirrorPreset.Tilted60"/>): <c>(a, b) → ((a − 3b) / 2, −(a + b) / 2)</c>, the side
-/// <c>a + 3b</c> (part 0 bottom, part 1 top).</item>
-/// <item>The line across it, 30° from upright leaning right: <c>(a, b) → ((3b − a) / 2, (a + b) / 2)</c>, the side
-/// <c>b − a</c>; with the 60° line it makes <see cref="MirrorPreset.TiltedQuarters"/>' four parts, <c>(side across) + 2 · (side
-/// of the 60° line)</c>: 0 bottom, 1 left, 2 right, 3 top.</item>
-/// </list>
-/// Each lands every vertex on a vertex and every cell on a cell [PROVEN by <c>MirrorTests</c>].
+/// <b>Every other symmetry</b> lies about a cell, the fit's centre <c>(C/2, D/2)</c> (a cell's sample vertex), by the grid's own
+/// moves: with <c>a</c>, <c>b</c> the half columns from the centre, the turn by 60° counter-clockwise is
+/// <c>(a, b) → ((a − 3b) / 2, (a + b) / 2)</c> and the mirror across the upright line <c>(a, b) → (−a, b)</c>; the mirror across
+/// the line <c>φ</c> from upright is the upright one followed by the turn by <c>2φ</c>. So the line 30° from upright (along
+/// direction 1 ↔ 4) is <c>(a, b) → (−(a + 3b) / 2, (b − a) / 2)</c>, the line 60° from upright
+/// <c>(a, b) → ((a − 3b) / 2, −(a + b) / 2)</c>. Each lands every vertex on a vertex and every cell on a cell [PROVEN by
+/// <c>MirrorTests</c>]. The parts are the wedges between the rays from the centre at <c>angle + k · 360° / parts</c>, numbered
+/// counter-clockwise from the first; part <c>k</c> is the original's wedge moved by the turn by <c>k · 360° / parts</c> (turned
+/// copies, and the even parts of mirrored ones) or the mirror across the ray between it and the part before (the odd parts of
+/// mirrored ones). A place on a ray lies in the part before it when the copies are turned (so the turn carries it); on a mirror's
+/// ray it is its own image, in no part with two parts, else in the original when the ray bounds it, or in the part on the
+/// original's side of the ray's line; the centre is in no part with two parts, else in the original.
 /// </para>
 /// <para>
 /// <b>The copies</b> are pulled: each place of a copy's part takes the values of its source in the original part. Where the fit
-/// is a map of the lattice (<see cref="ExactTo"/>, and the tilted mirror's own) the source is the inverse map's; the quarters turned by 90° take the nearest vertex and cell to
-/// the place turned back about the centre, in the plane scaled so the map's half extents are equal (a map whose cells span a
-/// square in the plane is turned exactly, any other stretched to fit its quarters).
+/// is a map of the lattice (<see cref="ExactTo"/>, and the moves about a cell) the source is the inverse map's; the quarters
+/// turned by 90° take the nearest vertex and cell to the place turned back about the centre, in the plane scaled so the map's half
+/// extents are equal (a map whose cells span a square in the plane is turned exactly, any other stretched to fit its quarters).
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -43,19 +44,34 @@ public sealed class MirrorPlan
 
     /// <param name="width">the map's width in cells</param>
     /// <param name="height">the map's height in cells</param>
-    /// <param name="preset">the preset</param>
+    /// <param name="preset">the preset (the half turn cut so it splits the map's longer side, <see cref="SplitsAcross"/>)</param>
     /// <param name="centre">the cell the lines go through (docs/remake/map-editor.md §3.4, "Centre"); null: the preset's ways
-    /// about the map's middle (<see cref="MirrorFits.Of"/>)</param>
+    /// about the map's middle (<see cref="MirrorFits.Of(MirrorPreset, int, int)"/>)</param>
     public MirrorPlan(int width, int height, MirrorPreset preset, MapPos? centre = null)
+        : this(width, height, MirrorSymmetry.Of(preset, SplitsAcross(width, height)), centre)
     {
+    }
+
+    /// <param name="width">the map's width in cells</param>
+    /// <param name="height">the map's height in cells</param>
+    /// <param name="symmetry">the symmetry (one the tool offers, <see cref="MirrorSymmetry.IsValid"/>)</param>
+    /// <param name="centre">the cell the lines go through; null: the cell nearest the map's middle, or the ways a preset that
+    /// fits between the cells lies about the middle</param>
+    public MirrorPlan(int width, int height, MirrorSymmetry symmetry, MapPos? centre = null)
+    {
+        if (!symmetry.IsValid) throw new ArgumentException($"no such symmetry: {symmetry}", nameof(symmetry));
         Width = width;
         Height = height;
-        Preset = preset;
+        Symmetry = symmetry;
         Centre = centre;
-        Fit = centre is { } c ? MirrorFits.At(preset, c) : MirrorFits.Of(preset, width, height)[0];
-        // the half turn's line splits the longer side of the map in the plane, so its halves are the squarer ones
-        Across = height * 4 * RowStep > width * 4;
+        Fit = centre is { } c ? MirrorFits.At(symmetry, c) : MirrorFits.Of(symmetry, width, height)[0];
     }
+
+    /// <summary>
+    /// Whether the half turn's line splits a map of the size between its low and its high rows: when the map is taller than wide
+    /// in the plane, so its halves are the squarer ones.
+    /// </summary>
+    public static bool SplitsAcross(int width, int height) => height * 4 * RowStep > width * 4;
 
     /// <summary>The map's width in cells.</summary>
     public int Width { get; }
@@ -63,46 +79,47 @@ public sealed class MirrorPlan
     /// <summary>The map's height in cells.</summary>
     public int Height { get; }
 
-    /// <summary>The preset.</summary>
-    public MirrorPreset Preset { get; }
+    /// <summary>The symmetry.</summary>
+    public MirrorSymmetry Symmetry { get; }
 
-    /// <summary>The cell the lines go through, or null for the preset's ways about the map's middle.</summary>
+    /// <summary>The preset the symmetry is, or null.</summary>
+    public MirrorPreset? Preset => Symmetry.Preset;
+
+    /// <summary>The cell the lines go through, or null for the ways about the map's middle.</summary>
     public MapPos? Centre { get; }
 
-    /// <summary>The way the preset lies on the lattice (one of <see cref="MirrorFits.Of"/>).</summary>
+    /// <summary>The way the symmetry lies on the lattice (one of <see cref="MirrorFits.Of(MirrorSymmetry, int, int)"/>).</summary>
     public MirrorFit Fit { get; set; }
 
     /// <summary>
-    /// The half turn's line runs across the map between its low and its high rows (true) or between its left and its right half
-    /// (false). At first the line that splits the map's longer side.
+    /// The half turn's line runs across the map between its low and its high rows (its angle level) rather than between its left
+    /// and its right half.
     /// </summary>
-    public bool Across { get; set; }
+    public bool Across => Preset == MirrorPreset.HalfTurn && Symmetry.Angle == 90;
 
     /// <summary>The part that is the original (a click on it in the map view chooses it).</summary>
     public int Original { get; set; }
 
     /// <summary>Whether the copy into each part is made (the original's index unused); all on at first.</summary>
-    public bool[] Targets { get; } = [true, true, true, true];
+    public bool[] Targets { get; } = [true, true, true, true, true, true];
 
-    /// <summary>The number of parts: 2 or 4.</summary>
-    public int Parts => MirrorFits.Players(Preset);
+    /// <summary>The number of parts: 2, 3, 4 or 6.</summary>
+    public int Parts => Symmetry.Parts;
 
     /// <summary>The parts that get a copy: every part but the original that is switched on.</summary>
     public IEnumerable<int> Copies => Enumerable.Range(0, Parts).Where(k => k != Original && Targets[k]);
 
+    // the moves about a cell (the class's list) rather than the fitted presets' maps
+    bool AboutACell => Symmetry.AboutACell;
+
     /// <summary>The part a place in half columns lies in, or −1 for a place on a mirror's line.</summary>
     public int PartOf(int x, int y)
     {
+        if (AboutACell) return WedgeOf(x - Fit.C / 2, y - Fit.D / 2);
         int sx = Math.Sign(2 * x - Fit.C), sy = Math.Sign(2 * y - Fit.D);
         static int Side(int s) => s < 0 ? 0 : 1;
         switch (Preset)
         {
-            case MirrorPreset.Tilted30 or MirrorPreset.Tilted60:
-                int st = Math.Sign(SideOf(Preset == MirrorPreset.Tilted30 ? Tilt.Steep : Tilt.Flat, x, y));
-                return st == 0 ? -1 : Side(st);
-            case MirrorPreset.TiltedQuarters:
-                int sf = Math.Sign(SideOf(Tilt.Flat, x, y)), sc = Math.Sign(SideOf(Tilt.Across, x, y));
-                return (sc == 0 ? Original & 1 : Side(sc)) + 2 * (sf == 0 ? Original >> 1 : Side(sf));
             case MirrorPreset.LeftRight:
                 return sx == 0 ? -1 : Side(sx);
             case MirrorPreset.TopBottom:
@@ -118,11 +135,18 @@ public sealed class MirrorPlan
     }
 
     /// <summary>
-    /// A part's box in half columns, between the fit's lines and the vertex grid's edges (what the map view and the minimap draw).
+    /// A part's box in half columns, between the fit's lines and the vertex grid's edges (of a part about a cell, its outline's
+    /// box).
     /// </summary>
     public (double X0, double Y0, double X1, double Y1) Bounds(int part)
     {
         double w = 8.0 * Width, h = 4.0 * Height, cx = Fit.C / 2.0, cy = Fit.D / 2.0;
+        if (AboutACell)
+        {
+            var points = Outline(part);
+            if (points.Count == 0) return (cx, cy, cx, cy);
+            return (points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
+        }
         (double, double) Span(int side, double line, double end) => side == 0 ? (0, line) : (line, end);
         bool splitsX = Preset is MirrorPreset.LeftRight || Preset == MirrorPreset.HalfTurn && !Across;
         bool splitsY = Preset is MirrorPreset.TopBottom || Preset == MirrorPreset.HalfTurn && Across;
@@ -134,28 +158,28 @@ public sealed class MirrorPlan
     }
 
     /// <summary>
-    /// A part's outline in half columns, a convex polygon (what the map view and the minimap draw): its box
-    /// (<see cref="Bounds"/>), or for the tilted mirror the vertex grid's box cut by the line.
+    /// A part's outline in half columns, a convex polygon (what the map view, the minimap and the pictures draw): its box
+    /// (<see cref="Bounds"/>), or for a part about a cell the vertex grid's box cut by the rays that bound it.
     /// </summary>
     public IReadOnlyList<(double X, double Y)> Outline(int part)
     {
-        if (!MirrorFits.IsTilted(Preset))
+        if (!AboutACell)
         {
             var (x0, y0, x1, y1) = Bounds(part);
             return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
         }
-        double w = 8.0 * Width, h = 4.0 * Height;
+        double w = 8.0 * Width, h = 4.0 * Height, cx = Fit.C / 2.0, cy = Fit.D / 2.0;
         List<(double X, double Y)> points = [(0, 0), (w, 0), (w, h), (0, h)];
-        // the box cut by each line, keeping the part's side
-        double Keep(Tilt line, bool high, (double X, double Y) p) => SideOf(line, p.X, p.Y) * (high ? 1 : -1);
-        switch (Preset)
+        int step = 12 / Parts, first = Symmetry.Angle / 30 + part * step;
+        // counter-clockwise of the ray that opens the part, and (a wedge narrower than a half) clockwise of the one that closes it
+        var opens = Rays[first % 12];
+        points = Clip(points, p => Cross(opens, p.X - cx, p.Y - cy));
+        if (Parts > 2)
         {
-            case MirrorPreset.Tilted30: return Clip(points, p => Keep(Tilt.Steep, part == 1, p));
-            case MirrorPreset.Tilted60: return Clip(points, p => Keep(Tilt.Flat, part == 1, p));
-            default:
-                points = Clip(points, p => Keep(Tilt.Flat, (part >> 1) == 1, p));
-                return Clip(points, p => Keep(Tilt.Across, (part & 1) == 1, p));
+            var closes = Rays[(first + step) % 12];
+            points = Clip(points, p => -Cross(closes, p.X - cx, p.Y - cy));
         }
+        return points;
     }
 
     // a convex polygon cut by a half-plane, keeping where the function is not below 0: its corners there and the points where
@@ -178,6 +202,115 @@ public sealed class MirrorPlan
         return points;
     }
 
+    // ── The moves about a cell ──────────────────────────────────────────────────────────────────────────────────────
+
+    // the rays from the centre every 30°, counter-clockwise from upright, in half columns (a lattice direction or the one between
+    // two of them; the sign of a cross product in half columns is the plane's)
+    static readonly (int A, int B)[] Rays =
+        [(0, 1), (-1, 1), (-3, 1), (-1, 0), (-3, -1), (-1, -1), (0, -1), (1, -1), (3, -1), (1, 0), (3, 1), (1, 1)];
+
+    // the cross product of a ray and a place: above 0 when the place lies counter-clockwise of it (by less than a half turn)
+    static long Cross((int A, int B) ray, long a, long b) => ray.A * b - ray.B * a;
+
+    static double Cross((int A, int B) ray, double a, double b) => ray.A * b - ray.B * a;
+
+    // a place's direction from the centre in steps of 15° counter-clockwise from upright: 2m on ray m, 2m + 1 between rays m and
+    // m + 1; −1 at the centre
+    static int Direction(long a, long b)
+    {
+        if (a == 0 && b == 0) return -1;
+        for (int m = 0; m < 12; m++)
+        {
+            var ray = Rays[m];
+            long c = Cross(ray, a, b);
+            if (c == 0 && Math.Sign(a) == Math.Sign(ray.A) && Math.Sign(b) == Math.Sign(ray.B)) return 2 * m;
+            if (c > 0 && Cross(Rays[(m + 1) % 12], a, b) < 0) return 2 * m + 1;
+        }
+        throw new InvalidOperationException("a place between no two rays");
+    }
+
+    // the part of a place a, b half columns from the centre (the class's list)
+    int WedgeOf(long a, long b)
+    {
+        int n = Parts;
+        int direction = Direction(a, b);
+        if (direction < 0) return n == 2 ? -1 : Original;
+        int width = 24 / n, q = ((direction - Symmetry.Angle / 15) % 24 + 24) % 24, k = q / width;
+        if (q % width != 0) return k;
+        // on the ray that opens part k, after part k − 1
+        int before = (k + n - 1) % n;
+        if (Symmetry.Turned) return before;
+        if (n == 2) return -1;
+        if (k == Original || before == Original) return Original;
+        // the ray's line has parts k .. k + n/2 − 1 on one side
+        return (Original - k + n) % n < n / 2 ? k : before;
+    }
+
+    // a move of the grid about the centre: the mirror across the upright line when Flip, then the turn by Turns · 60°
+    readonly record struct Move(int Turns, bool Flip)
+    {
+        // this move after the other
+        public Move After(Move other) => new((((Turns + (Flip ? -other.Turns : other.Turns)) % 6) + 6) % 6, Flip ^ other.Flip);
+
+        public Move Inverse => Flip ? this : new((6 - Turns) % 6, false);
+    }
+
+    // the turns by 0 .. 5 · 60° as matrices over 2 in half columns: a' = (m0·a + m1·b) / 2, b' = (m2·a + m3·b) / 2
+    static readonly int[][] TurnMatrices = Powers();
+
+    static int[][] Powers()
+    {
+        var m = new int[6][];
+        m[0] = [2, 0, 0, 2];
+        for (int j = 1; j < 6; j++)
+        {
+            var p = m[j - 1];
+            m[j] = [(p[0] - 3 * p[2]) / 2, (p[1] - 3 * p[3]) / 2, (p[0] + p[2]) / 2, (p[1] + p[3]) / 2];
+        }
+        return m;
+    }
+
+    // the move that takes part 0 onto part k (the class's list)
+    Move PartMove(int k)
+    {
+        int n = Parts;
+        if (Symmetry.Turned || k % 2 == 0) return new(k * 6 / n % 6, false);
+        return new((Symmetry.Angle / 30 + (k + 1) * 6 / n) % 6, true);
+    }
+
+    // the move from the original part onto part k
+    Move ToPart(int k) => PartMove(k).After(PartMove(Original).Inverse);
+
+    (long X, long Y) Apply(Move m, long x, long y)
+    {
+        long cx = Fit.C / 2, cy = Fit.D / 2, a = x - cx, b = y - cy;
+        if (m.Flip) a = -a;
+        var t = TurnMatrices[m.Turns];
+        return (cx + (t[0] * a + t[1] * b) / 2, cy + (t[2] * a + t[3] * b) / 2);
+    }
+
+    (double X, double Y) Apply(Move m, double x, double y)
+    {
+        double cx = Fit.C / 2.0, cy = Fit.D / 2.0, a = x - cx, b = y - cy;
+        if (m.Flip) a = -a;
+        var t = TurnMatrices[m.Turns];
+        return (cx + (t[0] * a + t[1] * b) / 2, cy + (t[2] * a + t[3] * b) / 2);
+    }
+
+    FinePos Moved(Move m, FinePos v)
+    {
+        var (x, y) = LatticeMap.Half(v);
+        var (tx, ty) = Apply(m, x, y);
+        return LatticeMap.Vertex((int)tx, (int)ty);
+    }
+
+    MapPos Moved(Move m, MapPos c)
+    {
+        var (x, y) = LatticeMap.Half(c);
+        var (tx, ty) = Apply(m, x, y);
+        return LatticeMap.Cell((int)tx, (int)ty);
+    }
+
     /// <summary>The part a vertex lies in, or −1.</summary>
     public int PartOf(FinePos v)
     {
@@ -193,11 +326,12 @@ public sealed class MirrorPlan
     }
 
     /// <summary>
-    /// The map from the original part onto part <paramref name="k"/> when it is a map of the lattice (null for the quarters turned
-    /// by 90°, which are resampled).
+    /// The map from the original part onto part <paramref name="k"/> when it is a map of <see cref="LatticeMap"/> (a preset that
+    /// fits between the cells; null for the quarters turned by 90°, which are resampled, and for the moves about a cell).
     /// </summary>
     public LatticeMap? ExactTo(int k)
     {
+        if (AboutACell) return null;
         var f = Fit;
         LatticeMap Mirror(bool flipX, bool flipY) =>
             new(flipX ? -1 : 1, (flipX ? f.C : 0) + (flipY ? f.T : 0), flipY ? -1 : 1, flipY ? f.D : 0);
@@ -206,61 +340,9 @@ public sealed class MirrorPlan
             case MirrorPreset.LeftRight: return Mirror(true, false);
             case MirrorPreset.TopBottom: return Mirror(false, true);
             case MirrorPreset.HalfTurn: return new LatticeMap(-1, f.C, -1, f.D);
-            case MirrorPreset.Tilted30 or MirrorPreset.Tilted60 or MirrorPreset.TiltedQuarters: return null;
             case MirrorPreset.QuartersMirrored: return Mirror((k & 1) != (Original & 1), (k >> 1) != (Original >> 1));
             default: return Steps(k) == 2 ? new LatticeMap(-1, f.C, -1, f.D) : null;
         }
-    }
-
-    // the tilted lines (the class's list): 30° from upright along direction 1 ↔ 4, 60° from upright, and the line across that
-    enum Tilt { Steep, Flat, Across }
-
-    // a place's side of a tilted line through the fit's centre, in half columns: below 0 the low part, above it the high one
-    double SideOf(Tilt line, double x, double y)
-    {
-        double a = x - Fit.C / 2.0, b = y - Fit.D / 2.0;
-        return line switch { Tilt.Steep => a + b, Tilt.Flat => a + 3 * b, _ => b - a };
-    }
-
-    // a place mirrored across a tilted line through the fit's centre, in half columns
-    (double X, double Y) Mirror(Tilt line, double x, double y)
-    {
-        double cx = Fit.C / 2.0, cy = Fit.D / 2.0, a = x - cx, b = y - cy;
-        var (ma, mb) = line switch
-        {
-            Tilt.Steep => (-(a + 3 * b) / 2, (b - a) / 2),
-            Tilt.Flat => ((a - 3 * b) / 2, -(a + b) / 2),
-            _ => ((3 * b - a) / 2, (a + b) / 2),
-        };
-        return (cx + ma, cy + mb);
-    }
-
-    // the map between the original part and part k of a tilted preset (its own inverse): the mirror across each line the two
-    // parts lie on different sides of
-    (double X, double Y) TiltedPoint(int k, double x, double y)
-    {
-        switch (Preset)
-        {
-            case MirrorPreset.Tilted30: return Mirror(Tilt.Steep, x, y);
-            case MirrorPreset.Tilted60: return Mirror(Tilt.Flat, x, y);
-            default:
-                if ((k >> 1) != (Original >> 1)) (x, y) = Mirror(Tilt.Flat, x, y);
-                if ((k & 1) != (Original & 1)) (x, y) = Mirror(Tilt.Across, x, y);
-                return (x, y);
-        }
-    }
-
-    // TiltedPoint on a place of the lattice: every vertex lands on a vertex, so the result is whole
-    (int X, int Y) Tilted(int k, (int X, int Y) p)
-    {
-        var (x, y) = TiltedPoint(k, p.X, p.Y);
-        return ((int)Math.Round(x), (int)Math.Round(y));
-    }
-
-    MapPos TiltedCell(int k, MapPos c)
-    {
-        var (x, y) = Tilted(k, LatticeMap.Half(c));
-        return LatticeMap.Cell(x, y);
     }
 
     // quarter turns from the original to part k around the centre: the quarters in the order 0, 1, 3, 2 (low X and Y, high X, both
@@ -276,11 +358,7 @@ public sealed class MirrorPlan
     /// </summary>
     public FinePos SourceOf(int k, FinePos target)
     {
-        if (MirrorFits.IsTilted(Preset))
-        {
-            var (tx, ty) = Tilted(k, LatticeMap.Half(target));
-            return LatticeMap.Vertex(tx, ty);
-        }
+        if (AboutACell) return Moved(ToPart(k).Inverse, target);
         if (ExactTo(k) is { } m) return m.Invert(target);
         var (x, y) = LatticeMap.Half(target);
         var (px, py) = Turn(x / 2.0, y * RowStep, -Steps(k));
@@ -292,7 +370,7 @@ public sealed class MirrorPlan
     /// </summary>
     public MapPos SourceOf(int k, MapPos target)
     {
-        if (MirrorFits.IsTilted(Preset)) return TiltedCell(k, target);
+        if (AboutACell) return Moved(ToPart(k).Inverse, target);
         if (ExactTo(k) is { } m) return m.Invert(target);
         var (x, y) = LatticeMap.Half(target);
         var (px, py) = Turn(x / 2.0, y * RowStep, -Steps(k));
@@ -304,7 +382,7 @@ public sealed class MirrorPlan
     /// </summary>
     public MapPos TargetOf(int k, MapPos source)
     {
-        if (MirrorFits.IsTilted(Preset)) return TiltedCell(k, source);
+        if (AboutACell) return Moved(ToPart(k), source);
         if (ExactTo(k) is { } m) return m.Apply(source);
         var (x, y) = LatticeMap.Half(source);
         var (px, py) = Turn(x / 2.0, y * RowStep, Steps(k));
@@ -312,14 +390,14 @@ public sealed class MirrorPlan
     }
 
     /// <summary>
-    /// Where a point of the original part lands in part <paramref name="k"/> (an environment zone's centre; it may lie outside
-    /// the map): <paramref name="vx"/> in columns with the odd rows' half step, <paramref name="vy"/> in rows.
+    /// Where a point of the original part lands in part <paramref name="k"/> (an environment zone's centre, a picture's letter; it
+    /// may lie outside the map): <paramref name="vx"/> in columns with the odd rows' half step, <paramref name="vy"/> in rows.
     /// </summary>
     public (double X, double Y) TargetOf(int k, double vx, double vy)
     {
-        if (MirrorFits.IsTilted(Preset))
+        if (AboutACell)
         {
-            var (x, y) = TiltedPoint(k, 2 * vx, vy);
+            var (x, y) = Apply(ToPart(k), 2 * vx, vy);
             return (x / 2, y);
         }
         if (ExactTo(k) is { } m) return m.ApplyPoint(vx, vy);

@@ -94,7 +94,8 @@ public sealed record MirrorFit(int C, int D, int T, FitKind Kind, string Text);
 /// <item><b>Four quarters, turned</b>: the half turn's centre; the opposite quarter is the exact half turn, the two beside it
 /// are turned by 90° and resampled to the nearest cell.</item>
 /// </list>
-/// The first fit of each preset is the one recommended for it.
+/// The first fit of each preset is the one recommended for it. Every other symmetry (<see cref="MirrorSymmetry"/>) lies about a
+/// cell, the one nearest the map's middle or a chosen one (<see cref="At(MirrorSymmetry, MapPos)"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class MirrorFits
@@ -142,16 +143,29 @@ public static class MirrorFits
     }
 
     /// <summary>
+    /// The ways a symmetry fits a map of the size: a preset's that fits between the cells (<see cref="Of(MirrorPreset, int, int)"/>),
+    /// else the one about the cell nearest the map's middle.
+    /// </summary>
+    public static IReadOnlyList<MirrorFit> Of(MirrorSymmetry symmetry, int width, int height) =>
+        symmetry is { AboutACell: false, Preset: { } preset } ? Of(preset, width, height) : [At(symmetry, Middle(width, height))];
+
+    /// <summary>
     /// The one way of a preset about a chosen centre (docs/remake/map-editor.md §3.4, "Centre"): its lines through the cell's
     /// sample vertex, which every preset maps onto the lattice's cells (a line through a cell's middle is on the cells for both
     /// mirrors, and the half turn's centre with it); the cells whose partner falls outside the map stay as they are. The tilted
-    /// mirror always lies so, at first about the cell nearest the map's middle.
+    /// mirrors always lie so, at first about the cell nearest the map's middle.
     /// </summary>
-    public static MirrorFit At(MirrorPreset preset, MapPos centre)
+    public static MirrorFit At(MirrorPreset preset, MapPos centre) => At(MirrorSymmetry.Of(preset), centre);
+
+    /// <summary>
+    /// The one way of a symmetry about a chosen centre: as <see cref="At(MirrorPreset, MapPos)"/>; every symmetry but four parts
+    /// turned lands every cell on a cell there.
+    /// </summary>
+    public static MirrorFit At(MirrorSymmetry symmetry, MapPos centre)
     {
         var (x, y) = LatticeMap.Half(centre);
-        return new MirrorFit(2 * x, 2 * y, 0, preset == MirrorPreset.QuartersTurned ? FitKind.Resampled : FitKind.BorderLeftOut,
-            IsTilted(preset) ? "!core.mapeditor.mirror.fit.tilted" : "!core.mapeditor.mirror.fit.centre");
+        return new MirrorFit(2 * x, 2 * y, 0, symmetry.Exact ? FitKind.BorderLeftOut : FitKind.Resampled,
+            symmetry.AboutACell ? "!core.mapeditor.mirror.fit.lattice" : "!core.mapeditor.mirror.fit.centre");
     }
 
     /// <summary>
@@ -167,10 +181,10 @@ public static class MirrorFits
 
     /// <summary>
     /// Whether a preset's lines are tilted (<see cref="MirrorPreset.Tilted30"/>, <see cref="MirrorPreset.Tilted60"/>,
-    /// <see cref="MirrorPreset.TiltedQuarters"/>): lattice mirrors about a cell, not maps of <see cref="LatticeMap"/>.
+    /// <see cref="MirrorPreset.TiltedQuarters"/>): the grid's moves about a cell (<see cref="MirrorSymmetry.AboutACell"/>), not
+    /// maps of <see cref="LatticeMap"/>.
     /// </summary>
-    public static bool IsTilted(MirrorPreset preset) =>
-        preset is MirrorPreset.Tilted30 or MirrorPreset.Tilted60 or MirrorPreset.TiltedQuarters;
+    public static bool IsTilted(MirrorPreset preset) => MirrorSymmetry.Of(preset).AboutACell;
 
     /// <summary>
     /// The preset recommended for a number of players on a map of the size (docs/remake/map-editor.md §3.4: "recommends the exact

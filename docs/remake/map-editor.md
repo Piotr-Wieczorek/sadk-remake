@@ -500,36 +500,57 @@ its icon a triangle and its mirror image on either side of a dashed line; the Ed
 panel asks two questions in words; the map view and the minimap show the result before Apply: the original part lit white, its
 copies blue, a copy switched off faint, and the start positions the copies make in blue with their players' numbers. Apply (its
 button, Enter or a click on the original part) is one undoable step (§5). [implemented: `Core.MapEditor.Mirror` (`MirrorMode`,
-`MirrorPlan`, `MirrorFits`, `LatticeMap`, `PartTurn`, `MirrorApply`); the parts on the minimap through `EditorContext.MinimapMarks`;
+`MirrorSymmetry`, `MirrorPlan`, `MirrorFits`, `LatticeMap`, `SymmetryPicture`, `PartTurn`, `MirrorApply`); the parts on the minimap through `EditorContext.MinimapMarks`;
 tests `MirrorTests`]
 
 **1. What to do**
 
-- **Make the map fair**: one part of the map is the original, and copies of it, mirrored or turned, replace the rest.
+- **Make the map fair**: one part of the map is the original, and copies of it, mirrored or turned, replace the rest. The
+  symmetry is chosen in three rows (the maintainer's tester, 2026-12-11, after maps such as "Vier feine Feen", whose two
+  halves are turned onto each other across a line 60° from upright, and the draft the maintainer approved the same day):
+  **Players** 2, 3, 4 or 6 (the parts), **Copies** mirrored or turned, and **Lines**, a picture button for each angle the two
+  offer, the first line's angle from upright counter-clockwise (its top to the left) [implemented: `MirrorSymmetry`]. About a
+  cell the hex grid has twelve exact moves, six turns by multiples of 60° and six mirrors across lines 30° apart, so its exact
+  symmetries are few, and the tool offers them all:
 
-  | Preset | Players | The copies |
+  | Players | Mirrored | Turned |
   |---|---|---|
-  | Left and right | 2 | the left half mirrored onto the right (or the right onto the left) |
-  | Top and bottom | 2 | the top half mirrored down (or the bottom up) |
-  | Turned half round | 2 | one half turned by 180° about the map's centre onto the other: each player's side is the other's, seen from the opposite edge; the line between the halves runs between left and right or between top and bottom (at first the one that splits the map's longer side) |
-  | Four quarters, mirrored | 4 | one quarter mirrored to the side, up or down, and both ways into the opposite corner (DnG's first preset) |
-  | Four quarters, turned | 4 | one quarter turned by 90°, 180° and 270°; not exact on this grid (below) |
-  | Line tilted 30° from upright | 2 | one half mirrored onto the other across a line 30° from upright, its top to the left and its bottom to the right (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image; exact on the cells, the corners beyond the line's reach have no partner |
-  | Line tilted 60° from upright | 2 | one half mirrored onto the other across a line 60° from upright (30° from level), its left end up (the maintainer's tester, 2026-12-11, as a separate preset): exact on the cells, but it does not keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven (below) |
-  | Four parts between two tilted lines | 4 | the 60° line and the line across it (30° from upright, its top to the right) cut the map into four parts (bottom, left, right, top); one is mirrored across either line and across both into the opposite part (the maintainer's tester, 2026-12-11); exact on the cells |
+  | 2 | across one line: upright, 30°, 60°, level, 120° or 150° from upright | by 180°, the halves cut along one of the same six lines |
+  | 3 | none (three mirrors make six parts) | by 120°, the first cut upright, 30°, 60° or level |
+  | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the half turn | by 90°, upright and level only: not exact, the grid has no quarter turn (below) |
+  | 6 | across three lines 60° apart, the first upright or 30° from upright | by 60°, the first cut upright or 30° from upright |
 
-  A right click on a half or quarter in the map view makes it the original (at first the part of player 1's start position); a
-  left click on a copy switches it off or on, on the original applies. The presets are picture buttons, three to a row, the
-  chosen one framed and its name below (DnG's mirroring tool shows its presets as pictures): each picture is the open map in
-  its proportions with its parts as the map view colours them, arrows from the original to its copies (straight across a
-  mirror's line, round the centre for a turn) and the centre as a dot, drawn from the plan the preset would make
-  (`PresetPicture`, `MirrorPlan.Outline`) [implemented]. [TODO: the minimap's picture under them; choosing the original with
+  A large picture of the open map in its proportions shows the chosen symmetry: its parts as the map view colours them, an F in
+  every part (upright in the original, moved as the part's copy is, so a mirror reads mirrored and a turn turned), arcs round the
+  centre for a turn, arrows across the lines for a mirror, and the centre as a dot (`SymmetryPicture`, `MirrorPlan.Outline`); a
+  click on a part makes it the original. Under it the symmetry's name, what it does on this map (exact or how many cells have
+  no partner, below), what it does to the building spots (only the mirror across the line 30° from upright keeps them, below)
+  and, for two and four players, the recommended preset. [implemented]
+
+  The presets are shortcuts below the centre, small picture buttons four to a row with their names, the chosen one framed (DnG's
+  mirroring tool shows its presets as pictures):
+
+  | Shortcut | The symmetry |
+  |---|---|
+  | Left and right | 2, mirrored across the upright line between the left and the right half |
+  | Top and bottom | 2, mirrored across the level line between the top and the bottom half |
+  | Turned half round | 2, turned by 180° about the map's centre: each player's side is the other's, seen from the opposite edge; cut upright or level (at first the cut that splits the map's longer side) |
+  | Four quarters, mirrored | 4, mirrored across the upright and the level line (DnG's first preset) |
+  | Four quarters, turned | 4, turned by 90°, 180° and 270°; not exact on this grid (below) |
+  | Line tilted 30° from upright | 2, mirrored across the line 30° from upright (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image |
+  | Line tilted 60° from upright | 2, mirrored across the line 60° from upright (30° from level), its left end up: it does not keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven (below) |
+  | Four parts between two tilted lines | 4, mirrored across the lines 60° and 150° from upright (the parts left, bottom, right and top) |
+
+  The first five lie between the cells as well as through them (the grid's table below); every other symmetry lies about a cell.
+  A right click on a part in the map view makes it the original (at first the part of player 1's start position); a left click
+  on a copy switches it off or on, on the original applies. [TODO: the minimap's picture under them; choosing the original with
   a click on the minimap, whose click moves the view].
 
-  **Centre** (below the presets; the maintainer's tester, 2026-12-11) [implemented: `MirrorFits.At`]: the cell the lines (or
-  the turn's centre) go through, at first the map's middle with the ways each preset fits there (the table below). A chosen
-  cell puts the lines through its middle, which lands every cell on a cell for every preset (a turn by 90° excepted); the cells
-  whose partner falls outside the map stay as they are. "Back to the middle of the map" returns to the first.
+  **Centre** (below the picture; the maintainer's tester, 2026-12-11) [implemented: `MirrorFits.At`]: the cell the lines (or
+  the turn's centre) go through, at first the map's middle with the ways each preset fits there (the table below), or the cell
+  nearest it for a symmetry about a cell. A chosen cell puts the lines through its middle, which lands every cell on a cell for
+  every symmetry (a turn by 90° excepted); the cells whose partner falls outside the map stay as they are. "Back to the middle
+  of the map" returns to the first.
 - **Turn a part over**: a part of the map, dragged as a rectangle on the map or typed as from–to cells (DnG's range), turned
   over from left to right, from top to bottom or both, and put back where it was or with its centre on another cell, chosen by
   a click outside the rectangle or typed, shown as a blue frame on the map (what DnG's offset sets). A click inside the
@@ -577,14 +598,17 @@ match), so the start positions are the only players' objects a mirror numbers. [
 | Turned half round | exact when the map's height is even; when it is odd, the line half a cell aside as left and right, or a top or bottom row left out |
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
-| Tilted lines | about a cell's middle (at first the cell nearest the map's middle), with `a`, `b` the half columns from it: 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`; the line across it `(a, b) → ((3b − a) / 2, (a + b) / 2)`. Each lands every vertex and cell on a vertex and a cell [PROVEN: `MirrorTests`]. A rectangle is no mirror image of itself across a tilted line, so its corners beyond the line's reach (on a square map about a sixth of the cells) have no partner |
+| Every other symmetry | about a cell's middle (at first the cell nearest the map's middle), by the grid's own moves, with `a`, `b` the half columns from it: the turn by 60° counter-clockwise `(a, b) → ((a − 3b) / 2, (a + b) / 2)`, the mirror across the upright line `(a, b) → (−a, b)`, the mirror across the line `φ` from upright the upright one followed by the turn by `2φ`. So 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`. Every move lands every vertex and cell on a vertex and a cell, neighbours on neighbours [PROVEN: `MirrorTests`, every symmetry and every original part on maps of 40 × 31 and 118 × 118]. A rectangle is no image of itself across a tilted line or under a turn by 120° or 60°, so its corners beyond the reach (on a square map about a sixth of the cells for a tilted line) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
 choices where there are several (the side of the half-cell shift or the row left out) and recommends the exact preset (for two
 players, the half turn on a map of even height and top and bottom on one of odd height; for four, the quarters mirrored). A cell
 without a partner stays as it is. A place on a mirror's line is its own image and stays; the half turn's line is turned with
 the half its other coordinate points to; the lines between quarters go with the original's side, so the copies across them carry
-them. The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
+them. About a cell the parts are the wedges between the rays from the centre at the angle and every `360° / parts` after it,
+numbered counter-clockwise from the first: a place on a ray of a turn lies in the part before it, so the turn carries it; on a
+mirror's ray it is its own image, in no part with two parts, else in the original when the ray bounds it, or in the part on the
+original's side of the ray's line; the centre is in the original (in no part with two). The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
 
 **The building spots** of the two sides after a tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
 on MP_2P_steinfjord. The line 30° from upright: of 4299 cells compared away from the line and the edges, 961 building spots,
@@ -593,9 +617,6 @@ cells, 971 spots, none by the cliff marks (one where the map's edge cuts the gro
 refused objects and 428 otherwise, mostly mines and large buildings, whose flag (direction 1) the mirror does not keep]: the
 heights, textures, objects and cliff marks (§6, the editor's cliff rule) are copied exactly; a shipped map holds objects its
 own placement rules refuse (deposits on shore or mining cells), which the copy does not put down.
-
-Maps for three or six players are made with the Rotate mode (§4.3): the cells form an equilateral triangular
-lattice, so its turns by 120° and 60° are exact.
 
 **Afterwards**: Tools, Check map compares the players' parts (resources and building spots in each start area, the
 distances between the start positions; Tools, Statistics), so a map made fair is seen to be fair. [TODO: the comparison in Check
