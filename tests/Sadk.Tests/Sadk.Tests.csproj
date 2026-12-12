@@ -35,6 +35,7 @@
     <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitKindMod/TraitKindMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitUserMod/TraitUserMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/BeaconMod/Client/BeaconMod.Client.csproj" ReferenceOutputAssembly="false" />
     <!-- the game's mods (src/Mods) the tests load the same way, from testmods/<name>/bin, or from the game's mods/ folder
          (salzfeld) -->
     <ProjectReference Include="../../src/Mods/Salzfeld/Salzfeld.csproj" ReferenceOutputAssembly="false" />
@@ -82,7 +83,7 @@
     <ProjectReference Include="../../src/Mods/SadkMcp/SadkMcp.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/BeaconMod/BeaconMod.csproj;../TestMods/BeaconMod/Client/BeaconMod.Client.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
@@ -103,6 +104,7 @@
     <!-- a code mod's data (its assembly goes to testmods/ComponentMod/bin with the other test mods') -->
     <None Include="../TestMods/ComponentMod/mod.xml" LinkBase="testmods/ComponentMod" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TestMods/ComponentMod/defs/**" LinkBase="testmods/ComponentMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TestMods/BeaconMod/mod.xml" LinkBase="testmods/BeaconMod" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Mods/BalancePatch/mod.xml" LinkBase="testmods/BalancePatch" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Mods/BalancePatch/defs/**" LinkBase="testmods/BalancePatch/defs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Mods/BalancePatch/data/**" LinkBase="testmods/BalancePatch/data" CopyToOutputDirectory="PreserveNewest" />

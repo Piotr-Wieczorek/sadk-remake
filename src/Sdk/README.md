@@ -506,8 +506,20 @@ may be combined, the marked members follow your own section.
 (places, objects, rules of your mod): it names its section, `ExportSection` gives the content as XML when the editor saves, and
 `WorldBuild.Section` hands it back when a world is built from the map. The section goes into the map's package as
 `world/sections/<id>.xml`; a player without your mod can open and save the map, and your section stays in it unchanged.
-Implement `MoveSection` when it names cells, so Resize map moves them. The example in `IMapSectionSource`'s documentation is a
-whole system; [docs/remake/assets.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md) §7.2 has the rules.
+Implement `MoveSection` when it names cells, so Resize map moves them. In the editor your client part registers an `ObjectSection`
+(`ObjectParts.Sections`): its entries stand in the object list, and Add, Fill, Brushes, Remove and Undo work them through its
+`Place`, `Take` and `At`. Say `RemakeOnly => true`, for the Original format has no place for a mod's layer; what is no object of
+the list says so with a `MapSectionPart` (`MapSectionParts.Registry`). A whole mod that does all of it, beacons a map's author places
+and a match lights: [tests/TestMods/BeaconMod](https://github.com/S2-modders/sadk-remake/tree/master/tests/TestMods/BeaconMod);
+[docs/remake/assets.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md) §7.2 has the rules.
+
+**Places a map names.** A map's author can give places names in the map editor (Objects, Named points). Your system finds them
+with `World.System<MapPoints>().Find("ambush")` (its `Cell`) or `.At(cell)`; `.All` lists them. They are there from the map's
+load on and never change in a match, so a mod made for a map names its places instead of their coordinates.
+
+**Turning an object.** A tree, stone, doodad, animal or cave is turned by chance, as in the original. `World.System<MapDirections>().Turn(entity, 180)`
+gives it a direction of its own (degrees, clockwise seen from above, 0 towards the map's far side) and null takes it away; the
+renderer shows it, no rule reads it and no checksum holds it. A map's author gives directions in the map editor.
 
 **Only simulation state in the checksum.** The lockstep checksum every machine sends is pluggable: the base game's part
 is the original's checksum (its order and field rules), and each simulation mod adds its own after it, through its
@@ -543,6 +555,7 @@ order:
 - `core.game.resources` (`ResourceSystem`)
 - `core.game.doodads` (`DoodadSystem`)
 - `core.game.ambients` (`AmbientSystem`)
+- `core.game.points` (`MapPoints`)
 - `core.game.military` (`MilitarySystem`)
 - `core.game.navy` (`NavySystem`)
 - `core.game.statistics` (`StatisticsSystem`)
@@ -551,6 +564,7 @@ order:
 - `core.game.sacrifices` (`SacrificeSystem`)
 - `core.game.spawns` (`SpawnPointSystem`)
 - `core.game.chests` (`ChestSystem`)
+- `core.game.directions` (`MapDirections`)
 - `core.game.victory` (`VictorySystem`)
 - `core.game.mapscript` (`MapScriptSystem`)
 
@@ -2118,11 +2132,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
   `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
-- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`
-- `Core.Game.Editing`: `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3), `EditRecord` (since 0.3),
-  `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3), `IEditChange` (since 0.3),
-  `IEditObjectKind` (since 0.3), `MapEditing` (since 0.3), `RouteCosts` (since 0.3), `RouteLeg` (since 0.3),
-  `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
+- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`,
+  `MapChest` (since 0.3), `MapChests` (since 0.3)
+- `Core.Game.Editing`: `BuildingCheck` (since 0.3), `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3),
+  `EditRecord` (since 0.3), `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3),
+  `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `MapEditing` (since 0.3), `RouteCosts` (since 0.3),
+  `RouteLeg` (since 0.3), `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
 - `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
   `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
   `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`,
@@ -2141,9 +2156,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResourceSystem.SpawnAnimalWalking`, `SpawnPointSystem.AddSpawn` (since 0.3),
   `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
   `SpawnPointSystem.ReattachSpawn` (since 0.3)
-- `Core.Game.Map`: `FixedTribes` (since 0.3), `Footprint.Cells`, `GameQuery.AllOwnedBy` (since 0.3),
-  `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`,
-  `MapInfoState.FixedTribeSlots` (since 0.3), `MapSystem`
+- `Core.Game.Map`: `EntityTurned` (since 0.3), `FixedTribes` (since 0.3), `Footprint.Cells`,
+  `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
+  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `MapDirections` (since 0.3),
+  `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3), `MapPoints` (since 0.3),
+  `MapPointsChanged` (since 0.3), `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
@@ -2164,16 +2181,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `DockingPosition`, `ExpeditionArrival`,
   `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`, `FerryContext`,
   `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IMilitaryMission`,
-  `IRouteCapacityRule`, `IShipExpedition`, `IShipFerry`, `MilitaryMission`, `MilitaryMissionAttribute`,
-  `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaLink`,
-  `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`, `SeaRoutes.HasPlayerShip`,
-  `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`,
-  `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`, `ShipCargo.DisembarkAt`,
-  `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`, `ShipCargo.IsAboard`,
-  `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`, `ShipCargo.LoadAtHarbour`,
-  `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`, `ShipCargo.UnloadOnePackage`,
-  `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
-  `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
+  `IRouteCapacityRule`, `IShipExpedition`, `IShipFerry`, `MapShip` (since 0.3), `MapShips` (since 0.3),
+  `MilitaryMission`, `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`,
+  `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
+  `SeaRoutes.HasPlayerShip`, `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`,
+  `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`,
+  `ShipCargo.DisembarkAt`, `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`,
+  `ShipCargo.IsAboard`, `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`,
+  `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
+  `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`,
+  `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
 - `Core.Game.Net`: `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `Flag`, `IStreetSplitRule`,
   `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalStreetSplit`, `OriginalStreetUpgrade`, `OriginalWaterStreet`,
   `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`,
@@ -2244,11 +2261,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VictoryConditionQuery`, `VictoryContext`, `VictorySystem.Condition`, `VictorySystem.ConditionName`,
   `VictorySystem.Context`, `VictorySystem.DeclareWinner`, `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`,
-  `CoreGamePlaceBuilding` (since 0.3), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`, `OrderContext`,
-  `OriginalPlaceBuilding`, `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`,
-  `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
-  `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`,
-  `WareRequests`
+  `CoreGamePlaceBuilding` (since 0.3), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
+  `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`,
+  `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
+  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
+  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`
@@ -2267,13 +2284,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
   `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
   `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapPackages` (since 0.3),
-  `MapProblem` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `NewMaps` (since 0.3),
-  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
-  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `Preview` (since 0.3),
-  `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SidecarPart` (since 0.3),
-  `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolOptions` (since 0.3),
-  `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3),
-  `ZoneSpace` (since 0.3)
+  `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3),
+  `MinimapMarks` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3), `OriginalChecks` (since 0.3),
+  `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3),
+  `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
+  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3),
+  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
+  `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3),
+  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)
@@ -2300,21 +2318,22 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
   `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
-  `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `CellOutline` (since 0.3),
-  `DepositSection` (since 0.3), `DoodadSection` (since 0.3), `LaterSection` (since 0.3), `NamedPoint` (since 0.3),
-  `NamedPointSection` (since 0.3), `NamedPoints` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3),
-  `ObjectData` (since 0.3), `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3),
-  `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectsTab` (since 0.3),
+  `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `BuildingSection` (since 0.3),
+  `CellOutline` (since 0.3), `ChestSection` (since 0.3), `DepositSection` (since 0.3), `DoodadSection` (since 0.3),
+  `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3), `ObjectData` (since 0.3),
+  `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3), `ObjectPlace` (since 0.3),
+  `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3), `ObjectsTab` (since 0.3),
   `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ScatterPreset` (since 0.3),
-  `ScatterPresets` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+  `ScatterPresets` (since 0.3), `ShipSection` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
 - `Core.MapEditor.Resize`: `MapResize` (since 0.3), `ObjectRule` (since 0.3), `ResizeNote` (since 0.3),
   `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
   `ResourceRule` (since 0.3)
 - `Core.MapEditor.Shaping`: `CliffChange` (since 0.3), `CliffMarks` (since 0.3), `CliffOverlay` (since 0.3),
-  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyVertex` (since 0.3),
-  `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3), `MapTurn` (since 0.3),
-  `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteLayer` (since 0.3), `PasteOptions` (since 0.3),
-  `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `ShapingState` (since 0.3), `StartMarks` (since 0.3)
+  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyPlaced` (since 0.3),
+  `CopyVertex` (since 0.3), `DirectionTurn` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3),
+  `MapCopy` (since 0.3), `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3),
+  `PasteLayer` (since 0.3), `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3),
+  `PlacedPaste` (since 0.3), `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,

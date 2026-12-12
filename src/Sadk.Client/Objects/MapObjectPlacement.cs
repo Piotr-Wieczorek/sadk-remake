@@ -22,7 +22,14 @@ namespace Core.Game.Rendering.Objects;
 /// <param name="ScaleZ">the scale along the model's z</param>
 /// <param name="MeshNone">the element says <c>meshType="none"</c>: placed (its draws are taken), never drawn</param>
 public sealed record PlacedObject(ObjectId Id, string Element, MapObjectList List, int Index, float X, float Y, float Z,
-    float Yaw, float ScaleX, float ScaleY, float ScaleZ, bool MeshNone);
+    float Yaw, float ScaleX, float ScaleY, float ScaleZ, bool MeshNone)
+{
+    /// <summary>
+    /// The yaw of its draw, which <see cref="Yaw"/> is unless the map gives the object a direction
+    /// (<see cref="PlacementRequest.Direction"/>).
+    /// </summary>
+    public float DrawnYaw { get; init; }
+}
 
 /// <summary>
 /// The vertex grid as the placement needs it: the original's x and z of a vertex, the terrain height at a Godot point
@@ -55,7 +62,14 @@ public sealed record PlacementResult(List<PlacedObject> Objects, Dictionary<stri
 /// original id (deposits, doodads, spawn points), the vertex it stands on, a label for the reports and its owner (a flag's
 /// player, whose colour tints it; −1 for none).
 /// </summary>
-public readonly record struct PlacementRequest(ObjectId Id, MapObjectList List, int Index, int TypeId, int Vx, int Vy, string What, int Owner = -1);
+public readonly record struct PlacementRequest(ObjectId Id, MapObjectList List, int Index, int TypeId, int Vx, int Vy, string What, int Owner = -1)
+{
+    /// <summary>
+    /// The direction the map gives it (<see cref="EntityAdded.Direction"/>): its yaw in degrees, in place of the drawn one; null for
+    /// none. The draws are taken all the same, so every other object stands as without it.
+    /// </summary>
+    public int? Direction { get; init; }
+}
 
 /// <summary>
 /// Places map objects one by one, as the original's <c>MapObjLayer</c> receives them, with the draws of one stream
@@ -88,6 +102,11 @@ public sealed class MapObjectPlacer
     /// Gfx names (or reasons) without an element, with their counts.
     /// </summary>
     public Dictionary<string, int> Missing { get; }
+
+    /// <summary>
+    /// The yaw of a direction in degrees.
+    /// </summary>
+    public static float YawOf(int degrees) => degrees * 0.017453292f;
 
     // Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float
     float NextUnit() => (float)((rng.Next() % 1000001) / 1000000.0);
@@ -137,7 +156,8 @@ public sealed class MapObjectPlacer
         float sz = NextUnit() * (e.ScaleZ[1] - e.ScaleZ[0]) + e.ScaleZ[0];
         float y = grid.HeightAt(x, -z);
         if (e.AlignOnWater && y <= grid.WaterY) y = grid.WaterY;
-        return new PlacedObject(r.Id, e.Name, r.List, r.Index, x, y, -z, yaw, sx, sy, sz, e.MeshNone);
+        return new PlacedObject(r.Id, e.Name, r.List, r.Index, x, y, -z, r.Direction is { } d ? YawOf(d) : yaw, sx, sy, sz, e.MeshNone)
+            { DrawnYaw = yaw };
     }
 }
 

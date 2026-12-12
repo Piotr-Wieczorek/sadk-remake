@@ -3,6 +3,7 @@ using Godot;
 using Sadk.Formats.Map;
 using Sadk.Engine.Text;
 using Sadk.Session.Net;
+using Core.Game.Map;
 using Core.Game.Rendering.FreeGame;
 
 namespace Core.Game.Rendering.Lobby;
@@ -45,9 +46,6 @@ public sealed partial class LobbySetupGameDialog : Control
         "t_freegamebuttoniconnone",
     };
 
-    // Original room tribe order (S 004556c0; table S 0087a9d8): 0 Bavarian, 1 Scots, 2 Egyptian
-    static readonly string[] TribeKeys = { "!TRIBE_NAME_BAVARIAN", "!TRIBE_NAME_SCOTS", "!TRIBE_NAME_EGYPTIANS" };
-
     sealed class RowWidgets
     {
         public Label? Status, NotAvailable;
@@ -76,6 +74,7 @@ public sealed partial class LobbySetupGameDialog : Control
     string currentPasswordText = "";
     string previewedMapName = "";
     S2mMap? previewedMap;
+    IReadOnlyDictionary<int, int> fixedTribes = new Dictionary<int, int>();
     bool refreshing;
 
     public LobbySetupGameDialog() { }
@@ -197,12 +196,18 @@ public sealed partial class LobbySetupGameDialog : Control
     /// <summary>True when this host currently has a non-empty room password set.</summary>
     public bool HasPassword => !string.IsNullOrEmpty(currentPasswordText);
 
+    /// <summary>
+    /// The mod set's registry: names the tribes a map fixes (<see cref="RoomTribes"/>). Without it none is shown as fixed.
+    /// </summary>
+    public Sadk.Engine.Registry.Registry? Registry { get; set; }
+
     public void BindSession(NetSession? netSession)
     {
         session = netSession;
         currentPasswordText = "";
         previewedMapName = "";
         previewedMap = null;
+        fixedTribes = new Dictionary<int, int>();
         if (privateButton?.Label is { } pl) pl.Text = "";
         Refresh();
     }
@@ -264,7 +269,7 @@ public sealed partial class LobbySetupGameDialog : Control
             row.Tribe.PopupLayer = this;
             if (bodySize is { } fs) row.Tribe.FontSize = fs;
             row.Tribe.Clear();
-            foreach (var key in TribeKeys) row.Tribe.Add(key);
+            foreach (var key in RoomTribes.Keys) row.Tribe.Add(key);
             row.Tribe.ItemSelected += idx => OnPlayerTribeSelected(slotIndex, idx);
         }
         if (row.Team is not null) row.Team.Pressed += () => CycleTeam(slotIndex);
@@ -397,8 +402,20 @@ public sealed partial class LobbySetupGameDialog : Control
             row.Tribe.Visible = active;
             if (active)
             {
-                row.Tribe.Selected = Math.Clamp((int)slot.Tribe, 0, TribeKeys.Length - 1);
-                row.Tribe.Enabled = canEdit;
+                var (entry, added) = RoomTribes.Fixed(slot, fixedTribes) is { } tribe && Registry is { } registry
+                    ? RoomTribes.EntryOf(tribe, registry)
+                    : (-1, null);
+                // a mod's tribe, which the room does not offer, is an entry only while the map fixes it
+                if (row.Tribe.Entries.Count != RoomTribes.Keys.Count || added is not null)
+                {
+                    row.Tribe.Clear();
+                    foreach (var key in RoomTribes.Keys) row.Tribe.Add(key);
+                    if (added is not null) row.Tribe.Add(added);
+                }
+                bool locked = entry >= 0;
+                row.Tribe.Selected = locked ? entry : Math.Clamp((int)slot.Tribe, 0, RoomTribes.Keys.Count - 1);
+                row.Tribe.Enabled = canEdit && !locked;
+                row.Tribe.Tip = locked ? FreeGamePanel.FixedTribeTip : null;
             }
         }
 
@@ -598,6 +615,7 @@ public sealed partial class LobbySetupGameDialog : Control
         previewedMapName = mapName;
         var (s2m, png) = loadMap(mapName);
         previewedMap = s2m;
+        fixedTribes = s2m is null ? new Dictionary<int, int>() : FixedTribes.Of(s2m);
         if (preview is null) return;
 
         if (png is not null)

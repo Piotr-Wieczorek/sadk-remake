@@ -9,8 +9,10 @@ namespace Core.MapEditor.Modes;
 /// Add (A; docs/remake/map-editor.md §4.3): places the entry chosen in the object list. Options: allow replacements (an object of
 /// the entry's section already on a place is replaced; without it the place is skipped; textures always replace), radius,
 /// probability (each place in the radius gets the entry with this chance; an entry of one object per click, a named point, goes
-/// to the cursor's cell alone, <see cref="ObjectSection.OnePerClick"/>). Left click adds; Shift + press takes the object or
-/// texture under the cursor as the chosen entry; right click removes every object in the radius that is the chosen entry. The
+/// to the cursor's cell alone, <see cref="ObjectSection.OnePerClick"/>, and the cursor shows the cells it takes, red where it may not
+/// stand, <see cref="ObjectSection.Outline"/>). Left click adds; Shift + press takes the object or
+/// texture under the cursor as the chosen entry; Shift + scroll turns the object under the cursor (<see cref="ObjectTurner"/>);
+/// right click removes every object in the radius that is the chosen entry. The
 /// cursor is a blue hexagon: the cells of the disc, or the vertex hexagon for an entry on the detailed grid.
 /// <para>
 /// The original editor's Add tools, one per mode (<c>HandleToolClick</c> S 00604dd0 with the button 0 and 1 branches,
@@ -31,22 +33,31 @@ public sealed class AddMode : EditorMode
     /// </summary>
     public const string Id = "core.mapeditor.add";
 
-    static readonly Color Blue = new(0.3f, 0.55f, 1f);
+    static readonly Color Blue = new(0.3f, 0.55f, 1f), Red = new(1f, 0.3f, 0.25f);
 
     int button;
+    readonly ObjectTurner turner;
     // the place last applied at: the vertex for a section on the detailed grid, else the cell's sample vertex
     FinePos? last;
 
-    public AddMode(EditorContext context) : base(context) => context.Objects.Changed += RedrawCursor;
+    public AddMode(EditorContext context) : base(context)
+    {
+        turner = new ObjectTurner(context);
+        context.Objects.Changed += RedrawCursor;
+    }
 
     public override bool HasRadius => true;
+
+    public override bool TakesShiftScroll => true;
 
     public override string Help => "!core.mapeditor.add.help";
 
     protected override Color CursorColour => Blue;
 
-    protected override MeshInstance3D? MakeCursor(EditorPoint at) => Context.Objects.Section is { OnePerClick: true }
-        ? ObjectTools.Cursor(Context, at, 0, false, CursorColour)
+    protected override MeshInstance3D? MakeCursor(EditorPoint at) => Context.Objects is { Section: { OnePerClick: true } section, Entry: { } entry }
+        ? section.Outline(Context, entry, ObjectPlace.OfCell(at.Cell)) is { } outline
+            ? GroundMarks.CellHexagons(Context, outline.Cells.Select(c => (c, (outline.Fits ? CursorColour : Red) with { A = GroundMarks.InsideAlpha + 0.12f })))
+            : ObjectTools.Cursor(Context, at, 0, false, CursorColour)
         : ObjectTools.Cursor(Context, at, Context.Tools.Radius, Context.Objects.Section?.OnVertices == true, CursorColour);
 
     public override Control? Options()
@@ -64,7 +75,13 @@ public sealed class AddMode : EditorMode
 
     public override bool Input(InputEvent e, EditorPoint? at)
     {
+        if (e is InputEventMouseButton { ShiftPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            if (wheel.Pressed && button == 0 && at is { } under) turner.Turn(under, wheel.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
+            return true;
+        }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } b) return false;
+        turner.End();
         int which = b.ButtonIndex == MouseButton.Left ? 1 : -1;
         if (!b.Pressed)
         {
@@ -89,7 +106,8 @@ public sealed class AddMode : EditorMode
             Context.Say("!core.mapeditor.objects.choose");
             return true;
         }
-        if (section.Unavailable is { } why)
+        // what the map's format has no place for may still be taken away
+        if ((which > 0 ? ObjectTools.WhyNot(Context, section, Context.Objects.Entry) : section.Unavailable) is { } why)
         {
             Context.Say(why);
             return true;
@@ -103,6 +121,7 @@ public sealed class AddMode : EditorMode
     public override void Process(double delta, EditorPoint? at)
     {
         base.Process(delta, at);
+        turner.Process(delta);
         if (button != 0 && at is { } p && PlaceOf(p) != last) Apply(p);
     }
 
@@ -121,11 +140,14 @@ public sealed class AddMode : EditorMode
         }
         else section.Take(Context, ObjectTools.Area(Context, at, radius, section.OnVertices), id => id == entry.Id);
         Context.Edit.Show();
+        // whether another fits there has changed
+        if (section.OnePerClick) RedrawCursor();
     }
 
     public override void Dispose()
     {
         Context.Objects.Changed -= RedrawCursor;
+        turner.End();
         base.Dispose();
     }
 }

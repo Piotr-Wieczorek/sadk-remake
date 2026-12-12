@@ -1,0 +1,4 @@
+// the beacons' texts (key TAB text)
+!beacons.section	Beacons
+!beacons.small	Small beacon
+!beacons.great	Great beacon

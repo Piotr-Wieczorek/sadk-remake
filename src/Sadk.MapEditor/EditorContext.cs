@@ -148,11 +148,24 @@ public sealed partial class EditorContext
         MessageChanged?.Invoke();
     }
 
+    // what EndEdit says instead of how many places changed
+    string? editMessage;
+
+    /// <summary>
+    /// A message about what the open edit does, shown when it closes in place of how many places it changed: a warning of a
+    /// placement that stands.
+    /// </summary>
+    internal void SayWithEdit(string message) => editMessage = message;
+
     /// <summary>
     /// Opens an edit (one undo step; map-editor.md §4.1: a stroke from press to release).
     /// </summary>
     /// <param name="name">what the edit is: a text key or a plain name</param>
-    public void BeginEdit(string name) => Edit.Begin(name);
+    public void BeginEdit(string name)
+    {
+        editMessage = null;
+        Edit.Begin(name);
+    }
 
     /// <summary>
     /// Closes the open edit, keeps it in the history and says how many places it changed; returns its record.
@@ -163,17 +176,18 @@ public sealed partial class EditorContext
         Session.History.Add(record);
         if (!record.IsEmpty)
         {
-            Say(string.Format(Locale.Fetch("!core.mapeditor.message.changed"), record.Changed));
+            Say(editMessage ?? string.Format(Locale.Fetch("!core.mapeditor.message.changed"), record.Changed));
             MapEdited?.Invoke(record.Cells.Union(CellsOf(record.Vertices)));
         }
         return record;
     }
 
     /// <summary>
-    /// Undoes the last edit; false when there is none.
+    /// Undoes the last edit; false when there is none, or while an edit is open (a tool's button is held).
     /// </summary>
     public bool Undo()
     {
+        if (Edit.Open is not null) return false;
         if (Session.History.UndoEntry() is not { } e) return false;
         Say(string.Format(Locale.Fetch("!core.mapeditor.message.undone"), Locale.Fetch(e.Name)));
         if (e.Record is { } r) MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));
@@ -181,10 +195,11 @@ public sealed partial class EditorContext
     }
 
     /// <summary>
-    /// Makes the last undone edit again; false when there is none.
+    /// Makes the last undone edit again; false when there is none, or while an edit is open.
     /// </summary>
     public bool Redo()
     {
+        if (Edit.Open is not null) return false;
         if (Session.History.RedoEntry() is not { } e) return false;
         Say(string.Format(Locale.Fetch("!core.mapeditor.message.redone"), Locale.Fetch(e.Name)));
         if (e.Record is { } r) MapEdited?.Invoke(r.Cells.Union(CellsOf(r.Vertices)));

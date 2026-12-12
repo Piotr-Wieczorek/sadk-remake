@@ -211,8 +211,10 @@ public sealed class RotateMode : EditorMode
     {
         if (turn is null || turn.Size < 1) return;
         BeginStroke("!core.mapeditor.rotate.apply");
-        turn.Apply(Context.Edit, Context.Shaping.Paste);
+        var placed = PlacedPastes.For(Context);
+        turn.Apply(Context.Edit, Context.Shaping.Paste, placed);
         EndStroke();
+        PlacedPastes.Say(Context, placed);
     }
 
     public override bool Input(InputEvent e, EditorPoint? at)

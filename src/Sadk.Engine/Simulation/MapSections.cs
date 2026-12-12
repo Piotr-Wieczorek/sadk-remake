@@ -98,6 +98,28 @@ public sealed partial class World
     [ModApi(Since = "0.3")]
     public IReadOnlyList<MapSection> KeptSections => keptSections;
 
+    /// <summary>
+    /// The mod whose system owns a section (<see cref="IMapSectionSource"/>), or null when no loaded mod does: of a section among
+    /// <see cref="KeptSections"/>, whether it is newer than its mod reads or its mod is missing.
+    /// </summary>
+    public string? SectionOwner(string id) => sectionOwners.TryGetValue(id, out var o) ? o.Owner : null;
+
+    /// <summary>
+    /// Keeps a section nobody reads in the map, in place of the one of its id, or (null) takes that one out: the map editor's change
+    /// of a map to the Original format, and its undo. False, and nothing changed, for a section this mod set does read.
+    /// </summary>
+    public bool KeepSection(string id, MapSection? section)
+    {
+        CheckThread();
+        if (section is not null && (section.Id != id || Reads(section))) return false;
+        // in the order of the map's sections, their ids'
+        int at = keptSections.FindIndex(s => string.CompareOrdinal(s.Id, id) >= 0);
+        if (at < 0) at = keptSections.Count;
+        else if (keptSections[at].Id == id) keptSections.RemoveAt(at);
+        if (section is not null) keptSections.Insert(at, section);
+        return true;
+    }
+
     // who owns which section, and which of the map's nobody reads
     void FindSectionOwners(S2mMap map)
     {

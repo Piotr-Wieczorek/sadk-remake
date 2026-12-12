@@ -56,6 +56,15 @@ public enum PasteLayer
 
     /// <summary><see cref="PasteOptions.Caves"/>.</summary>
     Caves,
+
+    /// <summary><see cref="PasteOptions.Buildings"/>.</summary>
+    Buildings,
+
+    /// <summary><see cref="PasteOptions.Ships"/>.</summary>
+    Ships,
+
+    /// <summary><see cref="PasteOptions.Chests"/>.</summary>
+    Chests,
 }
 
 /// <summary>
@@ -69,11 +78,10 @@ public readonly record struct CopyContent(PasteLayer Layer, RegistryEntry Entry,
 /// What a copy puts down (docs/remake/map-editor.md §4.3, Copy), the original's paste preset (<c>ai::editor::EditorListItem</c>,
 /// 0x28 bytes, map-editor-devtools.md §2.4: <c>usePattern</c>, <c>useDeposit</c>, <c>useAnimal</c>, <c>useBuilding</c>,
 /// <c>useDoodad</c>, <c>useAmbient</c>, <c>invertX</c>, <c>invertY</c>, <c>heightMode</c>). The remake splits the doodads into
-/// blocking and other ones and adds the ground resources; buildings are not offered, since a map keeps none (map-editor-devtools.md
-/// §3.9). The animal caves are the remake's too.
+/// blocking and other ones and adds the ground resources, the animal caves, the ships and the chests.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class PasteOptions
+public sealed partial class PasteOptions
 {
     /// <summary>The preset's name (compared without case), or empty for the mode's own options.</summary>
     public string Name { get; set; } = "";
@@ -139,6 +147,9 @@ public sealed class PasteOptions
         PasteLayer.Resources => Resources,
         PasteLayer.Ambients => Ambients,
         PasteLayer.Caves => Caves,
+        PasteLayer.Buildings => Buildings,
+        PasteLayer.Ships => Ships,
+        PasteLayer.Chests => Chests,
         _ => false,
     };
 
@@ -157,6 +168,9 @@ public sealed class PasteOptions
             case PasteLayer.Resources: Resources = on; break;
             case PasteLayer.Ambients: Ambients = on; break;
             case PasteLayer.Caves: Caves = on; break;
+            case PasteLayer.Buildings: Buildings = on; break;
+            case PasteLayer.Ships: Ships = on; break;
+            case PasteLayer.Chests: Chests = on; break;
         }
     }
 
@@ -191,7 +205,7 @@ public sealed class PasteOptions
     public static PasteOptions Preset(string name) => new()
     {
         Name = name, Patterns = false, Deposits = false, Animals = false, Doodads = false, BlockingDoodads = false, Resources = false,
-        Ambients = false, Caves = false, Height = HeightPaste.Off,
+        Ambients = false, Caves = false, Buildings = false, Ships = false, Chests = false, Height = HeightPaste.Off,
     };
 
     /// <summary>
@@ -259,8 +273,7 @@ public static class PastePresets
 /// <summary>
 /// The paste half of the original's <c>editor</c> table (map-editor-devtools.md §3.8; <c>Lua_editor_paste_*</c> S 006098d0 ..
 /// S 00609b50): each call finds the preset by its name without case or makes it (<c>FindOrAddPasteSetting</c> S 00608f50,
-/// everything off) and sets one option. <c>paste_useBuilding</c> is read and has no effect (a map keeps no buildings);
-/// <c>paste_useDoodad</c> sets both kinds of doodads.
+/// everything off) and sets one option. <c>paste_useDoodad</c> sets both kinds of doodads.
 /// </summary>
 [LuaLibrary("editor")]
 public sealed class PasteLibrary : LuaLibrary
@@ -297,9 +310,9 @@ public sealed class PasteLibrary : LuaLibrary
     [LuaFunction("paste_useAnimal", Class = BindingClass.Ui)]
     public LuaResult UseAnimal(LuaArgs a) => Set(a, (p, on) => p.Animals = on);
 
-    /// <summary><c>editor.paste_useBuilding(preset, flag)</c> S 006099c0: read, no effect.</summary>
+    /// <summary><c>editor.paste_useBuilding(preset, flag)</c> S 006099c0.</summary>
     [LuaFunction("paste_useBuilding", Class = BindingClass.Ui)]
-    public LuaResult UseBuilding(LuaArgs a) => Set(a, (_, _) => { });
+    public LuaResult UseBuilding(LuaArgs a) => Set(a, (p, on) => p.Buildings = on);
 
     /// <summary><c>editor.paste_useDoodad(preset, flag)</c> S 00609a10.</summary>
     [LuaFunction("paste_useDoodad", Class = BindingClass.Ui)]

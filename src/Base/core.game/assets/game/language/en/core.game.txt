@@ -37,6 +37,7 @@
 !core.game.freegame.godmode	GOD MODE (REMAKE)
 !core.game.freegame.godmode.off	Off
 !core.game.freegame.godmode.on	On
+!core.game.freegame.tribefixed	The map sets the tribe of this start position.
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Camera
 !core.game.camera.style.Original	Original

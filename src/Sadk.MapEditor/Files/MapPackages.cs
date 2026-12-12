@@ -19,7 +19,7 @@ namespace Core.MapEditor;
 public static class MapPackages
 {
     /// <summary>
-    /// The editor's file in the package: what only the editor keeps (named points), one <c>Part</c> element per
+    /// The editor's file in the package: what only the editor keeps (drawn cliffs), one <c>Part</c> element per
     /// registered part (<see cref="MapEditorParts.Sidecar"/>). The game never reads it.
     /// </summary>
     public const string EditorFile = "editor.xml";

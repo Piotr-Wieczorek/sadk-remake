@@ -127,7 +127,7 @@ public static class MapEditorParts
     public static EditorRegistry<EditorOverlay> Overlays { get; } = new();
 
     /// <summary>
-    /// What the editor keeps beside the map and the game never reads (map-editor.md §6: named points), each part an
+    /// What the editor keeps beside the map and the game never reads (map-editor.md §6: drawn cliffs), each part an
     /// element of the map package's editor file, written when the map is saved and read when it is opened.
     /// </summary>
     public static EditorRegistry<SidecarPart> Sidecar { get; } = new();

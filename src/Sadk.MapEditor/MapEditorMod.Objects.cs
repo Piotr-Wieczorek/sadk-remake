@@ -13,7 +13,7 @@ public sealed partial class MapEditorMod
     /// <summary>
     /// The object list, the brushes and the modes that place and take away (docs/remake/map-editor.md §4.2, §4.3): the object
     /// list's sections, the left panel's Objects and Brushes tabs, the modes Add, Remove, Brushes, Fill and Select, the undo of
-    /// spawn points, the named points kept beside the map, and the marks every open editor draws (the selection, the named
+    /// spawn points, the named points of an Original-format map kept beside it, and the marks every open editor draws (the selection, the named
     /// points).
     /// </summary>
     partial void LoadObjects(List<IDisposable> registrations)
@@ -42,7 +42,7 @@ public sealed partial class MapEditorMod
             Key = Key.M, Icon = "mapeditor/icons/select.svg",
         }));
         registrations.Add(EditObjectKinds.Register(new SpawnPointEditKind()));
-        registrations.Add(MapEditorParts.Sidecar.Register(NamedPointSection.Sidecar()));
+        registrations.Add(MapEditorParts.Sidecar.Register(NamedPointSidecar.Part()));
         MapEditorParts.Opened += OpenObjects;
         MapEditorParts.Closing += CloseObjects;
         registrations.Add(new Unsubscribe(() =>
@@ -62,7 +62,7 @@ public sealed partial class MapEditorMod
     [
         new DepositSection(), new ResourceSection(), new TextureSection(), new DoodadSection(blocking: false),
         new DoodadSection(blocking: true), new SpawnSection(animals: true), new AnimalSection(), new AmbientSection(),
-        .. LaterSection.Base(), new SpawnSection(animals: false), new NamedPointSection(),
+        new SpawnSection(animals: false), new NamedPointSection(),
     ];
 
     /// <summary>

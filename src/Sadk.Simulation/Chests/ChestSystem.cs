@@ -105,8 +105,12 @@ public sealed partial class ChestSystem : SimSystem, IEntityProvider
                 World.Emit(c.Added(AddReason.Loaded));
             }
         }
+        else if (phase == WorldBuildPhase.LoadMap) LoadMapChests(build);
         else if (phase == WorldBuildPhase.NewGame)
+        {
+            PlaceMapChests(build);
             DistributeForNetworkMatch(build);
+        }
     }
 
     /// <summary>

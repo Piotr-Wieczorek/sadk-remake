@@ -100,6 +100,18 @@ public sealed partial class UiCombo : Control, IUiWidget
     public event Action<int>? ItemSelected;
 
     /// <summary>
+    /// The tooltip over the box and its arrow: why it is locked, for one; null for the layout's own.
+    /// </summary>
+    public string? Tip
+    {
+        set
+        {
+            TooltipText = value ?? element?.Child("button").Tip ?? "";
+            if (GetNodeOrNull<Control>("button") is { } arrow) arrow.TooltipText = TooltipText;
+        }
+    }
+
+    /// <summary>
     /// The player can open it (the original's enable state, drawn greyed when off).
     /// </summary>
     public bool Enabled

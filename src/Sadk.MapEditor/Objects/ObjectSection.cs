@@ -24,6 +24,18 @@ public sealed record ObjectEntry(string Section, string Id, string Name, Registr
     /// "New named point").
     /// </summary>
     public bool Counted { get; init; } = true;
+
+    /// <summary>
+    /// The player slot of the object an entry was taken from (<see cref="ObjectSection.At"/>), whose player the choice then is;
+    /// null for an entry of the list.
+    /// </summary>
+    public int? Player { get; init; }
+
+    /// <summary>
+    /// How much is in the chest an entry was taken from (<see cref="ObjectSection.At"/>), which is the choice's then
+    /// (<see cref="ObjectChoice.ChestAmount"/>); null for an entry of the list.
+    /// </summary>
+    public int? Amount { get; init; }
 }
 
 /// <summary>
@@ -203,6 +215,18 @@ public abstract class ObjectSection : IEditorEntry
     public virtual Control? Options(EditorContext c) => null;
 
     /// <summary>
+    /// What the chosen entry becomes when another player is chosen (<see cref="ObjectChoice.Player"/>; <see cref="HasPlayer"/>): the
+    /// entry itself at first; a section whose entries depend on the player gives that player's, or null for none.
+    /// </summary>
+    public virtual ObjectEntry? ForPlayer(EditorContext c, ObjectEntry entry) => entry;
+
+    /// <summary>
+    /// The cells an entry of one object per click (<see cref="OnePerClick"/>) takes at a place and whether it may stand there, for
+    /// Add's cursor (in the mode's colour or red); null at first: the cursor's cell.
+    /// </summary>
+    public virtual (IReadOnlyList<MapPos> Cells, bool Fits)? Outline(EditorContext c, ObjectEntry entry, ObjectPlace at) => null;
+
+    /// <summary>
     /// The entry of an id, or null.
     /// </summary>
     public virtual ObjectEntry? Find(EditorContext c, string id) => Entries(c).FirstOrDefault(e => e.Id == id);
@@ -236,9 +260,23 @@ public sealed class ObjectChoice
     public ObjectEntry? Entry { get; private set; }
 
     /// <summary>
+    /// How much of its good a new chest holds; at first 10, the original's (S 00604dd0 mode 19).
+    /// </summary>
+    public int ChestAmount { get; set => field = Math.Max(1, value); } = 10;
+
+    /// <summary>
     /// The player whose buildings and ships are placed (0-based).
     /// </summary>
-    public int Player { get; set; }
+    public int Player
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed?.Invoke();
+        }
+    }
 
     /// <summary>
     /// The biome the list shows, or null for all.
@@ -265,6 +303,9 @@ public sealed class ObjectChoice
     /// </summary>
     public void Choose(ObjectSection? section, ObjectEntry? entry)
     {
+        if (entry?.Player is { } player) Player = player;
+        if (entry?.Amount is { } amount) ChestAmount = amount;
+        entry = entry is null ? null : entry with { Player = null, Amount = null };
         if (section == Section && entry == Entry) return;
         Section = section;
         Entry = entry;

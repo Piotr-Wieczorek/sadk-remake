@@ -18,8 +18,8 @@ public sealed class SimulationCatalogTests
         {
             "core.game.map", "core.game.streetplanners", "core.game.players", "core.game.godmode", "core.game.mapbatch.begin", "core.game.village",
             "core.game.village.remakestate", "core.game.streetnet", "core.game.mapbatch.end", "core.game.settlers", "core.game.transport", "core.game.resources",
-            "core.game.doodads", "core.game.ambients", "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.ai.remakestate", "core.game.sacrifices", "core.game.spawns",
-            "core.game.chests", "core.game.victory", "core.game.mapscript",
+            "core.game.doodads", "core.game.ambients", "core.game.points", "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.ai.remakestate", "core.game.sacrifices", "core.game.spawns",
+            "core.game.chests", "core.game.directions", "core.game.victory", "core.game.mapscript",
         }, c.Systems.Select(s => s.Id));
         Assert.Equal(new[]
                      {
@@ -96,7 +96,7 @@ public sealed class SimulationCatalogTests
     public void AWorldMakesOneSystemOfEachInOrderAndOffersViews()
     {
         var world = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0, 3 } });
-        Assert.Equal(24, world.Systems.Count);
+        Assert.Equal(26, world.Systems.Count);
         Assert.Equal("core.game.players", world.Systems[2].Id);
         var players = world.View<IPlayersView>()!;
         Assert.True(players.IsActive(3));

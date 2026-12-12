@@ -1,3 +1,4 @@
+using Core.Game.Map;
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
@@ -20,26 +21,18 @@ public sealed partial class EditorView
     void ReadyTools(EditorContext c)
     {
         c.MapEdited += _ => PutMoveTo(c.Map.Info.StartPositions.Count);
-        pointsChanged = () => PutMoveToPoints(c);
-        c.NamedPoints.Changed += pointsChanged;
+        c.Announced += events =>
+        {
+            if (events.Any(e => e is MapPointsChanged)) PutMoveToPoints(c);
+        };
         PutMoveToPoints(c);
     }
-
-    // the named points are the session's and outlive the view: its subscription goes when the view closes
-    Action? pointsChanged;
 
     // Move to's entries of the named points (map-editor.md §4.2), after the players' (the maintainer, 2026-12-10): one per
     // point by its name, in the points' order
     void PutMoveToPoints(EditorContext c) =>
-        mod.ReplaceMenuItems(MoveToPointPrefix, c.NamedPoints.All.Select((p, i) => new MenuItem(MoveToPointPrefix + (i + 1), "moveto",
+        mod.ReplaceMenuItems(MoveToPointPrefix, c.Edit.Points.All.Select((p, i) => new MenuItem(MoveToPointPrefix + (i + 1), "moveto",
             p.Name, "core.mapeditor.moveto", $"point={i + 1}", 300 + i, Separator: i == 0)).ToList());
-
-    // the view closes
-    void ClosedTools(EditorContext c)
-    {
-        if (pointsChanged is not null) c.NamedPoints.Changed -= pointsChanged;
-        pointsChanged = null;
-    }
 
     // ── Move to (§3) ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -60,9 +53,9 @@ public sealed partial class EditorView
     public void MoveTo(int player, int point = 0)
     {
         if (Context is not { } c) return;
-        if (point >= 1 && point <= c.NamedPoints.All.Count)
+        if (point >= 1 && point <= c.Edit.Points.All.Count)
         {
-            var named = c.NamedPoints.All[point - 1];
+            var named = c.Edit.Points.All[point - 1];
             var to = c.Geometry.CellCenter(named.Cell);
             camera.Focus = new Vector3(to.X, 0, to.Z);
             camera.Apply();

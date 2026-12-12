@@ -32,12 +32,6 @@ public sealed partial class EditorContext
     public ObjectPictures Pictures => pictures ??= new ObjectPictures(this);
 
     /// <summary>
-    /// The map's named points (map-editor.md §4.2): the editor's own data, kept in its file beside the map. The session's
-    /// (<see cref="EditorSession.NamedPoints"/>), so an edit of them undoes on the same list after the view was built again.
-    /// </summary>
-    public NamedPoints NamedPoints => Session.NamedPoints;
-
-    /// <summary>
     /// The editor's own random numbers (probability, brushes, scatter): never the simulation's generator, as the original
     /// editor draws from the C runtime's <c>rand()</c> (map-editor-devtools.md §3.5), since nothing of the editor is lockstep.
     /// </summary>

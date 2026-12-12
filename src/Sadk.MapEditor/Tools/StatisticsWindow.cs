@@ -22,7 +22,7 @@ internal sealed partial class StatisticsWindow : Window
     static readonly Color Dim = new(1f, 1f, 1f, 0.6f);
 
     // the object cards in their order, by their group
-    static readonly string[] Cards = ["doodads", "blockingdoodads", "deposits", "animals", "caves", "resources", "ambients", "textures", "objects"];
+    static readonly string[] Cards = ["doodads", "blockingdoodads", "deposits", "animals", "caves", "resources", "ambients", "textures", "buildings", "objects"];
 
     readonly EditorContext c = null!;
     List<StatisticsRow> rows = new();

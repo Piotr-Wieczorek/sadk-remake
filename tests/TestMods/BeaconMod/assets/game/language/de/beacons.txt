@@ -1,0 +1,4 @@
+// Texte der Leuchtfeuer (Schlüssel TAB Text)
+!beacons.section	Leuchtfeuer
+!beacons.small	Kleines Leuchtfeuer
+!beacons.great	Großes Leuchtfeuer

@@ -82,6 +82,7 @@ public sealed class LanOverlay : Overlay<LanParams>
             networkMatch,
             Intents,
             bodySize);
+        view.SetupDialog.Registry = rc.Registry;
         view.CloseRequested += Close;
         screen.View = view;
 

@@ -144,7 +144,7 @@ public static class MapChecks
     /// <summary>
     /// The start positions: at least one; no more than the player slots (<see cref="Core.Game.PlayerTable.SlotCount"/>, the rest
     /// get no player); each inside the map, not in the water, not blocked, with room for a building of some size (the start
-    /// building stands there; <see cref="EditorOverlays.SpotFlags"/>), none on another's cell; and a note when the players start on
+    /// building stands there; <see cref="EditorOverlays.SpotFlags"/>) unless the player has a headquarters on the map, none on another's cell; and a note when the players start on
     /// different land masses (they meet only by ship).
     /// </summary>
     public static IEnumerable<MapProblem> Starts(MapCheckInput input)
@@ -172,6 +172,7 @@ public static class MapChecks
             if (same < i) yield return new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.startsame", i + 1, same + 1), cell);
             if (map.HasBits(cell, GridBits.Water))
                 yield return new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.startwater", i + 1), cell);
+            else if (PlacedChecks.HasHeadquarters(input.World, i)) { }
             else if (map.HasBits(cell, GridBits.Blocked))
                 yield return new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.startblocked", i + 1), cell);
             else if ((EditorOverlays.SpotFlags(query, cell) & 0x1f) is 0 or 0x10)

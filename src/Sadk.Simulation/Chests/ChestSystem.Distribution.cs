@@ -47,7 +47,8 @@ public sealed partial class ChestSystem
 
         var rng = new SimRandom(build.Setup.GameSeed);
         var playerPositions = PlayerPositions(players);
-        var candidates = new List<MapPos>(info.ChestPositions);
+        // a chest of the map's own (MapChests) has its cell already
+        var candidates = info.ChestPositions.Where(c => FindAt(c) is null).ToList();
         while (total != 0)
             for (int slot = 0; slot < PlayerTable.SlotCount; slot++)
             {

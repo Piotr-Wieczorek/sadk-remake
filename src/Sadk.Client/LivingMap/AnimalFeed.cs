@@ -1,5 +1,7 @@
 using Godot;
+using Core.Game.Map;
 using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.Objects;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -14,7 +16,8 @@ namespace Core.Game.Rendering.LivingMap;
 /// becomes a pose sample (the world position between its step's two cells by the step's progress). An animal turns toward
 /// the hex direction of a step between two cells (<see cref="CharacterTurn.HexYaw"/>, target wrapped,
 /// <c>NormalizeTargetHeading</c> S 006cdee0) by at most <see cref="CharacterTurn.Step"/> per tick
-/// (<c>Animal::StepHeading</c> S 006cde40, every tick, standing too), from the yaw 0 of its constructor (S 006ce090).
+/// (<c>Animal::StepHeading</c> S 006cde40, every tick, standing too), from the yaw 0 of its constructor (S 006ce090), or from the
+/// direction the map gives it (<see cref="EntityAdded.Direction"/>, the remake's).
 /// The clip follows the motion (clip table S 008818d0: <c>Stand1</c>, <c>Stand2</c>, <c>Walk</c>, <c>Dying</c>): a new animal
 /// stands in <c>Stand1</c> with no draw (the constructor); <c>Walk</c> starts when a step runs (the logic's progress
 /// <c>+0x4c</c> is 0 or more, also when the step's two cells are the same: then the target heading stays); on the edge from
@@ -65,18 +68,25 @@ public sealed class AnimalFeed
             case EntityAdded a when a.Kind == EntityKind.Animal:
             {
                 if (a.Type?.Definition is not AnimalDef def) return;
-                var pose = new CharacterPose(World(geometry, a.FinePos), 0);
+                // the direction the map gives it, else the constructor's heading 0
+                float yaw = a.Direction is { } d ? MapObjectPlacer.YawOf(d) : 0f;
+                var pose = new CharacterPose(World(geometry, a.FinePos), yaw);
                 layer.Remove(a.Id.Value);
                 if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Animal, def.GfxName), tick, pose)) return;
                 animals[a.Id] = new Fed
                 {
                     Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1, EntityId.None, 0, MotionFlags.None),
-                    Turn = CharacterTurn.At(0f), Tick = tick,
+                    Turn = CharacterTurn.At(yaw), Tick = tick,
                 };
                 // Animal::ctor S 006ce090: animIds[0] with no draw
                 layer.Play(a.Id.Value, new ClipRequest("Stand1", tick, false));
                 break;
             }
+            // turned where it stands (the map editor): at once, as it was made
+            case EntityTurned t when animals.TryGetValue(t.Id, out var still) && !still.Walking && !still.Dead:
+                still.Turn = CharacterTurn.At(t.Direction is { } to ? MapObjectPlacer.YawOf(to) : 0f);
+                layer.Sample(t.Id.Value, tick, new CharacterPose(World(geometry, still.Last.From), still.Turn.Current), snap: true);
+                break;
             case EntityRemoved r when r.Kind == EntityKind.Animal:
                 if (animals.Remove(r.Id)) layer.Remove(r.Id.Value);
                 break;

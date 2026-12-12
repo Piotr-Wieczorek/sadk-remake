@@ -1,0 +1,40 @@
+// Texte von core.mapeditor für die Objekte, die nur das Kartenformat des Remakes enthält: Gebäude, Schiffe, Truhen (Schlüssel TAB Text); {0}, {1}, ... füllt der Code
+!core.mapeditor.placed.notribe	Spieler {0} hat noch kein Volk: wähle es unter Startpositionen
+!core.mapeditor.placed.building.outsidemap	{0}: außerhalb der Karte
+!core.mapeditor.placed.building.notribe	Spieler {1} hat noch kein Volk: wähle es unter Startpositionen
+!core.mapeditor.placed.building.othertribe	{0}: das Volk von Spieler {1} baut es nicht
+!core.mapeditor.placed.building.otherplayersland	{0}: dieses Land gehört einem anderen Spieler
+!core.mapeditor.placed.building.notownland	{0}: das ist nicht das Land von Spieler {1}; setze zuerst ein Hauptquartier oder ein Militärgebäude
+!core.mapeditor.placed.building.tooclose	{0}: zu nah an einem anderen Hauptquartier oder Militärgebäude (vier Felder müssen dazwischen liegen)
+!core.mapeditor.placed.building.noroom	{0}: kein Platz hier (Hang, Wasser, falscher Untergrund oder etwas im Weg)
+!core.mapeditor.placed.tribe.kept	Spieler {0} hat Gebäude auf der Karte: entferne sie, bevor du das Volk änderst
+!core.mapeditor.placed.ship.nocoast	Dieses Schiff sinkt kurz nach dem Spielstart: auf {1} Felder Wasserweg gibt es keine Küste von Spieler {0}
+!core.mapeditor.placed.left	{0} Objekte ausgelassen. {1}
+!core.mapeditor.placed.left.building	Gebäude bei ({0}, {1}) ausgelassen: es darf dort nicht stehen
+!core.mapeditor.placed.left.notribe	Gebäude bei ({0}, {1}) ausgelassen: sein Spieler hat kein Volk
+!core.mapeditor.placed.left.tribe	Gebäude bei ({0}, {1}) ausgelassen: das Volk seines Spielers hat kein solches
+!core.mapeditor.placed.left.ship	Schiff bei ({0}, {1}) ausgelassen: dort ist kein freies Wasser, oder sein Spieler hat kein Volk
+!core.mapeditor.placed.left.chest	Truhe bei ({0}, {1}) ausgelassen: sie darf dort nicht stehen
+!core.mapeditor.placed.owner	Gebäude und Schiffe für
+!core.mapeditor.placed.owner.tip	Wem die kopierten Gebäude und Schiffe gehören; aus dem Gebäude eines anderen Volkes wird das gleichnamige des eigenen
+!core.mapeditor.placed.owner.same	Ihren eigenen Spieler
+!core.mapeditor.placed.owner.nearest	Nächste Startposition
+!core.mapeditor.placed.ofplayer	{0} (Spieler {1})
+!core.mapeditor.placed.chest	Truhe: {0}
+!core.mapeditor.placed.resize.building	Das Gebäude {0} bei {1}, {2} hat auf der neuen Karte keinen Platz oder keinen Spieler.
+!core.mapeditor.placed.resize.ship	Das Schiff bei {0}, {1} hat auf der neuen Karte keinen Platz oder keinen Spieler.
+!core.mapeditor.placed.resize.chest	Die Truhe bei {0}, {1} hat auf der neuen Karte keinen Platz.
+!core.mapeditor.placed.check.nostart	Spieler {0} hat {1} Gebäude und {2} Schiffe auf der Karte, aber keine Startposition: kein Spiel hat diesen Spieler.
+!core.mapeditor.placed.check.ground	{0} bei {1}, {2}: dort verläuft jetzt Wasser oder eine Klippe.
+!core.mapeditor.placed.check.uneven	{0} bei {1}, {2}: der Boden darunter ist nicht mehr eben.
+!core.mapeditor.placed.check.land	{0} bei {1}, {2} steht nicht auf dem Land von Spieler {3}: ein Spiel reißt es sofort ab.
+!core.mapeditor.placed.check.onstart	{0} bei {1}, {2} steht, wo das Hauptquartier von Spieler {3} hinkommt: verschiebe es, oder gib dem Spieler ein Hauptquartier auf der Karte.
+!core.mapeditor.placed.check.chestonstart	Die Truhe bei {0}, {1} steht, wo das Hauptquartier von Spieler {2} hinkommt: ein Spiel lässt sie aus.
+!core.mapeditor.placed.check.shipland	Das Schiff von Spieler {2} bei {0}, {1} liegt nicht auf Wasser: ein Spiel lässt es aus.
+!core.mapeditor.placed.check.shipsinks	Das Schiff von Spieler {2} bei {0}, {1} findet auf {3} Felder keine Küste seines Spielers und sinkt kurz nach dem Start.
+!core.mapeditor.placed.check.chestground	Die Truhe bei {0}, {1} steht auf einem Feld, das niemand betreten kann.
+!core.mapeditor.placed.check.unknownbuilding	{1} Gebäude des Typs {0}, den keine geladene Mod hat: die Karte behält sie, ein Spiel lässt sie aus.
+!core.mapeditor.placed.check.unknowngood	{1} Truhen mit {0}, einer Ware, die keine geladene Mod hat: die Karte behält sie, ein Spiel lässt sie aus.
+!core.mapeditor.stats.group.buildings	Gebäude
+!core.mapeditor.stats.ship	Schiffe
+!core.mapeditor.stats.goodschest	Truhen mit Waren

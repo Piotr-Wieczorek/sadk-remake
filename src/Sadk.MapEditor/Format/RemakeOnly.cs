@@ -29,7 +29,8 @@ public sealed record RemakeOnlyUse(string Kind, RegistryEntry Entry, int Count)
 /// map is set to Original: the registry entries only a mod brings that its cells and objects use (each replaced by a base entry
 /// or removed, <see cref="RemakeOnly.Replace"/>), and the package's parts the original files do not carry (<see cref="Notes"/>:
 /// bundled mods, the map's own assets, required mods, the environment's additions, a script that is not the original's; what
-/// becomes of each is said in the note). The map info's references to a mod's tribes, goods or sacrifices are listed here too
+/// becomes of each is said in the note). <see cref="Sections"/>: what the map's sections hold (<see cref="MapSectionParts"/>). The map
+/// info's references to a mod's tribes, goods or sacrifices are listed here too
 /// and are an error of Check map's original rules (map-format.md §7 X16); [TODO] their replacement in the dialog, with the map
 /// info editor (version 3, the players' settings).
 /// </summary>
@@ -62,7 +63,12 @@ public sealed class RemakeOnly
     /// </summary>
     public List<(string Key, string Argument)> Notes { get; } = new();
 
-    public bool IsEmpty => Uses.Count == 0 && Notes.Count == 0;
+    /// <summary>
+    /// What the map's sections hold (<see cref="MapSectionParts.Survey"/>), which the Original format has no place for.
+    /// </summary>
+    public List<SectionUse> Sections { get; } = new();
+
+    public bool IsEmpty => Uses.Count == 0 && Notes.Count == 0 && Sections.Count == 0;
 
     /// <summary>
     /// Surveys a map: the world being edited, the catalog that tells the base game's entries from the mods'

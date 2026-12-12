@@ -411,7 +411,7 @@ public partial class Boot : Node
     /// seconds from the end of the start (whatever the game speed, also while paused): <c>&lt;seconds&gt; &lt;intent&gt;</c>
     /// emits an intent, <c>&lt;seconds&gt; press &lt;button text&gt;</c> presses a visible button as <c>--press</c> does,
     /// <c>&lt;seconds&gt; click &lt;x&gt; &lt;y&gt; [right]</c> clicks the mouse at a point of the window (through the viewport's
-    /// input, as a real click), <c>&lt;seconds&gt; wheel &lt;x&gt; &lt;y&gt; up|down [n]</c> turns the mouse wheel there by <c>n</c> notches
+    /// input, as a real click), <c>&lt;seconds&gt; wheel &lt;x&gt; &lt;y&gt; up|down [n] [shift]</c> turns the mouse wheel there by <c>n</c> notches
     /// (1 by default, one a frame), <c>&lt;seconds&gt; drag &lt;x0&gt; &lt;y0&gt; &lt;x1&gt; &lt;y1&gt; left|right|middle [frames]</c> holds a
     /// mouse button pressed at the first point and moves it by the way to the second (10 frames by default), <c>&lt;seconds&gt; move &lt;x&gt; &lt;y&gt;</c> moves the mouse
     /// there, <c>&lt;seconds&gt; hold &lt;name&gt; &lt;seconds&gt;</c> holds a
@@ -485,11 +485,13 @@ public partial class Boot : Node
                     var notch = words[3] == "up" ? MouseButton.WheelUp : MouseButton.WheelDown;
                     int notches = words.Length > 4 && int.TryParse(words[4], out int n) ? n : 1;
                     var wat = new Vector2(wx, wy);
+                    // a modifier held with it: wheel 800 450 up 3 shift
+                    bool wheelShift = words.Length > 5 && words[5].Equals("shift", StringComparison.OrdinalIgnoreCase);
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = wat, GlobalPosition = wat });
                     for (int i = 0; i < notches; i++)
                     {
-                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = true, Factor = 1, Position = wat, GlobalPosition = wat });
-                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = false, Factor = 1, Position = wat, GlobalPosition = wat });
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = true, Factor = 1, ShiftPressed = wheelShift, Position = wat, GlobalPosition = wat });
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = false, Factor = 1, ShiftPressed = wheelShift, Position = wat, GlobalPosition = wat });
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     break;
@@ -588,11 +590,12 @@ public partial class Boot : Node
 
     /// <summary>
     /// The script's mouse to a point of the window: the system's pointer where there is one (its motion reaches the game as a
-    /// player's does, and the viewport's mouse position follows it), else a motion event.
+    /// player's does, and the viewport's mouse position follows it), else a motion event (no window, and Wayland, where a program
+    /// may not move the pointer).
     /// </summary>
     static void MoveMouse(Vector2 to, Vector2 relative, MouseButtonMask mask)
     {
-        if (DisplayServer.GetName() != "headless") Input.WarpMouse(to);
+        if (DisplayServer.GetName() is not ("headless" or "Wayland")) Input.WarpMouse(to);
         else Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = relative, ButtonMask = mask });
     }
 

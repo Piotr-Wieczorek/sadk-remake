@@ -29,8 +29,24 @@ public sealed partial class MapSystem
     /// Announced as <see cref="MapChanged"/> on <see cref="MapLayer.Continents"/> over the whole map (a remake addition: the
     /// original notifies nobody; its debug overlay reads the grid every frame).
     /// </para>
+    /// <para>
+    /// In the map editor's world the chests of the map (<see cref="Chests.MapChests"/>) do not cut their cell out of its continent:
+    /// the map part holds none of them.
+    /// </para>
     /// </summary>
     public void RebuildContinents()
+    {
+        if (IsSetUp && World.TryGetSystem<Chests.ChestSystem>(out var chests))
+        {
+            var cells = chests.ClearMarks(gridStates, this);
+            PartitionContinents();
+            foreach (int i in cells) gridStates[i] |= GridBits.LogicObject;
+        }
+        else PartitionContinents();
+        World.Emit(new MapChanged(MapLayer.Continents, All));
+    }
+
+    void PartitionContinents()
     {
         Array.Fill(continents, -1);
         continentList.Clear();
@@ -42,7 +58,6 @@ public sealed partial class MapSystem
         landCells = 0;
         foreach (var c in continentList)
             if (!c.IsWater) landCells += c.CellCount;
-        World.Emit(new MapChanged(MapLayer.Continents, All));
     }
 
     /// <summary>

@@ -171,7 +171,7 @@ internal sealed partial class HelpWindow : Window
             }
 
         Head("!core.mapeditor.help.mouse");
-        foreach (var key in new[] { "left", "right", "middle", "shiftmiddle", "ctrlwheel", "rightbar" })
+        foreach (var key in new[] { "left", "right", "middle", "shiftmiddle", "ctrlwheel", "shiftwheel", "rightbar" })
             Row(Locale.Fetch($"!core.mapeditor.help.mouse.{key}"), Locale.Fetch($"!core.mapeditor.help.mouse.{key}.what"));
 
         Head("!core.mapeditor.help.modes");

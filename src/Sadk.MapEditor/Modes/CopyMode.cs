@@ -195,8 +195,10 @@ public sealed class CopyMode : EditorMode
             return true;
         }
         BeginStroke("!core.mapeditor.copy.paste");
-        copy.Paste(Context.Edit, Context.Reach, p.Cell, Paste);
+        var placed = PlacedPastes.For(Context);
+        copy.Paste(Context.Edit, Context.Reach, p.Cell, Paste, placed);
         EndStroke();
+        PlacedPastes.Say(Context, placed);
         return true;
     }
 }

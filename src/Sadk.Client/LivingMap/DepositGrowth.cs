@@ -1,4 +1,5 @@
 using Core.Game.Entities;
+using Core.Game.Map;
 using Godot;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Objects;
@@ -39,6 +40,8 @@ public sealed class DepositGrowth
     // the sink of the followed deposits that fall (their last depletion)
     readonly Dictionary<EntityId, float> sinks = new();
     readonly List<EntityId> done = new();
+    // the followed deposits turned since the last update, whose object has the new yaw already
+    readonly HashSet<EntityId> turned = new();
 
     public DepositGrowth(MapObjectVisuals visuals) => this.visuals = visuals;
 
@@ -84,6 +87,9 @@ public sealed class DepositGrowth
                 break;
             case DepositDepleted d:
                 followed.TryAdd(d.Id, null);
+                break;
+            case EntityTurned t when followed.ContainsKey(t.Id):
+                turned.Add(t.Id);
                 break;
             case EntityRemoved r when r.Kind == EntityKind.Deposit:
                 followed.Remove(r.Id);
@@ -155,6 +161,7 @@ public sealed class DepositGrowth
             }
             var basis = placed ?? record.Transform;
             if (placed is null) followed[id] = basis;
+            else if (turned.Contains(id)) followed[id] = basis = ObjectLayer.Facing(basis, record.Yaw);
             var t = basis;
             var type = map.Settings.Elements.TryGetValue(record.Element, out var element) ? element.Type : null;
             if (visuals.GrowthOf(type) is { } f && growth.Growth < 1.0f)
@@ -179,6 +186,7 @@ public sealed class DepositGrowth
             }
             if (growth.Growth >= 1.0f && growth.DepletedTicks == 0) done.Add(id);
         }
+        turned.Clear();
         foreach (var id in done) followed.Remove(id);
         foreach (var (id, fall) in falls)
         {

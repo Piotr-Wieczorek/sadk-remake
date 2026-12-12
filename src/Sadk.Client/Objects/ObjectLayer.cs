@@ -29,6 +29,16 @@ public sealed class MapObjectRecord
     public (int X, int Y) Region { get; internal set; }
 
     /// <summary>
+    /// The yaw a placed object stands with, in radians as the original draws it (a Godot turn by its negative): the direction the map
+    /// gives it (<see cref="PlacementRequest.Direction"/>), else its draw's. 0 for one added with a transform.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public float Yaw { get; internal set; }
+
+    // the yaw of its draw, which it takes again when its direction goes
+    internal float DrawnYaw;
+
+    /// <summary>
     /// <c>COLOR</c> of the instance (renderer.md §7.4): rgb owner colour, a level fade.
     /// </summary>
     public Color Colour { get; internal set; } = Colors.White;
@@ -196,6 +206,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         {
             source.Added += Put;
             source.Removed += Take;
+            source.Turned += Turn;
         }
     }
 
@@ -208,9 +219,26 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
         // an owned object (a flag) carries its owner's colour in COLOR (S 00682ca0: Player::GetColorEntry)
         Color? colour = request.Owner >= 0 && source is not null ? source.ColourOf(request.Owner) : null;
-        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour,
-            new FinePos(request.Vx, request.Vy));
+        if (!AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour,
+            new FinePos(request.Vx, request.Vy))) return;
+        var r = records[o.Id];
+        r.Yaw = o.Yaw;
+        r.DrawnYaw = o.DrawnYaw;
     }
+
+    // a placed object turned to the direction the map gives it, or back to its draw's: its instance alone changes
+    void Turn(ObjectId id, int? direction)
+    {
+        if (!records.TryGetValue(id, out var r)) return;
+        r.Yaw = direction is { } d ? MapObjectPlacer.YawOf(d) : r.DrawnYaw;
+        UpdateObject(id, Facing(r.Transform, r.Yaw));
+    }
+
+    /// <summary>
+    /// A placed object's transform with another yaw (<see cref="MapObjectRecord.Yaw"/>), its place and its scales kept.
+    /// </summary>
+    public static Transform3D Facing(Transform3D t, float yaw) =>
+        new(new Basis(Vector3.Up, -yaw) * Basis.FromScale(t.Basis.Scale), t.Origin);
 
     void Take(ObjectId id)
     {
@@ -223,6 +251,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         {
             source.Added -= Put;
             source.Removed -= Take;
+            source.Turned -= Turn;
             source = null;
         }
         placer = null;

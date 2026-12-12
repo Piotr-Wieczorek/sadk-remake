@@ -29,6 +29,11 @@ public interface IEditorMode : IDisposable
     bool HasRadius => false;
 
     /// <summary>
+    /// Whether the mode uses Shift + scroll (Add turns the object under the cursor): the camera leaves it to the mode then.
+    /// </summary>
+    bool TakesShiftScroll => false;
+
+    /// <summary>
     /// An input event over the map that the interface did not take; true when the mode used it.
     /// </summary>
     bool Input(InputEvent e, EditorPoint? at) => false;
@@ -68,6 +73,7 @@ public abstract class EditorMode : IEditorMode
     public virtual Control? Options() => null;
     public virtual string Help => "";
     public virtual bool HasRadius => false;
+    public virtual bool TakesShiftScroll => false;
     public virtual bool Input(InputEvent e, EditorPoint? at) => false;
 
     public virtual void Process(double delta, EditorPoint? at) => DrawCursor(at);

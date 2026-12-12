@@ -37,8 +37,8 @@ public interface IEditObjectKind
 }
 
 /// <summary>
-/// The entity kinds the map editor's undo handles (<see cref="IEditObjectKind"/>), by kind: core.game's deposits, doodads and
-/// animals from the start; a mod registers its own kinds (and core.game's other map objects, which the editor's modes register
+/// The entity kinds the map editor's undo handles (<see cref="IEditObjectKind"/>), by kind: core.game's deposits, doodads,
+/// animals, buildings, chests and ships from the start; a mod registers its own kinds (and core.game's other map objects, which the editor's modes register
 /// as they come) and disposes the registration in its <c>OnUnload</c>:
 /// <code><![CDATA[
 /// ctx.Own(EditObjectKinds.Register(new MyBeaconKind()));
@@ -48,7 +48,7 @@ public interface IEditObjectKind
 public static partial class EditObjectKinds
 {
     static readonly object gate = new();
-    static readonly List<IEditObjectKind> kinds = [new DepositKind(), new DoodadKind(), new AnimalKind()];
+    static readonly List<IEditObjectKind> kinds = [new DepositKind(), new DoodadKind(), new AnimalKind(), new BuildingKind(), new ChestKind(), new ShipKind()];
 
     /// <summary>
     /// Registers a kind; one of the same <see cref="IEditObjectKind.Kind"/> registered before is covered until this registration

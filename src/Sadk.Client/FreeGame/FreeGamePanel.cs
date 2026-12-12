@@ -43,6 +43,11 @@ public sealed partial class FreeGamePanel : Control
     public const string PlayerEntry = "!Player";
 
     /// <summary>
+    /// The tooltip of a tribe the map fixes (the remake's own, <see cref="FreeGameSetup.FixedTribe"/>; the lobby's rooms show it too).
+    /// </summary>
+    public const string FixedTribeTip = "!core.game.freegame.tribefixed";
+
+    /// <summary>
     /// The panel's fade in and out (S 005de8e0, S 005e8050: 0.2 s).
     /// </summary>
     public const float FadeSeconds = 0.2f;
@@ -350,7 +355,10 @@ public sealed partial class FreeGamePanel : Control
         if (row.Tribe is not null)
         {
             row.Tribe.Selected = setup.TribeEntry(r);
-            row.Tribe.Enabled = active;
+            // a tribe the map fixes (map-editor.md §6) is shown and nobody's to change
+            bool locked = setup.FixedTribe(r) is not null;
+            row.Tribe.Enabled = active && !locked;
+            row.Tribe.Tip = locked ? FixedTribeTip : null;
         }
         for (int i = 0; i < row.Teams.Length; i++) row.Teams[i].Visible = i == slot.Team + 1;
         var colour = palette(slot.Colour);

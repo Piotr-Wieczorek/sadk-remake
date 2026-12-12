@@ -136,7 +136,15 @@ public enum RemoveReason : byte
 /// needs more at emission (a sea route's path); consumers that know only this record still get the common part.
 /// </summary>
 [ModApi]
-public record EntityAdded(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason) : SimEvent;
+public record EntityAdded(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason) : SimEvent
+{
+    /// <summary>
+    /// The direction the map gives the entity, in degrees (0 to 359, clockwise seen from above; 0 towards the higher rows), null for
+    /// one without a direction of its own: the presentation turns it then, as the original does.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public int? Direction { get; init; }
+}
 
 /// <summary>
 /// An entity went away (sim-boundary.md §5.1), with what its consumer needs at emission, since the entity is gone when

@@ -16,7 +16,7 @@ namespace Core.MapEditor.Resize;
 
 /// <summary>
 /// What a resize could not carry over, or warns about (map-editor.md §3.5): what it is (<see cref="Kind"/>: <c>start</c>,
-/// <c>harbour</c>, <c>route</c>, <c>point</c>, <c>chest</c>, <c>objects</c>, <c>resources</c>, <c>section</c>, <c>script</c>), the
+/// <c>building</c>, <c>ship</c>, <c>goodschest</c>, <c>harbour</c>, <c>route</c>, <c>point</c>, <c>chest</c>, <c>objects</c>, <c>resources</c>, <c>section</c>, <c>script</c>), the
 /// text, and the cell on the old map it concerns, when there is one.
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -51,17 +51,16 @@ public sealed record ResizeOutcome(EditorSession Session, IReadOnlyList<ResizeNo
 /// back where it lay without the editor tools' tests (only the harbours and routes keep theirs): the shipped maps keep deposits
 /// on the shore and fish away from it, which the tools would refuse, and a resize does not take away what the map's author
 /// put there.</item>
-/// <item>The map's sections move with it, each by its owner (<see cref="World.MoveSections"/>); one whose mod is not loaded is
-/// kept as it is and noted.</item>
-/// <item>The named points move with the map.</item>
+/// <item>The map's sections move with it, each by its owner (<see cref="World.MoveSections"/>: the named points, a mod's layer);
+/// one whose mod is not loaded is kept as it is and noted. The buildings, ships and chests are placed again instead
+/// (<see cref="Carry.Placed"/>), by their rules, for the numbers their players have on the new map.</item>
 /// </list>
 /// What the map file keeps beside these (the map info, the slots, the starting goods and sacrifices, the id counter) is taken
 /// over as it was. The environment goes along when the history moves to the new session, its zones moved and scaled with the map
 /// (<see cref="ResizeStep.Commit"/>, <see cref="ResizeStep.ZoneMap"/>).
-/// [TODO] buildings, ships and chests as objects (version 3, the sectioned format: a version-2 map keeps none).
 /// </summary>
 [ModApi(Since = "0.3")]
-public static class MapResize
+public static partial class MapResize
 {
     /// <summary>
     /// How far a stretched start position looks for a cell where it fits (cells).
@@ -141,6 +140,7 @@ public static class MapResize
         var notes = new List<ResizeNote>();
         var map = Grids(old, plan, registry);
         map.Sections.PutAll(from.World.MoveSections(old.Sections, new PlanMove(plan)));
+        KeepUnknownPlaced(map, registry);
         foreach (var s in from.World.KeptSections)
             notes.Add(new ResizeNote("section", F("!core.mapeditor.resize.note.section", s.Id, s.Owner.Length > 0 ? s.Owner : "?")));
         var session = EditorSession.Open(catalog, registry, from.Loaded with { Map = map });
@@ -167,14 +167,8 @@ public static class MapResize
         edit.Map.RebuildContinents();
         session.Follow(from);
         MoveCliffs(from.Cliffs, plan, session.Cliffs);
-        var moved = new List<NamedPoint>();
-        foreach (var p in from.NamedPoints.All)
-        {
-            var at = plan.CellToNew(p.Cell);
-            if (plan.InNew(at)) moved.Add(p with { Cell = at });
-            else notes.Add(new ResizeNote("point", F("!core.mapeditor.resize.note.point", p.Name), p.Cell));
-        }
-        if (moved.Count > 0) session.NamedPoints.Load(Points(moved));
+        foreach (var p in from.Edit.Points.All)
+            if (!plan.InNew(plan.CellToNew(p.Cell))) notes.Add(new ResizeNote("point", F("!core.mapeditor.resize.note.point", p.Name), p.Cell));
         notes.AddRange(ScriptNotes(from.Loaded));
         return new ResizeOutcome(session, Order(notes));
     }
@@ -189,12 +183,7 @@ public static class MapResize
             plan.VertexToNew(vertex) is var v && v.X >= 0 && v.Y >= 0 && v.X < plan.VertexWidth && v.Y < plan.VertexHeight ? v : null;
     }
 
-    // the named points as the sidecar part keeps them
-    static System.Xml.Linq.XElement Points(IEnumerable<NamedPoint> points) =>
-        new("Part", points.Select(p => new System.Xml.Linq.XElement("Point", new System.Xml.Linq.XAttribute("name", p.Name),
-            new System.Xml.Linq.XAttribute("x", p.Cell.X), new System.Xml.Linq.XAttribute("y", p.Cell.Y))));
-
-    static readonly string[] KindOrder = ["start", "harbour", "route", "point", "chest", "objects", "resources", "section", "script"];
+    static readonly string[] KindOrder = ["start", "building", "ship", "goodschest", "harbour", "route", "point", "chest", "objects", "resources", "section", "script"];
 
     static List<ResizeNote> Order(List<ResizeNote> notes) =>
         notes.Select((n, i) => (n, i)).OrderBy(x => Array.IndexOf(KindOrder, x.n.Kind) is var k and >= 0 ? k : KindOrder.Length)
@@ -207,7 +196,7 @@ public static class MapResize
     /// positions, harbours, routes, named points and chest positions outside the new map one by one, the other objects counted.
     /// Nothing for a stretch, which cuts nothing.
     /// </summary>
-    public static IReadOnlyList<ResizeNote> Cut(S2mMap old, IReadOnlyList<NamedPoint> points, ResizePlan plan)
+    public static IReadOnlyList<ResizeNote> Cut(S2mMap old, IReadOnlyList<MapPoint> points, ResizePlan plan, Registry? registry = null)
     {
         var notes = new List<ResizeNote>();
         if (plan.Stretch) return notes;
@@ -215,6 +204,7 @@ public static class MapResize
         for (int i = 0; i < old.Info.StartPositions.Count; i++)
             if (Out(old.Info.StartPositions[i]))
                 notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), Pos(old.Info.StartPositions[i])));
+        notes.AddRange(PlacedCut(old, plan, registry));
         var cutHarbours = new HashSet<long>();
         foreach (var h in old.Harbors)
             if (Out(h.Cell))
@@ -430,12 +420,20 @@ public static class MapResize
 
     // ── The carry-over through set-up mode ───────────────────────────────────────────────────────────────────────────
 
-    sealed class Carry(S2mMap old, ResizePlan plan, MapEditing edit, Registry registry, List<ResizeNote> notes)
+    sealed partial class Carry(S2mMap old, ResizePlan plan, MapEditing edit, Registry registry, List<ResizeNote> notes)
     {
         readonly MapSystem map = edit.Map;
         readonly Random random = new(plan.Seed);
         readonly Dictionary<long, EntityId> harbours = new();
+        readonly GivenDirections directions = MapDirections.Of(old);
         int notPlaced, cut, thinned, added;
+
+        // an object put down keeps the direction the old map gives it (a stretch turns nothing); whether it was put down
+        bool Keep(EntityId made, EntityKind kind, RegistryEntry type, Cell from)
+        {
+            if (made.IsValid && directions.Find(kind, type.Key, from.X, from.Y) is { } d) edit.Turn(made, d);
+            return made.IsValid;
+        }
 
         // placed freely an object goes back where it lay, as the map's author put it (the shipped maps keep deposits on the shore
         // and fish away from it, where the editor's own tools would refuse them); stretched it takes a new place by the rules
@@ -449,12 +447,14 @@ public static class MapResize
             Resources();
             Harbours();
             Routes();
+            Placed();
             Cells(old.Deposits.Select(d => (d.PropertyId, d.Cell, (object)d)), BaseKinds.Deposit, (type, c, src) =>
-                Rule(edit.CanPlaceDeposit(c, type)) && edit.AddDeposit(type, c, ((Sadk.Formats.Map.Deposit)src).Growth >= 1).IsValid);
-            Cells(old.Spawns.Select(s => (s.PropertyId, s.Cell, (object)s)), BaseKinds.SpawnPointType, (type, c, _) =>
-                Rule(edit.CanPlaceSpawn(c)) && edit.AddSpawn(type, c).IsValid);
-            Cells(old.Animals.Select(a => (a.PropertyId, a.Home, (object)a)), BaseKinds.Animal, (type, c, _) =>
-                Rule(edit.CanPlaceAnimal(c)) && edit.AddAnimal(type, c).IsValid);
+                Rule(edit.CanPlaceDeposit(c, type)) && src is Sadk.Formats.Map.Deposit d
+                && Keep(edit.AddDeposit(type, c, d.Growth >= 1), EntityKind.Deposit, type, d.Cell));
+            Cells(old.Spawns.Select(s => (s.PropertyId, s.Cell, (object)s)), BaseKinds.SpawnPointType, (type, c, src) =>
+                Rule(edit.CanPlaceSpawn(c)) && Keep(edit.AddSpawn(type, c), EntityKind.SpawnPoint, type, ((Sadk.Formats.Map.Spawn)src).Cell));
+            Cells(old.Animals.Select(a => (a.PropertyId, a.Home, (object)a)), BaseKinds.Animal, (type, c, src) =>
+                Rule(edit.CanPlaceAnimal(c)) && Keep(edit.AddAnimal(type, c), EntityKind.Animal, type, ((Sadk.Formats.Map.Animal)src).CurrentCell));
             Cells(old.Ambients.Select(a => (a.Type, a.Cell, (object)a)), BaseKinds.Sound, (type, c, _) =>
             {
                 if (!Rule(edit.CanPlaceAmbient(c))) return false;
@@ -745,8 +745,7 @@ public static class MapResize
                     bool Put(FinePos v)
                     {
                         if (!Rule(edit.CanPlaceDoodad(type, v))) return false;
-                        edit.AddDoodad(type, v);
-                        return true;
+                        return Keep(edit.AddDoodad(type, v), EntityKind.Doodad, type, d.FinePos);
                     }
                     int copies = Copies();
                     if (copies == 0) continue;

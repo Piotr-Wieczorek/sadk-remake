@@ -4,7 +4,8 @@ The remake's map editor: making and changing maps for the remake, and the map pa
 with it (bundled mods, C# map scripts). A draft of the maintainer's plan (2026-12-10), not complete; the UI follows a
 contributor's sketch. Decisions still open are listed in §8; what each version holds, and what is built, in §9.
 
-Related: the original's own editor, hidden in the client, is specified in [sadk-resurrected `docs/sim/map-editor-devtools.md`](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/sim/map-editor-devtools.md)
+Related: the original's own editor, hidden in the client, is specified in [sadk-resurrected
+`docs/sim/map-editor-devtools.md`](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/sim/map-editor-devtools.md)
 (tool modes, brushes, generators, batch editing, saving); map packages in [assets.md](assets.md) §7; mod packages and
 trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
 
@@ -138,7 +139,7 @@ Fields too long for the bar are cut, and the whole text is in the field's toolti
 | Slope | the steepest height difference to the neighbours, and the slope class the game derives from it (map-format.md §5.3, `Elevation_HeightDiffToSlopeClass` S 00675d30) | |
 | Ground | the cell's texture and its flags: blocked, building spot, mining ground, ship ground, water, shore, cliff | on |
 | Resource | the ground resource and its amount | |
-| Objects | the deposits, doodads, animals, spawn points (caves), harbours and chests on the cell, by name | |
+| Objects | the deposits, doodads, animals, spawn points (caves) and harbours on the cell, by name; a building (on every cell it covers) and a ship with its player, a chest with its content | |
 | Building spot | the largest building that fits on the cell, as the View menu's Building spots shows it | |
 | Player area | whose start area the cell lies in (the nearest start position), and the distance to that start position | |
 | Zone | the environment zone at the cursor (§3.3) | |
@@ -517,7 +518,8 @@ its icon a triangle and its mirror image on either side of a dashed line; the Ed
 panel asks two questions in words; the map view and the minimap show the result before Apply: the original part lit white, its
 copies blue, a copy switched off faint, and the start positions the copies make in blue with their players' numbers. Apply (its
 button, Enter or a click on the original part) is one undoable step (§5). [implemented: `Core.MapEditor.Mirror` (`MirrorMode`,
-`MirrorSymmetry`, `MirrorPlan`, `MirrorFits`, `LatticeMap`, `SymmetryPicture`, `PartTurn`, `MirrorApply`); the parts on the minimap through `EditorContext.MinimapMarks`;
+`MirrorSymmetry`, `MirrorPlan`, `MirrorFits`, `LatticeMap`, `SymmetryPicture`, `PartTurn`, `MirrorApply`); the parts on the
+minimap through `EditorContext.MinimapMarks`;
 tests `MirrorTests`]
 
 **1. What to do**
@@ -534,7 +536,9 @@ tests `MirrorTests`]
   |---|---|---|
   | 2 | across one line: upright, 30°, 60°, level, 120° or 150° from upright | by 180°, the halves cut along one of the same six lines |
   | 3 | none (three mirrors make six parts) | by 120°, the first cut upright, 30°, 60° or level |
-  | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the half turn | by 90°, the first cut upright, 30° or 60° from upright (the maintainer's tester, 2026-12-12): not exact, the grid has no quarter turn (below) |
+  | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the
+  half turn | by 90°, the first cut upright, 30° or 60° from upright (the maintainer's tester, 2026-12-12): not exact, the grid
+  has no quarter turn (below) |
   | 6 | across three lines 60° apart, the first upright or 30° from upright | by 60°, the first cut upright or 30° from upright |
 
   A large picture of the open map in its proportions shows the chosen symmetry: its parts as the map view colours them, an F in
@@ -551,11 +555,17 @@ tests `MirrorTests`]
   |---|---|
   | Left and right | 2, mirrored across the upright line between the left and the right half |
   | Top and bottom | 2, mirrored across the level line between the top and the bottom half |
-  | Turned half round | 2, turned by 180° about the map's centre: each player's side is the other's, seen from the opposite edge; cut upright or level (at first the cut that splits the map's longer side) |
+  | Turned half round | 2, turned by 180° about the map's centre: each player's side is the other's, seen from the opposite edge;
+  cut upright or level (at first the cut that splits the map's longer side) |
   | Four quarters, mirrored | 4, mirrored across the upright and the level line (DnG's first preset) |
   | Four quarters, turned | 4, turned by 90°, 180° and 270°; not exact on this grid (below) |
-  | Line tilted 30° from upright | 2, mirrored across the line 30° from upright (the maintainer's tester, 2026-12-11: "both players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the footprint at its image |
-  | Line tilted 60° from upright | 2, mirrored across the line 60° from upright (30° from level), its left end up: it does not keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven (below) |
+  | Line tilted 30° from upright | 2, mirrored across the line 30° from upright (the maintainer's tester, 2026-12-11: "both
+  players or teams on such map will have completely identical sides"): the line runs along direction 1 ↔ 4 of the hex grid, the
+  way from a building's anchor to its flag, so the mirror keeps that direction and takes every building's footprint onto the
+  footprint at its image |
+  | Line tilted 60° from upright | 2, mirrored across the line 60° from upright (30° from level), its left end up: it does not
+  keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven
+  (below) |
   | Four parts between two tilted lines | 4, mirrored across the lines 60° and 150° from upright (the parts left, bottom, right and top) |
 
   The first five lie between the cells as well as through them (the grid's table below), and so do the tilted cuts of the turn by
@@ -595,15 +605,21 @@ Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 | Environment zones | a zone on a copy's part goes, a zone of the original part gets a copy at its mirrored place (radii and values kept), in the same undo step as the mirror [implemented: `MirrorZones`] |
 
 Models are never drawn mirrored (writing and light would be wrong): a harbour at a mirrored place is turned to face the mirrored
-way. The map keeps no heading for its other objects [known: a doodad's or deposit's turn is drawn from the renderer's random
-numbers within its landscape element's range, `MapObjLayer::AddInstance` S 0068dd40, read 2026-12-11; an animal's follows its
-steps], so they need no turn.
+way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. The others keep the turn
+the renderer draws for them.
 
 **Players**: a table names, for every start position in the original part, the player who owns it and its copy in each copied
 part. It is filled in by the start positions' numbers (player 1's quarter gives players 2, 3 and 4 in the copies) and can be
 changed; two start positions with the same number are refused. Start positions outside the parts the copies replace keep their
-order after the numbered ones. A map keeps no building and its harbours belong to no player (their flag is placed in a
-match), so the start positions are the only players' objects a mirror numbers. [implemented]
+order after the numbered ones. Harbours belong to no player (their flag is placed in a match). [implemented]
+
+**Buildings, ships and chests** (§6) are layers of Copy's "What is copied", so they are mirrored with the ground [implemented:
+`MirrorOwners`, `MapCopy.Placed`]. A copied building or ship belongs to the player whom the copy's start position makes of its
+own; what a player has in the original part without starting there goes to the counterpart (with two players, what player 2 has
+in player 1's half is mirrored for player 1), and when the table changes an original player's number, the originals change hands
+with it. A building of another tribe becomes that tribe's of the same name. A building stands with its cells and flag on fixed
+sides, so it goes on the mirrored cell or the one beside it whose cells match the mirrored ones best; one that does not fit, or
+whose player has no tribe or no such building, is left out and listed.
 
 **The grid** [PROVEN: `MirrorTests` over every cell of the shipped maps' sizes, 100 × 100, 110 × 110, 115 × 115, 118 × 118,
 120 × 120, 125 × 125, 130 × 130]: the map's rows of cells are offset by half a cell in turn (a cell's sample vertex is
@@ -629,7 +645,8 @@ the half its other coordinate points to; the lines between quarters go with the 
 them. About a cell the parts are the wedges between the rays from the centre at the angle and every `360° / parts` after it,
 numbered counter-clockwise from the first: a place on a ray of a turn lies in the part before it, so the turn carries it; on a
 mirror's ray it is its own image, in no part with two parts, else in the original when the ray bounds it, or in the part on the
-original's side of the ray's line; the centre is in the original (in no part with two). The heights and everything else on the vertex grid follow the same map and are exact wherever the cells are.
+original's side of the ray's line; the centre is in the original (in no part with two). The heights and everything else on the
+vertex grid follow the same map and are exact wherever the cells are.
 
 **The building spots** of the two sides after a tilted mirror [PROVEN: `MirrorTests.TheTiltedMirrorMakesTheSidesTheSame`
 on MP_2P_steinfjord. The line 30° from upright: of 4299 cells compared away from the line and the edges, 961 building spots,
@@ -664,17 +681,37 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
 
   | Layer | Stretched |
   |---|---|
-  | Heights | resampled on the vertex lattice by a cubic (Catmull–Rom) kernel along the rows (each with its half-step offset) and across them, clamped to the four nearest heights, so no peak or pit the map did not have; a check box scales the heights about the water level by the geometric mean of the two factors, so slopes keep their steepness |
+  | Heights | resampled on the vertex lattice by a cubic (Catmull–Rom) kernel along the rows (each with its half-step offset) and
+  across them, clamped to the four nearest heights, so no peak or pit the map did not have; a check box scales the heights about
+  the water level by the geometric mean of the two factors, so slopes keep their steepness |
   | Ground patterns | each cell takes the pattern of the old cell nearest to its scaled centre |
-  | Resources | each cell the old cell's; the user chooses to keep the amount per cell or the total of each field (the connected cells of one good: its total spread evenly over the cells it covers now, at most what a cell holds; a field with an unlimited cell keeps its amounts per cell); a cell keeps it where it is water or mining ground as the old one was, or where the editor's tool would put it (`CanHoldResourceAtCell` S 00674210), the rest are counted |
-  | Deposits, trees, stones, doodads, animals, caves, ambient sounds | at their scaled places, the nearest place where the game's rules let them stand (`CanPlaceDepositAt` S 0052eb10, `Map_IsCellFreeForSpawn` S 0052e4e0, `Map_IsCellWalkable` S 0052df20, `Ambients::FindAt` S 00536590, the doodad tool's rule S 00604dd0 mode 8); the user chooses to keep their number (spread out or closer together) or their density (each object copied the area ratio's number of times, rounded at random, the copies scattered within the area its old cell covers now: more on a bigger map, thinned on a smaller one), from a seed with the editor's random numbers |
-  | Start positions | at their scaled places, on the nearest cell (within 6) where a start fits (Check map's test: land, not blocked, room for a building); one that fits nowhere near stays where it landed and is listed; their order, so every player keeps the number |
-  | Harbours | at their scaled places, on the nearest cell (within 4) where `CanPlaceHarborAt` S 0052eda0 lets one stand, with its own facing or else the one that fits the shore there; one that fits nowhere near is listed |
-  | Ship routes | found anew between the new harbours, from the free exit nearest each old end through the old path's turns scaled (at least four cells apart), else directly; one that finds no way is listed |
+  | Resources | each cell the old cell's; the user chooses to keep the amount per cell or the total of each field (the connected
+  cells of one good: its total spread evenly over the cells it covers now, at most what a cell holds; a field with an unlimited
+  cell keeps its amounts per cell); a cell keeps it where it is water or mining ground as the old one was, or where the editor's
+  tool would put it (`CanHoldResourceAtCell` S 00674210), the rest are counted |
+  | Deposits, trees, stones, doodads, animals, caves, ambient sounds | at their scaled places, the nearest place where the game's
+  rules let them stand (`CanPlaceDepositAt` S 0052eb10, `Map_IsCellFreeForSpawn` S 0052e4e0, `Map_IsCellWalkable` S 0052df20,
+  `Ambients::FindAt` S 00536590, the doodad tool's rule S 00604dd0 mode 8); the user chooses to keep their number (spread out or
+  closer together) or their density (each object copied the area ratio's number of times, rounded at random, the copies scattered
+  within the area its old cell covers now: more on a bigger map, thinned on a smaller one), from a seed with the editor's random
+  numbers |
+  | Start positions | at their scaled places, on the nearest cell (within 6) where a start fits (Check map's test: land, not
+  blocked, room for a building); one that fits nowhere near stays where it landed and is listed; their order, so every player
+  keeps the number |
+  | Harbours | at their scaled places, on the nearest cell (within 4) where `CanPlaceHarborAt` S 0052eda0 lets one stand, with its
+  own facing or else the one that fits the shore there; one that fits nowhere near is listed |
+  | Ship routes | found anew between the new harbours, from the free exit nearest each old end through the old path's turns scaled
+  (at least four cells apart), else directly; one that finds no way is listed |
   | Named points, chest positions | the nearest cell |
-  | Drawn cliffs (Cliff mode) | an edge of the new map is drawn when its two cells' centres, taken back onto the old map, lie in two cells a drawn edge parts: placed freely the lines move whole, stretched a wall stays closed; added land gets none [implemented: `MapResize.MoveCliffs`] |
-  | Environment zones | centres moved with the map (stretched or placed), radii scaled by the stretch's geometric mean; the environment edited before the resize goes along, and undoing the resize shows the old map's as it was [implemented: `ResizeStep.ZoneMap`, `EditorSession.CarryEnvironment`] |
-  | Buildings, ships, chests as objects | [TODO] version 3 (a version-2 map keeps none) |
+  | Drawn cliffs (Cliff mode) | an edge of the new map is drawn when its two cells' centres, taken back onto the old map, lie in
+  two cells a drawn edge parts: placed freely the lines move whole, stretched a wall stays closed; added land gets none
+  [implemented: `MapResize.MoveCliffs`] |
+  | Environment zones | centres moved with the map (stretched or placed), radii scaled by the stretch's geometric mean; the
+  environment edited before the resize goes along, and undoing the resize shows the old map's as it was [implemented:
+  `ResizeStep.ZoneMap`, `EditorSession.CarryEnvironment`] |
+  | Buildings, ships, chests | the buildings, those that hold land first, on the nearest place (within two cells more than the
+  scaled gap) where their rule lets them stand, the ground levelled anew; ships and chests on the nearest free water and walkable
+  cell; what finds none is listed [implemented: `MapResize`, `Carry.Placed`] |
 
 - **Placed freely** (Stretch to fit off): the old map is a rectangle with its own picture that is dragged anywhere on
   the new one, also partly over its edge; the nine places of DnG's buttons remain as buttons and as snap points that pull
@@ -684,7 +721,9 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
   object is carried exactly, as the map's author put it (without the editor tools' tests: the shipped maps keep deposits on the
   shore and fish away from it, which the tools would refuse); routes go back as they lay (`MapEditing.PutRouteBack`: a shipped
   map's route may cross another). Whatever lies outside the new map is cut, and what is cut (start positions first, then
-  harbours, routes, named points, chest positions, the other objects counted) is listed before Apply (`MapResize.Cut`).
+  buildings, ships, chests, harbours, routes, named points, chest positions, the other objects counted) is listed before Apply
+  (`MapResize.Cut`). A building stands on its moved ground as it was levelled. What belongs to a player whose start position is
+  cut off goes too; the players after it take theirs along to their new numbers.
 - **The centre point** (the maintainer, 2026-12-10): where the old map's centre lies on the new map, typed as a cell
   (on the logical grid) as well as dragged, so a resize can be repeated exactly and a map keeps coordinates a script or
   an older version of the map relies on (moved by a known amount, shown in the dialog). The dialog's presets (kind `resize`)
@@ -708,7 +747,8 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
 data computed as a new map's (the pattern bits S 00673050, the water, shore and cliff bits and the construction flags
 S 00672f30, the continents), and puts everything on it through set-up mode (`MapResize.Run`); the map info, the slots, the
 starting goods and sacrifices and the id counter are taken over, and so are the map's package, name, format and companions
-(its environment file and script; the editor's sidecar with the named points and the drawn cliffs moved). The editor then opens on the new world as
+(its environment file and script; the map's sections, §6, and the editor's sidecar with the drawn cliffs moved). The editor then
+opens on the new world as
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
 
@@ -817,8 +857,26 @@ where any one may hold come in a later version [TODO]):
 | Set ground texture | to a texture, or one of several drawn by the seed (the cell's flags follow it, §3.6) | new |
 | Set resource | a resource and its amount (drawn between two values), or add to, take from, clear it, or change its kind | new |
 | Replace object | one kind by another, where the place holds it (Swap objects for the collected places only) | new |
-| Turn object | [TODO] the map's deposits, doodads and animals carry no direction the map file keeps; it comes with the sectioned format (version 3) | new |
+| Turn object | gives the deposits, doodads, animals and caves of a place a direction (below, "Directions"): an angle, one drawn between two angles, downhill with the angle added (the mean slope around the object; one on even ground stays as it is), or none of its own again | new |
 | Select | adds the places to the editor's selection, for the other tools (copy, mirror, resize) | new |
+
+**Directions** [implemented: `MapDirections`, the section `core.game.directions`, `MapEditing.Turn`]: the original's map keeps no
+direction for a tree, a stone, a doodad, an animal or a cave. Its renderer turns a map object by a number drawn when it is
+created, within the range its landscape element names (`MapObjLayer::AddInstance` S 0068dd40 [known]: one draw for the turn and
+three for the scales from one generator, S 0088d4ec, so it depends on the order of creation, not on the place or the id); an
+animal is created with heading 0 (`S2CG::Animal` ctor S 006ce090 [known]) and turns with its first step (`UpdateLogic`
+S 006ce2c0). A map in the Remake format may give such an object a direction of its own, which the renderer shows instead
+([renderer.md](renderer.md) §12):
+
+- **Whole degrees**, 0 to 359, clockwise as seen from above, 0 towards the map's far side (the higher rows), 90 to the right
+  (along the columns): the original's yaw, in which a step's six directions are 30, 90, 150, 210, 270, 330 (S 00687000).
+- **Presentation only**: no rule reads it and no lockstep checksum holds it. It belongs to its object: a save keeps it, and it
+  goes when the object goes (a felled tree, a mined stone's next stage). An animal has it where it stands at the start, until its
+  first step. An object without one takes no room in the map and is drawn as ever, and so is every object beside a turned one.
+- **Setting one**: "Turn object" here, or Shift + wheel over an object in Add (§4.3). Copy, Rotate, Mirror and Swap take it
+  along (turned with the part, mirrored with it), Resize keeps it; each is undone with its edit. The status bar's Objects field
+  shows it.
+- **In the Original format** there is none: Set format says how many objects lose theirs, and nothing turns an object.
 
 **Presets**: a list of rules (one or more, with their order and End processing), saved under a name; Save and
 Delete as in DnG. The editor ships the useful ones of DnG's list rebuilt as rules (fish in deep water,
@@ -912,7 +970,8 @@ red where a harbour may not stand; Routes' takes the colour of the buoy or harbo
 
 **Objects** (the left tab): everything that can be placed, each entry with a picture of it on its left, rendered by the
 game's renderer (a texture as a tile of the ground; made once and kept). A drop-down at the top chooses the **biome**
-(grassland, highland, desert, snow, …), which narrows the list to what belongs there. The biomes are data: every texture and object lists the biomes it belongs
+(grassland, highland, desert, snow, …), which narrows the list to what belongs there. The biomes are data: every texture and
+object lists the biomes it belongs
 to; the base game's lists are made for the remake from the original's names (meadow, highland, desert, snow, …), and a
 mod adds biomes and entries. The list's sections:
 
@@ -926,9 +985,9 @@ mod adds biomes and entries. The list's sections:
 | Caves | animal caves (what spawns there) |
 | Animals | animals |
 | Ambient Sounds | ambient sound sources; a click on one in the list plays it at the listener, so it is heard at its full volume (the maintainer, 2026-12-10). Importing sound files of one's own waits for version 3 (the maintainer, 2026-12-11) |
-| Buildings | buildings, with a drop-down for the player they belong to |
-| Ships | ships, with the same drop-down |
-| Chests | chest places (the chests a network match distributes) |
+| Buildings | what the chosen player's tribe builds and its headquarters, with a drop-down for the player they belong to; Remake format only (§6) |
+| Ships | a ship of the chosen player, with the same drop-down; Remake format only (§6) |
+| Chests | a chest per ware, with the amount in the panel; Remake format only (§6). The chest places of a network match are the map info's |
 | Spawn points | where a map script makes settlers or animals appear, by name |
 | Named points | places with a name that a map script uses instead of coordinates, so they move with the map (§3.5) |
 
@@ -963,20 +1022,24 @@ click does).
   the terrain has none), loaded when its section is first opened. [TODO] the objects' pictures rendered once by the game's
   renderer: an offscreen render of each entry's visual, which the renderer does not offer yet; until then those sections
   show none.
-- **Named points** are the editor's own data, kept beside the map in the sidecar part `core.mapeditor.namedpoints`
-  (`MapEditorParts.Sidecar`), never read by the game. "New named point" places one with a free name at the clicked cell; a
-  point's entry moves that point; the chosen point is renamed below the list; Remove takes points away; every change is
-  undone with its edit. They are drawn on the map with their names, and Move to lists them.
+- **Named points** are a section of the map (`core.game.points`, §6) owned by a system of core.game
+  (`Core.Game.Map.MapPoints`), edited through `MapEditing` (`AddPoint`, `MovePoint`, `RenamePoint`, `RemovePoint`). "New named
+  point" places one with a free name at the clicked cell; a point's entry moves that point; the chosen point is renamed below
+  the list; Remove takes points away; every change is undone with its edit; a resize moves them. They are drawn on the map with
+  their names, and Move to lists them.
 - **What named points are for** (the maintainer, 2026-12-10): a map script refers to a place by its name instead of its
   coordinates, so a scenario stays right when the point is moved or the map resized or mirrored (attacking a building posts
-  "It's an ambush!" and enemies appear at the point `ambush`). Version 1 keeps them for the editor only; [TODO] version 3:
-  the sectioned map format (§6) carries them where the game and the C# map scripts (§6.2) read them.
-- [TODO] Buildings, Ships and Chests are listed but not placeable: the map version 1 saves holds none of them (the
-  original's map export removes them, `GameFile_ResetWorldForMapExport`, map-editor-devtools.md §3.9, and a map starts
-  without them); they come with the sectioned format in version 3 (the maintainer, 2026-12-11), with an
-  undo kind each (a building with its territory, a ship with its
-  owner): S 00604dd0 modes 6 (`PlaceBuilding` S 0055a090 with the rule of §3.4 there), 18 (`CreateShip` S 005b42f0) and 19
-  (`AddChest` S 0052d560, `SetContentGood(sel, 10)` S 005391e0).
+  "It's an ambush!" and enemies appear at the point `ambush`). A match has them: a mod, and the C# map scripts of §6.2, find
+  them by name or by cell (`World.System<MapPoints>().Find("ambush")`, `.At(cell)`). They are the same through the whole match; a
+  loaded match has those of the map it was started on.
+- **In the Original format**, whose files have no place for them, the editor keeps the points in its own file beside the map
+  (the sidecar part `core.mapeditor.namedpoints`), and the game does not know them. A Remake map saved before points were a
+  section opens with the ones of that file and saves them as the section.
+- **Buildings, Ships, Chests** [implemented: `BuildingSection`, `ShipSection`, `ChestSection`]: a click puts one down (Fill does
+  not), and Add's cursor shows the cells it takes, red where it may not stand, the status bar why. A player without a tribe
+  has no buildings to choose: the list says to choose the tribe in Start positions. Choosing another player keeps the chosen
+  building as the one of the same name of that player's tribe. Shift and a click take the player and a chest's amount over too.
+  Their pictures are the game's own icons (`iconconfig.xml`). What they are in the map and the rules of placement: §6.
 
 **Brushes** (the right tab, in the same place): the brush list. A brush is made, changed, duplicated and deleted there;
 it says, for each category it paints (textures, deposits, blocking doodads, doodads, animals), which entries and how
@@ -1008,6 +1071,9 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
 - Left click: add. **Shift + press**: take the object or texture under the cursor as the selected entry (never a ground
   resource, which lies unseen under what is pointed at; whatever is selected before: the maintainer's tester, 2026-12-11). Right click:
   remove every object in the radius that is the selected entry.
+- **Shift + wheel** turns the object under the cursor (a deposit, doodad, animal or cave; §3.7, "Directions") by 15° a notch, up
+  clockwise; the turns of one object until Shift is let go, or the wheel rests for a moment, are one undo step (`ObjectTurner`). An object without a
+  direction starts from the way it stands. The wheel alone zooms and Ctrl + wheel sets the radius, as everywhere.
 - [implemented] `core.mapeditor.add` (`Core.MapEditor.Modes.AddMode`): the original's Add tools, one per mode
   (`HandleToolClick` S 00604dd0, buttons 0 and 1, map-editor-devtools.md §3.4), are the sections' placements over the
   disc of the radius: the cells whose sample vertices it holds, or its vertices for non-blocking doodads, as the tools
@@ -1077,7 +1143,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy
   while the editor runs (`PasteOptions.Skipped`); the presets set the layers only. An ambient sound is put down where the
   cell has none (the original's `useAmbient`), a cave (an animal spawn point, the remake's) where the spawn-point tool may
-  place one. Buildings are not offered: a map keeps none.
+  place one. **Buildings, ships and chests** go down where their rules let them (§6), between the textures and the deposits; what
+  finds no place is counted in the status bar. "Buildings and ships for" gives them to their own player, the player of the
+  nearest start position (for Rotate's turned copies) or a player chosen. [original-bug] S 00601300: the original's
+  `useBuilding` gives every building to player entry 0, without any placement rule.
 - **Replace what is there** (off at first; the maintainer's tester, 2026-12-11) [implemented: `PasteOptions.Replace`]: the
   target first loses its objects of every layer that is on and of every type not switched off (types the source does not
   hold included: deposits, animals, doodads, blocking doodads, resources, ambient sounds, caves), so it holds what the
@@ -1087,7 +1156,8 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   always replaces and has no box for it (§3.4).
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
-- **Height**: **off** (the heights are not copied), **copy** (copied as they are; the maintainer's tester, 2026-12-11: "no change" read as "off"), **add** (the copied relief over
+- **Height**: **off** (the heights are not copied), **copy** (copied as they are; the maintainer's tester, 2026-12-11: "no change"
+  read as "off"), **add** (the copied relief over
   its lowest vertex added to the ground where it is put down: a hill on a slope stays a hill), **subtract** (taken away
   from it: a hollow) [implemented]. The heights go down first and the ground's cliff markers follow them before any object
   is placed, so each object is tested against the ground it lands on. [original-bug] S 00602780: the original pastes cell
@@ -1109,8 +1179,10 @@ over the cells connected to it.
 - [implemented] `core.mapeditor.fill` (a remake tool; the original has none): breadth first over the neighbours the tools
   reach from each cell (`EditorContext.Reach`), on the clicked cell's side of the coast (land from land, water from water),
   inside the selection (a click outside it fills nothing); each cell gets the entry through its section's rule, with the
-  probability and Add's "allow replacements" and amount of a ground resource; an entry on the detailed grid (doodads) goes on every vertex of the filled
-  cells as Add puts it, each vertex its nearest cell's (`FillMode.Places`), not one per cell; one click is one undo step. A named point is not filled. Its cursor is the
+  probability and Add's "allow replacements" and amount of a ground resource; an entry on the detailed grid (doodads) goes on
+  every vertex of the filled
+  cells as Add puts it, each vertex its nearest cell's (`FillMode.Places`), not one per cell; one click is one undo step. A named
+  point is not filled. Its cursor is the
   cell in yellow [inferred: the draft names no cursor].
 
 **Start positions** (S): the players' start positions (MapInfo's start positions, map-format.md §4.2). [implemented]
@@ -1306,23 +1378,26 @@ oldest steps going first, and it lasts until the editor closes; saving does not 
 
 [implemented] An edit (`MapEditing.Begin` .. `End`) makes one `EditRecord`: the heights and the cells (pattern, grid
 state, ground resource) it touched, each as it was before its first change and as it is after the edit, and its object
-steps in order (an object taken away or put down, through the registered `IEditObjectKind`s: deposits, doodads and
-animals now, the same object and id coming back on undo) and the mods' own changes (`IEditChange`). Undo writes the
+steps in order (an object taken away or put down, through the registered `IEditObjectKind`s: deposits, doodads,
+animals, harbours, spawn points, buildings with their flag and land, chests and ships, the same object and id coming back on undo)
+and the mods' own changes (`IEditChange`). Undo writes the
 values back exactly, derived bits included, and runs the steps backwards; redo forwards. A brush held down shows each
 application at once (`MapEditing.Show`, as the original flushes after each, S 00601a40) and stays one record. The
-history (`EditHistory`) holds 512 MiB of records at most. A resize (§3.5) builds the world anew, so its step (`ResizeStep`, an `IHistoryStep`) holds the
+history (`EditHistory`) holds 512 MiB of records at most. A resize (§3.5) builds the world anew, so its step (`ResizeStep`, an
+`IHistoryStep`) holds the
 world before and the world after, which share one history: Undo hands the history back to the old world (`EditHistory.Rebind`,
 so the edits before the resize undo on the world they were made on) and shows it, Redo shows the new world again as it was
-left, to the byte; it counts as the larger of the two worlds against the limit. The named points and the drawn cliffs are the
-session's, so their edits undo on the same list after the view is built again.
+left, to the byte; it counts as the larger of the two worlds against the limit. The drawn cliffs are the session's
+and the named points the world's, so their edits undo on the same list after the view is built again.
 
 ## 6. The map format and the package [draft]
 
 Version 1 (the maintainer, 2026-12-10) saves a remake map package with the map as `world/<name>.s2m` (the world written
 back through the save path's map part, `EditorWorlds.ExportMap`, after the whole-map passes the original's editor runs
-before saving) and a sidecar of what only the editor keeps (named points, drawn cliffs); the sectioned format below comes
+before saving) and a sidecar of what only the editor keeps (drawn cliffs); the sectioned format below comes
 in version 3 (§9) beside it. [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
-format and `mapFormat`, `originalClients` true only in the Original format, §6.4), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
+format and `mapFormat`, `originalClients` true only in the Original format, §6.4), `world/<name>.s2m`, `preview.png` (§3.1, 128 ×
+128), `editor.xml` (the sidecar: each
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
 opened map's other files carried over (its environment, texts and script). Saving the same map twice gives the same bytes;
 a map saved under another name gets a new identity. A saved map opens in the free game's map list like any other.
@@ -1334,7 +1409,8 @@ leaves fewer unmarked steps around (`CliffMarker::ResolveCell` S 0067bca0, kept 
 shipped maps' stored bits back), so its marks depend on that order and a mirrored map's are not mirrored. The editor's rule
 marks every cell from the ground within three cells of it alone: of a steep step the cell with more steep steps around it (the
 higher on a tie), and a cell every steep neighbour of which is marked too gives its mark up unless a lower steep neighbour is
-such a cell as well (of two such cells the higher keeps its mark). Every steep step keeps a mark, a mirror or a turn of the ground gives the marks the same mirror or turn, and an edit
+such a cell as well (of two such cells the higher keeps its mark). Every steep step keeps a mark, a mirror or a turn of the ground
+gives the marks the same mirror or turn, and an edit
 marks as a whole rebuild does. On the twenty shipped free-game maps it makes 10980 marks to the original editor's 10890, 4240
 cells marked otherwise and 4021 cells' building spots changed [PROVEN: `MapEditingTests.TheSymmetricCliffRuleOnTheShippedMaps`].
 The editor rebuilds the marks of a map it opens (`MapEditing.RebuildCliffs`) and before every save, so the marks shown are the
@@ -1351,8 +1427,47 @@ test-played and resized as the rest. The editor also writes maps in the original
 for the original game (§6.4), and imports DnG maps (§6.5).
 
 **Fixed tribes** [implemented: `FixedTribes`, the section `core.game.slots`, `MapEditing.SetTribeFixed`]: a map can fix a player
-slot's tribe, the one its map info stores for the slot. The match gives it to the player whatever the setup says; the match
-setup shows it locked. A slot with buildings on the map (§4.2) has its tribe fixed, since the buildings are that tribe's.
+slot's tribe, the one its map info stores for the slot. The match gives it to the player whatever the setup says
+(`PlayerTable.WithFixedTribes`; a slot list or an intent that asks for another gets a line among the world's build warnings).
+The match setup shows it and lets nobody change it, with a tooltip that says why: the free game's rows (`FreeGameSetup.FixedTribe`)
+and the rooms of the lobby and the LAN (`RoomTribes`), each for the start position the row is on. A row keeps its own choice under
+it, so another map or another start position frees it again. A slot with buildings on the map (§4.2) has its tribe fixed, since
+the buildings are that tribe's.
+
+**Directions** [implemented: `MapDirections`, the section `core.game.directions`]: what §3.7 says of them.
+
+**Buildings, ships and chests** [implemented; PROVEN: `PlacedBuildingTests`, `PlacedObjectTests`, `PlacedToolTests`]: three
+sections of core.game hold what stands on the map from the start, in the order it was placed: `core.game.buildings`
+(`MapBuildings`: type, player slot, cell), `core.game.ships` (`MapShips`: player slot, cell) and `core.game.chests` (`MapChests`:
+good, amount, cell), types and goods by their registry keys. A type or good no loaded mod has is kept in its section, named in a
+build warning and by Check map, and not on the map.
+
+- **In the editor** they are the game's own objects (`VillageSystem.PlaceBuilding` S 0055a090 in batch editing, `CreateShip`
+  S 005b42f0, `AddChest` S 0052d560): a building is complete, with its levelled ground, its flag and its player's land and border;
+  nobody works in it, and the players are seated but not active (`PlayerTable.SeatForEditing`). One edit puts one down or takes it
+  away, undone to the byte.
+- **The ground stays clean**: the `.s2m` holds nothing these objects mark (building and ship cells, the blocked anchor, the chest's
+  bit, land, border, sight, the id counter: their ids are of a range of their own, `UniqueIds.ForSetUp`), as the original's save
+  leaves none (`GameFile_ResetWorldForMapExport` S 005aa150); only the levelled ground stays. Opening a map and starting a match
+  place the buildings on that ground without levelling it again (`MapSystem.KeepsGround`).
+- **In a match** (a new game; a save has them already) they come after the players and their start buildings, in the
+  sections' order, buildings first, staffed as batch editing staffs them; those of a slot nobody plays are left out. A player
+  with a headquarters on the map starts with it and gets no other. Where two players' lands meet, nobody is told of land lost.
+- **Where they may stand**: a building that holds land (the headquarters and the military ones) anywhere its size fits, not on
+  another player's land and with four cells to the next one; any other on its own player's land where a match lets him build it
+  (`MapEditing.CheckBuilding`; the original's tool, S 00604dd0 mode 6, also takes ground too small for a building and an
+  enemy's land: [original-bug]). A ship on water without one (mode 18 takes land too: [original-bug]); a chest on a walkable cell
+  without one (mode 19), with 1 to 100 of a ware, at first 10.
+- **A ship needs a coast of its player's** [known: `NavyCondition::Update` S 005bdc30]: without a route and an anchorage, water
+  beside its player's land within 30 cells, it loses a point of its 100 each tick and sinks. The editor says so when a ship
+  is placed, and Check map lists it (`MapEditing.ShipFindsAnchorage`).
+- **The tribe**: a player's first building fixes the slot's tribe in the same undo step, and taking the last away frees it; Start
+  positions refuses another tribe while buildings stand. A ship has its player's tribe's look and fixes nothing.
+- **Check map** lists a player with objects and no start position, a building off its player's land, on ground a later edit
+  dug away or made uneven, or where a headquarters comes, a ship without water or coast, a chest nobody can reach, and types of
+  mods that are not loaded (`PlacedChecks`).
+- Removing a start position moves the later players up a number; their buildings stay with the slot they were placed for, and Check
+  map names those left without a player.
 
 New in the package, set in the editor's map settings:
 
@@ -1451,11 +1566,23 @@ The Remake format holds everything above; an original map opened in the editor k
   engine or a built-in mod of the match set (`MapFormats.InOriginal`) [inferred: the converted installation's entries are
   core.game's; a mod's entries carry the mod's id]. [TODO] the map info's references to a mod's tribes, goods or
   sacrifices are listed and are Check map errors, but replaced by hand (its goods and sacrifices in §3.8's window).
+- **The map's sections** (`MapSectionParts`): the same list says per section how much it holds and what becomes of it, and
+  Set format takes it off the map in the same undo step. The objects of an object section with `RemakeOnly` (§4.2) are
+  counted and taken by its own `Take`, so a section needs nothing else; what is no object of the list has an entry in
+  `MapSectionParts.Registry` (its line, its count, how it is dropped): the fixed tribes are freed, the directions are taken
+  off their objects, the named points stay, kept in the editor's file. A loaded mod's section with neither is listed by its id;
+  its content stays in the open map
+  and Save leaves it out. A section nobody reads goes too (`MapEditing.DropKeptSection`, undone with the rest).
+- **A map with sections nobody reads** (their mod is not loaded, or reads only an older form) opens with a message that
+  names them and their mods and says that they stay in the map unchanged; once, when the map is read from its package.
+  Check map warns of each, and in the Original format of each section Save leaves out (`SectionChecks`).
 - **Greyed out in the Original format**: the menu entries and icons flagged `RemakeOnly` (`MenuItem`, `EditorModeType`,
   `EditorDialogType`; an entry that opens a Remake-only dialog or mode too), and in the object list every entry a mod
-  brings; each says "Remake format only". In version 2 none of core.mapeditor's own menus, modes and dialogs is
-  Remake-only: every one of them makes what the `.s2m` holds (named points and drawn cliffs are the editor's sidecar and
-  stay in both formats). [TODO] the brushes still place a mod's entry they name (Check map reports it).
+  brings and the whole of a section that only the Remake format holds (`ObjectSection.RemakeOnly`); each says "Remake
+  format only", and Add, Fill and Brushes place none of them (`ObjectTools.WhyNot`; taking one away still works). In version 2
+  none of core.mapeditor's own menus, modes and dialogs is
+  Remake-only: every one of them makes what the `.s2m` holds (drawn cliffs are the editor's sidecar and
+  stay in both formats; named points are a section of a Remake map and the sidecar's in the Original format, §4.2).
 - **Save in the Original format** (`OriginalFiles`) writes the package as in the Remake format (so the remake lists and
   reopens the map; without the Remake-only parts above) and, made from it, the original files into
   `<user data>/maps/original/<name>/` (File, Open user maps folder shows it), from where the map maker copies them, the
@@ -1465,7 +1592,8 @@ The Remake format holds everything above; an original map opened in the editor k
   `[data]\maps\freeGameMaps\<name>.bmp`, then `Documents\SAdK\maps\<name>.bmp`, then
   `Documents\SAdK\mp_saves\<name>.mps.bmp` (`ResourcePath::ctor` S 004bdc60, kind 3, the map list scanning each folder
   flat, `MapSelect_FillMapList` S 00614ec0). From the game's `freeGameMaps` the maintainer saw no preview; the file is the
-  shipped previews' form to the byte, so the cause lies outside it, [TODO] not found.] The files: `<name>.s2m` (the package's world part, encrypted as the
+  shipped previews' form to the byte, so the cause lies outside it, [TODO] not found.] The files: `<name>.s2m` (the package's
+  world part, encrypted as the
   shipped maps are), `<name>.bin` (the package's `world/environment.xml` written back, `EnvDataBin`, the inverse of
   `MapEnvData::LoadBin` S 006aea80; every shipped `.bin` written again gives its bytes back), `<name>.bmp` (Save's
   preview in the shipped previews' form: 128 × 128, 32 bits, bottom-up, 72 dpi, 65,592 bytes, `BmpWriter`), `<name>.lua`
@@ -1539,13 +1667,22 @@ Version 1 is built [implemented, 2026-12-11; play-tested by the maintainer, 2026
 and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's ambient sounds (no music)
 (§1); all twelve modes of §4.3 and the object and brush lists of §4.2; File, View, Tools, Move to and Help of §3; test
 play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
-list, Buildings, Ships and Chests (with the sectioned format, version 3).
+list.
 
 Version 2 is built [implemented, 2026-12-11]: the base the Edit and Generate dialogs share (§3, `Core.MapEditor.Dialogs`:
 Where, Collect, Apply as one undo step, presets); File, Set map format and saving in the Original format with Check map's
 original rules (§6.4); Swap objects (§3.6), the logical editor and its pre-made presets (§3.7); the Generate menu: Apply
 heightmap (§3.2), Settings and Generate map with the original's noise terrain generator and Infomap as generators of an open
 registry; Environment with the zones' partial values, blend curve and probe, and Water shader (§3.3); the Mirror mode (§3.4);
-Resize map with undo across the size change (§3.5, §5); Sacrifices and starting goods (§3.8). The history keeps the world's edits and the other steps (the
+Resize map with undo across the size change (§3.5, §5); Sacrifices and starting goods (§3.8). The history keeps the world's edits
+and the other steps (the
 environment, a resize) in one order; a step made inside a world edit joins it (`EditHistory`, `IHistoryStep`). What each part
 leaves open is tagged [TODO] where it is described.
+
+Version 3 comes in rounds. The first is built [implemented, 2026-12-12]: the map format's sections (§6, `World.ExportSections`,
+`IMapSectionSource`), kept unchanged when nobody present reads them; Buildings, Ships and Chests in the object list, through every
+tool and into the match (§4.2, §6); fixed tribes, shown and locked in the match setup (§6); named points a match, a mod and a script
+find (§4.2); a direction for deposits, doodads, animals and caves (§3.7); Set map format and Check map over all of it (§6.4); a
+mod's own layer, whole, as an example (`tests/TestMods/BeaconMod`). [TODO] the next: mods in a map with the player's consent (§6.1,
+§6.3) and C# map scripts (§6.2); then custom textures and one's own sounds (§4.4, §4.2), the environment's extras (§3.3) and the DnG
+import (§6.5); last the handbook and the game's look.

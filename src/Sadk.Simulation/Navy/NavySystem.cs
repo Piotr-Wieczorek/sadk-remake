@@ -323,7 +323,12 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
 
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {
-        if (phase == WorldBuildPhase.LoadMap) Load(build);
+        if (phase == WorldBuildPhase.LoadMap)
+        {
+            Load(build);
+            LoadMapShips(build);
+        }
+        else if (phase == WorldBuildPhase.NewGame) PlaceMapShips(build);
         else if (phase == WorldBuildPhase.PostLoad)
         {
             foreach (var s in ships) World.Emit(s.Added(AddReason.Loaded));

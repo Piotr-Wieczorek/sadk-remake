@@ -19,7 +19,7 @@ namespace Core.MapEditor.Shaping;
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class PasteOptionsPanel
+public sealed partial class PasteOptionsPanel
 {
     static readonly (PasteLayer Layer, string Text, string Section)[] Layers =
     [
@@ -31,6 +31,9 @@ public sealed class PasteOptionsPanel
         (PasteLayer.Resources, "!core.mapeditor.copy.resources", ResourceSection.SectionId),
         (PasteLayer.Ambients, "!core.mapeditor.copy.ambients", AmbientSection.SectionId),
         (PasteLayer.Caves, "!core.mapeditor.copy.caves", SpawnSection.CavesId),
+        (PasteLayer.Buildings, "!core.mapeditor.objects.buildings", BuildingSection.SectionId),
+        (PasteLayer.Ships, "!core.mapeditor.objects.ships", ShipSection.SectionId),
+        (PasteLayer.Chests, "!core.mapeditor.objects.chests", ChestSection.SectionId),
     ];
 
     readonly Func<PasteOptions> options;
@@ -100,6 +103,9 @@ public sealed class PasteOptionsPanel
             Check("!core.mapeditor.copy.flipy", o => o.FlipY, (o, v) => o.FlipY = v);
         }
 
+        // Mirror's copies go to the players its own table names
+        if (replace) box.AddChild(BuildOwner());
+
         var heightRow = new HBoxContainer();
         heightRow.AddChild(new Label { Text = "!core.mapeditor.copy.height", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         height = new OptionButton();
@@ -144,6 +150,7 @@ public sealed class PasteOptionsPanel
         var o = options();
         foreach (var (box, get) in checks) box.SetPressedNoSignal(get(o));
         height?.Select((int)o.Height);
+        FillOwner(o);
         foreach (var (item, row) in rows)
         {
             if (row.Type is { } type) item.SetChecked(0, o.Puts(row.Layer, type));

@@ -37,6 +37,7 @@ public sealed partial class EditorView
             var bytes = rc.Vfs.ReadAllBytes(entry);
             session.SidecarRead = MapPackages.ReadEditorXml(bytes);
             session.Format = MapFormats.Of(MapFormats.Manifest(bytes));
+            Objects.NamedPointSidecar.Import(session);
         }
         return session;
     }
@@ -46,12 +47,7 @@ public sealed partial class EditorView
     {
         if (Context is not { } c) return;
         ReadyTools(c);
-    }
-
-    // the view closes: what the editor's tools changed outside the editor goes back
-    void Closed()
-    {
-        if (Context is { } c) ClosedTools(c);
+        SayKeptSections(c);
     }
 
     // the dynamic menu entries, before the screen is built (so no rebuild): the maps opened last, Move to's players

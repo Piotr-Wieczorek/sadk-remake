@@ -65,6 +65,7 @@ public sealed partial class MapEditorMod : IClientMod
         LoadResize(own);
         LoadEnvironment(own);
         LoadTribes(own);
+        LoadPlaced(own);
         ToolsLoaded(ctx);
     }
 
@@ -85,6 +86,8 @@ public sealed partial class MapEditorMod : IClientMod
     partial void LoadEnvironment(List<IDisposable> registrations);
     // Sacrifices and starting goods (MapEditorMod.Tribes.cs)
     partial void LoadTribes(List<IDisposable> registrations);
+    // version 3, round 1: buildings, ships and chests (MapEditorMod.Placed.cs)
+    partial void LoadPlaced(List<IDisposable> registrations);
 
     public void OnUnload(ModContext ctx)
     {

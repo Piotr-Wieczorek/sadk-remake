@@ -15,7 +15,6 @@
 !core.mapeditor.objects.spawns	Spawnpunkte
 !core.mapeditor.objects.namedpoints	Benannte Punkte
 !core.mapeditor.objects.ship	Schiff
-!core.mapeditor.objects.later	Nicht in Version 1: die gespeicherte Karte enthält keine Gebäude, Schiffe oder Truhen (der Kartenexport des Originals entfernt sie); sie kommen mit dem Kartenformat des Remakes
 !core.mapeditor.objects.chosen	{0}: {1}
 !core.mapeditor.objects.nothing	Nichts gewählt: wähle einen Eintrag in der Objektliste
 !core.mapeditor.objects.choose	Wähle zuerst einen Eintrag in der Objektliste
@@ -38,7 +37,7 @@
 !core.mapeditor.biome.unused	Als „nicht verwenden“ markiert
 !core.mapeditor.option.amount	Menge
 !core.mapeditor.option.probability	Wahrscheinlichkeit %
-!core.mapeditor.add.help	Links: setzen · Umschalt + links: übernehmen, was dort liegt · rechts: den gewählten Eintrag entfernen · Strg + Rad: Radius
+!core.mapeditor.add.help	Links: setzen · Umschalt + links: übernehmen, was dort liegt · rechts: den gewählten Eintrag entfernen · Strg + Rad: Radius · Umschalt + Rad: das Objekt unter dem Mauszeiger drehen
 !core.mapeditor.add.replace	Ersetzen erlauben
 !core.mapeditor.remove.help	Links: die Objekte im Radius entfernen (gehalten: entlang des Wegs) · Strg + Rad: Radius
 !core.mapeditor.fill.help	Links: die verbundenen Felder mit dem gewählten Eintrag füllen (endet an der Küste, an Klippen und am Rand der Auswahl)

@@ -61,7 +61,7 @@ public sealed class FillMode : EditorMode
             Context.Say("!core.mapeditor.objects.choose");
             return true;
         }
-        if (section.Unavailable is { } why)
+        if (ObjectTools.WhyNot(Context, section, entry) is { } why)
         {
             Context.Say(why);
             return true;

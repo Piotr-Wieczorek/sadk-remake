@@ -42,7 +42,7 @@ public static class EditorStatus
     static readonly (EntityKind Kind, string Registry)[] ObjectKinds =
     [
         (EntityKind.Deposit, BaseKinds.Deposit), (EntityKind.Doodad, BaseKinds.Doodad), (EntityKind.Animal, BaseKinds.Animal),
-        (EntityKind.SpawnPoint, BaseKinds.SpawnPointType), (EntityKind.Harbour, BaseKinds.Harbour), (EntityKind.Chest, ""),
+        (EntityKind.SpawnPoint, BaseKinds.SpawnPointType), (EntityKind.Harbour, BaseKinds.Harbour),
     ];
 
     /// <summary>
@@ -195,7 +195,8 @@ public static class EditorStatus
     }
 
     /// <summary>
-    /// Objects: the deposits, doodads, animals, spawn points, harbours and chests of the world on the cell, by name.
+    /// Objects: the deposits, doodads, animals, spawn points and harbours of the world on the cell, by name, each with the direction
+    /// the map gives it, and the building, ship and chest with their player or content (<see cref="PlacedNames.At"/>).
     /// </summary>
     static string? Objects(EditorContext c, EditorPoint? at)
     {
@@ -210,9 +211,11 @@ public static class EditorStatus
             foreach (var id in ids)
             {
                 if (!world.TryGet<IEntityView>(id, out var view)) continue;
-                names.Add(view.Type is { } type && registry.Length > 0 ? MapDataLayers.Name(c.Registry, registry, type.Id) : view.Type?.Key ?? kind.Name);
+                names.Add((view.Type is { } type && registry.Length > 0 ? MapDataLayers.Name(c.Registry, registry, type.Id) : view.Type?.Key ?? kind.Name)
+                    + (c.Edit.DirectionOf(id) is { } direction ? $" {direction}°" : ""));
             }
         }
+        names.AddRange(PlacedNames.At(c, p.Cell));
         return names.Count == 0 ? Locale.Fetch("!core.mapeditor.status.noobjects") : string.Join(", ", names);
     }
 

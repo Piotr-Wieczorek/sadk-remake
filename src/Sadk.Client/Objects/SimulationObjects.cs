@@ -1,3 +1,4 @@
+using Core.Game.Map;
 using Core.Game.Navy;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -25,6 +26,12 @@ public interface IMapObjectSource
     /// An object went away.
     /// </summary>
     event Action<ObjectId>? Removed;
+
+    /// <summary>
+    /// The map gave an object another direction (<see cref="PlacementRequest.Direction"/>), or none any more. A source whose objects
+    /// never turn needs no event.
+    /// </summary>
+    event Action<ObjectId, int?>? Turned { add { } remove { } }
 
     /// <summary>
     /// The colour of an owner (<see cref="PlacementRequest.Owner"/>): the player's colour; white without players.
@@ -81,6 +88,7 @@ public sealed class SimulationObjects : IMapObjectSource
 
     public event Action<PlacementRequest>? Added;
     public event Action<ObjectId>? Removed;
+    public event Action<ObjectId, int?>? Turned;
 
     /// <summary>
     /// Applies one event of a published tick record; other events are left alone.
@@ -89,7 +97,18 @@ public sealed class SimulationObjects : IMapObjectSource
     {
         if (e is EntityAdded a) Add(a);
         else if (e is EntityRemoved r) Remove(r.Id);
+        else if (e is EntityTurned t) Turn(t);
         else if (e is PlayerAdded p) Colours?.Apply(p);
+    }
+
+    void Turn(EntityTurned e)
+    {
+        if (!byEntity.TryGetValue(e.Id, out var nodes)) return;
+        foreach (var n in nodes)
+        {
+            n.Value = n.Value with { Direction = e.Direction };
+            Turned?.Invoke(n.Value.Id, e.Direction);
+        }
     }
 
     void Add(EntityAdded e)
@@ -109,7 +128,7 @@ public sealed class SimulationObjects : IMapObjectSource
         }
         // only the flag handler passes the owner's colour to its object (S 00682ca0); the other handlers pass none
         else nodes.Add(order.AddLast(Request(new ObjectId(e.Id.Value), list, index, type, e.FinePos, what)
-            with { Owner = list is MapObjectList.Flag or MapObjectList.HarborFlag ? e.Owner : -1 }));
+            with { Owner = list is MapObjectList.Flag or MapObjectList.HarborFlag ? e.Owner : -1, Direction = e.Direction }));
         byEntity[e.Id] = nodes;
         foreach (var n in nodes) Added?.Invoke(n.Value);
     }

@@ -43,6 +43,16 @@ public static class ObjectTools
         : new(Cells(c, at.Cell, radius));
 
     /// <summary>
+    /// Why an entry cannot be placed on this map (a text key), or null when it can: its section is not built yet
+    /// (<see cref="ObjectSection.Unavailable"/>), or the map is in the Original format, which has no place for the section's objects
+    /// (<see cref="ObjectSection.RemakeOnly"/>) or for an entry only a mod brings (map-editor.md §6.4).
+    /// </summary>
+    public static string? WhyNot(EditorContext c, ObjectSection section, ObjectEntry? entry) => section.Unavailable
+        ?? (c.Session.Format != MapFormat.Remake && (section.RemakeOnly || entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation))
+            ? "!core.mapeditor.remakeonly"
+            : null);
+
+    /// <summary>
     /// Whether a place gets the entry: drawn with the tools' probability (map-editor.md §4.3, Add: "each place in the radius gets
     /// the entry with this chance"), from the editor's own random numbers.
     /// </summary>

@@ -4,8 +4,9 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// The Original format (docs/remake/map-editor.md §6.4): File, Set map format (<see cref="FormatDialog"/>), the Original format's
-/// rules in Check map (<see cref="OriginalChecks"/>, their data <see cref="OriginalRules"/> read when an editor opens), and the
-/// intent that sets the format without the dialog. Saving in the Original format is Save's (<see cref="OriginalFiles"/>).
+/// rules in Check map (<see cref="OriginalChecks"/>, their data <see cref="OriginalRules"/> read when an editor opens), what the
+/// editor says of the map's sections (<see cref="MapSectionParts"/>, <see cref="SectionChecks"/>), and the intent that sets the
+/// format without the dialog. Saving in the Original format is Save's (<see cref="OriginalFiles"/>).
 /// </summary>
 public sealed partial class MapEditorMod
 {
@@ -14,6 +15,8 @@ public sealed partial class MapEditorMod
         registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(FormatDialog.DialogId, "!core.mapeditor.format.title", 100,
             c => new FormatDialog(c))));
         registrations.Add(OriginalChecks.Register());
+        registrations.AddRange(MapSectionParts.Own.Select(MapSectionParts.Registry.Register));
+        registrations.Add(SectionChecks.Register());
         MapEditorParts.Opened += ReadOriginalRules;
         registrations.Add(new Unsubscribe(() => MapEditorParts.Opened -= ReadOriginalRules));
     }

@@ -111,6 +111,21 @@ public sealed class EditRecord
     {
         object? token = token;
 
+        /// <summary>
+        /// The entity's kind.
+        /// </summary>
+        public EntityKind Kind => kind.Kind;
+
+        /// <summary>
+        /// The entity.
+        /// </summary>
+        public EntityId Id => id;
+
+        /// <summary>
+        /// The token it is put back with; null for an added one before an undo took it off.
+        /// </summary>
+        public object? Token => token;
+
         public override void Undo(World world)
         {
             if (added) TakeOff(world);
@@ -142,6 +157,8 @@ public sealed class EditRecord
     /// </summary>
     internal sealed class ChangeStep(IEditChange change) : Step
     {
+        public IEditChange Change => change;
+
         public override void Undo(World world) => change.Undo(world);
         public override void Redo(World world) => change.Redo(world);
         public override long Bytes => change.Bytes;

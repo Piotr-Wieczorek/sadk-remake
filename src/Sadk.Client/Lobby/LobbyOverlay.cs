@@ -77,6 +77,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
             Intents,
             bodySize);
 
+        view.SetupDialog.Registry = rc.Registry;
         view.CloseRequested += Close;
         screen.View = view;
 

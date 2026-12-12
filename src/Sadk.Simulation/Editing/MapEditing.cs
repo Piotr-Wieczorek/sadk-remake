@@ -115,6 +115,7 @@ public sealed partial class MapEditing
         var r = Require();
         FlushElevation();
         TakeOffObstructedDoodads(r);
+        SettleFixedTribes(r);
         World.MapBatch.End();
         open = null;
         int changed = 0;
@@ -344,7 +345,8 @@ public sealed partial class MapEditing
             var c = CellOf(r.CellIndex[i]);
             var v = cells[i];
             Map.SetPattern(c, v.Pattern);
-            Map.SetGridState(c, v.GridState);
+            // the border marks follow the players' land, which the steps gave back
+            Map.SetGridState(c, v.GridState & ~GridBits.Border | Map.GridStateAt(c) & GridBits.Border);
             Map.SetResource(c, v.Resource);
         }
         if (!r.Vertices.IsEmpty) Map.HeightsChanged(r.Vertices);

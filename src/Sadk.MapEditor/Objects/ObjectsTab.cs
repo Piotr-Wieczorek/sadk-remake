@@ -1,5 +1,7 @@
+using Core.Game.Map;
 using Godot;
 using Sadk.Engine;
+using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
 
 namespace Core.MapEditor.Objects;
@@ -61,9 +63,12 @@ public sealed partial class ObjectsTab : VBoxContainer
         playerRow = new HBoxContainer { Visible = false };
         playerRow.AddChild(new Label { Text = "!core.mapeditor.objects.player", CustomMinimumSize = new Vector2(70, 0) });
         players = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        int count = Math.Max(1, c.Session.Opened.Info.StartPositions.Count);
-        for (int i = 0; i < count; i++) players.AddItem(string.Format(Locale.Fetch("!core.mapeditor.objects.playern"), i + 1));
-        players.ItemSelected += i => c.Objects.Player = (int)i;
+        players.ItemSelected += i =>
+        {
+            c.Objects.Player = (int)i;
+            if (c.Objects is { Section: { } section, Entry: { } entry }) c.Objects.Choose(section, section.ForPlayer(c, entry));
+            Refill();
+        };
         playerRow.AddChild(players);
         AddChild(playerRow);
 
@@ -102,14 +107,16 @@ public sealed partial class ObjectsTab : VBoxContainer
         AddChild(renameRow);
 
         c.Objects.Changed += ChoiceChanged;
-        c.NamedPoints.Changed += Refill;
+        c.Announced += PointsChanged;
         ObjectParts.Sections.Changed += Refill;
         c.Session.FormatChanged += Refill;
+        c.Session.History.Changed += PlayersChanged;
         TreeExiting += () =>
         {
             c.Session.FormatChanged -= Refill;
+            c.Session.History.Changed -= PlayersChanged;
             c.Objects.Changed -= ChoiceChanged;
-            c.NamedPoints.Changed -= Refill;
+            c.Announced -= PointsChanged;
             ObjectParts.Sections.Changed -= Refill;
         };
         Fill();
@@ -117,6 +124,33 @@ public sealed partial class ObjectsTab : VBoxContainer
 
     // the list is built again on the next frame (never inside the tree's own signal)
     void Refill() => dirty = true;
+
+    // the players the list was built for: how many the map has, and the chosen one's tribe, which a section's entries follow
+    (int Count, object? Tribe) shownPlayers;
+
+    (int Count, object? Tribe) Players() => (Math.Max(1, c.Edit.StartPositions.Count), c.Edit.TribeOf(c.Objects.Player));
+
+    void PlayersChanged()
+    {
+        if (shownPlayers != Players()) Refill();
+    }
+
+    void FillPlayers()
+    {
+        shownPlayers = Players();
+        if (players.ItemCount != shownPlayers.Count)
+        {
+            players.Clear();
+            for (int i = 0; i < shownPlayers.Count; i++) players.AddItem(string.Format(Locale.Fetch("!core.mapeditor.objects.playern"), i + 1));
+        }
+        players.Select(c.Objects.Player < players.ItemCount ? c.Objects.Player : -1);
+    }
+
+    // the named points are entries of the list
+    void PointsChanged(IReadOnlyList<SimEvent> events)
+    {
+        if (events.Any(e => e is MapPointsChanged)) Refill();
+    }
 
     void ChoiceChanged()
     {
@@ -168,14 +202,13 @@ public sealed partial class ObjectsTab : VBoxContainer
                 {
                     var item = tree.CreateItem(header);
                     item.SetText(0, e.Name);
-                    // an entry only a mod brings, while the map is in the Original format (map-editor.md §6.4)
-                    bool remakeOnly = c.Session.Format != MapFormat.Remake && e.Entry is { } re && !MapFormats.InOriginal(re, c.Mod.Simulation);
-                    item.SetTooltipText(0, section.Unavailable is { } why ? $"{e.Id}\n{Locale.Fetch(why)}"
-                        : remakeOnly ? $"{e.Id}\n{Locale.Fetch("!core.mapeditor.remakeonly")}" : e.Id);
+                    // not built yet, or nothing for a map in the Original format (map-editor.md §6.4)
+                    var why = ObjectTools.WhyNot(c, section, e);
+                    item.SetTooltipText(0, why is not null ? $"{e.Id}\n{Locale.Fetch(why)}" : e.Id);
                     item.SetMetadata(0, $"{section.Id}\n{e.Id}");
                     if (!pictureless.TryGetValue(header, out var waiting)) pictureless[header] = waiting = new();
                     waiting.Add((item, section, e));
-                    if (section.Unavailable is not null || remakeOnly)
+                    if (why is not null)
                     {
                         item.SetSelectable(0, false);
                         item.SetCustomColor(0, new Color(1, 1, 1, 0.4f));
@@ -184,6 +217,7 @@ public sealed partial class ObjectsTab : VBoxContainer
                 }
                 if (!header.Collapsed) ShowPictures(header);
             }
+            FillPlayers();
             ShowRows();
         }
         finally { filling = false; }
@@ -229,7 +263,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         string to = rename.Text.Trim();
         if (to == e.Id) return;
         c.BeginEdit("!core.mapeditor.objects.rename");
-        bool done = c.NamedPoints.Rename(c.Edit, e.Id, to);
+        bool done = c.Edit.RenamePoint(e.Id, to);
         c.EndEdit();
         if (!done)
         {

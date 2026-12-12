@@ -1,0 +1,40 @@
+// core.mapeditor's texts of the objects only the remake's map format holds: buildings, ships, chests (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.placed.notribe	Player {0} has no tribe yet: choose it in Start positions
+!core.mapeditor.placed.building.outsidemap	{0}: outside the map
+!core.mapeditor.placed.building.notribe	Player {1} has no tribe yet: choose it in Start positions
+!core.mapeditor.placed.building.othertribe	{0}: player {1}'s tribe does not build it
+!core.mapeditor.placed.building.otherplayersland	{0}: this land belongs to another player
+!core.mapeditor.placed.building.notownland	{0}: this is not player {1}'s land; place a headquarters or a military building first
+!core.mapeditor.placed.building.tooclose	{0}: too close to another headquarters or military building (it needs four cells between)
+!core.mapeditor.placed.building.noroom	{0}: no room here (slope, water, the wrong ground or something in the way)
+!core.mapeditor.placed.tribe.kept	Player {0} has buildings on the map: take them away before you change the tribe
+!core.mapeditor.placed.ship.nocoast	This ship sinks soon after a match starts: there is no coast of player {0} within {1} cells by water
+!core.mapeditor.placed.left	{0} objects left out. {1}
+!core.mapeditor.placed.left.building	Building left out at ({0}, {1}): it may not stand there
+!core.mapeditor.placed.left.notribe	Building left out at ({0}, {1}): its player has no tribe
+!core.mapeditor.placed.left.tribe	Building left out at ({0}, {1}): its player's tribe has none like it
+!core.mapeditor.placed.left.ship	Ship left out at ({0}, {1}): no free water there, or its player has no tribe
+!core.mapeditor.placed.left.chest	Chest left out at ({0}, {1}): it may not stand there
+!core.mapeditor.placed.owner	Buildings and ships for
+!core.mapeditor.placed.owner.tip	Whose the copied buildings and ships become; another tribe's building becomes that tribe's of the same name
+!core.mapeditor.placed.owner.same	Their own player
+!core.mapeditor.placed.owner.nearest	Nearest start position
+!core.mapeditor.placed.ofplayer	{0} (player {1})
+!core.mapeditor.placed.chest	Chest: {0}
+!core.mapeditor.placed.resize.building	The building {0} at {1}, {2} has no place or no player on the new map.
+!core.mapeditor.placed.resize.ship	The ship at {0}, {1} has no place or no player on the new map.
+!core.mapeditor.placed.resize.chest	The chest at {0}, {1} has no place on the new map.
+!core.mapeditor.placed.check.nostart	Player {0} has {1} buildings and {2} ships on the map but no start position: no match has this player.
+!core.mapeditor.placed.check.ground	{0} at {1}, {2}: water or a cliff runs through it now.
+!core.mapeditor.placed.check.uneven	{0} at {1}, {2}: the ground under it is no longer level.
+!core.mapeditor.placed.check.land	{0} at {1}, {2} is not on the land of player {3}: a match tears it down at once.
+!core.mapeditor.placed.check.onstart	{0} at {1}, {2} stands where the headquarters of player {3} comes: move it, or give the player a headquarters on the map.
+!core.mapeditor.placed.check.chestonstart	The chest at {0}, {1} stands where the headquarters of player {2} comes: a match leaves it out.
+!core.mapeditor.placed.check.shipland	The ship of player {2} at {0}, {1} is not on water: a match leaves it out.
+!core.mapeditor.placed.check.shipsinks	The ship of player {2} at {0}, {1} finds no coast of its player within {3} cells and sinks soon after the start.
+!core.mapeditor.placed.check.chestground	The chest at {0}, {1} stands on a cell nobody can walk on.
+!core.mapeditor.placed.check.unknownbuilding	{1} buildings of the type {0}, which no loaded mod has: the map keeps them, a match leaves them out.
+!core.mapeditor.placed.check.unknowngood	{1} chests with {0}, a good no loaded mod has: the map keeps them, a match leaves them out.
+!core.mapeditor.stats.group.buildings	Buildings
+!core.mapeditor.stats.ship	ships
+!core.mapeditor.stats.goodschest	chests with goods

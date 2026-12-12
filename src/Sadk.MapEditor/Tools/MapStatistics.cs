@@ -13,7 +13,8 @@ namespace Core.MapEditor;
 /// building spots by size), <c>resources</c> (ground resources, cells), <c>resources.water</c> (of those, the cells that are
 /// water: a good's ground), <c>amounts</c> (ground resources, amount; unlimited counts once), <c>textures</c> (cells by ground
 /// pattern), <c>deposits</c>, <c>doodads</c>, <c>blockingdoodads</c>, <c>animals</c>, <c>caves</c> (animal spawn points),
-/// <c>ambients</c> (ambient sounds by sound), <c>objects</c> (other spawn points, harbours, chest places, ship routes).
+/// <c>ambients</c> (ambient sounds by sound), <c>buildings</c> (the map's own buildings by name), <c>objects</c> (other spawn points,
+/// harbours, chest places, ship routes, the map's own ships and chests).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record StatisticsRow(string Group, string Name, long[] Counts);
@@ -122,9 +123,10 @@ public static class MapStatistics
         foreach (var c in m.Info.ChestPositions.Distinct()) Add("objects", "chest", MapDataLayers.Pos(c));
         foreach (var a in m.Ambients) Add("ambients", MapDataLayers.Name(registry, BaseKinds.Sound, a.Type), MapDataLayers.Pos(a.Cell));
         Add("objects", "route", new MapPos(-1, -1), m.Routes.Count);
+        foreach (var (group, name, cell) in PlacedNames.Count(m, registry)) Add(group, name, cell);
 
         string[] order = ["cells", "resources", "resources.water", "amounts", "textures", "deposits", "doodads", "blockingdoodads",
-            "animals", "caves", "ambients", "objects"];
+            "animals", "caves", "ambients", "buildings", "objects"];
         string[] cells = ["land", "water", "spot.large", "spot.medium", "spot.small", "spot.mine", "spot.harbour"];
         return rows.OrderBy(r => Array.IndexOf(order, r.Key.Group)).ThenBy(r => Array.IndexOf(cells, r.Key.Name))
             .ThenBy(r => r.Key.Name, StringComparer.Ordinal)

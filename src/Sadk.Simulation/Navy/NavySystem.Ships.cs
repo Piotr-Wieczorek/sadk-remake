@@ -26,20 +26,23 @@ public sealed partial class NavySystem
         s.Movement.Cell = cell;
         s.Movement.Target = cell;
         s.SyncCell();
-        if (Map.InMap(cell) && Coast.IsWaterCellAtPlayerCoast(cell, player, false)) Navigation.MarkTile(s, cell);
+        // the map editor's ships hold no anchorage: a match marks it when it places them
+        if (!Map.IsSetUp && Map.InMap(cell) && Coast.IsWaterCellAtPlayerCoast(cell, player, false)) Navigation.MarkTile(s, cell);
         s.Id = World.Ids.NewId();
         // Construction::SetBuildPosition S 005ba640 zeroes the work in batch editing (the debug tool only); ctor: ClearRemainingWork
         if (buildCell is { } b) s.BuildCell = b;
         else s.RemainingMain = s.RemainingFrame = 0f;
         var owner = Players[player];
         s.ShipNumber = owner.ShipNameIndex;
-        // Counter08_IncrementWrap20 S 005c17f0
-        owner.ShipNameIndex = owner.ShipNameIndex + 1 > 20 ? 0u : owner.ShipNameIndex + 1;
+        owner.ShipNameIndex = NextShipName(owner.ShipNameIndex);
         World.Emit(s.Added(AddReason.Placed));
         ships.Add(s);
         shipById[s.Id] = s;
         return s;
     }
+
+    // Counter08_IncrementWrap20 S 005c17f0
+    static uint NextShipName(uint index) => index + 1 > 20 ? 0u : index + 1;
 
     /// <summary>
     /// <c>NNavy::System::CreateShip(player, cell)</c> S 005b42f0 (<c>na_createShip</c>, the editor, an ownership transfer): a finished

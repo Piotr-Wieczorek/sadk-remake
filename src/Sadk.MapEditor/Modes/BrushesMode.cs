@@ -219,6 +219,12 @@ public sealed class BrushesMode : EditorMode
         last = at.Vertex;
         if (Brush is not { } brush) return;
         var groups = Groups(brush, all: false);
+        // nothing is painted that the map's format has no place for; it may still be taken away
+        if (button > 0)
+        {
+            foreach (var (section, entries) in groups) entries.RemoveAll(x => ObjectTools.WhyNot(Context, section, x.Entry) is not null);
+            groups.RemoveAll(g => g.Entries.Count == 0);
+        }
         if (button < 0)
         {
             // on the detailed grid: a doodad goes when its vertex is in the circle, an object on cells when its cell is nearest

@@ -338,6 +338,7 @@ public sealed partial class EditorView : Node3D
         feeds.NoteMapChanges(record);
         feeds.Apply(record, c.Session.World);
         feeds.Flush();
+        c.RaiseAnnounced(events);
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -397,11 +398,12 @@ public sealed partial class EditorView : Node3D
         return false;
     }
 
-    // the camera takes the keys the editor does not use (the arrows, Q, E, W, D, …) and the wheel without Ctrl; never the left and
-    // the right button, which are the tools'
+    // the camera takes the keys the editor does not use (the arrows, Q, E, W, D, …) and the wheel without Ctrl (with Shift only where
+    // the mode does not use it); never the left and the right button, which are the tools'
     bool CameraTakes(InputEvent e) => e switch
     {
-        InputEventMouseButton b => b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !b.CtrlPressed,
+        InputEventMouseButton b => b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !b.CtrlPressed
+            && !(b.ShiftPressed && Context?.Mode?.TakesShiftScroll == true),
         InputEventMouseMotion => false,
         InputEventKey k => !k.CtrlPressed && !MapEditorParts.Modes.All.Any(m => m.Key == k.Keycode) && k.Keycode != Key.Space,
         _ => true,
@@ -432,7 +434,6 @@ public sealed partial class EditorView : Node3D
         CloseDialogs();
         foreach (var o in overlays.Values) o.Dispose();
         overlays.Clear();
-        Closed();
         Screen?.Dispose();
         feeds?.Dispose();
         renderer.Clear();

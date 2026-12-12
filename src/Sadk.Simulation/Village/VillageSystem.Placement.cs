@@ -38,9 +38,9 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner and the type: false without a system that
-    /// answers it.
+    /// answers it, and always true for a building of the map (<see cref="Placing"/>).
     /// </summary>
-    bool IsBatchEditing(int owner, BuildingDef type) => batchEditing?.IsBatchEditing(owner, type) == true;
+    bool IsBatchEditing(int owner, BuildingDef type) => placing != Placing.Play || batchEditing?.IsBatchEditing(owner, type) == true;
 
     /// <summary>
     /// <c>NVillage::System::PlaceBuilding(owner, type, cell)</c> S 0055a090, without a placement test (callers make it):
@@ -71,7 +71,7 @@ public sealed partial class VillageSystem
         batch.InvalidateConstructionAround(cell, map.Width, map.Height);
         batch.End();
         var d = b.Definition;
-        if (d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)
+        if (placing != Placing.SetUp && d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)
             && World.TryGetSystem<StatisticsSystem>(out var statistics))
             statistics.Productivity.Reset(Unique(b));
         IndexBuilding(b);
@@ -130,10 +130,16 @@ public sealed partial class VillageSystem
     /// <see cref="SpawnWorker"/>); otherwise a territory building that is a depot its initial stock
     /// (<c>Depot::AddInitialStock</c> S 0055b020, <see cref="AddInitialStock"/>), any other territory building one soldier of kind 0
     /// and level 0 at its door (<c>Soldiers::SpawnSoldier(0)</c> S 00566440). The settlers are made before the building joins the id
-    /// map and the vector, as in the original.
+    /// map and the vector, as in the original. In the map editor's world (<see cref="Placing.SetUp"/>) it takes its land and is
+    /// complete, and nothing of a match comes with it (<see cref="PlaceSetUp"/>).
     /// </summary>
     void PlaceBatchEdited(Building b, Player owner, MapSystem map)
     {
+        if (placing == Placing.SetUp)
+        {
+            PlaceSetUp(b, map);
+            return;
+        }
         ActivateTerritory(b, map);
         CompleteConstruction(b);
         var d = b.Definition;
@@ -310,7 +316,8 @@ public sealed partial class VillageSystem
         var d = b.Definition;
         if (d.Military.TerritoryRange > 0)
         {
-            map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, true);
+            // the map's own buildings are there from the start: none of them takes land from anybody
+            map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, notify: placing != Placing.MapStart);
             DetectBorderContacts(b, map);
         }
         if (d.Military.ExploreRadius > 0)
@@ -370,7 +377,8 @@ public sealed partial class VillageSystem
     {
         var cell = HexGrid.Step(b.Cell, 1);
         if (!map.InMap(cell) || !World.TryGetSystem<StreetNetSystem>(out var net)) return;
-        var flag = net.FindFlagAt(b.Owner, cell) ?? net.LogicPlaceFlag(b.Owner, cell);
+        // in set-up mode without the harbour on the cell, whose flag the map would keep
+        var flag = net.FindFlagAt(b.Owner, cell) ?? (placing == Placing.SetUp ? net.PlaceFlag(b.Owner, cell) : net.LogicPlaceFlag(b.Owner, cell));
         b.EntranceFlag = flag.Id;
         flag.Building = b.Id;
     }

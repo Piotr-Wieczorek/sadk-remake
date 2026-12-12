@@ -26,9 +26,24 @@ public abstract class MapEntity : IEntityView
     public FinePos FinePos { get; internal set; }
 
     /// <summary>
+    /// The direction the map gives it (<see cref="Map.MapDirections"/>), in degrees: 0 to 359, clockwise seen from above, 0 towards
+    /// the higher rows; null for one without a direction of its own, which the presentation turns as the original does.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public virtual int? Direction => direction < 0 ? null : direction;
+
+    // −1: none
+    short direction = -1;
+
+    /// <summary>
+    /// Sets <see cref="Direction"/> (0 to 359, or null) without announcing it; <see cref="Map.MapDirections.Turn"/> does both.
+    /// </summary>
+    internal void Face(int? degrees) => direction = (short)(degrees ?? -1);
+
+    /// <summary>
     /// The event that announces the entity.
     /// </summary>
-    public virtual EntityAdded Added(AddReason reason) => new(Id, Kind, Type, Owner, Cell, FinePos, reason);
+    public virtual EntityAdded Added(AddReason reason) => new(Id, Kind, Type, Owner, Cell, FinePos, reason) { Direction = Direction };
 
     /// <summary>
     /// The event that takes it away.
@@ -94,7 +109,7 @@ public sealed class Deposit : MapEntity, IGrowthView
     /// <summary>
     /// The deposit's "added" event: the "deposit shown" of the original, with its growth.
     /// </summary>
-    public override EntityAdded Added(AddReason reason) => new DepositShown(Id, Type, Cell, FinePos, reason, Growth);
+    public override EntityAdded Added(AddReason reason) => new DepositShown(Id, Type, Cell, FinePos, reason, Growth) { Direction = Direction };
 }
 
 /// <summary>
@@ -183,6 +198,12 @@ public sealed class Animal : MapEntity, IMotionView
     /// The direction of the last step begun, for the presentation's heading (0 until the first step).
     /// </summary>
     public int Heading { get; set; }
+
+    /// <summary>
+    /// The direction the map gives it, while it stands where it stood at the start: its first step turns it the way it goes, and
+    /// the direction is gone.
+    /// </summary>
+    public override int? Direction => Next.IsNone ? base.Direction : null;
 
     /// <summary>
     /// +0x88: one of <see cref="AnimalStates"/>.

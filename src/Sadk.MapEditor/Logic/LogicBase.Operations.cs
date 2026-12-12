@@ -9,9 +9,7 @@ namespace Core.MapEditor.Logic;
 public static partial class LogicBase
 {
     /// <summary>
-    /// The base game's operations (map-editor.md §3.7, Operations). [TODO] Turn object: the map's deposits, doodads and animals
-    /// carry no direction the map file keeps (map-format.md; the renderer turns them by their id), so there is nothing to turn
-    /// until the sectioned format (version 3) keeps one.
+    /// The base game's operations (map-editor.md §3.7, Operations).
     /// </summary>
     public static IEnumerable<LogicOperationType> Operations() =>
     [
@@ -44,6 +42,7 @@ public static partial class LogicBase
         new(Prefix + "replaceobject", T("do.replaceobject"), 800,
             [LogicParam.Entries("from", T("param.from"), c => c.ObjectOptions()), LogicParam.Entries("to", T("param.to"), c => c.ObjectOptions())],
             (s, c) => new ReplaceObject(c.Catalog.Objects(s.List("from")), c.Catalog.Objects(s.List("to")).Placeable(c.Catalog.Registry), c.Salt)),
+        TurnOperation(),
         new(Prefix + "settexture", T("do.settexture"), 900,
             [LogicParam.Entries("textures", T("param.textures"), Textures)],
             (s, c) => new SetTexture(s.List("textures").Select(k => c.Catalog.Registry.TryGet(BaseKinds.Pattern, k, out var e) ? e.Id : int.MinValue)
@@ -192,7 +191,7 @@ public static partial class LogicBase
 
     /// <summary>
     /// Replace object: each object on the place that <c>from</c> names taken away and one of the types <c>to</c> names (drawn from
-    /// the seed) put in its place by the game's rule; where the new one may not stand, the old type is put back (Swap objects for
+    /// the seed) put in its place by the game's rule, turned as the old one; where the new one may not stand, the old type is put back (Swap objects for
     /// the collected places only).
     /// </summary>
     sealed class ReplaceObject(ObjectFilter from, List<(LogicObjectKind Kind, RegistryEntry Type)> to, int salt) : ILogicOperation
@@ -210,6 +209,7 @@ public static partial class LogicBase
                 if (!from.Matches(o)) continue;
                 var pick = to.Count > 0 ? to[run.Draw(salt, place, to.Count)] : default;
                 if (to.Count > 0 && pick.Kind == o.Kind && pick.Type == o.Type) continue;
+                var direction = run.Edit.DirectionOf(o.Id);
                 if (!o.Kind.Remove(run.Edit, o)) continue;
                 run.Touched(o.Cell, o.Vertex);
                 if (to.Count == 0)
@@ -218,8 +218,12 @@ public static partial class LogicBase
                     continue;
                 }
                 var vertex = pick.Kind.Grid == LogicGrid.Vertices ? o.Vertex : o.Cell.SampleVertex;
-                if (pick.Kind.Place(run.Edit, pick.Type, o.Cell, vertex)) changed = true;
-                else o.Kind.Place(run.Edit, o.Type, o.Cell, o.Vertex);
+                if (pick.Kind.Place(run.Edit, pick.Type, o.Cell, vertex))
+                {
+                    changed = true;
+                    TakeDirection(run, direction, pick.Kind, pick.Type, o.Cell, vertex);
+                }
+                else if (o.Kind.Place(run.Edit, o.Type, o.Cell, o.Vertex)) TakeDirection(run, direction, o.Kind, o.Type, o.Cell, o.Vertex);
                 run.Touched(o.Cell, vertex);
             }
             return changed;

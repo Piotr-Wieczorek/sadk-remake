@@ -281,7 +281,7 @@ public sealed class ResizeTests(ITestOutputHelper output)
         int height = s.Edit.Map.HeightAt(v);
         s.Edit.Begin("raise");
         s.Edit.SetHeight(v, height + 700);
-        s.NamedPoints.Add(s.Edit, new NamedPoint("well", new MapPos(20, 20)));
+        s.Edit.AddPoint("well", new MapPos(20, 20));
         s.History.Add(s.Edit.End());
         var beforeResize = Export(s);
 
@@ -291,7 +291,7 @@ public sealed class ResizeTests(ITestOutputHelper output)
         var r = step.After;
         Assert.Same(s.History, r.History);
         Assert.Same(r.Edit, r.History.Editing);
-        Assert.Equal(plan.CellToNew(new MapPos(20, 20)), r.NamedPoints.All.Single().Cell);
+        Assert.Equal(plan.CellToNew(new MapPos(20, 20)), r.Edit.Points.All.Single().Cell);
         Assert.Equal(height + 700, r.Edit.Map.HeightAt(plan.VertexToNew(v)));
         var afterResize = Export(r);
 
@@ -308,10 +308,10 @@ public sealed class ResizeTests(ITestOutputHelper output)
         Assert.Same(s.Edit, s.History.Editing);
         Assert.Equal((s, false), shown[^1]);
         Assert.Equal(beforeResize, Export(s));
-        Assert.Equal(new MapPos(20, 20), s.NamedPoints.All.Single().Cell);
+        Assert.Equal(new MapPos(20, 20), s.Edit.Points.All.Single().Cell);
         Assert.NotNull(s.History.UndoEntry()?.Record);
         Assert.Equal(opened, Export(s));
-        Assert.Empty(s.NamedPoints.All);
+        Assert.Empty(s.Edit.Points.All);
 
         s.History.RedoEntry();
         Assert.Equal(beforeResize, Export(s));

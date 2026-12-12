@@ -42,6 +42,8 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^(Flag|Package|Ship|Street|ShipRoute)\.TypeId$"), "a building's type only; −1 for the other entities"),
         (new(@"^(Flag|Street)\.Owner$"), "hashed through the per-player lists the flags and streets are kept in"),
         (new(@"^ShipRoute\.Owner$"), "never assigned (−1)"),
+        (new(@"^(Building|Flag|Harbour|Package|Ship|ShipRoute|Street)\.direction$"),
+            "never set: only the kinds of MapDirections.Kinds have one, and their hash is MapDirections' (DirectionTests)"),
         (new(@"^(Player|AiPlayer)\.Slot$"), "the slot's position in the table"),
         (new(@"^Building\.Military\.Slots\[\]\.Index$"), "the slot's position, fixed at construction"),
         (new(@"^Building\.RemovalReason$"), "the removal event's reason, set right before the removal"),

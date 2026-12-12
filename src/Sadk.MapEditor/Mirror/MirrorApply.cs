@@ -24,14 +24,18 @@ namespace Core.MapEditor.Mirror;
 /// (a type switched off stays as it is), the ground resource of a taken type; the harbours on a copy's part with their routes.</item>
 /// <item>The copies are put down (the heights by Copy's height option, the patterns, the objects, each where its rule allows).</item>
 /// <item>The harbours of the source part go to their places in each copy, each turned to the facing whose exits land where the
-/// mirrored exits do (a model is never drawn mirrored; the map keeps no heading for its other objects: a doodad's or deposit's turn
-/// is drawn from the renderer's random numbers, <c>MapObjLayer::AddInstance</c> S 0068dd40, and an animal's follows its steps);
+/// mirrored exits do (a model is never drawn mirrored; the other objects' directions are mirrored with the ground where the map gives
+/// them one, <see cref="DirectionTurn"/>; one without is turned by the renderer's random numbers, <c>MapObjLayer::AddInstance</c>
+/// S 0068dd40);
 /// a harbour that may not stand there is left out and listed. A route between two harbours of the source part joins their copies
 /// along its mirrored cells, or, where those may not be a route, through them as waypoints or as the cheapest route between the
 /// two (<see cref="MapEditing.FindRouteBetween"/>); one that finds no way is listed. [TODO] A route from the source part into
 /// another part (map-editor.md §3.4) is not copied and is listed.</item>
 /// <item>The start positions: those on a copy's part give way, each copy puts one down where each start position of the source part
 /// lands, and the list is sorted by the players' numbers (<see cref="MirrorCopy.Numbers"/>, <see cref="MirrorRows.Kept"/>).</item>
+/// <item>The buildings, ships and chests of the source part go down with the copies' ground (<see cref="MapCopy.Placed"/>), each
+/// for the player its copy's start position becomes (<see cref="MirrorOwners"/>); one that does not fit, or whose player's tribe has
+/// no such building, is left out and listed.</item>
 /// </list>
 /// The environment zones follow in the same undo step (<see cref="MirrorZones"/>, called by the mode beside this).
 /// [TODO] A seam smoothed over a number of cells where a turned copy meets its original (map-editor.md §3.4, the heights' row).
@@ -67,8 +71,21 @@ public static class MirrorApply
         if (rows.Harbours)
             foreach (var h in edit.Harbours.ToList())
                 if (copies.Any(c => c.InTarget(h.Cell))) edit.RemoveHarbour(h.Id);
-        foreach (var c in copies) Clear(edit, c, o);
-        foreach (var copy in pulled) report.Done += copy.PasteMapped(edit, default, o);
+        foreach (var c in copies)
+        {
+            Clear(edit, c, o);
+            MapCopy.ClearPlaced(edit, o, c.InTarget);
+        }
+        var list = rows.Starts && copies.Any(c => c.Numbers is not null) ? MirrorStarts.List(edit, starts, copies, rows, report) : null;
+        var owners = new MirrorOwners(list, copies.Count);
+        report.Done += owners.HandOver(edit, report);
+        for (int i = 0; i < pulled.Count; i++)
+        {
+            int copy = i;
+            var placed = new PlacedPaste { Owner = (slot, _) => owners.Of(copy, slot) };
+            report.Done += pulled[i].PasteMapped(edit, default, o, null, placed, DirectionTurn.Of(copies[copy]));
+            report.LeftOut.AddRange(placed.LeftOut);
+        }
 
         // 4. harbours and routes
         if (rows.Harbours && harbours.Count > 0)
@@ -100,29 +117,7 @@ public static class MirrorApply
         }
 
         // 5. start positions
-        if (rows.Starts && copies.Any(c => c.Numbers is not null))
-        {
-            var list = new List<(int Number, int Order, MapPos Cell)>();
-            for (int i = 0; i < starts.Count; i++)
-                if (!copies.Any(c => c.InTarget(starts[i])))
-                    list.Add((rows.Kept.TryGetValue(i, out int n) ? n : int.MaxValue, i, starts[i]));
-            foreach (var copy in copies)
-            {
-                if (copy.Numbers is not { } numbers) continue;
-                var from = starts.Where(copy.InSource).ToList();
-                for (int j = 0; j < from.Count && j < numbers.Count; j++)
-                {
-                    var at = copy.Forward(from[j]);
-                    if (!edit.Map.InMap(at) || list.Any(s => s.Cell == at))
-                    {
-                        report.LeftOut.Add(("!core.mapeditor.mirror.left.start", at));
-                        continue;
-                    }
-                    list.Add((numbers[j], starts.Count + list.Count, at));
-                }
-            }
-            if (edit.SetStartPositions(list.OrderBy(s => s.Number).ThenBy(s => s.Order).Select(s => s.Cell).ToList())) report.Done++;
-        }
+        if (list is not null && edit.SetStartPositions(list.Select(s => s.Cell).ToList())) report.Done++;
         return report;
     }
 

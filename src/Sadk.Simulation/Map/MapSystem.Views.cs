@@ -15,6 +15,11 @@ public sealed partial class MapSystem : IMapInfoView, IBuildingPlacementQueries
     IReadOnlyList<MapPos> IMapInfoView.StartPositions => Info.StartPositions;
     int IMapInfoView.MapType => Info.MapType;
 
+    MapPos? IMapInfoView.StartOf(int slot) =>
+        slot < 0 || slot >= Info.StartPositions.Count ? null
+        : World.TryGetSystem<Village.VillageSystem>(out var village) && village.MapHeadquarters(slot) is { } headquarters ? headquarters
+        : Info.StartPositions[slot];
+
     bool IBuildingPlacementQueries.CanPlaceBuildingTypeAt(int player, BuildingDef type, MapPos cell) =>
         Query.CanPlaceBuildingTypeAt(type, cell, player);
 

@@ -20,6 +20,12 @@ public interface IMapInfoView
     IReadOnlyList<MapPos> StartPositions { get; }
 
     /// <summary>
+    /// Where a player slot's game starts: the start position, unless the map says otherwise (core.game: the headquarters that the
+    /// map has for the player, docs/remake/map-editor.md §6); null for a slot without one.
+    /// </summary>
+    MapPos? StartOf(int slot) => slot >= 0 && slot < StartPositions.Count ? StartPositions[slot] : null;
+
+    /// <summary>
     /// <c>MapInfo+0x1d0</c>: the type the match was started as (<see cref="MapTypes"/>), which a save keeps; the setup of a
     /// loaded match says <see cref="MapTypes.Save"/> instead. The original's player lists, names and avatars ask this one
     /// (<c>Player::IsShownInPlayerLists</c> S 005be7a0, <c>Player_GetDisplayName</c> S 00645da0, <c>Avatar::SetupForPlayer</c>

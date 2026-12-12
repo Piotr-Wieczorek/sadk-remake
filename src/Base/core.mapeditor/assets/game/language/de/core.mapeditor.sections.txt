@@ -1,0 +1,28 @@
+// Texte von core.mapeditor zu den Abschnitten der Karte (Schlüssel TAB Text): was Datei, Kartenformat festlegen, Karte prüfen und das Öffnen einer Karte dazu sagen (docs/remake/map-editor.md §6, §6.4); {0}, {1}, ... füllt der Code
+!core.mapeditor.sections.objects	{1}: {0} auf der Karte werden von ihr entfernt.
+!core.mapeditor.sections.points	{0} benannte Punkte bleiben im Editor: Sie stehen in seiner eigenen Datei neben der Karte, die Dateien des Originals haben sie nicht.
+!core.mapeditor.sections.tribes	{0} Startpositionen mit festem Volk: Jeder Spieler darf sein Volk wieder wählen.
+!core.mapeditor.sections.other	Der Teil {1} der Mod {2}: Er wird nicht mehr gespeichert.
+!core.mapeditor.sections.kept	Der Teil {1} der Mod {2}, die nicht geladen ist, wird von der Karte entfernt.
+!core.mapeditor.sections.newer	Der Teil {1}, der eine neuere Version von {2} braucht, wird von der Karte entfernt.
+!core.mapeditor.sections.opened.title	Teile anderer Mods
+!core.mapeditor.sections.opened.about	Diese Karte hat Teile, die hier nicht zu sehen sind:
+!core.mapeditor.sections.opened.missing	{0}, von der Mod {1}, die nicht geladen ist
+!core.mapeditor.sections.opened.newer	{0}, das eine neuere Version von {1} braucht
+!core.mapeditor.sections.opened.stays	Du kannst die Karte wie gewohnt bearbeiten und speichern: Diese Teile bleiben unverändert in ihr. Um sie zu sehen und zu bearbeiten, lade die Mods und öffne die Karte neu.
+!core.mapeditor.check.sections.kept	Die Karte hat einen Teil {0} der Mod {1}, die nicht geladen ist: nichts davon wird gezeigt oder geprüft; Speichern behält ihn unverändert
+!core.mapeditor.check.sections.newer	Der Teil {0} der Karte braucht eine neuere Version von {1}: nichts davon wird gezeigt oder geprüft; Speichern behält ihn unverändert
+!core.mapeditor.check.sections.original	Das Originalformat hat keinen Platz für den Teil {0} von {1}: Speichern lässt ihn weg
+!core.mapeditor.sections.directions	{0} Objekte mit eigener Richtung: Das Spiel dreht sie wieder, wie es will.
+!core.mapeditor.turn.title	Objekt drehen
+!core.mapeditor.turn.nothing	Hier lässt sich nichts drehen: Das geht mit Vorkommen, Dekoration, Höhlen und Tieren.
+!core.mapeditor.turn.direction	Richtung {0}°
+!core.mapeditor.help.mouse.shiftwheel	Umschalt + Mausrad
+!core.mapeditor.help.mouse.shiftwheel.what	beim Hinzufügen: das Objekt unter dem Mauszeiger drehen
+!core.mapeditor.logic.do.turnobject	Objekt drehen
+!core.mapeditor.logic.param.how	Richtung:
+!core.mapeditor.logic.param.angle	Winkel:
+!core.mapeditor.logic.turn.set	Der Winkel
+!core.mapeditor.logic.turn.random	Zufällig, zwischen Von und Bis
+!core.mapeditor.logic.turn.down	Hangabwärts, dazu der Winkel
+!core.mapeditor.logic.turn.game	Wie das Spiel es dreht

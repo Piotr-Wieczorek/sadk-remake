@@ -38,8 +38,8 @@ public static class LogicEditor
         {
             if (c.Mod.Simulation is not { } catalog) throw new InvalidOperationException("the mod set has no simulation");
             var loaded = new LoadedMap(c.Session.Loaded.Ref, c.Snapshot, false);
-            var world = new World(catalog, EditorWorlds.Setup(loaded), new WorldInputs(c.Registry, c.Snapshot));
-            s = new Scratch(c.SnapshotVersion, new MapEditing(world));
+            var world = EditorWorlds.Build(catalog, c.Registry, loaded);
+            s = new Scratch(c.SnapshotVersion, new MapEditing(world) { CanTurn = c.Edit.CanTurn });
             scratch.AddOrUpdate(c, s);
         }
         s.Edit.Begin("collect");

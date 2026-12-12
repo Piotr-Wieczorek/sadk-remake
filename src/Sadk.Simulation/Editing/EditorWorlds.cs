@@ -1,3 +1,7 @@
+using Core.Game.Chests;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Village;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -25,25 +29,60 @@ public static class EditorWorlds
     };
 
     /// <summary>
-    /// The world of an edited map, from the mod set's simulation and registry.
+    /// The world of an edited map, from the mod set's simulation and registry: its players seated but not active
+    /// (<see cref="PlayerTable.SeatForEditing"/>), so nothing of a match comes with them, and the objects of core.game's map
+    /// sections placed as the map has them (<see cref="MapBuildings"/>, <see cref="MapChests"/>, <see cref="MapShips"/>).
     /// </summary>
-    public static World Build(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, LoadedMap map) =>
-        new(catalog, Setup(map), new WorldInputs(registry, map.Map));
+    public static World Build(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, LoadedMap map)
+    {
+        var world = new World(catalog, Setup(map), new WorldInputs(registry, map.Map));
+        SetUp(world);
+        return world;
+    }
+
+    // the owners of the map's objects, which nobody plays, and the objects of core.game's sections (map-editor.md §6)
+    static void SetUp(World world)
+    {
+        world.System<MapSystem>().BeginSetUp();
+        world.System<PlayerTable>().SeatForEditing();
+        // a map-update bracket for each building, not one for all: its close checks the doodads of the rectangle around every place
+        // it was told of, and between two buildings that would take off doodads the map has
+        world.System<VillageSystem>().PlaceMapBuildingsForEditing();
+        world.System<ChestSystem>().PlaceMapChestsForEditing();
+        world.System<NavySystem>().PlaceMapShipsForEditing();
+    }
 
     /// <summary>
     /// The map part of an edited world as a map file holds it (<c>GameFile_SaveMap</c> S 005a9fa0 after the original editor's
     /// save, map-editor-devtools.md §3.9): the world's export (<see cref="World.ExportMapPart"/>) with the timing the map was
     /// read with, and the fields of the map info that the editor's setup set for the build taken back from the map that was
     /// opened (<paramref name="opened"/>): its map type and its save-generation number; and the map's sections beside it
-    /// (<see cref="World.ExportSections"/>). The editor recomputes the derived bits
-    /// before (<see cref="MapEditing.RefreshForSave"/>).
+    /// (<see cref="World.ExportSections"/>). Nothing the sections' objects mark on the map is in it, as the original's save leaves
+    /// none of its buildings' (<c>GameFile_ResetWorldForMapExport</c> S 005aa150); the world keeps them. The editor recomputes the
+    /// derived bits before (<see cref="MapEditing.RefreshForSave"/>).
     /// </summary>
     public static S2mMap ExportMap(World world, S2mMap opened)
     {
         var m = world.ExportMapPart(world.StartClock);
         m.Info.MapType = opened.Info.MapType;
         m.Info.SaveGeneration = opened.Info.SaveGeneration;
+        TakeOffMarks(world, m);
         world.ExportSections(m);
         return m;
+    }
+
+    // GameFile_ResetWorldForMapExport S 005aa150 on the exported copy instead of the world: what the sections' objects mark on the
+    // grids, the players' land and their sight; the ground a building levelled stays
+    static void TakeOffMarks(World world, S2mMap m)
+    {
+        var map = world.System<MapSystem>();
+        if (!map.IsSetUp) return;
+        // a save's ships are in its map part (navy.md §7); a map's are its section's
+        m.Ships.Clear();
+        Array.Fill(m.Territory, -1);
+        foreach (var sight in m.Exploration) Array.Clear(sight);
+        for (int i = 0; i < m.GridStates.Length; i++) m.GridStates[i] &= ~MapSystem.PlayedBits;
+        world.System<VillageSystem>().ClearMarks(m.GridStates, map);
+        world.System<ChestSystem>().ClearMarks(m.GridStates, map);
     }
 }

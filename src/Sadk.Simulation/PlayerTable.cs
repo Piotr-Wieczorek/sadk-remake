@@ -214,7 +214,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         if (startBuilding is null) build.Warn("no building type has depot, casern and territory building: the players get no start building");
         RemoveAllPlayers();
         var starts = info.StartPositions;
-        var chosen = WithFixedTribes(setup.Slots, info);
+        var chosen = WithFixedTribes(setup.Slots, build, info);
         if (setup.MapType is MapTypes.FreeGame or MapTypes.UserMap or MapTypes.FreeGameAlias or MapTypes.UserMapAlias) info.CopySetupFrom(chosen);
         bool fromMap = setup.MapType is MapTypes.Campaign or MapTypes.CampaignA2m;
         IReadOnlyList<MatchSlot> slots = fromMap ? info.Slots : chosen;
@@ -238,11 +238,13 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         }
         RevealAllies();
         var handlers = World.Systems.OfType<INewPlayerHandler>().ToList();
+        var village = World.TryGetSystem<VillageSystem>(out var v) ? v : null;
         for (int i = 0; i < count; i++)
         {
             var p = players[i];
             if (!p.Active) continue;
-            var start = starts[i];
+            // the remake's own: a player whose headquarters the map has (its section core.game.buildings) starts there
+            var start = village?.MapHeadquarters(i) ?? starts[i];
             if (p.Kind == SlotKind.Computer)
             {
                 int raw = SlotAt(i).AiLevel;
@@ -263,15 +265,24 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     }
 
     /// <summary>
-    /// The setup's slots, each slot whose tribe the map fixes (<see cref="FixedTribes"/>) with the map's: the remake's own rule.
+    /// The setup's slots, each slot whose tribe the map fixes (<see cref="FixedTribes"/>) with the map's: the remake's own rule. A
+    /// player for whom the setup named another is said among the build's warnings (a slot list or an intent asked for it; the setup
+    /// screens show the map's).
     /// </summary>
-    static IReadOnlyList<MatchSlot> WithFixedTribes(IReadOnlyList<MatchSlot> setup, MapInfoState info)
+    static IReadOnlyList<MatchSlot> WithFixedTribes(IReadOnlyList<MatchSlot> setup, WorldBuild build, MapInfoState info)
     {
         if (info.FixedTribeSlots.Count == 0) return setup;
         var slots = setup.ToArray();
         foreach (int i in info.FixedTribeSlots)
-            if (i < slots.Length && info.Slots[i].Tribe is var tribe && tribe != -1) slots[i] = slots[i] with { Tribe = tribe };
+        {
+            if (i >= slots.Length || info.Slots[i].Tribe is not (var tribe and not -1) || tribe == slots[i].Tribe) continue;
+            if (slots[i].Kind != SlotKind.Closed && slots[i].Tribe != -1 && i < info.StartPositions.Count)
+                build.Warn($"slot {i}: the map fixes its tribe to {Name(tribe)}; the setup's {Name(slots[i].Tribe)} is not used");
+            slots[i] = slots[i] with { Tribe = tribe };
+        }
         return slots;
+
+        string Name(int tribe) => build.Registry.TryGetById(BaseKinds.Tribe, tribe, out var e) ? e.Key : $"{(uint)tribe:x8}";
     }
 
     /// <summary>

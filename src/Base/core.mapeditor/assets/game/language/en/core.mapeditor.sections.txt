@@ -1,0 +1,28 @@
+// core.mapeditor's texts of the map's sections (key TAB text): what File, Set map format, Check map and the opening of a map say of them (docs/remake/map-editor.md §6, §6.4); {0}, {1}, ... are filled in by the code
+!core.mapeditor.sections.objects	{1}: {0} on the map are taken off it.
+!core.mapeditor.sections.points	{0} named points stay in the editor: they are kept in its own file beside the map, the original's files do not have them.
+!core.mapeditor.sections.tribes	{0} start positions with a fixed tribe: every player may choose a tribe again.
+!core.mapeditor.sections.other	The part {1} of the mod {2}: it is not saved any more.
+!core.mapeditor.sections.kept	The part {1} of the mod {2}, which is not loaded, is taken off the map.
+!core.mapeditor.sections.newer	The part {1}, which needs a newer version of {2}, is taken off the map.
+!core.mapeditor.sections.opened.title	Parts of other mods
+!core.mapeditor.sections.opened.about	This map has parts that are not shown here:
+!core.mapeditor.sections.opened.missing	{0}, of the mod {1}, which is not loaded
+!core.mapeditor.sections.opened.newer	{0}, which needs a newer version of {1}
+!core.mapeditor.sections.opened.stays	You can edit and save the map as usual: these parts stay in it unchanged. To see and edit them, load the mods and open the map again.
+!core.mapeditor.check.sections.kept	The map has a part {0} of the mod {1}, which is not loaded: nothing of it is shown or checked; Save keeps it unchanged
+!core.mapeditor.check.sections.newer	The map's part {0} needs a newer version of {1}: nothing of it is shown or checked; Save keeps it unchanged
+!core.mapeditor.check.sections.original	The Original format has no place for the part {0} of {1}: Save leaves it out
+!core.mapeditor.sections.directions	{0} objects with a direction of their own: the game turns them as it likes again.
+!core.mapeditor.turn.title	Turn object
+!core.mapeditor.turn.nothing	Nothing here can be turned: deposits, decoration, caves and animals can.
+!core.mapeditor.turn.direction	Direction {0}°
+!core.mapeditor.help.mouse.shiftwheel	Shift + wheel
+!core.mapeditor.help.mouse.shiftwheel.what	in Add: turn the object under the cursor
+!core.mapeditor.logic.do.turnobject	Turn object
+!core.mapeditor.logic.param.how	Direction:
+!core.mapeditor.logic.param.angle	Angle:
+!core.mapeditor.logic.turn.set	The angle
+!core.mapeditor.logic.turn.random	Random, between From and To
+!core.mapeditor.logic.turn.down	Downhill, plus the angle
+!core.mapeditor.logic.turn.game	As the game turns it

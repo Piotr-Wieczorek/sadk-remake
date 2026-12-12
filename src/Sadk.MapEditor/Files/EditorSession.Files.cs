@@ -40,7 +40,7 @@ public sealed partial class EditorSession
     /// The editor's file read with the map (<c>editor.xml</c> of the package; null when it had none), whose parts are handed to
     /// the registered sidecar parts when the editor opens (<see cref="MapEditorParts.Sidecar"/>).
     /// </summary>
-    public System.Xml.Linq.XElement? SidecarRead { get; internal set; }
+    public System.Xml.Linq.XElement? SidecarRead { get; set; }
 
     /// <summary>
     /// Every event the world announced since it was built, in order: what a new view of the session (the editor taken up again

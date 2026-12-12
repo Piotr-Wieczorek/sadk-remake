@@ -810,7 +810,8 @@ animals, ships and animated building parts use one skinning path of their own in
 - **Built since**:
   - *Facing* [implemented, sadk-remake d42fb7c]: the turn toward a target yaw by at most 0.43982297 rad per tick with
     the original's wrap and snap (`UpdateFacing` S 006c48c0, `WrapYaw` S 006c4a40) for settlers and the ox
-    (`CharacterTurn`, in `CharacterEvasion`), animals (S 006cde40 / S 006cdee0, the step direction taken between
+    (`CharacterTurn`, in `CharacterEvasion`), animals (created with heading 0, S 006ce090, or the direction the map gives the
+    animal until its first step; S 006cde40 / S 006cdee0, the step direction taken between
     cells, no turn while dying) and ships (S 006a4eb0 / S 006a4f50). A new figure takes a random hex direction
     (`RandomizeInitialFacing` S 006c53f0, its own generator seeded 0x7c0); a hammering builder faces its site's
     entrance or its ship (`CharacterConstructor::Update` S 006c8480); a worker idling outside faces its workplace's
@@ -1321,6 +1322,10 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   from four draws, always**; height at the final position; `alignOnWater`. The draws come from the map-object
   presentation stream: in creation order in faithful mode (reproducing the original's first map after a start), from
   `hash(map, entity)` in refined mode.
+- **An object with a direction of its own** ([map-editor.md](map-editor.md) §3.7; the simulation's `MapEntity.Direction`, told by
+  `EntityAdded.Direction` and `EntityTurned`) stands at that yaw instead of the drawn one [implemented]. The four draws are taken all
+  the same, so its scales and every object after it stay as they are without it. It is the instance's own transform in its batch
+  (`ObjectLayer.Turn`): no draw call, no node and no material more, and a turn writes one instance.
 - **Kinds by the element's `type`** instead of names in code: `mapobject.tree` (growth scale `(min(1, 3g), g,
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`

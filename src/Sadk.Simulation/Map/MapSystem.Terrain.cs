@@ -51,6 +51,7 @@ public sealed partial class MapSystem
     /// </summary>
     public void FlattenAroundCell(MapPos cell)
     {
+        if (KeepsGround) return;
         var centre = HexGrid.SampleVertex(cell);
         int target = heights[SampleIndex(cell)];
         elevationDepth++;
@@ -107,6 +108,7 @@ public sealed partial class MapSystem
     /// </summary>
     public void LevelCellToAverageHeight(MapPos cell, int radius)
     {
+        if (KeepsGround) return;
         int average = AverageHeightInRadius(cell, radius);
         LevelVertexDisk(HexGrid.SampleVertex(cell), average);
         World.MapBatch.InvalidateConstructionAround(cell, Width, Height);
@@ -118,6 +120,7 @@ public sealed partial class MapSystem
     /// </summary>
     public void LevelCellToCellHeight(MapPos cell, MapPos reference)
     {
+        if (KeepsGround) return;
         int h = heights[SampleIndex(reference)];
         LevelVertexDisk(HexGrid.SampleVertex(cell), h);
         World.MapBatch.InvalidateConstructionAround(cell, Width, Height);

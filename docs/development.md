@@ -390,7 +390,7 @@ typed, not snapped to the slider's positions. Unattended: `--emit=engine.options
 ids, their aliases or a group's or section's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
 `core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
 by the control's name (a shown original control such as `musicVol` or `sScrollSpeed`, or a remake element's), `.close` is the close
-button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n]` and
+button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n] [shift]` and
 `shot <file>`:
 
 ```
@@ -815,6 +815,8 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?}` | Mirror's "Make the map fair" (map-editor.md §3.4): `preset` `leftright`, `topbottom`, `halfturn`, `quartersmirrored` or `quartersturned`, `fit` the line's choice (0 the recommended), `original` the part (halves 0, 1; quarters 0 .. 3, x side + 2 · y side), `across` the half turn's line between top and bottom, `off` the parts whose copies are off (`1,3`) |
 | `core.mapeditor.mirror.turn {x0, y0, x1, y1, flipx?, flipy?, x?, y?}` | Mirror's "Turn a part over": the rectangle of cells, the flips (left to right at first), the cell its centre lands on (back in place without) |
 | `core.mapeditor.mirror.apply` | Mirror's Apply, one undo step |
+| `core.mapeditor.objects.place {section, entry, x, y, player?}` | an entry of the object list placed at a cell, one undo step, as a click of Add does (map-editor.md §4.2): `core.mapeditor.objects.buildings` with `entry=castle`, a ship (`.ships`, `entry=ship`), a chest (`.chests`, the good's key); `player` from 1 |
+| `core.mapeditor.starts.tribe {player, tribe}` | a player's tribe on the open map, one undo step; refused while the player has buildings on it |
 | `core.mapeditor.resize.set {width?, height?, stretch?, place?, x?, y?, odd?, heights?, total?, density?, seed?, ground?, elevation?, blend?}` | the open Resize map dialog's values (map-editor.md §3.5): the size, Stretch to fit with its rules (`heights` scaled, `total` per field, `density`, `seed`), or placed freely at one of the nine places (`topleft` … `centre` … `bottomright`, the top the map's far side) or with the old centre on the cell `x`, `y`, odd row moves, the added land's `ground` (a pattern key), `elevation` and `blend` |
 
 ```

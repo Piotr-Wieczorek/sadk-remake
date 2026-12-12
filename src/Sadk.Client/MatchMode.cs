@@ -759,9 +759,8 @@ public sealed partial class MatchView : Node3D
             if (players.IsActive(i)) yield return players.PlayerOf(i);
     }
 
-    // a slot's start position of the map's info record; null for none
-    internal static MapPos? StartOf(IWorldView world, int slot) =>
-        world.View<IMapInfoView>()?.StartPositions is { } starts && slot >= 0 && slot < starts.Count ? starts[slot] : null;
+    // where a slot's player starts (IMapInfoView.StartOf); null for none
+    internal static MapPos? StartOf(IWorldView world, int slot) => world.View<IMapInfoView>()?.StartOf(slot);
 
     /// <summary>
     /// The player colours of <c>menu.cfg</c> by colour index (<c>g_PlayerColors</c> S 0087ead8; the military flags' cloth).

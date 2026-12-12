@@ -156,12 +156,12 @@ public sealed class MapTurn
     /// The turn made in the open edit: the source copied (<see cref="Capture"/>) and put down turned at every target switched on (<see cref="MapCopy.PasteTurned"/>);
     /// what would land outside the map is cut off. Returns how many things were put down.
     /// </summary>
-    public int Apply(MapEditing edit, PasteOptions o)
+    public int Apply(MapEditing edit, PasteOptions o, PlacedPaste? placed = null)
     {
         var copy = Capture(edit.World);
         int done = 0;
         for (int k = 1; k < Sectors; k++)
-            if (Targets[k]) done += copy.PasteTurned(edit, Centre, o, k * Step);
+            if (Targets[k]) done += copy.PasteTurned(edit, Centre, o, k * Step, placed);
         return done;
     }
 }

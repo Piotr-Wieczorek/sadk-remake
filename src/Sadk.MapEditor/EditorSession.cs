@@ -61,6 +61,7 @@ public sealed partial class EditorSession
         {
             if (value == format) return;
             format = value;
+            Edit.CanTurn = value == MapFormat.Remake;
             FormatChanged?.Invoke();
         }
     }

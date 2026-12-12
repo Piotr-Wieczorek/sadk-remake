@@ -1,4 +1,5 @@
 using System.Globalization;
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
@@ -56,6 +57,7 @@ public sealed class FreeGameSetup
     readonly int[] start = Enumerable.Range(0, Rows).ToArray();
     readonly int[] tribeEntry = new int[Rows];
     readonly int[] typeEntry = new int[Rows];
+    IReadOnlyDictionary<int, int> fixedTribes = new Dictionary<int, int>();
 
     public FreeGameSetup(Sadk.Engine.Registry.Registry registry)
     {
@@ -122,6 +124,18 @@ public sealed class FreeGameSetup
     public MatchSlot Slot(int index) => slots[index];
 
     /// <summary>
+    /// The tribe the map fixes for the row's start position (<see cref="FixedTribes"/>, docs/remake/map-editor.md §6), which the
+    /// row shows and nobody changes; null when the map leaves it free. The row keeps its own choice under it, for a start position
+    /// or a map that fixes none. The remake's own.
+    /// </summary>
+    public int? FixedTribe(int row) => fixedTribes.TryGetValue(start[row], out int tribe) ? tribe : null;
+
+    /// <summary>
+    /// The tribe the row plays: the map's where it fixes one, else the row's choice.
+    /// </summary>
+    public int TribeOfRow(int row) => FixedTribe(row) ?? slots[row].Tribe;
+
+    /// <summary>
     /// The row's start position (the <c>PlayerHQ</c> button's user data).
     /// </summary>
     public int StartOf(int row) => start[row];
@@ -145,6 +159,7 @@ public sealed class FreeGameSetup
         Width = map.Info.Width;
         Height = map.Info.Height;
         StartPositions = map.Info.StartPositions.Select(p => new MapPos(p.X, p.Y)).ToArray();
+        fixedTribes = FixedTribes.Of(map);
         var fromMap = MatchSetups.MapSlots(map);
         for (int i = 0; i < slots.Length; i++) slots[i] = fromMap[i];
         slots[0] = slots[0] with { Kind = SlotKind.LocalHuman };
@@ -169,9 +184,12 @@ public sealed class FreeGameSetup
     public int TypeEntry(int row) => typeEntry[row];
 
     /// <summary>
-    /// The row's tribe combo entry: the index of the slot's tribe name in <see cref="Tribes"/>, the last entry otherwise.
+    /// The row's tribe combo entry: the index of the slot's tribe name in <see cref="Tribes"/>, the last entry otherwise; where the
+    /// map fixes the tribe (<see cref="FixedTribe"/>) that tribe's, −1 for one the list does not have.
     /// </summary>
-    public int TribeEntry(int row) => tribeEntry[row];
+    public int TribeEntry(int row) => FixedTribe(row) is { } tribe
+        ? Enumerable.Range(0, Tribes.Count).Where(t => TribeOf(t) == tribe).DefaultIfEmpty(-1).First()
+        : tribeEntry[row];
 
     /// <summary>
     /// <c>slotIndex &lt; startPositionCount</c>: the type combo is enabled.
@@ -199,11 +217,12 @@ public sealed class FreeGameSetup
     }
 
     /// <summary>
-    /// <c>PlayerTribe</c> (S 005e8200, S 005e6be0): the tribe whose property name is the entry's, −1 when none.
+    /// <c>PlayerTribe</c> (S 005e8200, S 005e6be0): the tribe whose property name is the entry's, −1 when none. Nothing where the
+    /// map fixes the tribe (<see cref="FixedTribe"/>).
     /// </summary>
     public void SetTribe(int row, int entry)
     {
-        if (row < 0 || row >= Rows) return;
+        if (row < 0 || row >= Rows || FixedTribe(row) is not null) return;
         tribeEntry[row] = entry;
         slots[row] = slots[row] with { Tribe = TribeOf(entry) ?? -1 };
     }
@@ -266,14 +285,14 @@ public sealed class FreeGameSetup
     /// <summary>
     /// The slots the start hands to the world (<c>StartFreeGame</c> S 005e7350, step 3): the rows' data (kind, tribe, colour,
     /// team, computer level, name) copied first, then for each row in order written into the slot of its start position;
-    /// a slot no row names keeps what it held. The original writes closed rows as well, so an active row that chose a
+    /// a slot no row names keeps what it held. A row on a start position whose tribe the map fixes has the map's. The original writes closed rows as well, so an active row that chose a
     /// closed row's position is overwritten by it or exists twice (frontend-screens.md §3.4); <paramref name="activeOnly"/>
     /// is the refined variant the document recommends: only rows with a kind are written and every slot no active row
     /// names is closed.
     /// </summary>
     public IReadOnlyList<MatchSlot> Slots(bool activeOnly = false)
     {
-        var copies = slots.Take(Rows).ToArray();
+        var copies = Enumerable.Range(0, Rows).Select(r => slots[r] with { Tribe = TribeOfRow(r) }).ToArray();
         var result = slots.ToArray();
         if (activeOnly)
             for (int i = 0; i < result.Length; i++) result[i] = result[i] with { Kind = SlotKind.Closed };

@@ -137,6 +137,30 @@ public sealed class UniqueIds
     /// </summary>
     public EntityId NewId() => new(unchecked((long)Assign()));
 
+    // the counter of the ids taken inside ForSetUp, and whether one runs
+    ulong setUp = 1UL << 62;
+    bool inSetUp;
+
+    /// <summary>
+    /// Runs <paramref name="make"/> with ids of a range of their own (from 2^62 on) and leaves the counter as it was: for what the
+    /// map editor shows on a map but the map's <c>.s2m</c> does not hold, the objects of its sections
+    /// (docs/remake/map-editor.md §6), so the counter it stores and the ids of everything else are as without them. A match that
+    /// makes these objects takes ids as for any other.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public T ForSetUp<T>(Func<T> make)
+    {
+        if (inSetUp) return make();
+        inSetUp = true;
+        (Next, setUp) = (setUp, Next);
+        try { return make(); }
+        finally
+        {
+            (Next, setUp) = (setUp, Next);
+            inSetUp = false;
+        }
+    }
+
     /// <summary>
     /// Sets the counter as a loaded world part does (<c>LogicId_LoadGlobal</c>).
     /// </summary>

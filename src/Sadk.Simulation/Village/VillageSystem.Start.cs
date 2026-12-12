@@ -17,9 +17,15 @@ public sealed partial class VillageSystem : INewPlayerHandler
     WorldBuild? build;
 
     /// <summary>
-    /// Keeps the world build while it runs, for its report.
+    /// Keeps the world build while it runs, for its report; reads the map's own buildings with the map and places them in a new
+    /// game, after the players and their start buildings (VillageSystem.MapSection.cs).
     /// </summary>
-    public override void Build(WorldBuildPhase phase, WorldBuild build) => this.build = phase == WorldBuildPhase.Loaded ? null : build;
+    public override void Build(WorldBuildPhase phase, WorldBuild build)
+    {
+        this.build = phase == WorldBuildPhase.Loaded ? null : build;
+        if (phase == WorldBuildPhase.LoadMap) LoadMapBuildings(build);
+        if (phase == WorldBuildPhase.NewGame) PlaceMapBuildings();
+    }
 
     void Warn(string message) => build?.Warn(message);
 
@@ -28,11 +34,12 @@ public sealed partial class VillageSystem : INewPlayerHandler
     /// castle's construction time −1 completes it; its occupied territory updater adds the territory source and the sight),
     /// then <c>Depot::AddInitialStock</c> S 0055b020 (the map's goods for the tribe, then the tribe's bonus list when the player
     /// gets it, into the output stock), then <c>Player::RecountStocks</c> S 005be2f0. It runs inside the world build's open
-    /// map-update batch, so its own brackets nest and the doodads and construction flags follow at the build's close.
+    /// map-update batch, so its own brackets nest and the doodads and construction flags follow at the build's close. A player
+    /// whose headquarters the map has already (<see cref="MapHeadquarters"/>) starts with that one and gets none here.
     /// </summary>
     void INewPlayerHandler.PlaceStart(PlayerStart start)
     {
-        if (start.StartBuilding is null) return;
+        if (start.StartBuilding is null || MapHeadquarters(start.Player.Index) is not null) return;
         var map = World.System<MapSystem>();
         if (!map.InMap(start.Position))
         {

@@ -502,9 +502,15 @@ file per **section**, `world/sections/<id>.xml`:
   (`MapRef.ContentHash`); a map without any keeps the hash of its `.s2m` alone. A save does not repeat them: a loaded match has
   those of the package it was started from.
 - A mod's overlay of a map package may add or replace a section (§5.6).
+- A whole example, the system, its edits and its part of the map editor: `tests/TestMods/BeaconMod` (kept by `ModSectionTests`).
 - A map without sections, every converted one, is a valid map of the format; the Original format
   ([map-editor.md](map-editor.md) §6.4) is the package without sections.
-- core.game's: `core.game.slots`, the player slots whose tribe the map fixes (`FixedTribes`; [map-editor.md](map-editor.md) §6).
+- core.game's: `core.game.slots`, the player slots whose tribe the map fixes (`FixedTribes`; [map-editor.md](map-editor.md) §6);
+  what stands on the map from the start, `core.game.buildings` (`MapBuildings`), `core.game.ships` (`MapShips`) and
+  `core.game.chests` (`MapChests`; [map-editor.md](map-editor.md) §6); `core.game.points`, the named points of scripts and mods
+  (`MapPoints`; [map-editor.md](map-editor.md) §4.2); `core.game.directions`, the directions of the deposits, doodads, animals and
+  caves that have one (`MapDirections`; [map-editor.md](map-editor.md) §3.7), each beside its object's type and place: an entry
+  whose object is not there is left out.
 
 ## 8. What is loaded when [draft]
 

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- the example of a map section of a mod's own (src/Sdk/README.md, "A layer of your own in a map"): the simulation part -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Formats/Sadk.Formats.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="mod.xml;assets/**" />
+    <!-- the client part is its own assembly (Client/, with Godot) -->
+    <Compile Remove="Client/**" />
+    <None Remove="Client/**" />
+  </ItemGroup>
+</Project>

@@ -135,11 +135,12 @@ public sealed partial class MapEditing
     /// A player slot's tribe (MapInfo's per slot, map-format.md §4.2): a tribe's id, or −1 for none. A campaign map's players have
     /// it (<c>Game_CreatePlayersFromDescriptor</c> S 005abb60); the original's free game takes every row's tribe from its tribe
     /// list instead (<c>SetMap</c> S 005e8410), the remake's free game takes the map's for a computer (map-editor.md §4.3). False
-    /// when nothing changes or the id is no tribe.
+    /// when nothing changes, the id is no tribe, or the player has buildings on the map (<see cref="HasBuildings"/>), which are its
+    /// tribe's.
     /// </summary>
     [ModApi(Since = "0.3")]
     public bool SetPlayerTribe(int slot, int tribe) =>
-        (tribe == -1 || World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out _))
+        (tribe == -1 || World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out _)) && !HasBuildings(slot)
         && ChangeSlot(slot, s => s with { Tribe = tribe });
 
     /// <summary>
@@ -190,15 +191,16 @@ public sealed partial class MapEditing
     sealed class StartsChange(Map.MapInfoState info, MapPos[] startsBefore, MapPos[] startsAfter, MatchSlot[] slotsBefore,
         MatchSlot[] slotsAfter) : IEditChange
     {
-        public void Undo(World world) => Write(startsBefore, slotsBefore);
+        public void Undo(World world) => Write(world, startsBefore, slotsBefore);
 
-        public void Redo(World world) => Write(startsAfter, slotsAfter);
+        public void Redo(World world) => Write(world, startsAfter, slotsAfter);
 
-        void Write(MapPos[] starts, MatchSlot[] slots)
+        void Write(World world, MapPos[] starts, MatchSlot[] slots)
         {
             info.SetStartPositions(starts);
             for (int k = 0; k < slots.Length; k++)
                 if (info.Slots[k] != slots[k]) info.SetSlot(k, slots[k]);
+            world.System<PlayerTable>().SeatForEditing();
         }
 
         public long Bytes => 64 + (startsBefore.Length + startsAfter.Length) * 8L + (slotsBefore.Length + slotsAfter.Length) * 48L;

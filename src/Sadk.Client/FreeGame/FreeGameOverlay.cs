@@ -141,7 +141,8 @@ public sealed class FreeGameHandlers
         if (screen.Panel is not { } panel) return;
         panel.ChangeRow(p.Row, p.Type, p.Tribe, p.Team, p.Colour, p.Hq);
         var s = panel.Setup.Slot(p.Row);
-        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {(uint)s.Tribe:x8}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}");
+        var tribe = $"{(uint)panel.Setup.TribeOfRow(p.Row):x8}{(panel.Setup.FixedTribe(p.Row) is not null ? " (fixed by the map)" : "")}";
+        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {tribe}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}");
     }
 
     /// <summary>

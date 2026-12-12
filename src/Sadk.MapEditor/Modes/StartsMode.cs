@@ -96,7 +96,17 @@ public sealed class StartsMode : EditorMode
                 tribes.Add(t.Id);
                 tribe.AddItem(Locale.Fetch("!" + d.Name));
             }
-        tribe.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.tribe", (e, s) => e.SetPlayerTribe(s, tribes[(int)i])); };
+        tribe.ItemSelected += i =>
+        {
+            if (filling) return;
+            if (selected >= 0 && Context.Edit.HasBuildings(selected))
+            {
+                // its buildings are its tribe's (map-editor.md §6)
+                Context.Say(string.Format(Locale.Fetch("!core.mapeditor.placed.tribe.kept"), selected + 1));
+                dirty = true;
+            }
+            else ChangeSlot("!core.mapeditor.starts.tribe", (e, s) => e.SetPlayerTribe(s, tribes[(int)i]));
+        };
         Fill();
         return box;
     }
