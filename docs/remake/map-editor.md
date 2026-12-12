@@ -941,8 +941,8 @@ sections are an open registry (`ObjectParts.Sections`: a mod registers an `Objec
 places, finds and takes away its objects); core.mapeditor's are the table's, their entries the registry's (the converted
 installation's and the mods'), named by the original's display names. Each placement goes through the open edit
 (`MapEditing`, so undo is exact) and the game's own rule for the object (map-editor-devtools.md §3.10): deposits through
-`CanPlaceDepositAt` S 0052eb10; ground resources through `AddResourceAtCell` S 006745e0, 2 per application as the original's
-Resources tool (S 006010f0), only where the cell may hold the good; doodads where none stands on the vertex (a blocking one
+`CanPlaceDepositAt` S 0052eb10; ground resources with the chosen amount, only where the cell may hold the good
+(`CanHoldResourceAtCell` S 00674210; §4.3, Add); doodads where none stands on the vertex (a blocking one
 also none of its type on the cell, S 00543dc0); animals, caves and spawn points on a walkable cell without one
 (S 0052df20, S 0052e4e0); ambient sounds where the cell has none. Caves are the spawn-point types that make animals; Spawn
 points are the other spawn-point types (the base game has none: every shipped spawn-point type makes animals), so the
@@ -1001,7 +1001,10 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
 
 - Options: **allow replacements** (an object already there is replaced; without it the place is skipped; not for
   textures, which always replace), **radius**, **probability** (%: each place in the radius gets the entry with this
-  chance).
+  chance); with a ground resource chosen, its **amount**, 1 to 7, at first 7 (the maintainer's tester, 2026-12-12).
+- A **ground resource** goes only on an empty cell: one that holds a resource already, the same one with another amount too,
+  stays as it is, unless "allow replacements" is on, which sets the chosen resource and amount. The right click empties a cell
+  of the chosen resource at once (the maintainer's tester, 2026-12-12).
 - Left click: add. **Shift + press**: take the object or texture under the cursor as the selected entry (never a ground
   resource, which lies unseen under what is pointed at; whatever is selected before: the maintainer's tester, 2026-12-11). Right click:
   remove every object in the radius that is the selected entry.
@@ -1010,13 +1013,14 @@ kept as the user's copy, which wins; deleting the copy brings the original back.
   disc of the radius: the cells whose sample vertices it holds, or its vertices for non-blocking doodads, as the tools
   reach them (cliffs stop them), each with the probability. The original places on the cursor cell alone (patterns on
   a disc of 0, 2 or 4 by the modifiers, `PaintPatternBrush` S 00601920); the radius and the probability are the remake's
-  options. A held button works again on each cell the cursor reaches (a vertex for an entry on the detailed grid); a
-  ground resource gets its 2 once per click and cell, where the original adds them on every frame. A named point is one
+  options. A held button works again on each cell the cursor reaches (a vertex for an entry on the detailed grid). The
+  original's Resources tool adds 2 of a resource on every frame, up to 7 (S 006010f0), and its right button takes one unit
+  (`ConsumeResourceAtCell` S 00674650); the remake's puts and empties (`MapEditing.PutResource`, `ClearResource`). A section
+  brings options of its own into the panels of Add and Fill (`ObjectSection.Options`: the amount). A named point is one
   per click, at the cursor's cell. Shift + press is the original's pick branch (button 2, unreachable there), over the
   sections in the list's order, the textures last, the ground resources never (`ObjectSection.Pickable`); what is chosen
   before does not count, so a pick always takes what lies there. The right click on a texture removes nothing (the original's right
-  button painted `pattern_meadow`); on a ground resource it takes one unit (`ConsumeResourceAtCell` S 00674650). The cursor
-  is the disc's cells in blue.
+  button painted `pattern_meadow`). The cursor is the disc's cells in blue.
 
 **Remove** (R): option **radius**. Left click removes the objects in the radius (a texture cannot be removed, only
 replaced).
@@ -1105,7 +1109,7 @@ over the cells connected to it.
 - [implemented] `core.mapeditor.fill` (a remake tool; the original has none): breadth first over the neighbours the tools
   reach from each cell (`EditorContext.Reach`), on the clicked cell's side of the coast (land from land, water from water),
   inside the selection (a click outside it fills nothing); each cell gets the entry through its section's rule, with the
-  probability and Add's "allow replacements"; an entry on the detailed grid (doodads) goes on every vertex of the filled
+  probability and Add's "allow replacements" and amount of a ground resource; an entry on the detailed grid (doodads) goes on every vertex of the filled
   cells as Add puts it, each vertex its nearest cell's (`FillMode.Places`), not one per cell; one click is one undo step. A named point is not filled. Its cursor is the
   cell in yellow [inferred: the draft names no cursor].
 

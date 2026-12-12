@@ -106,8 +106,8 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// <c>MapModifier::AddResourceAtCell(cell, type, n)</c> S 006745e0 (<see cref="GroundResources.AddResourceAt"/>): only where
-    /// the cell may hold the type, an empty cell takes it, a cell of the type gets up to 7 more; the editor's Resources tool adds
-    /// 2 (<c>MapEditor_AddResourceAtCell</c> S 006010f0).
+    /// the cell may hold the type, an empty cell takes it, a cell of the type gets up to 7 more; the original editor's Resources
+    /// tool adds 2 (<c>MapEditor_AddResourceAtCell</c> S 006010f0), the remake's puts a chosen amount (<see cref="PutResource"/>).
     /// </summary>
     public void AddResource(MapPos cell, int type, int n)
     {
@@ -119,7 +119,7 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// <c>MapModifier::ConsumeResourceAtCell</c> S 00674650 (<see cref="GroundResources.ConsumeResourceAt"/>): one unit less of
-    /// the type, the cell empty at 0; the Resources tool's right button (S 00604dd0 mode 7).
+    /// the type, the cell empty at 0; the original's Resources tool's right button (S 00604dd0 mode 7).
     /// </summary>
     public void ConsumeResource(MapPos cell, int type)
     {
@@ -127,6 +127,34 @@ public sealed partial class MapEditing
         if (!Map.InMap(cell)) return;
         CaptureCell(cell);
         Map.ConsumeResourceAt(cell, type);
+    }
+
+    /// <summary>
+    /// The object list's way to put a ground resource down (the maintainer's tester, 2026-12-12): the cell holds exactly
+    /// <paramref name="amount"/> (1 to <see cref="GroundResources.Cap"/>) of the type afterwards. Only where the cell may hold the
+    /// type (<see cref="GroundResources.CanHoldResourceAt"/>); a cell that holds a resource already, the same one with another
+    /// amount too, is left as it is unless <paramref name="replace"/>. Whether the cell changed.
+    /// </summary>
+    public bool PutResource(MapPos cell, int type, int amount, bool replace)
+    {
+        Require();
+        if (!Map.InMap(cell) || !Map.CanHoldResourceAt(cell, type)) return false;
+        var before = Map.ResourceAt(cell);
+        var after = new CellResource(Math.Clamp(amount, 1, GroundResources.Cap), type);
+        if (before == after || before.Type != -1 && !replace) return false;
+        SetResource(cell, after);
+        return true;
+    }
+
+    /// <summary>
+    /// Empties a cell of its ground resource, whatever its amount (an unlimited one too). Whether it held one.
+    /// </summary>
+    public bool ClearResource(MapPos cell)
+    {
+        Require();
+        if (!Map.InMap(cell) || Map.ResourceAt(cell).Type == -1) return false;
+        SetResource(cell, new CellResource(0, -1));
+        return true;
     }
 
     // ── Spawn points ─────────────────────────────────────────────────────────────────────────────────────────────────

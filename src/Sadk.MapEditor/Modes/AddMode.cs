@@ -20,8 +20,8 @@ namespace Core.MapEditor.Modes;
 /// remake's options, as Heights). The original's pick branch (button 2, unreachable there, §3.1) is Shift + press. A held button
 /// works again whenever the cursor reaches another place (a vertex for an entry on the detailed grid, else a cell): the original
 /// applies its tool on every frame while the button is down (<c>Update</c> S 00609130), which on one place only repeats a
-/// refused placement or, for a ground resource, adds the original's step of 2 per frame; the remake adds a resource's step
-/// once per click and per cell the cursor reaches.
+/// refused placement or, for a ground resource, adds the original's step of 2 per frame; the remake puts a resource's chosen
+/// amount down at once (<see cref="ResourceSection"/>).
 /// </para>
 /// </summary>
 public sealed class AddMode : EditorMode
@@ -53,6 +53,7 @@ public sealed class AddMode : EditorMode
     {
         var box = new VBoxContainer();
         box.AddChild(ObjectTools.ChosenLabel(Context));
+        box.AddChild(ObjectTools.SectionOptions(Context));
         box.AddChild(OptionRows.Check("!core.mapeditor.add.replace", Context.Objects.Replace, on => Context.Objects.Replace = on));
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.radius", 0, ToolOptions.MaxRadius,
             () => Context.Tools.Radius, v => Context.Tools.Radius = v, Context.Tools));

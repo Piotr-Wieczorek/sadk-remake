@@ -44,6 +44,7 @@ public sealed class FillMode : EditorMode
     {
         var box = new VBoxContainer();
         box.AddChild(ObjectTools.ChosenLabel(Context));
+        box.AddChild(ObjectTools.SectionOptions(Context));
         box.AddChild(OptionRows.Check("!core.mapeditor.fill.checktexture", CheckTexture, on => CheckTexture = on));
         box.AddChild(OptionRows.Check("!core.mapeditor.add.replace", Context.Objects.Replace, on => Context.Objects.Replace = on));
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.probability", 1, 100,

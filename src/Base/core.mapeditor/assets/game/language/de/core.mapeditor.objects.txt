@@ -36,6 +36,7 @@
 !core.mapeditor.biome.snow	Schnee
 !core.mapeditor.biome.lava	Lava
 !core.mapeditor.biome.unused	Als „nicht verwenden“ markiert
+!core.mapeditor.option.amount	Menge
 !core.mapeditor.option.probability	Wahrscheinlichkeit %
 !core.mapeditor.add.help	Links: setzen · Umschalt + links: übernehmen, was dort liegt · rechts: den gewählten Eintrag entfernen · Strg + Rad: Radius
 !core.mapeditor.add.replace	Ersetzen erlauben

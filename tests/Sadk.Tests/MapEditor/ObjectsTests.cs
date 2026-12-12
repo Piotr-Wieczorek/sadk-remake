@@ -96,6 +96,50 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// A ground resource is put down with its amount on an empty cell that may hold it; a cell that holds one, the same good with
+    /// another amount too, stays as it is unless replacing is on; clearing empties a cell at once, an unlimited one too; undone,
+    /// the map part is the one before to the byte (the maintainer's tester, 2026-12-12).
+    /// </summary>
+    [Fact]
+    public void AResourceIsPutWithItsAmountAndClearedAtOnce()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        int gold = MatchKit.Registry.Get(BaseKinds.Good, "gold").Id, coal = MatchKit.Registry.Get(BaseKinds.Good, "coal").Id;
+        var before = Export(world);
+        var free = Cells(map).Where(c => map.ResourceAt(c).Type == -1 && map.CanHoldResourceAt(c, gold)).Take(2).ToList();
+        var (cell, unlimited) = (free[0], free[1]);
+        var refused = Cells(map).First(c => !map.CanHoldResourceAt(c, gold));
+        var there = map.ResourceAt(refused);
+
+        edit.Begin("test");
+        Assert.False(edit.PutResource(refused, gold, 7, replace: true));
+        Assert.Equal(there, map.ResourceAt(refused));
+        Assert.True(edit.PutResource(cell, gold, 3, replace: false));
+        Assert.Equal(new CellResource(3, gold), map.ResourceAt(cell));
+        Assert.False(edit.PutResource(cell, gold, 7, replace: false));
+        Assert.False(edit.PutResource(cell, coal, 7, replace: false));
+        Assert.Equal(new CellResource(3, gold), map.ResourceAt(cell));
+        Assert.True(edit.PutResource(cell, gold, 5, replace: true));
+        Assert.False(edit.PutResource(cell, gold, 5, replace: true));
+        Assert.True(edit.PutResource(cell, coal, 99, replace: true));
+        Assert.Equal(new CellResource(GroundResources.Cap, coal), map.ResourceAt(cell));
+        Assert.True(edit.ClearResource(cell));
+        Assert.Equal(new CellResource(0, -1), map.ResourceAt(cell));
+        Assert.False(edit.ClearResource(cell));
+        edit.SetResource(unlimited, new CellResource(GroundResources.Unlimited, gold));
+        Assert.True(edit.ClearResource(unlimited));
+        Assert.True(edit.PutResource(cell, gold, 7, replace: false));
+        var record = edit.End();
+
+        Assert.NotEqual(before, Export(world));
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
     /// A spawn point the map already has is taken away and put back by undo as the same object in its slot of the system's
     /// vector (<see cref="SpawnPointSystem.DetachSpawn"/>: the original's unordered erase, S 0052ce80), so the map part is the
     /// same to the byte.

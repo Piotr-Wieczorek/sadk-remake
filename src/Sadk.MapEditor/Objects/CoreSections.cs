@@ -104,11 +104,12 @@ public sealed class DepositSection() : RegistrySection(SectionId, "!core.mapedit
 }
 
 /// <summary>
-/// Ground resources (map-editor.md §4.2): the goods of <c>mapeditor/objects.xml</c>. Add is the original's Resources tool
-/// (S 00604dd0 mode 7): <c>MapEditor_AddResourceAtCell</c> S 006010f0, which adds <see cref="AddStep"/> through
-/// <c>AddResourceAtCell</c> S 006745e0 (only where the cell may hold the good; up to 7). Its right button, Add's right click here,
-/// takes one unit away (<c>ConsumeResourceAtCell</c> S 00674650). With "allow replacements" a cell of another good is emptied
-/// first where the cell may hold the new one (a remake option).
+/// Ground resources (map-editor.md §4.2): the goods of <c>mapeditor/objects.xml</c>. Add puts the chosen amount
+/// (<see cref="ObjectChoice.Amount"/>, the panel's slider, <see cref="Options"/>) on every empty cell that may hold the good; a
+/// cell that holds a resource, the same one with another amount too, is skipped unless "allow replacements" is on. The right
+/// click empties the cells of the good at once (the maintainer's tester, 2026-12-12). The original's Resources tool
+/// (S 00604dd0 mode 7) adds 2 a click (<c>MapEditor_AddResourceAtCell</c> S 006010f0, <c>AddResourceAtCell</c> S 006745e0) and
+/// its right button takes one unit (<c>ConsumeResourceAtCell</c> S 00674650).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapeditor.objects.resources", 200, BaseKinds.Good)
@@ -116,9 +117,10 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
     public const string SectionId = "core.mapeditor.objects.resources";
 
     /// <summary>
-    /// How much one application adds: 2, the original's literal (S 006010f0).
+    /// The amount a cell gets: 1 to the most a cell holds (<see cref="GroundResources.Cap"/>).
     /// </summary>
-    public static int AddStep { get; set; } = 2;
+    public override Control? Options(EditorContext c) =>
+        OptionRows.Slider("!core.mapeditor.option.amount", 1, GroundResources.Cap, () => c.Objects.Amount, v => c.Objects.Amount = v);
 
     /// <summary>
     /// The resource's colour as a swatch (the same colour as the overlays', <see cref="ObjectData.ColourOf"/>).
@@ -146,12 +148,7 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
 
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
     {
-        if (entry.Entry is not { } good || !c.Map.InMap(at.Cell)) return false;
-        var before = c.Map.ResourceAt(at.Cell);
-        if (replace && before.Type != -1 && before.Type != good.Id && c.Map.CanHoldResourceAt(at.Cell, good.Id))
-            c.Edit.SetResource(at.Cell, new CellResource(0, -1));
-        c.Edit.AddResource(at.Cell, good.Id, AddStep);
-        return c.Map.ResourceAt(at.Cell) != before;
+        return entry.Entry is { } good && c.Edit.PutResource(at.Cell, good.Id, c.Objects.Amount, replace);
     }
 
     public override int Take(EditorContext c, ObjectArea area, Predicate<string>? only)
@@ -162,8 +159,7 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
             if (!c.Map.InMap(cell)) continue;
             var r = c.Map.ResourceAt(cell);
             if (r.Type == -1 || !c.Registry.TryGetById(Kind, r.Type, out var good) || only?.Invoke(good.Key) == false) continue;
-            c.Edit.ConsumeResource(cell, r.Type);
-            if (c.Map.ResourceAt(cell) != r) n++;
+            if (c.Edit.ClearResource(cell)) n++;
         }
         return n;
     }

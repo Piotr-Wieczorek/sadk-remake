@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Registry;
@@ -190,6 +191,12 @@ public abstract class ObjectSection : IEditorEntry
     public virtual void Preview(EditorContext c, ObjectEntry entry) { }
 
     /// <summary>
+    /// The section's own options in the panels of Add and Fill while one of its entries is chosen (<see cref="OptionRows"/>), or
+    /// null: the ground resources' amount.
+    /// </summary>
+    public virtual Control? Options(EditorContext c) => null;
+
+    /// <summary>
     /// The entry of an id, or null.
     /// </summary>
     public virtual ObjectEntry? Find(EditorContext c, string id) => Entries(c).FirstOrDefault(e => e.Id == id);
@@ -236,6 +243,11 @@ public sealed class ObjectChoice
     /// Add's option: an object already on the place is replaced (without it the place is skipped).
     /// </summary>
     public bool Replace { get; set; }
+
+    /// <summary>
+    /// How much of a ground resource a cell gets, 1 to the most a cell holds, at first the most (<see cref="GroundResources.Cap"/>).
+    /// </summary>
+    public int Amount { get; set => field = Math.Clamp(value, 1, GroundResources.Cap); } = GroundResources.Cap;
 
     /// <summary>
     /// The choice changed.

@@ -96,6 +96,33 @@ public static class ObjectTools
         : GroundMarks.CellHexagons(c, Cells(c, at.Cell, radius).Select(x => (x, colour with { A = GroundMarks.InsideAlpha + 0.12f })));
 
     /// <summary>
+    /// The chosen section's own options in a mode's panel (<see cref="ObjectSection.Options"/>), following the choice; nothing
+    /// for a section without any.
+    /// </summary>
+    public static Control SectionOptions(EditorContext c)
+    {
+        var box = new VBoxContainer();
+        ObjectSection? shown = null;
+        void Show()
+        {
+            if (c.Objects.Section == shown) return;
+            shown = c.Objects.Section;
+            foreach (var child in box.GetChildren())
+            {
+                box.RemoveChild(child);
+                child.QueueFree();
+            }
+            if (shown?.Options(c) is { } options) box.AddChild(options);
+            box.Visible = box.GetChildCount() > 0;
+        }
+        box.Visible = false;
+        Show();
+        c.Objects.Changed += Show;
+        box.TreeExiting += () => c.Objects.Changed -= Show;
+        return box;
+    }
+
+    /// <summary>
     /// The chosen entry's line in a mode's panel.
     /// </summary>
     public static Label ChosenLabel(EditorContext c)
