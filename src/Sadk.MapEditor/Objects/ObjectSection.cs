@@ -141,6 +141,12 @@ public abstract class ObjectSection : IEditorEntry
     public virtual bool IsObject => true;
 
     /// <summary>
+    /// Whether only the Remake format holds its objects (a section of the map beside the <c>.s2m</c>, map-editor.md §6, §6.4:
+    /// buildings, ships, chests, a mod's own kind).
+    /// </summary>
+    public virtual bool RemakeOnly => false;
+
+    /// <summary>
     /// Whether Add's Shift + press takes what the section has under the cursor (<see cref="ObjectTools.Pick"/>): not for ground
     /// resources, which lie unseen under what the user points at (the maintainer's tester, 2026-12-11).
     /// </summary>
