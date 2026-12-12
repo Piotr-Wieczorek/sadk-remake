@@ -80,6 +80,32 @@ public sealed class EnvironmentAndWaterTests
         Assert.Equal((60 * hz + d * -30f) / (60 + d), z2, 2);
     }
 
+    /// <summary>
+    /// Above the original's farthest eye (84 units) the environment's point moves to the screen's centre (the maintainer's tester,
+    /// 2026-12-12): without a jump at that height, within a tenth of the way to the camera at 300 units, next to the centre far
+    /// out, where the ground lies more than 1000 units along the ray. A low camera looking far ahead keeps the original's point.
+    /// </summary>
+    [Fact]
+    public void FromHighUpTheEnvironmentPointIsTheScreensCentre()
+    {
+        var g = Map();
+        // the share of the way from the centre's ground hit to the camera, looking down at 45° from a height
+        float Share(float height)
+        {
+            var (x, z) = MapEnvironment.FocusPoint(g, new Vector3(0, height, -height), new Vector3(0, -1, 1).Normalized());
+            Assert.Equal(0f, x, 4);
+            return -z / height;
+        }
+        Assert.Equal(84f / 144f, Share(84), 3);
+        Assert.Equal(Share(83.99f), Share(84.01f), 2);
+        Assert.True(Share(168) < 0.2f, $"{Share(168)}");
+        Assert.True(Share(300) < 0.1f, $"{Share(300)}");
+        Assert.True(Share(2000) < 0.01f, $"{Share(2000)}");
+        // a first-person camera 2 units up, its ray down to the ground 500 ahead: within 60 units of the camera
+        var (_, ahead) = MapEnvironment.FocusPoint(g, new Vector3(0, 2, 0), new Vector3(0, -2, 500).Normalized());
+        Assert.InRange(ahead, 40f, 60f);
+    }
+
     [Fact]
     public void ALevelRayIsAMissNotANaN()
     {

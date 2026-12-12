@@ -396,6 +396,7 @@ public sealed class MirrorMode : EditorMode
             cell.AddChild(b);
             var caption = Caption(Locale.Fetch($"!core.mapeditor.mirror.angle.short.{angle}"));
             caption.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+            caption.ClipText = false;   // two or three buttons in a row of their own: the word has the room
             cell.AddChild(caption);
             linesRow.AddChild(cell);
         }

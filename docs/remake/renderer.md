@@ -1218,7 +1218,10 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
 - **Environment**: `EnvironmentService` reads the map's environment (the `.bin` contents in the map package) and
   blends its spheres per frame by the original's focus point, `(60 × hit + d × camera) ÷ (60 + d)` of the screen-centre
   ray's ground hit and the camera (`Camera_GetGroundFocusPoint` S 0068ce50, ported with `Terrain_RayHitGroundApprox`
-  S 0068a610), not the look-at point (RE §3.13: squared distances compared, weight 1 inside the inner radius, linear
+  S 0068a610), not the look-at point. That keeps the point within 60 units of the camera, which fits the original's
+  eye, never more than 84 units from the ground it looks at; from higher up (the unlocked zoom, the map editor) the pull
+  toward the camera fades with the square of the height, so a zone takes effect as the screen's centre reaches it (the
+  maintainer's tester, 2026-12-12; the remake's own) (RE §3.13: squared distances compared, weight 1 inside the inner radius, linear
   to 0 at the outer, a sphere exactly at the outer radius counted with weight 0, every weight multiplied by
   `(float)(1 ÷ count)`, the rest from the map's default); with inner = outer the remake gives weight 1 where the
   original divides 0 by 0 ([original-bug] S 006ae700: a hard edge). It sets the light, fog and colour globals and the

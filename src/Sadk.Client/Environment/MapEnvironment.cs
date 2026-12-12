@@ -133,6 +133,12 @@ public static class MapEnvironment
         b[9], b[10], b[11]);
 
     /// <summary>
+    /// The farthest the original's match camera stands from the ground it looks at: zoom step 4 of 0.3 · 70 units each
+    /// (<c>nGame::Camera</c>'s constructor S 007876e0: <c>+0x1c</c>, <c>+0x2c</c>; <see cref="Camera.CameraRules"/>).
+    /// </summary>
+    const float OriginalEyeDistance = 84f;
+
+    /// <summary>
     /// The point the environment is blended at, <c>Camera_GetGroundFocusPoint</c> S 0068ce50 [known], in the original's axes:
     /// the screen centre's ray (<paramref name="origin"/> the camera, <paramref name="direction"/> normalised;
     /// <c>Camera_BuildScreenCenterRay</c> S 0068cdc0) hits the ground (<see cref="GroundRay.HitApprox"/>); when it misses or the
@@ -140,12 +146,27 @@ public static class MapEnvironment
     /// to that point, the result is <c>(60·hit + d·camera) / (60 + d)</c> in x and z, rounded to floats as the original stores
     /// them. A level ray (<c>direction.y</c> 0, which the original's camera never casts but a mod's first-person camera does)
     /// cuts the plane at no finite point, and its NaN would light the frame with NaN: the remake takes it as a miss.
+    /// <para>
+    /// The rule keeps the point within 60 units of the camera, which fits the original's camera, never farther than
+    /// <see cref="OriginalEyeDistance"/> from the ground it looks at. Higher up (the remake's unlocked zoom, the map editor) it
+    /// would stay under the camera, far from what the screen shows, so there the pull toward the camera fades with the square of
+    /// the height and the 1000 grow with it: a zone takes effect as the screen's centre reaches it (the maintainer's tester,
+    /// 2026-12-12; the remake's own). Up to the original's height the arithmetic is the original's, float for float.
+    /// </para>
     /// </summary>
     public static (float X, float Z) FocusPoint(MapGeometry g, Vector3 origin, Vector3 direction)
     {
         var hit = Vector3.Zero;
         float t = GroundRay.HitApprox(g, origin, direction, ref hit);
-        if (t < 0 || t > 1000 || !float.IsFinite(t) || !float.IsFinite(hit.X + hit.Z))
+        bool finite = float.IsFinite(t) && float.IsFinite(hit.X + hit.Z);
+        float above = finite && t >= 0 ? (origin.Y - hit.Y) / OriginalEyeDistance : 0;
+        if (above > 1 && t <= 1000 * above)
+        {
+            float far2 = new Vector2(origin.X - hit.X, origin.Z - hit.Z).Length();
+            float pull = far2 / (60f + far2) / (above * above);
+            return (hit.X + (origin.X - hit.X) * pull, hit.Z + (origin.Z - hit.Z) * pull);
+        }
+        if (t < 0 || t > 1000 || !finite)
         {
             var far = new Vector3(direction.X * 1000f, direction.Y * 1000f, direction.Z * 1000f);
             hit = new Vector3(origin.X + far.X, origin.Y + far.Y, origin.Z + far.Z);
