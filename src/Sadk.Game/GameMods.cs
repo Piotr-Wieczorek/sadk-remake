@@ -28,6 +28,23 @@ public static class GameMods
     public static void Attach(IntentBus bus) => Intents = bus;
 
     /// <summary>
+    /// The ids of the player's own set, as last loaded (<see cref="Load"/>): what comes back when the game leaves a map whose mods
+    /// were loaded for it (<see cref="MapEntry"/>).
+    /// </summary>
+    public static IReadOnlyList<string> PlayerSet { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// What the loaded set holds for the map the game is in besides the player's mods (<see cref="MapModSet.Key"/>); empty when it
+    /// is the player's own.
+    /// </summary>
+    public static string MapSet { get; private set; } = "";
+
+    /// <summary>
+    /// The map the game is in, handed to the mods (<see cref="MapGate.Admission"/>).
+    /// </summary>
+    public static MapAdmission? EnteredMap { get; set; }
+
+    /// <summary>
     /// Mods that survived an unload: their code stays in the process until the game restarts.
     /// </summary>
     public static List<string> Lingering { get; } = new();
@@ -74,6 +91,8 @@ public static class GameMods
         foreach (var p in Catalog.Problems) GD.PrintErr($"mods: {p}");
     }
 
+    static IDisposable? globalsBetweenSets;
+
     static ModHost Host() => new()
     {
         Vfs = GameAssets.Vfs,
@@ -83,6 +102,7 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
+        EnteredMap = EnteredMap,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") }),
@@ -104,12 +124,28 @@ public static class GameMods
     /// </summary>
     public static IReadOnlyList<Diagnostic> Load(IEnumerable<string> enabled)
     {
+        PlayerSet = enabled.ToList();
+        return LoadSet(Catalog, PlayerSet, "");
+    }
+
+    /// <summary>
+    /// Loads the set for a map, the player's mods and the map's (docs/remake/map-editor.md §6.1); on failure nothing is loaded. The
+    /// profile is not touched, and <see cref="PlayerSet"/> stays what it was.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> LoadForMap(MapModSet set) => LoadSet(set.Catalog, set.Enabled, set.Key);
+
+    static IReadOnlyList<Diagnostic> LoadSet(ModCatalog catalog, IReadOnlyList<string> enabled, string mapSet)
+    {
+        using var globals = globalsBetweenSets;
+        globalsBetweenSets = null;
         Warnings = Array.Empty<Diagnostic>();
-        var (order, errors) = LoadOrder.Resolve(Catalog, enabled);
+        MapSet = "";
+        var (order, errors) = LoadOrder.Resolve(catalog, enabled);
         if (errors.HasErrors) return errors;
         try
         {
             Current = ModSet.Load(Host(), order);
+            MapSet = mapSet;
             Warnings = errors.Warnings.ToList();
             foreach (var w in Warnings) GD.PrintErr($"mods: warning: {w}");
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
@@ -148,8 +184,12 @@ public static class GameMods
         Sadk.Presentation.Audio.AudioService.Current?.Release();
         Sadk.Presentation.Ui.UiCursors.Current?.Release();
         GameAssets.ResourceLoader.Documents = null;
+        // the shader globals stand until the next set has declared its own
+        globalsBetweenSets?.Dispose();
+        globalsBetweenSets = Sadk.Presentation.Rendering.RenderGlobals.HoldDeclared();
         var result = Current.Unload();
         Current = null;
+        MapSet = "";
         // the unloaded mods' tables and themes go with their layers
         GameText.Reload();
         GameAssets.RebuildTheme();

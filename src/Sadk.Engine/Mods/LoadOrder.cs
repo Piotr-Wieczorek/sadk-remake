@@ -71,7 +71,8 @@ public static class LoadOrder
         if (errors.HasErrors) return (new List<ModSource>(), errors);
 
         // topological order: required and present optional dependencies first; ties by ordinal id so every machine
-        // computes the same order from the same set. No mod is ordered by its id: a mod that must come after another (to wrap
+        // computes the same order from the same set, a map's mods after the player's, so the map's content wins in it
+        // (assets.md §7.1). No mod is ordered by its id: a mod that must come after another (to wrap
         // its game rules, say) names it as a dependency (mods.md §5, §14)
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
@@ -84,7 +85,8 @@ public static class LoadOrder
         }
         var order = new List<ModSource>();
         var done = new HashSet<string>(StringComparer.Ordinal);
-        var ready = new SortedSet<string>(before.Where(kv => kv.Value.Count == 0).Select(kv => kv.Key), StringComparer.Ordinal);
+        var ready = new SortedSet<string>(before.Where(kv => kv.Value.Count == 0).Select(kv => kv.Key), Comparer<string>.Create((a, b) =>
+            (set[a].Origin == ModOrigin.Map).CompareTo(set[b].Origin == ModOrigin.Map) is var byMap and not 0 ? byMap : string.CompareOrdinal(a, b)));
         while (ready.Count > 0)
         {
             var id = ready.Min!;

@@ -71,7 +71,7 @@ namespace Core.Game.Rendering;
 /// ]]></code>
 /// </summary>
 [Mode("core.game.match")]
-public sealed class MatchMode : Mode<MatchParams>
+public sealed class MatchMode : Mode<MatchParams>, IMapMode
 {
     readonly CurrentMatch match;
     readonly MatchHandlers handlers;
@@ -85,6 +85,17 @@ public sealed class MatchMode : Mode<MatchParams>
         this.handlers = handlers;
         this.networkMatch = networkMatch;
         this.ctx = ctx;
+    }
+
+    /// <summary>
+    /// The map the match is on: a save's is the one it was started from (<see cref="SaveGame.ReadStart"/>).
+    /// </summary>
+    public MapUse? MapOf(Intent args)
+    {
+        var p = IntentParams.Create<MatchParams>(args);
+        var map = p.Load is { Length: > 0 } save ? SaveGame.ReadStart(MatchView.SaveFile(save)).Setup?.Map?.Path
+            : p.Map ?? networkMatch.Map ?? ctx.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
+        return map is null ? null : new MapUse(map, RunsScript: true);
     }
 
     protected override object? Enter(MatchParams p)

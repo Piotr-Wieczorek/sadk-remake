@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Convert;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Text;
 using Sadk.Game.Screens;
 using Sadk.Presentation.Rendering;
@@ -60,6 +61,7 @@ public partial class Boot : Node
     GameFolderSettings settings = null!;
     // when the changed settings are written, in real seconds (PresentationClock.Real; NaN: nothing to write)
     double saveAt = double.NaN;
+    MapEntry? mapEntry;
 
     public override async void _Ready()
     {
@@ -160,6 +162,15 @@ public partial class Boot : Node
             if (InterfaceSettings.Current.Font == InterfaceFont.Original) GameAssets.RebuildTheme();
         });
         GameMods.Attach(bus);
+        // a map's own mods and code (docs/remake/map-editor.md §6): what a mode of a map waits for before it is entered;
+        // --map-code=allow|without answers the question in a run nobody watches
+        mapEntry = new MapEntry(this, bus, new MapGate(GameAssets.Vfs, MapConsents.Load(UserData.Root))
+        {
+            Always = Args.GetValueOrDefault("map-code") switch { "allow" => MapAnswer.Allow, "without" => MapAnswer.Without, _ => null },
+        });
+        GameMods.EnteredMap = mapEntry.Gate.Admission;
+        bus.HostOverlay(EngineIds.MapCode, () => new MapCodeOverlay(mapEntry));
+        bus.HostOverlay(EngineIds.Message, () => new MessageOverlay());
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
             GetTree().CreateTimer(seconds, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += async () =>
             {
@@ -194,7 +205,8 @@ public partial class Boot : Node
 
     public override void _Process(double delta)
     {
-        GameMods.Intents?.Pump();
+        if (mapEntry?.Busy == true) mapEntry.Step();
+        else GameMods.Intents?.Pump();
         if (PresentationClock.Current.Real >= saveAt) SaveSettings();
     }
 
@@ -605,7 +617,7 @@ public partial class Boot : Node
     static BaseButton? FindButton(Node node, string text, bool exact)
     {
         bool Matches(string s) => exact ? s == text : s.StartsWith(text, StringComparison.Ordinal);
-        if (node is Button b && b.IsVisibleInTree() && (Matches(Shown(b)) || Matches(b.Text))) return b;
+        if (node is Button b && b.IsVisibleInTree() && (Matches(Shown(b)) || Matches(TextOf(b).Text))) return b;
         foreach (var child in node.GetChildren())
             if (FindButton(child, text, exact) is { } found) return found;
         return null;
@@ -614,7 +626,11 @@ public partial class Boot : Node
     /// <summary>
     /// The text a button shows: its text through the translations when it translates.
     /// </summary>
-    static string Shown(Button b) => b.CanAutoTranslate() ? b.Tr(b.Text) : b.Text;
+    static string Shown(Button b) => TextOf(b) is var (at, text) && at.CanAutoTranslate() ? at.Tr(text) : TextOf(b).Text;
+
+    // a button's text: its own, or that of the label it draws instead (UiFonts.Button)
+    static (Control At, string Text) TextOf(Button b) =>
+        b.Text.Length == 0 && b.GetChildren().OfType<Label>().FirstOrDefault() is { } label ? (label, label.Text) : (b, b.Text);
 
     /// <summary>
     /// Waits until the bus has nothing left to do (it runs in <c>_Process</c>).

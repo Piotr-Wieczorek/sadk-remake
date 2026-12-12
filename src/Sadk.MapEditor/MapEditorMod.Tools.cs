@@ -66,6 +66,11 @@ public sealed partial class MapEditorMod
     internal void Stash(EditorStash s) => stash = s;
 
     /// <summary>
+    /// The package of the session put aside; null when none is, or when its map was never saved.
+    /// </summary>
+    internal string? StashedMap => stash?.Session.PackagePath;
+
+    /// <summary>
     /// The session put aside, taken (null when there is none).
     /// </summary>
     internal EditorStash? TakeStash()

@@ -27,7 +27,7 @@ namespace Core.MapEditor;
 /// ]]></code>
 /// </summary>
 [Mode("core.mapeditor.open")]
-public sealed class MapEditorMode : Mode<MapEditorParams>
+public sealed class MapEditorMode : Mode<MapEditorParams>, IMapMode
 {
     readonly MapEditorMod mod;
     readonly ModContext ctx;
@@ -37,6 +37,16 @@ public sealed class MapEditorMode : Mode<MapEditorParams>
     {
         this.mod = mod;
         this.ctx = ctx;
+    }
+
+    /// <summary>
+    /// The map to open, or the one of the session to take up again; the editor does not run a map's script.
+    /// </summary>
+    public MapUse? MapOf(Intent args)
+    {
+        var p = IntentParams.Create<MapEditorParams>(args);
+        var map = p.Resume ? mod.StashedMap : p.Map ?? ctx.Vfs.Enumerate(Sadk.Engine.Assets.AssetKinds.Map).FirstOrDefault()?.Path;
+        return map is null ? null : new MapUse(map, RunsScript: false);
     }
 
     protected override object? Enter(MapEditorParams p)

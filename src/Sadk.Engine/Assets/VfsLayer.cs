@@ -138,6 +138,27 @@ public sealed class ZipLayer : VfsLayer
 }
 
 /// <summary>
+/// Files held in memory, by path (a mod read out of a map package, docs/remake/map-editor.md §6.1).
+/// </summary>
+public sealed class MemoryLayer : VfsLayer
+{
+    readonly Dictionary<string, byte[]> contents = new(StringComparer.Ordinal);
+
+    public MemoryLayer(string name, IEnumerable<KeyValuePair<string, byte[]>> files) : base(name)
+    {
+        foreach (var (path, bytes) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            Add(path, bytes.Length, default);
+            contents.TryAdd(LogicalPath.Key(path), bytes);
+        }
+    }
+
+    public override Stream Open(VfsEntry entry) => new MemoryStream(contents[entry.Key], writable: false);
+
+    public override byte[] ReadAllBytes(VfsEntry entry) => (byte[])contents[entry.Key].Clone();
+}
+
+/// <summary>
 /// A folder of other files seen as a layer of its own: the entries below <c>prefix</c>, with the prefix taken off. Reads go
 /// to the files' own layers. This is how a folder named like a packed asset is laid over that asset's contents
 /// (<c>maps/X.sadkmap/locale/en/map.txt</c> → <c>locale/en/map.txt</c> in the package, assets.md §5.6), and how a package's

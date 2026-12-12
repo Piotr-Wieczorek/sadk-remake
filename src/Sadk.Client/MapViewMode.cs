@@ -26,12 +26,18 @@ namespace Core.Game.Rendering;
 /// ]]></code>
 /// </summary>
 [Mode("core.game.mapview")]
-public sealed class MapViewMode : Mode<MapViewParams>
+public sealed class MapViewMode : Mode<MapViewParams>, IMapMode
 {
     readonly ModContext ctx;
     MapView? view;
 
     public MapViewMode(ModContext ctx) => this.ctx = ctx;
+
+    /// <summary>
+    /// The shown map.
+    /// </summary>
+    public MapUse? MapOf(Intent args) =>
+        (args.String("map") ?? ctx.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path) is { } map ? new MapUse(map, RunsScript: false) : null;
 
     protected override object? Enter(MapViewParams p)
     {

@@ -68,6 +68,7 @@ public sealed class IntentBus
     IModObjects? objects;
     Mode? current;
     IntentDeclaration? currentDecl;
+    Intent? startInto;
 
     public IntentBus(IIntentHost host) => this.host = host;
 
@@ -80,6 +81,13 @@ public sealed class IntentBus
     /// At most this many intents per <c>Pump</c>; the rest waits for the next frame.
     /// </summary>
     public int MaxPerPump { get; set; } = 256;
+
+    /// <summary>
+    /// Asked before a mode is entered, while the mode that runs is still shown: the mode's id, the map it enters
+    /// (<see cref="IMapMode"/>, null for a mode without one) and the intent. False keeps the mode out; whoever asked brings the
+    /// intent back when the mode may be entered (docs/remake/map-editor.md §6.3). The engine's shell is entered unasked.
+    /// </summary>
+    public Func<string, MapUse?, Intent, bool>? Gate { get; set; }
 
     public IntentTable? Table => table;
     public IntentView? CurrentMode => current;
@@ -125,6 +133,7 @@ public sealed class IntentBus
     public void Release()
     {
         lock (queue) queue.Clear();
+        startInto = null;
         for (int i = overlays.Count - 1; i >= 0; i--)
             if (overlays[i].Decl.Owner != IntentTable.Engine) CloseAt(i);
         if (current is not null && currentDecl?.Owner != IntentTable.Engine) Leave();
@@ -136,6 +145,17 @@ public sealed class IntentBus
     public void Emit(Intent intent)
     {
         lock (queue) queue.Enqueue(intent);
+    }
+
+    /// <summary>
+    /// <c>engine.start</c> for a set loaded while the player was on the way into a mode (a map's mods,
+    /// docs/remake/map-editor.md §6.1): its listeners run as at the game's start (a mod adds its menus there), and the given
+    /// intent goes on in place of the first mode they would enter.
+    /// </summary>
+    public void StartInto(Intent into)
+    {
+        startInto = into;
+        Emit(EngineIds.Start, IntentTable.Engine);
     }
 
     public void Emit(string key, string emitter, params (string Name, object Value)[] parameters) =>
@@ -248,7 +268,12 @@ public sealed class IntentBus
             }
             else Emit(produced);
         }
-        if (best is { } b)
+        if (ev.Id == EngineIds.Start && startInto is { } into)
+        {
+            startInto = null;
+            Emit(into);
+        }
+        else if (best is { } b)
         {
             Emit(b.Intent);
             foreach (var o in overruled)
@@ -293,6 +318,7 @@ public sealed class IntentBus
 
     void Enter(IntentDeclaration decl, Intent args)
     {
+        if (decl.Id != EngineIds.Shell && Gate is { } gate && !gate(decl.Id, MapOf(decl, args), args)) return;
         for (int i = overlays.Count - 1; i >= 0; i--)
             if (!overlays[i].Decl.Keep) CloseAt(i);
         Leave();
@@ -314,6 +340,19 @@ public sealed class IntentBus
         current = mode;
         currentDecl = decl;
         host.ShowMode(mode);
+    }
+
+    // the map the mode would enter: asked on an object of its own, since the one entered is made after the running mode is left
+    MapUse? MapOf(IntentDeclaration decl, Intent args)
+    {
+        if (decl.Class is not { } type || !typeof(IMapMode).IsAssignableFrom(type)) return null;
+        try { return ((IMapMode)objects!.Create(decl.Owner, type)).MapOf(args); }
+        catch (Exception e)
+        {
+            // the mode reports what it cannot read itself
+            host.LogError($"intents: the mode {decl.Id} cannot say which map it enters: {Unwrap(e)}");
+            return null;
+        }
     }
 
     void Leave()

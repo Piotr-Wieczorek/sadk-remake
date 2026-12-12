@@ -352,6 +352,8 @@ An intent is a name with plain parameters (`string`, `int`, `float`, `bool`). De
 `intents.xml`; both work the same, and your ids must start with your mod's id.
 
 - **Mode**: replaces the current screen (`[Mode("vikings.overview")]` on a class deriving from `Mode`).
+  A mode that shows or plays a map also implements `IMapMode` and names the map, so the mods the map brings are loaded and the
+  player is asked before its code runs (`docs/remake/map-editor.md` §6); any other mode has the player's own mods.
 - **Overlay**: opens over the current screen and closes with it (`[Overlay("vikings.panel", Modal = true)]`, a class
   deriving from `Overlay`). Emitting it while it is open calls `Reopen`.
 - **Handler**: a command without a view (`[Handler("vikings.reset")]` on a method).
@@ -2348,14 +2350,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
-- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
-  `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
+- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,
+  `IntentView`, `MapUse` (since 0.3), `Mode`, `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`,
+  `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
-- `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `ModContext`, `ModSettings.Bool`, `ModSettings.Changed`,
-  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
-  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SettingScope`
+- `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `ModContext`,
+  `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`,
+  `ModSettings.Float`, `ModSettings.Get`, `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`,
+  `ModSettings.Set`, `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`,
+  `NamedRegistry<T>`, `SettingScope`
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,

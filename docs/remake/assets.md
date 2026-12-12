@@ -458,7 +458,7 @@ change or add files without touching it (§5.6).
 - **Transfer**: the lobby announces the map's id and content hash; a peer without it receives the package as one
   stream with a sliding window (today's assetshare sends one archive per file in 4 KB stop-and-wait blocks).
 
-### 7.1 Mods bundled with a map [idea of the maintainer 2026-10-15; to do]
+### 7.1 Mods bundled with a map [idea of the maintainer 2026-10-15; implemented, the editor's side open]
 
 A map package may carry mods under `mods/<id>/` (or `mods/<id>.zip`), each in the layout of an ordinary mod
 ([mods.md](mods.md) §2). A map can then bring what its own layer cannot: a new material (a terrain type with its
@@ -466,9 +466,9 @@ shader and its row in `shaders/terrain/types.xml`, renderer.md principle 13), ne
 content, code.
 
 - **When**: a map's bundled mods join the mod set when the map is entered (match load, the map view, the editor) and
-  leave with it. A bundled mod with only assets, patches and presentation XML is mounted as layers and the
-  presentation documents are merged again, without a reload; one with a data stage or simulation assemblies changes
-  the match set, which is the in-process unload-and-load of [mods.md](mods.md) §9.3.
+  leave with it, by the in-process unload-and-load of [mods.md](mods.md) §9.3 ([map-editor.md](map-editor.md) §6.1, "How a
+  map's mods come and go"). [TODO] A bundled mod with only assets, patches and presentation XML could be mounted as layers
+  without a reload.
 - **Order**: after the player's mods, so the map's content wins for the map.
 - **Identity**: a bundled mod is `(id, version, content hash)` like any mod; the map's content hash covers it, and its
   simulation parts are in the match set ([mods.md](mods.md) §9.1), so every peer that has the map has its mods.
@@ -476,8 +476,8 @@ content, code.
   mod received from a peer ([mods.md](mods.md) §7.4).
 - **Godot resources in the package**: materials, themes and scenes inside a zip load through the `vfs://` loader's
   cache copy (§5.3b).
-- Open: an installed mod with the same id but another content hash — the map's copy for that map (what the map was
-  made with), or the installed one.
+- **An installed mod with the same id** is used when the map accepts its version, else the map's copy
+  ([map-editor.md](map-editor.md) §6.1).
 
 ### 7.2 The remake's own map format: sections beside the `.s2m` [implemented]
 

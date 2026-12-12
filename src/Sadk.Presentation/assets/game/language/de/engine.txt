@@ -252,6 +252,7 @@
 !engine.mods.ModOrigin.Player	installiert
 !engine.mods.ModOrigin.Received	für eine Partie empfangen
 !engine.mods.ModOrigin.Development	Entwicklungsordner
+!engine.mods.ModOrigin.Map	in der Karte
 !engine.mods.simulation	verändert die Simulation
 !engine.mods.patches	Harmony-Patches: {0}, davon {1} auf Simulationscode
 !engine.mods.patchsimmod	patcht Simulationscode ohne Simulationsteil und zählt deshalb als Simulations-Mod
@@ -262,6 +263,19 @@
 !engine.mods.without	läuft ohne Mods
 !engine.mods.loaded	geladen: {0}
 !engine.mods.title	Mods
+!engine.mapcode.title	Diese Karte bringt eigenen Code mit
+!engine.mapcode.text	„{0}“ bringt mit:\n\n{1}\n\nBeim Laden läuft Code des Kartenautors auf deinem Computer und darf alles, was das Spiel darf. Lade ihn nur, wenn du der Quelle der Karte vertraust. Ohne ihn funktioniert die Karte vielleicht nicht so, wie ihr Autor es vorsah.
+!engine.mapcode.mod	Mod {0} {1}
+!engine.mapcode.script	Skript {0}
+!engine.mapcode.allow	Code laden
+!engine.mapcode.without	Ohne ihn weiter
+!engine.mapcode.cancel	Abbrechen
+!engine.map.title	Karte
+!engine.map.refused	Die Karte lässt sich nicht öffnen:\n\n{0}
+!engine.map.modsfailed	Die Mods der Karte konnten nicht geladen werden:\n\n{0}
+!engine.map.loadingmods	Die Mods der Karte werden geladen …
+!engine.map.unloadingmods	Deine eigenen Mods werden wieder geladen …
+!engine.message.ok	OK
 !engine.graphics.Buildings	Gebäude
 !engine.graphics.Buildings.lod	Gebäudedetail
 !engine.graphics.Buildings.lod.tip	Original: das volle Modell in jeder Entfernung, wie das Original bei seiner höchsten Einstellung. Nach Entfernung: der Wechsel des Originals zum einfacheren Teil in der Ferne, hart wie im Original; mit Hysterese flackert er an der Grenze nicht. Nur der einfachere Teil: zum Vergleichen.

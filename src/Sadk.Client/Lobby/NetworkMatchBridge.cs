@@ -23,6 +23,14 @@ public sealed class NetworkMatchBridge
         }
     }
 
+    /// <summary>
+    /// The staged match's map, null when none waits.
+    /// </summary>
+    public string? Map
+    {
+        get { lock (sync) return pending?.Session.Description.MapName; }
+    }
+
     /// <summary>Takes ownership of the staged network match if one is waiting.</summary>
     public bool TryTake(out ActiveNetworkMatch? active)
     {

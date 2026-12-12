@@ -30,6 +30,11 @@ public sealed record LoadedMap(MapRef Ref, S2mMap Map, bool HasScript)
     public IReadOnlyList<MapScriptFile> ScriptFiles { get; init; } = Array.Empty<MapScriptFile>();
 
     /// <summary>
+    /// The package's C# scripts (<c>script/*.cs</c>, docs/remake/map-editor.md §6.2) as the files' bytes, in path order.
+    /// </summary>
+    public IReadOnlyList<MapScriptFile> CodeFiles { get; init; } = Array.Empty<MapScriptFile>();
+
+    /// <summary>
     /// A campaign map: the original starts it with map type 1, which reads the slots stored in the map
     /// (<c>nMenu::Main::StartCampaignMap</c> S 005df2c0; players-victory.md §3.4).
     /// </summary>
@@ -53,7 +58,7 @@ public sealed record InstalledMap(string Path, string Name);
 /// Finds and reads the world part of a map package for a world (docs/remake/assets.md §7): the <c>world/&lt;name&gt;.s2m</c> of a
 /// <c>.sadkmap</c> in the file system, with the overlays mods lay over the package, and the sections beside it
 /// (<see cref="S2mMap.Sections"/>). The hash in the <see cref="MapRef"/> is the SHA-256 of exactly those bytes (the world part's
-/// alone for a map without sections), so a mod's overlay that changes the world part changes the reference, and a replay
+/// alone for a map without sections or C# scripts), so a mod's overlay that changes the world part changes the reference, and a replay
 /// refuses a map whose bytes differ from the ones it was recorded with.
 /// </summary>
 public static class MatchMaps
@@ -64,20 +69,28 @@ public static class MatchMaps
     /// </summary>
     public static LoadedMap Load(VirtualFileSystem vfs, Registry.Registry registry, string map)
     {
-        var entry = vfs.Resolve(map, AssetKinds.Map) ?? vfs.Resolve("maps/" + map, AssetKinds.Map)
-                    ?? throw new FileNotFoundException($"no map package {map}");
+        var entry = Find(vfs, map) ?? throw new FileNotFoundException($"no map package {map}");
         using var package = MapPackage.Open(vfs, entry);
         var bytes = WorldPart(package);
         var (script, others) = Scripts(package);
+        var code = CodeFiles(package);
         var parsed = Parse(bytes, registry);
         parsed.Sections.PutAll(Sections(package));
-        return new LoadedMap(new MapRef(entry.Path, Hash(bytes, parsed.Sections)), parsed, script is not null)
+        return new LoadedMap(new MapRef(entry.Path, Hash(bytes, parsed.Sections, code)), parsed, script is not null)
         {
             Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
             Script = script,
             ScriptFiles = others,
+            CodeFiles = code,
         };
     }
+
+    /// <summary>
+    /// The package of a logical path or a name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>), null when there is
+    /// none.
+    /// </summary>
+    public static VfsEntry? Find(VirtualFileSystem vfs, string map) =>
+        vfs.Resolve(map, AssetKinds.Map) ?? vfs.Resolve("maps/" + map, AssetKinds.Map);
 
     /// <summary>
     /// The map a save shows and runs: the save's own world part (<see cref="SaveGame.Map"/>) under the package its setup names
@@ -91,7 +104,7 @@ public static class MatchMaps
     public static LoadedMap ForSave(VirtualFileSystem vfs, SaveGame save)
     {
         var map = save.LoadSetup.Map ?? new MapRef("maps/" + save.Map.Info.Name + ".sadkmap", "");
-        if ((vfs.Resolve(map.Path, AssetKinds.Map) ?? vfs.Resolve("maps/" + map.Path, AssetKinds.Map)) is not { } entry)
+        if (Find(vfs, map.Path) is not { } entry)
             return new LoadedMap(map, save.Map, false);
         using var package = MapPackage.Open(vfs, entry);
         var (script, others) = Scripts(package);
@@ -104,12 +117,21 @@ public static class MatchMaps
             Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
             Script = script,
             ScriptFiles = others,
+            CodeFiles = CodeFiles(package),
         };
     }
 
     // the package's sections (world/sections/*.xml), those a mod's overlay lays over it included
     static IEnumerable<MapSection> Sections(MapPackage package) =>
         package.Files.EnumerateFiles().Select(e => MapSection.Read(e.Path, () => package.Files.ReadAllBytes(e))).OfType<MapSection>();
+
+    // the package's C# scripts (script/**/*.cs) in path order, as bytes
+    internal static List<MapScriptFile> CodeFiles(MapPackage package) =>
+        package.Files.EnumerateFiles()
+            .Where(e => e.Key.StartsWith("script/", StringComparison.Ordinal) && e.Key.EndsWith(".cs", StringComparison.Ordinal))
+            .OrderBy(e => e.Path, StringComparer.Ordinal)
+            .Select(e => new MapScriptFile(e.Path, package.Files.ReadAllBytes(e)))
+            .ToList();
 
     // the package's map script (script/<name>.lua) and its other script files in path order
     static (MapScriptFile? Script, List<MapScriptFile> Others) Scripts(MapPackage package)
@@ -196,16 +218,22 @@ public static class MatchMaps
         return package.Files.ReadAllBytes(s2m);
     }
 
-    // the world part's hash; a map with sections hashes them too, in the order of their ids, each as its path, length and bytes
-    static string Hash(byte[] bytes, MapSectionList sections)
+    // the world part's hash; a map with sections or C# scripts hashes them too, the sections in the order of their ids and the
+    // scripts in that of their paths, each as its path, length and bytes
+    static string Hash(byte[] bytes, MapSectionList sections, List<MapScriptFile> code)
     {
-        if (sections.Count == 0) return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        if (sections.Count == 0 && code.Count == 0) return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         sha.AppendData(bytes);
         foreach (var s in sections)
         {
             sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"{s.Path}\n{s.Bytes.Length}\n"));
             sha.AppendData(s.Bytes);
+        }
+        foreach (var f in code)
+        {
+            sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"{f.Name}\n{f.Code.Length}\n"));
+            sha.AppendData(f.Code);
         }
         return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
     }

@@ -54,6 +54,11 @@ public sealed class ModHost
     public Text.TextService? Text { get; init; }
 
     /// <summary>
+    /// The map the game is in, handed to every mod's context (<see cref="ModContext.EnteredMap"/>); null in a run without modes.
+    /// </summary>
+    public MapAdmission? EnteredMap { get; init; }
+
+    /// <summary>
     /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
     /// Godot's source generators (the game passes them, <c>GameMods</c>).
     /// </summary>
@@ -66,6 +71,7 @@ public sealed class ModHost
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
         if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
+        if (source.Files is not null) return new FolderLayer($"mod:{source.Id}", files.Entries, "assets");
         return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
                             : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
     }
@@ -276,6 +282,7 @@ public sealed partial class ModSet : IModObjects
                 Intents = host.Intents?.Emitter(source.Id) ?? new IntentEmitter(null, source.Id, host.Log),
                 Assets = host.AssetCache,
                 Text = host.Text,
+                EnteredMap = host.EnteredMap,
                 Registry = Registry,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };

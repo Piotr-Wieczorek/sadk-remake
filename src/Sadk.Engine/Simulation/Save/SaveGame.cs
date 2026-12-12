@@ -219,6 +219,20 @@ public sealed class SaveGame
     }
 
     /// <summary>
+    /// What a save file was started with, read without its world: the match's setup and the identity of what it ran with
+    /// (<see cref="Setup"/>, <see cref="Identity"/>). Both null for one of the original's saves. It needs no mod of the save's, so
+    /// it says which map, and with it which mods, the save needs before they are loaded.
+    /// </summary>
+    public static (MatchSetup? Setup, MatchIdentity? Identity) ReadStart(string path)
+    {
+        var blob = File.ReadAllBytes(path);
+        var d = SadkContainer.IsEncrypted(blob) ? SadkContainer.Decrypt(blob, ContainerName(path)) : blob;
+        if (RemakePartOf(d, 0) is not { } offset) return (null, null);
+        var (_, identity, setup) = ReadHead(new SaveReader(d, offset, d.Length - 16 - offset, new Registry.Registry()));
+        return (setup, identity);
+    }
+
+    /// <summary>
     /// Writes a save's plaintext into a container keyed by the file's name (<see cref="ContainerName"/>), through a temporary
     /// file that then replaces the target (the original truncates and writes in place, save-format.md §9).
     /// </summary>
@@ -240,22 +254,35 @@ public sealed class SaveGame
     /// </summary>
     public int LogicUnread { get; internal set; } = -1;
 
-    void ReadRemakePart(Registry.Registry registry)
+    // where the remake part starts (the footer says it, after the given offset), null for one of the original's saves
+    static int? RemakePartOf(byte[] d, int after)
     {
-        var d = Data;
-        if (d.Length < 16 || !d.AsSpan(d.Length - 16, 8).SequenceEqual(FooterMagic)) return;
+        if (d.Length < 16 || !d.AsSpan(d.Length - 16, 8).SequenceEqual(FooterMagic)) return null;
         int offset = BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(d.Length - 8));
         int footer = BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(d.Length - 4));
         if (footer != 1) throw new SaveFormatException($"a save footer of version {footer}");
-        if (offset < LogicOffset || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
-        RemakeOffset = offset;
-        var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
+        if (offset < after || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
+        return offset;
+    }
+
+    // the remake part's beginning: its version, the identity, the setup
+    static (int Version, MatchIdentity Identity, MatchSetup Setup) ReadHead(SaveReader r)
+    {
         int version = r.Section("Remake Save", 1, 2, 3, 4, RemakeVersion);
-        Identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
+        var identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
         var setup = r.Block();
         int setupVersion = setup.Int32();
         var bytes = setup.Bytes(setup.Remaining);
-        Setup = MatchSetup.Read(new SimBinaryReader(bytes), setupVersion);
+        return (version, identity, MatchSetup.Read(new SimBinaryReader(bytes), setupVersion));
+    }
+
+    void ReadRemakePart(Registry.Registry registry)
+    {
+        var d = Data;
+        if (RemakePartOf(d, LogicOffset) is not { } offset) return;
+        RemakeOffset = offset;
+        var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
+        (int version, Identity, Setup) = ReadHead(r);
         GameSpeed = r.Int32();
         NetTickLength = r.Int32();
         var extensions = new Dictionary<string, (int, int)>(StringComparer.Ordinal);

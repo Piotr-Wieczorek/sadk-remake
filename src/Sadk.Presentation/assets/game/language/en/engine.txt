@@ -252,6 +252,7 @@
 !engine.mods.ModOrigin.Player	installed
 !engine.mods.ModOrigin.Received	received for a match
 !engine.mods.ModOrigin.Development	development folder
+!engine.mods.ModOrigin.Map	in the map
 !engine.mods.simulation	changes the simulation
 !engine.mods.patches	Harmony patches: {0}, {1} of them on simulation code
 !engine.mods.patchsimmod	patches simulation code without a simulation part, so it counts as a simulation mod
@@ -262,6 +263,19 @@
 !engine.mods.without	running without mods
 !engine.mods.loaded	loaded: {0}
 !engine.mods.title	Mods
+!engine.mapcode.title	This map brings its own code
+!engine.mapcode.text	"{0}" brings:\n\n{1}\n\nLoading it runs code from the map's author on your computer, with everything the game may do. Load it only if you trust where the map comes from. Without it the map may not work as its author intended.
+!engine.mapcode.mod	Mod {0} {1}
+!engine.mapcode.script	Script {0}
+!engine.mapcode.allow	Load the code
+!engine.mapcode.without	Go on without it
+!engine.mapcode.cancel	Cancel
+!engine.map.title	Map
+!engine.map.refused	The map cannot be opened:\n\n{0}
+!engine.map.modsfailed	The map's mods could not be loaded:\n\n{0}
+!engine.map.loadingmods	Loading the map's mods …
+!engine.map.unloadingmods	Loading your own mods again …
+!engine.message.ok	OK
 !engine.graphics.Buildings	Buildings
 !engine.graphics.Buildings.lod	Building detail
 !engine.graphics.Buildings.lod.tip	Original: the full model at every distance, as the original at its highest setting. By distance: the original's switch to the simpler part farther away, hard as in the original; with hysteresis it does not flicker at the edge. Simpler part only: for comparing.

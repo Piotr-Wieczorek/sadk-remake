@@ -13,7 +13,8 @@ public static class EngineIds
     public const string Owner = "engine";
 
     /// <summary>
-    /// The event of the game's start (and of the return from the mods screen): a mod enters its first mode on it.
+    /// The event of the game's start, of the return from the mods screen and of a set loaded for a map: a mod adds its menus and
+    /// enters its first mode on it (for a map, the mode of the map is entered instead, <c>IntentBus.StartInto</c>).
     /// </summary>
     public const string Start = "engine.start";
 
@@ -46,4 +47,15 @@ public static class EngineIds
     /// The options over any mode (<c>tab</c>: the tab shown first).
     /// </summary>
     public const string Options = "engine.options";
+
+    /// <summary>
+    /// The question before a map's code runs (docs/remake/map-editor.md §6.3), opened by the engine when a mode of the map is
+    /// entered.
+    /// </summary>
+    public const string MapCode = "engine.mapcode";
+
+    /// <summary>
+    /// A message box over any mode (<c>title</c>, <c>text</c>: each a text key or a text).
+    /// </summary>
+    public const string Message = "engine.message";
 }

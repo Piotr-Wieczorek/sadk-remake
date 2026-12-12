@@ -464,6 +464,8 @@ anything the game process can. Therefore:
 
 - a mod received from a peer (§9.2) that contains code (assemblies or source parts) is loaded only after the player
   confirmed it (mod id, version, content hash, which peer sent it); the confirmation is remembered per content hash;
+- a map's code, its mods' and its C# scripts, runs only after the player allowed it, per content hash [implemented:
+  [map-editor.md](map-editor.md) §6.3];
 - source mods (§7.5) have the same full trust as built ones: the compiler gives no sandbox, and the compiled code runs
   like any mod's;
 - data-only mods (no assemblies, no source parts) can be accepted automatically, as today's `AcceptServerMods=true`;
@@ -613,7 +615,9 @@ whole; nothing of a mod may outlive its set:
   must not outlive the set: a stack frame that holds a mod's object while unloading pins it, too;
 - the registry is rebuilt from scratch for the new set (data stage again; about a second for `core.game`'s property scripts).
 
-A different simulation set for a match (§9.2) is the same unload-and-load; the game does not restart.
+A different simulation set for a match (§9.2) is the same unload-and-load; the game does not restart. A map's own mods come and go
+this way [implemented: [map-editor.md](map-editor.md) §6.1]; the host switches between two frames, so no stack frame holds a
+mod's object.
 
 ### 9.4 The base game's rules [implemented, sadk-remake 1ff850e]
 
@@ -860,7 +864,8 @@ the mod's `ModContext`, `IntentEmitter`, `VirtualFileSystem`, `AssetCache`, entr
   `core.game`); a listener with an id outside its namespace must replace an existing one. `engine.*` is the game's:
   `engine.start` (event, emitted after the mods load and by the mods screen's "Back"), `engine.quit { code }`,
   `engine.close { overlay }`, `engine.mods`, `engine.shell { reason }`, `engine.language { code }` (switches the
-  text language, [assets.md](assets.md) §8), `engine.options { tab? }` (the Options screen, a modal overlay the game
+  text language, [assets.md](assets.md) §8), `engine.message { title?, text }` (a message box over any mode), `engine.mapcode` (the
+  question before a map's code runs, opened by the engine), `engine.options { tab? }` (the Options screen, a modal overlay the game
   hosts; core.mainmenu's "!SETTINGS" entry and the map view open it, [renderer.md](renderer.md) §19).
 - **Dependencies.** A mod whose listener or route emits another mod's intent names that mod among its dependencies
   (`tools.assetbrowser` requires `core.mainmenu`), else a warning; the version range is the contract's version. Mods

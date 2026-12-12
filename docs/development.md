@@ -246,6 +246,9 @@ runs outside the driver's frame (the selection, the info box, the cursor's pick 
 ring following a ship), is timed by `UiFrameProfile` the same way and logged as `SLOW UI <ms>` when its parts reach 4 ms.
 A left click on the world logs `core.game.select: click at (x, y), ray building <id>: <what it selected>`.
 
+`--map-code=allow|without` answers the question before a map's code runs (`docs/remake/map-editor.md` §6.3) for a run nobody
+watches; the answer is not remembered.
+
 `--script=<file>` runs a flow across modes as a player goes through it (`Boot.RunScript`): one step per line at its time in
 real seconds from the end of the start (whatever the game speed, also while paused). A script run is unattended as a
 `--quit` run is: the start asks nothing (after a reconversion it does not wait for the conversion screen's Continue,

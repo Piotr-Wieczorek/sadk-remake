@@ -1481,8 +1481,20 @@ For each mod the map uses, the map's author chooses:
 - **require**: the package names it (`RequiredMods` in `map.xml`: id, version range, optionally the content hash), and a
   player without it is told which mod to install (assetshare, milestone 4, may fetch it).
 
+[implemented: `MapBrings` (what a package brings), `MapModSet` (the set for it); PROVEN: `MapModTests`; the choice in the editor's
+map settings is open] `RequiredMods` has one `<Mod id="…" version="^1.2" contentHash="…"/>` per mod, the last two optional. A row
+for a mod the package carries names the installed versions that do instead of the copy; without one only the copy's own version
+does. A required mod that is installed but off is switched on for the map, with the mods it requires.
+
 **An installed mod with the id of an embedded one**: the installed mod is used when its version is in the range the map
 names; otherwise the embedded copy is loaded for this map alone, and the installed mod stays as it is.
+
+**How a map's mods come and go** [implemented: `MapGate`, the host's `MapEntry`]: a mode that shows or plays a map says which one
+before it is entered (`IMapMode`: the match, also for a save and a network match, the map view, the map editor; a mod's mode may).
+When the loaded set is not the one the map needs, the mode waits while the set is unloaded and loaded in the process
+([mods.md](mods.md) §9.3); `engine.start` then runs for the new set, with the map's mode in place of the first one. A mode without
+a map gives the player's own set back. The profile is not touched. A map whose set does not load gives the player's set back and
+says why.
 
 ### 6.2 Map scripts in C#
 
@@ -1509,10 +1521,17 @@ before it loads (the maintainer, 2026-12-10): it names what the map brings (each
 map's scripts), says that loading runs code from the map's author, and that without it the map may not work as its
 author intended. The player loads them or not.
 
+[implemented: the overlay `engine.mapcode`, `MapConsents` in `<user data>/map-code.xml`; `MapModTests`] The question comes over
+the mode that runs, before anything of the map is loaded: Load the code, Go on without it, or Cancel (the map is not entered). It
+comes when code would run: the mods' in every mode of the map, the scripts' only in a match; one answer covers both. An installed
+mod used in place of a copy (§6.1) is the player's own and not asked about. `--map-code=allow|without` answers it in a run nobody
+watches.
+
 - **Not loaded**: the map loads without its code where it can (its own assets, texts and data-only mods still load), and
   the match runs without the script. A map whose objects need a declined mod's content cannot load and says which mod.
-- **Remembered** per content hash, as the trust of a mod received from a peer ([mods.md](mods.md) §7.4): the same map with
-  the same code asks once; a changed script or mod asks again.
+- **Remembered** per content hash (every file of the mods with code, every script), as the trust of a mod received from a peer ([mods.md](mods.md) §7.4): the same map with
+  the same code asks once; a changed script or mod asks again. A "without" holds while the game stays in the map (the editor
+  and its test play), and the next time it asks again.
 - **Embedded data-only mods** (assets, patches, presentation XML) load without asking ([assets.md](assets.md) §7.1).
 - **Multiplayer**: every player's answer must be yes, since the map's code is part of the match set; a player who
   declines cannot join a match on that map, and the lobby says why.

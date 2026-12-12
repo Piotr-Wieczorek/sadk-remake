@@ -119,6 +119,15 @@ public sealed class MatchSettingsTests
         var defaults = MatchKit.RuleLayersCatalog();
         var save = SaveGame.Parse(host.Save(), MatchKit.Registry);
         Assert.Contains(("rulelayers.doubleHarvest", "false"), save.Identity!.MatchSettings!);
+        // the file says which map it needs before any mod of it is loaded (a map's own mods, map-editor.md §6.1)
+        var file = Path.Combine(Path.GetTempPath(), $"sadk-start-{Guid.NewGuid():N}.aavx");
+        try
+        {
+            SaveGame.WriteFile(file, save.Data);
+            var (setup, identity) = SaveGame.ReadStart(file);
+            Assert.Equal((map.Ref.Path, save.Identity.RegistryChecksum), (setup!.Map!.Path, identity!.RegistryChecksum));
+        }
+        finally { File.Delete(file); }
         var loaded = World.Load(defaults, MatchKit.Registry, save);
         Assert.False(loaded.MatchSettings.Get<bool>("rulelayers.doubleHarvest"));
         Assert.Equal(7, loaded.MatchSettings.Get<int>("rulelayers.streetLength"));

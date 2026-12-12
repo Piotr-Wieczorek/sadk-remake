@@ -23,6 +23,11 @@ public enum ModOrigin
     /// A folder given with <c>--mod-dir=</c> while working on a mod; wins over a player mod of the same id.
     /// </summary>
     Development,
+    /// <summary>
+    /// A copy in a map package (<c>mods/&lt;id&gt;/</c> or <c>mods/&lt;id&gt;.zip</c>), loaded while the game is in that map
+    /// (docs/remake/map-editor.md §6.1, <see cref="MapBrings"/>); never in the player's catalog.
+    /// </summary>
+    Map,
 }
 
 /// <summary>
@@ -35,9 +40,20 @@ public sealed class ModSource
 
     /// <summary>
     /// The folder or zip; for a built-in mod its folder (<c>mod.xml</c>, <c>intents.xml</c>, <c>assets/</c>), which may not
-    /// exist.
+    /// exist; for a map's mod the place in the package, for messages (<see cref="Files"/> opens it).
     /// </summary>
     public required string Location { get; init; }
+
+    /// <summary>
+    /// Opens the mod's files where they are no folder or zip on disk: a mod in a map package. Null for the others.
+    /// </summary>
+    public Func<VfsLayer>? Files { get; init; }
+
+    /// <summary>
+    /// Whether loading the mod runs C# code of its author's: assemblies or source parts of either side. A mod without any is data
+    /// (Lua is sandboxed), which a map may bring without a question (docs/remake/mods.md §7.4).
+    /// </summary>
+    public bool HasCode => Manifest.HasSimulationCode || Manifest.HasClientCode;
 
     public string Id => Manifest.Id;
 
@@ -60,7 +76,7 @@ public sealed class ModSource
             Location = Path.GetFullPath(folder),
         };
     }
-    public bool IsZip => Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+    public bool IsZip => Files is null && Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
     bool? changesSimulation;
 
@@ -168,6 +184,7 @@ public sealed class ModSource
     /// </summary>
     public VfsLayer OpenFiles()
     {
+        if (Files is { } open) return open();
         if (IsZip) return new ZipLayer($"mod:{Id}", Location);
         return new DirectoryLayer($"mod:{Id}", Location);
     }
@@ -186,7 +203,10 @@ public sealed class ModCatalog
     public IReadOnlyList<ModSource> Mods => mods;
     public Diagnostics Problems { get; } = new();
 
-    public ModSource? Find(string id) => mods.Find(m => m.Id == id);
+    /// <summary>
+    /// The mod of the id, an installed one before one received from a peer; null when there is none.
+    /// </summary>
+    public ModSource? Find(string id) => mods.Find(m => m.Id == id && m.Origin != ModOrigin.Received) ?? mods.Find(m => m.Id == id);
 
     /// <summary>
     /// <c>builtIns</c>: the game's own mods; <c>modsFolder</c>: <c>&lt;game folder&gt;/mods</c>; <c>developmentFolders</c>: <c>--mod-dir=</c> values.
@@ -211,6 +231,24 @@ public sealed class ModCatalog
         }
         foreach (var dir in developmentFolders) catalog.TryAdd(dir, ModOrigin.Development);
         return catalog;
+    }
+
+    /// <summary>
+    /// This catalog with a map's copies of mods, each in the place of an installed mod of its id.
+    /// </summary>
+    public ModCatalog With(IEnumerable<ModSource> copies)
+    {
+        var with = new ModCatalog();
+        with.mods.AddRange(mods);
+        foreach (var copy in copies)
+        {
+            int i = with.mods.FindIndex(m => m.Id == copy.Id && m.Origin != ModOrigin.Received);
+            if (i < 0) with.mods.Add(copy);
+            else if (with.mods[i].Origin == ModOrigin.BuiltIn)
+                with.Problems.Error(copy.Id, $"\"{copy.Id}\" is a built-in mod's id; ignored", copy.Location);
+            else with.mods[i] = copy;
+        }
+        return with;
     }
 
     void TryAdd(string location, ModOrigin origin)

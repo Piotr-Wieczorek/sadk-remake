@@ -130,6 +130,30 @@ public static class RenderGlobals
         return new Declaration(name);
     }
 
+    /// <summary>
+    /// Holds every global declared now, until the result is disposed: for the time between two mod sets. The materials of the old
+    /// set's world are freed by the garbage collector after its globals' declarations go, and a global taken away under them is
+    /// an engine warning per material; the new set declares the same ones again.
+    /// </summary>
+    public static IDisposable HoldDeclared()
+    {
+        var names = declared.Keys.ToArray();
+        foreach (var name in names) declared[name]++;
+        return new Held(names);
+    }
+
+    sealed class Held(string[] names) : IDisposable
+    {
+        bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            foreach (var name in names) Release(name);
+        }
+    }
+
     static void Release(string name)
     {
         if (!declared.TryGetValue(name, out int held)) return;
