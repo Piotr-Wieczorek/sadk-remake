@@ -202,6 +202,27 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.Contains(s.Events, e => e is EntityStateChanged { State: SettlerStates.ReturnHome } c && c.Entity == s.Worker);
     }
 
+    /// <summary>
+    /// On lava ground a forester plants the meadow's trees (core.game's <c>defs/lava-ground-trees.xml</c>; in the original's
+    /// data no tree has the lava textures' tree type, [original-bug] S 005477e0), never the dead lava trees.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AForesterPlantsLivingTreesOnLavaGround()
+    {
+        if (Open(BuildingWorkingMode.Foresting, (_, _, _) => true) is not { } s) return;
+        var lava = MatchKit.Registry.Get(BaseKinds.Pattern, "pattern_l_ground_00");
+        var map = s.World.System<MapSystem>();
+        foreach (var c in HexGrid.Spiral(s.Site.Cell, s.Site.Definition.Production.WorkingRadius + 6))
+            if (map.InMap(c)) map.SetPattern(c, lava.Id);
+        Run(s, 6000, x => x.Events.Any(e => e is DepositShown { Growth: > 0f } && x.Worker.IsValid));
+        Report(s, "forester on lava");
+        var shown = s.Events.OfType<DepositShown>().First(d => d.Growth is > 0f and < 1f);
+        var sapling = s.World.System<ResourceSystem>().DepositById(shown.Id)!;
+        Assert.Equal(lava.Id, map.PatternAt(sapling.Cell));
+        Assert.Contains(sapling.Type!.Key, new[] { "tree_31", "tree_32", "tree_33", "tree_34", "tree_35" });
+    }
+
     [Fact]
     public void AHunterKillsAnAnimalAndCarriesItsGoodToTheFlag()
     {

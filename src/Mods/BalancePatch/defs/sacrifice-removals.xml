@@ -1,0 +1,120 @@
+<Defs>
+    <!-- costs that disappear completely; runs in the updates stage, before data-updates.lua -->
+    <Update kind="sacrifice" key="sacrifice_prodSpeedEgypt">
+        <Costs>
+            <Remove Good="cornBread"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_minerStarve">
+        <Costs>
+            <Remove Good="goldBav"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_minerStarveScot">
+        <Costs>
+            <Remove Good="goldScots"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_minerStarveEgypt">
+        <Costs>
+            <Remove Good="gold"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_soldierArmorEgypt">
+        <Costs>
+            <Remove Good="stone"/>
+            <Remove Good="gold"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_soldierArmorBav">
+        <Costs>
+            <Remove Good="goldBav"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_expandTerritory">
+        <Costs>
+            <Remove Good="cheese"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_exploreEnemiesBav">
+        <Costs>
+            <Remove Good="goldBav"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_exploreEnemiesScots">
+        <Costs>
+            <Remove Good="goldScots"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_exploreEnemies">
+        <Costs>
+            <Remove Good="gold"/>
+        </Costs>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_destroyShipsEgypt">
+        <Costs>
+            <Remove Good="coal"/>
+        </Costs>
+    </Update>
+
+    <!-- Removes the good-exchange effect of each GE sacrifice; data-updates.lua adds it again with the new reward count.
+         Runs in the updates stage, before data-updates.lua. -->
+
+    <Update kind="sacrifice" key="sacrifice_GE_fishBav">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_fishScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_fishEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_woodBav">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_woodEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_woodScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_cornBav">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_cornScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_cornEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_stoneBav">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_stoneScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_stoneEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_clayEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_claymoreScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_bowEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_weissbeerBav">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_milkEgypt">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_whiskyScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+    <Update kind="sacrifice" key="sacrifice_GE_kiltScots">
+        <Effects><Remove Type="FunctionGoodExchange"/></Effects>
+    </Update>
+</Defs>

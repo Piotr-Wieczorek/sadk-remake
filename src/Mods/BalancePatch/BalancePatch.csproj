@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- balance-patch: new values for buildings, soldiers and sacrifices (data/data-updates.lua, defs/) and a wider search for the
+       scholars' digging (ScholarRadius.cs). Simulation only, without Godot. -->
+  <PropertyGroup>
+    <ModId>balance-patch</ModId>
+    <RootNamespace>BalancePatch</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -45,6 +45,7 @@ and each is written on the supported surface. The game ships these (`mods\`; the
 | `Alchemy` | `alchemy` | a sacrifice that refills the deposits of its owner's territory |
 | `AntiStall` | `antistall` | every flag holds one package beyond its places, and a carrier stuck before a full flag tries the street swap at once |
 | `Archery` | `archery` | the watchtower upgrades to an archery tower that shoots enemy settlers in range |
+| `BalancePatch` | `balance-patch` | new values for barracks, watchtowers, soldiers and sacrifices; scholars search farther from their flag |
 | `BuilderProfession` | `builderprofession` | a finished building's builder becomes its first worker instead of walking home |
 | `FirstPerson` | `firstperson` | walk the map in first person (F7) |
 | `Fleet` | `fleet` | several ferries per sea route sharing the docks, a ship docked off the routes |

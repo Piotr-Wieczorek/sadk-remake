@@ -1,0 +1,10 @@
+<!-- The trees a forester plants on lava ground. [original-bug] S 005477e0: the lava textures name a tree type of their own (3)
+     that no tree of the original's deposits.lua has, so the pick finds none and a forester on lava ground plants nothing. The
+     trees of the ordinary meadow (type 5) get it too: living trees; the dead lava trees stay for the map maker to place. -->
+<Defs>
+  <Update kind="deposit" key="tree_31"><TreeTypes><Add>3</Add></TreeTypes></Update>
+  <Update kind="deposit" key="tree_32"><TreeTypes><Add>3</Add></TreeTypes></Update>
+  <Update kind="deposit" key="tree_33"><TreeTypes><Add>3</Add></TreeTypes></Update>
+  <Update kind="deposit" key="tree_34"><TreeTypes><Add>3</Add></TreeTypes></Update>
+  <Update kind="deposit" key="tree_35"><TreeTypes><Add>3</Add></TreeTypes></Update>
+</Defs>
