@@ -1321,7 +1321,7 @@ session's, so their edits undo on the same list after the view is built again.
 Version 1 (the maintainer, 2026-12-10) saves a remake map package with the map as `world/<name>.s2m` (the world written
 back through the save path's map part, `EditorWorlds.ExportMap`, after the whole-map passes the original's editor runs
 before saving) and a sidecar of what only the editor keeps (named points, drawn cliffs); the sectioned format below comes
-in version 3 (§9). [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
+in version 3 (§9) beside it. [implemented] The package (`MapPackages`): `map.xml` (id, name, size, players, content hash, the map's
 format and `mapFormat`, `originalClients` true only in the Original format, §6.4), `world/<name>.s2m`, `preview.png` (§3.1, 128 × 128), `editor.xml` (the sidecar: each
 entry of `MapEditorParts.Sidecar` writes and reads its own element, so a mode's data survives a save and an open), and the
 opened map's other files carried over (its environment, texts and script). Saving the same map twice gives the same bytes;
@@ -1344,9 +1344,15 @@ remake's editor's rule: the map's stored marks are read as they are [known: the 
 (`Street::AppendCell` S 0066970d), runs the original's rule; [TODO] S 006730e0 in the remake].
 
 A map made or saved by the editor is a map package (`<name>.sadkmap`, [assets.md](assets.md) §7) in the remake's own
-format ([assets.md](assets.md) §7.2): a list of named, versioned sections, each owned by a system, so mods' layers fit in
-and a section of a missing mod is kept and written back unchanged. The editor also writes maps in the original's format,
+format ([assets.md](assets.md) §7.2) [implemented]: the ground as `world/<name>.s2m` and beside it named, versioned sections
+(`world/sections/<id>.xml`), each owned by a system, so mods' layers fit in and a section of a missing mod is kept and written
+back unchanged. The editor's world holds what the sections say in their systems, so it is edited through set-up mode, undone,
+test-played and resized as the rest. The editor also writes maps in the original's format,
 for the original game (§6.4), and imports DnG maps (§6.5).
+
+**Fixed tribes** [implemented: `FixedTribes`, the section `core.game.slots`, `MapEditing.SetTribeFixed`]: a map can fix a player
+slot's tribe, the one its map info stores for the slot. The match gives it to the player whatever the setup says; the match
+setup shows it locked. A slot with buildings on the map (§4.2) has its tribe fixed, since the buildings are that tribe's.
 
 New in the package, set in the editor's map settings:
 

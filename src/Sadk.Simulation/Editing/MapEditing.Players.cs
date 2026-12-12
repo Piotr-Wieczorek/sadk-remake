@@ -142,6 +142,28 @@ public sealed partial class MapEditing
         (tribe == -1 || World.Registry is { } r && r.TryGetById(BaseKinds.Tribe, tribe, out _))
         && ChangeSlot(slot, s => s with { Tribe = tribe });
 
+    /// <summary>
+    /// Whether the map fixes a player slot's tribe (<see cref="Map.FixedTribes"/>): nobody chooses another in the match setup.
+    /// The remake's own (map-editor.md §6). False when nothing changes, or there is no such slot.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool SetTribeFixed(int slot, bool on)
+    {
+        Require();
+        if (slot < 0 || slot >= PlayerSlots.Count || Map.Info.FixedTribeSlots.Contains(slot) == on) return false;
+        Apply(new FixedTribeChange(Map.Info, slot, on));
+        return true;
+    }
+
+    sealed class FixedTribeChange(Map.MapInfoState info, int slot, bool on) : IEditChange
+    {
+        public void Undo(World world) => info.FixTribe(slot, !on);
+
+        public void Redo(World world) => info.FixTribe(slot, on);
+
+        public long Bytes => 32;
+    }
+
     bool ChangeSlot(int slot, Func<MatchSlot, MatchSlot> change)
     {
         Require();

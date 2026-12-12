@@ -16,8 +16,8 @@ namespace Core.MapEditor.Resize;
 
 /// <summary>
 /// What a resize could not carry over, or warns about (map-editor.md §3.5): what it is (<see cref="Kind"/>: <c>start</c>,
-/// <c>harbour</c>, <c>route</c>, <c>point</c>, <c>chest</c>, <c>objects</c>, <c>resources</c>, <c>script</c>), the text, and the
-/// cell on the old map it concerns, when there is one.
+/// <c>harbour</c>, <c>route</c>, <c>point</c>, <c>chest</c>, <c>objects</c>, <c>resources</c>, <c>section</c>, <c>script</c>), the
+/// text, and the cell on the old map it concerns, when there is one.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record ResizeNote(string Kind, string Text, MapPos? Cell = null);
@@ -51,6 +51,8 @@ public sealed record ResizeOutcome(EditorSession Session, IReadOnlyList<ResizeNo
 /// back where it lay without the editor tools' tests (only the harbours and routes keep theirs): the shipped maps keep deposits
 /// on the shore and fish away from it, which the tools would refuse, and a resize does not take away what the map's author
 /// put there.</item>
+/// <item>The map's sections move with it, each by its owner (<see cref="World.MoveSections"/>); one whose mod is not loaded is
+/// kept as it is and noted.</item>
 /// <item>The named points move with the map.</item>
 /// </list>
 /// What the map file keeps beside these (the map info, the slots, the starting goods and sacrifices, the id counter) is taken
@@ -138,6 +140,9 @@ public static class MapResize
             throw new ArgumentException($"the plan is for a map of {plan.OldWidth} × {plan.OldHeight}, the map has {old.Width} × {old.Height}");
         var notes = new List<ResizeNote>();
         var map = Grids(old, plan, registry);
+        map.Sections.PutAll(from.World.MoveSections(old.Sections, new PlanMove(plan)));
+        foreach (var s in from.World.KeptSections)
+            notes.Add(new ResizeNote("section", F("!core.mapeditor.resize.note.section", s.Id, s.Owner.Length > 0 ? s.Owner : "?")));
         var session = EditorSession.Open(catalog, registry, from.Loaded with { Map = map });
         var edit = session.Edit;
         edit.Bits.RefreshPatternBitsAll();
@@ -174,12 +179,22 @@ public static class MapResize
         return new ResizeOutcome(session, Order(notes));
     }
 
+    // the plan as the sections' owners ask it (IMapSectionSource.MoveSection)
+    sealed class PlanMove(ResizePlan plan) : IMapMove
+    {
+        public int Width => plan.Width;
+        public int Height => plan.Height;
+        public MapPos? Cell(MapPos cell) => plan.CellToNew(cell) is var c && plan.InNew(c) ? c : null;
+        public FinePos? Vertex(FinePos vertex) =>
+            plan.VertexToNew(vertex) is var v && v.X >= 0 && v.Y >= 0 && v.X < plan.VertexWidth && v.Y < plan.VertexHeight ? v : null;
+    }
+
     // the named points as the sidecar part keeps them
     static System.Xml.Linq.XElement Points(IEnumerable<NamedPoint> points) =>
         new("Part", points.Select(p => new System.Xml.Linq.XElement("Point", new System.Xml.Linq.XAttribute("name", p.Name),
             new System.Xml.Linq.XAttribute("x", p.Cell.X), new System.Xml.Linq.XAttribute("y", p.Cell.Y))));
 
-    static readonly string[] KindOrder = ["start", "harbour", "route", "point", "chest", "objects", "resources", "script"];
+    static readonly string[] KindOrder = ["start", "harbour", "route", "point", "chest", "objects", "resources", "section", "script"];
 
     static List<ResizeNote> Order(List<ResizeNote> notes) =>
         notes.Select((n, i) => (n, i)).OrderBy(x => Array.IndexOf(KindOrder, x.n.Kind) is var k and >= 0 ? k : KindOrder.Length)

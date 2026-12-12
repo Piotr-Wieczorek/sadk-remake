@@ -15,6 +15,12 @@ public readonly record struct Cell(int X, int Y)
 /// </summary>
 public sealed class S2mMap
 {
+    /// <summary>
+    /// What a map of the remake's format holds beside the <c>.s2m</c> (docs/remake/map-editor.md §6): not part of that file, which
+    /// the reader and the writer of this record know alone, but of its package, whose loader fills them in.
+    /// </summary>
+    public MapSectionList Sections { get; } = new();
+
     public int GameFileVersion;
     public MapInfo Info = new();
 

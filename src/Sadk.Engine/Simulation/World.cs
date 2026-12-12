@@ -466,6 +466,7 @@ public sealed partial class World : IWorldView
             Emit(new WorldBuildEnd());
             return;
         }
+        FindSectionOwners(map);
         // Game_LoadWorldFromDescriptor S 005ac770
         bool newGame = MatchSetup.IsNewGameType(Setup.MapType);
         var build = new WorldBuild(this, map, newGame, script);

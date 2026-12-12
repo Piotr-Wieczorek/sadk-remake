@@ -214,9 +214,10 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         if (startBuilding is null) build.Warn("no building type has depot, casern and territory building: the players get no start building");
         RemoveAllPlayers();
         var starts = info.StartPositions;
-        if (setup.MapType is MapTypes.FreeGame or MapTypes.UserMap or MapTypes.FreeGameAlias or MapTypes.UserMapAlias) info.CopySetupFrom(setup.Slots);
+        var chosen = WithFixedTribes(setup.Slots, info);
+        if (setup.MapType is MapTypes.FreeGame or MapTypes.UserMap or MapTypes.FreeGameAlias or MapTypes.UserMapAlias) info.CopySetupFrom(chosen);
         bool fromMap = setup.MapType is MapTypes.Campaign or MapTypes.CampaignA2m;
-        IReadOnlyList<MatchSlot> slots = fromMap ? info.Slots : setup.Slots;
+        IReadOnlyList<MatchSlot> slots = fromMap ? info.Slots : chosen;
         if (starts.Count > SlotCount) build.Warn($"the map has {starts.Count} start positions; only the first {SlotCount} have player slots");
         int count = Math.Min(starts.Count, SlotCount);
         MatchSlot SlotAt(int i) => i < slots.Count ? slots[i] : new MatchSlot(Colour: i);
@@ -259,6 +260,18 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
             if (setup.RevealMap)
                 map.ExploreArea(new MapPos(map.Width / 2, map.Height / 2), 2 * Math.Max(map.Width, map.Height), i);
         }
+    }
+
+    /// <summary>
+    /// The setup's slots, each slot whose tribe the map fixes (<see cref="FixedTribes"/>) with the map's: the remake's own rule.
+    /// </summary>
+    static IReadOnlyList<MatchSlot> WithFixedTribes(IReadOnlyList<MatchSlot> setup, MapInfoState info)
+    {
+        if (info.FixedTribeSlots.Count == 0) return setup;
+        var slots = setup.ToArray();
+        foreach (int i in info.FixedTribeSlots)
+            if (i < slots.Length && info.Slots[i].Tribe is var tribe && tribe != -1) slots[i] = slots[i] with { Tribe = tribe };
+        return slots;
     }
 
     /// <summary>

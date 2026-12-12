@@ -48,4 +48,5 @@
 !core.mapeditor.resize.note.objectscut	Also outside: {0} deposits, {1} doodads, {2} animals, {3} caves, {4} ambient sounds.
 !core.mapeditor.resize.note.objects	Objects: {0} cut off, {1} found no place, {2} thinned out, {3} scattered anew.
 !core.mapeditor.resize.note.resources	Ground resources: {0} cells could not keep theirs; {1} units more than the cells hold were left out.
+!core.mapeditor.resize.note.section	The map's section {0} belongs to the mod {1}, which is not loaded: it is kept, but its places were not moved.
 !core.mapeditor.resize.note.script	The map's script names places by coordinates in {0} lines (first {1}): the resize cannot rewrite them. Named points move with the map.

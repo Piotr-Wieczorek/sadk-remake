@@ -48,4 +48,5 @@
 !core.mapeditor.resize.note.objectscut	Außerdem außerhalb: {0} Vorkommen, {1} Doodads, {2} Tiere, {3} Höhlen, {4} Umgebungsgeräusche.
 !core.mapeditor.resize.note.objects	Objekte: {0} abgeschnitten, {1} ohne Platz, {2} ausgedünnt, {3} neu verteilt.
 !core.mapeditor.resize.note.resources	Bodenschätze: {0} Felder konnten ihre nicht behalten; {1} Einheiten über dem, was die Felder fassen, entfielen.
+!core.mapeditor.resize.note.section	Der Abschnitt {0} der Karte gehört zur Mod {1}, die nicht geladen ist: er bleibt erhalten, seine Orte wurden aber nicht verschoben.
 !core.mapeditor.resize.note.script	Das Skript der Karte nennt Orte in {0} Zeilen mit Koordinaten (zuerst {1}): die Größenänderung kann sie nicht umschreiben. Benannte Punkte wandern mit der Karte.

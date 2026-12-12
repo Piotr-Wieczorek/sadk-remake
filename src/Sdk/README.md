@@ -5,7 +5,7 @@ rules and how it looks) and `core.mainmenu` (the main menu). They keep everythin
 dependencies by id, listens to and replaces their intents, overrides their game rules by name, patches their layouts
 and assets (their files lie directly above the installation, below every mod), and changes their registry entries in
 the data stage. Your mod sits in the game's `mods` folder and can use, extend or replace what they do. The full design is in
-[docs/remake/mods.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/remake/mods.md).
+[docs/remake/mods.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/mods.md).
 
 This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Godot's source generator,
 which the game also runs over [source mods](#source-mods)) and `example/` (a mod that adds a tribe). The game's own `salzfeld` mod (`mods\salzfeld`) is the example of a content mod:
@@ -501,6 +501,13 @@ rename the field), so a save of an older version of your mod still loads: a memb
 you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`. Write
 your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
 may be combined, the marked members follow your own section.
+
+**A layer of your own in a map.** A system that implements `IMapSectionSource` keeps something in the maps the map editor makes
+(places, objects, rules of your mod): it names its section, `ExportSection` gives the content as XML when the editor saves, and
+`WorldBuild.Section` hands it back when a world is built from the map. The section goes into the map's package as
+`world/sections/<id>.xml`; a player without your mod can open and save the map, and your section stays in it unchanged.
+Implement `MoveSection` when it names cells, so Resize map moves them. The example in `IMapSectionSource`'s documentation is a
+whole system; [docs/remake/assets.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md) §7.2 has the rules.
 
 **Only simulation state in the checksum.** The lockstep checksum every machine sends is pluggable: the base game's part
 is the original's checksum (its order and field rules), and each simulation mod adds its own after it, through its
@@ -2134,8 +2141,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResourceSystem.SpawnAnimalWalking`, `SpawnPointSystem.AddSpawn` (since 0.3),
   `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
   `SpawnPointSystem.ReattachSpawn` (since 0.3)
-- `Core.Game.Map`: `Footprint.Cells`, `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`,
-  `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `MapSystem`
+- `Core.Game.Map`: `FixedTribes` (since 0.3), `Footprint.Cells`, `GameQuery.AllOwnedBy` (since 0.3),
+  `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`,
+  `MapInfoState.FixedTribeSlots` (since 0.3), `MapSystem`
 - `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
@@ -2347,13 +2355,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
   `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
   `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`,
-  `IMapInfoView`, `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
-  `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`,
-  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`,
-  `ISaveSection`, `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`,
-  `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`,
-  `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`,
-  `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
+  `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`,
+  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`,
+  `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`,
+  `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
+  `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
+  `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
+  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MapSectionType` (since 0.3), `MatchDecided`,
+  `MatchSettingAttribute`, `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
   `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`,
   `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`,
   `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,

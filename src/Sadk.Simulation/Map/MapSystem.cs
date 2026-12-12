@@ -270,6 +270,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
         {
             case WorldBuildPhase.LoadMap:
                 Load(build.Map, build);
+                LoadFixedTribes(build);
                 World.Emit(new MapChanged(MapLayer.Reinitialised, All));
                 break;
             case WorldBuildPhase.InitAfterMapLoad:

@@ -116,6 +116,13 @@ public sealed class WorldBuild
     public S2mMap Map { get; }
 
     /// <summary>
+    /// A section of the map for the system that owns it (<see cref="IMapSectionSource"/>), in any phase; null when the map has none
+    /// or its form is newer than the owner reads.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public MapSection? Section(string id) => World.ReadableSection(Map, id);
+
+    /// <summary>
     /// The map's script (<see cref="WorldInputs.Script"/>), null for none: the map-script system runs it from the
     /// <see cref="WorldBuildPhase.MapScript"/> phase on.
     /// </summary>

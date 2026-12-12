@@ -34,7 +34,8 @@ public static class EditorWorlds
     /// The map part of an edited world as a map file holds it (<c>GameFile_SaveMap</c> S 005a9fa0 after the original editor's
     /// save, map-editor-devtools.md §3.9): the world's export (<see cref="World.ExportMapPart"/>) with the timing the map was
     /// read with, and the fields of the map info that the editor's setup set for the build taken back from the map that was
-    /// opened (<paramref name="opened"/>): its map type and its save-generation number. The editor recomputes the derived bits
+    /// opened (<paramref name="opened"/>): its map type and its save-generation number; and the map's sections beside it
+    /// (<see cref="World.ExportSections"/>). The editor recomputes the derived bits
     /// before (<see cref="MapEditing.RefreshForSave"/>).
     /// </summary>
     public static S2mMap ExportMap(World world, S2mMap opened)
@@ -42,6 +43,7 @@ public static class EditorWorlds
         var m = world.ExportMapPart(world.StartClock);
         m.Info.MapType = opened.Info.MapType;
         m.Info.SaveGeneration = opened.Info.SaveGeneration;
+        world.ExportSections(m);
         return m;
     }
 }

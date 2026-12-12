@@ -428,8 +428,8 @@ change or add files without touching it (§5.6).
                            format, players, size, title and description keys, required mods (id, version, hash),
                            the script profile (`scriptApi`: `original` or
                            `remake-1`, lua.md §2.3)
-  world/<name>.s2m         the original layout, read by the original's reader; maps made for
-                           the remake later use the remake's own map format (§7.2)
+  world/<name>.s2m         the original layout, read by the original's reader
+  world/sections/<id>.xml  what the original layout has no place for: the remake's own map format (§7.2)
   world/environment.xml    the contents of the original's `.bin` sidecar (skydome, light, fog, environment spheres)
   script/<name>.lua        the map script; script/<name>_<n><cutscene>.lua the camera paths
   locale/<lang>/map.txt    the map's own text keys (briefings, quest texts)
@@ -479,12 +479,32 @@ content, code.
 - Open: an installed mod with the same id but another content hash — the map's copy for that map (what the map was
   made with), or the installed one.
 
-### 7.2 The remake's own map format (later) [draft]
+### 7.2 The remake's own map format: sections beside the `.s2m` [implemented]
 
-The `.s2m` stays the format of original maps, read bit-exactly. Maps made with the remake's
-editor need room for layers that mods add, so the remake's own format is a list of named, versioned sections, each
-owned by a system (engine grid layers, `core.game` sections, a mod's sections). A section of a mod that is not present is
-kept unread and written back unchanged. Designing it belongs with the map editor ([map-editor.md](map-editor.md) §6).
+The `.s2m` stays the ground part of every map, read bit-exactly. What it has no place for lies beside it in the package, one
+file per **section**, `world/sections/<id>.xml`:
+
+```xml
+<Section owner="core.game" version="1">
+  <FixedTribe slot="0"/>
+</Section>
+```
+
+- **The id** is `<mod id>.<name>`, the file's name (letters, digits, `.`, `-`, `_`); `owner` the mod whose system wrote it,
+  named to a player who lacks it; `version` the version of its form. The content is the owner's.
+- **The owner** is a system of the simulation (`IMapSectionSource`: the sections it names, `ExportSection`, `MoveSection` for a
+  resize). It reads its section in the build phase that suits it (`WorldBuild.Section`); the map editor's save asks it for the
+  content as the world stands (`World.ExportSections`). Two systems cannot own one id.
+- **A section nobody reads** (its mod is not loaded, or its form is newer than its owner's) is left out of the world with a
+  build warning and written back to the byte (`World.KeptSections`).
+- **On the way**: the sections hang on the parsed map (`S2mMap.Sections`), so whatever builds a world from a map (a match, the
+  editor, a replay, a network join) builds from them too. A map with sections hashes them into its reference
+  (`MapRef.ContentHash`); a map without any keeps the hash of its `.s2m` alone. A save does not repeat them: a loaded match has
+  those of the package it was started from.
+- A mod's overlay of a map package may add or replace a section (§5.6).
+- A map without sections, every converted one, is a valid map of the format; the Original format
+  ([map-editor.md](map-editor.md) §6.4) is the package without sections.
+- core.game's: `core.game.slots`, the player slots whose tribe the map fixes (`FixedTribes`; [map-editor.md](map-editor.md) §6).
 
 ## 8. What is loaded when [draft]
 

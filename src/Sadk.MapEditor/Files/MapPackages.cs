@@ -9,7 +9,8 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// The map package the editor writes (docs/remake/map-editor.md §6, version 1; assets.md §7): a <c>.sadkmap</c> zip with the map as
-/// <c>world/&lt;name&gt;.s2m</c> (the world's map part, <see cref="S2mWriter"/>), <c>preview.png</c>, the manifest <c>map.xml</c>
+/// <c>world/&lt;name&gt;.s2m</c> (the world's map part, <see cref="S2mWriter"/>) and its sections beside it
+/// (<see cref="MapSection"/>, the Remake format), <c>preview.png</c>, the manifest <c>map.xml</c>
 /// and the editor's own file <see cref="EditorFile"/>, plus what the map was opened with and the editor does not change (its
 /// environment, script, texts, assets and bundled mods). Laid out as the converter lays out a converted map (entries in name
 /// order with a fixed time, the content hash over the other files), so the same map gives the same bytes.
@@ -29,8 +30,8 @@ public static class MapPackages
     public const string S2mFormat = "s2m";
 
     /// <summary>
-    /// The files of an opened package that a save carries over unchanged: everything but the manifest, the world part, the
-    /// preview and the editor's file, which the save writes anew. A map saved under another name takes its main script along
+    /// The files of an opened package that a save carries over unchanged: everything but the manifest, the world part, its
+    /// sections (the world exports them, the ones it does not read too), the preview and the editor's file, which the save writes anew. A map saved under another name takes its main script along
     /// as <c>script/&lt;new name&gt;.lua</c> (and its <c>.orig</c>), since the game finds a map's script by the map's name
     /// (<see cref="Sadk.Engine.Simulation.MatchMaps"/>); the cutscene paths keep their names, which the script names them by.
     /// </summary>
@@ -47,6 +48,7 @@ public static class MapPackages
             var path = e.FullName.Replace('\\', '/');
             if (path is "map.xml" or "preview.png" or EditorFile) continue;
             if (path.StartsWith("world/", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase)) continue;
+            if (path.StartsWith(MapSection.Folder, StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var ext in new[] { ".lua", ".lua.orig" })
                 if (string.Equals(path, $"script/{oldName}{ext}", StringComparison.OrdinalIgnoreCase)) path = $"script/{newName}{ext}";
             using var s = e.Open();
@@ -61,7 +63,7 @@ public static class MapPackages
     /// A package's bytes.
     /// </summary>
     /// <param name="name">the map's name (the map info's name is set to it: map-format.md §7 X2)</param>
-    /// <param name="map">the world's map part (<c>EditorWorlds.ExportMap</c>)</param>
+    /// <param name="map">the world's map part with its sections (<c>EditorWorlds.ExportMap</c>)</param>
     /// <param name="preview">the preview picture (PNG), or null for none</param>
     /// <param name="editor">the editor's file, or null for none</param>
     /// <param name="companions">the files carried over (<see cref="Companions"/>)</param>
@@ -79,6 +81,9 @@ public static class MapPackages
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var (path, bytes) in companions) files[path] = bytes;
         files[$"world/{name}.s2m"] = S2mWriter.Write(map);
+        // the original's files have no place for the sections (map-editor.md §6.4)
+        if (format == MapFormat.Remake)
+            foreach (var s in map.Sections) files[s.Path] = s.Bytes;
         if (preview is not null) files["preview.png"] = preview;
         if (editor is not null) files[EditorFile] = Xml(editor);
         files["map.xml"] = Xml(Manifest(name, map, previous, ContentHash(files), files.ContainsKey($"script/{name}.lua"), format));

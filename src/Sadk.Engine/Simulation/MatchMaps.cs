@@ -51,8 +51,9 @@ public sealed record InstalledMap(string Path, string Name);
 
 /// <summary>
 /// Finds and reads the world part of a map package for a world (docs/remake/assets.md §7): the <c>world/&lt;name&gt;.s2m</c> of a
-/// <c>.sadkmap</c> in the file system, with the overlays mods lay over the package. The hash in the <see cref="MapRef"/> is
-/// the SHA-256 of exactly those bytes, so a mod's overlay that changes the world part changes the reference, and a replay
+/// <c>.sadkmap</c> in the file system, with the overlays mods lay over the package, and the sections beside it
+/// (<see cref="S2mMap.Sections"/>). The hash in the <see cref="MapRef"/> is the SHA-256 of exactly those bytes (the world part's
+/// alone for a map without sections), so a mod's overlay that changes the world part changes the reference, and a replay
 /// refuses a map whose bytes differ from the ones it was recorded with.
 /// </summary>
 public static class MatchMaps
@@ -68,7 +69,9 @@ public static class MatchMaps
         using var package = MapPackage.Open(vfs, entry);
         var bytes = WorldPart(package);
         var (script, others) = Scripts(package);
-        return new LoadedMap(new MapRef(entry.Path, Hash(bytes)), Parse(bytes, registry), script is not null)
+        var parsed = Parse(bytes, registry);
+        parsed.Sections.PutAll(Sections(package));
+        return new LoadedMap(new MapRef(entry.Path, Hash(bytes, parsed.Sections)), parsed, script is not null)
         {
             Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
             Script = script,
@@ -92,6 +95,10 @@ public static class MatchMaps
             return new LoadedMap(map, save.Map, false);
         using var package = MapPackage.Open(vfs, entry);
         var (script, others) = Scripts(package);
+        // a save's map part has no sections; those of the map it was started from say what the match does not change (a script's
+        // named points)
+        save.Map.Sections.Clear();
+        save.Map.Sections.PutAll(Sections(package));
         return new LoadedMap(map, save.Map, script is not null)
         {
             Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
@@ -99,6 +106,10 @@ public static class MatchMaps
             ScriptFiles = others,
         };
     }
+
+    // the package's sections (world/sections/*.xml), those a mod's overlay lays over it included
+    static IEnumerable<MapSection> Sections(MapPackage package) =>
+        package.Files.EnumerateFiles().Select(e => MapSection.Read(e.Path, () => package.Files.ReadAllBytes(e))).OfType<MapSection>();
 
     // the package's map script (script/<name>.lua) and its other script files in path order
     static (MapScriptFile? Script, List<MapScriptFile> Others) Scripts(MapPackage package)
@@ -185,5 +196,17 @@ public static class MatchMaps
         return package.Files.ReadAllBytes(s2m);
     }
 
-    static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    // the world part's hash; a map with sections hashes them too, in the order of their ids, each as its path, length and bytes
+    static string Hash(byte[] bytes, MapSectionList sections)
+    {
+        if (sections.Count == 0) return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        sha.AppendData(bytes);
+        foreach (var s in sections)
+        {
+            sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"{s.Path}\n{s.Bytes.Length}\n"));
+            sha.AppendData(s.Bytes);
+        }
+        return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+    }
 }
