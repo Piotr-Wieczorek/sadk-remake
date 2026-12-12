@@ -450,11 +450,19 @@ public sealed partial class ResourceSystem
     public RegistryEntry? PickRandomDepositTypeForCell(MapPos cell)
     {
         var pattern = PatternOf(Map.PatternAt(cell));
-        uint rnd = World.Random.Next();
-        if (World.Registry is not { } registry) return null;
-        var fits = registry.EntriesById(BaseKinds.Deposit)
-            .Where(e => e.Definition is DepositDef d && d.TreeTypes.Contains(pattern.TreeType) && d.TreeTypes.Contains(MapTreeType)).ToList();
-        return fits.Count == 0 ? null : fits[(int)(rnd % (uint)fits.Count)];
+        uint rnd = World.Random.Next();                      // the single draw, unchanged
+    if (World.Registry is not { } registry) return null;
+
+    List<RegistryEntry> Fits(int treeType, bool needMapSet) => registry.EntriesById(BaseKinds.Deposit)
+        .Where(e => e.Definition is DepositDef d && d.TreeTypes.Contains(treeType)
+                    && (!needMapSet || d.TreeTypes.Contains(MapTreeType)))
+        .ToList();
+
+    var fits = Fits(pattern.TreeType, true);
+    if (fits.Count == 0) fits = Fits(5, true);    // empty category → Bavaria
+    if (fits.Count == 0) fits = Fits(5, false);   // Bavaria not in the map's set
+
+    return fits.Count == 0 ? null : fits[(int)(rnd % (uint)fits.Count)];
     }
 
     /// <summary>
