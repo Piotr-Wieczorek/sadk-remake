@@ -248,7 +248,7 @@ public sealed partial class MinimapOverview : SubViewport
         // straight down; the original's up +z is Godot's -z (the far side of the map)
         camera.LookAtFromPosition(eye, target, Vector3.Forward);
         var env = (Godot.Environment)renderer.Environment.Environment.Duplicate();
-        var bg = renderer.Environment.Light.Background;
+        var bg = renderer.Environment.WorldsOwn.Background;
         env.BackgroundMode = Godot.Environment.BGMode.Color;
         env.BackgroundColor = new Color(bg.X, bg.Y, bg.Z);
         env.FogEnabled = false;

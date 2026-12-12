@@ -63,7 +63,9 @@ WaterSample water_sample(vec3 world, vec3 camera_world, uint layers) {
 	vec3 N1 = 2.0 * texture(normal1, t1 * 1.6).rgb - 1.0;
 	s.N = normalize(N0.xzy * N1.xzy * 2.0);
 	s.L = -sadk_light_dir;
-	s.D = mix(1.0, 0.4, clamp(dot(s.L, s.N), 0.0, 1.0)) * sadk_light_color + sadk_ambient;
+	// the overview shows the map's own light (globals.gdshaderinc)
+	vec3 light_color = s.overview ? sadk_map_light_color : sadk_light_color, ambient = s.overview ? sadk_map_ambient : sadk_ambient;
+	s.D = mix(1.0, 0.4, clamp(dot(s.L, s.N), 0.0, 1.0)) * light_color + ambient;
 	s.C = mix(wave_color, water_color, s.N.y);
 	return s;
 }

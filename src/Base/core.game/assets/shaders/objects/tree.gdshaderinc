@@ -11,7 +11,7 @@ void vertex() {
 	v_factor = COLOR.rgb;
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	vec3 o = object_origin_d3d(MODEL_MATRIX);
 	vec3 p = sadk_tree_wind(sadk_to_d3d(VERTEX), SADK_TREE_WAVE, o.x, o.z, object_scale_y(MODEL_MATRIX), sadk_time);
 	VERTEX = sadk_from_d3d(p);

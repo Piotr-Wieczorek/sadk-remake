@@ -19,7 +19,7 @@ void vertex() {
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	float sh = receive_shadow ? sadk_shadow_factor(ATTENUATION) : sadk_no_shadow();
-	vec3 D = sadk_light_color * ndl * sh + sadk_ambient;
+	vec3 D = SADK_LIGHT_COLOR * ndl * sh + SADK_AMBIENT;
 	vec3 refl = normalize(2.0 * D * NORMAL - LIGHT);
 	float S = pow(clamp(dot(refl, VIEW), 0.0, 1.0), 16.0);
 	DIFFUSE_LIGHT = sadk_lin(D + S * spec_mask);

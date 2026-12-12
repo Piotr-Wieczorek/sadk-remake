@@ -80,6 +80,6 @@ void fragment() {
 void light() {
 	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 l = sadk_from_d3d(sadk_light_dir);
-	vec3 direct = clamp(clamp(dot(nw, -l), 0.0, 1.0) * sadk_light_color, 0.0, 1.0);
-	DIFFUSE_LIGHT = sadk_lin(sadk_ambient + direct * sadk_shadow_factor(ATTENUATION));
+	vec3 direct = clamp(clamp(dot(nw, -l), 0.0, 1.0) * SADK_LIGHT_COLOR, 0.0, 1.0);
+	DIFFUSE_LIGHT = sadk_lin(SADK_AMBIENT + direct * sadk_shadow_factor(ATTENUATION));
 }

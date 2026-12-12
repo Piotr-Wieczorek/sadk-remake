@@ -3,6 +3,13 @@
 // Light: the original's model (sadk-resurrected docs/sim/rendering.md §3.4, §3.13), colours in gamma space.
 global uniform vec3 sadk_light_color;
 global uniform vec3 sadk_ambient;
+// The map's own light, without its environment zones, for the pictures of the whole map (the minimap's overview, the map
+// editor's preview), whose cameras alone are orthographic. SADK_LIGHT_COLOR and SADK_AMBIENT are the light of the view being
+// drawn; they read PROJECTION_MATRIX, so they stand in vertex(), fragment() and light() only.
+global uniform vec3 sadk_map_light_color;
+global uniform vec3 sadk_map_ambient;
+#define SADK_LIGHT_COLOR (PROJECTION_MATRIX[3][3] > 0.5 ? sadk_map_light_color : sadk_light_color)
+#define SADK_AMBIENT (PROJECTION_MATRIX[3][3] > 0.5 ? sadk_map_ambient : sadk_ambient)
 global uniform float sadk_shadow;          // the direct light's factor in shadow (1 = no shadow)
 global uniform vec3 sadk_light_dir;        // the direction the light travels, in the original's axes
 global uniform bool sadk_pixel_light;      // the object light's N . L per pixel (the remake's option)

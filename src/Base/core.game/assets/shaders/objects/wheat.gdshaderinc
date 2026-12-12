@@ -10,7 +10,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = vec3(0.0, 1.0, 0.0);
 	v_normal_len = 0.0;                        // no N . L, per pixel or not
-	v_direct = sadk_light_color - sadk_ambient;
+	v_direct = SADK_LIGHT_COLOR - SADK_AMBIENT;
 	weed_tint = clamp(mix(vec3(0.5, 8.0, 0.2), vec3(1.0), object_scale_y(MODEL_MATRIX)), 0.0, 1.0);
 	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

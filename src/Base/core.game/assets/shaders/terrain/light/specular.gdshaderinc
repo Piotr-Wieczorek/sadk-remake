@@ -4,7 +4,7 @@ uniform vec2 spec;                   // specularIntensity, specularPower
 
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	vec3 D = sadk_light_color * ndl * sadk_shadow_factor(ATTENUATION) + sadk_ambient;
+	vec3 D = SADK_LIGHT_COLOR * ndl * sadk_shadow_factor(ATTENUATION) + SADK_AMBIENT;
 	DIFFUSE_LIGHT = sadk_lin(D);
 	vec3 R = normalize(2.0 * D * NORMAL - LIGHT);
 	float S = pow(clamp(dot(R, VIEW), 0.0, 1.0), max(spec.y, 1.0));

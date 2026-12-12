@@ -508,7 +508,7 @@ map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 
 | Group | Globals |
 |---|---|
-| light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum` |
+| light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum`; `sadk_map_light_color`, `sadk_map_ambient` (the map's own light without its environment zones, for the orthographic pictures of the whole map: a material reads `SADK_LIGHT_COLOR`, `SADK_AMBIENT`, which pick the view's, §8.5) |
 | fog and sky | `sadk_fog_start`, `sadk_fog_end`, `sadk_background`, `sadk_sky_tex`, `sadk_sky_rot`, `sadk_sky_apex` |
 | time | `sadk_time` (simulation-scaled presentation time; stops when the game is paused), `sadk_real_time`, `sadk_tick_alpha` |
 | map | `sadk_map_rect`, `sadk_water_level` (from the geometry; the viewer's shaders default to −0.1), `sadk_height_scale` |
@@ -707,8 +707,9 @@ was not traced.
   match's world, rendered once with `UpdateMode.Once`: its camera's cull mask is `RenderLayers.Overview` (bit 10, set by the
   terrain chunks, the water meshes and the batches of map objects drawn at detail 0) plus the shadowless sun and the marker
   `RenderLayers.OverviewMarker` (bit 18), by which the shaders drop the fog, the fog of war and the mirror
-  (`shaders/sadk/overview.gdshaderinc`). The map objects out of the main view are held in their batches for the frame of the
-  render (`ObjectLayer.HoldAll`).
+  (`shaders/sadk/overview.gdshaderinc`). It shows the map's own light, not that of the environment zone the camera is in, as
+  does the map editor's preview (the original's picture takes the zone's over the whole map). The map objects out of the
+  main view are held in their batches for the frame of the render (`ObjectLayer.HoldAll`).
 - Object previews in the UI (a building in its panel) render through one shared preview `SubViewport`.
 
 ### 8.6 Post effects [draft]

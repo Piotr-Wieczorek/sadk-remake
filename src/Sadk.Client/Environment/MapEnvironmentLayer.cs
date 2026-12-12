@@ -95,16 +95,20 @@ public sealed class MapEnvironmentLayer : IMapLayer
 
     /// <summary>
     /// The frame's light and fog: the map's environment and spheres blended at the original's environment point
-    /// (<see cref="BlendPoint"/>), with the original's shadow factor (<see cref="EnvironmentMath.ShadowFactor"/>).
+    /// (<see cref="BlendPoint"/>), with the original's shadow factor (<see cref="EnvironmentMath.ShadowFactor"/>); beside it the
+    /// map's own without the spheres, for the pictures of the whole map (the maintainer's tester, 2026-12-12: the original's
+    /// overview picture, <c>Scene::RenderOverviewTexture</c> S 00680d90, takes the sphere the camera is in over the whole map).
     /// </summary>
     public void Frame(double delta)
     {
         if (renderer is null || map?.Environment is not { } env) return;
         var (x, z) = Probe ?? BlendPoint(renderer, map);
         var v = Current = MapEnvironment.Blend(env, x, z);
-        renderer.Environment.SetLight(new WorldLight(v.LightColor, v.Ambient,
-            EnvironmentMath.ShadowFactor(env.Elevation, v.ShadowIntensity, renderer.Settings.ShadowDarkness),
-            v.Background, NoFog ? 0 : v.FogStart, NoFog ? 0 : v.FogEnd));
+        renderer.Environment.SetLight(Light(v), Light(MapEnvironment.Own(env)));
+
+        WorldLight Light(EnvValues e) => new(e.LightColor, e.Ambient,
+            EnvironmentMath.ShadowFactor(env.Elevation, e.ShadowIntensity, renderer.Settings.ShadowDarkness),
+            e.Background, NoFog ? 0 : e.FogStart, NoFog ? 0 : e.FogEnd);
     }
 
     /// <summary>

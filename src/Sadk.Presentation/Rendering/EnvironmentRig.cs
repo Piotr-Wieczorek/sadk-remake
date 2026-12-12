@@ -85,6 +85,12 @@ public sealed partial class EnvironmentRig : Node3D
     public WorldLight Light { get; private set; } = WorldLight.Unlit;
 
     /// <summary>
+    /// The world's light without its local zones: what a picture of the whole world from above shows (the minimap's overview, the
+    /// map editor's preview), where no zone is nearer than another. The shaders take it in an orthographic view.
+    /// </summary>
+    public WorldLight WorldsOwn { get; private set; } = WorldLight.Unlit;
+
+    /// <summary>
     /// The fog's distances in the last frame (scaled with the zoom), or null without fog.
     /// </summary>
     public (float Start, float End)? Fog { get; private set; }
@@ -183,9 +189,15 @@ public sealed partial class EnvironmentRig : Node3D
     /// The frame's light and fog (globals <c>sadk_light_color</c>, <c>sadk_ambient</c>, <c>sadk_shadow</c>,
     /// <c>sadk_sky_background</c>, and the world's own unscaled fog <c>sadk_fog_start</c>, <c>sadk_fog_end</c>).
     /// </summary>
-    public void SetLight(WorldLight light)
+    /// <param name="light">the light of the frame, at the place the camera looks at</param>
+    /// <param name="worldsOwn">the world's light without its local zones, which the pictures of the whole world show
+    /// (<see cref="WorldsOwn"/>; globals <c>sadk_map_light_color</c>, <c>sadk_map_ambient</c>); null: the same</param>
+    public void SetLight(WorldLight light, WorldLight? worldsOwn = null)
     {
         Light = light;
+        WorldsOwn = worldsOwn ?? light;
+        RenderGlobals.Set("sadk_map_light_color", WorldsOwn.LightColor);
+        RenderGlobals.Set("sadk_map_ambient", WorldsOwn.Ambient);
         RenderGlobals.Set("sadk_light_color", light.LightColor);
         RenderGlobals.Set("sadk_ambient", light.Ambient);
         RenderGlobals.Set("sadk_shadow", light.Shadow);

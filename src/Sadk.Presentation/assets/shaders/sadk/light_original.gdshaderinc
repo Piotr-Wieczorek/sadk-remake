@@ -4,5 +4,5 @@
 
 void light() {
 	float sh = receive_shadow ? sadk_shadow_factor(ATTENUATION) : sadk_no_shadow();
-	DIFFUSE_LIGHT = sadk_lin(sadk_ambient + original_pixel_direct() * sh);
+	DIFFUSE_LIGHT = sadk_lin(SADK_AMBIENT + original_pixel_direct(SADK_LIGHT_COLOR) * sh);
 }

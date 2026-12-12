@@ -13,7 +13,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	vec3 o = object_origin_d3d(MODEL_MATRIX);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (w.y < 0.125) w.y += 0.11 * sin((o.x + o.z + w.x * 2.0) * 2.0 + sadk_time * 2.0);

@@ -13,7 +13,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	vec3 p0 = sadk_to_d3d(VERTEX);
 	vec3 p = p0;
 	p.y += 0.12 * sin(sadk_time) * p0.x;

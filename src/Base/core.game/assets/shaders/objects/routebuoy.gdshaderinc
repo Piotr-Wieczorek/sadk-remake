@@ -9,7 +9,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	vec3 o = object_origin_d3d(MODEL_MATRIX);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w.y += sadk_water_level - MODEL_MATRIX[3].y + 0.15 * sin(sadk_time * PI * 0.45 + o.x + o.z * 143.5);

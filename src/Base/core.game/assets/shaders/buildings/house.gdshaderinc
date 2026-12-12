@@ -40,7 +40,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	v_color_uv = CUSTOM0.xy + 0.5 / vec2(textureSize(color_map, 0)) + vec2(color_map_offset, 0.0);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_model_y = VERTEX.y;
@@ -65,6 +65,6 @@ void fragment() {
 
 void light() {
 	float sh = receive_shadow ? sadk_shadow_factor(ATTENUATION) : sadk_no_shadow();
-	vec3 d = sadk_ambient + original_pixel_direct() * sh;
+	vec3 d = SADK_AMBIENT + original_pixel_direct(SADK_LIGHT_COLOR) * sh;
 	DIFFUSE_LIGHT = sadk_lin(d * mix(vec3(1.0), v_light_map, clamp(1.5 - d, 0.0, 1.0)));
 }

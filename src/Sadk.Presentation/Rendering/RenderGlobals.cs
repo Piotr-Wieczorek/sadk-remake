@@ -33,6 +33,9 @@ public static class RenderGlobals
         // light (the original's model, set by the environment from the map and its spheres)
         new("sadk_light_color", GlobalType.Vec3, Vector3.Zero),
         new("sadk_ambient", GlobalType.Vec3, Vector3.Zero),
+        // the world's own light without local zones, for the pictures of the whole world (EnvironmentRig.WorldsOwn)
+        new("sadk_map_light_color", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_map_ambient", GlobalType.Vec3, Vector3.Zero),
         new("sadk_shadow", GlobalType.Float, 1f),
         new("sadk_light_dir", GlobalType.Vec3, new Vector3(0, -1, 0)),
         new("sadk_pixel_light", GlobalType.Bool, true),

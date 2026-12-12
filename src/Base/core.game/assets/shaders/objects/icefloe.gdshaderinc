@@ -8,7 +8,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	vec3 o = object_origin_d3d(MODEL_MATRIX);
 	vec3 p = sadk_to_d3d(VERTEX);
 	float m = 0.6 * COLOR.r;

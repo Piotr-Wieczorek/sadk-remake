@@ -32,7 +32,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	// fog of war: not drawn on a cell not explored (Animal::UpdateVisibility S 006cdfe3, Ship::UpdateEnabledFlag S 006a4e60)
 	v = fow_vertex(fow_cell_shown(MODEL_MATRIX[3].xyz), v);
 	VERTEX = v;

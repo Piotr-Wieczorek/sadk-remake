@@ -125,7 +125,7 @@ internal sealed partial class MapPicture : SubViewport
         camera.Size = MathF.Max(ex >= ez ? ex : ez, 0.001f);
         camera.LookAtFromPosition(eye, target, Vector3.Forward);
         var env = (Godot.Environment)renderer.Environment.Environment.Duplicate();
-        var bg = renderer.Environment.Light.Background;
+        var bg = renderer.Environment.WorldsOwn.Background;
         env.BackgroundMode = Godot.Environment.BGMode.Color;
         env.BackgroundColor = new Color(bg.X, bg.Y, bg.Z);
         env.FogEnabled = false;

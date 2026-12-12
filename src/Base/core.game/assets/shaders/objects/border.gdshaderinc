@@ -16,7 +16,7 @@ void vertex() {
 	v_factor = vec3(1.0);
 	v_normal = nw;
 	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor);
+	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	v_player = INSTANCE_CUSTOM.rgb;
 	float lift = border_lift(object_origin_d3d(MODEL_MATRIX));
 	VERTEX.y += lift;

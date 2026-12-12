@@ -107,7 +107,10 @@ public static class MapEnvironment
 
     static bool Names(EnvSphere s, EnvFields field) => (s.Env.Sets & field) != 0;
 
-    static EnvValues Values(EnvData env) => From(Raw(env));
+    /// <summary>
+    /// The map's own values, without its zones: what a picture of the whole map shows (the minimap, the map editor's preview).
+    /// </summary>
+    public static EnvValues Own(EnvData env) => From(Raw(env));
 
     static float[] Raw(EnvData v)
     {
