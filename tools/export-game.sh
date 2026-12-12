@@ -9,7 +9,7 @@
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
 # mounted above the installation, below every mod), mods/ (the mods of src/Mods, src/Sdk/README.md "Mods that already
 # exist": the tools and the maintainer's ports built with the export, the gameplay mods and their two demonstrations of
-# tests/TestMods as source mods, tools/source-mod.sh) and sdk/ (README.md, Mod.props, Godot's source
+# tests/TestMods as source mods, tools/source-mod.sh) and sdk/ (README.md, definitions.md, Mod.props, Godot's source
 # generator, which the game also runs over source mods' client parts, the example mod; docs/remake/mods.md §7.1), then
 # checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
@@ -90,7 +90,7 @@ for platform in "$@"; do
     done
   done
   [ "$missing" = 0 ] || exit 1
-  cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
+  cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$repo/src/Sdk/definitions.md" "$target/sdk/"
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"
   cp "$generators" "$target/sdk/analyzers/"

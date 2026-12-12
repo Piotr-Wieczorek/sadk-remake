@@ -95,6 +95,7 @@ static partial class Program
                 "host" => HostCommand(opts),
                 "join" => JoinCommand(opts),
                 "audit" => AuditCommand(opts),
+                "defs" => DefsCommand(opts),
                 _ => Usage(),
             };
         }
@@ -120,6 +121,8 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
+        Console.Error.WriteLine("       Sadk.Headless defs [--to=<folder>] [--install=<game folder>] [--out=<conversion>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
+        Console.Error.WriteLine("       Sadk.Headless defs --guide=<file.md>");
         return 2;
     }
 

@@ -543,25 +543,51 @@ public sealed class XmlDefinitions
     // ---- records ----
 
     /// <summary>
-    /// An immutable record (<c>GoodAmount</c>, <c>Position</c>) built with its widest public constructor: each parameter from the
-    /// attribute or child of its name, else from the replaced value's member of that name, else its default.
+    /// What an element states of an immutable record: the parameters of its widest public constructor, then the properties with a
+    /// public setter (<c>init</c>) it has besides (<c>SacrificeEffect.Good</c>). Empty for a type without such a constructor.
+    /// </summary>
+    internal static List<RecordMember> RecordMembers(Type type)
+    {
+        var members = new List<RecordMember>();
+        var ctor = RecordConstructor(type);
+        if (ctor is null) return members;
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase;
+        foreach (var p in ctor.GetParameters()) members.Add(new RecordMember(p.Name!, p.ParameterType, p, type.GetProperty(p.Name!, Any)));
+        foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).OrderBy(p => p.MetadataToken))
+            if (p.SetMethod is { IsPublic: true } && p.GetIndexParameters().Length == 0
+                && !members.Exists(m => string.Equals(m.Name, p.Name, StringComparison.OrdinalIgnoreCase)))
+                members.Add(new RecordMember(p.Name, p.PropertyType, null, p));
+        return members;
+    }
+
+    /// <summary>
+    /// A member of an immutable record: a constructor's parameter, or (<paramref name="Parameter"/> null) a property set after it.
+    /// </summary>
+    internal sealed record RecordMember(string Name, Type Type, ParameterInfo? Parameter, PropertyInfo? Property);
+
+    static ConstructorInfo? RecordConstructor(Type type) =>
+        type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault() is { } c && c.GetParameters().Length > 0 ? c : null;
+
+    /// <summary>
+    /// An immutable record (<c>GoodAmount</c>, <c>Position</c>) built with its widest public constructor: each member
+    /// (<see cref="RecordMembers"/>) from the attribute or child of its name, else from the replaced value's member of that name,
+    /// else its default.
     /// </summary>
     bool ConstructRecord(XElement el, Type type, object? existing, string what, string path, string[] reserved, out object? value)
     {
         value = null;
-        var ctor = type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault();
-        if (ctor is null || ctor.GetParameters().Length == 0)
+        if (RecordConstructor(type) is not { } ctor)
         {
             Error(el, what, $"{path}: a {Describe(type)} cannot be read from XML");
             return false;
         }
-        var ps = ctor.GetParameters();
-        var args = new object?[ps.Length];
-        var stated = new bool[ps.Length];
+        var ps = RecordMembers(type);
+        var args = new object?[ps.Count];
+        var stated = new bool[ps.Count];
         bool ok = true;
         int Index(XObject at, string name)
         {
-            int i = Array.FindIndex(ps, p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            int i = ps.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
             if (i < 0) Error(at, what, $"{path}.{name}: no such member of {type.Name}");
             else if (stated[i]) Error(at, what, $"{path}.{name}: stated twice");
             else return i;
@@ -575,12 +601,12 @@ public sealed class XmlDefinitions
             if (i < 0) continue;
             stated[i] = true;
             var p = ps[i];
-            if (!IsLeafType(p.ParameterType))
+            if (!IsLeafType(p.Type))
             {
-                Error(a, what, $"{path}.{p.Name}: a {Describe(p.ParameterType)} is written as a child element");
+                Error(a, what, $"{path}.{p.Name}: a {Describe(p.Type)} is written as a child element");
                 ok = false;
             }
-            else if (ParseLeaf(a, a.Value, p.ParameterType, what, $"{path}.{p.Name}", out var v)) args[i] = v;
+            else if (ParseLeaf(a, a.Value, p.Type, what, $"{path}.{p.Name}", out var v)) args[i] = v;
             else ok = false;
         }
         foreach (var child in el.Elements())
@@ -589,19 +615,27 @@ public sealed class XmlDefinitions
             if (i < 0) continue;
             stated[i] = true;
             var p = ps[i];
-            if (ReadValue(child, p.ParameterType, ExistingMember(existing, p.Name!), what, $"{path}.{p.Name}", out var v)) args[i] = v;
+            if (ReadValue(child, p.Type, ExistingMember(existing, p.Name), what, $"{path}.{p.Name}", out var v)) args[i] = v;
             else ok = false;
         }
         if (!ok) return false;
-        for (int i = 0; i < ps.Length; i++)
+        bool replaces = existing is not null && existing.GetType() == type;
+        for (int i = 0; i < ps.Count; i++)
         {
             if (stated[i]) continue;
-            if (existing is not null && existing.GetType() == type && type.GetProperty(ps[i].Name!, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase) is { } prop)
+            if (replaces && ps[i].Property is { } prop)
+            {
                 args[i] = prop.GetValue(existing);
-            else if (ps[i].HasDefaultValue) args[i] = ps[i].DefaultValue;
-            else args[i] = ps[i].ParameterType.IsValueType ? Activator.CreateInstance(ps[i].ParameterType) : null;
+                stated[i] = true;
+            }
+            else if (ps[i].Parameter is { } parameter)
+                args[i] = parameter.HasDefaultValue ? parameter.DefaultValue : parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null;
         }
-        value = ctor.Invoke(args);
+        int parameters = ctor.GetParameters().Length;
+        value = ctor.Invoke(args[..parameters]);
+        // the properties beside the constructor; one that nothing states keeps what the constructor left
+        for (int i = parameters; i < ps.Count; i++)
+            if (stated[i]) ps[i].Property!.SetValue(value, args[i]);
         return true;
     }
 
@@ -610,7 +644,7 @@ public sealed class XmlDefinitions
 
     // ---- scalars and references ----
 
-    static bool IsLeafType(Type type)
+    internal static bool IsLeafType(Type type)
     {
         var t = Nullable.GetUnderlyingType(type) ?? type;
         return t == typeof(string) || t.IsPrimitive || t.IsEnum || t == typeof(decimal) || typeof(Ref).IsAssignableFrom(t);

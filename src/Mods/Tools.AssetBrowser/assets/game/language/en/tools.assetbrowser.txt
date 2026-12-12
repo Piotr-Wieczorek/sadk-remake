@@ -22,3 +22,11 @@
 !tools.assetbrowser.lod.godot	Godot level {0}: {1:N0} triangles, error {2:G3}
 !tools.assetbrowser.lod.levels	Godot's levels (triangles, error): {0}
 !tools.assetbrowser.lod.none	Godot made no levels for this model.
+!tools.assetbrowser.reference	WRITE MOD REFERENCE
+!tools.assetbrowser.reference.title	Mod reference
+!tools.assetbrowser.reference.writing	Writing every definition and document …
+!tools.assetbrowser.reference.done	{0} definitions and {1} documents written to
+!tools.assetbrowser.reference.about	fields.md explains every field, defs holds every entry of the game with its values, documents every XML file. It is data of your installation: use it for your mods, do not pass it on.
+!tools.assetbrowser.reference.problems	{0} files could not be written; see the log.
+!tools.assetbrowser.reference.failed	The reference could not be written: {0}
+!tools.assetbrowser.reference.open	Open folder

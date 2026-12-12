@@ -22,3 +22,11 @@
 !tools.assetbrowser.lod.godot	Godot-Stufe {0}: {1:N0} Dreiecke, Fehler {2:G3}
 !tools.assetbrowser.lod.levels	Godots Stufen (Dreiecke, Fehler): {0}
 !tools.assetbrowser.lod.none	Godot hat für dieses Modell keine Stufen erzeugt.
+!tools.assetbrowser.reference	MOD-REFERENZ SCHREIBEN
+!tools.assetbrowser.reference.title	Mod-Referenz
+!tools.assetbrowser.reference.writing	Schreibe alle Definitionen und Dokumente …
+!tools.assetbrowser.reference.done	{0} Definitionen und {1} Dokumente geschrieben nach
+!tools.assetbrowser.reference.about	fields.md erklärt jedes Feld, defs enthält jeden Eintrag des Spiels mit seinen Werten, documents jede XML-Datei. Das sind Daten deiner Installation: für deine Mods, nicht zum Weitergeben.
+!tools.assetbrowser.reference.problems	{0} Dateien ließen sich nicht schreiben; siehe Protokoll.
+!tools.assetbrowser.reference.failed	Die Referenz konnte nicht geschrieben werden: {0}
+!tools.assetbrowser.reference.open	Ordner öffnen

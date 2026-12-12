@@ -161,7 +161,7 @@ public sealed class TribesDialog(EditorContext c) : EditDialog(c, "!core.mapedit
 
     // ── What is shown ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Texture2D? Picture(UiPicture? p) => p is not null && Context.Render.Texture(p.Texture) is { } atlas ? UiBuilder.Atlas(atlas, p.Region) : null;
+    AtlasTexture? Picture(UiPicture? p) => p is not null && Context.Render.Texture(p.Texture) is { } atlas ? UiBuilder.Atlas(atlas, p.Region) : null;
 
     static string NameOf(RegistryEntry e) => e.Definition switch
     {

@@ -239,6 +239,11 @@ defined before (any mod's, a base-game one too), so it states only what differs.
 existing entry in the same form, in the updates sub-stage. Attributes and child elements are the definition's C# members
 by name (case does not matter); a mod's own subclass of a definition (`type="MyBuildingDef"`) has its own members too.
 
+**What there is to change**: [definitions.md](definitions.md) lists every kind with every field, what it takes, its default and
+its meaning. The entries themselves, with their keys and all their values, come from your own installation: "Write mod
+reference" in the main menu's "Mods & tools" writes them into the user folder (`%APPDATA%\sadk-remake\reference` on Windows),
+each as an `<Update>` ready to copy, together with every XML document `patches\*.xml` can change.
+
 ```xml
 <Defs>
   <Building key="salzfeld.saltworks" parent="oxenBreeding" Name="Salzfeld">
@@ -2313,7 +2318,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,
   `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
   `TribeDef`, `UseList`, `WorkBehaviourNames`
-- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `XmlDefinitions`
+- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
+  `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
   `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,

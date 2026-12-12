@@ -31,7 +31,7 @@ public sealed record SourceReference(string Name, string Identity, string? File 
     /// </summary>
     public static SourceReference OfAssembly(Assembly asm) =>
         new(asm.GetName().Name!, $"{asm.GetName().Name} {asm.ManifestModule.ModuleVersionId}",
-            File: asm.Location is { Length: > 0 } f ? f : throw new InvalidOperationException($"{asm.GetName().Name} has no file to compile against"));
+            File: AssemblyFiles.Of(asm) ?? throw new InvalidOperationException($"{asm.GetName().Name} has no file to compile against"));
 
     /// <summary>
     /// An assembly's image (a mod's assembly read into memory, or compiled from its sources).
