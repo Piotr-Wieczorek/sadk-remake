@@ -41,15 +41,25 @@ static class StoredIds
     /// </summary>
     public static T? Put<T>(WorldBuild build, SortedDictionary<EntityId, T> table, T entity, string what) where T : MapEntity
     {
-        if (!entity.Id.IsValid) build.Warn($"{what} {entity} has no valid id");
-        if (table.TryGetValue(entity.Id, out var earlier))
-        {
-            build.Warn($"{what}: the id {entity.Id} is stored twice; the later object replaces the earlier ({earlier})");
-            table[entity.Id] = entity;
-            return earlier;
-        }
+        var earlier = Replaced(build, table.GetValueOrDefault(entity.Id), entity, what);
         table[entity.Id] = entity;
-        return null;
+        return earlier;
+    }
+
+    /// <inheritdoc cref="Put{T}(WorldBuild, SortedDictionary{EntityId, T}, T, string)"/>
+    public static T? Put<T>(WorldBuild build, EntityTable<T> table, T entity, string what) where T : MapEntity
+    {
+        var earlier = Replaced(build, table.GetValueOrDefault(entity.Id), entity, what);
+        table.Put(entity);
+        return earlier;
+    }
+
+    static T? Replaced<T>(WorldBuild build, T? earlier, T entity, string what) where T : MapEntity
+    {
+        if (!entity.Id.IsValid) build.Warn($"{what} {entity} has no valid id");
+        if (earlier is not null)
+            build.Warn($"{what}: the id {entity.Id} is stored twice; the later object replaces the earlier ({earlier})");
+        return earlier;
     }
 
     /// <summary>

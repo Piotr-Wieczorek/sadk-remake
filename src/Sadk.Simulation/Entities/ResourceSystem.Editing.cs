@@ -19,7 +19,7 @@ public sealed partial class ResourceSystem
     [ModApi(Since = "0.3")]
     public int DetachDeposit(Deposit d)
     {
-        int index = deposits.IndexOf(d);
+        int index = PlaceOf(d);
         if (index < 0) throw new ArgumentException($"{d} is not on the map", nameof(d));
         RemoveDeposit(d, RemoveReason.Removed);
         return index;
@@ -35,7 +35,7 @@ public sealed partial class ResourceSystem
     {
         if (depositById.ContainsKey(d.Id)) throw new ArgumentException($"{d} is on the map already", nameof(d));
         Place(d);
-        depositById[d.Id] = d;
+        depositById.Put(d);
         deposits.Insert(Math.Clamp(index, 0, deposits.Count), d);
         if (d.NeedsUpdate) active.Add(d);
         if (d.Growth >= 0.0f) World.Emit(d.Added(AddReason.Placed));
@@ -67,7 +67,7 @@ public sealed partial class ResourceSystem
         a.State = state;
         if (Map.InMap(a.Cell)) Register(a, a.Cell);
         World.Emit(a.Added(AddReason.Placed));
-        animals[a.Id] = a;
+        animals.Put(a);
         AreaAdd(a);
     }
 }

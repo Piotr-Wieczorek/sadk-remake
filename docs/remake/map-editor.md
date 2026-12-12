@@ -712,6 +712,11 @@ starting goods and sacrifices and the id counter are taken over, and so are the 
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
 
+**Large maps** [measured 2026-12-12: MP_4P_icicles, 110 × 110, stretched to 1024 × 1024 at the same density, 319,117 objects
+put down; Release]: the world is built in 8 s, with the old number of objects in 2 s. Set-up mode looks around every object it
+puts down for the undo, so the doodads, deposits and animals are found by their cell (`EntityTable`) and a deposit's place in
+the creation order from where it stood last (`ResourceSystem.PlaceOf`), never by a walk over all of them.
+
 ### 3.6 Swap objects
 
 One ground texture or kind of object is replaced by another wherever it is, as DnG-AdK-Mapedit's swapping does

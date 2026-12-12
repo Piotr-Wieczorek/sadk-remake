@@ -153,7 +153,7 @@ public sealed partial class ResourceSystem
         if (!a.Interpolator.IsMoving) return;
         a.Interpolator.Advance();
         if (!(a.Interpolator.Progress > 1f)) return;
-        a.Cell = a.Next;
+        animals.Move(a, a.Next);
         a.FinePos = a.Cell.SampleVertex;
         OnCellReached(a);
         if (HasNextCell(a))
@@ -297,7 +297,7 @@ public sealed partial class ResourceSystem
         a.StackIndex = 0;
         a.Id = World.Ids.NewId();
         World.Emit(a.Added(reason));
-        animals[a.Id] = a;
+        animals.Put(a);
         AreaAdd(a);
         return a;
     }

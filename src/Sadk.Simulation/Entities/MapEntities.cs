@@ -69,6 +69,12 @@ public sealed class Deposit : MapEntity, IGrowthView
     public EntityId ReservingBuilding { get; set; } = EntityId.None;
 
     /// <summary>
+    /// Where the deposit stood in the creation order when <see cref="ResourceSystem.PlaceOf"/> last looked: the place it looks
+    /// from, never the answer. Nothing else reads it, so it is neither saved nor hashed.
+    /// </summary>
+    internal int PlaceHint { get; set; } = int.MaxValue;
+
+    /// <summary>
     /// The rule of the active list (<c>NResources::System::Load</c> S 00540fd0 and <c>CreateDeposit</c>): a deposit needs a
     /// per-tick update while it is depleting, growing or counting down.
     /// </summary>
