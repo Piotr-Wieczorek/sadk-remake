@@ -620,7 +620,7 @@ A different simulation set for a match (§9.2) is the same unload-and-load; the 
 There is one base simulation, `core.game`, and no faithful mode (the maintainer, 2026-12-10): the original's bugs are
 fixed in its rules, always on, and the original's behaviour is named as `[original-bug] S <address>` in the rule's
 doc comment. A change of taste is a match setting, off by default. The remake plays only with other remakes; it does
-not play with the original client. The nine fixes are core.game's own rules:
+not play with the original client. Nine fixes are core.game's own rules, one is data:
 
 | Fix | core.game rule |
 |---|---|
@@ -633,6 +633,7 @@ not play with the original client. The nine fixes are core.game's own rules:
 | soldier promotion | `CoreGameSoldierUpgrade` |
 | a strike rolls against the defender's blocking chance | `CoreGameStrike` |
 | a sea attack counts a ship only if it can carry the fight | the `SeaLink` base |
+| a forester plants on lava ground too, whose tree type no tree of the original has (S 005477e0): the meadow's trees | `src/Base/core.game/defs/lava-ground-trees.xml` |
 
 The names `OriginalStreetSplit`, `OriginalStreetUpgrade`, `OriginalPlaceBuilding`, `OriginalPatternFlush` and
 `OriginalSoldierUpgrade` stay one release as obsolete aliases (diagnostic SADK0002). Refined's one change of taste, water

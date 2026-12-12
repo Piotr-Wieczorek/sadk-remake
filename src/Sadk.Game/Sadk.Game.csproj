@@ -47,6 +47,7 @@
     <ProjectReference Include="../Mods/Archery/ArcheryMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Archery/Client/ArcheryMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Alchemy/AlchemyMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/BalancePatch/BalancePatch.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />

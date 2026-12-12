@@ -1,7 +1,7 @@
 using System.Reflection.Emit;
 using HarmonyLib;
 using Core.Game.Settlers;
-using Sadk.Engine.Mods;   // IMod, ModContext: adjust if the compiler says otherwise
+using Sadk.Engine.Mods;
 
 namespace BalancePatch;
 

@@ -1,0 +1,8 @@
+<Defs>
+    <!-- the worker pause: 300 -> 250. The item replaces the effect; sf_addEffect in data-updates.lua would add a second one. -->
+    <Update kind="sacrifice" key="sacrifice_workerPause">
+        <Effects>
+            <Item Type="WorkerPause" Arg1="250" Arg2="0" Threshold="0"/>
+        </Effects>
+    </Update>
+</Defs>

@@ -31,7 +31,7 @@ shift
 # for runs from the repository; their built copies are replaced here) and the scripted demonstrations of them in tests/TestMods
 source_mods="src/Mods/WarehouseBan src/Mods/AntiStall src/Mods/ScotsRoads src/Mods/Fleet src/Mods/Guild src/Mods/Heralds
   src/Mods/GarrisonSlots src/Mods/HighestFirst src/Mods/HumanWave src/Mods/Archery src/Mods/Alchemy src/Mods/Hill
-  src/Mods/FirstPerson tests/TestMods/DemoMod tests/TestMods/CombatDemoMod"
+  src/Mods/BalancePatch src/Mods/FirstPerson tests/TestMods/DemoMod tests/TestMods/CombatDemoMod"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 

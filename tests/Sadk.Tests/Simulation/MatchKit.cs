@@ -50,10 +50,16 @@ static class MatchKit
         var library = new PropertiesLibrary();
         library.Attach(db);
         CoreGameDataStage.Define(db, vfs, new ModLog("core.game", _ => { }), new MoonSharpPropertyHost(library));
+        // core.game's own XML definitions, which the mod loader applies after its data stage
+        Assert.Empty(XmlDefinitions.Apply(registry, "core.game", DataSubStage.Updates, CoreGameDefinitions()));
         definitions?.Invoke(registry);
         registry.Freeze();
         return new Loaded(registry, vfs, db.Creates);
     }
+
+    static IEnumerable<(string, byte[])> CoreGameDefinitions() =>
+        Directory.EnumerateFiles(Path.Combine(Mods.ModTestKit.CoreGame().Location, "defs"), "*.xml").Order(StringComparer.Ordinal)
+            .Select(f => ($"defs/{Path.GetFileName(f)}", File.ReadAllBytes(f)));
 
     /// <summary>
     /// Whether the converted data is there.

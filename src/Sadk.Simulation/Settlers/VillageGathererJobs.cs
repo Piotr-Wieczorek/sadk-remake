@@ -109,7 +109,8 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
     /// The planting of <c>GoAfforest::Start</c> S 0077bcb0 at <paramref name="place"/>: the type is the building's planting
     /// type, or, when that has tree types, <c>Afforest_PickRandomDepositForCell</c> (one draw); a previously linked deposit is
     /// unlinked; the deposit is created not full (<c>CreateDeposit</c>, one draw) and linked. Null when there is no type
-    /// [the original would create type −1; not reached with the shipped data].
+    /// [the original would create type −1; its lava textures reach it, whose tree type no tree of its data has: core.game's
+    /// <c>defs/lava-ground-trees.xml</c> gives it to the meadow's trees].
     /// </summary>
     internal Deposit? PlantAt(Building b, MapPos place)
     {
