@@ -1,6 +1,7 @@
 using System.Net;
 using Godot;
 using Sadk.Net.Lobby;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
@@ -24,6 +25,13 @@ namespace Core.Game.Rendering.Lobby;
 /// protocol.
 /// </para>
 /// <para>
+/// A room on a map with mods of its own is entered as the LAN's is (<see cref="LanOverlay"/>, <see cref="RoomEntry"/>): the overlay is
+/// opened again with the map (<c>room=host&amp;map=…</c>, <c>room=join&amp;game=…&amp;map=…</c>) once the map's mod set is loaded. The login
+/// outlives the switch: the lobby's connection is handed to the overlay that opens after it (<see cref="RoomCarry.Lobby"/>); it is of the
+/// engine's own types and keeps no handler, so nothing of the old set stays loaded. A lobby that cut the connection meanwhile asks for
+/// the login again.
+/// </para>
+/// <para>
 /// [TODO] lobby-screens.md: the account and avatar screens (character selection) and the 3D village (<c>WorldScreen</c>)
 /// with the village connection; the room is opened from the game list instead. [TODO] MATCH_START.md: the referee's
 /// connection in and after the match (<c>0xDC0 FinishGame</c>, <c>0xDD4 GiveUpGame</c>, <c>0xDAC ClaimChest</c>): the
@@ -31,8 +39,13 @@ namespace Core.Game.Rendering.Lobby;
 /// </para>
 /// </summary>
 [Overlay("core.game.lobby", Modal = true)]
-public sealed class LobbyOverlay : Overlay<LobbyParams>
+public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
 {
+    /// <summary>
+    /// The overlay's intent.
+    /// </summary>
+    public const string Intent = "core.game.lobby";
+
     readonly LobbyScreen screen;
     readonly NetworkMatchBridge networkMatch;
     readonly ModContext ctx;
@@ -45,6 +58,11 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
         this.ctx = ctx;
     }
 
+    public MapUse? MapOf(Sadk.Engine.Intents.Intent args) =>
+        IntentParams.Create<LobbyParams>(args) is { Room.Length: > 0, Map: { Length: > 0 } map } ? RoomEntry.UseOf(map) : null;
+
+    protected override void Reopen(LobbyParams p) => view?.EnterRoom(p);
+
     protected override object? Open(LobbyParams p)
     {
         var rc = new RenderContext(ctx);
@@ -54,9 +72,8 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
         var config = ResolveServerConfig(rc, p);
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
         var commands = ctx.Simulation?.Commands ?? new CommandRegistry();
-        int contentHash = ctx.Simulation is not null
-            ? NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry))
-            : 0;
+        var entry = RoomEntry.Of(ctx);
+        var carry = entry.Take(Intent);
 
         view = new LobbyOverlayView(
             ui,
@@ -71,7 +88,8 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
             name => LoadMapAndPreview(rc, maps, name),
             guid => MatchMaps.FindByGuid(rc.Vfs, guid),
             commands,
-            contentHash,
+            entry,
+            carry,
             ctx.Settings,
             networkMatch,
             Intents,
@@ -92,7 +110,8 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>
 
         if (!string.IsNullOrEmpty(p.Password)) view.LoginDialog.Password = p.Password;
 
-        if (p.AutoConnect && !string.IsNullOrEmpty(view.LoginDialog.Username))
+        if (view.ResumeLogin()) view.EnterRoom(p);
+        else if (p.AutoConnect && !string.IsNullOrEmpty(view.LoginDialog.Username))
             view.LoginDialog.Submit(createAccount: false);
 
         return view;
@@ -154,11 +173,11 @@ public sealed partial class LobbyOverlayView : Control
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
     readonly Func<Guid, InstalledMap?> findMap = _ => null;
     readonly CommandRegistry commands = new();
-    readonly int contentHash;
+    readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
-    readonly TinCatLobbyClient lobby = new();
+    readonly TinCatLobbyClient lobby;
 
     NetSession? activeSession;
     // the room's handler on the active session's description, taken off before the session goes into the match
@@ -169,8 +188,18 @@ public sealed partial class LobbyOverlayView : Control
     bool pendingSaveLogin;
     string pendingUsername = "";
     string pendingCdKey = "";
+    // the overlay was asked for again with another map or without one: what it leaves behind if the set is switched for it
+    bool switching;
+    RoomStatus? listStatus;
+    RoomSettings? reopens;
+    string? joinPassword;
+    // a room to open once the lobby has taken the last one off its list
+    FreeGameMap? hostNext;
+    (LobbyGameInfo Game, string? Password)? joinedAt;
+    string seenNeeds = "";
+    bool checkRoom;
 
-    public LobbyOverlayView() { }
+    public LobbyOverlayView() => lobby = new();
 
     public LobbyOverlayView(
         UiBuilder ui,
@@ -185,7 +214,8 @@ public sealed partial class LobbyOverlayView : Control
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
         Func<Guid, InstalledMap?> findMap,
         CommandRegistry commands,
-        int contentHash,
+        RoomEntry entry,
+        RoomCarry? carry,
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
@@ -196,7 +226,11 @@ public sealed partial class LobbyOverlayView : Control
         this.loadMap = loadMap;
         this.findMap = findMap;
         this.commands = commands;
-        this.contentHash = contentHash;
+        this.entry = entry;
+        lobby = carry?.Lobby ?? new();
+        reopens = carry?.Room;
+        joinPassword = carry?.JoinPassword;
+        listStatus = carry?.Status;
         this.settings = settings;
         this.networkMatch = networkMatch;
         this.intents = intents;
@@ -207,25 +241,27 @@ public sealed partial class LobbyOverlayView : Control
 
         LoginDialog = new LobbyLoginDialog(ui, loginLayout, bodySize);
         BrowseDialog = new LobbyBrowseGameDialog(ui, browseLayout, passwordLayout, bodySize) { Visible = false };
-        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize) { Visible = false };
+        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry) { Visible = false };
         AddChild(LoginDialog);
         AddChild(BrowseDialog);
         AddChild(SetupDialog);
 
         LoginDialog.LoginRequested += OnLoginRequested;
-        LoginDialog.CloseRequested += () => CloseRequested?.Invoke();
+        LoginDialog.CloseRequested += CloseByPlayer;
 
+        BrowseDialog.Check = game => LobbyRooms.NeedsOf(game) is { } needs ? entry.Join(needs) : null;
         BrowseDialog.JoinRequested += OnJoinRequested;
         BrowseDialog.CreateRequested += OnCreateRequested;
-        BrowseDialog.CloseRequested += () => CloseRequested?.Invoke();
+        BrowseDialog.CloseRequested += CloseByPlayer;
 
         SetupDialog.LeaveRequested += OnLeaveRoom;
         SetupDialog.HostRoomChanged += PushHostRoomUpdate;
+        SetupDialog.MapRequested += RequestRoom;
 
         lobby.LoggedIn += OnLobbyLoggedIn;
         lobby.LoginFailed += OnLobbyLoginFailed;
-        lobby.GameAddedOrUpdated += _ => SyncGameList();
-        lobby.GameRemoved += _ => SyncGameList();
+        lobby.GameAddedOrUpdated += OnLobbyGameChanged;
+        lobby.GameRemoved += OnLobbyGameRemoved;
         lobby.GameCreated += OnGameCreated;
         lobby.GameCreateFailed += OnGameCreateFailed;
         lobby.ConnectionDataReceived += OnConnectionDataReceived;
@@ -240,16 +276,164 @@ public sealed partial class LobbyOverlayView : Control
 
     public event Action? CloseRequested;
 
+    void CloseByPlayer()
+    {
+        switching = false;
+        CloseRequested?.Invoke();
+    }
+
+    void OnLobbyGameChanged(LobbyGameInfo game) => SyncGameList();
+    void OnLobbyGameRemoved(uint id) => SyncGameList();
+
+    /// <summary>
+    /// The lobby's connection leaves this view without a handler, for the one that opens after the mod set was switched.
+    /// </summary>
+    void ReleaseLobby()
+    {
+        lobby.LoggedIn -= OnLobbyLoggedIn;
+        lobby.LoginFailed -= OnLobbyLoginFailed;
+        lobby.GameAddedOrUpdated -= OnLobbyGameChanged;
+        lobby.GameRemoved -= OnLobbyGameRemoved;
+        lobby.GameCreated -= OnGameCreated;
+        lobby.GameCreateFailed -= OnGameCreateFailed;
+        lobby.ConnectionDataReceived -= OnConnectionDataReceived;
+        lobby.Disconnected -= OnLobbyDisconnected;
+    }
+
+    /// <summary>
+    /// With a connection that is logged in already (handed over by the overlay before the switch) the list is shown at once. False for a
+    /// new connection.
+    /// </summary>
+    public bool ResumeLogin()
+    {
+        if (lobby.State != LobbyClientState.LoggedIn) return false;
+        LoginDialog.Visible = false;
+        BrowseDialog.Visible = true;
+        SyncGameList();
+        GD.Print($"core.game.lobby: still logged in as '{lobby.Username}'");
+        if (listStatus is { } status) Say(status);
+        listStatus = null;
+        return true;
+    }
+
+    // a line in the list, and a box for what the line may be too short for
+    void Say(RoomStatus status)
+    {
+        BrowseDialog.SetStatus(status.Text, status.IsError);
+        if (status.Box) intents?.Emit(EngineIds.Message, ("title", "!engine.map.title"), ("text", status.Text));
+    }
+
+    void Refuse(string text) => Say(new(text, IsError: true, Box: true));
+
+    // the overlay again on a map (or on none), which the gate lets in: here if the loaded set is the map's, else in a new one
+    void Again(params (string, object)[] parameters)
+    {
+        switching = true;
+        intents?.Emit(LobbyOverlay.Intent, parameters);
+    }
+
+    /// <summary>
+    /// The room the overlay was opened again for, whose map's mods are loaded now: opened (or the host's open one set to the map), or
+    /// joined.
+    /// </summary>
+    public void EnterRoom(LobbyParams p)
+    {
+        switching = false;
+        if (lobby.State != LobbyClientState.LoggedIn) return;
+        if (p.Room == "host" && p.Map is { Length: > 0 } path)
+        {
+            if (maps.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, path, StringComparison.OrdinalIgnoreCase)) is not { } map) return;
+            OpenRoomOn(map);
+        }
+        else if (p.Room == "join")
+        {
+            var password = joinPassword;
+            joinPassword = null;
+            if (lobby.FindGame((uint)p.Game) is { } game) StartJoin(game, password);
+            else Say(new(Locale.Fetch("!core.game.room.gone"), IsError: true));
+        }
+    }
+
+    /// <summary>
+    /// The host wants a room on the map, or the open room to go on there: at once when the map's mods are the loaded ones, else once they
+    /// are.
+    /// </summary>
+    void RequestRoom(FreeGameMap map)
+    {
+        var verdict = entry.Host(map.Path);
+        if (verdict.Step == RoomStep.Go) OpenRoomOn(map);
+        else if (verdict.Step == RoomStep.Enter) Again(("room", "host"), ("map", map.Path));
+        else if (SetupDialog.Visible) SetupDialog.SetStatus(verdict.Text, isError: true);
+        else Refuse(verdict.Text);
+    }
+
+    void OpenRoomOn(FreeGameMap map)
+    {
+        if (activeSession is { IsHost: true })
+        {
+            SetupDialog.SetMap(map);
+            PushHostRoomUpdate();
+        }
+        else hostNext = map;
+    }
+
+    void RequestJoin(RoomVerdict verdict, LobbyGameInfo game, string? password)
+    {
+        joinPassword = password;
+        BrowseDialog.SetStatus(verdict.Text);
+        Again(("room", "join"), ("game", (int)game.ServerId), ("map", verdict.Map));
+    }
+
+    /// <summary>
+    /// A player in the room after its map changed: one who lacks something for the new map leaves and is told what; one whose mods or word
+    /// are still missing leaves and joins again with them.
+    /// </summary>
+    void CheckRoom()
+    {
+        checkRoom = false;
+        if (activeSession is not { IsHost: false } s || s.Description.Needs is not { } needs || joinedAt is not { } at) return;
+        var text = needs.ToText();
+        if (text == seenNeeds) return;
+        seenNeeds = text;
+        var verdict = entry.Join(needs);
+        if (verdict.Step != RoomStep.Go) LeaveFor(verdict, at.Game, at.Password);
+    }
+
+    // out of the room, or turned away from it: the reason is said, or the map's mods are loaded and the join goes out again
+    void LeaveFor(RoomVerdict verdict, LobbyGameInfo game, string? password)
+    {
+        bool enters = verdict.Step == RoomStep.Enter;
+        LeaveRoomToBrowser(verdict.Text, isError: !enters, goesOn: enters, box: !enters);
+        if (enters) RequestJoin(verdict, game, password);
+    }
+
     public override void _Process(double delta)
     {
         lobby.Pump();
         referee?.Pump();
+        if (hostNext is { } map && lobby.HostedGameId == TinCatLobbyClient.NoHostedGameId)
+        {
+            hostNext = null;
+            HostRoom(map);
+        }
 
         if (activeSession is not null)
         {
             activeSession.Pump();
             while (activeSession.TryTakeNotice(out var notice))
             {
+                if (notice.Kind == SessionNoticeKind.Kicked && notice.Text.Contains(RoomEntry.Reopens, StringComparison.Ordinal))
+                {
+                    LeaveRoomToBrowser(Locale.Fetch(RoomEntry.Reopens), isError: false, box: true);
+                    return;
+                }
+                if (notice.Kind == SessionNoticeKind.Kicked && joinedAt is { } at
+                    && (activeSession.RefusedNeeds ?? (notice.Text.Contains(NetSession.MapNotExisting, StringComparison.Ordinal) ? activeSession.Description.Needs : null)) is { } needs)
+                {
+                    var verdict = entry.Join(needs);
+                    LeaveFor(verdict.Text.Length > 0 ? verdict : verdict with { Text = LobbyDialogHelper.NoticeText(notice.Text) }, at.Game, at.Password);
+                    return;
+                }
                 bool isErr = notice.Kind is SessionNoticeKind.Kicked or SessionNoticeKind.ConnectionLost or SessionNoticeKind.Error;
                 var text = LobbyDialogHelper.NoticeText(notice.Text);
                 if (SetupDialog.Visible) SetupDialog.SetStatus(text, isErr);
@@ -262,19 +446,45 @@ public sealed partial class LobbyOverlayView : Control
                 }
             }
 
-            if (activeSession.LoadingRequested && !matchLaunchPending)
+            if (checkRoom) CheckRoom();
+            if (activeSession is { LoadingRequested: true } && !matchLaunchPending)
                 BeginMatchStart();
         }
 
         PumpRefereeLogin();
     }
 
+    /// <summary>
+    /// The overlay closes: the room's session ends unless the match took it, and the lobby's connection with it. When it closes because
+    /// the mod set is switched for the map it asked for, the connection goes on into the next one (<see cref="RoomCarry"/>).
+    /// </summary>
     public void Shutdown()
     {
+        if (switching && !matchLaunched && lobby.State == LobbyClientState.LoggedIn)
+        {
+            switching = false;
+            RoomSettings? room = null;
+            if (activeSession is { IsHost: true } hosted)
+            {
+                var d = hosted.Description;
+                room = new(d.StartResources, d.WinCondition, d.FogOfWar, SetupDialog.Password);
+                DetachSession();
+                activeSession = null;
+                hosted.CloseRoom(RoomEntry.Reopens);
+            }
+            CloseActiveSession();
+            ReleaseLobby();
+            entry.Leave(LobbyOverlay.Intent, new RoomCarry { Lobby = lobby, Room = room, JoinPassword = joinPassword, Status = listStatus });
+            handedOver = true;
+        }
+        if (handedOver) return;
         if (!matchLaunched)
             CloseActiveSession();
         lobby.Dispose();
     }
+
+    // the connection is another view's now
+    bool handedOver;
 
     void OnLoginRequested(string serverAddress, string username, string password, string cdKey, bool saveLogin, bool createAccount)
     {
@@ -332,6 +542,15 @@ public sealed partial class LobbyOverlayView : Control
 
     void OnJoinRequested(LobbyGameInfo game, string? password)
     {
+        if (LobbyRooms.NeedsOf(game) is not { } needs) { StartJoin(game, password); return; }
+        var verdict = entry.Join(needs);
+        if (verdict.Step == RoomStep.Go) StartJoin(game, password);
+        else if (verdict.Step == RoomStep.Enter) RequestJoin(verdict, game, password);
+        else Refuse(verdict.Text);
+    }
+
+    void StartJoin(LobbyGameInfo game, string? password)
+    {
         CloseActiveSession();
         if (string.IsNullOrWhiteSpace(game.Ip) || game.Port == 0)
         {
@@ -340,10 +559,11 @@ public sealed partial class LobbyOverlayView : Control
         }
         try
         {
-            GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{contentHash:x8}");
+            GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{entry.ContentHash:x8}");
             var link = TinCatLink.ConnectInBackground(game.Ip, (int)game.Port, TimeSpan.FromSeconds(10));
-            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, contentHash, password, guid => findMap(guid.Value)?.Name);
+            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, guid => findMap(guid.Value)?.Name);
             AttachSession(NetSession.Join(link, commands, opts));
+            joinedAt = (game, password);
             OpenRoomView($"Connecting to '{game.Name}' ({game.Ip}:{game.Port})...");
         }
         catch (Exception ex)
@@ -355,20 +575,24 @@ public sealed partial class LobbyOverlayView : Control
     void OnCreateRequested()
     {
         CloseActiveSession();
-        var map = maps.FirstOrDefault(m => m.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase)) ?? (maps.Count > 0 ? maps[0] : null);
-        if (map is null)
-        {
-            BrowseDialog.SetStatus("No multiplayer map available.", isError: true);
-            return;
-        }
+        if (entry.FirstMap(maps) is { } map) RequestRoom(map);
+        else BrowseDialog.SetStatus(Locale.Fetch("!core.game.lan.nomap"), isError: true);
+    }
+
+    void HostRoom(FreeGameMap map)
+    {
+        var kept = reopens;
+        reopens = null;
         try
         {
             var link = TinCatLink.Listen(IPAddress.Any, 0);
-            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, contentHash);
-            GD.Print($"core.game.lobby: hosting a room on port {link.Port}, content hash 0x{contentHash:x8}");
+            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password };
+            GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
             int maxP = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
-            var session = NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxP,
-                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null);
+            var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
+            var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxP,
+                kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
+                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null, needs: entry.NeedsOf(map.Path, map.Name, guid));
             AttachSession(session);
 
             string gameName = $"{lobby.Username}{Locale.Localize("!LOBBY_GAME")}";
@@ -383,6 +607,7 @@ public sealed partial class LobbyOverlayView : Control
                 gameMode: 1,
                 hardcore: false);
             OpenRoomView($"Hosting on port {link.Port} — registering with lobby...");
+            if (kept is { Password.Length: > 0 }) SetupDialog.ShowPassword(kept.Password);
         }
         catch (Exception ex)
         {
@@ -400,6 +625,7 @@ public sealed partial class LobbyOverlayView : Control
             if (!IsInstanceValid(this) || !IsInstanceValid(SetupDialog)) return;
             SetupDialog.Refresh();
             if (session.IsHost) PushHostRoomUpdate();
+            else checkRoom = true;
         };
         session.DescriptionChanged += descriptionHandler;
     }
@@ -458,14 +684,25 @@ public sealed partial class LobbyOverlayView : Control
 
     void OnLeaveRoom() => LeaveRoomToBrowser("Left game room.", isError: false);
 
-    void LeaveRoomToBrowser(string status, bool isError)
+    /// <param name="status">what the list says</param>
+    /// <param name="isError">the player could not take part</param>
+    /// <param name="goesOn">the room is joined again at once: the loaded set is not given back before</param>
+    /// <param name="box">the reason is shown in a box too</param>
+    void LeaveRoomToBrowser(string status, bool isError, bool goesOn = false, bool box = false)
     {
         CloseActiveSession();
         SetupDialog.BindSession(null);
         SetupDialog.Visible = false;
         BrowseDialog.Visible = true;
         SyncGameList();
-        BrowseDialog.SetStatus(status, isError);
+        if (!goesOn && entry.HoldsMapSet)
+        {
+            // the room's map brought mods: the player's own set comes back, and the list with it
+            listStatus = new(status, isError, box);
+            Again();
+            return;
+        }
+        Say(new(status, isError, box));
     }
 
     // ---- Referee match-start handoff (docs/MATCH_START.md) ----
@@ -638,6 +875,10 @@ public sealed partial class LobbyOverlayView : Control
     void CloseActiveSession()
     {
         matchLaunchPending = false;
+        hostNext = null;
+        joinedAt = null;
+        seenNeeds = "";
+        checkRoom = false;
         refereeArmed = refereeLoginDue = false;
         if (lobby.HostedGameId is not (TinCatLobbyClient.NoHostedGameId or TinCatLobbyClient.PendingHostedGameId))
             lobby.RemoveGameServer();
@@ -666,14 +907,20 @@ public sealed partial class LobbyOverlayView : Control
     public override void _ExitTree() => Shutdown();
 }
 
-/// <summary>Intent parameters for <c>core.game.lobby</c>.</summary>
+/// <summary>
+/// Intent parameters for <c>core.game.lobby</c>. <c>room</c> (<c>host</c> or <c>join</c>) with <c>map</c> is the overlay's own way into a room
+/// whose map's mods are loaded first; <c>game</c> is the joined room's id in the lobby.
+/// </summary>
 public sealed record LobbyParams(
     string? Host = null,
     int Port = 0,
     string? User = null,
     string? Password = null,
     string? CdKey = null,
-    bool AutoConnect = false);
+    bool AutoConnect = false,
+    string? Room = null,
+    string? Map = null,
+    int Game = 0);
 
 /// <summary>Holds the active <see cref="LobbyOverlayView"/> for unattended intent handlers.</summary>
 public sealed class LobbyScreen
@@ -712,10 +959,12 @@ public sealed class LobbyHandlers
     void Room(LobbyRoomParams p)
     {
         if (screen.View is not { } v || !v.SetupDialog.Visible) return;
+        if (p.Map is { Length: > 0 } map) v.SetupDialog.TriggerMap(map);
+        if (p.Leave) v.SetupDialog.TriggerLeave();
         if (p.Ready) v.SetupDialog.TriggerReady();
     }
 }
 
 public sealed record LobbyLoginParams(string? Server = null, string? User = null, string? Password = null, string? CdKey = null, bool Submit = true, bool CreateAccount = false);
 public sealed record LobbyBrowseParams(int Select = -1, bool Join = false, bool Create = false);
-public sealed record LobbyRoomParams(bool Ready = false);
+public sealed record LobbyRoomParams(bool Ready = false, bool Leave = false, string? Map = null);

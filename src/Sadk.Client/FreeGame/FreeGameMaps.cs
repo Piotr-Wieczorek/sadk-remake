@@ -17,6 +17,11 @@ public sealed record FreeGameMap(string Path, string Name, string Title, int Pla
     public bool IsMp => Name.StartsWith("MP_", StringComparison.Ordinal);
 
     /// <summary>
+    /// The map is not of the installation: the player's own or a mod's.
+    /// </summary>
+    public bool Added { get; init; }
+
+    /// <summary>
     /// The title as the panel's <c>MapName</c> shows it: cut before its first <c>(</c> when that is not at position 0
     /// (<c>Fata Morgana (2 Spieler)</c> → <c>Fata Morgana </c>; <c>SetMap</c> S 005e8410).
     /// </summary>
@@ -61,7 +66,8 @@ public static class FreeGameMaps
                 var name = package.Name.Length > 0 ? package.Name : System.IO.Path.GetFileNameWithoutExtension(entry.Path);
                 var key = (string?)root.Attribute("titleKey") ?? name;
                 maps.Add(new FreeGameMap(entry.Path, name, Title(package.Files, key, language, baseLanguage, fetch),
-                    Int(root, "players"), Int(root, "width"), Int(root, "height")));
+                    Int(root, "players"), Int(root, "width"), Int(root, "height"))
+                    { Added = entry.Layer.Name != "install" });
             }
             catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
             {

@@ -195,7 +195,11 @@ public sealed class MapModTests : IDisposable
 
     MapGate Gate(VirtualFileSystem vfs) => new(vfs, MapConsents.Load(kit.Root));
 
-    MapDecision Decide(MapGate gate, MapUse? use, string loaded = "") => gate.Decide(use, kit.Catalog(), [], loaded);
+    MapDecision Decide(MapGate gate, MapUse? use, string loaded = "")
+    {
+        gate.Installed = () => new InstalledMods(kit.Catalog(), [], loaded);
+        return gate.Decide(use);
+    }
 
     [Fact]
     public void CodeIsAskedAboutOnceThenTheSetIsSwitchedAndTheMapEntered()
@@ -288,6 +292,22 @@ public sealed class MapModTests : IDisposable
     /// it is.
     /// </summary>
     [Fact]
+    public void ASaveNamesTheModsThatAreOthersNowAndNotTheBuiltInOnes()
+    {
+        static MatchIdentity Of(string version, string hash, string core) => new()
+        {
+            Mods = [("core.game", core), ("hill", version), ("plain", "1.0.0")],
+            ContentHashes = [("hill", hash), ("plain", new string('a', 64))],
+        };
+        var saved = Of("1.0.0", new string('b', 64), "0.3.0");
+        Assert.Empty(saved.ChangedMods(Of("1.0.0", new string('b', 64), "0.4.0")));
+        Assert.Equal("hill 1.0.0 → 1.1.0", Assert.Single(saved.ChangedMods(Of("1.1.0", new string('c', 64), "0.3.0"))));
+        Assert.Contains("hill 1.0.0 (bbbb", Assert.Single(saved.ChangedMods(Of("1.0.0", new string('c', 64), "0.3.0"))));
+        // one that is missing is another matter (World.MissingMods)
+        Assert.Empty(saved.ChangedMods(new MatchIdentity { Mods = [("core.game", "0.3.0"), ("plain", "1.0.0")] }));
+    }
+
+    [Fact]
     public void TheBusAsksBeforeAModeIsEnteredAndKeepsItOut()
     {
         var dir = kit.Mod("tours", extra: Source);
@@ -306,6 +326,12 @@ public sealed class MapModTests : IDisposable
                 [On("engine.start")] static Intent Menu() => Intent.Of("tours.menu");
                 [On("engine.start")] static Intent Item() => Intent.Of("tours.additem");
                 [Handler("tours.additem")] static void AddItem() { }
+            }
+            [Overlay("tours.room")]
+            public sealed class Room : Overlay<TourParams>, IMapMode
+            {
+                public MapUse? MapOf(Intent args) => args.String("map") is { } map ? new MapUse(map, true, CodeRequired: true) : null;
+                protected override object? Open(TourParams p) => "a room";
             }
             [Mode("tours.menu")]
             public sealed class Menu : Mode { public override object? Enter(Intent intent) => "a menu"; }
@@ -339,6 +365,20 @@ public sealed class MapModTests : IDisposable
         Assert.DoesNotContain(host.Traced, l => l.Contains("mode tours.menu", StringComparison.Ordinal));
         Emit("engine.start");   // once only
         Assert.Equal("tours.menu", bus.CurrentModeId);
+
+        // an overlay of a map waits as a mode does; after the switch for it the first mode is entered under it and keeps its map
+        asked.Clear();
+        admit = false;
+        Emit("tours.room?map=valley");
+        Assert.Empty(bus.Overlays);
+        admit = true;
+        bus.StartInto(Intent.Parse("tours.room?map=valley"));
+        bus.Pump();
+        Assert.Equal(new[] { "tours.room valley", "tours.menu valley", "tours.room valley" }, asked);
+        Assert.Equal(("tours.menu", "tours.room"), (bus.CurrentModeId, Assert.Single(bus.Overlays).Id));
+        Emit("tours.room");   // back to the list of rooms: the player's own set
+        Emit("tours.menu");
+        Assert.Equal(new[] { "tours.room -", "tours.menu -" }, asked.Skip(3));
         bus.Release();
         set.Unload();
     }

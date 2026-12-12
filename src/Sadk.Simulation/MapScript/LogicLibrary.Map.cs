@@ -20,11 +20,11 @@ namespace Core.Game.MapScript;
 public sealed partial class LogicLibrary
 {
     /// <summary>
-    /// The spiral of a binding: the original compares the ring with the radius as an unsigned number, so a negative radius walks
+    /// The radius of a binding's spiral: the original compares the ring with the radius as an unsigned number, so a negative radius walks
     /// about 2³² rings and the game hangs; here it is a Lua error.
     /// </summary>
-    static IEnumerable<MapPos> ScriptSpiral(MapPos center, int radius) =>
-        radius < 0 ? throw new LuaBindingException($"negative radius {radius} (the original's walk never ends)") : HexGrid.Spiral(center, radius);
+    static int Radius(int radius) =>
+        radius < 0 ? throw new LuaBindingException($"negative radius {radius} (the original's walk never ends)") : radius;
 
     /// <summary>
     /// <c>ConstructionFlags_MatchesPlaceKind</c> S 0052dd80 (lua-runtime.md §3.6.2): no match when the cell lacks bit 6 (military)
@@ -88,18 +88,7 @@ public sealed partial class LogicLibrary
     [LuaFunction("map_createDoodad", Class = BindingClass.Sim)]
     public LuaResult CreateDoodad(LuaArgs a)
     {
-        if (!ValidCell(a.Int(0), a.Int(1)) || Sys<DoodadSystem>() is not { } doodads) return LuaResult.None;
-        var cell = Cell(a, 0);
-        var type = Entry(BaseKinds.Doodad, a.Int(2));
-        doodads.AddAtCell(type, cell);
-        if (type.Definition is DoodadDef { Blocking: true })
-        {
-            var map = Sys<MapSystem>()!;
-            map.RebuildContinents();
-            Sys<ComputerPlayerSystem>()?.RefreshPlayersAndResourceMap();
-            World.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
-            if (Sys<StreetNetSystem>() is { } net && map.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street) net.RemoveStreet(street);
-        }
+        if (ValidCell(a.Int(0), a.Int(1)) && Sys<DoodadSystem>() is not null) MapOperations.CreateDoodad(World, Entry(BaseKinds.Doodad, a.Int(2)), Cell(a, 0));
         return LuaResult.None;
     }
 
@@ -113,24 +102,7 @@ public sealed partial class LogicLibrary
     [LuaFunction("map_removeDoodads", Class = BindingClass.Sim)]
     public LuaResult RemoveDoodads(LuaArgs a)
     {
-        if (!ValidCell(a.Int(0), a.Int(1)) || Sys<DoodadSystem>() is not { } doodads || Sys<MapSystem>() is not { } map)
-            return LuaResult.None;
-        int type = a.Int(3);
-        Doodad? last = null;
-        foreach (var c in ScriptSpiral(Cell(a, 0), a.Int(2)))
-        {
-            if (!map.InMap(c)) continue;
-            if (doodads.FindAtCell(c, DoodadType.Landscape) is { } d && d.TypeId == type)
-            {
-                doodads.Remove(d, RemoveReason.Removed);
-                last = d;
-            }
-        }
-        if (last?.Definition is { Blocking: true })
-        {
-            map.RebuildContinents();
-            Sys<ComputerPlayerSystem>()?.RefreshPlayersAndResourceMap();
-        }
+        if (ValidCell(a.Int(0), a.Int(1))) MapOperations.RemoveDoodads(World, a.Int(3), Cell(a, 0), Radius(a.Int(2)));
         return LuaResult.None;
     }
 
@@ -146,7 +118,7 @@ public sealed partial class LogicLibrary
         if (name.Length == 0 || Sys<DoodadSystem>() is not { } doodads || Sys<MapSystem>() is not { } map) return LuaResult.None;
         int type = a.Int(3);
         var script = Script;
-        foreach (var c in ScriptSpiral(Cell(a, 0), a.Int(2)).ToArray())
+        foreach (var c in HexGrid.Spiral(Cell(a, 0), Radius(a.Int(2))))
             if (map.InMap(c) && doodads.FindAtCell(c, DoodadType.Landscape) is { } d && d.TypeId == type)
                 script.CallIfDefined(name, (double)c.X, (double)c.Y);
         return LuaResult.None;
@@ -163,7 +135,7 @@ public sealed partial class LogicLibrary
         int player = a.Int(0);
         if (!ValidPlayer(player) || !ValidCell(a.Int(1), a.Int(2)) || Sys<MapSystem>() is not { } map) return LuaResult.None;
         uint mask = unchecked((uint)a.Int(4));
-        foreach (var c in ScriptSpiral(Cell(a, 1), a.Int(3)))
+        foreach (var c in HexGrid.Spiral(Cell(a, 1), Radius(a.Int(3))))
             if (map.InMap(c) && MatchesPlaceKind(map.ConstructionFlagsAt(c, player), mask)) return Position(c);
         return LuaResult.None;
     }
@@ -191,17 +163,8 @@ public sealed partial class LogicLibrary
     [LuaFunction("map_killDeposits", Class = BindingClass.Sim)]
     public LuaResult KillDeposits(LuaArgs a)
     {
-        if (!ValidCell(a.Int(0), a.Int(1)) || !ValidCell(a.Int(2), a.Int(3)) || Sys<ResourceSystem>() is not { } resources)
-            return LuaResult.None;
-        int filter = a.Raw(4) is double ? a.Int(4) : -1;
-        int x0 = Math.Min(a.Int(0), a.Int(2)), x1 = Math.Max(a.Int(0), a.Int(2));
-        int y0 = Math.Min(a.Int(1), a.Int(3)), y1 = Math.Max(a.Int(1), a.Int(3));
-        for (int x = x0; x <= x1; x++)
-            for (int y = y0; y <= y1; y++)
-            {
-                var c = new MapPos(x, y);
-                if (resources.DepositAt(c) is { DepletedTicks: 0 } d && (filter == -1 || filter == d.TypeId)) resources.KillDepositAt(c);
-            }
+        if (ValidCell(a.Int(0), a.Int(1)) && ValidCell(a.Int(2), a.Int(3)))
+            MapOperations.KillDeposits(World, Cell(a, 0), Cell(a, 2), a.Raw(4) is double ? a.Int(4) : -1);
         return LuaResult.None;
     }
 

@@ -61,6 +61,11 @@ public static class NetClassTags
     public const uint RemakeGameInformation = 0x5adc6601;
 
     /// <summary>
+    /// The remake's <see cref="EventKickUser"/> with what the room needs (<see cref="KickUserEvent.Needs"/>).
+    /// </summary>
+    public const uint RemakeKickUser = 0x5adc3030;
+
+    /// <summary>
     /// The remake's: a game command without an original id, in the remake's command form.
     /// </summary>
     public const uint RemakeCommand = 0x5adc0101;
@@ -171,13 +176,34 @@ public sealed class UserInformationEvent() : NetEvent(NetEventIds.UserInformatio
 }
 
 /// <summary>
-/// <c>EventKickUser</c> (tag 0x55553030, 0x30010): the reason text.
+/// <c>EventKickUser</c> (tag 0x55553030, 0x30010): the reason text. A refused joiner of a remake's room also gets what the room needs
+/// (<see cref="Needs"/>); it then travels under <see cref="NetClassTags.RemakeKickUser"/>, the original's payload first.
 /// </summary>
 public sealed class KickUserEvent(string reason) : NetEvent(NetEventIds.KickUser)
 {
     public string Reason = reason;
-    public override uint ClassTag => NetClassTags.EventKickUser;
-    internal override void WritePayload(SimBinaryWriter w) => NetWire.String(w, Reason);
+
+    /// <summary>
+    /// What the room needs of a player, for one who was refused over it.
+    /// </summary>
+    public RoomNeeds? Needs;
+
+    public override uint ClassTag => Needs is null ? NetClassTags.EventKickUser : NetClassTags.RemakeKickUser;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        NetWire.String(w, Reason);
+        if (Needs is null) return;
+        NetWire.String(w, Needs.MapName);
+        NetWire.String(w, Needs.ToText(short.MaxValue));
+    }
+
+    internal static KickUserEvent ReadRemake(SimBinaryReader r)
+    {
+        var reason = NetWire.String(r);
+        var map = NetWire.String(r);
+        return new KickUserEvent(reason) { Needs = RoomNeeds.Parse(NetWire.String(r), map) };
+    }
 }
 
 /// <summary>
@@ -234,7 +260,7 @@ public sealed class GameInformationEvent(uint type, SessionDescription descripti
 {
     public SessionDescription Description = description;
 
-    public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null
+    public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null && Description.Needs is null
         ? NetClassTags.EventGameInformation : NetClassTags.RemakeGameInformation;
 
     internal override void WritePayload(SimBinaryWriter w)
@@ -372,6 +398,7 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.Event1Integer => new IntEvent(type, r.Int32()),
             NetClassTags.EventText => new TextEvent(type, NetWire.String(r)),
             NetClassTags.EventKickUser => new KickUserEvent(NetWire.String(r)),
+            NetClassTags.RemakeKickUser => KickUserEvent.ReadRemake(r),
             NetClassTags.EventUserLeave => new UserLeaveEvent(NetWire.Guid(r)),
             NetClassTags.EventPlayerInformation => new PlayerInformationEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.Int32(), r.Int32()),
             NetClassTags.EventUserChecksum => new UserChecksumEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),

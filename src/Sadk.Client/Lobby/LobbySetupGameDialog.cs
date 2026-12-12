@@ -61,6 +61,7 @@ public sealed partial class LobbySetupGameDialog : Control
     readonly Label?[] markers = new Label?[8];
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
+    readonly RoomEntry? entry;
 
     Control? preview;
     Rect2? previewMapping;
@@ -86,8 +87,10 @@ public sealed partial class LobbySetupGameDialog : Control
         XDocument? setPasswordLayout,
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
-        int? bodySize = null)
+        int? bodySize = null,
+        RoomEntry? entry = null)
     {
+        this.entry = entry;
         this.maps = maps;
         this.loadMap = loadMap;
 
@@ -171,15 +174,19 @@ public sealed partial class LobbySetupGameDialog : Control
             Position = new Vector2(32, dialog.Size.Y - 82),
             Size = new Vector2(Math.Max(100, dialog.Size.X - 64), 22),
             HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
+            MouseFilter = MouseFilterEnum.Pass,
             AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
         UiFonts.StyleLayout(statusLabel, "Body_Arial");
         if (bodySize is { } bfs) statusLabel.AddThemeFontSizeOverride("font_size", bfs);
         dialog.AddChild(statusLabel);
 
-        selectMapDialog = new LobbySelectMapDialog(ui, selectMapLayout, maps, bodySize);
-        selectMapDialog.MapChosen += OnMapSelected;
+        selectMapDialog = new LobbySelectMapDialog(ui, selectMapLayout, maps, bodySize, entry is null ? null : entry.Look);
+        selectMapDialog.MapChosen += map =>
+        {
+            if (session is { IsHost: true }) MapRequested?.Invoke(map);
+        };
         AddChild(selectMapDialog);
 
         setPasswordDialog = new LobbySetPasswordDialog(ui, setPasswordLayout, bodySize);
@@ -192,6 +199,17 @@ public sealed partial class LobbySetupGameDialog : Control
 
     /// <summary>Raised on the host after any room setting/slot edit so the lobby entry (<c>177 ChangeGameServer</c>) updates.</summary>
     public event Action? HostRoomChanged;
+
+    /// <summary>
+    /// The host chose another map: the overlay lets the room in there (<see cref="RoomEntry.Host"/>) and then sets it
+    /// (<see cref="SetMap"/>).
+    /// </summary>
+    public event Action<FreeGameMap>? MapRequested;
+
+    /// <summary>
+    /// The host's room password, empty for none.
+    /// </summary>
+    public string Password => currentPasswordText;
 
     /// <summary>True when this host currently has a non-empty room password set.</summary>
     public bool HasPassword => !string.IsNullOrEmpty(currentPasswordText);
@@ -215,8 +233,26 @@ public sealed partial class LobbySetupGameDialog : Control
     public void SetStatus(string text, bool isError = false)
     {
         if (statusLabel is null) return;
-        statusLabel.Text = text;
+        statusLabel.Text = statusLabel.TooltipText = text;
         statusLabel.SelfModulate = isError ? new Color(1f, 0.35f, 0.35f, 1f) : new Color(0.95f, 0.92f, 0.78f, 1f);
+    }
+
+    /// <summary>
+    /// The password of a room that opened with one (<see cref="RoomSettings"/>).
+    /// </summary>
+    public void ShowPassword(string password)
+    {
+        currentPasswordText = password;
+        if (privateButton?.Label is { } label) label.Text = password;
+    }
+
+    /// <summary>
+    /// The room's map list and its choice (<c>core.game.lan.room?map=</c>, unattended runs).
+    /// </summary>
+    public void TriggerMap(string map)
+    {
+        if (maps.FirstOrDefault(m => string.Equals(m.Path, map, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, map, StringComparison.OrdinalIgnoreCase)) is { } found)
+            MapRequested?.Invoke(found);
     }
 
     /// <summary>Refreshes every widget in the dialog from the bound <see cref="NetSession.Description"/>.</summary>
@@ -570,14 +606,19 @@ public sealed partial class LobbySetupGameDialog : Control
         Refresh();
     }
 
-    void OnMapSelected(FreeGameMap map)
+    /// <summary>
+    /// The host's room plays another map from now on, whose mod set is the loaded one.
+    /// </summary>
+    public void SetMap(FreeGameMap map)
     {
         if (session is null || !session.IsHost) return;
         var desc = session.Description;
         sbyte maxP = (sbyte)Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
         sbyte ranked = maxP == 2 ? desc.RankedGame : (sbyte)0;
         // the map's GUID: an original joiner looks the map up by it on every GameInformation (network-session.md §3.6)
-        session.SetGameSettings(map.Name, MapGuid(loadMap(map.Name).Map), maxP, desc.StartResources, desc.WinCondition, desc.FogOfWar, 0, false, ranked);
+        var guid = MapGuid(loadMap(map.Path).Map);
+        session.SetGameSettings(map.Name, guid, maxP, desc.StartResources, desc.WinCondition, desc.FogOfWar, 0, false, ranked,
+            needs: entry?.NeedsOf(map.Path, map.Name, guid));
         HostRoomChanged?.Invoke();
         Refresh();
     }
@@ -602,6 +643,11 @@ public sealed partial class LobbySetupGameDialog : Control
     /// The ready button's press (<c>core.game.lobby.room?ready=true</c>, unattended runs).
     /// </summary>
     public void TriggerReady() => OnReadyClicked();
+
+    /// <summary>
+    /// The leave button's press (<c>core.game.lan.room?leave=true</c>, unattended runs).
+    /// </summary>
+    public void TriggerLeave() => LeaveRequested?.Invoke();
 
     void OnReadyClicked()
     {

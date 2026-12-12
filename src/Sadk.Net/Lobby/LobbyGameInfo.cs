@@ -34,13 +34,25 @@ public sealed class LobbyGameInfo
     public int AiPlayers { get; set; }
     public IReadOnlyList<string> PlayerNames { get; set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// What a remake's room needs of a player, in its host's text (<c>Sadk.Session.Net.RoomNeeds</c>): the description's last part, when
+    /// it starts with <see cref="NeedsMark"/>; empty for a game that does not say.
+    /// </summary>
+    public string Needs { get; set; } = "";
+
+    /// <summary>
+    /// What the description's part with <see cref="Needs"/> starts with; the original's descriptions have no such part.
+    /// </summary>
+    public const string NeedsMark = "needs:";
+
     /// <summary>Whether at least one slot is still open (<c>Occupied &lt; MaxPlayers</c>).</summary>
     public bool CanJoin => Occupied < MaxPlayers;
 
     /// <summary>
     /// Builds the pipe-separated description string (<c>LobbyServerList_BuildGameDescription</c> S 0046a850;
     /// <c>docs/sim/match-setup-room.md</c> §2.4):
-    /// <c>&lt;buildVersion&gt;|&lt;startResources&gt;|&lt;winCondition&gt;|&lt;fogOfWar&gt;|&lt;wager&gt;|&lt;name1&gt;|...</c>.
+    /// <c>&lt;buildVersion&gt;|&lt;startResources&gt;|&lt;winCondition&gt;|&lt;fogOfWar&gt;|&lt;wager&gt;|&lt;name1&gt;|...</c>; a remake's
+    /// room adds what it needs of a player as the last part (<see cref="Needs"/>).
     /// </summary>
     public static string BuildDescription(
         int buildVersion,
@@ -48,7 +60,8 @@ public sealed class LobbyGameInfo
         int winCondition,
         int fogOfWar,
         uint wager,
-        IEnumerable<string> humanPlayerNames)
+        IEnumerable<string> humanPlayerNames,
+        string needs = "")
     {
         var parts = new List<string>
         {
@@ -60,6 +73,7 @@ public sealed class LobbyGameInfo
         };
         foreach (var n in humanPlayerNames)
             if (!string.IsNullOrEmpty(n)) parts.Add(n);
+        if (needs.Length > 0) parts.Add(NeedsMark + needs);
         return string.Join('|', parts);
     }
 
@@ -77,7 +91,9 @@ public sealed class LobbyGameInfo
         WinCondition = ParseAtol(tokens[2]);
         FogOfWar = ParseAtol(tokens[3]);
         Wager = ParseAtol(tokens[4]);
-        PlayerNames = tokens.Skip(5).ToArray();
+        bool says = tokens.Length > 6 && tokens[^1].StartsWith(NeedsMark, StringComparison.Ordinal);
+        Needs = says ? tokens[^1][NeedsMark.Length..] : "";
+        PlayerNames = tokens.Skip(5).SkipLast(says ? 1 : 0).ToArray();
         return true;
     }
 

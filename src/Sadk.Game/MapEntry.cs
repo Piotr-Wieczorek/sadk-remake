@@ -26,7 +26,10 @@ public sealed class MapEntry
     // the set to load before the waiting intent goes on, and how many frames the notice is shown before
     MapModSet? next;
     int frames;
-    bool unloaded, switched;
+    bool unloaded;
+    TimeSpan unloading;
+    // what the set just switched to adds for its map: a set that still is not the right one is not switched to again
+    string? switchedTo;
 
     public MapEntry(Boot boot, IntentBus bus, MapGate gate)
     {
@@ -48,15 +51,15 @@ public sealed class MapEntry
         asked = null;
         waiting = null;
         MapDecision decision;
-        try { decision = Gate.Decide(use, GameMods.Catalog, GameMods.PlayerSet, GameMods.MapSet); }
+        try { decision = Gate.Decide(use); }
         catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException or UnauthorizedAccessException)
         {
             // the package does not read: the mode reports it
             GD.PrintErr($"map: {use?.Map}: {e.Message}");
             return true;
         }
-        bool again = switched;
-        switched = false;
+        bool again = decision.Step == MapStep.Switch && decision.Set.Key == switchedTo;
+        if (!again) switchedTo = null;
         switch (decision.Step)
         {
             case MapStep.Ask:
@@ -66,7 +69,7 @@ public sealed class MapEntry
                 return false;
             case MapStep.Refuse:
                 foreach (var p in decision.Problems) GD.PrintErr($"map: {p}");
-                Say("!engine.map.refused", decision.Problems);
+                Say("!engine.map.refused", decision.Set.Missing.Count > 0 ? decision.Set.Missing.Select(m => m.Text) : decision.Problems.Select(p => p.ToString()));
                 return false;
             case MapStep.Switch when !again:
                 waiting = intent;
@@ -109,7 +112,9 @@ public sealed class MapEntry
         {
             unloaded = true;
             frames = 0;
+            var leaving = System.Diagnostics.Stopwatch.StartNew();
             GameMods.Unload();
+            unloading = leaving.Elapsed;
             boot.Show(new MessageScreen(set.Key.Length > 0 ? "!engine.map.loadingmods" : "!engine.map.unloadingmods"));
             return;
         }
@@ -118,19 +123,27 @@ public sealed class MapEntry
         next = null;
         var intent = waiting;
         waiting = null;
+        var loading = System.Diagnostics.Stopwatch.StartNew();
         var errors = set.Key.Length > 0 ? GameMods.LoadForMap(set) : GameMods.Load(GameMods.PlayerSet);
         if (errors.Count == 0)
         {
-            switched = true;
+            GD.Print($"map: the mod set switched {(set.Key.Length > 0 ? "for" : "back from")} a map: unloaded in {unloading.TotalMilliseconds:F0} ms, loaded in {loading.ElapsedMilliseconds} ms");
+            switchedTo = set.Key;
             if (intent is not null) bus.StartInto(intent);
             return;
         }
         foreach (var e in errors) GD.PrintErr($"mods: {e}");
         if (set.Key.Length == 0 || GameMods.Load(GameMods.PlayerSet).Count > 0) GameMods.Load(Array.Empty<string>());
         bus.Emit(EngineIds.Start, IntentTable.Engine);
-        Say("!engine.map.modsfailed", errors);
+        Say("!engine.map.modsfailed", errors.Select(e => e.ToString()));
     }
 
-    void Say(string key, IEnumerable<Diagnostic> problems) =>
+    /// <summary>
+    /// Once a frame without a switch, after the bus: what the old set handed over and nothing of the new one took goes
+    /// (<see cref="SetHandover"/>).
+    /// </summary>
+    public void Settle() => Gate.Handover.Clear();
+
+    void Say(string key, IEnumerable<string> problems) =>
         bus.Emit(EngineIds.Message, IntentTable.Engine, ("title", "!engine.map.title"), ("text", Locale.Format(key, string.Join("\n", problems))));
 }

@@ -169,6 +169,7 @@ public sealed partial class EditorView : Node3D
         Context.MapEdited += _ => Context.Edited();
         Context.OverlayQuery = overlays.ContainsKey;
         Context.DialogOpener = OpenDialog;
+        Context.ModsApplier = ApplyMods;
         Screen = new EditorScreen(mod, Context, ui);
         if (stash?.Pose(camera) != true) PoseCamera();
         var mode = stash?.Mode ?? p.Mode ?? Modes.HeightsMode.Id;

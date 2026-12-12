@@ -737,10 +737,10 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
   exits and docks lie at fixed cell offsets from it whatever its row (`Harbor::CreateExits` S 005b5850 adds `harbors.lua`'s
   offsets to the cell), so after an odd move they may point elsewhere: such a harbour takes the facing that fits, and its routes
   are found anew.
-- **Map scripts**: a map whose Lua script names cells by their coordinates gets a warning, since the resize cannot rewrite
+- **Map scripts**: a map whose script names cells by their coordinates gets a warning, since the resize cannot rewrite
   them: a line counts when, outside a comment, it holds two whole numbers side by side or a name ending in x or y given a whole
   number [inferred: how the shipped scripts write places, `ShipDockPos = {{55,17}}`, `PlayerPosX = 49`,
-  `cutscene.addPosition(…)`]. [TODO] C# scripts (version 3). Named points (§4.2), which a script uses instead of coordinates,
+  `cutscene.addPosition(…)`]; in a C# script, a line that makes a `MapPos` of two whole numbers. Named points (§4.2), which a script uses instead of coordinates,
   move with the map.
 
 **Apply** builds a world of the new size from the map so made (as File, New builds one: `EditorSession.Open`), with its derived
@@ -1481,8 +1481,8 @@ For each mod the map uses, the map's author chooses:
 - **require**: the package names it (`RequiredMods` in `map.xml`: id, version range, optionally the content hash), and a
   player without it is told which mod to install (assetshare, milestone 4, may fetch it).
 
-[implemented: `MapBrings` (what a package brings), `MapModSet` (the set for it); PROVEN: `MapModTests`; the choice in the editor's
-map settings is open] `RequiredMods` has one `<Mod id="…" version="^1.2" contentHash="…"/>` per mod, the last two optional. A row
+[implemented: `MapBrings` (what a package brings), `MapModSet` (the set for it); PROVEN: `MapModTests`, and the whole way from the author's editor to
+a player without the mods, a save and a match without them: `WholeMapModTests`] `RequiredMods` has one `<Mod id="…" version="^1.2" contentHash="…"/>` per mod, the last two optional. A row
 for a mod the package carries names the installed versions that do instead of the copy; without one only the copy's own version
 does. A required mod that is installed but off is switched on for the map, with the mods it requires.
 
@@ -1493,26 +1493,71 @@ names; otherwise the embedded copy is loaded for this map alone, and the install
 before it is entered (`IMapMode`: the match, also for a save and a network match, the map view, the map editor; a mod's mode may).
 When the loaded set is not the one the map needs, the mode waits while the set is unloaded and loaded in the process
 ([mods.md](mods.md) §9.3); `engine.start` then runs for the new set, with the map's mode in place of the first one. A mode without
-a map gives the player's own set back. The profile is not touched. A map whose set does not load gives the player's set back and
+a map gives the player's own set back. A switch takes about half a second in a release build (mods.md §9.3), and a source mod's first
+compilation about two seconds more. The profile is not touched. A map whose set does not load gives the player's set back and
 says why.
+
+**Choosing in the editor** [implemented: Edit, Mods of this map (`core.mapeditor.mods`), `src/Sadk.MapEditor/MapMods/`; PROVEN:
+`MapModsTests`]: the window lists the mods the map carries or requires and the player's loaded ones, each as not used, carried or
+required, with the versions that do in plain words (`^` the version at hand at first).
+
+- A mod whose content is on the map (the owner of a registry entry its cells, objects and tribes use, or of a section:
+  `ModUses`) is marked with the count; one that is neither carried nor required comes first, since the map lacks it elsewhere.
+- A mod whose `Transfer` is `forbidden` can only be required. A carried mod brings the mods it requires (carried too, or
+  required where they may not be passed on), and the window names them.
+- **Packing** (`ModPack`): `mods/<id>.zip` holds what a release of the mod has: nothing of `obj/`, no built parts of a source mod;
+  entries stored in name order with a fixed time, so the same mod is the same bytes. A copy the map has stays as it is, also when
+  the player has no such mod installed, until "Take the installed version" replaces it.
+- **Applying** is an undo step. When the map then needs another set than the loaded one, the editor says that the map is saved
+  and opened again and that the undo history goes with it, and does both on the player's yes.
+- **Check map** (`ModChecks`) names content of a mod the map neither carries nor requires, a required mod that is not installed, and
+  a carried mod that does not load on this version of the engine.
+- **The author is not asked about their own code**: the mods added in the window and the script files written here (§6.2) are noted
+  (`MapCodeTrust`), and Save and test play allow the package's code hash (`MapConsents`) when every mod with code and every script in
+  it is one of those or was allowed when the map was opened. Code somebody else put into the map is asked about as usual.
+
+**The free game** [implemented; PROVEN: `FixedTribeSetupTests`]: the map list and the set-up panel say in one line what a map carries and needs
+(`MapOutlook`, the whole as the tooltip). A map whose required mod is missing is red, named with the mod, and Start stays off. The
+setup is made before the map's mods are loaded, so a row may choose the loaded set's tribes and those of the map's own mods that the
+map itself gives to a player, shown by the name the map notes (`ModContent`, §6.3); other tribes of such a mod are not offered.
+
+**The command line** [implemented]: `world`, `replay`, `host`, `join` and `verify --map=` of `Sadk.Headless` load the map's set, a save's
+and a log's too. A map whose code would run is refused without `--map-code=allow|without`.
 
 ### 6.2 Map scripts in C#
 
-A remake map's script may be C# (the maintainer: C# map scripts are smarter and better suited to being dynamic): `.cs`
-files under `script/`, compiled when the map loads as a source mod's simulation part is ([mods.md](mods.md) §7.5: the same
-compiler, cache and references), into an assembly of the map's own.
+[implemented: `MapScriptBuild`, `MapScriptRules`, `Core.Game.MapScript.MapScript`, `src/Sadk.MapEditor/Scripts/`; `MapCodeTests`, `ScriptTests`]
+A Remake map's script may be C# (the maintainer: C# map scripts are smarter and better suited to being dynamic): the
+`.cs` files under `script/`, with `scriptApi="csharp-1"` in `map.xml`. How to write one is the SDK guide's chapter "A map's
+script" (`src/Sdk/README.md`); what each Lua function is in C# is [lua.md](lua.md) §5.4.
 
-- It is simulation code: the determinism rules apply (design principles §5.4), it runs in the tick at a fixed place,
-  its content hash is in the map's hash and so in the match identity, and its state is saved with the match (`[Saved]`
-  members, as a mod's system).
-- Its surface: the marked mod surface, plus a map-script base with what the original's map scripts do (lua.md: the
-  entry points such as `onStarted` and `onLoaded`, triggers, quests, messages, cinematics, victory) and the map's own
-  text keys.
-- `scriptApi` in `map.xml` names the profile: `original` and `remake-1` (Lua, lua.md §2.3) stay for converted maps and
-  Lua scripts; [TODO] the C# profile's name and version (`csharp-1`).
+- **Compiling**: as a source mod's simulation part ([mods.md](mods.md) §7.5: the same compiler and cache) against the simulation code of the
+  loaded set, the map's own mods included, when a match on the map is made. The assembly has a collectible
+  context of its own, unloaded with the match and checked for leaks. A script that does not compile starts no match; the
+  error names file, line and the compiler's code. Exactly one class derives from `MapScript`.
+- **Not part of the mod set**: what is fixed before a match begins is refused with a line that sends it into a mod the map carries: systems, game commands,
+  rules, component types, mod entry points, Harmony patches.
+- **In the tick**: the map-script system's place. `OnStarted`, `OnLoaded`, `OnTick` and the interface's callbacks come where the original's
+  do; triggers (`After`, `Every`, `When`, `On<TEvent>`) are methods of the class, given by name, because a save writes the name.
+- **Determinism**: design principles §5.4 applies. The compiler's check warns of clocks, `Random`, threads, files, static fields, `double` trigonometry, and walks
+  through a `Dictionary` or `HashSet`; it finds cheap mistakes and proves nothing.
+- **State**: `[Saved]` members, the running triggers, quests and locks are in the save and in the state hash. Whether a match runs its map's script is part
+  of the match setup; the script's content hash is part of the match identity, so saves, replays and joins know it. A save whose script is declined, missing or changed beyond
+  its saved members says so and goes on without it; its state stays in the saves made from then on.
+- **Errors**: an exception ends that callback. The log and the player's messages name file and line, once per place, and the match goes on.
+- **Beside Lua**: `original` and `remake-1` (lua.md §2.3) stay for converted maps and Lua scripts. In a package with both, the C# script runs, also when
+  it is declined: the Lua script never takes its place. Check map says so.
+- **In a network match** the script runs on every machine, so every player must have allowed it (§6.3).
 - **Trust**: a C# script is code from whoever made the map, so it runs only after the player agrees (§6.3), always:
   also a script that keeps to a restricted surface (no files, network, reflection, threads, Harmony or unsafe code)
   asks, since a check of the surface is not a promise that the code is harmless.
+
+**In the editor**, Edit, Scripts… (greyed in the Original format): New script writes a first one that works, with the map's named points; Add file, Remove,
+Edit, Open the project, Show the folder, Check. The files are edited in `<user data>/map-scripts/<map's name>/`, with a project
+beside them for a C# editor's completion, in whatever program the system opens them with. Save and test play take them from
+there; what another program wrote makes the map unsaved. Adding and removing files are undo steps, what is written in them is not. The folder counts
+while it descends from the map's own files (a note `.saved` with the hash of the last ones saved); otherwise the dialog asks which to keep. Check, Check map and a test play compile; a test play
+does not start on errors, and lists them.
 
 ### 6.3 Asking the player before a map's code runs
 
@@ -1527,14 +1572,37 @@ comes when code would run: the mods' in every mode of the map, the scripts' only
 mod used in place of a copy (§6.1) is the player's own and not asked about. `--map-code=allow|without` answers it in a run nobody
 watches.
 
-- **Not loaded**: the map loads without its code where it can (its own assets, texts and data-only mods still load), and
-  the match runs without the script. A map whose objects need a declined mod's content cannot load and says which mod.
+- **Not loaded**: the map loads without its code (its own assets, texts and data-only mods still load), and the match runs without
+  the script. What is of a declined mod is left out, as the world leaves out every type it does not know [implemented, PROVEN:
+  `MapContentTests`]:
+  - **objects, buildings, ships, chests and sections** are not there, and cells with a texture of the mod are not drawn. The match names them
+    in its message list, the map view in its report, the editor in a message when the map opens. The editor keeps what the cells and
+    the sections hold of it; doodads, resources, animals and spawn points of a missing mod are gone once the map is saved, and the message says so;
+  - **a player's tribe** keeps the match from starting (`MissingTribeException`): the player is back where they came from, with a message that names
+    the player, the tribe and its mod. The editor and the map view open such a map, since they have no players. [The original creates the
+    player without a tribe.]
+- **What the map notes** for this: `ModContent` in `map.xml` (`MapContent`), one `<Type kind="…" id="…" key="…" name="…" mod="…" count="…"/>` per
+  type of a mod the map uses, written by the editor's Save. The world part stores bare ids; the note gives them their names without the mod, and says
+  which doodad types store a lifetime (`lifetime="true"`), without which the file does not read past them.
 - **Remembered** per content hash (every file of the mods with code, every script), as the trust of a mod received from a peer ([mods.md](mods.md) §7.4): the same map with
   the same code asks once; a changed script or mod asks again. A "without" holds while the game stays in the map (the editor
   and its test play), and the next time it asks again.
 - **Embedded data-only mods** (assets, patches, presentation XML) load without asking ([assets.md](assets.md) §7.1).
 - **Multiplayer**: every player's answer must be yes, since the map's code is part of the match set; a player who
-  declines cannot join a match on that map, and the lobby says why.
+  declines cannot join a match on that map, and the lobby says why. [implemented: `RoomEntry`, `RoomNeeds`; PROVEN: `MapRoomTests`]
+  - **Before the room**: the join hash covers the match set, so the host loads the map's set before it opens the room, and a player before
+    they join. The overlays of the rooms (`core.game.lan`, `core.game.lobby`) are let in by the gate as a mode of the map is
+    (`IMapMode` with `MapUse.CodeRequired`: the question offers only Load the code and Cancel). After the switch the main menu starts again
+    with the map's set under the overlay. Back in the list the player's own set is loaded.
+  - **What a room needs** (`RoomNeeds`: the map's id and content hash, whether it runs code, the host's mods by id, version and hash) stands in the
+    LAN's record, in the lobby's game description, in the room's description, and goes with a refused join. The list, the join
+    and the room say from it what is missing: the map, another version of it, a required mod, the word for its code, a mod the host does not
+    have or has in another version, another version or build of the game.
+  - **The host changes the map in the room**: with the same set the room goes on, and a player who lacks something for the new map
+    leaves it and is told what. With another set the room closes and opens again with its settings and password; the players are told
+    to join again. The room's map list also offers the player's own maps with two start positions or more.
+  - **The lobby's login survives the switch**: the connection (`TinCatLobbyClient`, the engine's own type) is handed from the closing overlay to the
+    next one without its handlers (`MapGate.Handover`); what nobody takes is closed.
 
 ### 6.4 Map formats: Remake and Original
 
@@ -1547,7 +1615,8 @@ File, Set map format chooses what Save writes (the maintainer, 2026-12-10):
 
 **Everything only the Remake format supports is disabled in the Original format** (the maintainer, 2026-12-10): its
 menu entries, tools, fields and list entries are greyed out and say "Remake format only". That is embedded and
-required mods (§6.1), C# scripts (§6.2), custom textures (§4.4), the environment's additions (partial zones, water
+required mods (§6.1; a package with either opens as a Remake map whatever its `mapFormat` says, and the format window lists each mod
+that goes), C# scripts (§6.2), custom textures (§4.4), the environment's additions (partial zones, water
 colour, weather, time of day, custom textures, §3.3; the original's fields and round zones stay enabled), and objects
 and textures only a mod brings. Setting an existing map to Original lists what it uses of these, asks for a base
 replacement where one is needed (custom textures, a mod's objects: Swap objects, §3.6), and removes the rest. Check map
@@ -1665,7 +1734,6 @@ that conversion in the editor:
   session, its undo history, the mode, the overlays and the camera as they were. [TODO] a setup screen before the start
   (players, tribes, teams), should test play need one.
 
-- The C# script profile's name and version (§6.2).
 - The original's two editor presets as data: `scatter.lua` as the first brushes (§4.2) and `copypaste.lua` /
   `copypaste.dat` as kept copies of the Copy mode (§4.3) [implemented: both read by running them against a recording
   `editor` table; the installation ships no `copypaste.dat`].
@@ -1702,6 +1770,8 @@ Version 3 comes in rounds. The first is built [implemented, 2026-12-12]: the map
 `IMapSectionSource`), kept unchanged when nobody present reads them; Buildings, Ships and Chests in the object list, through every
 tool and into the match (§4.2, §6); fixed tribes, shown and locked in the match setup (§6); named points a match, a mod and a script
 find (§4.2); a direction for deposits, doodads, animals and caves (§3.7); Set map format and Check map over all of it (§6.4); a
-mod's own layer, whole, as an example (`tests/TestMods/BeaconMod`). [TODO] the next: mods in a map with the player's consent (§6.1,
-§6.3) and C# map scripts (§6.2); then custom textures and one's own sounds (§4.4, §4.2), the environment's extras (§3.3) and the DnG
-import (§6.5); last the handbook and the game's look.
+mod's own layer, whole, as an example (`tests/TestMods/BeaconMod`). The second is built [implemented, 2026-12-13]: mods a map
+carries or requires, chosen in the editor and loaded for the map alone (§6.1); the question before a map's code runs, and the map
+without it (§6.3); the free game, saves, replays, the command line and rooms on such maps (§6.1, §6.3); C# map scripts, written from the
+editor (§6.2). [TODO] the next: custom textures and one's own sounds (§4.4, §4.2), the environment's extras (§3.3) and the DnG import
+(§6.5); last the handbook and the game's look.

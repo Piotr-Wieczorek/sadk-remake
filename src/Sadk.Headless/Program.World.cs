@@ -19,7 +19,9 @@ static partial class Program
         var (_, output) = Locate(opts);
         // the built-in base game (core.game) is always loaded; --enable adds mods
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
-        if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
+        // with the mods of the map, a save's the ones of the map it was started from
+        if (LoadModSetFor(opts, output, enabled, load is null ? mapName : MapOfSave(load)) is not { } loaded) return 1;
+        mapName = MapName(mapName);
         int code;
         try
         {
@@ -111,7 +113,7 @@ static partial class Program
         }
         var clock = Stopwatch.StartNew();
         var scriptLog = new List<string>();
-        var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, scriptLog.Add) : null;
+        var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, scriptLog.Add, AllowsMapCode(opts)) : null;
         var world = new Sadk.Engine.Simulation.World(set.Simulation!, setup, new Sadk.Engine.Simulation.WorldInputs(set.Registry, map.Map, scriptSource));
         long buildMs = clock.ElapsedMilliseconds;
         var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };

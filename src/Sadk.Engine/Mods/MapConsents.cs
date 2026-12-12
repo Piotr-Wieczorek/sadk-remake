@@ -20,6 +20,11 @@ public sealed class MapConsents
     MapConsents(string path) => this.path = path;
 
     /// <summary>
+    /// Nothing allowed, and nothing written: a run that answers by its command line alone.
+    /// </summary>
+    public static MapConsents None() => new("");
+
+    /// <summary>
     /// Reads the file; one that is missing or does not read allows nothing.
     /// </summary>
     public static MapConsents Load(string folder)
@@ -48,7 +53,9 @@ public sealed class MapConsents
     /// </summary>
     public bool Allow(string hash, string map)
     {
+        if (allowed.TryGetValue(hash, out var name) && name == map) return true;
         allowed[hash] = map;
+        if (path.Length == 0) return true;
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);

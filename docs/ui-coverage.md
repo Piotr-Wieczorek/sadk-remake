@@ -349,7 +349,11 @@ and their addresses. Gaps that run through many elements:
   core.mainmenu's `barMenu`, core.game's pause band and match settings in `barGame`; a tab button beyond the template's eight further
   along its row; a page's scroll bar (template `ChatScrollbar`) when its groups do not fit (placements on the original's row grid, the
   columns 150 apart on the 940 page instead of 160, the remake's own).
-- `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`).
+- `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`); the line
+  `MapMods` below the map's picture: the mods the map carries or needs (docs/remake/map-editor.md §6.1), red when one is missing.
+- `FreeGame/SelectMapDialog.cs`, `Lobby/LobbySelectMapDialog.cs`: the same line behind the map's name in its row, with the whole text as
+  the tooltip; the room's list also offers the player's own maps with two start positions or more. `Lobby/LanBrowseGameDialog.cs`,
+  `Lobby/LobbyBrowseGameDialog.cs`: the status line says what the selected room needs.
 - `MatchMode.cs`: the `Back` button at `cbMenu`'s place, shown only without `menuingame.xml`; the debug panel
   (`SimDebug.cs`, `debug=true`).
 - `MatchScreen.cs`, `CurrentMatch.cs`: the HUD toggle (F10, `core.game.hud.toggle`; `hud=false` starts hidden), the
@@ -1090,7 +1094,7 @@ The free-game set-up `nMenu::FreeGamePanel` S 005e6e30 (frontend-screens.md §2.
 | `Dialog/PlayerSetupPanel/PlayerFive/PlayerPreview` | built | `Sadk.Presentation/Ui/UiWidgets.cs` |  | drawn empty, as the original [inferred]: the template shape has no texture and the free game never sets one (only the lobby UpdatePlayerRow S 00454db8 reads PlayerPreview) |
 | `Dialog/PlayerSetupPanel/PlayerSix` | built | `FreeGame/FreeGamePanel.cs` | S 005e6f50, S 005e7830 | one player row (container; its members have their own rows) |
 | `Dialog/PlayerSetupPanel/PlayerSix/PlayerPreview` | built | `Sadk.Presentation/Ui/UiWidgets.cs` |  | drawn empty, as the original [inferred]: the template shape has no texture and the free game never sets one (only the lobby UpdatePlayerRow S 00454db8 reads PlayerPreview) |
-| `Dialog/GameSettingsPanel` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 | gets the remake-own GodMode combo added to a copy of the layout |
+| `Dialog/GameSettingsPanel` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 | gets the remake-own GodMode combo and MapMods line added to a copy of the layout |
 | `Dialog/GameSettingsPanel/MapPreviewFrame` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 |  |
 | `Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview` | partial | `FreeGame/FreeGamePanel.cs` | S 005e7220 | fill as UpdateMapPreviewImage (the package picture in place of the .bmp search, frontend-screens.md §3.4); the layout clipping="true" is not honoured (UiBuilder ignores clipping) |
 | `Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/t_start` | built | `FreeGame/FreeGamePanel.cs` | S 005e7cc0 | local template of start0..7 |

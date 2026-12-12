@@ -292,6 +292,16 @@ public sealed class EditHistory
     public EditRecord? Redo() => RedoEntry()?.Record;
 
     /// <summary>
+    /// Something the history does not keep changed the map (its script files, written in another program): it is unsaved until
+    /// <see cref="MarkSaved"/>.
+    /// </summary>
+    public void Touch()
+    {
+        saved = -1;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// The map was saved as it stands now.
     /// </summary>
     public void MarkSaved()

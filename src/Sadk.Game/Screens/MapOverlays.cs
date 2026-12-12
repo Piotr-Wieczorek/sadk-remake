@@ -14,6 +14,7 @@ namespace Sadk.Game.Screens;
 public sealed class MapCodeOverlay : Overlay
 {
     readonly MapEntry entry;
+    Button? without;
 
     public MapCodeOverlay(MapEntry entry) => this.entry = entry;
 
@@ -21,7 +22,7 @@ public sealed class MapCodeOverlay : Overlay
     {
         var question = entry.Question;
         var box = EngineBox.Make("!engine.mapcode.title", Text(question));
-        void Add(string text, MapAnswer? answer)
+        Button Add(string text, MapAnswer? answer)
         {
             var b = UiFonts.Button(text);
             b.Pressed += () =>
@@ -30,9 +31,12 @@ public sealed class MapCodeOverlay : Overlay
                 entry.Answer(answer);
             };
             box.Buttons.AddChild(b);
+            return b;
         }
         Add("!engine.mapcode.allow", MapAnswer.Allow);
-        Add("!engine.mapcode.without", MapAnswer.Without);
+        // a game with other players runs the map's code or is not joined (map-editor.md §6.3)
+        without = Add("!engine.mapcode.without", MapAnswer.Without);
+        without.Visible = question is not { CodeRequired: true };
         Add("!engine.mapcode.cancel", null);
         return box;
     }
@@ -42,7 +46,9 @@ public sealed class MapCodeOverlay : Overlay
     /// </summary>
     public override void Reopen(Intent intent)
     {
-        if (View is EngineBox box) box.Say(Text(entry.Question));
+        if (View is not EngineBox box) return;
+        box.Say(Text(entry.Question));
+        if (without is not null) without.Visible = entry.Question is not { CodeRequired: true };
     }
 
     static string Text(MapDecision? question)
@@ -50,7 +56,7 @@ public sealed class MapCodeOverlay : Overlay
         if (question is null) return "";
         var brought = question.Set.Code.Select(m => Locale.Format("!engine.mapcode.mod", m.Manifest.Title, m.Manifest.Version))
             .Concat(question.Map.Scripts.Select(s => Locale.Format("!engine.mapcode.script", System.IO.Path.GetFileName(s.Name))));
-        return Locale.Format("!engine.mapcode.text", question.Map.Name, string.Join("\n", brought));
+        return Locale.Format(question.CodeRequired ? "!engine.mapcode.textmatch" : "!engine.mapcode.text", question.Map.Name, string.Join("\n", brought));
     }
 }
 

@@ -50,6 +50,7 @@ public sealed partial class MapScriptSystem : ISaveSection
             w.UInt32(unchecked((uint)q.StartTick));
             w.UInt32(unchecked((uint)q.TextChangedTick));
         }
+        SaveCode(w);
     }
 
     /// <summary>
@@ -81,6 +82,7 @@ public sealed partial class MapScriptSystem : ISaveSection
             quests.Add(new QuestSlotState(kind, id, finished, failed, marker, text, visible, start, changed));
         }
         loadedSection = new GameScriptSection(events, path, data, quests);
+        LoadCodeState(r);
     }
 
     /// <summary>
@@ -91,12 +93,14 @@ public sealed partial class MapScriptSystem : ISaveSection
     {
         if (loadedSection is { } section) RestoreSection(section);
         loadedSection = null;
+        RestoreCode(load);
     }
 
     /// <summary>
     /// The script-owned state for the full state hash, in the save's order (<c>GameScript_Store</c> S 005b0f30): the flag,
     /// the path, the store in key order, the quest slots, less what the victory condition's local outcome writes for this
     /// machine's player alone (<see cref="VictorySystem.LocalOutcome"/>). The original's net checksum takes none of it.
+    /// Last the C# script's own (<see cref="WriteChecksum"/>).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
@@ -109,5 +113,6 @@ public sealed partial class MapScriptSystem : ISaveSection
             w.Int32(value);
         }
         Quests.WriteState(w, World.TryGetSystem<VictorySystem>(out var victory) ? victory.LocalOutcome : LocalOutcomeWrites.None);
+        WriteChecksum(w);
     }
 }

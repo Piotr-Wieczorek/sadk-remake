@@ -14,7 +14,8 @@ public sealed partial class NetSession
     /// S 0046aaa0, <c>ConnectAndJoin</c> S 0040ad60): slot 0 is the host, slots <c>1..maxPlayers-1</c> are open, and the
     /// remaining slots are cleared. <paramref name="matchSettings"/> are the host's values of the mod set's match settings
     /// (<see cref="World.MatchSettings"/>; the remake's part of the description): every peer's
-    /// world takes them (<see cref="MatchSettings"/>); none, or an empty list, leaves the description as the original's.
+    /// world takes them (<see cref="MatchSettings"/>); <paramref name="needs"/> is what the room's map and mod set need of a player. None of
+    /// them, or an empty list, leaves the description as the original's.
     /// </summary>
     public static NetSession HostRoom(
         INetLink link,
@@ -28,11 +29,12 @@ public sealed partial class NetSession
         sbyte fogOfWar = 0,
         byte mapFileType = 0,
         sbyte rankedGame = 0,
-        IReadOnlyList<(string Name, string Value)>? matchSettings = null)
+        IReadOnlyList<(string Name, string Value)>? matchSettings = null,
+        RoomNeeds? needs = null)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
         var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
-        session.InitRoomHost(mapName, mapGuid, maxPlayers, startResources, winCondition, fogOfWar, mapFileType, rankedGame, matchSettings);
+        session.InitRoomHost(mapName, mapGuid, maxPlayers, startResources, winCondition, fogOfWar, mapFileType, rankedGame, matchSettings, needs);
         return session;
     }
 
@@ -45,7 +47,8 @@ public sealed partial class NetSession
         sbyte fogOfWar,
         byte mapFileType,
         sbyte rankedGame,
-        IReadOnlyList<(string Name, string Value)>? matchSettings)
+        IReadOnlyList<(string Name, string Value)>? matchSettings,
+        RoomNeeds? needs)
     {
         lock (sync)
         {
@@ -65,6 +68,7 @@ public sealed partial class NetSession
                 RankedGame = rankedGame,
                 PasswordMd5 = (byte[])passwordMd5.Clone(),
                 MatchSettings = matchSettings is { Count: > 0 } ? matchSettings.ToArray() : null,
+                Needs = needs,
             };
             for (int i = 0; i < SessionDescription.SlotCount; i++)
             {
@@ -156,7 +160,8 @@ public sealed partial class NetSession
 
     /// <summary>
     /// Host: <c>NComm_Manager::SetGameSettings</c> S 0040bfd0. If any field differs, resets every human slot's
-    /// <see cref="SessionSlot.ReadyState"/> to 0, then always calls <c>RefreshSlots</c> and <c>BroadcastGameInfo</c>.
+    /// <see cref="SessionSlot.ReadyState"/> to 0, then always calls <c>RefreshSlots</c> and <c>BroadcastGameInfo</c>. With another map
+    /// comes what it needs (<paramref name="needs"/>).
     /// </summary>
     public bool SetGameSettings(
         string mapName,
@@ -168,7 +173,8 @@ public sealed partial class NetSession
         byte mapFileType = 0,
         bool fetchMapFromHost = false,
         sbyte rankedGame = 0,
-        MatchSetup? setup = null)
+        MatchSetup? setup = null,
+        RoomNeeds? needs = null)
     {
         lock (sync)
         {
@@ -197,6 +203,7 @@ public sealed partial class NetSession
                 description.FetchMapFromHost = fetchMapFromHost;
                 description.RankedGame = rankedGame;
                 if (setup is not null) description.Setup = setup;
+                if (needs is not null) description.Needs = needs;
                 ResetHumanReadyStates();
             }
 

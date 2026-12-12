@@ -89,9 +89,15 @@ static class MatchKit
             var libraries = new Sadk.Engine.Lua.LuaLibraries();
             foreach (var library in CoreGameMod.MatchLibraries(null))
                 libraries.Add(Sadk.Engine.Lua.LuaContext.Match, new Sadk.Engine.Lua.LuaLibraryEntry(library.TableName, "core.game", st => st.Install(library)));
-            return new MatchScriptSupport(libraries, Shared.Value!.Creates);
+            return new MatchScriptSupport(libraries, Shared.Value!.Creates) { Code = MapCode };
         }
     }
+
+    /// <summary>
+    /// The compiler of maps' C# scripts against core.game alone, its cache shared by the test run.
+    /// </summary>
+    public static Sadk.Engine.Mods.MapScriptBuild MapCode { get; } =
+        new(new Sadk.Engine.Mods.SourceCompiler(Path.Combine(Path.GetTempPath(), $"sadk-map-scripts-{Environment.ProcessId}")));
 
     /// <summary>
     /// A campaign map's world with its script running (map type 1, the map's own slots), the script's log lines collected.

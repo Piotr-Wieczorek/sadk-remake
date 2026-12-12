@@ -52,7 +52,33 @@ public enum MapStep
 /// <param name="Map">what the map brings</param>
 /// <param name="Set">the mod set for it, with its code or without</param>
 /// <param name="Problems">the reasons of a refusal</param>
-public sealed record MapDecision(MapStep Step, MapBrings Map, MapModSet Set, IReadOnlyList<Diagnostic> Problems);
+public sealed record MapDecision(MapStep Step, MapBrings Map, MapModSet Set, IReadOnlyList<Diagnostic> Problems)
+{
+    /// <summary>
+    /// The map is not entered without its code (<see cref="MapUse.CodeRequired"/>): the question offers no
+    /// <see cref="MapAnswer.Without"/>.
+    /// </summary>
+    public bool CodeRequired { get; init; }
+
+    /// <summary>
+    /// What the mode finds when it is entered (<see cref="MapStep.Enter"/>).
+    /// </summary>
+    internal (bool ScriptAllowed, bool Without, string Hash) Entered { get; init; }
+}
+
+/// <summary>
+/// The player's mods and what is loaded, as the host knows them (<see cref="MapGate.Installed"/>).
+/// </summary>
+/// <param name="Catalog">every mod the game sees</param>
+/// <param name="Enabled">the ids of the player's own set, which is loaded outside a map</param>
+/// <param name="MapSet">what the loaded set holds for a map besides it (<see cref="MapModSet.Key"/>)</param>
+public sealed record InstalledMods(ModCatalog Catalog, IReadOnlyList<string> Enabled, string MapSet)
+{
+    /// <summary>
+    /// No mods.
+    /// </summary>
+    public static InstalledMods None { get; } = new(new ModCatalog(), Array.Empty<string>(), "");
+}
 
 /// <summary>
 /// The map the game is in, as the player let it in: what a mode reads before it runs the map's code
@@ -88,7 +114,11 @@ public sealed class MapAdmission
 /// (<see cref="MapBrings.CodeHash"/>). An allowed hash is remembered (<see cref="MapConsents"/>); a declined one as long as the
 /// modes entered are of that map, so a test play does not ask what the editor just asked.
 /// </para>
+/// <para>
+/// A mod reads what maps bring and need through it (<see cref="ModContext.Maps"/>, <see cref="Look(string)"/>).
+/// </para>
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed class MapGate
 {
     readonly VirtualFileSystem vfs;
@@ -112,16 +142,94 @@ public sealed class MapGate
     public MapAdmission Admission { get; } = new();
 
     /// <summary>
-    /// What comes before the mode is entered.
+    /// What goes on into the next mod set when the host switches it for a map.
+    /// </summary>
+    public SetHandover Handover { get; } = new();
+
+    /// <summary>
+    /// The player's mods and the loaded set as they are now; the host sets it.
+    /// </summary>
+    public Func<InstalledMods> Installed { get; set; } = () => InstalledMods.None;
+
+    /// <summary>
+    /// What a map brings and needs of mods, with the player's mods as they are: what a screen says before the map is entered. Null when
+    /// there is no such package or it does not read.
+    /// </summary>
+    public MapOutlook? Look(string map)
+    {
+        try
+        {
+            if (Sadk.Engine.Simulation.MatchMaps.Find(vfs, map) is not { } entry) return null;
+            var stamp = (entry.Layer.Name, entry.Size, entry.ModifiedUtc);
+            if (!looked.TryGetValue(entry.Path, out var known) || known.Stamp != stamp)
+                looked[entry.Path] = known = (stamp, MapBrings.Of(vfs, entry.Path));
+            return known.Map.Path.Length == 0 ? null : Look(known.Map);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// <see cref="Look(string)"/> for a map read already.
+    /// </summary>
+    public MapOutlook Look(MapBrings map)
+    {
+        var mods = Installed();
+        return new MapOutlook(map, MapModSet.For(map, mods.Catalog, mods.Enabled, withCode: true), mods.Catalog);
+    }
+
+    // what the packages looked at bring, until their file changes
+    readonly Dictionary<string, ((string, long, DateTime) Stamp, MapBrings Map)> looked = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether the player allowed the code the map would run.
+    /// </summary>
+    public bool Allowed(MapBrings map)
+    {
+        var mods = Installed();
+        var code = MapModSet.For(map, mods.Catalog, mods.Enabled, withCode: true).Code;
+        return code.Count == 0 && map.Scripts.Count == 0 || consents.Allows(map.CodeHash(code));
+    }
+
+    /// <summary>
+    /// Allows a map's code that is the player's own (docs/remake/map-editor.md §6.3): what they put into the map themselves is not asked
+    /// about, on this computer with the mods it has now nor without them. False when it could not be written down.
+    /// </summary>
+    public bool AllowOwn(MapBrings map)
+    {
+        var mods = Installed();
+        var code = MapModSet.For(map, mods.Catalog, mods.Enabled, withCode: true).Code;
+        var all = map.Mods.Where(m => m.Source.HasCode).Select(m => m.Source).ToList();
+        bool written = true;
+        if (code.Count > 0 || map.Scripts.Count > 0) written &= consents.Allow(map.CodeHash(code), map.Name);
+        if (all.Count != code.Count) written &= consents.Allow(map.CodeHash(all), map.Name);
+        return written;
+    }
+
+    /// <summary>
+    /// What comes before the mode is entered; with <see cref="MapStep.Enter"/> the game is in the map (<see cref="Admission"/>).
     /// </summary>
     /// <param name="use">the map the mode enters, null for a mode without one</param>
-    /// <param name="catalog">the player's mods</param>
-    /// <param name="enabled">the ids of the player's set</param>
-    /// <param name="loaded">the loaded set's <see cref="MapModSet.Key"/>, empty for the player's own set</param>
-    public MapDecision Decide(MapUse? use, ModCatalog catalog, IReadOnlyList<string> enabled, string loaded)
+    public MapDecision Decide(MapUse? use)
     {
+        var decision = Peek(use);
+        if (decision.Step != MapStep.Enter) return decision;
+        var (script, without, hash) = decision.Entered;
+        if (declined != hash) declined = null;
+        Admission.Map = decision.Map.Path;
+        Admission.ScriptAllowed = script;
+        Admission.CodeDeclined = without;
+        return decision;
+    }
+
+    /// <summary>
+    /// <see cref="Decide"/> without entering: what would come before the map, for a screen that says so or chooses its way.
+    /// </summary>
+    public MapDecision Peek(MapUse? use)
+    {
+        var (catalog, enabled, loaded) = Installed();
         var map = use is null ? MapBrings.None : MapBrings.Of(vfs, use.Map);
         var set = MapModSet.For(map, catalog, enabled, withCode: true);
+        bool required = use is { CodeRequired: true };
         MapDecision Refused(MapModSet s) => new(MapStep.Refuse, map, s, map.Problems.Errors.Concat(s.Problems.Errors).ToList());
         if (map.Problems.HasErrors || set.Problems.HasErrors) return Refused(set);
 
@@ -129,19 +237,17 @@ public sealed class MapGate
         bool runs = set.Code.Count > 0 || use is { RunsScript: true } && map.Scripts.Count > 0;
         var hash = hasCode ? map.CodeHash(set.Code) : "";
         bool allowed = !hasCode || Always == MapAnswer.Allow || consents.Allows(hash);
-        bool without = !allowed && (Always == MapAnswer.Without || declined == hash);
-        if (runs && !allowed && !without) return new(MapStep.Ask, map, set, Array.Empty<Diagnostic>());
+        bool without = !allowed && !required && (Always == MapAnswer.Without || declined == hash);
+        if (runs && !allowed && required && Always == MapAnswer.Without)
+            return new(MapStep.Refuse, map, set, new[] { new Diagnostic("", DiagnosticSeverity.Error, map.Path, "its code was declined, and a game with other players needs it") }) { CodeRequired = true };
+        if (runs && !allowed && !without) return new(MapStep.Ask, map, set, Array.Empty<Diagnostic>()) { CodeRequired = required };
         if (without)
         {
             set = MapModSet.For(map, catalog, enabled, withCode: false);
             if (set.Problems.HasErrors) return Refused(set);
         }
         if (set.Key != loaded) return new(MapStep.Switch, map, set, Array.Empty<Diagnostic>());
-        if (declined != hash) declined = null;
-        Admission.Map = map.Path;
-        Admission.ScriptAllowed = allowed && map.Scripts.Count > 0;
-        Admission.CodeDeclined = without;
-        return new(MapStep.Enter, map, set, Array.Empty<Diagnostic>());
+        return new(MapStep.Enter, map, set, Array.Empty<Diagnostic>()) { Entered = (allowed && map.Scripts.Count > 0, without, hash) };
     }
 
     /// <summary>

@@ -58,6 +58,26 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
     /// The files of the package the map was read from or last saved to (its environment, scripts), or null for a new map.
     /// </summary>
     public byte[]? Package { get; init; }
+
+    /// <summary>
+    /// The mods the map carries and requires (map-editor.md §6.1).
+    /// </summary>
+    public MapMods Mods { get; init; } = MapMods.None;
+
+    /// <summary>
+    /// The player's mods and the loaded set.
+    /// </summary>
+    public Sadk.Engine.Mods.InstalledMods Installed { get; init; } = Sadk.Engine.Mods.InstalledMods.None;
+
+    /// <summary>
+    /// The map's C# script files as the next save writes them (map-editor.md §6.2).
+    /// </summary>
+    public IReadOnlyList<MapScriptFile> Scripts { get; init; } = [];
+
+    /// <summary>
+    /// The compiler of maps' scripts, or null without one.
+    /// </summary>
+    public Sadk.Engine.Mods.MapScriptBuild? ScriptBuild { get; init; }
 }
 
 /// <summary>

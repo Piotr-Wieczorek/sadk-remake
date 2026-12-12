@@ -50,6 +50,7 @@ static partial class Program
 
     static int VerifyCommand(Dictionary<string, string> opts)
     {
+        if (opts.GetValueOrDefault("map") is { Length: > 0 } one) return VerifyMap(opts, one);
         var (_, output) = Locate(opts);
         using var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));

@@ -500,7 +500,7 @@ points, unloading with Harmony unpatching and the leak check (§9.3) are the sam
   with the "tools project" properties of §7.1, so a node type gets its bridges and a missing `partial` is Godot's
   `GD0001` error, as in the editor. A game without them refuses a client part that defines a `GodotObject` type, naming
   the type, instead of loading a node whose `_Ready` would never be called.
-- **Cache.** The build (dll and portable PDB) is kept in `<user data>/cache/mods/<id>/<name>-<key>.dll`; the key is a
+- **Cache.** The build (dll and portable PDB) is kept in `<user data>/cache/mods/<id>/<name>-<key>.dll` (a map's script: `map-<name>` in place of the id); the key is a
   SHA-256 over the build rules' version, the engine version, the compiler's version, the part's side and name, every
   reference's identity (name and module version id; an image's name and content hash; the runtime as one identity of
   its version, runtime identifier and `System.Private.CoreLib`'s module version id), the analyzers' content hashes and
@@ -515,6 +515,8 @@ points, unloading with Harmony unpatching and the leak check (§9.3) are the sam
   peers with the same sources on the same game version run the same code. [inferred] Peers on different systems
   compile against their own builds of the same runtime release, whose API is the same; the cache key keeps each
   machine's builds apart.
+- **A map's C# script** ([map-editor.md](map-editor.md) §6.2) compiles with the same compiler, references and cache. `SourceRules` gives it usings and
+  checks of its own (a pass over the syntax trees, whose findings are listed with the compiler's) and counts in the cache key.
 - **Trust**: full, as for a built mod (§7.4).
 - [TODO] A changed file compiles its whole part again (one to a few seconds; no incremental compilation).
 
@@ -583,7 +585,12 @@ identity [implemented, sadk-remake 1ff850e].
 A map's bundled mods ([assets.md](assets.md) §7.1) belong to the match set while the map is played; they travel
 with the map.
 
-### 9.2 Joining [draft]
+### 9.2 Joining [draft; a map's mods implemented]
+
+**A room on a map with mods** [implemented: [map-editor.md](map-editor.md) §6.3]: host and players load the map's set before the room
+is opened or joined, and a room says which mods it plays with (`RoomNeeds`), so a refused player is told which mods differ instead of
+`!CHECKSUM MISMATCH`. The mods come from the player's own copy of the map or their own installation; fetching them from the host is the rest of this
+section:
 
 The host's simulation set wins, as with today's server mods (`server-mods` design, 2026-10-08):
 
@@ -613,11 +620,16 @@ whole; nothing of a mod may outlive its set:
   code is still referenced (a static event of the engine it never left, an object of it some screen still holds) is
   named; its code stays in memory until the game restarts, and the mods screen says so. Code that keeps mod objects
   must not outlive the set: a stack frame that holds a mod's object while unloading pins it, too;
-- the registry is rebuilt from scratch for the new set (data stage again; about a second for `core.game`'s property scripts).
+- the registry is rebuilt from scratch for the new set (data stage again).
+
+Measured in a release build (Linux, 2026-12-12; core.game, the menu, the map editor and one tool, with a map's source mod and its data mod
+coming and going; `map: the mod set switched …` in the log): unloading 104–109 ms on the way into a map and 211–259 ms on the way back, loading
+410–423 ms. A source mod that was not compiled before adds its compilation: 2.5 s for the first load.
 
 A different simulation set for a match (§9.2) is the same unload-and-load; the game does not restart. A map's own mods come and go
 this way [implemented: [map-editor.md](map-editor.md) §6.1]; the host switches between two frames, so no stack frame holds a
-mod's object.
+mod's object. What must outlive the set, such as the online lobby's connection, goes from the old set's overlay to the new one's
+through `ctx.Maps.Handover` (`SetHandover`): objects of the engine's and the base game's types, without handlers.
 
 ### 9.4 The base game's rules [implemented, sadk-remake 1ff850e]
 
@@ -651,10 +663,15 @@ Simulation mods turn a match into a modded match (§9.1).
 ## 10. Saves and mods [draft]
 
 - A save records the match set (identities and order), the registry checksum, the `startup` and `match` settings and
-  the engine version [implemented, sadk-remake 070fd2d, e04a758: remake part v4, `MatchIdentity` form 3; the mods' content
-  hash is open, with the multiplayer work].
+  the engine version, and the content hash of every mod that is not built in [implemented: `MatchIdentity`].
 - Loading needs the same simulation set; otherwise the game offers to restart into it (§9.3). A newer version of a
   mod loads a save if the save's version is at least the new version's `SaveCompatible`.
+- **The save of a match on a map with mods of its own** [implemented] loads the map's set first ([map-editor.md](map-editor.md) §6.1): the
+  save names its map (`SaveGame.ReadStart`), and the package is asked as when the map is entered. The save has its own ground and
+  state; the scripts, texts and mods are those of the package as it is now. When something is not what the save was made with, the
+  message list says so and the match goes on: the package changed (`LoadedMap.SinceSave`), it is gone (the match then runs without
+  its script and mods), a mod has another version or other files (`World.ChangedMods`), a mod is missing (`World.MissingMods`). A replay
+  refuses a changed package, since its result would be another.
 - Saved state is keyed by registry keys and component type names, never by runtime indices, so an added entry does
   not shift anything. Each component state writes a version number with its `Save` and reads older versions in
   `Load`.

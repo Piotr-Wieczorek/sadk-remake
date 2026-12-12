@@ -59,6 +59,11 @@ public sealed class ModHost
     public MapAdmission? EnteredMap { get; init; }
 
     /// <summary>
+    /// What maps bring and need of mods, handed to every mod's context (<see cref="ModContext.Maps"/>); null in a run without modes.
+    /// </summary>
+    public MapGate? Maps { get; init; }
+
+    /// <summary>
     /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
     /// Godot's source generators (the game passes them, <c>GameMods</c>).
     /// </summary>
@@ -283,6 +288,7 @@ public sealed partial class ModSet : IModObjects
                 Assets = host.AssetCache,
                 Text = host.Text,
                 EnteredMap = host.EnteredMap,
+                Maps = host.Maps,
                 Registry = Registry,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
@@ -373,7 +379,14 @@ public sealed partial class ModSet : IModObjects
         // a world takes the set's simulation patches again when it is made, so a patch made after the load is caught (P7, P8)
         catalog.PatchSource = SimulationPatches;
         Simulation = catalog;
-        MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
+        MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>())
+        {
+            // a map's C# script compiles against what the set's source mods do, and the simulation code of them all; both are
+            // asked when it is compiled and loaded, and answer nothing once the set is gone
+            Code = new MapScriptBuild(host.Sources,
+                () => mods.SelectMany(m => m.SimulationCode.Select(asm => ReferenceTo(m, asm))).ToList(),
+                name => mods.SelectMany(m => m.SimulationCode).FirstOrDefault(a => a.GetName().Name == name.Name), host.Log),
+        };
         foreach (var m in mods)
         {
             m.Context.Simulation = catalog;

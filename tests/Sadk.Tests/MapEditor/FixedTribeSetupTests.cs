@@ -61,6 +61,36 @@ public sealed class FixedTribeSetupTests
         Assert.Equal(Tribe("scots"), setup.TribeOfRow(1));
     }
 
+    /// <summary>
+    /// A map with tribes of a mod that is loaded with the map only: shown by the name the map notes, and every row may choose them.
+    /// </summary>
+    [Fact]
+    public void ATribeOfTheMapsModIsOfferedByTheNameTheMapNotes()
+    {
+        if (!MatchKit.Available) return;
+        const int vikings = 0x5f0c21aa, unnamed = 0x5f0c21ab;
+        var map = MatchKit.Map(MapName).Map;
+        (map.Info.PlayerController[1], map.Info.PlayerController[2]) = (1, 1);
+        map.Info.Players[1] = map.Info.Players[1] with { Tribe = vikings };
+        map.Info.Players[2] = map.Info.Players[2] with { Tribe = unnamed };
+        var content = new MapContent([new MapContentRow(BaseKinds.Tribe, vikings, "vikings", "Viking", "vikings", 1)]);
+        var setup = new FreeGameSetup(MatchKit.Registry);
+        int own = setup.Tribes.Count;
+        setup.SetMap("maps/valley.sadkmap", map, content);
+        Assert.Equal([("vikings", "Viking"), ("5f0c21ab", "!core.game.freegame.maptribe")], setup.MapTribes.Select(t => (t.Key, t.Text)));
+        Assert.Equal((own, own + 1), (setup.TribeEntry(1), setup.TribeEntry(2)));
+        setup.SetTribe(0, own);
+        Assert.Equal(vikings, setup.TribeOfRow(0));
+        var slots = setup.SlotSpec().Split(',');
+        Assert.StartsWith("human:vikings:", slots[0]);
+        Assert.StartsWith("computer:vikings:", slots[1]);
+        Assert.StartsWith("computer:5f0c21ab:", slots[2]);
+        // the next map does not have them
+        setup.SetMap(MapName, MatchKit.Map(MapName).Map);
+        Assert.Empty(setup.MapTribes);
+        Assert.Equal((0, setup.TribeOf(0)), (setup.TribeEntry(0), setup.TribeOfRow(0)));
+    }
+
     [Fact]
     public void ARoomShowsItForTheSlotOnTheStartPosition()
     {

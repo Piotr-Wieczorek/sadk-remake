@@ -69,6 +69,8 @@ public sealed class IntentBus
     Mode? current;
     IntentDeclaration? currentDecl;
     Intent? startInto;
+    // the map of the overlay a start goes on to: the mode entered under it keeps the overlay's mods
+    MapUse? mapAbove;
 
     public IntentBus(IIntentHost host) => this.host = host;
 
@@ -85,7 +87,8 @@ public sealed class IntentBus
     /// <summary>
     /// Asked before a mode is entered, while the mode that runs is still shown: the mode's id, the map it enters
     /// (<see cref="IMapMode"/>, null for a mode without one) and the intent. False keeps the mode out; whoever asked brings the
-    /// intent back when the mode may be entered (docs/remake/map-editor.md §6.3). The engine's shell is entered unasked.
+    /// intent back when the mode may be entered (docs/remake/map-editor.md §6.3). The engine's shell is entered unasked. Asked too
+    /// before an overlay that is an <see cref="IMapMode"/> opens or is opened again.
     /// </summary>
     public Func<string, MapUse?, Intent, bool>? Gate { get; set; }
 
@@ -134,6 +137,7 @@ public sealed class IntentBus
     {
         lock (queue) queue.Clear();
         startInto = null;
+        mapAbove = null;
         for (int i = overlays.Count - 1; i >= 0; i--)
             if (overlays[i].Decl.Owner != IntentTable.Engine) CloseAt(i);
         if (current is not null && currentDecl?.Owner != IntentTable.Engine) Leave();
@@ -150,7 +154,7 @@ public sealed class IntentBus
     /// <summary>
     /// <c>engine.start</c> for a set loaded while the player was on the way into a mode (a map's mods,
     /// docs/remake/map-editor.md §6.1): its listeners run as at the game's start (a mod adds its menus there), and the given
-    /// intent goes on in place of the first mode they would enter.
+    /// intent goes on in place of the first mode they would enter; an overlay's goes on over that mode.
     /// </summary>
     public void StartInto(Intent into)
     {
@@ -271,6 +275,11 @@ public sealed class IntentBus
         if (ev.Id == EngineIds.Start && startInto is { } into)
         {
             startInto = null;
+            if (table.Resolve(into.Key) is { Kind: IntentKind.Overlay } overlay && best is { } under)
+            {
+                mapAbove = MapOf(overlay, into);
+                Emit(under.Intent);
+            }
             Emit(into);
         }
         else if (best is { } b)
@@ -318,7 +327,7 @@ public sealed class IntentBus
 
     void Enter(IntentDeclaration decl, Intent args)
     {
-        if (decl.Id != EngineIds.Shell && Gate is { } gate && !gate(decl.Id, MapOf(decl, args), args)) return;
+        if (decl.Id != EngineIds.Shell && Gate is { } gate && !gate(decl.Id, MapOf(decl, args) ?? mapAbove, args)) return;
         for (int i = overlays.Count - 1; i >= 0; i--)
             if (!overlays[i].Decl.Keep) CloseAt(i);
         Leave();
@@ -342,7 +351,7 @@ public sealed class IntentBus
         host.ShowMode(mode);
     }
 
-    // the map the mode would enter: asked on an object of its own, since the one entered is made after the running mode is left
+    // the map the mode or overlay would enter: asked on an object of its own, since the one entered is made after the running mode is left
     MapUse? MapOf(IntentDeclaration decl, Intent args)
     {
         if (decl.Class is not { } type || !typeof(IMapMode).IsAssignableFrom(type)) return null;
@@ -350,7 +359,7 @@ public sealed class IntentBus
         catch (Exception e)
         {
             // the mode reports what it cannot read itself
-            host.LogError($"intents: the mode {decl.Id} cannot say which map it enters: {Unwrap(e)}");
+            host.LogError($"intents: {decl.Id} cannot say which map it enters: {Unwrap(e)}");
             return null;
         }
     }
@@ -368,6 +377,12 @@ public sealed class IntentBus
 
     void Open(IntentDeclaration decl, Intent args)
     {
+        if (Gate is { } gate && decl.Class is { } type && typeof(IMapMode).IsAssignableFrom(type))
+        {
+            var map = MapOf(decl, args);
+            mapAbove = null;
+            if (!gate(decl.Id, map, args)) return;
+        }
         int at = overlays.FindIndex(o => o.Decl.Id == decl.Id);
         if (at >= 0)
         {

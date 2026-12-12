@@ -245,7 +245,7 @@ public sealed class ResizeDialog(EditorContext context, Func<EditorView?> view) 
             var cut = MapResize.Cut(Source(), Context.Edit.Points.All, plan, Context.Registry);
             if (cut.Count > 0) notes.Add(Locale.Fetch("!core.mapeditor.resize.cut"));
             notes.AddRange(cut.Select(n => "• " + n.Text));
-            notes.AddRange(MapResize.ScriptNotes(Context.Session.Loaded).Select(n => "• " + n.Text));
+            notes.AddRange(MapResize.ScriptNotes(Context.Session.Loaded, Context.Session.Scripts).Select(n => "• " + n.Text));
         }
         notesLabel!.Text = string.Join("\n", notes);
     }

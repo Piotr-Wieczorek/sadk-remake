@@ -21,6 +21,10 @@ namespace Core.Game.MapScript;
 /// with the tick counter at −1; <c>onLogicTick(tick)</c> as the last step of every tick (<c>GameScript_CallOnLogicTick</c>
 /// S 005b20d0), part of the deterministic tick: it may change the simulation and draw random numbers.
 /// <para>
+/// A map whose script is C# has one object of its class in place of the Lua state (<see cref="MapScript"/>,
+/// <c>MapScriptSystem.Code.cs</c>), called at the same places.
+/// </para>
+/// <para>
 /// The system also holds the script-owned state the original saves (<c>GameScript_Store</c> S 005b0f30): the flag that
 /// gates the button events, the script path, the <c>sd_</c> store (<see cref="Data"/>) and the 40 quest slots
 /// (<see cref="Quests"/>; slot 0 is also the victory code's). A world without a script keeps the store empty and the slots
@@ -58,7 +62,7 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     /// <summary>
     /// A map script runs.
     /// </summary>
-    public bool HasScript => Lua is not null && ScriptPath.Length > 0;
+    public bool HasScript => code is not null || (Lua is not null && ScriptPath.Length > 0);
 
     /// <summary>
     /// Flag S 0088b314: set from <c>GameScript_InitMapScript</c> to <c>GameScript_DestroyMapScript</c>; gates the button events
@@ -84,9 +88,9 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     public IReadOnlyList<string> Reports => reports;
 
     /// <summary>
-    /// The Lua errors raised so far (every occurrence).
+    /// The script's errors so far (every occurrence).
     /// </summary>
-    public int ErrorCount => Lua?.ErrorCount ?? 0;
+    public int ErrorCount => codeErrors + (Lua?.ErrorCount ?? 0);
 
     IReadOnlyDictionary<string, int> IMapScriptView.ScriptData => Data;
 
@@ -114,8 +118,11 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     {
         switch (phase)
         {
-            case WorldBuildPhase.MapScript when build.Script is { } script:
-                Load(script);
+            case WorldBuildPhase.MapScript when build.Script is { Code: not null } script:
+                if (build.Setup.RunsMapScript) LoadCode(script);
+                break;
+            case WorldBuildPhase.MapScript when build.Script is { Script: { } chunk } script:
+                Load(script, chunk);
                 break;
             case WorldBuildPhase.Started:
                 CallIfDefined("onStarted");
@@ -143,6 +150,7 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     /// </summary>
     public bool CallIfDefined(string name, params object?[] args)
     {
+        if (compiled is not null) return CallCode(name, args);
         if (!HasScript || !Lua!.HasFunction(name)) return false;
         return Lua.Call(name, args).Ok;
     }
@@ -186,7 +194,7 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     /// </summary>
     public void Log(string line) => source?.Log?.Invoke($"map script: {line}");
 
-    void Load(MapScriptSource script)
+    void Load(MapScriptSource script, MapScriptFile chunk)
     {
         source = script;
         var lua = LuaState.Create(LuaContext.Match, LuaProfile.Original, script.Support.Libraries, OnLuaLog,
@@ -198,7 +206,7 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
         lua.Install(new DefaultLibrary());
         var info = World.TryGetSystem<MapSystem>(out var map) ? map.Info : null;
         ScriptPath = OriginalScriptPath(info?.MapType ?? World.Setup.MapType, World.Setup.MapType, info?.Name ?? "");
-        lua.RunChunk(script.Script.Code, script.Script.Name);
+        lua.RunChunk(chunk.Code, chunk.Name);
     }
 
     /// <summary>

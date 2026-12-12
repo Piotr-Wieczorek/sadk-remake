@@ -265,6 +265,7 @@
 !engine.mods.title	Mods
 !engine.mapcode.title	Diese Karte bringt eigenen Code mit
 !engine.mapcode.text	„{0}“ bringt mit:\n\n{1}\n\nBeim Laden läuft Code des Kartenautors auf deinem Computer und darf alles, was das Spiel darf. Lade ihn nur, wenn du der Quelle der Karte vertraust. Ohne ihn funktioniert die Karte vielleicht nicht so, wie ihr Autor es vorsah.
+!engine.mapcode.textmatch	„{0}“ bringt mit:\n\n{1}\n\nBeim Laden läuft Code des Kartenautors auf deinem Computer und darf alles, was das Spiel darf. Lade ihn nur, wenn du der Quelle der Karte vertraust. In einem Spiel mit anderen läuft er bei allen: Ohne ihn kannst du nicht mitspielen.
 !engine.mapcode.mod	Mod {0} {1}
 !engine.mapcode.script	Skript {0}
 !engine.mapcode.allow	Code laden
@@ -275,6 +276,25 @@
 !engine.map.modsfailed	Die Mods der Karte konnten nicht geladen werden:\n\n{0}
 !engine.map.loadingmods	Die Mods der Karte werden geladen …
 !engine.map.unloadingmods	Deine eigenen Mods werden wieder geladen …
+!engine.map.missing.notinstalled	Die Mod {0} ({1}) ist nicht installiert.
+!engine.map.missing.otherversion	Die Mod {0} wird in einer anderen Version gebraucht: {1}. Installiert ist {2}.
+!engine.map.missing.otherbuild	Die Mod {0} {2} ist in einem anderen Build installiert, als die Karte sie braucht.
+!engine.map.line.missing	Fehlende Mods: {0}
+!engine.map.line.broken	Die Mods der Karte sind nicht lesbar
+!engine.map.line.script	Mit eigenem Skript
+!engine.map.line.mods	Mit Mods: {0}
+!engine.map.line.modsandscript	Mit Mods: {0}, und eigenem Skript
+!engine.map.full.carried	{0} {1}: ist in der Karte
+!engine.map.full.installed	{0} {1}: deine eigene Kopie wird benutzt
+!engine.map.full.required	{0} {1}: wird gebraucht, ist installiert
+!engine.map.content.row	{0} × {1} (Mod {2})
+!engine.map.content.section	{0} (Mod {1})
+!engine.map.content.tribe	Spieler {0} spielt das Volk {1} der Mod {2}, die nicht geladen ist.
+!engine.map.content.tribeunknown	Spieler {0} spielt ein Volk, das keine deiner Mods hat.
+!engine.versions.any	jede Version
+!engine.versions.only	nur {0}
+!engine.versions.from	ab {0}
+!engine.versions.before	ab {0}, vor {1}
 !engine.message.ok	OK
 !engine.graphics.Buildings	Gebäude
 !engine.graphics.Buildings.lod	Gebäudedetail

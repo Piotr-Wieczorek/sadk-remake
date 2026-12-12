@@ -75,6 +75,13 @@ public sealed class FreeGameSetup
     public IReadOnlyList<string> Tribes { get; }
 
     /// <summary>
+    /// The tribes the map gives its players and no loaded mod has: those of the mods it brings or needs, which are loaded when the match is
+    /// entered (docs/remake/map-editor.md §6.1). Entries of the tribe combo after <see cref="Tribes"/>, so every row may choose them; another
+    /// tribe of such a mod is not offered, since nothing names it before the mod is loaded.
+    /// </summary>
+    public IReadOnlyList<MapTribe> MapTribes { get; private set; } = Array.Empty<MapTribe>();
+
+    /// <summary>
     /// The chosen map: its package's logical path; null before a map was chosen.
     /// </summary>
     public string? Map { get; private set; }
@@ -153,7 +160,10 @@ public sealed class FreeGameSetup
     /// position, for the computers; the player keeps the tribe they chose).
     /// </para>
     /// </summary>
-    public void SetMap(string path, S2mMap map)
+    /// <param name="path">the package's logical path</param>
+    /// <param name="map">its world part</param>
+    /// <param name="content">what the map notes of its mods' content: the names of <see cref="MapTribes"/></param>
+    public void SetMap(string path, S2mMap map, MapContent? content = null)
     {
         Map = path;
         Width = map.Info.Width;
@@ -161,6 +171,13 @@ public sealed class FreeGameSetup
         StartPositions = map.Info.StartPositions.Select(p => new MapPos(p.X, p.Y)).ToArray();
         fixedTribes = FixedTribes.Of(map);
         var fromMap = MatchSetups.MapSlots(map);
+        MapTribes = fromMap.Take(StartPositions.Count).Where(s => s.Kind != SlotKind.Closed).Select(s => s.Tribe).Concat(fixedTribes.Values)
+            .Distinct().Where(t => t != -1 && !registry.TryGetById(BaseKinds.Tribe, t, out _))
+            .Select(t => content?.Find(BaseKinds.Tribe, t) is { } noted ? new MapTribe(t, noted.Key, noted.Name) : new MapTribe(t, $"{(uint)t:x8}", ""))
+            .ToList();
+        // a row that had chosen a tribe of the map before
+        for (int r = 0; r < Rows; r++)
+            if (tribeEntry[r] >= Tribes.Count) tribeEntry[r] = 0;
         for (int i = 0; i < slots.Length; i++) slots[i] = fromMap[i];
         slots[0] = slots[0] with { Kind = SlotKind.LocalHuman };
         for (int r = 0; r < Rows; r++)
@@ -168,7 +185,7 @@ public sealed class FreeGameSetup
             var s = slots[r];
             if (r > 0 && s.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman) s = s with { Kind = SlotKind.Closed };
             start[r] = r;
-            int? mapTribe = s.Kind == SlotKind.Computer && s.Tribe != -1 && Enumerable.Range(0, Tribes.Count).Any(t => TribeOf(t) == s.Tribe)
+            int? mapTribe = s.Kind == SlotKind.Computer && s.Tribe != -1 && Enumerable.Range(0, TribeCount).Any(t => TribeOf(t) == s.Tribe)
                 ? s.Tribe
                 : null;
             slots[r] = s with { Team = r, Tribe = mapTribe ?? TribeOf(tribeEntry[r]) ?? FallbackTribe };
@@ -188,7 +205,7 @@ public sealed class FreeGameSetup
     /// map fixes the tribe (<see cref="FixedTribe"/>) that tribe's, −1 for one the list does not have.
     /// </summary>
     public int TribeEntry(int row) => FixedTribe(row) is { } tribe
-        ? Enumerable.Range(0, Tribes.Count).Where(t => TribeOf(t) == tribe).DefaultIfEmpty(-1).First()
+        ? Enumerable.Range(0, TribeCount).Where(t => TribeOf(t) == tribe).DefaultIfEmpty(-1).First()
         : tribeEntry[row];
 
     /// <summary>
@@ -319,7 +336,7 @@ public sealed class FreeGameSetup
             SlotKind.RemoteHuman => "remote",
             _ => "closed",
         };
-        var tribe = registry.TryGetById(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : "";
+        var tribe = registry.TryGetById(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : MapTribes.FirstOrDefault(t => t.Id == s.Tribe)?.Key ?? "";
         return string.Create(CultureInfo.InvariantCulture, $"{kind}:{tribe}:{s.Team}:{s.AiLevel}:{s.Colour}");
     }));
 
@@ -340,23 +357,41 @@ public sealed class FreeGameSetup
     public static (float X, float Y) MarkerAt(MapPos start, int width, int height, float previewWidth, float previewHeight) =>
         (previewWidth * start.X / width, previewHeight * (height - start.Y - 1) / height);
 
+    int TribeCount => Tribes.Count + MapTribes.Count;
+
     void Refresh(int row)
     {
         var s = slots[row];
         if (s.Kind == SlotKind.Closed) typeEntry[row] = 0;
         else if (s.Kind == SlotKind.Computer && s.AiLevel is >= 0 and <= 2) typeEntry[row] = 1 + s.AiLevel;
-        for (int t = 0; t < Tribes.Count; t++)
+        for (int t = 0; t < TribeCount; t++)
             if (TribeOf(t) == s.Tribe) { tribeEntry[row] = t; break; }
     }
 
     /// <summary>
-    /// The tribe whose property name is the entry's (<c>FindTribeIdByName</c> S 00546050 over <see cref="Tribes"/>).
+    /// The tribe whose property name is the entry's (<c>FindTribeIdByName</c> S 00546050 over <see cref="Tribes"/>), or the one of
+    /// <see cref="MapTribes"/>.
     /// </summary>
     public int? TribeOf(int entry)
     {
-        if (entry < 0 || entry >= Tribes.Count) return null;
+        if (entry < 0 || entry >= TribeCount) return null;
+        if (entry >= Tribes.Count) return MapTribes[entry - Tribes.Count].Id;
         foreach (var t in registry.Entries(BaseKinds.Tribe))
             if (t.Definition is TribeDef d && d.Name == Tribes[entry]) return t.Id;
         return null;
     }
+}
+
+/// <summary>
+/// A tribe the chosen map gives a player and no loaded mod has (<see cref="FreeGameSetup.MapTribes"/>).
+/// </summary>
+/// <param name="Id">the id the map stores</param>
+/// <param name="Key">its registry key, once its mod is loaded; the id in hex where the map does not note it</param>
+/// <param name="Name">its name as the map notes it (<see cref="MapContentRow.Name"/>); empty where it does not</param>
+public sealed record MapTribe(int Id, string Key, string Name)
+{
+    /// <summary>
+    /// What the combo shows: the name, or that it is the map's.
+    /// </summary>
+    public string Text => Name.Length > 0 ? Name : "!core.game.freegame.maptribe";
 }

@@ -265,6 +265,7 @@
 !engine.mods.title	Mods
 !engine.mapcode.title	This map brings its own code
 !engine.mapcode.text	"{0}" brings:\n\n{1}\n\nLoading it runs code from the map's author on your computer, with everything the game may do. Load it only if you trust where the map comes from. Without it the map may not work as its author intended.
+!engine.mapcode.textmatch	"{0}" brings:\n\n{1}\n\nLoading it runs code from the map's author on your computer, with everything the game may do. Load it only if you trust where the map comes from. In a game with other players everyone runs it: without it you cannot take part.
 !engine.mapcode.mod	Mod {0} {1}
 !engine.mapcode.script	Script {0}
 !engine.mapcode.allow	Load the code
@@ -275,6 +276,25 @@
 !engine.map.modsfailed	The map's mods could not be loaded:\n\n{0}
 !engine.map.loadingmods	Loading the map's mods …
 !engine.map.unloadingmods	Loading your own mods again …
+!engine.map.missing.notinstalled	The mod {0} ({1}) is not installed.
+!engine.map.missing.otherversion	The mod {0} is needed in another version: {1}. Version {2} is installed.
+!engine.map.missing.otherbuild	The mod {0} {2} is installed in another build than the one the map needs.
+!engine.map.line.missing	Missing mods: {0}
+!engine.map.line.broken	The map's mods cannot be read
+!engine.map.line.script	With its own script
+!engine.map.line.mods	With mods: {0}
+!engine.map.line.modsandscript	With mods: {0}, and its own script
+!engine.map.full.carried	{0} {1}: comes with the map
+!engine.map.full.installed	{0} {1}: your own copy is used
+!engine.map.full.required	{0} {1}: needed, installed
+!engine.map.content.row	{0} × {1} (mod {2})
+!engine.map.content.section	{0} (mod {1})
+!engine.map.content.tribe	Player {0} plays the tribe {1} of the mod {2}, which is not loaded.
+!engine.map.content.tribeunknown	Player {0} plays a tribe that none of your mods has.
+!engine.versions.any	any version
+!engine.versions.only	only {0}
+!engine.versions.from	{0} and later
+!engine.versions.before	{0} and later, before {1}
 !engine.message.ok	OK
 !engine.graphics.Buildings	Buildings
 !engine.graphics.Buildings.lod	Building detail

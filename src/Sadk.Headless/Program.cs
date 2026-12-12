@@ -57,6 +57,9 @@ namespace Sadk.Headless;
 ///     --desync-at changes one unit of this side's stock at a tick (a test switch) and the desync report names the system;
 ///     --ping sets the host's ping and net tick length period (0: none), --stall-timeout the seconds before a silent peer is
 ///     dropped (0: wait); exit code 0 in sync and equal, 3 a desync, 1 an error or a refusal
+///     every command on a map (world, replay, host, join --map=<name>, verify --map=<name>) loads the mods the map brings and needs
+///     (docs/remake/map-editor.md §6.1), a save's and a log's too; --map is a map of the installation or of the user folder's maps/ by
+///     its name, or a package's file; a map with code of its author's needs --map-code=allow (run it) or --map-code=without
 /// audit [--repo=<folder>] [--out=<file>] [--format=md|json]
 ///     the accessibility audit (mods.md §14.4) over the repository's sources: cross-system non-public calls, closed
 ///     dispatch over content, sealed and static extension points, entity state a mod cannot set, fixed limits, unmarked
@@ -99,6 +102,11 @@ static partial class Program
                 _ => Usage(),
             };
         }
+        catch (Sadk.Engine.Simulation.MissingTribeException e)
+        {
+            Console.Error.WriteLine($"error: {e.Message}: the map's tribe is of a mod that is not loaded; --slots gives the player another");
+            return 1;
+        }
         catch (Exception e) when (e is DirectoryNotFoundException or InvalidOperationException)
         {
             Console.Error.WriteLine(e.Message);
@@ -111,6 +119,7 @@ static partial class Program
         Console.Error.WriteLine($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
         Console.Error.WriteLine("usage: Sadk.Headless convert|check [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>] [--accept-differences]");
         Console.Error.WriteLine("       Sadk.Headless verify [--install=<game folder>] [--out=<folder>] [--game-folder=<folder>]");
+        Console.Error.WriteLine("       Sadk.Headless verify --map=<name or file.sadkmap> [--map-code=allow|without] [--enable=<id>,<id>]");
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
         Console.Error.WriteLine("       Sadk.Headless reference --install=<original> --name=<id> [--exe-kind=<kind>] [--drm-free=<exe>] [--description=<text>] --out=<file.json.gz>");
         Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--profile=<name>] [--setting=<name>=<value>;...] [--mod=<id>]");
@@ -120,6 +129,7 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
         Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>]");
+        Console.Error.WriteLine("       a map's own mods are loaded with it (world, replay, host, join); --map-code=allow|without says whether its code runs");
         Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
         Console.Error.WriteLine("       Sadk.Headless defs [--to=<folder>] [--install=<game folder>] [--out=<conversion>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
         Console.Error.WriteLine("       Sadk.Headless defs --guide=<file.md>");

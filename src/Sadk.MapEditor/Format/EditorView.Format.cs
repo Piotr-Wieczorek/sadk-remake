@@ -37,6 +37,10 @@ public sealed partial class EditorView
             Catalog = c.Mod.Simulation,
             OtherMaps = original ? OriginalChecks.OtherMaps(vfs, s.PackagePath, TestPlayMaps.LayerName) : [],
             Package = package,
+            Mods = s.Mods,
+            Installed = c.Mod.Maps?.Installed() ?? Sadk.Engine.Mods.InstalledMods.None,
+            Scripts = s.ReadScriptFolder(),
+            ScriptBuild = c.Mod.MatchScripts?.Code,
         };
     }
 

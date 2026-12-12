@@ -95,8 +95,9 @@ public sealed partial class LobbyBrowseGameDialog : Control
             Position = new Vector2(36, 448),
             Size = new Vector2(Math.Max(100, dialog.Size.X - 72), 22),
             HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
+            MouseFilter = MouseFilterEnum.Pass,
             AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
         UiFonts.StyleLayout(statusLabel, "Body_Arial");
         if (bodySize is { } fs) statusLabel.AddThemeFontSizeOverride("font_size", fs);
@@ -111,6 +112,12 @@ public sealed partial class LobbyBrowseGameDialog : Control
     }
 
     public event Action<LobbyGameInfo, string?>? JoinRequested;
+
+    /// <summary>
+    /// What a listed room asks of this player; null for one that says nothing.
+    /// </summary>
+    public Func<LobbyGameInfo, RoomVerdict?>? Check { get; set; }
+
     public event Action? CreateRequested;
     public event Action? CloseRequested;
 
@@ -144,7 +151,7 @@ public sealed partial class LobbyBrowseGameDialog : Control
     public void SetStatus(string text, bool isError = false)
     {
         if (statusLabel is null) return;
-        statusLabel.Text = text;
+        statusLabel.Text = statusLabel.TooltipText = text;
         statusLabel.SelfModulate = isError ? new Color(1f, 0.35f, 0.35f, 1f) : new Color(0.95f, 0.92f, 0.78f, 1f);
     }
 
@@ -190,6 +197,8 @@ public sealed partial class LobbyBrowseGameDialog : Control
     {
         selectedServerId = index >= 0 && index < displayed.Count ? displayed[index].ServerId : 0;
         UpdateDetails();
+        // what the room needs, as far as this player has not got it or should know it
+        if (SelectedGame is { } game && Check?.Invoke(game) is { Text.Length: > 0 } verdict) SetStatus(verdict.Text, verdict.Step == RoomStep.Refuse);
     }
 
     void UpdateDetails()

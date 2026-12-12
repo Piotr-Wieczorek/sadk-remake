@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using Sadk.Engine;
+using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
 namespace Core.MapEditor;
@@ -71,8 +72,10 @@ public static class MapPackages
     /// keys (kept while the name is), script profile and version (counted up) are taken over</param>
     /// <param name="format">the map's format (map-editor.md §6.4): an Original-format package keeps only what the original files
     /// hold of the companions (<see cref="OriginalFiles.KeepOriginal"/>) and requires no mods</param>
+    /// <param name="requiredMods">the manifest's <c>RequiredMods</c> (<see cref="MapMods.RequiredXml"/>); null: the previous manifest's</param>
+    /// <param name="content">what the map uses of mods' content (<see cref="ModUses.ToNote"/>); null: the previous manifest's</param>
     public static byte[] Build(string name, S2mMap map, byte[]? preview, XElement? editor, IReadOnlyDictionary<string, byte[]> companions,
-        XElement? previous, MapFormat format = MapFormat.Remake)
+        XElement? previous, MapFormat format = MapFormat.Remake, XElement? requiredMods = null, MapContent? content = null)
     {
         if (format == MapFormat.Original) companions = OriginalFiles.KeepOriginal(companions);
         map.Info.Name = name;
@@ -86,7 +89,8 @@ public static class MapPackages
             foreach (var s in map.Sections) files[s.Path] = s.Bytes;
         if (preview is not null) files["preview.png"] = preview;
         if (editor is not null) files[EditorFile] = Xml(editor);
-        files["map.xml"] = Xml(Manifest(name, map, previous, ContentHash(files), files.ContainsKey($"script/{name}.lua"), format));
+        previous = ScriptFiles.NoteApi(previous, files.Keys);
+        files["map.xml"] = Xml(Manifest(name, map, previous, ContentHash(files), files.ContainsKey($"script/{name}.lua"), format, requiredMods, content));
         return Zip(files);
     }
 
@@ -94,11 +98,11 @@ public static class MapPackages
     /// The manifest (assets.md §7, the fields the converter writes): <c>id</c> the map info's UUID, <c>name</c>, <c>version</c>,
     /// <c>contentHash</c>, <c>format</c>, <c>type</c>, <c>players</c> (the start positions), <c>width</c>, <c>height</c>,
     /// <c>originalClients</c> false (a remake package), <c>scriptApi</c> when the map has a script, the title and description keys
-    /// of the package it came from when the name is the same, and the required mods (none in version 1); <c>mapFormat</c> the
+    /// of the package it came from when the name is the same, the required mods and the mods' content the map uses (<see cref="MapContent"/>); <c>mapFormat</c> the
     /// map's format (<see cref="MapFormats"/>), and for the Original format <c>originalClients</c> true and no required mods.
     /// </summary>
     public static XElement Manifest(string name, S2mMap map, XElement? previous, string contentHash, bool hasScript,
-        MapFormat format = MapFormat.Remake)
+        MapFormat format = MapFormat.Remake, XElement? requiredMods = null, MapContent? content = null)
     {
         bool sameName = previous is not null && string.Equals((string?)previous.Attribute("name"), name, StringComparison.Ordinal);
         int version = int.TryParse((string?)previous?.Attribute("version"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && sameName ? v + 1 : 1;
@@ -114,13 +118,14 @@ public static class MapPackages
             new XAttribute("height", map.Height),
             new XAttribute("originalClients", format == MapFormat.Original ? "true" : "false"),
             new XAttribute(MapFormats.Attribute, MapFormats.Name(format)));
-        if (hasScript) e.Add(new XAttribute("scriptApi", (string?)previous?.Attribute("scriptApi") ?? "original"));
+        if (hasScript || ScriptFiles.HasApi(previous)) e.Add(new XAttribute("scriptApi", (string?)previous?.Attribute("scriptApi") ?? "original"));
         if (sameName)
         {
             if ((string?)previous!.Attribute("titleKey") is { } title) e.Add(new XAttribute("titleKey", title));
             if ((string?)previous.Attribute("descriptionKey") is { } description) e.Add(new XAttribute("descriptionKey", description));
         }
-        e.Add(previous?.Element("RequiredMods") is { } mods && format == MapFormat.Remake ? new XElement(mods) : new XElement("RequiredMods"));
+        e.Add((requiredMods ?? previous?.Element("RequiredMods")) is { } mods && format == MapFormat.Remake ? new XElement(mods) : new XElement("RequiredMods"));
+        if (format == MapFormat.Remake && (content ?? MapContent.Read(previous)).ToXml() is { } uses) e.Add(uses);
         return e;
     }
 

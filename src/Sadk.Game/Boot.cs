@@ -167,8 +167,9 @@ public partial class Boot : Node
         mapEntry = new MapEntry(this, bus, new MapGate(GameAssets.Vfs, MapConsents.Load(UserData.Root))
         {
             Always = Args.GetValueOrDefault("map-code") switch { "allow" => MapAnswer.Allow, "without" => MapAnswer.Without, _ => null },
+            Installed = () => new InstalledMods(GameMods.Catalog, GameMods.PlayerSet, GameMods.MapSet),
         });
-        GameMods.EnteredMap = mapEntry.Gate.Admission;
+        GameMods.Maps = mapEntry.Gate;
         bus.HostOverlay(EngineIds.MapCode, () => new MapCodeOverlay(mapEntry));
         bus.HostOverlay(EngineIds.Message, () => new MessageOverlay());
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
@@ -206,13 +207,18 @@ public partial class Boot : Node
     public override void _Process(double delta)
     {
         if (mapEntry?.Busy == true) mapEntry.Step();
-        else GameMods.Intents?.Pump();
+        else
+        {
+            GameMods.Intents?.Pump();
+            if (mapEntry?.Busy == false) mapEntry.Settle();
+        }
         if (PresentationClock.Current.Real >= saveAt) SaveSettings();
     }
 
     public override void _ExitTree()
     {
         if (!double.IsNaN(saveAt)) SaveSettings();
+        mapEntry?.Settle();
     }
 
     /// <summary>

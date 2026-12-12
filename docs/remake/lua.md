@@ -469,6 +469,64 @@ finished depot crashes it). The remake guards them and raises a Lua error instea
 | `menu.addSacrifice(p, s, notify)` | SIM + MSG | offer list (not saved); the campaign passes `true` from quest callbacks, so the message is sent, and `false` from `onLoaded` [data] | 5 |
 | `menu.startCinematic` | UI + SIM | opens the cinematic screen and runs `BeginCinematic` (AI, chests off, `cinematicActive`, sacrifices paused) inside the calling tick; the end comes back as `CinematicFinished` (§4.3) | 1 |
 
+### 5.4 The same in a C# map script [implemented]
+
+A map's C# script ([map-editor.md](map-editor.md) §6.2) is a class derived from `Core.Game.MapScript.MapScript`. Its methods and the functions
+of `logic` and `menu` run the same operations (`MapOperations` and the systems). `MapCodeTests` keeps the table complete. Members without a type are `MapScript`'s;
+`quest.` is a `MapQuest`, `computer.` a `MapComputer` (`Computer(player)`), `building.`, `settler.` and `npc.` are the marked surface's.
+
+| Lua | C# |
+|---|---|
+| `getTick`, `getSpeed`, `getRandom` | `Tick`, `Seconds`; `GameSpeed`; `RandomNumber(from, to)`, `Chance(percent)` |
+| `pl_getUser` | none: which player sits at this machine differs between the machines. `HumanPlayers`, and `Tell` or `SendLetter` to one player |
+| `sd_setValue`, `sd_getValue` | members marked `[Saved]` |
+| `q_add`, `q_isValid`, `q_remove` | `AddQuest`, `FindQuest` or `GetQuest`, `quest.Remove` |
+| `q_finish`, `q_failed`, `q_reset`, `q_isFinished`, `q_isFailed` | `quest.Finish`, `.Fail`, `.Reopen`, `.IsFinished`, `.IsFailed` |
+| `q_hide`, `q_isVisible`, `q_updateInfo` | `quest.Hide`, `.Show`, `.IsVisible`, `.Progress` |
+| `victory_setupQuests` | `DecideByQuests`; a script also decides itself: `Win`, `Lose` |
+| `pl_getGoodAmount`, `pl_getMobileGoodAmount`, `pl_getProducedGoodCount` | `CountGoods`, `CountGoodsUnderWay`, `CountProduced` |
+| `pl_clearResource`, `pl_halfResources`, `pl_removeResource` | `ClearGoods`, `HalveGoods`, `TakeGoods` |
+| `pl_getBuildingCount`, `pl_getConstructionCount`, `pl_getBuildingProductivity`, `pl_getStreetCount` | `CountBuildings`, `BuildingSites(…).Count`, `Productivity`, `CountStreets` |
+| `pl_getRegionSize`, `pl_getMilitaryStrength`, `pl_hasCastle`, `pl_getTribe` | `CountLand`, `MilitaryStrength`, `HasCastle`, `PlayerOf(player).Tribe` |
+| `pl_hasReachedPlayer`, `pl_getReachedPlayerPosition`, `pl_isPlayerSpotted` | `HasReached`, `WhereReached`, `HasSeen` |
+| `pl_isAttacking`, `pl_isUnderAttack`, `pl_getPositionUnderAttack` | `IsAttacking`, `IsUnderAttack`, `BuildingUnderAttack` |
+| `pl_changePlayer`, `pl_changeTeam`, `pl_setName` | `GiveEverything`, `SetTeam`, `SetName` |
+| `pl_getSacrificeState`, `pl_sacrificeStarted`, `pl_sacrificeStartedOnContinent`, `pl_sendOrderSacrificeMessage` | `SacrificeProgress`, `IsSacrificeRunning` (with a cell: on its continent), `AnnounceSacrifice` |
+| `map_getTerritoryPlayerId`, `map_exploreArea`, `map_searchConstructionPlace`, `map_exchangePatternType` | `OwnerOf`, `Explore`, `FindPlace`, `ChangeGround` |
+| `map_createDoodad`, `map_removeDoodads`, `map_forEachDoodad` | `AddDoodad`, `RemoveDoodads`, `FindDoodads` |
+| `map_createDeposit`, `map_killDeposits`, `map_createChest` | `AddDeposit`, `RemoveDeposits`, `AddChest` |
+| `vi_isBuildingAtPosition`, `vi_getBuildingPosition`, `vi_getFirstBuildingPosition`, `vi_forEachBuilding` | `BuildingAt`, `Buildings(player, type)` and a building's `Cell` |
+| `vi_allBuildingsDestroyed`, `vi_countMilitaryBuildings`, `vi_isMilitaryBuildingAtContinent` | `CountBuildings(…) == 0`, `CountMilitaryBuildings`, `IsMilitaryOnContinent` |
+| `vi_destroyBuilding`, `vi_destroyBuildingsInArea`, `vi_changePlayerOfBuilding` | `Destroy`, `DestroyBuildings`, `GiveBuilding` |
+| `vi_enableProduction`, `vi_addGoodsToDepot` | `SetProduction`, `GiveGoods(building, good, amount)` |
+| `vi_isSacrificeBuildingAtContinent`, `vi_orderSacrifice`, `vi_startSacrifice` | `HasSacrificeBuilding`, `OrderSacrifice`, `MakeSacrifice` |
+| `se_createSettler`, `se_isSettlerOnPosition` | `AddSettler`, `SettlerAt` |
+| `se_moveNPCTo`, `se_moveNPCToFine`, `se_NPCLookAt` | `SendNpc`, `LookAt` |
+| `se_activateNPC`, `se_deactivateNPC` | none of its own: the `Npc` that `AddSettler` returns |
+| `na_createShip`, `na_destroyShip`, `na_sinkShipOnRoute`, `na_sendShip` | `AddShip`, `RemoveShip`, `SinkShip(ShipOnRoute(…))`, `SendShip` |
+| `na_getShipCount`, `na_isShipAtPosition`, `na_isShipAtRoutePosition`, `na_isShipOnRoute` | `Ships(player).Count`, `ShipAt`, `ShipOnRoute` |
+| `ai_enable`, `ai_disable`, `ai_isEnabled` | `StartComputer`, `computer.Stop`, `Computer(player) is not null` |
+| `ai_setAttackEnable`, `ai_allowAttack`, `ai_setAllowedAttackCount` | `computer.Attacks`, `.AttackBudget` |
+| `ai_forbidAttackingPlayer`, `ai_allowAttackingPlayer` | `computer.Spare`, `.SpareNoLonger` |
+| `ai_enableExpansion`, `ai_enableNeeds`, `ai_enableCoinProduction`, `ai_enableForesting` | `computer.Expands`, `.BuildsEconomy`, `.MakesCoins`, `.PlantsTrees` |
+| `ai_enableCatapultsLocal`, `ai_enableSacrifices`, `ai_enableShipConstruction` | `computer.BuildsCatapults`, `.MakesSacrifices`, `.BuildsShips` |
+| `ai_forbidHarborPosition`, `ai_allowHarborPosition` | `computer.ForbidHarbour`, `.AllowHarbour` |
+| `menu.addResource`, `menu.clearResources` | `GiveGoods`, `ClearGoods` |
+| `menu.createBuilding`, `menu.createBuildingWithSettler`, `menu.createStreet` | `Build`, `BuildManned`, `BuildStreet` |
+| `menu.lockBuilding`, `menu.unlockBuilding`, `menu.lockJob`, `menu.unlockJob` | `ForbidBuilding`, `AllowBuilding`, `ForbidSoldier`, `AllowSoldier`; saved, where Lua's are set again in `onLoaded` |
+| `menu.addSacrifice`, `menu.lockSacrifice`, `menu.unlockSacrifice` | `AddSacrifice`, `ForbidSacrifice`, `AllowSacrifice` |
+| `menu.addCinematicPage`, `menu.startCinematic` | `PlayCinematic(scenes)` |
+| `menu.createLetter`, `menu.openBookDialog`, `menu.addPage`, `menu.addPicture`, `menu.addTutorialPage` | `SendLetter`, `ShowBook`, `ShowBookWith`, `ShowTutorial` |
+| `menu.addMinimapSymbol`, `menu.removeMinimapSymbol` | `MarkOnMinimap`, `UnmarkOnMinimap` |
+
+**Left out**, because they arrange the local machine's screen, which is the interface's (a mod's client part): the other functions of
+`menu` (`allowActions`, `showMinimap`, `showSacrificeEffect`, `centerCursor`, `setPlayerColor`, `setMarkFlag`, `setLanguage`, the particles, the campaign menu's
+pages, `updateCinematic`, `addCutsceneDebugName`; `addDebriefing` and `addExtro` do nothing in the original either), and the tables `ui`, `gfx` and `txt`. `Default.CallScript` is another class in a file beside, and `Default.Wait` is
+`After`.
+
+**The callbacks** (§7): `onStarted`, `onLoaded` and `onCinematicFinished` are `OnStarted`, `OnLoaded` and `OnCinematicDone` at the same places of the tick; the
+tick's trigger pass is `OnTick` and the triggers `After`, `Every`, `When`, `On<TEvent>`; a sacrifice's script line is `OnSacrifice`, the interface's callbacks `OnInterface`.
+
 ## 6. The presentation tables
 
 ### 6.1 How they work [draft]

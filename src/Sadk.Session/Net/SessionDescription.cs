@@ -258,6 +258,12 @@ public sealed class SessionDescription
     public IReadOnlyList<(string Name, string Value)>? MatchSettings;
 
     /// <summary>
+    /// The remake's part: what the room needs of a player, its map and its mods (docs/remake/map-editor.md §6.3); null when the host does
+    /// not say (a headless host without a room, an earlier build).
+    /// </summary>
+    public RoomNeeds? Needs;
+
+    /// <summary>
     /// <c>EventGameInformation::GetSlotPlayerIndex</c> S 00413290: the slot's player index when <c>slot</c> is below
     /// <see cref="MaxPlayers"/> and not -1, else -1. The original indexes before its array for other negative values; the
     /// remake answers -1 (§9 hardening).
@@ -517,7 +523,7 @@ public sealed class SessionDescription
     }
 
     /// <summary>
-    /// The remake's part as one block: the setup in its format version and the match settings.
+    /// The remake's part as one block: the setup in its format version, the match settings and what the room needs.
     /// </summary>
     internal void WriteRemake(SimBinaryWriter w)
     {
@@ -525,7 +531,7 @@ public sealed class SessionDescription
         block.Bool(Setup is not null);
         if (Setup is not null)
         {
-            block.Int32(MatchSetup.FormatVersion);
+            block.Int32(Setup.Form);
             Setup.Write(block);
         }
         var settings = MatchSettings ?? Array.Empty<(string, string)>();
@@ -535,6 +541,7 @@ public sealed class SessionDescription
             block.String(name);
             block.String(value);
         }
+        block.String(Needs?.ToText() ?? "");
         w.Block(block.Written);
     }
 
@@ -550,5 +557,6 @@ public sealed class SessionDescription
         var settings = new List<(string, string)>(count);
         for (int i = 0; i < count; i++) settings.Add((block.String() ?? "", block.String() ?? ""));
         MatchSettings = settings;
+        Needs = RoomNeeds.Parse(block.String(), MapName);
     }
 }

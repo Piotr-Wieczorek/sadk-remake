@@ -7,7 +7,9 @@ namespace Core.Game.Rendering.Lobby;
 /// <summary>
 /// Lobby multiplayer map picker built from <c>lobby/ui/layout/lobbySelectMapDialog.xml</c>
 /// (<c>LobbyMenu::SelectMapDialog</c> S 00459cd0; <c>docs/sim/match-setup-room.md</c> §2.2, §3.4):
-/// lists all multiplayer (<c>MP_</c>) maps in colour <c>(0.8, 1.0, 0.8)</c>, confirms on OK or double click.
+/// lists all multiplayer (<c>MP_</c>) maps in colour <c>(0.8, 1.0, 0.8)</c>, confirms on OK or double click. The remake also lists
+/// the player's own maps and those of mods that have two or more start positions, whatever they are called, and says behind a map's
+/// title which mods it brings or needs (<see cref="Sadk.Engine.Mods.MapOutlook"/>), in red when one is missing.
 /// </summary>
 public sealed partial class LobbySelectMapDialog : Control
 {
@@ -16,21 +18,22 @@ public sealed partial class LobbySelectMapDialog : Control
     static readonly Color RowColour = new(0.8f, 1.0f, 0.8f, 1f);
 
     readonly List<FreeGameMap> mpMaps = new();
+    readonly Func<string, Sadk.Engine.Mods.MapOutlook?>? look;
     UiList? mapList;
     UiButton? okayButton;
     UiButton? abortButton;
 
     public LobbySelectMapDialog() { }
 
-    public LobbySelectMapDialog(UiBuilder ui, XDocument? layout, IReadOnlyList<FreeGameMap> maps, int? bodySize = null)
+    public LobbySelectMapDialog(UiBuilder ui, XDocument? layout, IReadOnlyList<FreeGameMap> maps, int? bodySize = null, Func<string, Sadk.Engine.Mods.MapOutlook?>? look = null)
     {
+        this.look = look;
         Name = "LobbySelectMapDialog";
         Visible = false;
         MouseFilter = MouseFilterEnum.Ignore;
         LobbyDialogHelper.RegisterKinds(ui);
 
-        foreach (var m in maps)
-            if (m.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase)) mpMaps.Add(m);
+        mpMaps.AddRange(maps.Where(Offered));
         if (mpMaps.Count == 0) mpMaps.AddRange(maps);
 
         var (dialog, _) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
@@ -53,12 +56,23 @@ public sealed partial class LobbySelectMapDialog : Control
 
     public event Action<FreeGameMap>? MapChosen;
 
+    /// <summary>
+    /// A room offers the map: a multiplayer map by its name, or a map that is not the installation's for two players or more.
+    /// </summary>
+    public static bool Offered(FreeGameMap map) =>
+        map.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase) || map.Added && map.Players >= 2;
+
     void Fill()
     {
         if (mapList is null) return;
         mapList.Clear();
         foreach (var m in mpMaps)
-            mapList.Add(m.Title, RowColour);
+        {
+            var mods = look?.Invoke(m.Path);
+            bool said = mods is { Line.Length: > 0 };
+            var row = mapList.Add(said ? $"{m.Title} · {mods!.Line}" : m.Title, said && mods!.Refused ? FreeGamePanel.MissingModColour : RowColour, fitted: said);
+            if (said) row.TooltipText = mods!.Full;
+        }
         LobbyDialogHelper.SetButtonEnabled(okayButton, false);
     }
 

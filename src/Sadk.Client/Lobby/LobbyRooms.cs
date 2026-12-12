@@ -46,11 +46,16 @@ public static class LobbyRooms
     /// <summary>
     /// The description a host announces its room with (<c>LobbyServerList_BuildGameDescription</c> S 0046a850,
     /// <see cref="LobbyGameInfo.BuildDescription"/>): the remake's protocol, the room's start resources, win condition, fog of
-    /// war and wager, and the names of the humans in its slots.
+    /// war and wager, the names of the humans in its slots, and what the room needs of a player (<see cref="RoomNeeds"/>).
     /// </summary>
     public static string Description(SessionDescription room) =>
         LobbyGameInfo.BuildDescription(NetSession.RemakeProtocolVersion, room.StartResources, room.WinCondition, room.FogOfWar, room.Wager,
-            HumanNames(room));
+            HumanNames(room), room.Needs?.ToText(RoomNeeds.EntryLength) ?? "");
+
+    /// <summary>
+    /// What a listed room needs of a player; null for one that does not say.
+    /// </summary>
+    public static RoomNeeds? NeedsOf(LobbyGameInfo game) => RoomNeeds.Parse(game.Needs, game.MapName);
 
     /// <summary>
     /// The names of the room's humans, in slot order.

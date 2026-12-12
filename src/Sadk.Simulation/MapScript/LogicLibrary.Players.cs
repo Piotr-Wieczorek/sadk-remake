@@ -220,15 +220,8 @@ public sealed partial class LogicLibrary
     /// nothing when there is none (the invalid cursor's x is −1).
     /// </summary>
     [LuaFunction("pl_getPositionUnderAttack", Class = BindingClass.Query)]
-    public LuaResult GetPositionUnderAttack(LuaArgs a)
-    {
-        if (ActivePlayer(a) is not { } p || Sys<MilitarySystem>() is not { } m) return LuaResult.None;
-        var village = Sys<VillageSystem>();
-        foreach (var f in m.Fights)
-            if (f.DefenderPlayer == p.Index && f.Target.IsValid && village?.ById(f.Target) is { } target)
-                return Position(target.Cell);
-        return LuaResult.None;
-    }
+    public LuaResult GetPositionUnderAttack(LuaArgs a) =>
+        ActivePlayer(a) is { } p && MapOperations.UnderAttack(World, p.Index) is { } target ? Position(target.Cell) : LuaResult.None;
 
     // ---- sacrifices (quests-sacrifices-stats.md §3.2.12)
 
@@ -260,14 +253,8 @@ public sealed partial class LogicLibrary
     public LuaResult SacrificeStartedOnContinent(LuaArgs a)
     {
         if (ActivePlayer(a) is not { } p || !ValidCell(a.Int(2), a.Int(3))) return LuaResult.None;
-        if (Sys<MapSystem>() is not { } map || Sys<SacrificeSystem>() is not { } sacrifices) return LuaResult.None;
-        int continent = map.ContinentAt(Cell(a, 2));
-        int id = a.Int(1);
-        var village = Sys<VillageSystem>();
-        foreach (var s in sacrifices.PlayerData(p.Index).Sacrifices)
-            if (s.DefinitionId == id && village?.ById(s.Building) is { } b && map.InMap(b.Cell) && map.ContinentAt(b.Cell) == continent)
-                return LuaResult.Of(true);
-        return LuaResult.None;
+        return Sys<MapSystem>() is { } map && MapOperations.SacrificeRunsOn(World, p.Index, a.Int(1), map.ContinentAt(Cell(a, 2)))
+            ? LuaResult.Of(true) : LuaResult.None;
     }
 
     /// <summary>
@@ -282,18 +269,11 @@ public sealed partial class LogicLibrary
     {
         int p = a.Int(0);
         if (!IsSlot(p) || Sys<PlayerTable>() is not { } table) return LuaResult.None;
-        SendToAllExcept(table, p, "!Player orders sacrifice", table[p].Name);
+        MapOperations.SendToAllExcept(World, p, "!Player orders sacrifice", table[p].Name);
         var def = Sys<SacrificeSystem>()?.Definition(a.Int(1))?.Definition as SacrificeDef
                   ?? throw new LuaBindingException($"no sacrifice definition {(uint)a.Int(1):x8}");
-        SendToAllExcept(table, p, "!Sacrifice ordered", def.Name);
+        MapOperations.SendToAllExcept(World, p, "!Sacrifice ordered", def.Name);
         return LuaResult.None;
-    }
-
-    static void SendToAllExcept(PlayerTable table, int except, string key, string arg)
-    {
-        for (int i = 0; i < PlayerTable.SlotCount; i++)
-            if (i != except && table[i].Active)
-                World.Emit(new MessagePosted(i, key, SacrificeMessageType, MapPos.None) { Args = new[] { arg } });
     }
 
     /// <summary>
@@ -318,64 +298,15 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.pl_changePlayer(from, to)</c> S 005ad4e0 → <c>NLogic::System::TransferPlayerAssets</c> S 00529040, inside one
-    /// map-update batch: the cells of <c>from</c>'s flags without a building or whose building is under construction, and the
-    /// paths of its streets that are not water streets (type 2), are remembered; the buildings transferred
-    /// (<see cref="VillageSystem.TransferAllBuildingsOfPlayer"/>); <c>from</c>'s settlers removed (<c>RemoveSettlersOfPlayer</c>
-    /// S 00654bd0: the six kind vectors in order, each in vector order); <c>from</c>'s flags removed, last to first; the remembered
-    /// flags placed for <c>to</c> (<c>Logic_PlaceFlag</c>) and the remembered streets built for <c>to</c> as land streets, each with a
-    /// carrier on it (<c>NNet::Street::SpawnCarrier</c> S 00668be0); the ships transferred
-    /// (<see cref="NavySystem.TransferShipsOfPlayer"/>). [deviation: crash] S 00668be0: the original's <c>SpawnCarrier</c> on a
-    /// street that could not be built would dereference null; here that street is skipped.
+    /// <c>logic.pl_changePlayer(from, to)</c> S 005ad4e0 → <c>NLogic::System::TransferPlayerAssets</c> S 00529040
+    /// (<see cref="MapOperations.TransferAssets"/>).
     /// </summary>
     [LuaFunction("pl_changePlayer", Class = BindingClass.Sim)]
     public LuaResult ChangePlayer(LuaArgs a)
     {
         if (ActivePlayer(a, 0) is not { } from || ActivePlayer(a, 1) is not { } to) return LuaResult.None;
-        var village = Sys<VillageSystem>();
-        var net = Sys<StreetNetSystem>();
-        var settlers = Sys<SettlerSystem>();
-        World.MapBatch.Begin();
-        var flagCells = new List<MapPos>();
-        var streetPaths = new List<List<MapPos>>();
-        if (net is not null)
-        {
-            foreach (var f in net.FlagsOf(from.Index))
-                if (!f.Building.IsValid || village?.ById(f.Building) is not { } fb || fb.UnderConstruction) flagCells.Add(f.Cell);
-            foreach (var s in net.Streets(from.Index))
-                if (s.StreetType != StreetType.Water) streetPaths.Add(s.Path.ToList());
-        }
-        village?.TransferAllBuildingsOfPlayer(from.Index, to.Index);
-        if (settlers is not null)
-            for (var kind = SettlerType.Worker; kind <= SettlerType.Npc; kind++)
-                foreach (var s in settlers.Of(kind).Where(s => s.Owner == from.Index).ToArray())
-                    settlers.RemoveSettler(s);
-        if (net is not null)
-        {
-            while (net.FlagsOf(from.Index) is { Count: > 0 } flags)
-                if (net.RemoveFlag(flags[^1].Id) < 0) break;
-            foreach (var cell in flagCells) net.LogicPlaceFlag(to.Index, cell);
-            foreach (var path in streetPaths)
-                if (net.BuildStreet(to.Index, path, StreetType.Land) is { } street) SpawnStreetCarrier(net, street);
-        }
-        Sys<NavySystem>()?.TransferShipsOfPlayer(from.Index, to.Index);
-        World.MapBatch.End();
+        MapOperations.TransferAssets(World, from.Index, to.Index);
         return LuaResult.None;
-    }
-
-    /// <summary>
-    /// <c>NNet::Street::SpawnCarrier</c> S 00668be0: a carrier of the street-carrier good (<c>good_helper</c>,
-    /// <see cref="GoodRulesDef.StreetCarrier"/>) created for the street's owner on its middle cell
-    /// (<c>NSettlers::System::CreateCarrier</c>), linked to the first slot (<c>StreetLink_LinkCarrierSlot78</c>) and set waiting
-    /// for a package (<c>Carrier::StartWaitForPackage</c>), with no walk.
-    /// </summary>
-    static void SpawnStreetCarrier(StreetNetSystem net, Street street)
-    {
-        if (World.Registry is not { } registry || Sys<SettlerSystem>() is not { } settlers || Sys<TransportSystem>() is not { } transport) return;
-        var good = registry.Entries(BaseKinds.Good).FirstOrDefault(e => GoodRulesDef.Of(e)?.StreetCarrier == true);
-        if (good is null || settlers.CreateSettler(street.Owner, street.Mid, good, false) is not Carrier carrier) return;
-        net.LinkCarrier(street, carrier.Id, 1);
-        carrier.SetStateAndStartMovie(transport.MoviesOf(carrier).WaitForPackage, SettlerStates.CarrierWaitForPackage);
     }
 
     /// <summary>
@@ -422,18 +353,7 @@ public sealed partial class LogicLibrary
     [LuaFunction("pl_removeResource", Class = BindingClass.Sim)]
     public LuaResult RemoveResource(LuaArgs a)
     {
-        if (ActivePlayer(a) is not { } p || Sys<VillageSystem>() is not { } village) return LuaResult.None;
-        var good = Good(a.Int(1));
-        int remaining = a.Int(2);
-        foreach (var b in village.DepotBuildings.ToArray())
-        {
-            if (remaining < 1) break;
-            if (!b.Finished || b.Owner != p.Index) continue;
-            int n = good is null ? 0 : b.OutputStock.GetCount(good);
-            if (remaining < n) n = remaining;
-            if (good is not null) b.OutputStock.RemoveEntry(good, n);
-            remaining -= n;
-        }
+        if (ActivePlayer(a) is { } p && Good(a.Int(1)) is { } good) MapOperations.RemoveGoods(World, p.Index, good, a.Int(2));
         return LuaResult.None;
     }
 }

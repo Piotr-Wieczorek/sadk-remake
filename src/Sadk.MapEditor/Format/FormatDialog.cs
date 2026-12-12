@@ -116,7 +116,8 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
     {
         var s = c.Session;
         byte[]? package = s.PackagePath is { } path && c.Render.Vfs.Find(path) is { } entry ? c.Render.Vfs.ReadAllBytes(entry) : null;
-        var found = RemakeOnly.Survey(s.Edit, c.Mod.Simulation, package, c.Snapshot);
+        var found = RemakeOnly.Survey(s.Edit, c.Mod.Simulation, package, c.Snapshot, s.Mods);
+        foreach (var script in s.ReadScriptFolder()) found.Notes.Add(("!core.mapeditor.scripts.remakeonly", script.Name["script/".Length..]));
         if (s.Edit.Open is null) found.Sections.AddRange(MapSectionParts.Survey(c));
         return found;
     }
@@ -159,6 +160,8 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
             var change = new FormatChange(s, s.Format, format);
             s.Edit.Note(change);
             change.Redo(s.World);
+            // the original loads no mods (map-editor.md §6.4): they leave the map, and Undo brings them back
+            if (format == MapFormat.Original) s.SetMods(MapMods.None);
         }
         catch
         {

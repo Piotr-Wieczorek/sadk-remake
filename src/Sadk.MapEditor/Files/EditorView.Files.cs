@@ -27,7 +27,7 @@ public sealed partial class EditorView
     Control? Ui { get; set; }
 
     // a map read from its package for editing, with what the package keeps beside the map (the editor's file)
-    static EditorSession OpenPackage(SimulationCatalog catalog, RenderContext rc, string path)
+    EditorSession OpenPackage(SimulationCatalog catalog, RenderContext rc, string path)
     {
         var loaded = MatchMaps.Load(rc.Vfs, rc.Registry, path);
         var session = EditorSession.Open(catalog, rc.Registry, loaded);
@@ -36,7 +36,8 @@ public sealed partial class EditorView
         {
             var bytes = rc.Vfs.ReadAllBytes(entry);
             session.SidecarRead = MapPackages.ReadEditorXml(bytes);
-            session.Format = MapFormats.Of(MapFormats.Manifest(bytes));
+            session.Format = MapFormats.OfPackage(bytes);
+            OpenMods(session, bytes);
             Objects.NamedPointSidecar.Import(session);
         }
         return session;
@@ -48,6 +49,7 @@ public sealed partial class EditorView
         if (Context is not { } c) return;
         ReadyTools(c);
         SayKeptSections(c);
+        OpenScripts(c);
     }
 
     // the dynamic menu entries, before the screen is built (so no rebuild): the maps opened last, Move to's players
@@ -286,6 +288,7 @@ public sealed partial class EditorView
         {
             var bytes = PackageBytes(c, name, preview, editor);
             var file = EditorMaps.Write(name, bytes);
+            AllowOwnCode(s, EditorMaps.LogicalPath(name), bytes);
             // the Original format: the original's files beside the package (map-editor.md §6.4, EditorView.Format.cs)
             if (s.Format == MapFormat.Original) WriteOriginal(c, name, bytes, picture);
             EditorMaps.Mount(c.Render.Vfs);
@@ -297,6 +300,7 @@ public sealed partial class EditorView
             PutRecent();
             c.Say(string.Format(Locale.Fetch("!core.mapeditor.file.savedto"), name, bytes.Length / 1024));
             GD.Print($"core.mapeditor: saved {s.PackagePath} ({bytes.Length} bytes) to {file}");
+            ScriptsSaved(c);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
@@ -333,8 +337,12 @@ public sealed partial class EditorView
                 previous = XDocument.Load(stream).Root;
             }
         }
-        companions = s.WithReplacedFiles(companions);
-        return MapPackages.Build(name, map, preview, editor, companions, previous, s.Format);
+        companions = s.WithScripts(s.WithReplacedFiles(companions));
+        // the map's mods are the session's (Edit, Mods of this map), not those of the file it was read from
+        var files = companions.Where(f => !f.Key.StartsWith(Sadk.Engine.Mods.MapBrings.ModsFolder, StringComparison.OrdinalIgnoreCase))
+            .Concat(s.Mods.Files).ToDictionary(f => f.Key, f => f.Value);
+        var content = ModUses.ToNote(s.Edit, c.Mod.Simulation, map, s.Loaded.Content);
+        return MapPackages.Build(name, map, preview, editor, files, previous, s.Format, s.Mods.RequiredXml(), content);
     }
 
     // ── Unsaved changes ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -350,6 +358,7 @@ public sealed partial class EditorView
             afterSaving.Add(() => AskUnsaved(then));
             return;
         }
+        Context?.Session.ReadScriptFolder();
         if (Context is not { } c || Ui is null || !c.Session.History.Unsaved)
         {
             then();

@@ -221,16 +221,16 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         if (starts.Count > SlotCount) build.Warn($"the map has {starts.Count} start positions; only the first {SlotCount} have player slots");
         int count = Math.Min(starts.Count, SlotCount);
         MatchSlot SlotAt(int i) => i < slots.Count ? slots[i] : new MatchSlot(Colour: i);
+        // the remake's own: the original creates such a player without a people (CreatePlayer), who can build nothing
+        var missing = Enumerable.Range(0, count).Select(i => (Slot: i, Data: SlotAt(i)))
+            .Where(s => s.Data.Kind != SlotKind.Closed && s.Data.Tribe != -1 && !registry.TryGetById(BaseKinds.Tribe, s.Data.Tribe, out _))
+            .Select(s => (s.Slot, s.Data.Tribe)).ToList();
+        if (missing.Count > 0) throw new MissingTribeException(missing);
         for (int i = 0; i < count; i++)
         {
             var slot = SlotAt(i);
             if (slot.Kind == SlotKind.Closed) continue;
-            RegistryEntry? tribe = null;
-            if (slot.Tribe != -1 && !registry.TryGetById(BaseKinds.Tribe, slot.Tribe, out tribe!))
-            {
-                build.Warn($"slot {i}: the tribe {(uint)slot.Tribe:x8} is not in the registry");
-                tribe = null;
-            }
+            var tribe = slot.Tribe != -1 && registry.TryGetById(BaseKinds.Tribe, slot.Tribe, out var t0) ? t0 : null;
             var p = players[i];
             p.Init(i, slot.Name, slot.Kind, tribe, slot.Tribe, slot.Team, setup.StartResources, build.Warn);
             p.ColorIndex = slot.Colour;

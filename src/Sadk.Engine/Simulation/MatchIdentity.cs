@@ -21,12 +21,12 @@ namespace Sadk.Engine.Simulation;
 public sealed record MatchIdentity
 {
     /// <summary>
-    /// The newest form <see cref="Write"/> writes: 4 with <see cref="ContentHashes"/> or <see cref="Patches"/> (neither empty), 3
+    /// The newest form <see cref="Write"/> writes: 5 with <see cref="MapScript"/>, 4 with <see cref="ContentHashes"/> or <see cref="Patches"/> (neither empty), 3
     /// with <see cref="EngineVersion"/> or <see cref="MatchSettings"/>, 2 with <see cref="Named"/> alone; without any of them,
     /// form 1, which ends after the startup settings. The base game alone has neither part of form 4 and writes form 3, its
     /// bytes as before those parts existed.
     /// </summary>
-    public const int FormatVersion = 4;
+    public const int FormatVersion = 5;
 
     /// <summary>
     /// The registry checksum of the mod set; empty when not recorded.
@@ -89,6 +89,12 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Target, string Owner, string Kind)>? Patches { get; init; }
 
     /// <summary>
+    /// The hash of the map's C# script the match ran (docs/remake/map-editor.md §6.2, <see cref="MatchMaps.HashOf(IEnumerable{MapScriptFile})"/>); null when
+    /// it ran none, which a file of before form 5 cannot have.
+    /// </summary>
+    public string? MapScript { get; init; }
+
+    /// <summary>
     /// The <see cref="Patches"/> part of a patch list: null for none (so the identity keeps the form without it), else each
     /// patch's target, owner and kind in the list's order.
     /// </summary>
@@ -140,11 +146,12 @@ public sealed record MatchIdentity
     /// The identity in the simulation's binary form: the form version, the registry checksum, then each part as its count plus
     /// one (0: not recorded) and its entries as strings; <see cref="Named"/> from form 2 on, <see cref="EngineVersion"/> and
     /// <see cref="MatchSettings"/> from form 3 on, <see cref="ContentHashes"/> and <see cref="Patches"/> (target, owner, kind)
-    /// in form 4, which is written only when one of them has an entry (<see cref="FormatVersion"/>).
+    /// from form 4 on, which is written only when one of them has an entry, <see cref="MapScript"/> in form 5, written only with
+    /// one (<see cref="FormatVersion"/>).
     /// </summary>
     public void Write(SimBinaryWriter w)
     {
-        uint form = ContentHashes is { Count: > 0 } || Patches is { Count: > 0 } ? 4u
+        uint form = MapScript is not null ? 5u : ContentHashes is { Count: > 0 } || Patches is { Count: > 0 } ? 4u
             : EngineVersion.Length > 0 || MatchSettings is not null ? 3u : Named is not null ? 2u : 1u;
         w.VarUInt(form);
         w.String(RegistryChecksum);
@@ -178,6 +185,7 @@ public sealed record MatchIdentity
                 foreach (var (target, owner, kind) in Patches) { w.String(target); w.String(owner); w.String(kind); }
             }
         }
+        if (form >= 5) w.String(MapScript);
     }
 
     /// <summary>
@@ -213,10 +221,12 @@ public sealed record MatchIdentity
             patches = new(patchCount);
             for (int i = 0; i < patchCount; i++) patches.Add((r.String() ?? "", r.String() ?? "", r.String() ?? ""));
         }
+        var script = version >= 5 ? r.String() : null;
         return new MatchIdentity
         {
             RegistryChecksum = checksum, Mods = mods, Systems = systems, Rules = rules, StartupSettings = startup, Named = named,
             EngineVersion = engine, MatchSettings = match, ContentHashes = hashes, Patches = patches,
+            MapScript = script,
         };
     }
 
@@ -252,7 +262,8 @@ public sealed record MatchIdentity
     /// implementations, the engine's version, the names of the match settings (not their values: a load and a replay
     /// take the recorded values, <see cref="World.MatchSettings"/>) and the content hash of each mod both record one for. The
     /// patches on simulation code are compared whether recorded or not (a missing part is none): a match patched otherwise than
-    /// it was recorded runs other code.
+    /// it was recorded runs other code. The map's C# script is compared when both ran one: that a match goes on without its script
+    /// is the world's to say (<see cref="World.BuildWarnings"/>).
     /// <paramref name="what"/> names the record ("the save", "the log").
     /// </summary>
     public IReadOnlyList<string> Compare(MatchIdentity current, string what)
@@ -293,7 +304,28 @@ public sealed record MatchIdentity
         var patching = current.Patches ?? Array.Empty<(string, string, string)>();
         if (!patched.SequenceEqual(patching))
             warnings.Add($"{what} ran with the simulation patches {PatchList(patched)}; this mod set's are {PatchList(patching)}");
+        if (MapScript is { } ran && current.MapScript is { } runs && ran != runs)
+            warnings.Add($"{what} ran with another C# script of the map ({Short(ran)}…); the map's is {Short(runs)}… now");
         return warnings;
+    }
+
+    /// <summary>
+    /// The mods both have in another version or with other files (<see cref="ContentHashes"/>), each as a line of its id and what it was and
+    /// is: what a player is told when a save runs on with other mods than it was made with.
+    /// </summary>
+    public IReadOnlyList<string> ChangedMods(MatchIdentity current)
+    {
+        var changed = new List<string>();
+        foreach (var (id, version) in Mods ?? Array.Empty<(string, string)>())
+        {
+            if (current.Mods?.FirstOrDefault(m => m.Id == id) is not { Id: not null } now) continue;
+            // the built-in mods are the engine's version, which every build changes
+            if (ContentHashes?.FirstOrDefault(h => h.Id == id) is not { Id: not null } hash) continue;
+            if (now.Version != version) changed.Add($"{id} {version} → {now.Version}");
+            else if (current.ContentHashes?.FirstOrDefault(h => h.Id == id) is { Id: not null } other && other.Hash != hash.Hash)
+                changed.Add($"{id} {version} ({Short(hash.Hash)} → {Short(other.Hash)})");
+        }
+        return changed;
     }
 
     static string PatchList(IReadOnlyList<(string Target, string Owner, string Kind)> patches) =>

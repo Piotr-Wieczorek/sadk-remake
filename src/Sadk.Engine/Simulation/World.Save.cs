@@ -197,6 +197,12 @@ public sealed partial class World
     /// </summary>
     public IReadOnlyList<string> MissingMods { get; private set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// The mods of a loaded save's match set that this mod set has in another version or with other files
+    /// (<see cref="MatchIdentity.ChangedMods"/>): the match goes on by the present ones. Empty for a new match.
+    /// </summary>
+    public IReadOnlyList<string> ChangedMods { get; private set; } = Array.Empty<string>();
+
     // the mods the save ran with that this mod set lacks
     List<string> ModsMissingFrom(SaveGame save) =>
         save.Identity?.Mods is { } saved && Identity.Mods is { } now
@@ -273,6 +279,7 @@ public sealed partial class World
                 load.Warn($"the save's section of {id} has no system in this mod set: skipped");
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
+        ChangedMods = save.Identity?.ChangedMods(Identity) ?? Array.Empty<string>();
         if (save.Identity is { } saved)
             foreach (var warning in saved.Compare(Identity, "the save")) load.Warn(warning);
         // the net tick length is the session's; the game speed is not restored: the original's is a profile value that every

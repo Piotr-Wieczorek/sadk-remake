@@ -31,7 +31,7 @@ public sealed record LanGameInfo
     /// <summary>TCP <c>gamePort</c> to connect to (default 5479).</summary>
     public int GamePort { get; init; } = TinCatConstants.DefaultGamePort;
 
-    /// <summary>Optional trailing string (empty in the original host).</summary>
+    /// <summary>Optional trailing string (empty in the original host; a remake's says what its room needs).</summary>
     public string Trailing { get; init; } = "";
 
     /// <summary>

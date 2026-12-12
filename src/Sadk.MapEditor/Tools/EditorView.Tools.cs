@@ -290,6 +290,7 @@ public sealed partial class EditorView
         c.BeginEdit("!core.mapeditor.file.refresh");
         s.Edit.RefreshForSave();
         c.EndEdit();
+        if (!ScriptsCompile(c)) return;
         var editor = MapPackages.EditorXml(c);
         byte[] bytes;
         try { bytes = PackageBytes(c, s.Name, null, editor); }
@@ -299,6 +300,7 @@ public sealed partial class EditorView
             return;
         }
         var path = TestPlayMaps.Mount(c.Render.Vfs, s.Name, bytes);
+        AllowOwnCode(s, path, bytes);
         mod.Stash(new EditorStash(s, c.ModeId, OverlaysShown.ToList(), editor, back, (camera.Focus, camera.Yaw, camera.Pitch, camera.Distance)));
         GD.Print($"core.mapeditor: test play of {s.Name} as {path}, slots {slots}");
         intents.Emit(Intent.Parse(TestPlayMaps.MatchIntent(path, slots)));

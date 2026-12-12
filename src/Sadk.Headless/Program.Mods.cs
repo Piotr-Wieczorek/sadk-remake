@@ -79,38 +79,57 @@ static partial class Program
     /// The load order of the mods <paramref name="enabled"/> names for the catalog of the game folder (<c>--game-folder</c>,
     /// <c>--mod-dir</c>); null (after the catalog's problems and the errors are printed) when it does not resolve.
     /// </summary>
-    static List<Sadk.Engine.Mods.ModSource>? ResolveLoadOrder(Dictionary<string, string> opts, Func<Sadk.Engine.Mods.ModCatalog, IEnumerable<string>> enabled)
+    static List<Sadk.Engine.Mods.ModSource>? ResolveLoadOrder(Dictionary<string, string> opts, Func<Sadk.Engine.Mods.ModCatalog, IEnumerable<string>> enabled) =>
+        Catalog(opts) is var catalog ? Order(opts, catalog, enabled(catalog)) : null;
+
+    // the catalog of the game folder, its problems printed
+    static Sadk.Engine.Mods.ModCatalog Catalog(Dictionary<string, string> opts)
     {
         var gameFolder = GameFolder(opts);
         var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
         var catalog = Sadk.Engine.Mods.ModCatalog.Scan(BuiltIns(gameFolder), Path.Combine(gameFolder, "mods"), dev);
         foreach (var p in catalog.Problems.Where(Shown(opts))) Console.WriteLine($"catalog: {p}");
-        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled(catalog));
+        return catalog;
+    }
+
+    // the load order of the ids, or null after the errors are printed
+    static List<Sadk.Engine.Mods.ModSource>? Order(Dictionary<string, string> opts, Sadk.Engine.Mods.ModCatalog catalog, IEnumerable<string> enabled)
+    {
+        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
         foreach (var e in errors.Where(Shown(opts)))
             Console.WriteLine($"{(e.Severity == Sadk.Engine.DiagnosticSeverity.Warning ? "warning" : "error")}: {e}");
         return errors.HasErrors ? null : order;
     }
 
     /// <summary>
-    /// The mod set of the given mods, loaded quietly: the load order resolved, then the set; null (after the errors are
-    /// printed) when either fails.
+    /// The mod set of the given mods for no map, loaded quietly: the load order resolved, then the set; null (after the errors are
+    /// printed) when either fails. <see cref="LoadModSetFor"/> is the one for a map.
     /// </summary>
     static (Sadk.Engine.Mods.ModSet Set, VirtualFileSystem Vfs)? LoadModSet(Dictionary<string, string> opts, string output, IReadOnlyList<string> enabled) =>
         ResolveLoadOrder(opts, _ => enabled) is { } order ? LoadModSet(opts, output, order, _ => { }) : null;
 
-    /// <summary>
-    /// The mod set of a load order with the conversion's file system, as the game loads it without client code; null
-    /// (after the errors are printed) when it does not load. The caller disposes the file system.
-    /// </summary>
-    static (Sadk.Engine.Mods.ModSet Set, VirtualFileSystem Vfs)? LoadModSet(Dictionary<string, string> opts, string output, List<Sadk.Engine.Mods.ModSource> order, Action<string> log)
+    // the conversion's file system
+    static VirtualFileSystem Files(string output)
     {
         var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
+        return vfs;
+    }
+
+    /// <summary>
+    /// The mod set of a load order with the conversion's file system, as the game loads it without client code; null
+    /// (after the errors are printed) when it does not load. The caller disposes the file system. <paramref name="entered"/> is the
+    /// map the set is for, handed to the mods (<see cref="Sadk.Engine.Mods.ModContext.EnteredMap"/>).
+    /// </summary>
+    static (Sadk.Engine.Mods.ModSet Set, VirtualFileSystem Vfs)? LoadModSet(Dictionary<string, string> opts, string output, List<Sadk.Engine.Mods.ModSource> order, Action<string> log,
+        Sadk.Engine.Mods.MapAdmission? entered = null)
+    {
+        var vfs = Files(output);
         var loaders = new AssetLoaders();
         CoreLoaders.Register(loaders);
         var host = new Sadk.Engine.Mods.ModHost
         {
-            Vfs = vfs, AssetLoaders = loaders, Log = log, SettingValues = SettingValues(opts),
+            Vfs = vfs, AssetLoaders = loaders, Log = log, SettingValues = SettingValues(opts), EnteredMap = entered,
             // source mods compile as in the game (their simulation parts; the user folder's cache)
             Sources = new Sadk.Engine.Mods.SourceCompiler(Path.Combine(Sadk.Engine.UserData.Root, "cache", "mods")),
         };

@@ -119,12 +119,7 @@ public sealed partial class LogicLibrary
     public LuaResult IsMilitaryBuildingAtContinent(LuaArgs a)
     {
         if (!ValidCell(a.Int(1), a.Int(2)) || !ValidPlayer(a.Int(0))) return LuaResult.None;
-        int player = a.Int(0);
-        if (Sys<MapSystem>() is not { } map || Sys<VillageSystem>() is not { } village) return LuaResult.Of(false);
-        int continent = map.ContinentAt(Cell(a, 1));
-        foreach (var b in village.TerritoryBuildings)
-            if (b.Owner == player && b.TerritoryActive && map.InMap(b.Cell) && map.ContinentAt(b.Cell) == continent) return LuaResult.Of(true);
-        return LuaResult.Of(false);
+        return LuaResult.Of(Sys<MapSystem>() is { } map && MapOperations.MilitaryBuildingOn(World, a.Int(0), map.ContinentAt(Cell(a, 1))));
     }
 
     /// <summary>
@@ -135,12 +130,7 @@ public sealed partial class LogicLibrary
     public LuaResult IsSacrificeBuildingAtContinent(LuaArgs a)
     {
         if (!ValidCell(a.Int(1), a.Int(2)) || !ValidPlayer(a.Int(0))) return LuaResult.None;
-        int player = a.Int(0);
-        if (Sys<MapSystem>() is not { } map || Sys<VillageSystem>() is not { } village) return LuaResult.Of(false);
-        int continent = map.ContinentAt(Cell(a, 1));
-        foreach (var b in village.SacrificeBuildings)
-            if (b.Owner == player && b.Finished && map.InMap(b.Cell) && map.ContinentAt(b.Cell) == continent) return LuaResult.Of(true);
-        return LuaResult.Of(false);
+        return LuaResult.Of(Sys<MapSystem>() is { } map && MapOperations.SacrificeBuildingOn(World, a.Int(0), map.ContinentAt(Cell(a, 1))));
     }
 
     /// <summary>
@@ -166,11 +156,8 @@ public sealed partial class LogicLibrary
         if (!ValidPlayer(player) || !ValidCell(a.Int(1), a.Int(2)) || !ValidCell(a.Int(3), a.Int(4))) return LuaResult.None;
         var village = Sys<VillageSystem>();
         if (village is null) return LuaResult.None;
-        int x0 = Math.Min(a.Int(1), a.Int(3)), x1 = Math.Max(a.Int(1), a.Int(3));
-        int y0 = Math.Min(a.Int(2), a.Int(4)), y1 = Math.Max(a.Int(2), a.Int(4));
-        for (int x = x0; x <= x1; x++)
-            for (int y = y0; y <= y1; y++)
-                if (OwnBuildingAt(player, new MapPos(x, y)) is { } b) village.RemoveBuilding(b, true);
+        foreach (var c in MapOperations.Rectangle(Cell(a, 1), Cell(a, 3)))
+            if (OwnBuildingAt(player, c) is { } b) village.RemoveBuilding(b, true);
         return LuaResult.None;
     }
 

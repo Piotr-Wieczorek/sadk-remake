@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.FreeGame;
@@ -15,6 +16,10 @@ namespace Core.Game.Rendering.FreeGame;
 /// <para>
 /// Left out: the row portraits (<c>avatar</c>, <c>nMenu::Avatar</c>) and the player previews; the player's own name in row 0
 /// (the remake has no profile name yet, so it shows <c>!Player</c> as the original does for an empty one).
+/// </para>
+/// <para>
+/// Added: a line of the mods the map brings and needs (<see cref="MapModsElement"/>; docs/remake/map-editor.md §6.1), whose tip says it whole.
+/// A map that needs a mod the player does not have names it there and cannot be started.
 /// </para>
 /// <para>
 /// Added: the remake's debug option <c>GodMode</c> (<see cref="GodModeElement"/>), which the original's layout does not have.
@@ -64,6 +69,10 @@ public sealed partial class FreeGamePanel : Control
     readonly FreeGameSetup setup = null!;
     readonly Func<int, Color> palette = null!;
     readonly Func<string, (S2mMapOrError Map, byte[]? Preview)> load = null!;
+    readonly Func<string, MapOutlook?> look = _ => null;
+    Control? mapMods;
+    Label? mapModsLine;
+    MapOutlook? outlook;
     readonly Row[] rows = Enumerable.Range(0, FreeGameSetup.Rows).Select(_ => new Row()).ToArray();
     Control? dialog, preview;
     Label? mapName, mapSize, maxPlayer;
@@ -90,10 +99,12 @@ public sealed partial class FreeGamePanel : Control
     /// font's <c>size</c>); null keeps the theme's</param>
     /// <param name="victories">the victory conditions the mod set adds (<see cref="Core.Game.Victory.VictoryConditionNames.Added"/>),
     /// offered in the win condition combo after the original's four (a remake addition); none when null</param>
+    /// <param name="look">what a map brings and needs of mods (<see cref="MapGate.Look(string)"/>); null: nothing is said of it</param>
     public FreeGamePanel(UiBuilder ui, XDocument? layout, XDocument? chooserLayout, FreeGameSetup setup, IReadOnlyList<FreeGameMap> maps,
                          Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null,
-                         IReadOnlyList<(string Name, string Title)>? victories = null)
+                         IReadOnlyList<(string Name, string Title)>? victories = null, Func<string, MapOutlook?>? look = null)
     {
+        if (look is not null) this.look = look;
         this.bodySize = bodySize;
         if (victories is not null) this.victories = victories;
         this.ui = ui;
@@ -109,7 +120,7 @@ public sealed partial class FreeGamePanel : Control
         {
             // the layout is the asset cache's: the remake's option goes into a copy
             layout = new XDocument(layout);
-            layout.Root!.Element("Dialog")?.Element("GameSettingsPanel")?.Add(GodModeElement());
+            layout.Root!.Element("Dialog")?.Element("GameSettingsPanel")?.Add(GodModeElement(), MapModsElement());
         }
         if (layout?.Root is not { } root)
         {
@@ -117,7 +128,7 @@ public sealed partial class FreeGamePanel : Control
             return;
         }
         Build(ui.Templates.Element(root));
-        Chooser = new SelectMapDialog(ui, chooserLayout, maps, dialog ?? this);
+        Chooser = new SelectMapDialog(ui, chooserLayout, maps, dialog ?? this, this.look);
         Chooser.MapChosen += path => SetMap(path);
         if (bodySize is { } size) PlainTexts(Chooser, size);
     }
@@ -136,6 +147,14 @@ public sealed partial class FreeGamePanel : Control
         new XElement("deployment", new XAttribute("alignx", "right"), new XAttribute("aligny", "top"), new XAttribute("offset", "-16 202"),
             new XAttribute("size", "128 18")),
         new XElement("description", new XAttribute("template", "Descriptor"), new XAttribute("content", "!core.game.freegame.godmode")));
+
+    /// <summary>
+    /// The remake's own line of the map's mods, in the free ground under the map's picture and figures (<c>GameSettingsPanel</c> 460 × 232:
+    /// <c>SelectMapButton</c> ends at y 168, <c>MaxPlayer</c> at 178, the options begin at x 316) [the placement is the remake's].
+    /// </summary>
+    public static XElement MapModsElement() => new("MapMods",
+        new XAttribute("controltype", "label"),
+        new XElement("deployment", new XAttribute("alignx", "left"), new XAttribute("aligny", "top"), new XAttribute("offset", "14 188"), new XAttribute("size", "288 34")));
 
     /// <summary>
     /// The map chooser, a dialog inside the panel (<c>BindWidgets</c> creates it on the widget <c>Dialog</c>).
@@ -184,6 +203,19 @@ public sealed partial class FreeGamePanel : Control
         mapSize = TextOf("MapSize");
         maxPlayer = TextOf("MaxPlayer");
         if (mapName is not null) mapName.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        mapMods = Find("MapMods");
+        if (mapMods is not null)
+        {
+            // a text of two lines with an ellipsis, which the layouts' texts (one line at a point) do not have
+            mapModsLine = new Label
+            {
+                Name = "Line", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+                AutowrapMode = TextServer.AutowrapMode.WordSmart, TextOverrunBehavior = TextServer.OverrunBehavior.TrimWordEllipsis, MaxLinesVisible = 2,
+            };
+            UiFonts.StyleLayout(mapModsLine, "Body_Arial");
+            mapModsLine.SetAnchorsPreset(LayoutPreset.FullRect);
+            mapMods.AddChild(mapModsLine);
+        }
         resources = Find("StartResources") as UiCombo;
         win = Find("WinCondition") as UiCombo;
         fog = Find("FogOfWar") as UiCombo;
@@ -289,7 +321,15 @@ public sealed partial class FreeGamePanel : Control
             return false;
         }
         MapError = null;
-        setup.SetMap(map.Path ?? path, s2m);
+        setup.SetMap(map.Path ?? path, s2m, map.Content);
+        outlook = look(map.Path ?? path);
+        foreach (var row in rows)
+            if (row.Tribe is { } tribes)
+            {
+                tribes.Truncate(setup.Tribes.Count);
+                foreach (var t in setup.MapTribes) tribes.Add(t.Text);
+            }
+        ShowMods();
         if (mapName is not null) mapName.Text = map.Title?.ShortTitle ?? path;
         if (mapSize is not null) mapSize.Text = $"{setup.Width} x {setup.Height}";
         if (maxPlayer is not null) maxPlayer.Text = $"{setup.StartPositions.Count}";
@@ -298,6 +338,27 @@ public sealed partial class FreeGamePanel : Control
         GD.Print($"core.game.freegame: map {setup.Map} ({setup.Width} x {setup.Height}, {setup.StartPositions.Count} start positions)");
         return true;
     }
+
+    // the line of the map's mods, red where one is missing
+    void ShowMods()
+    {
+        if (mapMods is null || mapModsLine is not { } label) return;
+        label.Text = outlook?.Line ?? "";
+        label.SelfModulate = outlook is { Refused: true } ? MissingModColour : Colors.White;
+        mapMods.TooltipText = outlook?.Full ?? "";
+        mapMods.MouseFilter = label.Text.Length > 0 ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        if (label.Text.Length > 0) GD.Print($"core.game.freegame: {label.Text}");
+    }
+
+    /// <summary>
+    /// The colour of a line that names a missing mod.
+    /// </summary>
+    public static Color MissingModColour => new(1f, 0.45f, 0.4f, 1f);
+
+    /// <summary>
+    /// The start button works: the start rule holds (<see cref="FreeGameSetup.CanStart"/>) and no mod the map needs is missing.
+    /// </summary>
+    public bool CanStart => setup.CanStart && outlook is not { Refused: true };
 
     // UpdateMapPreviewImage S 005e7220: the package's picture in the preview's shape (its mapping, the inner 120 × 120 of 128)
     void ShowPreview(byte[]? png)
@@ -337,7 +398,7 @@ public sealed partial class FreeGamePanel : Control
         PlaceMarkers();
         if (ready is not null)
         {
-            ready.Disabled = !setup.CanStart;
+            ready.Disabled = !CanStart;
             ready.Modulate = ready.Disabled ? new Color(0.5f, 0.5f, 0.5f, 1f) : Colors.White;
         }
     }
@@ -403,7 +464,7 @@ public sealed partial class FreeGamePanel : Control
     /// </summary>
     public void Start()
     {
-        if (Chooser?.Visible == true || !setup.CanStart || setup.Map is null) return;
+        if (Chooser?.Visible == true || !CanStart || setup.Map is null) return;
         StartRequested?.Invoke();
     }
 
@@ -480,4 +541,10 @@ public sealed partial class FreeGamePanel : Control
 /// <summary>
 /// A map package as the panel reads it: its logical path, its world part (null with an error) and its chooser entry.
 /// </summary>
-public sealed record S2mMapOrError(string? Path, Sadk.Formats.Map.S2mMap? Map, FreeGameMap? Title, string? Error = null);
+public sealed record S2mMapOrError(string? Path, Sadk.Formats.Map.S2mMap? Map, FreeGameMap? Title, string? Error = null)
+{
+    /// <summary>
+    /// What the map notes of its mods' content.
+    /// </summary>
+    public MapContent Content { get; init; } = MapContent.None;
+}

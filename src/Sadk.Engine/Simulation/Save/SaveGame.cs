@@ -66,10 +66,11 @@ public sealed class SaveGame
     /// <summary>
     /// The extension a save of <paramref name="world"/> is written with: its catalog's (<see cref="FileExtensionFor(SimulationCatalog)"/>),
     /// or <see cref="ExtendedFileExtension"/> when the world runs with a patch on simulation code (<see cref="World.SimulationPatches"/>:
-    /// one a mod made after the load is not in the catalog's match set).
+    /// one a mod made after the load is not in the catalog's match set) or was started with the map's C# script
+    /// (<see cref="MatchSetup.RunsMapScript"/>).
     /// </summary>
     public static string FileExtensionFor(World world) =>
-        world.SimulationPatches.Count > 0 ? ExtendedFileExtension : FileExtensionFor(world.Catalog);
+        world.SimulationPatches.Count > 0 || world.StartSetup.RunsMapScript ? ExtendedFileExtension : FileExtensionFor(world.Catalog);
 
     /// <summary>
     /// Whether the path names a save by its extension (either).
@@ -349,7 +350,7 @@ public sealed class SaveGame
         });
         w.Block(b =>
         {
-            b.Int32(MatchSetup.FormatVersion);
+            b.Int32(world.StartSetup.Form);
             var setup = new SimBinaryWriter();
             world.StartSetup.Write(setup);
             b.Bytes(setup.Written);

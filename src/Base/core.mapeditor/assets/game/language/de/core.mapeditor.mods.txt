@@ -1,0 +1,27 @@
+// core.mapeditor's texts of the mods of a map (key TAB text): Edit, Mods of this map, and Check map's rule of them (docs/remake/map-editor.md §6.1); {0}, {1}, ... are filled in by the code
+!core.mapeditor.item.edit.mods	Mods dieser Karte…
+!core.mapeditor.mods.title	Mods dieser Karte
+!core.mapeditor.mods.about	Eine Mod kann mit der Karte kommen: Ihre Kopie liegt in der Kartendatei, und wer die Karte spielt, hat sie. Oder die Karte braucht sie: Dann müssen die Spieler sie installieren. Deine anderen Mods gehören nicht zur Karte.
+!core.mapeditor.mods.none	Du hast keine Mods eingeschaltet, und die Karte hat keine.
+!core.mapeditor.mods.use.none	nicht benutzt
+!core.mapeditor.mods.use.carried	kommt mit der Karte
+!core.mapeditor.mods.use.required	Spieler müssen sie installieren
+!core.mapeditor.mods.used	Auf der Karte benutzt: {0}×.
+!core.mapeditor.mods.offered	Auf der Karte benutzt: {0}×. Also brauchen die Spieler sie: Lass sie mit der Karte kommen oder verlange sie.
+!core.mapeditor.mods.notinstalled	Du hast sie nicht installiert.
+!core.mapeditor.mods.notpassedon	Ihr Autor will nicht, dass sie weitergegeben wird; sie kann also nicht mit der Karte kommen.
+!core.mapeditor.mods.accepts.carried	Die eigene Mod eines Spielers wird benutzt bei Version:
+!core.mapeditor.mods.accepts.required	Passende Versionen:
+!core.mapeditor.mods.exact	nur {0}, genau wie bei dir
+!core.mapeditor.mods.copyis	Die Karte hat Version {0}, installiert ist {1}, und die beiden unterscheiden sich.
+!core.mapeditor.mods.takeinstalled	Installierte Version nehmen
+!core.mapeditor.mods.along	{0} braucht diese Mods, also kommen sie mit: {1}.
+!core.mapeditor.mods.done	Die Mods der Karte sind geändert. Speichern behält sie.
+!core.mapeditor.mods.reopen	Die Karte muss gespeichert und mit diesen Mods neu geöffnet werden. Frühere Änderungen lassen sich danach nicht mehr rückgängig machen.\n\nSpeichern und neu öffnen?
+!core.mapeditor.mods.asked	Warte auf deine Antwort.
+!core.mapeditor.mods.reopening	Die Karte wird gespeichert und mit diesen Mods neu geöffnet.
+!core.mapeditor.mods.wontload	So lassen sich die Mods der Karte nicht ändern:\n{0}
+!core.mapeditor.mods.check.unnamed	Die Karte benutzt Inhalt der Mod {0} ({1}×), aber Spieler erfahren nicht, dass sie sie brauchen. Bearbeiten, Mods dieser Karte: Lass sie mit der Karte kommen oder verlange sie.
+!core.mapeditor.mods.check.engine	Die Mod {0} {1} in der Karte läuft nicht mit dieser Version des Spiels: Sie braucht {2}, dies ist {3}. Bearbeiten, Mods dieser Karte: Nimm eine andere Version.
+!core.mapeditor.mods.opened.lost	Diese Objekte von Mods, die nicht geladen sind, stehen hier nicht auf der Karte:
+!core.mapeditor.mods.opened.lostadvice	Wenn du die Karte so speicherst, sind sie weg. Um sie zu behalten, schließe die Karte, lade ihre Mods und öffne sie neu.

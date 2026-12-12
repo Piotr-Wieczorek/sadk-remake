@@ -200,10 +200,16 @@ public sealed partial class UiCombo : Control, IUiWidget
     /// <summary>
     /// Removes every entry.
     /// </summary>
-    public void Clear()
+    public void Clear() => Truncate(0);
+
+    /// <summary>
+    /// Removes the entries after the first <paramref name="count"/>; a chosen one among them is chosen no more.
+    /// </summary>
+    public void Truncate(int count)
     {
-        entries.Clear();
-        Selected = -1;
+        if (count >= entries.Count) return;
+        entries.RemoveRange(count, entries.Count - count);
+        if (selected >= count) Selected = -1;
     }
 
     /// <summary>
@@ -396,9 +402,10 @@ public sealed partial class UiList : Control, IUiWidget
 
     /// <summary>
     /// Adds a row of the list's template showing <paramref name="text"/> in <paramref name="colour"/>
-    /// (<c>AddTextItem</c> S 004b90a0).
+    /// (<c>AddTextItem</c> S 004b90a0). A text wider than the row runs out of it, as in the original; <paramref name="fitted"/> ends it
+    /// with <c>...</c> instead (<see cref="UiCombo.FitText"/>; the remake's own).
     /// </summary>
-    public UiButton Add(string text, Color colour)
+    public UiButton Add(string text, Color colour, bool fitted = false)
     {
         if (ui is null || element is null || container is null) throw new InvalidOperationException("the list is not set up");
         int index = rows.Count;
@@ -410,6 +417,12 @@ public sealed partial class UiList : Control, IUiWidget
         label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         label.Text = text;
         label.SelfModulate = colour;
+        if (fitted)
+            label.Ready += () =>
+            {
+                int size = label.GetThemeFontSize("font_size");
+                label.Text = UiCombo.FitText(text, (int)(row.Size.X - 2 * label.Position.X), t => label.GetThemeFont("font").GetStringSize(t, HorizontalAlignment.Left, -1, size).X) ?? text;
+            };
         row.Pressed += () => Select(index);
         row.GuiInput += ev =>
         {

@@ -8,7 +8,7 @@ public sealed partial class EditorSession
 {
     /// <summary>
     /// Takes over another session's place in the editor (a resize: the world of the new size after the old one): its name,
-    /// package, identity, format and the editor's file read with it.
+    /// package, identity, format, mods, script files, the code known as the author's and the editor's file read with it.
     /// </summary>
     internal void Follow(EditorSession before)
     {
@@ -18,6 +18,9 @@ public sealed partial class EditorSession
         Identity = before.Identity;
         SidecarRead = before.SidecarRead;
         Format = before.Format;
+        Mods = before.Mods;
+        scripts = before.scripts;
+        CodeTrust = before.CodeTrust;
     }
 
     /// <summary>

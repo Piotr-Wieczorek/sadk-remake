@@ -95,7 +95,8 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         var p = IntentParams.Create<MatchParams>(args);
         var map = p.Load is { Length: > 0 } save ? SaveGame.ReadStart(MatchView.SaveFile(save)).Setup?.Map?.Path
             : p.Map ?? networkMatch.Map ?? ctx.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
-        return map is null ? null : new MapUse(map, RunsScript: true);
+        // a match with other players: everyone runs the map's code
+        return map is null ? null : new MapUse(map, RunsScript: true, CodeRequired: networkMatch.Map is not null);
     }
 
     protected override object? Enter(MatchParams p)
@@ -107,6 +108,12 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         made.Finished += ok =>
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
+        };
+        made.Refused += reason =>
+        {
+            if (p.Quit) { Intents.Emit("engine.quit", ("code", 1)); return; }
+            Intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+            Intents.Emit(EngineIds.Message, ("title", "!engine.map.title"), ("text", Sadk.Engine.Text.Locale.Format("!engine.map.refused", reason)));
         };
         // loading=true: the loading panel over the screen while the load runs, a frame at a time (FreeGame.MatchLoadingView);
         // a failure there goes the way of a mode that fails to enter (the intent bus's engine.shell)
@@ -126,7 +133,20 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         return made;
     }
 
-    public override void Exit() => view?.Close();
+    public override void Exit()
+    {
+        view?.Close();
+        // the script's assembly is checked when the view is freed and the next mode stands, as the mods' is after an unload
+        if (view is { HadMapCode: true } && Engine.GetMainLoop() is SceneTree tree)
+            tree.CreateTimer(1.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += CheckMapCode;
+        view = null;
+    }
+
+    static void CheckMapCode()
+    {
+        if (MapScriptCode.StillLoaded() is { Count: > 0 } left)
+            GD.PrintErr($"map scripts still loaded after their match (restart to remove them): {string.Join(", ", left)}");
+    }
 }
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
@@ -195,17 +215,37 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     public const string MissingModsKey = "!core.game.load.modsmissing";
 
-    // the loaded save's mods that are off now, until their message is posted (PostMissingMods)
-    IReadOnlyList<string> missingMods = Array.Empty<string>();
+    /// <summary>
+    /// The messages of a save that goes on with something else than it was made with: mods in another version or with other files
+    /// (<see cref="MatchIdentity.ChangedMods"/>), and a map package that was changed or is gone (<see cref="LoadedMap.SinceSave"/>), each
+    /// followed by the names.
+    /// </summary>
+    public const string ChangedModsKey = "!core.game.load.modschanged", ChangedMapKey = "!core.game.load.mapchanged", MissingMapKey = "!core.game.load.mapmissing";
 
-    void PostMissingMods()
+    /// <summary>
+    /// The message of a match whose map has content of mods that are not loaded, since their code was declined
+    /// (<see cref="MapContent.LeftOut(World)"/>): what is missing on it.
+    /// </summary>
+    public const string LeftOutKey = "!core.game.load.leftout";
+
+    // what a loaded save or a map has to say, until it is posted (PostLoadNotes): the text key and the names after it
+    readonly List<(string Key, string Names)> loadNotes = new();
+
+    void PostLoadNotes()
     {
-        if (missingMods.Count == 0) return;
-        messages.Post(new MessagePosted(seat.Slot, MissingModsKey, Autosave.MessageType, MapPos.None)
-        {
-            TextFormat = "{0} {1}", Args = new[] { string.Join(", ", missingMods) },
-        });
-        missingMods = Array.Empty<string>();
+        foreach (var (key, names) in loadNotes)
+            messages.Post(new MessagePosted(seat.Slot, key, Autosave.MessageType, MapPos.None) { TextFormat = "{0} {1}", Args = new[] { names } });
+        loadNotes.Clear();
+    }
+
+    // what is another than the save was made with: its map package, its mods (the map's own among them)
+    void NoteLoad(LoadedMap loaded, IReadOnlyList<string> missingMods, IReadOnlyList<string> changedMods)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path);
+        if (loaded.SinceSave == SavedMapState.Missing) loadNotes.Add((MissingMapKey, name));
+        if (loaded.SinceSave == SavedMapState.Changed) loadNotes.Add((ChangedMapKey, name));
+        if (missingMods.Count > 0) loadNotes.Add((MissingModsKey, string.Join(", ", missingMods)));
+        if (changedMods.Count > 0) loadNotes.Add((ChangedModsKey, string.Join(", ", changedMods)));
     }
     readonly Hud.QuestBook quests = new();
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
@@ -407,7 +447,8 @@ public sealed partial class MatchView : Node3D
         frame.AttachPanels(build, quests);
         // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
         // the save's own list has come back (MessagesLoaded, which replaces the list)
-        missingMods = world.MissingMods;
+        if (p.Load is { Length: > 0 }) NoteLoad(loaded, world.MissingMods, world.ChangedMods);
+        else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
         // cbMenu takes the back button's place
         if (frame.Frame.Menu is not null) back.Visible = false;
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
@@ -512,6 +553,7 @@ public sealed partial class MatchView : Node3D
             // (GameFile_LoadMap S 005aa7b0: a save finds the script of the map it was started from)
             var save = p.Load is { Length: > 0 } file ? ReadSave(registry, file) : null;
             var loaded = save is not null ? MatchMaps.ForSave(rc.Vfs, save) : MatchMaps.Load(rc.Vfs, registry, mapPath!);
+            mapContent = loaded.Content;
             MatchSetup? setup = null;
             IReadOnlyList<(string Name, string Value)>? matchSettings = null;
             // a new match's setup (a save brings its own, SaveGame.LoadSetup)
@@ -536,11 +578,21 @@ public sealed partial class MatchView : Node3D
             }
             // the script's log, each distinct line once (an error in onLogicTick repeats every tick)
             var printed = new HashSet<string>(StringComparer.Ordinal);
-            var script = ctx.MatchScripts is { } support
-                ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
-                : null;
-            if (save is not null) return () => (World.Load(catalog, registry, save, script), loaded);
-            return () => (new World(catalog, setup!, new WorldInputs(registry, loaded.Map, script) { MatchSettings = matchSettings }), loaded);
+            // a C# script runs when the player let the map's code in (docs/remake/map-editor.md §6.3); in a network match it runs for
+            // everyone or the match does not start
+            bool runCode = ctx.EnteredMap is { ScriptAllowed: true } entered && string.Equals(entered.Map, loaded.Ref.Path, StringComparison.OrdinalIgnoreCase);
+            if (netSession is not null && loaded.CodeFiles.Count > 0 && !runCode)
+                throw new InvalidDataException(Sadk.Engine.Text.Locale.Fetch("!core.game.mapscript.notallowed"));
+            installs.Add(EndMapScript);
+            return () =>
+            {
+                // compiled and loaded here, on the world's worker thread: a script that does not compile is a map that does not read
+                var script = mapScript = ctx.MatchScripts is { } support
+                    ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); }, runCode)
+                    : null;
+                return (save is not null ? World.Load(catalog, registry, save, script)
+                    : new World(catalog, setup!, new WorldInputs(registry, loaded.Map, script) { MatchSettings = matchSettings }), loaded);
+            };
         }
         catch (Exception e) when (IsReadFailure(e))
         {
@@ -549,12 +601,34 @@ public sealed partial class MatchView : Node3D
         }
     }
 
+    // the map's script as the world got it: its C# assembly goes with the match
+    MapScriptSource? mapScript;
+
+    /// <summary>
+    /// The map's C# script was loaded for this match (<see cref="MapScriptCode"/>): its assembly must be gone once the view is.
+    /// </summary>
+    internal bool HadMapCode { get; private set; }
+
+    void EndMapScript()
+    {
+        HadMapCode = mapScript?.Code is not null;
+        mapScript?.Dispose();
+        mapScript = null;
+    }
+
     /// <summary>
     /// The built world, or null when it does not read (reported); any other failure of the build is thrown.
     /// </summary>
     (World World, LoadedMap Map)? TakeWorld(Task<(World World, LoadedMap Map)> build, string? mapPath)
     {
         try { return build.GetAwaiter().GetResult(); }
+        catch (MissingTribeException e)
+        {
+            // back to where the match was started from, with the reason in a message of its own
+            Fail(mapPath, e);
+            Refused?.Invoke(e.Text(mapContent));
+            return null;
+        }
         catch (Exception e) when (IsReadFailure(e))
         {
             Fail(mapPath, e);
@@ -583,10 +657,19 @@ public sealed partial class MatchView : Node3D
     {
         report.Text = $"{loadPath ?? mapPath ?? ""}: {e.Message}";
         GD.PrintErr(report.Text);
+        if (e is MapScriptException script) report.Text = $"{Sadk.Engine.Text.Locale.Format("!core.game.mapscript.errors", script.Map)}\n\n{script.Errors}";
         // on the screen as well: the player sees why nothing came (the report's box is the debug box otherwise)
         showDebug = true;
         report.Visible = true;
     }
+
+    // what the map notes of its mods' content, from its reading on
+    MapContent mapContent = MapContent.None;
+
+    /// <summary>
+    /// The match cannot start (<see cref="MissingTribeException"/>): the reason for the player.
+    /// </summary>
+    public event Action<string>? Refused;
 
     /// <summary>
     /// After an unattended run (<c>ticks</c>): whether it went well.
@@ -612,13 +695,16 @@ public sealed partial class MatchView : Node3D
             if (e is MessagesLoaded ml && ml.Player == seat.Slot)
             {
                 messages.Restore(ml.Messages);
-                PostMissingMods();
+                PostLoadNotes();
             }
             if (e is QuestChanged q) quests.Note(q, record.Tick);
+            // what is wrong with a map's C# script, where its author and the player see it; the original discards a Lua script's errors
+            if (e is ScriptReport wrong && host?.World.Setup.RunsMapScript == true)
+                messages.Post(new MessagePosted(seat.Slot, "!core.game.mapscript.failed", ScriptUiPresenter.LetterMessageType, MapPos.None) { Args = [wrong.Message] });
             hud?.Note(e, record.Tick);
         }
         // a save without the local player's list: once the ticks run
-        if (record.Tick >= 0) PostMissingMods();
+        if (record.Tick >= 0) PostLoadNotes();
         scriptUi?.Apply(record.Events.Span, record.Tick);
         if (host is null) return;
         feeds.Apply(record, host.World);
@@ -797,7 +883,7 @@ public sealed partial class MatchView : Node3D
         // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
         if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
-            summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
+            summary.Add($"map script {(world.Setup.RunsMapScript ? "in C#" : loaded.Script?.Name)}: {script.ErrorCount} script errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
         foreach (var pl in ActivePlayers(world))
             summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");

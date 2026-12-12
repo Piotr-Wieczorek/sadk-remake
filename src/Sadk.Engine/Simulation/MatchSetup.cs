@@ -113,6 +113,13 @@ public sealed record MatchSetup
     public string? Victory { get; init; }
 
     /// <summary>
+    /// The match runs the map's C# script (docs/remake/map-editor.md §6.2). A remake addition: the world sets it by what it was given
+    /// (<see cref="World.Setup"/>), so a save and a log say whether the script ran, and a match started without it stays without it.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool RunsMapScript { get; init; }
+
+    /// <summary>
     /// The lobby's game seed (NComm <c>GameSeed</c>): non-zero only in a network match, where it seeds the chest placement;
     /// an offline match has none and gets no chests (players-victory.md §3.4).
     /// </summary>
@@ -150,9 +157,16 @@ public sealed record MatchSetup
         mapType is MapTypes.FreeGame or MapTypes.Campaign or MapTypes.Tutorial or MapTypes.FreeGameAlias or MapTypes.TutorialAlias;
 
     /// <summary>
-    /// The version of <see cref="Write"/>'s form.
+    /// The newest version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 5;
+    public static int FormatVersion => 6;
+
+    /// <summary>
+    /// The version of the form <see cref="Write"/> writes this setup in: 6 for a match with the map's C# script
+    /// (<see cref="RunsMapScript"/>), else 5, whose bytes are what they were before such scripts. What stores a setup stores this
+    /// beside it.
+    /// </summary>
+    public int Form => RunsMapScript ? 6 : 5;
 
     public void Write(SimBinaryWriter w)
     {
@@ -185,12 +199,13 @@ public sealed record MatchSetup
         w.VarUInt((ulong)GodPlayers.Count);
         foreach (var p in GodPlayers) w.VarInt(p);
         w.String(Victory);
+        if (Form >= 6) w.Bool(RunsMapScript);
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
     /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none; 4: without <see cref="Victory"/>,
-    /// none).
+    /// none; 5: without <see cref="RunsMapScript"/>, false).
     /// </summary>
     public static MatchSetup Read(SimBinaryReader r, int version = 5)
     {
@@ -215,10 +230,11 @@ public sealed record MatchSetup
         var gods = version >= 4 ? new int[r.Count()] : Array.Empty<int>();
         for (int i = 0; i < gods.Length; i++) gods[i] = (int)r.VarInt();
         string? victory = version >= 5 ? r.String() : null;
+        bool script = version >= 6 && r.Bool();
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
-            Slots = slots, Network = network, GodPlayers = gods, Victory = victory,
+            Slots = slots, Network = network, GodPlayers = gods, Victory = victory, RunsMapScript = script,
         };
     }
 
@@ -226,7 +242,7 @@ public sealed record MatchSetup
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
         && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network
-        && GodPlayers.SequenceEqual(other.GodPlayers) && Victory == other.Victory;
+        && GodPlayers.SequenceEqual(other.GodPlayers) && Victory == other.Victory && RunsMapScript == other.RunsMapScript;
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

@@ -2089,6 +2089,150 @@ the mod set's patches on simulation code (1):
 A failure with no patched method on its stack still lists the set's simulation patches; a set without patches adds
 nothing. Your own screen gets the same from `ctx.PatchersOf(exception)`.
 
+## Your mod in a map
+
+A map made in the map editor can bring your mod with it. Its author chooses per mod, under Edit, Mods of this map:
+
+- **carried**: the package holds a copy, as a release of the mod has it (no `obj/`, no built parts of a source mod), and every player of
+  the map has the mod without installing it;
+- **required**: the package names the mod and the versions that do, and a player without it is told which mod to install.
+
+The mod is loaded for the map alone, after the player's own mods, and leaves with it. A player who has it installed in a version the
+map accepts uses their own copy.
+
+- `<Transfer>forbidden</Transfer>` in `mod.xml` keeps your mod out of packages: a map can then only require it.
+- Give the mod a new version with every change of its content. The versions a map accepts are a range (`^1.2`: from 1.2, before 2.0),
+  so a map goes on with your later versions as long as the first number stays.
+- **Players are asked before your code runs** from a map, once per content. A mod with only definitions, assets and patches is not asked
+  about, so keep a tribe, a building or a texture that needs no code in a mod without assemblies and sources.
+- A player who declines plays the map without the mods that have code: what is theirs is left out of the world and named in the match's
+  messages. A player whose tribe is missing keeps the match from starting. In a game with other players everyone runs the code, and who declines
+  does not join.
+- The mod is loaded and unloaded while the game runs, more often than from the mods screen. Keep no object of it where the engine
+  outlives it: take handlers off in `OnUnload`, or register through the `ModContext`, which takes everything back. The log names a mod
+  that stayed loaded.
+- A save records each mod's id, version and content hash, and says so when it is loaded with others.
+
+A mode of your own that shows or plays a map says which one (`IMapMode`), and the map's mods are loaded before it is entered;
+`ctx.Maps!.Look(map)` tells what a map brings and needs, for a list of maps. `ctx.EnteredMap` is the map the game is in.
+
+## A map's script
+
+A map can have a script of its own: quests, messages, what happens when, who wins. It is written in C#, part of the map and
+not a mod: it comes with the map's file, runs for matches on that map and is gone after them. The map has to be in the Remake
+format. Who plays somebody else's map is asked once before its script runs.
+
+**Where to write it.** In the map editor, Edit, Scripts…: **New script** writes a first one that already works; **Edit** opens the
+file, **Open the project** the whole folder in an editor for C#, which then completes and explains everything below (the .NET 10
+SDK is needed for that, not for playing). Save the file, start a test play in the map editor, see what it does, change it.
+Nothing has to be built: the game compiles the files itself, and **Check** lists its errors with file and line.
+
+A script is one class that derives from `MapScript`; further files may hold classes it uses.
+
+<!-- map script: run by MapCodeTests -->
+```csharp
+// Hold the bridge against five waves, while the neighbours help with three huts.
+public sealed class Valley : MapScript
+{
+    // [Saved]: a saved game keeps it
+    [Saved] int waves;
+    [Saved] List<int> strengths = new();
+
+    protected override void OnStarted()
+    {
+        AddQuest("Hold the bridge", Place("bridge"));      // a point named in the map editor
+        AddQuest("Three woodcutters", main: false);
+        ForbidBuilding(0, "mill");
+
+        Every(20, SendWave);                               // seconds
+        for (int hut = 0; hut < 3; hut++) After(10 + 10 * hut, Help, hut);
+        When(HasThreeWoodcutters, WoodIsSafe);
+        On<BuildingCompleted>(SomethingWasBuilt);
+    }
+
+    void Help(int hut)
+    {
+        var castle = Buildings(0, "castle")[0];
+        if (FindPlace(0, near: castle.Cell, radius: 20, PlaceSize.Small) is { } place) BuildManned(0, "woodCutter", place);
+    }
+
+    void SomethingWasBuilt(BuildingCompleted e)
+    {
+        if (World.Building(e.Id) is { } built && built.Is("woodCutter")) Tell(built.Owner, "The neighbours have built a hut", built.Cell);
+    }
+
+    bool HasThreeWoodcutters() => CountBuildings(0, "woodCutter") >= 3;
+
+    void WoodIsSafe()
+    {
+        GetQuest("Three woodcutters").Finish();
+        GiveGoods(0, "wood", 10);
+    }
+
+    void SendWave()
+    {
+        waves++;
+        strengths.Add(RandomNumber(1, 100));
+        TellAll("They are coming!", Place("bridge"), $"wave {waves}");
+        GetQuest("Hold the bridge").Progress = $"{waves}/5";
+        if (waves < 5) return;
+
+        Cancel(SendWave);
+        GetQuest("Hold the bridge").Finish();
+        Win(0);
+    }
+}
+```
+
+**What the game calls.** `OnStarted` once, when the match begins; `OnLoaded` then and after every load; `OnTick` ten times a
+second; `OnCinematicDone`, `OnSacrifice` and `OnInterface` when those things happen. Everything else the script asks for:
+
+| | |
+|---|---|
+| `After(60, SendHelp)` | once, in 60 seconds of the match's time |
+| `Every(60, SendHelp)` | every 60 seconds, until `Cancel(SendHelp)` |
+| `When(BridgeIsOurs, OpenTheGate)` | once, as soon as `bool BridgeIsOurs()` is true |
+| `On<BuildingCompleted>(SomethingWasBuilt)` | each time it happens, until `Cancel`; every event of the simulation (the types derived from `SimEvent`) |
+| `After(60, SendHelp, 3)`, `Every(…)` | with a number for the method: `void SendHelp(int player)` |
+
+They take a **method of the script by its name**, not a piece of code in place (`() => …`): a saved game writes the name down and
+finds the method again, and `Cancel` and `IsWaiting` know it by the same name.
+
+**What there is to use.** Players are their slots, 0 to 7. Buildings, goods, settlers and sacrifices are named by the keys of the
+game's data (`"woodCutter"`, `"wood"`; `definitions.md` lists what they are made of, the asset browser shows them); a wrong name says which one comes close. The base class has
+
+- places: `Place("bridge")`, `Places("wave")`, `Distance`, `OwnerOf`, `FindPlace`, `Explore`, `AreConnected`;
+- quests: `AddQuest`, `GetQuest`, and on a quest `Finish`, `Fail`, `Progress`, `Hide`, `Show`, `Remove`; `DecideByQuests` lets the main
+  quests decide the match;
+- what the players are told: `Tell`, `TellAll`, `SendLetter`, `ShowBook`, `ShowTutorial`, `PlayCinematic`, `MarkOnMinimap`;
+- the end: `Win`, `Lose`, `IsPlaying`, `HasWon`;
+- buildings and streets: `Buildings`, `BuildingAt`, `Build`, `BuildManned`, `Destroy`, `GiveBuilding`, `SetProduction`, `BuildStreet`,
+  `ForbidBuilding`, `ForbidSoldier`;
+- goods: `CountGoods`, `GiveGoods`, `TakeGoods`, `CountProduced`; the land: `AddDoodad`, `AddDeposit`, `AddChest`, `ChangeGround`;
+- ships and settlers: `Ships`, `AddShip`, `SendShip`, `SinkShip`, `AddSettler`, `SettlerAt`, `SendNpc`;
+- the players among each other: `SetTeam`, `GiveEverything`, `IsAttacking`, `HasReached`; `Computer(1)` with `Attacks`, `Expands`,
+  `Spare(0)`; sacrifices: `AddSacrifice`, `IsSacrificeRunning`;
+- chance: `RandomNumber(1, 6)`, `Chance(30)`; for yourself: `Log("…")`, a line in the game's log.
+
+`World` leads to everything else a mod's simulation code can reach (below, "The supported surface"). Texts may be keys of the
+map's own text files (`locale/<language>/map.txt`), so that every player reads them in their language.
+
+**A saved game** keeps the members marked `[Saved]` (numbers, texts, cells, ids, lists and dictionaries of them, and classes of yours
+whose members are marked), the waiting `After`, `Every`, `When` and `On`, the quests and what was forbidden. A loaded match
+makes a new object, gives it what was saved and calls `OnLoaded`. A member without `[Saved]` has its first value again; keep a building
+by its `Id`, not itself.
+
+**Every computer of a match runs the script**, and all must do the same. So no `new Random()`, no clock, no files, no `async` or
+threads, no static fields, no walk through a `Dictionary` or `HashSet` in its own order; the compiler warns of each and says what to take instead.
+For the same reason nothing says who sits at this computer: `HumanPlayers` are the people of the match.
+
+**When something goes wrong**, the method ends there, the match goes on, and the message list and the log name the file and the line, once. A
+script that does not compile starts no match.
+
+**What a script cannot have** are the things that are fixed before a match starts: game commands, systems, rules, new buildings and
+goods, Harmony patches. Put them into a mod and let the map carry it (Edit, Mods of this map); the script then uses the mod's
+types as well.
+
 ## The supported surface
 
 Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
@@ -2163,7 +2307,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `MapDirections` (since 0.3),
   `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3), `MapPoints` (since 0.3),
   `MapPointsChanged` (since 0.3), `MapSystem`
-- `Core.Game.MapScript`: `MapScriptLibrary`, `QuestSlot`, `QuestSlots`
+- `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
+  `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
   `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `DamageQuery`,
@@ -2261,7 +2406,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
   `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
   `VictoryConditionQuery`, `VictoryContext`, `VictorySystem.Condition`, `VictorySystem.ConditionName`,
-  `VictorySystem.Context`, `VictorySystem.DeclareWinner`, `WinConditions`
+  `VictorySystem.Context`, `VictorySystem.DeclareLoser` (since 0.3), `VictorySystem.DeclareWinner`, `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`,
   `CoreGamePlaceBuilding` (since 0.3), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
   `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`,
@@ -2285,15 +2430,17 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3),
   `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
   `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
-  `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapPackages` (since 0.3),
-  `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3),
-  `MinimapMarks` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3), `OriginalChecks` (since 0.3),
-  `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3),
-  `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
-  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3),
-  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
-  `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3),
-  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+  `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3),
+  `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3),
+  `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
+  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
+  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
+  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
+  `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
+  `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3),
+  `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3),
+  `StatusField` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3),
+  `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)
@@ -2355,11 +2502,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
-- `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `ModContext`,
-  `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`,
-  `ModSettings.Float`, `ModSettings.Get`, `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`,
-  `ModSettings.Set`, `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`,
-  `NamedRegistry<T>`, `SettingScope`
+- `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `MapGate` (since 0.3),
+  `MapOutlook` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModSettings.Bool`, `ModSettings.Changed`,
+  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
+  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
+  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SetHandover` (since 0.3),
+  `SettingScope`
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
@@ -2384,17 +2532,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
   `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
   `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
-  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MapSectionType` (since 0.3), `MatchDecided`,
-  `MatchSettingAttribute`, `MatchSettings`, `MessagePosted`, `NamedAttribute`, `NamedContractAttribute`,
-  `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`,
-  `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`,
-  `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`,
-  `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`,
-  `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`,
-  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
-  `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `IWorldView`, `MapChanged`, `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`,
+  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`,
+  `MatchSetup.RunsMapScript` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `NamedAttribute`,
+  `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
+  `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
+  `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
+  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`,
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SaveReader`, `SaveWriter`,
+  `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`,
+  `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`,
+  `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
   `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
   `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
   `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
@@ -2411,9 +2560,6 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
   `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
-Stack Trace:
-     at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
-     at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
 
 ## Rules that keep the game stable
 
@@ -2475,5 +2621,5 @@ Stack Trace:
 | `the system X names Y, a system of a mod loaded after it` | depend on Y's mod (`<Requires>`), so it loads first, or anchor on a base system |
 | `references GodotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
 | `a simulation part is compiled without Godot` | a source mod's `<SimulationSources>` uses Godot: move that code into a `<ClientSources>` folder |
-| `X derives from Godot.GodotObject, which needs Godot's source generators` | the game has no `sdknalyzers\Godot.SourceGenerators.dll`: ship that mod built with the SDK |
+| `X derives from Godot.GodotObject, which needs Godot's source generators` | the game has no `sdk\analyzers\Godot.SourceGenerators.dll`: ship that mod built with the SDK |
 | `could not be unloaded, restart to remove: <your mod>` | something holds an object of your mod after unloading (a static field, an event subscription) |

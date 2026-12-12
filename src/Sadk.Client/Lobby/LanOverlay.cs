@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Sockets;
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
 using Sadk.Formats.Map;
+using Sadk.Net.Lan;
 using Sadk.Session.Net;
 using Core.Game.Rendering.FreeGame;
 
@@ -38,10 +40,23 @@ namespace Core.Game.Rendering.Lobby;
 /// </list>
 /// The sessions speak the remake's protocol (<see cref="NetSession.RemakeProtocolVersion"/>, the content hash as the join's
 /// second gate): only remakes offer LAN games.
+/// <para>
+/// A room on a map with mods of its own (docs/remake/map-editor.md §6.3): the content hash covers the match set, so the map's set is
+/// loaded before the room is opened or joined. The overlay is opened again with the map (<c>host=true&amp;map=…</c>,
+/// <c>join=true&amp;address=…&amp;map=…</c>) and, as an <see cref="IMapMode"/>, let in by the gate once the set is loaded and the map's code is
+/// allowed. What a room needs comes with its list entry, its description and a refusal (<see cref="RoomNeeds"/>); <see cref="RoomEntry"/>
+/// says it in words. Back in the list the player's own set is loaded again.
+/// </para>
 /// </summary>
 [Overlay("core.game.lan", Modal = true)]
-public sealed class LanOverlay : Overlay<LanParams>
+public sealed class LanOverlay : Overlay<LanParams>, IMapMode
 {
+    /// <summary>
+    /// The overlay's intent.
+    /// </summary>
+    public const string Intent = "core.game.lan";
+
+
     readonly LanScreen screen;
     readonly NetworkMatchBridge networkMatch;
     readonly ModContext ctx;
@@ -54,6 +69,19 @@ public sealed class LanOverlay : Overlay<LanParams>
         this.ctx = ctx;
     }
 
+    public MapUse? MapOf(Sadk.Engine.Intents.Intent args) =>
+        IntentParams.Create<LanParams>(args) is { Map: { Length: > 0 } map } p && (p.Host || p.Join) ? RoomEntry.UseOf(map) : null;
+
+    protected override void Reopen(LanParams p) => Enter(p);
+
+    void Enter(LanParams p)
+    {
+        if (view is null) return;
+        if (p.Host && p.Map is { Length: > 0 } map) view.OpenRoomOn(map);
+        else if (p.Host) view.BrowseDialog.TriggerCreate();
+        else if (p.Join && p.Address is { } address) view.JoinAddress(address);
+    }
+
     protected override object? Open(LanParams p)
     {
         var rc = new RenderContext(ctx);
@@ -61,8 +89,8 @@ public sealed class LanOverlay : Overlay<LanParams>
         int? bodySize = FreeGameOverlay.BodyFontSize(rc);
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
         var commands = ctx.Simulation?.Commands ?? new CommandRegistry();
-        int contentHash = ctx.Simulation is not null ? NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry)) : 0;
-        var ini = rc.Vfs.Find(NetworkIni.FileName) is { } entry ? NetworkIni.Parse(rc.Vfs.ReadAllBytes(entry)) : new NetworkIni();
+        var entry = RoomEntry.Of(ctx);
+        var ini = rc.Vfs.Find(NetworkIni.FileName) is { } file ? NetworkIni.Parse(rc.Vfs.ReadAllBytes(file)) : new NetworkIni();
 
         view = new LanOverlayView(
             ui,
@@ -77,7 +105,7 @@ public sealed class LanOverlay : Overlay<LanParams>
             name => LobbyOverlay.LoadMapAndPreview(rc, maps, name),
             guid => MatchMaps.FindByGuid(rc.Vfs, guid),
             commands,
-            contentHash,
+            entry,
             ctx.Settings,
             networkMatch,
             Intents,
@@ -87,8 +115,8 @@ public sealed class LanOverlay : Overlay<LanParams>
         screen.View = view;
 
         if (p.Name is { Length: > 0 } name) view.CallsignOverride = name;
-        if (p.Host) view.BrowseDialog.TriggerCreate();
-        else if (p.Join && p.Address is { } address) view.JoinAddress(address);
+        view.TakeOver(entry.Take(Intent));
+        Enter(p);
         return view;
     }
 
@@ -112,7 +140,7 @@ public sealed partial class LanOverlayView : Control
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
     readonly Func<Guid, InstalledMap?> findMap = _ => null;
     readonly CommandRegistry commands = new();
-    readonly int contentHash;
+    readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
@@ -126,7 +154,16 @@ public sealed partial class LanOverlayView : Control
     Action<SessionDescription>? descriptionHandler;
     LanAnnouncement? announcement;
     (string Host, int Port)? pendingJoin;
+    (string Host, int Port, string? Password)? joinedAt;
     bool matchLaunched, skipOwnJoin;
+    // the overlay was asked for again with another map or without one: what it leaves behind if the set is switched for it
+    bool switching;
+    RoomStatus? listStatus;
+    RoomSettings? reopens;
+    string? joinPassword;
+    // the room's needs as last looked at, and that they are to be looked at again
+    string seenNeeds = "";
+    bool checkRoom;
 
     public LanOverlayView() { }
 
@@ -143,7 +180,7 @@ public sealed partial class LanOverlayView : Control
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
         Func<Guid, InstalledMap?> findMap,
         CommandRegistry commands,
-        int contentHash,
+        RoomEntry entry,
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
@@ -154,7 +191,7 @@ public sealed partial class LanOverlayView : Control
         this.loadMap = loadMap;
         this.findMap = findMap;
         this.commands = commands;
-        this.contentHash = contentHash;
+        this.entry = entry;
         this.settings = settings;
         this.networkMatch = networkMatch;
         this.intents = intents;
@@ -164,7 +201,7 @@ public sealed partial class LanOverlayView : Control
         MouseFilter = MouseFilterEnum.Stop;
 
         BrowseDialog = new LanBrowseGameDialog(ui, browseLayout, bodySize);
-        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize) { Visible = false };
+        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry) { Visible = false };
         joinIpDialog = new LanJoinIpDialog(ui, joinIpLayout, bodySize);
         passwordDialog = new LobbyPasswordDialog(ui, passwordLayout, bodySize);
         AddChild(BrowseDialog);
@@ -172,7 +209,8 @@ public sealed partial class LanOverlayView : Control
         AddChild(joinIpDialog);
         AddChild(passwordDialog);
 
-        BrowseDialog.JoinRequested += (host, port) => StartJoin(host, port, password: null);
+        BrowseDialog.Check = game => LanAnnouncement.NeedsOf(game) is { } needs ? entry.Join(needs) : null;
+        BrowseDialog.JoinRequested += JoinListed;
         BrowseDialog.JoinIpRequested += () => joinIpDialog.Open(CoreGameSettings.Values.Get<string>(CoreGameSettings.LanLastAddress));
         joinIpDialog.Submitted += (ip, port) =>
         {
@@ -182,7 +220,12 @@ public sealed partial class LanOverlayView : Control
         };
         BrowseDialog.CreateRequested += OnCreateRequested;
         BrowseDialog.RefreshRequested += OnRefreshRequested;
-        BrowseDialog.CloseRequested += () => CloseRequested?.Invoke();
+        BrowseDialog.CloseRequested += () =>
+        {
+            switching = false;
+            CloseRequested?.Invoke();
+        };
+        SetupDialog.MapRequested += RequestRoom;
         SetupDialog.LeaveRequested += () => LeaveRoomToList(Text("!core.game.lan.left"), isError: false);
         passwordDialog.Submitted += pw =>
         {
@@ -215,6 +258,115 @@ public sealed partial class LanOverlayView : Control
     {
         // the list searches from the start, unless the overlay opened straight into a room (core.game.lan?host=true)
         if (activeSession is null) OpenList();
+        if (listStatus is { } say) Say(say);
+        listStatus = null;
+    }
+
+    /// <summary>
+    /// What the overlay left that was open before the mod set was switched.
+    /// </summary>
+    public void TakeOver(RoomCarry? carry)
+    {
+        reopens = carry?.Room;
+        joinPassword = carry?.JoinPassword;
+        listStatus = carry?.Status;
+        carry?.Dispose();
+    }
+
+    // a line in the list, and a box for what the line may be too short for
+    void Say(RoomStatus status)
+    {
+        BrowseDialog.SetStatus(status.Text, status.IsError);
+        statusHeld = true;
+        if (status.Box) intents?.Emit(EngineIds.Message, ("title", "!engine.map.title"), ("text", status.Text));
+    }
+
+    void Refuse(string text) => Say(new(text, IsError: true, Box: true));
+
+    // the overlay again on a map (or on none), which the gate lets in: here if the loaded set is the map's, else in a new one
+    void Again(params (string, object)[] parameters)
+    {
+        switching = true;
+        var all = parameters.ToList();
+        if (CallsignOverride is { Length: > 0 } name) all.Add(("name", name));
+        intents?.Emit(LanOverlay.Intent, all.ToArray());
+    }
+
+    /// <summary>
+    /// The host wants a room on the map, or the open room to go on there: at once when the map's mods are the loaded ones, else once they
+    /// are.
+    /// </summary>
+    void RequestRoom(FreeGameMap map)
+    {
+        var verdict = entry.Host(map.Path);
+        if (verdict.Step == RoomStep.Go) { OpenRoomOn(map.Path); return; }
+        if (verdict.Step == RoomStep.Enter)
+        {
+            Again(("host", true), ("map", map.Path));
+            return;
+        }
+        if (SetupDialog.Visible) SetupDialog.SetStatus(verdict.Text, isError: true);
+        else Refuse(verdict.Text);
+    }
+
+    /// <summary>
+    /// The host's room on a map whose mods are loaded: opened, or the open one set to it.
+    /// </summary>
+    public void OpenRoomOn(string path)
+    {
+        switching = false;
+        if (maps.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, path, StringComparison.OrdinalIgnoreCase)) is not { } map)
+        {
+            ListError(Text("!core.game.lan.nomap"));
+            return;
+        }
+        if (activeSession is { IsHost: true }) SetupDialog.SetMap(map);
+        else HostRoom(map);
+    }
+
+    void JoinListed(LanGameInfo game)
+    {
+        var host = game.HostAddress!.ToString();
+        if (LanAnnouncement.NeedsOf(game) is { } needs) JoinWith(needs, host, game.GamePort, password: null);
+        else StartJoin(host, game.GamePort, password: null);
+    }
+
+    // joins when this computer has what the room needs, loads the map's mods first, or says what is missing
+    void JoinWith(RoomNeeds needs, string host, int port, string? password)
+    {
+        var verdict = entry.Join(needs);
+        switch (verdict.Step)
+        {
+            case RoomStep.Go: StartJoin(host, port, password); break;
+            case RoomStep.Enter: RequestJoin(verdict, host, port, password); break;
+            default: Refuse(verdict.Text); break;
+        }
+    }
+
+    void RequestJoin(RoomVerdict verdict, string host, int port, string? password)
+    {
+        joinPassword = password;
+        BrowseDialog.SetStatus(verdict.Text);
+        statusHeld = true;
+        Again(("join", true), ("address", $"{host}:{port}"), ("map", verdict.Map));
+    }
+
+    /// <summary>
+    /// A player in the room after its map changed: one who lacks something for the new map leaves and is told what; one whose mods or word
+    /// are still missing leaves and joins again with them.
+    /// </summary>
+    void CheckRoom()
+    {
+        checkRoom = false;
+        if (activeSession is not { IsHost: false } s || s.Description.Needs is not { } needs || s.Link is not TinCatLink link) return;
+        var text = needs.ToText();
+        if (text == seenNeeds) return;
+        seenNeeds = text;
+        var verdict = entry.Join(needs);
+        if (verdict.Step == RoomStep.Go || joinedAt is not { } at) return;
+        bool enters = verdict.Step == RoomStep.Enter;
+        LeaveRoomToList(verdict.Text, isError: !enters, goesOn: enters, box: !enters);
+        if (enters) RequestJoin(verdict, at.Host, at.Port, at.Password);
     }
 
     public override void _Process(double delta)
@@ -251,6 +403,21 @@ public sealed partial class LanOverlayView : Control
                 skipOwnJoin = false;
                 continue;
             }
+            if (notice.Kind == SessionNoticeKind.Kicked && notice.Text.Contains(RoomEntry.Reopens, StringComparison.Ordinal))
+            {
+                LeaveRoomToList(Locale.Fetch(RoomEntry.Reopens), isError: false, box: true);
+                return;
+            }
+            if (notice.Kind == SessionNoticeKind.Kicked && joinedAt is { } at
+                && (activeSession.RefusedNeeds ?? (notice.Text.Contains(NetSession.MapNotExisting, StringComparison.Ordinal) ? activeSession.Description.Needs : null)) is { } needs)
+            {
+                // refused for another mod set or without the map: what differs is said, or the map's mods are loaded and the join goes out again
+                var verdict = entry.Join(needs);
+                bool enters = verdict.Step == RoomStep.Enter;
+                LeaveRoomToList(verdict.Text.Length > 0 ? verdict.Text : LobbyDialogHelper.NoticeText(notice.Text), isError: !enters, goesOn: enters, box: !enters);
+                if (enters) RequestJoin(verdict, at.Host, at.Port, at.Password);
+                return;
+            }
             bool isError = notice.Kind is SessionNoticeKind.Kicked or SessionNoticeKind.ConnectionLost or SessionNoticeKind.Error;
             var text = LobbyDialogHelper.NoticeText(notice.Text);
             SetupDialog.SetStatus(text, isError);
@@ -260,14 +427,30 @@ public sealed partial class LanOverlayView : Control
                 return;
             }
         }
+        if (checkRoom) CheckRoom();
         if (activeSession is { LoadingRequested: true } && !matchLaunched) LaunchNetworkMatch();
     }
 
     /// <summary>
-    /// The overlay closes: the room's session ends unless the match took it; the sockets close.
+    /// The overlay closes: the room's session ends unless the match took it; the sockets close. When it closes because the mod set is
+    /// switched for the map it asked for, the next one finds what goes on (<see cref="RoomCarry"/>).
     /// </summary>
     public void Shutdown()
     {
+        if (switching && !matchLaunched)
+        {
+            switching = false;
+            RoomSettings? room = null;
+            if (activeSession is { IsHost: true } hosted)
+            {
+                var d = hosted.Description;
+                room = new(d.StartResources, d.WinCondition, d.FogOfWar, SetupDialog.Password);
+                DetachSession();
+                activeSession = null;
+                hosted.CloseRoom(RoomEntry.Reopens);
+            }
+            entry.Leave(LanOverlay.Intent, new RoomCarry { Room = room, JoinPassword = joinPassword, Status = listStatus });
+        }
         if (!matchLaunched) CloseActiveSession();
         CloseList();
     }
@@ -320,22 +503,26 @@ public sealed partial class LanOverlayView : Control
     {
         CloseActiveSession();
         statusHeld = false;
-        var map = maps.FirstOrDefault(m => m.Name.Contains("MP_", StringComparison.OrdinalIgnoreCase)) ?? (maps.Count > 0 ? maps[0] : null);
-        if (map is null)
-        {
-            ListError(Text("!core.game.lan.nomap"));
-            return;
-        }
+        if (entry.FirstMap(maps) is { } map) RequestRoom(map);
+        else ListError(Text("!core.game.lan.nomap"));
+    }
+
+    void HostRoom(FreeGameMap map)
+    {
+        var kept = reopens;
+        reopens = null;
         string name = Callsign;
         bool isPublic = PublicGame;
         TinCatLink? link = null;
         try
         {
             link = ListenOnHostPort(isPublic);
-            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = contentHash };
+            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password };
             int maxPlayers = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
-            var session = NetSession.HostRoom(link, commands, opts, map.Name, LobbySetupGameDialog.MapGuid(loadMap(map.Name).Map), maxPlayers,
-                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null);
+            var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
+            var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
+                kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
+                matchSettings: settings is not null ? MatchSettings.From(settings).Record : null, needs: entry.NeedsOf(map.Path, map.Name, guid));
             link = null;
             AttachSession(session);
             skipOwnJoin = true;
@@ -354,6 +541,7 @@ public sealed partial class LanOverlayView : Control
             GD.Print($"core.game.lan: hosting '{name}' on TCP port {PortOf(session)} ({(isPublic ? "public" : "local network only")}), map {map.Name}, {maxPlayers} players");
             CloseList();
             OpenRoom(status);
+            if (kept is { Password.Length: > 0 }) SetupDialog.ShowPassword(kept.Password);
         }
         catch (Exception e) when (e is SocketException or IOException or InvalidOperationException or ArgumentException)
         {
@@ -429,7 +617,10 @@ public sealed partial class LanOverlayView : Control
     /// </summary>
     public void JoinAddress(string address)
     {
-        if (LanAddress.TryParse(address, out var ip, out int port)) StartJoin(ip.ToString(), port, password: null);
+        switching = false;
+        var password = joinPassword;
+        joinPassword = null;
+        if (LanAddress.TryParse(address, out var ip, out int port)) StartJoin(ip.ToString(), port, password);
         else ListError(Text("!Invalid IP address"));
     }
 
@@ -446,12 +637,13 @@ public sealed partial class LanOverlayView : Control
             {
                 Name = name,
                 ProtocolVersion = NetSession.RemakeProtocolVersion,
-                ContentHash = contentHash,
+                ContentHash = entry.ContentHash,
                 Password = password,
                 FindMap = guid => findMap(guid.Value)?.Name,
             };
             AttachSession(NetSession.Join(link, commands, opts));
             pendingJoin = (host, port);
+            joinedAt = (host, port, password);
             CloseList();
             OpenRoom(Text("!core.game.lan.joining", $"{host}:{port}"));
         }
@@ -469,7 +661,11 @@ public sealed partial class LanOverlayView : Control
         {
             if (!IsInstanceValid(this) || !IsInstanceValid(SetupDialog)) return;
             // the host's description arrived: the join went through
-            if (!session.IsHost) pendingJoin = null;
+            if (!session.IsHost)
+            {
+                pendingJoin = null;
+                checkRoom = true;
+            }
             SetupDialog.Refresh();
         };
         session.DescriptionChanged += descriptionHandler;
@@ -489,15 +685,25 @@ public sealed partial class LanOverlayView : Control
         SetupDialog.SetStatus(status, isError: false);
     }
 
-    void LeaveRoomToList(string status, bool isError)
+    /// <param name="status">what the list says</param>
+    /// <param name="isError">the player could not take part</param>
+    /// <param name="goesOn">the room is joined again at once: the loaded set is not given back before</param>
+    /// <param name="box">the reason is shown in a box too</param>
+    void LeaveRoomToList(string status, bool isError, bool goesOn = false, bool box = false)
     {
         CloseActiveSession();
         SetupDialog.BindSession(null);
         SetupDialog.Visible = false;
         BrowseDialog.Visible = true;
+        if (!goesOn && entry.HoldsMapSet)
+        {
+            // the room's map brought mods: the player's own set comes back, and the list with it
+            listStatus = new(status, isError, box);
+            Again();
+            return;
+        }
         OpenList();
-        BrowseDialog.SetStatus(status, isError);
-        statusHeld = true;
+        Say(new(status, isError, box));
     }
 
     /// <summary>
@@ -535,6 +741,9 @@ public sealed partial class LanOverlayView : Control
         activeSession?.Dispose();
         activeSession = null;
         pendingJoin = null;
+        joinedAt = null;
+        seenNeeds = "";
+        checkRoom = false;
         skipOwnJoin = false;
     }
 
@@ -550,9 +759,10 @@ public sealed partial class LanOverlayView : Control
 
 /// <summary>
 /// <c>core.game.lan</c>'s parameters (unattended runs): <c>name</c> a callsign for this opening (not kept; null: the setting's),
-/// <c>host</c> creates a room at once, <c>join</c> joins <c>address</c> (<c>&lt;ip&gt;:&lt;port&gt;</c>) at once.
+/// <c>host</c> creates a room at once, <c>join</c> joins <c>address</c> (<c>&lt;ip&gt;:&lt;port&gt;</c>) at once. <c>map</c> is the room's map
+/// (a package's path or name): its mods are loaded and its code allowed first.
 /// </summary>
-public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false);
+public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false, string? Map = null);
 
 /// <summary>
 /// The open <see cref="LanOverlayView"/>, for the unattended handlers.
@@ -564,7 +774,8 @@ public sealed class LanScreen
 
 /// <summary>
 /// Unattended handlers of the LAN overlay: <c>core.game.lan.browse {select, refresh, join, joinip, create}</c> (<c>joinip</c>
-/// an <c>&lt;ip&gt;:&lt;port&gt;</c> confirmed in Join with IP) and <c>core.game.lan.room {ready}</c>.
+/// an <c>&lt;ip&gt;:&lt;port&gt;</c> confirmed in Join with IP) and <c>core.game.lan.room {ready, leave, map}</c> (<c>map</c> chosen by
+/// the host).
 /// </summary>
 public sealed class LanHandlers
 {
@@ -587,9 +798,11 @@ public sealed class LanHandlers
     void Room(LanRoomParams p)
     {
         if (screen.View is not { } v || !v.SetupDialog.Visible) return;
+        if (p.Map is { Length: > 0 } map) v.SetupDialog.TriggerMap(map);
+        if (p.Leave) v.SetupDialog.TriggerLeave();
         if (p.Ready) v.SetupDialog.TriggerReady();
     }
 }
 
 public sealed record LanBrowseParams(int Select = -1, bool Refresh = false, bool Join = false, string? JoinIp = null, bool Create = false);
-public sealed record LanRoomParams(bool Ready = false);
+public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null);

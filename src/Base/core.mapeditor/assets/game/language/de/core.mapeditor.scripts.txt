@@ -1,0 +1,31 @@
+// core.mapeditor's texts of Edit, Scripts (key TAB text)
+!core.mapeditor.item.edit.scripts	Skripte…
+!core.mapeditor.scripts.title	Skripte
+!core.mapeditor.scripts.about	Das Skript dieser Karte ist in C# geschrieben: Aufträge, Nachrichten, was wann geschieht. Seine Dateien gehören zur Karte. Zum Bearbeiten kommen sie in einen eigenen Ordner.
+!core.mapeditor.scripts.infolder	Die Dateien werden in {0} bearbeitet. Speichern und Testspiel nehmen sie von dort.
+!core.mapeditor.scripts.none	Diese Karte hat kein Skript.
+!core.mapeditor.scripts.new	Neues Skript…
+!core.mapeditor.scripts.add	Datei hinzufügen…
+!core.mapeditor.scripts.project	Projekt öffnen
+!core.mapeditor.scripts.folder	Ordner zeigen
+!core.mapeditor.scripts.edit	Bearbeiten
+!core.mapeditor.scripts.remove	Entfernen
+!core.mapeditor.scripts.check	Prüfen
+!core.mapeditor.scripts.name	Name der Datei:
+!core.mapeditor.scripts.noname	Ein Skript braucht einen Dateinamen.
+!core.mapeditor.scripts.exists	{0} gibt es schon.
+!core.mapeditor.scripts.made	Geschrieben: {0}
+!core.mapeditor.scripts.added	{0} gehört jetzt zum Skript der Karte.
+!core.mapeditor.scripts.removed	{0} gehört nicht mehr zum Skript der Karte. Rückgängig holt es zurück.
+!core.mapeditor.scripts.savefirst	Speichere die Karte zuerst: Der Ordner ihrer Skripte heißt wie sie.
+!core.mapeditor.scripts.newer	Die Skripte der Karte sind die neueren in {0}.
+!core.mapeditor.scripts.moved	Die Karte heißt jetzt anders: Ihre Skripte werden ab jetzt in {0} bearbeitet.
+!core.mapeditor.scripts.other	In {0} liegen andere Dateien als in der Karte.
+!core.mapeditor.scripts.takefolder	Diese Dateien nehmen
+!core.mapeditor.scripts.overwrite	Die Dateien der Karte ersetzen die anderen im Ordner. Fortfahren?
+!core.mapeditor.scripts.noprogram	Dieser Computer hat kein Programm dafür: {0}
+!core.mapeditor.scripts.good	Das Skript hat keine Fehler.
+!core.mapeditor.scripts.found	Fehler: {0}, Warnungen: {1}
+!core.mapeditor.scripts.notest	Das Skript hat Fehler: Das Testspiel startet, sobald sie behoben sind.
+!core.mapeditor.scripts.luatoo	Die Karte hat auch ein Lua-Skript: Es läuft nur das in C#.
+!core.mapeditor.scripts.remakeonly	Das C#-Skript {0} gibt es nur in Karten im Remake-Format: Das Original führt keines aus.

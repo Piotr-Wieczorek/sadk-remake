@@ -627,10 +627,11 @@ from outside the host's own networks (its interfaces' subnets and the loopback) 
 who reaches the port (from outside, the port forwarded to the host). A join is asked for the password when the host refuses
 with `!PASSWORD_MISMATCH`. The room and the match are the online lobby's, without lobby server and referee: the match loads
 as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions speak the remake's protocol, so the mod
-sets must match (`!CHECKSUM MISMATCH` otherwise). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
+sets must match (a refused player is told which mods differ). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
 once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
 listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
-ready. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client. A joiner (LAN and
+ready (`map=<name>` chooses the host's map, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
+(docs/remake/map-editor.md §6.3); `--map-code=allow` answers the question about its code. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client. A joiner (LAN and
 lobby) finds the room's map by the GUID in its header among its installed maps (`MatchMaps.FindByGuid`) on every game
 information and leaves with `!MAP NOT EXISTING` without it.
 
@@ -641,11 +642,11 @@ game list, the pre-game room, then the referee's registration and the match. The
 answered with the game seed (`RegisterGameResult 0xDB8`); a failed referee login is tried again up to five times, then the
 start is aborted back to the game list. Unattended steps: `core.game.lobby?host=<ip>&port=<port>&user=<name>&password=<pw>&autoconnect=true`
 logs in, `core.game.lobby.browse?create=true` opens a room as host, `core.game.lobby.browse?select=<row>&join=true` joins a
-listed game, `core.game.lobby.room?ready=true` presses ready (the host starts the loading once every slot is ready). The
+listed game, `core.game.lobby.room?ready=true` presses ready (`map=<name>` and `leave=true` as in the LAN's room; the host starts the loading once every slot is ready). The
 rooms are the remake's, as the LAN's (`Lobby/LobbyRooms.cs`): a host opens its room on the remake's protocol with the mod
 set's content hash and the profile's match settings and announces the protocol in the game's description, which the lobby
 server keeps and hands to every browser unread; the game list shows only the rooms with the remake's protocol (an original
-client's game is not listed), and a join speaks it, so the mod sets must match (`!CHECKSUM MISMATCH` otherwise). Two
+client's game is not listed), and a join speaks it, so the mod sets must match (a refused player is told which mods differ). Two
 games on one machine: start them a while apart (the resource cache race) with a `--script` each. Test against a private
 copy of the lobby stub, never against a public server: copy `lobby/sadk_lobby` to a scratch folder, give its `config.py`
 ports of their own and bind it to 127.0.0.1, and start it with `SADK_ADVERTISE_IP=127.0.0.1` and `SADK_STORE_PATH` in that
@@ -821,6 +822,9 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.objects.place {section, entry, x, y, player?}` | an entry of the object list placed at a cell, one undo step, as a click of Add does (map-editor.md §4.2): `core.mapeditor.objects.buildings` with `entry=castle`, a ship (`.ships`, `entry=ship`), a chest (`.chests`, the good's key); `player` from 1 |
 | `core.mapeditor.starts.tribe {player, tribe}` | a player's tribe on the open map, one undo step; refused while the player has buildings on it |
 | `core.mapeditor.resize.set {width?, height?, stretch?, place?, x?, y?, odd?, heights?, total?, density?, seed?, ground?, elevation?, blend?}` | the open Resize map dialog's values (map-editor.md §3.5): the size, Stretch to fit with its rules (`heights` scaled, `total` per field, `density`, `seed`), or placed freely at one of the nine places (`topleft` … `centre` … `bottomright`, the top the map's far side) or with the old centre on the cell `x`, `y`, odd row moves, the added land's `ground` (a pattern key), `elevation` and `blend` |
+| `core.mapeditor.mods.set {mod, use, accepts?}` | Edit, Mods of this map without the window (map-editor.md §6.1): `use` is `none`, `carried` or `required`, `accepts` the version range; saves and opens the map again without asking when it then needs another mod set |
+| `core.mapeditor.scripts.new {name?}` | Edit, Scripts…, New script without the dialog: the template under `script/` (`Start` without a name), one undo step (map-editor.md §6.2); the dialog is `core.mapeditor.dialog?id=core.mapeditor.scripts` |
+| `core.mapeditor.scripts.add {file, name?}`, `.remove {name}` | a `.cs` file of the disk into the map's scripts (in place of one of that name), or one out of them; one undo step |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

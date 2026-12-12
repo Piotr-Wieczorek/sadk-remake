@@ -38,6 +38,7 @@
 !core.game.freegame.godmode.off	Aus
 !core.game.freegame.godmode.on	An
 !core.game.freegame.tribefixed	Das Volk dieser Startposition gibt die Karte vor.
+!core.game.freegame.maptribe	Volk der Karte
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Kamera
 !core.game.camera.style.Original	Original
@@ -70,6 +71,10 @@
 !core.game.quicksave.saved	Spiel gespeichert (Schnellspeichern)
 !core.game.quickload.none	Noch kein Schnellspeicherstand zum Laden
 !core.game.load.modsmissing	Mit Mods gespeichert, die jetzt aus sind; das Spiel läuft ohne sie weiter:
+!core.game.load.modschanged	Mit anderen Versionen dieser Mods gespeichert; das Spiel läuft mit den jetzigen weiter:
+!core.game.load.mapchanged	Die Karte wurde nach dem Speichern geändert; Skripte, Texte und Mods sind die neuen:
+!core.game.load.mapmissing	Die Karte dieses Spiels ist nicht mehr da; das Spiel läuft ohne ihre Skripte, Texte und Mods weiter:
+!core.game.load.leftout	Nicht auf dieser Karte, weil ihre Mods nicht geladen sind:
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen
 !core.game.statistics	Statistik
@@ -104,6 +109,20 @@
 !core.game.lan.joinip	Über IP beitreten
 !core.game.lan.joinip.format	Format: <IP>:<Port>, z. B. 192.168.0.10:5479
 !core.game.lan.hostingpublic	Dein Spiel ist auf Port {0} offen: im lokalen Netzwerk zu sehen, und Spieler von außerhalb können über deine IP beitreten.
+!core.game.room.nomap	Die Karte „{0}“ ist nicht auf diesem Computer. Frag den Host danach.
+!core.game.room.nomapmods	Die Karte „{0}“ ist nicht auf diesem Computer. Frag den Host danach. Der Host spielt mit diesen Mods: {1}.
+!core.game.room.othermap	Dieser Computer hat eine andere Version der Karte „{0}“ als der Host. Frag den Host nach seiner.
+!core.game.room.asks	{0}. Du wirst erst nach ihrem Code gefragt.
+!core.game.room.declined	Die Karte führt eigenen Code aus, den du nicht erlaubt hast. In einem Spiel läuft er bei allen.
+!core.game.room.othermods	Der Host spielt mit anderen Mods: {0}.
+!core.game.room.mod.missing	{0} {1} ist hier nicht geladen
+!core.game.room.mod.extra	{0} {1} ist nur hier geladen
+!core.game.room.mod.otherversion	{0} hat beim Host die Version {1} und hier {2}
+!core.game.room.mod.otherfiles	{0} {1} hat hier andere Dateien
+!core.game.room.otherengine	Der Host spielt Version {0} des Spiels, dies ist {1}.
+!core.game.room.otherbuild	Der Host spielt einen anderen Build des Spiels.
+!core.game.room.reopens	Der Host öffnet den Raum neu auf einer Karte mit anderen Mods. Tritt ihm noch einmal bei.
+!core.game.room.gone	Der Raum ist nicht mehr offen.
 !core.game.multiplayer.callsign	Spielername
 !core.game.multiplayer.callsign.tip	Der Name, unter dem du in Netzwerkspielen spielst.
 !core.game.multiplayer.port	Host-Port
@@ -112,3 +131,6 @@
 !core.game.multiplayer.public.tip	LAN-Spiel öffentlich machen. An: ein LAN-Spiel, das du ausrichtest, nimmt auch Spieler von außerhalb deines lokalen Netzwerks auf; sie treten über deine IP und den Port bei. Aus: nur Spieler aus deinem lokalen Netzwerk können beitreten.
 !core.game.multiplayer.tip	Mit anderen spielen: online in der Lobby oder in den Spielen, die in deinem lokalen Netzwerk ausgerichtet werden.
 !core.game.lan.tip	Ein Spiel in deinem lokalen Netzwerk ausrichten oder einem dort ausgerichteten beitreten.
+!core.game.mapscript.errors	Das Skript der Karte {0} hat Fehler, darum startet die Partie nicht. Wer die Karte gemacht hat, kann sie im Karteneditor beheben (Bearbeiten, Skripte).
+!core.game.mapscript.notallowed	Das Skript dieser Karte läuft in dieser Partie bei allen Spielern, und ihr Code wurde auf diesem Computer nicht zugelassen.
+!core.game.mapscript.failed	Fehler im Skript der Karte

@@ -11,11 +11,11 @@ public sealed partial class EditorSession
     /// <summary>
     /// The map's name: the package's and the map file's base name (<c>maps/&lt;name&gt;.sadkmap</c>,
     /// <c>world/&lt;name&gt;.s2m</c>), which the map info carries too (map-format.md §7 X2). The opened map's name until the map is
-    /// saved under another.
+    /// saved under another. Files and folders are named after it, so what no file name has is taken out of the one a map brings.
     /// </summary>
     public string Name
     {
-        get => name ?? (Opened.Info.Name.Length > 0 ? Opened.Info.Name : Path.GetFileNameWithoutExtension(Loaded.Ref.Path));
+        get => name ?? (EditorMaps.Sanitize(Opened.Info.Name) is { Length: > 0 } own ? own : Path.GetFileNameWithoutExtension(Loaded.Ref.Path));
         set => name = value;
     }
 

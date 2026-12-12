@@ -67,16 +67,12 @@ public sealed partial class MenuLibrary
     }
 
     /// <summary>
-    /// The building of <c>menu.createBuilding</c> and <c>menu.createBuildingWithSettler</c>: <c>NVillage::System::PlaceBuilding</c>
-    /// without a placement test. Null where the original's placement fails (an unknown type, a cell outside the map).
+    /// The building type of the argument when the original's <c>NVillage::System::PlaceBuilding</c> finds it and the cell is in the
+    /// map, else null: it places nothing.
     /// </summary>
-    static Building? Place(Player owner, int typeId, MapPos cell)
-    {
-        if (Sys<VillageSystem>() is not { } village || Sys<MapSystem>() is not { } map || !map.InMap(cell)) return null;
-        if (World.Registry is not { } r || !r.TryGetById(BaseKinds.Building, typeId, out var type) || type.Definition is not BuildingDef)
-            return null;
-        return village.PlaceBuilding(owner, type, cell);
-    }
+    static RegistryEntry? Placeable(LuaArgs a) =>
+        Sys<MapSystem>() is { } map && map.InMap(Cell(a, 2)) && World.Registry is { } r && r.TryGetById(BaseKinds.Building, a.Int(1), out var type)
+        && type.Definition is BuildingDef ? type : null;
 
     /// <summary>
     /// <c>menu.createBuilding(p, type, x, y)</c> S 005d9a30: placed (<see cref="VillageSystem.PlaceBuilding"/>) and, only when the
@@ -86,74 +82,32 @@ public sealed partial class MenuLibrary
     public LuaResult CreateBuilding(LuaArgs a)
     {
         var owner = SlotPlayer(a);
-        if (Place(owner, a.Int(1), Cell(a, 2)) is { } b) Sys<VillageSystem>()!.CompleteFromScript(b);
+        if (Placeable(a) is { } type) MapOperations.CreateBuilding(World, owner, type, Cell(a, 2));
         return LuaResult.None;
     }
 
     /// <summary>
-    /// <c>menu.createBuildingWithSettler(p, type, x, y [, soldierGood])</c> S 005d9ac0: for a type with <c>territoryBuilding</c>
-    /// (+0xf5) first a territory source of radius 4 at the cell without notification (<c>MapModifier::AddTerritorySource(cell, 4,
-    /// player, 0)</c>); then placed, and only when that gave a building: completed; for a type without <c>territoryBuilding</c> its
-    /// worker spawned inside (<see cref="VillageSystem.SpawnWorker"/>), else three soldiers of the 5th argument created on
-    /// the cell and linked to the garrison (<c>NSettlers::System::CreateSoldier</c> S 00656310, <c>VillageLink_LinkSoldier</c>); then
-    /// the territory updater activated (<c>TerritoryUpdater::Activate</c> S 00565350). [known] The soldiers stay in state 1 (ready,
-    /// nothing started): S 005d9ac0 sets no state, <c>Soldier::ctor</c> S 00658420 calls <c>Settler::ctor</c> S 00656c20 with
-    /// leaveBuilding 0 (state 1) and <c>VillageLink_LinkSoldier</c> S 0053c4c0 only links; only the military's own
-    /// <c>Soldiers::SpawnSoldier</c> S 00566440 calls <c>SetStateInBuilding</c> S 00658770 (0x0c). A soldier good the
-    /// registry lacks is a Lua error (the original constructs a soldier of an unknown property).
+    /// <c>menu.createBuildingWithSettler(p, type, x, y [, soldierGood])</c> S 005d9ac0: the building completed with its worker, a
+    /// territory building with three soldiers of the 5th argument (<see cref="MapOperations.CreateMannedBuilding"/>). A soldier good
+    /// the registry lacks is a Lua error (the original constructs a soldier of an unknown property).
     /// </summary>
     [LuaFunction("createBuildingWithSettler", Class = BindingClass.Sim)]
     public LuaResult CreateBuildingWithSettler(LuaArgs a)
     {
         var owner = SlotPlayer(a);
-        int typeId = a.Int(1);
-        var cell = Cell(a, 2);
-        var def = World.Registry is { } r && r.TryGetById(BaseKinds.Building, typeId, out var e) ? e.Definition as BuildingDef : null;
-        if (def is { Military.TerritoryBuilding: true } && Sys<MapSystem>() is { } map && map.InMap(cell))
-            map.AddTerritorySource(cell, CreateTerritoryRadius, owner.Index, false);
-        if (Place(owner, typeId, cell) is not { } b) return LuaResult.None;
-        var village = Sys<VillageSystem>()!;
-        village.CompleteFromScript(b);
-        if (!b.Definition.Military.TerritoryBuilding) village.SpawnWorker(b);
-        else if (Sys<SettlerSystem>() is { } settlers && Sys<MilitarySystem>() is { } military)
-            for (int i = 0; i < CreateSoldierCount; i++)
-            {
-                var good = Entry(BaseKinds.Good, a.Int(4), "soldier good");
-                if (settlers.CreateSettler(owner.Index, cell, good, false) is not Soldier soldier) continue;
-                military.Garrisons.LinkSoldier(b, soldier);
-            }
-        village.ActivateTerritoryFromScript(b);
+        if (Placeable(a) is { } type) MapOperations.CreateMannedBuilding(World, owner, type, Cell(a, 2), () => Entry(BaseKinds.Good, a.Int(4), "soldier good"));
         return LuaResult.None;
     }
 
     /// <summary>
-    /// The territory radius <c>menu.createBuildingWithSettler</c> adds before placing a territory building (S 005d9ac0).
-    /// </summary>
-    public static int CreateTerritoryRadius => 4;
-
-    /// <summary>
-    /// The soldiers <c>menu.createBuildingWithSettler</c> creates for a territory building (S 005d9ac0).
-    /// </summary>
-    public static int CreateSoldierCount => 3;
-
-    /// <summary>
-    /// <c>menu.createStreet(p, x1, y1, x2, y2)</c> S 005dada0: a street planner of its own for the player
-    /// (<c>StreetPlanner::Start</c>), <c>BuildStreet</c> at the first cell (a land street from the player's flag there),
-    /// <c>ExtendTo</c> the second (the street search, no random draw), the path taken out (which cancels the planner's street), then
-    /// <c>NNet::System::BuildStreet(player, path, land)</c>, which builds nothing for a path that does not end on a flag or a
-    /// possible split.
+    /// <c>menu.createStreet(p, x1, y1, x2, y2)</c> S 005dada0: a land street from the player's flag on the first cell to the second
+    /// (<see cref="MapOperations.CreateStreet"/>).
     /// </summary>
     [LuaFunction("createStreet", Class = BindingClass.Sim)]
     public LuaResult CreateStreet(LuaArgs a)
     {
         var owner = SlotPlayer(a);
-        if (Sys<StreetNetSystem>() is not { } net) return LuaResult.None;
-        var planner = new StreetPlanner(net, owner.Index);
-        planner.BuildStreet(Cell(a, 1), StreetType.Land);
-        planner.ExtendTo(Cell(a, 3));
-        var path = planner.TakePath();
-        net.BuildStreet(owner.Index, path, StreetType.Land);
-        planner.Cancel();
+        MapOperations.CreateStreet(World, owner.Index, Cell(a, 1), Cell(a, 3));
         return LuaResult.None;
     }
 

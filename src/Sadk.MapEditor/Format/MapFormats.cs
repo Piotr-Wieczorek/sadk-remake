@@ -42,6 +42,14 @@ public static class MapFormats
     }
 
     /// <summary>
+    /// The format of a package's map from its bytes: the manifest's (<see cref="Of(XElement?)"/>), but a map with mods of its own,
+    /// required mods or C# scripts is a Remake map whatever the manifest says, since the Original format has no place for them and a save
+    /// in it would lose them (docs/remake/map-editor.md §6.4).
+    /// </summary>
+    public static MapFormat OfPackage(byte[] package) =>
+        Sadk.Engine.Mods.MapBrings.OfPackage("", package).Any ? MapFormat.Remake : Of(Manifest(package));
+
+    /// <summary>
     /// The manifest of a package's bytes, or null when it has none.
     /// </summary>
     public static XElement? Manifest(byte[] package)

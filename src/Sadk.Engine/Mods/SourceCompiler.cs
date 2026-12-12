@@ -53,6 +53,15 @@ public sealed record SourceBuild(byte[]? Image, byte[]? Pdb, IReadOnlyList<Diagn
 }
 
 /// <summary>
+/// What a kind of sources adds to the way a source part is compiled (a map's script, <see cref="MapScriptRules"/>).
+/// </summary>
+/// <param name="Name">names the rules in the cache key; it changes with them</param>
+/// <param name="Cache">the folder of the cache for the builds, in place of the mod's id</param>
+/// <param name="Usings">the namespaces every file sees besides the SDK's implicit usings</param>
+/// <param name="Check">looks at the compiled sources: an error refuses the build, a warning is reported with the compiler's</param>
+sealed record SourceRules(string Name, string Cache, IReadOnlyList<string> Usings, Func<Compilation, IEnumerable<Diagnostic>> Check);
+
+/// <summary>
 /// Compiles the source parts of source mods (docs/remake/mods.md §7.5): a mod ships <c>.cs</c> files instead of a built
 /// assembly, and the game compiles them with Roslyn when the mod loads, as the SDK's <c>Mod.props</c> would build them
 /// (net10.0, C# 14, warning level 10, nullable on, the SDK's implicit usings), against the same assemblies a built mod resolves: the
@@ -206,30 +215,38 @@ public sealed class SourceCompiler
     /// <c>src/SaltWork.cs(12,9): error CS0103: …</c>), or takes it from the cache.
     /// </summary>
     public SourceBuild Build(string modId, SourcePart part, IReadOnlyList<(string Path, byte[] Text)> sources,
-                             IReadOnlyList<SourceReference> references, bool client)
+                             IReadOnlyList<SourceReference> references, bool client) => Build(modId, part, sources, references, client, null);
+
+    /// <summary>
+    /// <see cref="Build(string, SourcePart, IReadOnlyList{ValueTuple{string, byte[]}}, IReadOnlyList{SourceReference}, bool)"/> with
+    /// the rules of a kind of sources. <paramref name="fresh"/> compiles even what the cache has, so the warnings come again.
+    /// </summary>
+    internal SourceBuild Build(string modId, SourcePart part, IReadOnlyList<(string Path, byte[] Text)> sources,
+                               IReadOnlyList<SourceReference> references, bool client, SourceRules? rules, bool fresh = false)
     {
         var analyzers = client ? Analyzers : Array.Empty<string>();
-        var key = Key(part, sources, references, analyzers.Select(AnalyzerIdentity), client);
-        var folder = Path.Combine(CacheFolder, modId);
+        var key = Key(part, sources, references, analyzers.Select(AnalyzerIdentity), client, rules);
+        var folder = Path.Combine(CacheFolder, rules?.Cache ?? modId);
         var dll = Path.Combine(folder, $"{part.Name}-{key[..32]}.dll");
         var pdb = Path.ChangeExtension(dll, ".pdb");
-        if (System.IO.File.Exists(dll) && System.IO.File.Exists(pdb))
+        if (!fresh && System.IO.File.Exists(dll) && System.IO.File.Exists(pdb))
         {
             try { return new SourceBuild(System.IO.File.ReadAllBytes(dll), System.IO.File.ReadAllBytes(pdb), Array.Empty<Diagnostic>(), true); }
             catch (IOException) { }   // being written by another process: compiled here as well
         }
-        var build = Compile(modId, part, sources, references, analyzers.Select(LoadAnalyzers).ToList(), client);
+        var build = Compile(modId, part, sources, references, analyzers.Select(LoadAnalyzers).ToList(), client, rules);
         if (build.Succeeded) Keep(folder, part, dll, pdb, build);
         return build;
     }
 
     static string Key(SourcePart part, IReadOnlyList<(string Path, byte[] Text)> sources, IReadOnlyList<SourceReference> references,
-                      IEnumerable<string> analyzers, bool client)
+                      IEnumerable<string> analyzers, bool client, SourceRules? rules)
     {
         var text = new StringBuilder();
         text.Append(BuildRules).Append('\n').Append("engine ").Append(EngineInfo.Version).Append('\n')
             .Append("compiler ").Append(CompilerVersion).Append('\n')
             .Append(client ? "client " : "simulation ").Append(part.Name).Append('\n');
+        if (rules is not null) text.Append("rules ").Append(rules.Name).Append('\n');
         foreach (var r in references.Select(r => r.Identity).Distinct().Order(StringComparer.Ordinal)) text.Append("reference ").Append(r).Append('\n');
         foreach (var a in analyzers) text.Append("analyzer ").Append(a).Append('\n');
         foreach (var (path, bytes) in sources.OrderBy(s => s.Path, StringComparer.Ordinal))
@@ -259,12 +276,13 @@ public sealed class SourceCompiler
     }
 
     static SourceBuild Compile(string modId, SourcePart part, IReadOnlyList<(string Path, byte[] Text)> sources, IReadOnlyList<SourceReference> references,
-                               IReadOnlyList<AnalyzerAssembly> analyzers, bool client)
+                               IReadOnlyList<AnalyzerAssembly> analyzers, bool client, SourceRules? rules)
     {
+        var usings = rules is null ? ImplicitUsings : ImplicitUsings + string.Concat(rules.Usings.Select(n => $"global using global::{n};\n"));
         var trees = sources.OrderBy(s => s.Path, StringComparer.Ordinal)
             .Select(s => CSharpSyntaxTree.ParseText(SourceText.From(s.Text, s.Text.Length, Encoding.UTF8, SourceHashAlgorithm.Sha256, throwIfBinaryDetected: false, canBeEmbedded: true),
                                                     ParseOptions, s.Path))
-            .Append(CSharpSyntaxTree.ParseText(SourceText.From(ImplicitUsings, Encoding.UTF8, SourceHashAlgorithm.Sha256), ParseOptions, part.Folder + "GlobalUsings.g.cs"))
+            .Append(CSharpSyntaxTree.ParseText(SourceText.From(usings, Encoding.UTF8, SourceHashAlgorithm.Sha256), ParseOptions, part.Folder + "GlobalUsings.g.cs"))
             .ToList();
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
             optimizationLevel: OptimizationLevel.Release, deterministic: true, nullableContextOptions: NullableContextOptions.Enable,
@@ -288,6 +306,7 @@ public sealed class SourceCompiler
                     .GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult());
         }
         else if (client) reported.AddRange(GodotTypes(modId, compilation));
+        if (rules is not null) reported.AddRange(rules.Check(compilation));
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();
         var emitted = compilation.Emit(image, symbols,

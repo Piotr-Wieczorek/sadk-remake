@@ -168,12 +168,29 @@ public sealed partial class NetSession
         }
     }
 
+    RoomNeeds? refusedNeeds;
+
+    /// <summary>
+    /// What the room needs, as its host said it when it refused this player's join over the content hash; null otherwise.
+    /// </summary>
+    public RoomNeeds? RefusedNeeds { get { lock (sync) return refusedNeeds; } }
+
+    /// <summary>
+    /// The host closes its room and says why: every player in it is sent the reason, then the session ends.
+    /// </summary>
+    public void CloseRoom(string reason)
+    {
+        for (int i = 0; i < SessionDescription.SlotCount; i++) Kick(i, reason);
+        Dispose();
+    }
+
     /// <summary>
     /// 0x30010: the notice <c>&lt;!You were kicked!&gt; - reason</c>; in a running match the player leaves, else the session
     /// ends (<c>DisconnectIfActive</c> S 00409090, <c>Shutdown(false)</c>).
     /// </summary>
     void HandleKick(KickUserEvent kick)
     {
+        refusedNeeds = kick.Needs;
         Notice(SessionNoticeKind.Kicked, $"<!You were kicked!> - {kick.Reason}", message: SessionMessage.Kicked(kick.Reason));
         if (InGame)
         {

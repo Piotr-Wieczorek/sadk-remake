@@ -38,6 +38,7 @@
 !core.game.freegame.godmode.off	Off
 !core.game.freegame.godmode.on	On
 !core.game.freegame.tribefixed	The map sets the tribe of this start position.
+!core.game.freegame.maptribe	The map's tribe
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Camera
 !core.game.camera.style.Original	Original
@@ -70,6 +71,10 @@
 !core.game.quicksave.saved	Game saved (quick save)
 !core.game.quickload.none	No quick save to load yet
 !core.game.load.modsmissing	Saved with mods that are off now, the game goes on without them:
+!core.game.load.modschanged	Saved with other versions of these mods, the game goes on with the present ones:
+!core.game.load.mapchanged	The map was changed after this game was saved; its scripts, texts and mods are the new ones:
+!core.game.load.mapmissing	The map this game was started on is gone; the game goes on without its scripts, texts and mods:
+!core.game.load.leftout	Not on this map, since their mods are not loaded:
 !core.game.settings	Game settings
 !core.game.options	Options
 !core.game.statistics	Statistics
@@ -104,6 +109,20 @@
 !core.game.lan.joinip	Join with IP
 !core.game.lan.joinip.format	Format: <ip>:<port>, e.g. 192.168.0.10:5479
 !core.game.lan.hostingpublic	Your game is open on port {0}: shown on the local network, and players from outside it can join with your IP.
+!core.game.room.nomap	The map "{0}" is not on this computer. Ask the host for it.
+!core.game.room.nomapmods	The map "{0}" is not on this computer. Ask the host for it. The host plays with these mods: {1}.
+!core.game.room.othermap	This computer has another version of the map "{0}" than the host. Ask the host for theirs.
+!core.game.room.asks	{0}. You are asked about its code first.
+!core.game.room.declined	The map runs code of its own, which you did not allow. Everyone in a game runs it.
+!core.game.room.othermods	The host plays with other mods: {0}.
+!core.game.room.mod.missing	{0} {1} is not loaded here
+!core.game.room.mod.extra	{0} {1} is loaded only here
+!core.game.room.mod.otherversion	{0} is {1} at the host and {2} here
+!core.game.room.mod.otherfiles	{0} {1} has other files here
+!core.game.room.otherengine	The host plays version {0} of the game, this is {1}.
+!core.game.room.otherbuild	The host plays another build of the game.
+!core.game.room.reopens	The host opens the room again on a map with other mods. Join it again.
+!core.game.room.gone	The room is not open any more.
 !core.game.multiplayer.callsign	Callsign
 !core.game.multiplayer.callsign.tip	The name you play under in network games.
 !core.game.multiplayer.port	Host port
@@ -112,3 +131,6 @@
 !core.game.multiplayer.public.tip	Make LAN game public. On: a LAN game you host also takes players from outside your local network; they join with your IP and port. Off: only players of your local network can join.
 !core.game.multiplayer.tip	Play with others: online in the lobby, or with the games hosted on your local network.
 !core.game.lan.tip	Host a game on your local network, or join one hosted there.
+!core.game.mapscript.errors	The script of the map {0} has errors, so the match does not start. Its author can correct them in the map editor (Edit, Scripts).
+!core.game.mapscript.notallowed	This map's script runs in this match for all players, and its code was not let in on this computer.
+!core.game.mapscript.failed	Error in the map's script

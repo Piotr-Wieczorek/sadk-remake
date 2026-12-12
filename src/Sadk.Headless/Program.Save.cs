@@ -8,6 +8,16 @@ namespace Sadk.Headless;
 static partial class Program
 {
     /// <summary>
+    /// The package a save was started from, as its setup names it; empty for a save that does not say (one of the original's). A file that
+    /// is no save is reported when it is read.
+    /// </summary>
+    static string MapOfSave(string path)
+    {
+        try { return SaveGame.ReadStart(path).Setup?.Map?.Path ?? ""; }
+        catch (Exception e) when (e is IOException or InvalidDataException or SaveFormatException) { return ""; }
+    }
+
+    /// <summary>
     /// <c>world --load=&lt;file&gt;</c>: a world built from a save (instead of <c>--map</c>), then <c>--commands</c> (their ticks
     /// absolute: commands at or after the save's tick run) and <c>--ticks</c> as for a map; <c>--save=&lt;file&gt;</c> writes the
     /// world at the end. Prints the save, the build's warnings, the checksum and the state hash.
@@ -19,13 +29,17 @@ static partial class Program
         var save = SaveGame.ReadFile(path, set.Registry);
         // the save's map script from the package it was started from (MatchMaps.ForSave), as the game loads it
         var map = MatchMaps.ForSave(vfs, save);
-        var world = World.Load(set.Simulation!, set.Registry, save, set.MatchScripts is { } support ? map.ScriptSource(vfs, support) : null);
+        var world = World.Load(set.Simulation!, set.Registry, save, set.MatchScripts is { } support ? map.ScriptSource(vfs, support, runCode: AllowsMapCode(opts)) : null);
         long ms = clock.ElapsedMilliseconds;
         var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true });
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
         Console.WriteLine($"{save}; loaded in {ms} ms: tick {world.Tick}, unique id counter {world.Ids.Next}");
         foreach (var g in built.OfType<EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
             Console.WriteLine($"  {g.Key,-12} {g.Count(),6} added");
+        if (map.SinceSave == SavedMapState.Missing) Console.WriteLine($"  warning: the save's map {map.Ref.Path} is gone: the match runs without its script and its mods");
+        if (map.SinceSave == SavedMapState.Changed) Console.WriteLine($"  warning: {map.Ref.Path} has changed since the match was started on it: its scripts and mods are the new ones");
+        foreach (var m in world.MissingMods) Console.WriteLine($"  warning: the save ran with the mod {m}, which is not loaded");
+        foreach (var m in world.ChangedMods) Console.WriteLine($"  warning: the save ran with another {m}");
         foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
         Console.WriteLine($"checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
         if (opts.GetValueOrDefault("commands") is { Length: > 0 } script)

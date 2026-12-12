@@ -40,9 +40,9 @@ public static class GameMods
     public static string MapSet { get; private set; } = "";
 
     /// <summary>
-    /// The map the game is in, handed to the mods (<see cref="MapGate.Admission"/>).
+    /// What maps bring and need of mods, and the map the game is in; handed to the mods.
     /// </summary>
-    public static MapAdmission? EnteredMap { get; set; }
+    public static MapGate? Maps { get; set; }
 
     /// <summary>
     /// Mods that survived an unload: their code stays in the process until the game restarts.
@@ -102,7 +102,8 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
-        EnteredMap = EnteredMap,
+        EnteredMap = Maps?.Admission,
+        Maps = Maps,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") }),

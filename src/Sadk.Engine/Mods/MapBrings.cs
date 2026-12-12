@@ -12,7 +12,13 @@ namespace Sadk.Engine.Mods;
 /// <param name="Source">the copy in the package (<see cref="ModOrigin.Map"/>)</param>
 /// <param name="Accepts">the versions of an installed mod of the same id that are used instead of the copy: the range
 /// <c>RequiredMods</c> names for the id, or the copy's own version alone when it names none</param>
-public sealed record MapMod(ModSource Source, VersionRange Accepts);
+public sealed record MapMod(ModSource Source, VersionRange Accepts)
+{
+    /// <summary>
+    /// Where it lies in the package: <c>mods/&lt;name&gt;.zip</c>, or <c>mods/&lt;name&gt;</c> for a folder.
+    /// </summary>
+    public string Place { get; init; } = "";
+}
 
 /// <summary>
 /// A mod a map needs and does not carry: a row of <c>RequiredMods</c> in <c>map.xml</c>.
@@ -75,6 +81,11 @@ public sealed class MapBrings
     public IReadOnlyList<MapRequirement> Required { get; private init; } = Array.Empty<MapRequirement>();
 
     /// <summary>
+    /// Every readable row of <c>RequiredMods</c>, those that name the accepted versions of a mod in the package among them.
+    /// </summary>
+    public IReadOnlyList<MapRequirement> Rows { get; private init; } = Array.Empty<MapRequirement>();
+
+    /// <summary>
     /// The C# scripts by path.
     /// </summary>
     public IReadOnlyList<MapScriptFile> Scripts { get; private init; } = Array.Empty<MapScriptFile>();
@@ -93,9 +104,54 @@ public sealed class MapBrings
     {
         if (MatchMaps.Find(vfs, map) is not { } entry) return None;
         using var package = MapPackage.Open(vfs, entry);
+        bool mods = package.Files.EnumerateFiles().Any(e => e.Key.StartsWith(ModsFolder, StringComparison.Ordinal));
+        return Read(entry.Path, package.Name, mods ? ModFiles(vfs.ReadAllBytes(entry)) : NoFiles, package.Manifest.Root?.Element("RequiredMods"),
+            MatchMaps.CodeFiles(package));
+    }
+
+    static readonly IReadOnlyDictionary<string, byte[]> NoFiles = new Dictionary<string, byte[]>();
+
+    /// <summary>
+    /// What a package's bytes bring, as <see cref="Of"/> reads it from the file system (without what loaded mods lay over its scripts).
+    /// </summary>
+    /// <param name="path">the package's logical path, for the messages</param>
+    /// <param name="package">the <c>.sadkmap</c></param>
+    public static MapBrings OfPackage(string path, byte[] package)
+    {
+        using var zip = new ZipLayer(path, package);
+        if (!zip.TryGet("map.xml", out var xml)) throw new InvalidDataException($"{path}: no map.xml");
+        using var stream = zip.Open(xml);
+        var manifest = XDocument.Load(stream).Root;
+        var scripts = zip.Entries.Where(e => MatchMaps.IsCodeFile(e.Key)).OrderBy(e => e.Path, StringComparer.Ordinal)
+            .Select(e => new MapScriptFile(e.Path, zip.ReadAllBytes(e))).ToList();
+        return Read(path, (string?)manifest?.Attribute("name") ?? "", ModFiles(package), manifest?.Element("RequiredMods"), scripts);
+    }
+
+    /// <summary>
+    /// The files of a package under <see cref="ModsFolder"/> by their path in it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, byte[]> ModFiles(byte[] package)
+    {
+        using var zip = new ZipLayer("package", package);
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var e in zip.Entries)
+            if (e.Key.StartsWith(ModsFolder, StringComparison.Ordinal)) files[ModsFolder + e.Path[ModsFolder.Length..]] = zip.ReadAllBytes(e);
+        return files;
+    }
+
+    /// <summary>
+    /// What a map brings, from its parts.
+    /// </summary>
+    /// <param name="path">the package's logical path, for the messages</param>
+    /// <param name="name">the map's name</param>
+    /// <param name="modFiles">the package's files under <see cref="ModsFolder"/> (<see cref="ModFiles"/>)</param>
+    /// <param name="required">the manifest's <c>RequiredMods</c>, or null</param>
+    /// <param name="scripts">its C# scripts</param>
+    public static MapBrings Read(string path, string name, IReadOnlyDictionary<string, byte[]> modFiles, XElement? required, IReadOnlyList<MapScriptFile> scripts)
+    {
         var ranges = new Dictionary<string, MapRequirement>(StringComparer.Ordinal);
         var problems = new List<(string Owner, string Message)>();
-        foreach (var e in package.Manifest.Root?.Element("RequiredMods")?.Elements("Mod") ?? Enumerable.Empty<XElement>())
+        foreach (var e in required?.Elements("Mod") ?? Enumerable.Empty<XElement>())
         {
             var id = (string?)e.Attribute("id") ?? "";
             if (!ModManifest.IsValidId(id)) { problems.Add((id, $"map.xml: <RequiredMods> names \"{id}\", which is no mod id")); continue; }
@@ -106,58 +162,61 @@ public sealed class MapBrings
             }
             catch (FormatException x) { problems.Add((id, $"map.xml: <RequiredMods> {id}: {x.Message}")); }
         }
+        var rows = ranges.Values.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
         var mods = new List<MapMod>();
-        foreach (var (folder, files) in Carried(vfs, entry))
+        foreach (var (folder, files) in Carried(modFiles))
         {
             try
             {
                 using var layer = files();
                 if (!layer.TryGet("mod.xml", out var xml)) throw new InvalidDataException("no mod.xml");
-                var manifest = ModManifest.Parse(Encoding.UTF8.GetString(layer.ReadAllBytes(xml)).TrimStart('﻿'), $"{entry.Path}/{folder}/mod.xml");
-                var source = new ModSource { Manifest = manifest, Origin = ModOrigin.Map, Location = $"{entry.Path}/{folder}", Files = files };
+                var manifest = ModManifest.Parse(Encoding.UTF8.GetString(layer.ReadAllBytes(xml)).TrimStart('\uFEFF'), $"{path}/{folder}/mod.xml");
+                var source = new ModSource { Manifest = manifest, Origin = ModOrigin.Map, Location = $"{path}/{folder}", Files = files };
                 var accepts = ranges.Remove(manifest.Id, out var named) ? named.Range : VersionRange.Parse("=" + manifest.Version);
-                if (mods.Any(m => m.Source.Id == manifest.Id)) problems.Add((manifest.Id, $"{entry.Path} carries the mod {manifest.Id} twice"));
-                else mods.Add(new MapMod(source, accepts));
+                if (mods.Any(m => m.Source.Id == manifest.Id)) problems.Add((manifest.Id, $"{path} carries the mod {manifest.Id} twice"));
+                else mods.Add(new MapMod(source, accepts) { Place = folder });
             }
             catch (Exception x) when (x is InvalidDataException or IOException or FormatException)
             {
-                problems.Add(("", $"{entry.Path}/{folder}: {x.Message}"));
+                problems.Add(("", $"{path}/{folder}: {x.Message}"));
             }
         }
-        var brings = new MapBrings(entry.Path, package.Name)
+        var brings = new MapBrings(path, name)
         {
             Mods = mods.OrderBy(m => m.Source.Id, StringComparer.Ordinal).ToList(),
             Required = ranges.Values.OrderBy(r => r.Id, StringComparer.Ordinal).ToList(),
-            Scripts = MatchMaps.CodeFiles(package),
+            Rows = rows,
+            Scripts = scripts,
         };
-        foreach (var (owner, message) in problems) brings.Problems.Error(owner, message, entry.Path);
+        foreach (var (owner, message) in problems) brings.Problems.Error(owner, message, path);
         return brings;
     }
 
-    // each mod of the package as its folder's or zip's name and what opens its files, which are kept in memory
-    static List<(string Name, Func<VfsLayer> Files)> Carried(VirtualFileSystem vfs, VfsEntry package)
+    // each mod of the package as its folder's or zip's place and what opens its files, which are kept in memory
+    static List<(string Place, Func<VfsLayer> Files)> Carried(IReadOnlyDictionary<string, byte[]> modFiles)
     {
-        using var zip = new ZipLayer(package.Path, vfs.ReadAllBytes(package));
         var folders = new SortedDictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
         var found = new List<(string, Func<VfsLayer>)>();
-        foreach (var e in zip.Entries.Where(e => e.Key.StartsWith(ModsFolder, StringComparison.Ordinal)).OrderBy(e => e.Path, StringComparer.Ordinal))
+        foreach (var (path, bytes) in modFiles.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
-            var inner = e.Path[ModsFolder.Length..];
+            var inner = path[ModsFolder.Length..];
             int slash = inner.IndexOf('/');
             if (slash > 0)
             {
                 if (!folders.TryGetValue(inner[..slash], out var files)) folders[inner[..slash]] = files = new();
-                files[inner[(slash + 1)..]] = zip.ReadAllBytes(e);
+                files[inner[(slash + 1)..]] = bytes;
             }
             else if (slash < 0 && inner.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                var bytes = zip.ReadAllBytes(e);
-                found.Add((ModsFolder + inner, () => new ZipLayer($"map:{e.Path}", bytes)));
-            }
+                found.Add((ModsFolder + inner, () => new ZipLayer($"map:{path}", bytes)));
         }
         foreach (var (name, files) in folders) found.Add((ModsFolder + name, () => new MemoryLayer($"map:{ModsFolder}{name}", files)));
         return found;
     }
+
+    /// <summary>
+    /// Whether the package brings anything at all: mods, mods it requires or C# scripts.
+    /// </summary>
+    public bool Any => Mods.Count > 0 || Required.Count > 0 || Scripts.Count > 0 || Problems.Count > 0;
 
     /// <summary>
     /// The hash (SHA-256, hex) of the code the map would run, what the player's consent is remembered by
@@ -179,6 +238,46 @@ public sealed class MapBrings
         foreach (var s in Scripts) Add(s.Name, s.Code);
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
+}
+
+/// <summary>
+/// Why a mod a map requires does not do (<see cref="MissingMod"/>).
+/// </summary>
+public enum MissingReason
+{
+    /// <summary>
+    /// The player has no mod of the id.
+    /// </summary>
+    NotInstalled,
+
+    /// <summary>
+    /// The installed one is of a version the map does not name.
+    /// </summary>
+    OtherVersion,
+
+    /// <summary>
+    /// The installed one has the version and other content than the map names.
+    /// </summary>
+    OtherBuild,
+}
+
+/// <summary>
+/// A mod a map requires and the player does not have as the map needs it: what a screen names before the map is entered.
+/// </summary>
+/// <param name="Need">the row of <c>RequiredMods</c></param>
+/// <param name="Reason">what is wrong with it</param>
+/// <param name="Installed">the installed version, null when there is none</param>
+public sealed record MissingMod(MapRequirement Need, MissingReason Reason, SemVer? Installed)
+{
+    /// <summary>
+    /// The line for the player, in the game's language.
+    /// </summary>
+    public string Text => Sadk.Engine.Text.Locale.Format(Reason switch
+    {
+        MissingReason.NotInstalled => "!engine.map.missing.notinstalled",
+        MissingReason.OtherVersion => "!engine.map.missing.otherversion",
+        _ => "!engine.map.missing.otherbuild",
+    }, Need.Id, VersionWords.Of(Need.Range), Installed?.ToString() ?? "");
 }
 
 /// <summary>
@@ -216,6 +315,16 @@ public sealed class MapModSet
     public IReadOnlyList<ModSource> Code { get; }
 
     /// <summary>
+    /// The mods the map requires that the player does not have as it needs them.
+    /// </summary>
+    public IReadOnlyList<MissingMod> Missing { get; private init; } = Array.Empty<MissingMod>();
+
+    /// <summary>
+    /// The mods with code of the package that are left out because the player declined the map's code.
+    /// </summary>
+    public IReadOnlyList<ModSource> Declined { get; private init; } = Array.Empty<ModSource>();
+
+    /// <summary>
     /// Why the map cannot be entered: a mod it requires that is not installed, or not in the version it names.
     /// </summary>
     public Diagnostics Problems { get; } = new();
@@ -235,7 +344,8 @@ public sealed class MapModSet
         var copies = new List<ModSource>();
         var code = new List<ModSource>();
         var added = new SortedSet<string>(StringComparer.Ordinal);
-        var problems = new List<(string, string)>();
+        var missing = new List<MissingMod>();
+        var declined = new List<ModSource>();
         void Enable(ModSource mod, bool copy)
         {
             if (!ids.Contains(mod.Id)) ids.Add(mod.Id);
@@ -249,17 +359,21 @@ public sealed class MapModSet
                 if (own.Origin != ModOrigin.BuiltIn) Enable(own, copy: false);
                 continue;
             }
-            if (!withCode && m.Source.HasCode) continue;
+            if (!withCode && m.Source.HasCode)
+            {
+                declined.Add(m.Source);
+                continue;
+            }
             copies.Add(m.Source);
             if (m.Source.HasCode) code.Add(m.Source);
             Enable(m.Source, copy: true);
         }
         foreach (var r in map.Required)
         {
-            if (catalog.Find(r.Id) is not { Origin: not ModOrigin.Received } own) problems.Add((r.Id, $"the map needs the mod \"{r.Id}\" ({r.Range}), which is not installed"));
-            else if (!r.Range.Contains(own.Manifest.Version)) problems.Add((r.Id, $"the map needs the mod \"{r.Id}\" in version {r.Range}; {own.Manifest.Version} is installed"));
+            if (catalog.Find(r.Id) is not { Origin: not ModOrigin.Received } own) missing.Add(new(r, MissingReason.NotInstalled, null));
+            else if (!r.Range.Contains(own.Manifest.Version)) missing.Add(new(r, MissingReason.OtherVersion, own.Manifest.Version));
             else if (r.ContentHash.Length > 0 && !string.Equals(r.ContentHash, own.ContentHash, StringComparison.OrdinalIgnoreCase))
-                problems.Add((r.Id, $"the map needs another build of the mod \"{r.Id}\" {own.Manifest.Version} than the one installed"));
+                missing.Add(new(r, MissingReason.OtherBuild, own.Manifest.Version));
             else if (own.Origin != ModOrigin.BuiltIn) Enable(own, copy: false);
         }
         var with = copies.Count == 0 ? catalog : catalog.With(copies);
@@ -267,8 +381,14 @@ public sealed class MapModSet
         for (int i = enabled.Count; i < ids.Count; i++)
             foreach (var d in with.Find(ids[i])?.Manifest.Dependencies.Where(d => d.Kind == DependencyKind.Requires) ?? Enumerable.Empty<ModDependency>())
                 if (with.Find(d.Id) is { Origin: not (ModOrigin.BuiltIn or ModOrigin.Received) } dependency) Enable(dependency, copy: false);
-        var set = new MapModSet(with, ids, string.Join("\n", added), code);
-        foreach (var (id, message) in problems) set.Problems.Error(id, message, map.Path);
+        var set = new MapModSet(with, ids, string.Join("\n", added), code) { Missing = missing, Declined = declined };
+        foreach (var m in missing)
+            set.Problems.Error(m.Need.Id, m.Reason switch
+            {
+                MissingReason.NotInstalled => $"the map needs the mod \"{m.Need.Id}\" ({m.Need.Range}), which is not installed",
+                MissingReason.OtherVersion => $"the map needs the mod \"{m.Need.Id}\" in version {m.Need.Range}; {m.Installed} is installed",
+                _ => $"the map needs another build of the mod \"{m.Need.Id}\" {m.Installed} than the one installed",
+            }, map.Path);
         return set;
     }
 }

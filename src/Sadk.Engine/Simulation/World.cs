@@ -132,7 +132,14 @@ public sealed partial class World : IWorldView
         if (map is not null && setup.Players.Count > 0) throw new ArgumentException("a world from a map takes its players from the setup's slots, not from Players", nameof(setup));
         if (map is not null && inputs?.Registry is null) throw new ArgumentException("a world from a map needs the registry", nameof(inputs));
         Catalog = catalog;
-        Setup = setup;
+        // the map's C# script: a match started without it goes on without it
+        bool runsScript = inputs?.Script?.Code is not null && (inputs.Save is null || setup.RunsMapScript);
+        if (setup.RunsMapScript && !runsScript)
+            warnings.Add("the match was started with the map's C# script, which does not run now (it was declined, or the map has none any more): the match goes on without it, and its state stays in the saves");
+        else if (inputs?.Script?.Code is not null && !runsScript)
+            warnings.Add("the match was started without the map's C# script: it goes on without it");
+        mapScript = runsScript ? inputs!.Script!.Code!.Hash : null;
+        Setup = setup.RunsMapScript == runsScript ? setup : setup with { RunsMapScript = runsScript };
         Registry = inputs?.Registry;
         Random = new SimRandom(setup.RandomSeed);
         Ids = new UniqueIds();
@@ -171,7 +178,14 @@ public sealed partial class World : IWorldView
     }
 
     public SimulationCatalog Catalog { get; }
+
+    /// <summary>
+    /// What the match was set up with; <see cref="MatchSetup.RunsMapScript"/> says whether the map's C# script runs in this world.
+    /// </summary>
     public MatchSetup Setup { get; }
+
+    // the hash of the map's C# script the match runs, null without one
+    readonly string? mapScript;
 
     /// <summary>
     /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match with the world's
@@ -219,6 +233,7 @@ public sealed partial class World : IWorldView
         Named = Named.Record,
         MatchSettings = MatchSettings.Record,
         Patches = MatchIdentity.PatchesOf(SimulationPatches),
+        MapScript = mapScript,
     };
 
     /// <summary>

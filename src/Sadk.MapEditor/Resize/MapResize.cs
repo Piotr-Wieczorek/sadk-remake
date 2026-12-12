@@ -169,7 +169,7 @@ public static partial class MapResize
         MoveCliffs(from.Cliffs, plan, session.Cliffs);
         foreach (var p in from.Edit.Points.All)
             if (!plan.InNew(plan.CellToNew(p.Cell))) notes.Add(new ResizeNote("point", F("!core.mapeditor.resize.note.point", p.Name), p.Cell));
-        notes.AddRange(ScriptNotes(from.Loaded));
+        notes.AddRange(ScriptNotes(from.Loaded, from.Scripts));
         return new ResizeOutcome(session, Order(notes));
     }
 
@@ -242,28 +242,33 @@ public static partial class MapResize
     // two whole numbers side by side ({55, 17}, f(49, 18)) or a name ending in x or y given a number (PlayerPosX = 49, x = 84)
     static readonly Regex Coordinates = new(@"(?<![\w.])-?\d+\s*,\s*-?\d+(?![\w.])|\b\w*[xXyY]\s*=\s*-?\d+(?![\w.])", RegexOptions.CultureInvariant);
 
+    // new MapPos(55, 17), MapPos at = new(55, 17)
+    static readonly Regex Cells = new(@"\bMapPos\b.*\(\s*\d+\s*,\s*\d+\s*\)", RegexOptions.CultureInvariant);
+
     /// <summary>
     /// The warning about a map script that names cells by their coordinates (map-editor.md §3.5): the resize cannot rewrite them.
     /// A line counts when, outside a comment, it holds two whole numbers side by side or a name ending in x or y given a whole
     /// number [inferred: how the shipped scripts write places, e.g. <c>ShipDockPos = {{55,17}}</c>, <c>PlayerPosX = 49</c>,
-    /// <c>cutscene.addPosition(…)</c>]; the note names how many lines and the first file and line. Named points move with the map.
+    /// <c>cutscene.addPosition(…)</c>]; in a C# script (<paramref name="code"/>) one that makes a cell of two whole numbers; the note names how many lines and the first file and line. Named points move with the map.
     /// </summary>
-    public static IEnumerable<ResizeNote> ScriptNotes(LoadedMap map)
+    public static IEnumerable<ResizeNote> ScriptNotes(LoadedMap map, IReadOnlyList<MapScriptFile>? code = null)
     {
         var files = new List<MapScriptFile>();
         if (map.Script is { } s) files.Add(s);
         files.AddRange(map.ScriptFiles);
+        files.AddRange(code ?? map.CodeFiles);
         int count = 0;
         string? first = null;
         foreach (var f in files)
         {
+            bool csharp = f.Name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
             var lines = Encoding.Latin1.GetString(f.Code).Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
-                int comment = line.IndexOf("--", StringComparison.Ordinal);
+                int comment = line.IndexOf(csharp ? "//" : "--", StringComparison.Ordinal);
                 if (comment >= 0) line = line[..comment];
-                if (!Coordinates.IsMatch(line)) continue;
+                if (!(csharp ? Cells : Coordinates).IsMatch(line)) continue;
                 count++;
                 first ??= $"{f.Name}:{i + 1}";
             }

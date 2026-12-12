@@ -43,7 +43,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         var setup = new FreeGameSetup(rc.Registry);
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
             MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc),
-            ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null);
+            ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path));
         panel.StartRequested += () =>
         {
             var intent = setup.ToIntent(p.Back);
@@ -94,7 +94,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
             var entry = maps.FirstOrDefault(m => string.Equals(m.Path, loaded.Ref.Path, StringComparison.OrdinalIgnoreCase))
                         ?? new FreeGameMap(loaded.Ref.Path, System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path),
                             System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path), loaded.Map.Info.StartPositions.Count, loaded.Map.Width, loaded.Map.Height);
-            return (new S2mMapOrError(loaded.Ref.Path, loaded.Map, entry), FreeGameMaps.Preview(rc.Vfs, loaded.Ref.Path));
+            return (new S2mMapOrError(loaded.Ref.Path, loaded.Map, entry) { Content = loaded.Content }, FreeGameMaps.Preview(rc.Vfs, loaded.Ref.Path));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException)
         {
@@ -171,6 +171,7 @@ public sealed class FreeGameHandlers
     {
         if (screen.Panel is not { } panel) return;
         if (!panel.Setup.CanStart) GD.PrintErr("core.game.freegame.start: the start rule does not hold (two rows on one position or colour, or one side only)");
+        else if (!panel.CanStart) GD.PrintErr("core.game.freegame.start: a mod the map needs is missing");
         panel.Start();
     }
 }

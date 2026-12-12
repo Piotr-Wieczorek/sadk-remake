@@ -113,19 +113,23 @@ public sealed class MapData : IDisposable
         try
         {
             var registry = rc.Registry;
+            IReadOnlyList<Sadk.Engine.Simulation.MapContentRow> leftOut = [];
             if (parsed is null)
             {
                 var s2m = package!.Files.Find($"world/{package.Name}.s2m")
                           ?? package.Files.EnumerateFiles().FirstOrDefault(e => e.Path.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
                                                                                  && e.Path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase))
                           ?? throw new InvalidDataException($"{entry!.Path}: no world/*.s2m");
-                parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
-                    id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+                var content = Sadk.Engine.Simulation.MapContent.Read(package.Manifest.Root);
+                parsed = Sadk.Engine.Simulation.MatchMaps.Parse(package.Files.ReadAllBytes(s2m), registry, content);
+                // a view has no sections: what they hold is not drawn either way
+                leftOut = content.LeftOut(registry, _ => true);
             }
             var settings = rc.GameSettings();
             var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
             var geometry = new MapGeometry(parsed, scaling);
             var log = new List<string>(settings.Problems);
+            log.AddRange(leftOut.Select(r => $"not on the map, its mod is not loaded: {r.Count} × {r.Name} (mod {r.Mod})"));
             EnvData? env = null;
             if (package?.Files.Find("world/environment.xml") is { } envEntry)
             {

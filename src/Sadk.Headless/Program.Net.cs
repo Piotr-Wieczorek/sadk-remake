@@ -28,7 +28,11 @@ static partial class Program
             : hosting ? throw new InvalidOperationException("--map=<name> needed") : "";
         var (_, output) = Locate(opts);
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
-        if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
+        // the host's map brings its mods; a joiner names the map (--map) to have them loaded before it joins, since they are part of the
+        // content hash
+        if (LoadModSetFor(opts, output, enabled, mapName) is not { } loaded) return 1;
+        if (!hosting && mapName.Length == 0) MountMaps(loaded.Vfs, null);
+        mapName = MapName(mapName);
         int code = RunNet(loaded.Set, loaded.Vfs, mapName, opts, hosting);
         loaded.Set.Unload();
         loaded.Vfs.Dispose();
@@ -92,8 +96,11 @@ static partial class Program
                     link = tcp;
                     boundPort = tcp.Port;
                 }
-                session = NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record,
-                    map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty);
+                var guid = map.Map.Info.GuidValid ? new NetGuid(new Guid(map.Map.Info.Guid)) : NetGuid.Empty;
+                var brings = Sadk.Engine.Mods.MapBrings.Of(vfs, map.Ref.Path);
+                session = NetSession.Host(link, catalog.Commands, options, setup, catalog.MatchSettings().Record, guid,
+                    RoomNeeds.Of(MatchIdentity.Of(catalog, set.Registry), map.Ref.Path, guid, map.Ref.ContentHash,
+                        brings.Scripts.Count > 0 || brings.Mods.Any(m => m.Source.HasCode)));
                 Console.WriteLine($"[host] session on {bindIp}:{boundPort}: {map.Ref.Path}, {session.Description.MaxPlayers} players, waiting for the human slots");
                 if (lan)
                 {
@@ -122,7 +129,8 @@ static partial class Program
                 session.Pump();
                 announcement?.Pump();
                 PrintNotices(tag, session);
-                if (session.Failure is { } failure) throw new InvalidOperationException($"refused: {failure}");
+                if (session.Failure is { } failure)
+                    throw new InvalidOperationException($"refused: {failure}{Needed(session.RefusedNeeds, RoomNeeds.Of(MatchIdentity.Of(catalog, set.Registry)))}");
                 if (clock.Elapsed.TotalSeconds > wait) throw new TimeoutException($"the match did not start within {wait} s");
                 Thread.Sleep(10);
             }
@@ -159,7 +167,7 @@ static partial class Program
             localSetup = session.LocalSetup;
             map ??= MatchMaps.Load(vfs, set.Registry, localSetup.Map ?? throw new InvalidOperationException("the session's setup has no map"));
         }
-        var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, _ => { }) : null;
+        var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, _ => { }, AllowsMapCode(opts)) : null;
         var world = new World(catalog, localSetup, new WorldInputs(set.Registry, map.Map, scriptSource) { MatchSettings = session.MatchSettings });
         var host = new SimHost(world, session, SimHostOptions.For(set, session.LocalPlayer) with { Fences = true });
         session.StateHashes = world.ComputeStateHashes;
@@ -285,6 +293,16 @@ static partial class Program
             Thread.Sleep(10);
         }
         throw new TimeoutException($"no LAN game{(game is { Length: > 0 } ? $" named '{game}'" : "")} answered within {wait} s");
+    }
+
+    // what a host that refused the content hash plays with, against this set
+    static string Needed(RoomNeeds? needs, RoomNeeds own)
+    {
+        if (needs is null) return "";
+        var mods = needs.Differences(own).Select(d => d.Own is null ? $"{d.Id} {d.Host} is not loaded here" : d.Host is null ? $"{d.Id} {d.Own} is loaded only here"
+            : $"{d.Id} is {d.Host} at the host and {d.Own} here{(d.Host == d.Own ? ", with other files" : "")}").ToList();
+        return $": the host plays {needs.MapName}{(mods.Count > 0 ? "; " + string.Join("; ", mods) : needs.Engine != own.Engine ? $" with the engine {needs.Engine}" : " with another build")}"
+            + (mods.Count > 0 ? "; name its map with --map=<name> to load the map's mods" : "");
     }
 
     static void PrintNotices(string tag, NetSession session)

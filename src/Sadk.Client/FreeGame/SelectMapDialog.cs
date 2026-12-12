@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine.Mods;
 
 namespace Core.Game.Rendering.FreeGame;
 
@@ -10,7 +11,8 @@ namespace Core.Game.Rendering.FreeGame;
 /// title in its colour (the original's map type 0 rows (0.8, 1.0, 0.8), <c>MP_</c> rows (0.8, 0.8, 1.0); <c>RefreshMapList</c>
 /// S 00615370, <c>MapSelect_FillMapList</c> S 00614ec0); <c>OkayButton</c> (enabled once a row is selected) and a double click
 /// choose the selected map, <c>AbortButton</c> and <c>closeButton</c> close without a choice (S 00612e70, S 00614ac0,
-/// S 00614b50). The dialog shows names only, as the original's.
+/// S 00614b50). The dialog shows names only, as the original's, and after
+/// them the mods a map brings or needs (<see cref="MapOutlook.Line"/>, whole as the row's tip).
 /// </summary>
 public sealed partial class SelectMapDialog : Control
 {
@@ -30,6 +32,7 @@ public sealed partial class SelectMapDialog : Control
     public static Color MpMapColour => new(0.8f, 0.8f, 1.0f, 1f);
 
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
+    readonly Func<string, MapOutlook?>? look;
     UiList? list;
     UiButton? okay;
 
@@ -39,8 +42,10 @@ public sealed partial class SelectMapDialog : Control
     /// <param name="layout">the dialog's layout (<see cref="LayoutFile"/>)</param>
     /// <param name="maps">the maps in list order</param>
     /// <param name="parent">the free-game panel's <c>Dialog</c>, which the dialog fills</param>
-    public SelectMapDialog(UiBuilder ui, XDocument? layout, IReadOnlyList<FreeGameMap> maps, Control parent)
+    /// <param name="look">what a map brings and needs of mods, said after its title (the remake's own); null: nothing</param>
+    public SelectMapDialog(UiBuilder ui, XDocument? layout, IReadOnlyList<FreeGameMap> maps, Control parent, Func<string, MapOutlook?>? look = null)
     {
+        this.look = look;
         this.maps = maps;
         Name = "SelectMapDialog";
         Visible = false;
@@ -100,7 +105,13 @@ public sealed partial class SelectMapDialog : Control
         if (list is null) return;
         list.Clear();
         foreach (var m in maps)
-            list.Add(m.Title, m.Name.StartsWith("MP_", StringComparison.OrdinalIgnoreCase) ? MpMapColour : FreeMapColour);
+        {
+            var mods = look?.Invoke(m.Path);
+            bool said = mods is { Line.Length: > 0 };
+            var row = list.Add(said ? $"{m.Title} · {mods!.Line}" : m.Title,
+                said && mods!.Refused ? FreeGamePanel.MissingModColour : m.Name.StartsWith("MP_", StringComparison.OrdinalIgnoreCase) ? MpMapColour : FreeMapColour, fitted: said);
+            if (said) row.TooltipText = mods!.Full;
+        }
         EnableOkay(false);
     }
 

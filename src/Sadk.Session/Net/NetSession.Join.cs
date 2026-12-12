@@ -14,7 +14,7 @@ public sealed partial class NetSession
     /// The host's <c>ConnectAndJoin</c> S 0040ad60: the description from the host's setup, state <c>SessionStarted</c>, the
     /// host joins through its own handler, then the description goes out.
     /// </summary>
-    void HostSession(MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid)
+    void HostSession(MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid, RoomNeeds? needs)
     {
         lock (sync)
         {
@@ -68,6 +68,7 @@ public sealed partial class NetSession
             d.GameId = (uint)Random.Shared.Next();
             d.Setup = setup with { Network = true, NetTickLength = options.NetTickLength, GameSeed = seed };
             d.MatchSettings = matchSettings.ToArray();
+            d.Needs = needs;
             description = d;
             state = NetSessionState.SessionStarted;
             SendEvent(JoinRequest(), NetIds.Host);
@@ -111,7 +112,7 @@ public sealed partial class NetSession
     {
         bool local = join.SenderId == NetIds.Host;
         if (join.BuildVersion != options.ProtocolVersion) { Refuse(join, "!VERSION MISMATCH"); return; }
-        if (join.BuildChecksum != options.ContentHash) { Refuse(join, "!CHECKSUM MISMATCH"); return; }
+        if (join.BuildChecksum != options.ContentHash) { Refuse(join, ChecksumMismatch); return; }
         // the host's own join compares its own digest (the original resets the session's to zero before it, §3.5)
         if (!local && !join.PasswordMd5.AsSpan().SequenceEqual(description.PasswordMd5)) { Refuse(join, "!PASSWORD_MISMATCH"); return; }
         int index = -1;
@@ -164,7 +165,8 @@ public sealed partial class NetSession
         Notice(SessionNoticeKind.Refused, $"{join.Name}: {reason}");
         if (join.SenderId == NetIds.Host) return;
         // KickPlayer S 0040b470 (EventKickUser 0x30010 to the joiner), then the transport's Disconnect S 0041a2e0
-        var kick = new KickUserEvent(reason) { SenderSlot = 0 };
+        // with the remake's word on what the room needs, so the joiner is told what differs and not only that something does
+        var kick = new KickUserEvent(reason) { SenderSlot = 0, Needs = reason == ChecksumMismatch ? description.Needs : null };
         SendEvent(kick, join.SenderId);
         link.Disconnect(join.SenderId);
     }
@@ -271,6 +273,11 @@ public sealed partial class NetSession
         }
         HandleKick(new KickUserEvent(MapNotExisting) { SenderId = LocalId, SenderSlot = LocalSlotIndex });
     }
+
+    /// <summary>
+    /// The reason a joiner with another content hash is refused with (S 0040e560, case 0x30001).
+    /// </summary>
+    public const string ChecksumMismatch = "!CHECKSUM MISMATCH";
 
     /// <summary>
     /// The reason a client kicks itself with when it has no map of the session's GUID (S 0040e560, case 0x30003).

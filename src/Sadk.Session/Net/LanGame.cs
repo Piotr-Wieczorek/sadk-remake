@@ -63,7 +63,8 @@ public sealed class LanAnnouncement : IDisposable
     /// The host's own record (<c>BC_Start</c> S 0041aa90, <c>BC_Update</c> S 0041adb0; lan-and-transport.md §2.3): server id −1,
     /// the session's game and map names, the connected humans (<c>CountConnectedHumans</c> S 004133c0: human slots whose player id
     /// is not <c>0xEFFFFFEE</c>, over the six slots), the session's <c>maxPlayers</c> (<c>GetMaxPlayers</c> S 00412fc0), the address
-    /// −1 (no address: each octet −1) and the game port.
+    /// −1 (no address: each octet −1), the game port, and in the trailing string, which the original leaves empty, what the room needs of
+    /// a player (<see cref="NeedsOf"/>).
     /// </summary>
     public static LanGameInfo InfoOf(SessionDescription d, int gamePort) => new()
     {
@@ -74,7 +75,14 @@ public sealed class LanAnnouncement : IDisposable
         MaxPlayers = d.MaxPlayers,
         HostAddress = null,
         GamePort = gamePort,
+        // the original's trailing string, empty there: what the remake's room needs (RoomNeeds)
+        Trailing = d.Needs?.ToText(RoomNeeds.EntryLength) ?? "",
     };
+
+    /// <summary>
+    /// What a listed game needs of a player; null for a host that does not say.
+    /// </summary>
+    public static RoomNeeds? NeedsOf(LanGameInfo game) => RoomNeeds.Parse(game.Trailing, game.MapName);
 
     /// <summary>
     /// Once per frame: the queries answered (<c>TinCatBCast_ServerPoll</c>, once per <c>TinCat_CTRL::Process</c>); the socket

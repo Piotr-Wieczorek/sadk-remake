@@ -1,0 +1,27 @@
+// core.mapeditor's texts of the mods of a map (key TAB text): Edit, Mods of this map, and Check map's rule of them (docs/remake/map-editor.md §6.1); {0}, {1}, ... are filled in by the code
+!core.mapeditor.item.edit.mods	Mods of this map…
+!core.mapeditor.mods.title	Mods of this map
+!core.mapeditor.mods.about	A mod can come with the map: its copy lies in the map's file, and whoever plays the map has it. Or the map needs it: the player must install it. Other mods of yours are not part of the map.
+!core.mapeditor.mods.none	You have no mods switched on, and the map has none.
+!core.mapeditor.mods.use.none	not used
+!core.mapeditor.mods.use.carried	comes with the map
+!core.mapeditor.mods.use.required	players need it installed
+!core.mapeditor.mods.used	Used on the map: {0}×.
+!core.mapeditor.mods.offered	Used on the map: {0}×. So players need it: let it come with the map, or require it.
+!core.mapeditor.mods.notinstalled	You do not have it installed.
+!core.mapeditor.mods.notpassedon	Its author does not want it passed on, so it cannot come with the map.
+!core.mapeditor.mods.accepts.carried	A player's own copy is used if its version is:
+!core.mapeditor.mods.accepts.required	Versions that work:
+!core.mapeditor.mods.exact	only {0}, exactly as you have it
+!core.mapeditor.mods.copyis	The map has version {0}, you have {1} installed, and the two differ.
+!core.mapeditor.mods.takeinstalled	Take the installed version
+!core.mapeditor.mods.along	{0} needs these mods, so they come with it: {1}.
+!core.mapeditor.mods.done	The map's mods are changed. Save keeps them.
+!core.mapeditor.mods.reopen	The map has to be saved and opened again with these mods. You cannot undo earlier changes after that.\n\nSave and open it again?
+!core.mapeditor.mods.asked	Waiting for your answer.
+!core.mapeditor.mods.reopening	The map is saved and opened again with these mods.
+!core.mapeditor.mods.wontload	The map's mods cannot be changed like this:\n{0}
+!core.mapeditor.mods.check.unnamed	The map uses content of the mod {0} ({1}×), but players are not told that they need it. Edit, Mods of this map: let it come with the map, or require it.
+!core.mapeditor.mods.check.engine	The mod {0} {1} in the map does not work with this version of the game: it needs {2}, this is {3}. Edit, Mods of this map: take another version.
+!core.mapeditor.mods.opened.lost	These objects of mods that are not loaded are not on the map here:
+!core.mapeditor.mods.opened.lostadvice	If you save the map like this, they are gone. To keep them, close the map, load its mods and open it again.

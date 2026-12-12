@@ -16,9 +16,9 @@ static partial class Program
         var (_, output) = Locate(opts);
         // the log's simulation mods, unless --enable names others
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : mods.Select(m => m.Id).ToArray();
-        if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
+        if (LoadModSetFor(opts, output, enabled, header.Setup.Map?.Path ?? "") is not { } loaded) return 1;
         int ticks = IntOption(opts, "ticks", -1);
-        int code = RunReplay(loaded.Set, loaded.Vfs, data, ticks);
+        int code = RunReplay(loaded.Set, loaded.Vfs, data, ticks, opts);
         loaded.Set.Unload();
         loaded.Vfs.Dispose();
         return code;
@@ -28,7 +28,7 @@ static partial class Program
     /// The replay itself, in a frame of its own, so nothing of the mods' code outlives it into the unload.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static int RunReplay(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, byte[] data, int ticks)
+    static int RunReplay(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, byte[] data, int ticks, Dictionary<string, string> opts)
     {
         Sadk.Session.CommandLog log;
         try { log = Sadk.Session.CommandLog.Read(data, set.Simulation!.Commands); }
@@ -44,7 +44,7 @@ static partial class Program
             try
             {
                 var loaded = Sadk.Engine.Simulation.MatchMaps.Load(vfs, set.Registry, mapRef);
-                inputs = new(set.Registry, loaded.Map, set.MatchScripts is { } support ? loaded.ScriptSource(vfs, support) : null);
+                inputs = new(set.Registry, loaded.Map, set.MatchScripts is { } support ? loaded.ScriptSource(vfs, support, runCode: log.Setup.RunsMapScript && AllowsMapCode(opts)) : null);
             }
             catch (Exception e) when (e is IOException or InvalidDataException)
             {

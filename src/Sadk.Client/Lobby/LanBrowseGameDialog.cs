@@ -71,9 +71,14 @@ public sealed partial class LanBrowseGameDialog : Control
     }
 
     /// <summary>
-    /// Join: the selected game's host address and port.
+    /// Join: the selected game, which has an address.
     /// </summary>
-    public event Action<string, int>? JoinRequested;
+    public event Action<LanGameInfo>? JoinRequested;
+
+    /// <summary>
+    /// What a listed game asks of this player; null for one that says nothing.
+    /// </summary>
+    public Func<LanGameInfo, RoomVerdict?>? Check { get; set; }
 
     /// <summary>
     /// Join with IP: the player types the host's address.
@@ -155,7 +160,7 @@ public sealed partial class LanBrowseGameDialog : Control
     /// </summary>
     public void TriggerJoin()
     {
-        if (SelectedGame is { HostAddress: { } address } game) JoinRequested?.Invoke(address.ToString(), game.GamePort);
+        if (SelectedGame is { HostAddress: not null } game) JoinRequested?.Invoke(game);
     }
 
     /// <summary>
@@ -179,6 +184,8 @@ public sealed partial class LanBrowseGameDialog : Control
         var g = displayed[index];
         selected = (g.HostAddress, g.GamePort);
         UpdateButtons();
+        // what the game needs, as far as this player has not got it or should know it
+        if (Check?.Invoke(g) is { Text.Length: > 0 } verdict) SetStatus(verdict.Text, verdict.Step == RoomStep.Refuse);
     }
 
     void UpdateButtons() => LobbyDialogHelper.SetButtonEnabled(joinButton, SelectedGame is not null);

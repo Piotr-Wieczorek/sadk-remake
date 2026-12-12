@@ -449,7 +449,8 @@ change or add files without touching it (§5.6).
   (free maps have no description keys). `map.xml` [implemented] carries `id` (the MapInfo UUID, Microsoft byte
   order), `name`, `version`, `contentHash` (SHA-256 over the package's other files), `format`, `type` (campaign or
   free), `players` (start positions), `width`, `height`, `originalClients`, `scriptApi`, `titleKey`,
-  `descriptionKey` and `RequiredMods`. The package job reads the map's header; the whole map is parsed to its last
+  `descriptionKey` and `RequiredMods`; a map of the editor also `ModContent`, what it uses of mods' content
+  ([map-editor.md](map-editor.md) §6.3). The package job reads the map's header; the whole map is parsed to its last
   byte by `verify` and by every match load, with the registry's doodad lifetimes (§4.2). In the
   reference installation all 31 current maps have their file name as internal name; the two prototype maps in the
   old layout are not packaged (`MF` §9; `tools/s2m_upgrade.py` converts them).
@@ -458,20 +459,21 @@ change or add files without touching it (§5.6).
 - **Transfer**: the lobby announces the map's id and content hash; a peer without it receives the package as one
   stream with a sliding window (today's assetshare sends one archive per file in 4 KB stop-and-wait blocks).
 
-### 7.1 Mods bundled with a map [idea of the maintainer 2026-10-15; implemented, the editor's side open]
+### 7.1 Mods bundled with a map [idea of the maintainer 2026-10-15; implemented]
 
 A map package may carry mods under `mods/<id>/` (or `mods/<id>.zip`), each in the layout of an ordinary mod
 ([mods.md](mods.md) §2). A map can then bring what its own layer cannot: a new material (a terrain type with its
 shader and its row in `shaders/terrain/types.xml`, renderer.md principle 13), new descriptors, Lua and data-stage
-content, code.
+content, code. The map editor packs them ([map-editor.md](map-editor.md) §6.1).
 
 - **When**: a map's bundled mods join the mod set when the map is entered (match load, the map view, the editor) and
   leave with it, by the in-process unload-and-load of [mods.md](mods.md) §9.3 ([map-editor.md](map-editor.md) §6.1, "How a
   map's mods come and go"). [TODO] A bundled mod with only assets, patches and presentation XML could be mounted as layers
   without a reload.
 - **Order**: after the player's mods, so the map's content wins for the map.
-- **Identity**: a bundled mod is `(id, version, content hash)` like any mod; the map's content hash covers it, and its
-  simulation parts are in the match set ([mods.md](mods.md) §9.1), so every peer that has the map has its mods.
+- **Identity**: a bundled mod is `(id, version, content hash)` like any mod, and with simulation parts it is in the match set
+  ([mods.md](mods.md) §9.1), which saves, replays and the join of a network match compare. The map's own content hash covers its world
+  part, its sections and its scripts.
 - **Trust**: data-only bundled mods load without asking; code needs the player's confirmation per content hash, as a
   mod received from a peer ([mods.md](mods.md) §7.4).
 - **Godot resources in the package**: materials, themes and scenes inside a zip load through the `vfs://` loader's

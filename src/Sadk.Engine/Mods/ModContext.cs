@@ -49,6 +49,12 @@ public sealed class ModContext
     public MapAdmission? EnteredMap { get; init; }
 
     /// <summary>
+    /// The player's mods and what maps bring and need of them (docs/remake/map-editor.md §6.1); null in a run without modes
+    /// (headless).
+    /// </summary>
+    public MapGate? Maps { get; init; }
+
+    /// <summary>
     /// Always 0: the original's build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800) was the join hash of matches
     /// with the original client, which the remake no longer plays with. A remake's join hash is
     /// <c>NetSession.ContentHash</c> of the match identity (<c>MatchIdentity.Of</c>).

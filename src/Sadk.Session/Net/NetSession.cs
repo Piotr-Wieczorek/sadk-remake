@@ -271,7 +271,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// original's build version (<c>NComm_GetBuildVersion</c> S 0041f230, 34688) differs, so an original client is refused
     /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes.
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0001;
+    public const int RemakeProtocolVersion = 0x5adc0002;
 
     readonly object sync = new();
     readonly INetLink link;
@@ -309,13 +309,15 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// Opens a session as its host (<c>StartUpNetwork</c> S 0040a9a0 with a host role, then <c>ConnectAndJoin</c>
     /// S 0040ad60): the slots come from the host's match setup (its local human is the host's slot, its other humans open
     /// slots for joiners, its computers AI slots), the match settings are the host's. <paramref name="mapGuid"/> is the
-    /// GUID the setup's map carries in its header, by which the clients find the map (<see cref="NetSessionOptions.FindMap"/>).
+    /// GUID the setup's map carries in its header, by which the clients find the map (<see cref="NetSessionOptions.FindMap"/>); <paramref name="needs"/> is
+    /// what a refused joiner is told.
     /// </summary>
-    public static NetSession Host(INetLink link, CommandRegistry commands, NetSessionOptions options, MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid = default)
+    public static NetSession Host(INetLink link, CommandRegistry commands, NetSessionOptions options, MatchSetup setup, IReadOnlyList<(string Name, string Value)> matchSettings, NetGuid mapGuid = default,
+        RoomNeeds? needs = null)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
         var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
-        session.HostSession(setup, matchSettings, mapGuid);
+        session.HostSession(setup, matchSettings, mapGuid, needs);
         return session;
     }
 
