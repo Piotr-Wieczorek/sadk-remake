@@ -278,6 +278,24 @@ public sealed class SourceModTests : IDisposable
         Assert.Equal(a.Image, again.Image);
     }
 
+    /// <summary>
+    /// Godot loads the engine from its bytes when the game runs from the Godot project: the assembly names no file, and a source
+    /// mod compiles against the one in the program's folder.
+    /// </summary>
+    [Fact]
+    public void AnEngineAssemblyLoadedFromItsBytesIsFoundInTheProgramsFolder()
+    {
+        var file = typeof(Sadk.Engine.Registry.Registry).Assembly.Location;
+        var context = new System.Runtime.Loader.AssemblyLoadContext("bytes", isCollectible: true);
+        try
+        {
+            var asm = context.LoadFromStream(new MemoryStream(File.ReadAllBytes(file)));
+            Assert.Equal("", asm.Location);
+            Assert.Equal(Path.GetFullPath(file), Path.GetFullPath(SourceReference.OfAssembly(asm).File!));
+        }
+        finally { context.Unload(); }
+    }
+
     [Fact]
     public void TheContentHashCoversTheSimulationSourcesButNotClientSourcesAssetsOrAStaleBuild()
     {

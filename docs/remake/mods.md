@@ -490,7 +490,8 @@ points, unloading with Harmony unpatching and the leak check (§9.3) are the sam
   `Sadk.Engine`, `Sadk.Formats`, `Sadk.Lua`, `Sadk.Session`, the base game's `Sadk.Simulation` and HarmonyX; for a client
   part also `Sadk.Presentation`, `Sadk.Client`, `Sadk.MainMenu` and GodotSharp; the code of the mods it depends on
   (the dependency rule of §7.1; a simulation part sees only their simulation code); the mod's own code loaded before
-  it; the libraries in the mod's `bin/`. A simulation part has no Godot: `using Godot` there is a compile error, which
+  it; the libraries in the mod's `bin/`. In a game run from the Godot project the engine's assemblies, which Godot loads
+  from their bytes, are taken from the program's folder (`AssemblyFiles`). A simulation part has no Godot: `using Godot` there is a compile error, which
   the load errors explain with a pointer to client parts; the check of §7.1 still runs on the compiled assembly.
 - **Godot node types** in a client part: the game runs Godot's source generators and analyzers (the SDK's
   `sdk/analyzers/Godot.SourceGenerators.dll`, in an exported game's folder and, after a build, in the development game's)
@@ -747,7 +748,7 @@ Its simulation needs no Godot, so the headless runner loads it (tests, replays, 
 host) with its client code left out, as every mod's is there.
 
 The development tools are mods in `mods/`, on by default. `tools.assetbrowser` (requires the built-in `core.mainmenu`)
-adds "Asset browser" (a mode) and "Check all assets" (an overlay) to the main menu's "Mods & tools" panel
+adds "Asset browser" (a mode), "Check all assets" and "Write mod reference" (overlays) to the main menu's "Mods & tools" panel
 (`core.mainmenu.extras`, §11a.4) [implemented]. Maps are viewed in the built-in map editor `core.mapeditor`
 ([map-editor.md](map-editor.md)), which adds "Map editor" there: its View menu holds the overlays of what the map
 stores (grid bits, resources, deposits, blocking doodads, animals and roam ranges, spawn points, ship routes, harbours
@@ -940,8 +941,8 @@ is one set of entries any mod extends, replaces or takes away, and nothing of it
 2. Decided 2026-10-27: a mod defines registry entries in C# or in XML definitions (RimWorld style; an entry names
    a parent by key, `parent="woodCutter"`, and states only what differs); Lua stays the format of the original's
    property scripts, from which the base game's definitions are converted out of the player's installation (no game
-   data is shipped). The converter may write the converted base definitions as XML for reference, generated in the
-   player's data folder, never shipped. Unifying the original's per-tribe variants of a good (`stoneBav`/`stoneScots`,
+   data is shipped). The base definitions as XML for reference are written into the player's data folder on request
+   (§14.1 "The reference"), never shipped. Unifying the original's per-tribe variants of a good (`stoneBav`/`stoneScots`,
    `pretzel`/`bread`, `halberd`/`claymore`) is deferred: their original ids are in maps, saves, commands and
    checksums, which the remake keeps (§6.3; answers [binding] §13 item 1).
 3. XML for manifests and every patchable presentation document; JSON only for machine-written files (§3).
@@ -1147,7 +1148,8 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   so a mod's subclass fields work too (`type` names a definition class of the engine or of the simulation code of the
   mods loaded so far). Scalars and references are attributes or text (a typed reference is a key, an untyped one
   `kind:key`, empty text is none); a section is a child changing only what it states; an immutable record
-  (`GoodAmount`) is built from its constructor's parameters, the unstated ones kept from the value it replaces; a
+  (`GoodAmount`) is built from its constructor's parameters and the properties it has besides (`SacrificeEffect.Good`), the
+  unstated ones kept from the value it replaces; a
   list's children (`<Item>` by convention) replace its items, `<Add>` children append by the list's own rule and
   `<Remove>` children remove the items matching what they state; a map is the same with a `key` attribute per child;
   an element mapped to a `SlotUse` takes `use` and its parameters as attributes and its children as child elements (each
@@ -1157,6 +1159,14 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   the mod's XML of the sub-stage. Errors (an unknown kind, member, entry or key, a bad value, a parent not defined yet)
   are load errors naming mod, file, line, entry and member path. The Salzfeld adds itself to the Bavarians' buildings
   with an `<Update>`.
+- **The reference** [implemented] (the maintainer's tester, 2026-12-12: "a list with all modifiable XML entries"): the guide to
+  the fields, `src/Sdk/definitions.md` (shipped in `sdk/`), lists every definition type with every member a mod can state, what
+  it takes, its default and the code's description of it; it is made from the types (`DefinitionGuide`), holds nothing of the
+  game's data, and a test keeps it current (`DefinitionReferenceTests`; `Sadk.Headless defs --guide=…` writes it). What the
+  loaded game holds is written on the player's own machine (`ModdingReference`: "Write mod reference" in the main menu's "Mods &
+  tools", `tools.assetbrowser.reference`, or `Sadk.Headless defs`) into `<user data>/reference/`: every entry as an `<Update>`
+  with all its values (`DefinitionWriter`; read back onto blank entries it gives the base game's registry checksum), the same
+  guide with the loaded mods' types, and every XML document merged and patched, under the path a patch names.
 - **The step list** [implemented, sadk-remake r4-steps]: core.game's built-in behaviour `work.steps` (`StepListWork`,
   `src/Sadk.Simulation/Work/StepListWork.cs`), a `StepBehaviour` whose `Plan` reads the definition's
   `Production.Behaviour` children in order, one `Job` builder call each, so a linear job without decisions needs no code:
