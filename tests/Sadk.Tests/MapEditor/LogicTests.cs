@@ -30,7 +30,7 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => spawnKind.Dispose();
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
 
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    internal static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 
     internal static LogicCatalog Catalog()
     {

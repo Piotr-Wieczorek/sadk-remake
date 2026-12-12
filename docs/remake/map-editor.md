@@ -227,6 +227,7 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 | Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over [implemented: `core.mapeditor.mirror`] |
 | Resize map | a new size, the map stretched to it or placed freely on it (§3.5) [implemented: `core.mapeditor.resize`] |
 | Water shader | the map's water look: one of `graphics.xml`'s water presets, the index the map info keeps (below) [implemented: `core.mapeditor.water`] |
+| Sacrifices and starting goods | per tribe, the sacrifices its temples offer on this map and the goods its headquarters starts with (§3.8); also an icon of the icon bar [implemented: `core.mapeditor.tribes`] |
 | Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
 | Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) [implemented: `core.mapeditor.logic`] |
 | Use pre-made logical editor preset | runs a saved rule of the logical editor at once, on the map or the selection (§3.7) [implemented: `core.mapeditor.logicpreset`] |
@@ -533,7 +534,7 @@ tests `MirrorTests`]
   |---|---|---|
   | 2 | across one line: upright, 30°, 60°, level, 120° or 150° from upright | by 180°, the halves cut along one of the same six lines |
   | 3 | none (three mirrors make six parts) | by 120°, the first cut upright, 30°, 60° or level |
-  | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the half turn | by 90°, upright and level only: not exact, the grid has no quarter turn (below) |
+  | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the half turn | by 90°, the first cut upright, 30° or 60° from upright (the maintainer's tester, 2026-12-12): not exact, the grid has no quarter turn (below) |
   | 6 | across three lines 60° apart, the first upright or 30° from upright | by 60°, the first cut upright or 30° from upright |
 
   A large picture of the open map in its proportions shows the chosen symmetry: its parts as the map view colours them, an F in
@@ -557,7 +558,8 @@ tests `MirrorTests`]
   | Line tilted 60° from upright | 2, mirrored across the line 60° from upright (30° from level), its left end up: it does not keep a building's way to its flag, so a large building's or a mine's spot may differ on the two sides where the ground is uneven (below) |
   | Four parts between two tilted lines | 4, mirrored across the lines 60° and 150° from upright (the parts left, bottom, right and top) |
 
-  The first five lie between the cells as well as through them (the grid's table below); every other symmetry lies about a cell.
+  The first five lie between the cells as well as through them (the grid's table below), and so do the tilted cuts of the turn by
+  90°; every other symmetry lies about a cell.
   A right click on a part in the map view makes it the original (at first the part of player 1's start position); a left click
   on a copy switches it off or on, on the original applies. [TODO: the minimap's picture under them; choosing the original with
   a click on the minimap, whose click moves the view].
@@ -578,7 +580,9 @@ tests `MirrorTests`]
 
 **2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part or the rectangle
 holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
-part loses the objects of the types it takes and gets the original's; a type switched off stays as it is there.
+part loses the objects of the types it takes and gets the original's (always: Copy's "Replace what is there" is no choice here);
+the original part, its border with the copies included, stays as it is; a type switched off stays as it is in the copies. An
+Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 
 | Layer | What happens |
 |---|---|
@@ -614,6 +618,7 @@ match), so the start positions are the only players' objects a mirror numbers. [
 | Turned half round | exact when the map's height is even; when it is odd, the line half a cell aside as left and right, or a top or bottom row left out |
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
+| Four parts turned, cut 30° or 60° from upright | the same turn about the same centre, the parts cut along the tilted lines in the scaled plane, in which a quarter turn takes one cut onto the next: every part lands on its neighbour, and on a map that is not square in the plane the lines stand a few degrees off their names |
 | Every other symmetry | about a cell's middle (at first the cell nearest the map's middle), by the grid's own moves, with `a`, `b` the half columns from it: the turn by 60° counter-clockwise `(a, b) → ((a − 3b) / 2, (a + b) / 2)`, the mirror across the upright line `(a, b) → (−a, b)`, the mirror across the line `φ` from upright the upright one followed by the turn by `2φ`. So 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`. Every move lands every vertex and cell on a vertex and a cell, neighbours on neighbours [PROVEN: `MirrorTests`, every symmetry and every original part on maps of 40 × 31 and 118 × 118]. A rectangle is no image of itself across a tilted line or under a turn by 120° or 60°, so its corners beyond the reach (on a square map about a sixth of the cells for a tilted line) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
@@ -706,6 +711,11 @@ starting goods and sacrifices and the id counter are taken over, and so are the 
 (its environment file and script; the editor's sidecar with the named points and the drawn cliffs moved). The editor then opens on the new world as
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
+
+**Large maps** [measured 2026-12-12: MP_4P_icicles, 110 × 110, stretched to 1024 × 1024 at the same density, 319,117 objects
+put down; Release]: the world is built in 8 s, with the old number of objects in 2 s. Set-up mode looks around every object it
+puts down for the undo, so the doodads, deposits and animals are found by their cell (`EntityTable`) and a deposit's place in
+the creation order from where it stood last (`ResourceSystem.PlaceOf`), never by a walk over all of them.
 
 ### 3.6 Swap objects
 
@@ -843,6 +853,31 @@ The shipped presets (`mapeditor/presets/logic/`):
 - `dng.xml`, DnG's list rebuilt from the names alone [inferred]: DnG's own definitions are not at hand, so the values
   (fish below 1000 under the water level, 1000 for raise, lower and deepen, the six edge variants as widths 1 to 3 in the
   standard rock and width 1 in the lowland, mountain and highland rocks) are the remake's choice.
+
+### 3.8 Sacrifices and starting goods
+
+The map info keeps two lists per tribe (map-format.md §4.2): the goods its headquarters holds at the start (`+0x1f8`) and the
+sacrifices its temples offer (`+0x204`). The original fills both from the tribes' own lists when a map is made
+(`ResetInitialGoodsFromTribes` S 0052b550, `ResetSacrificesFromTribes` S 0052bb40) and has no tool that changes them
+[known: properties-data.md §7]; the scripted campaign maps keep lists of their own. The window is the remake's (the
+maintainer's tester, 2026-12-12) [implemented: `TribesDialog`, `TribeSetup`; `MapEditing.SetInitialGoods`,
+`MapEditing.SetSacrifices`; tests `TribeSetupTests`], opened from Edit and from the icon bar:
+
+- **Tribe** on top, at first the tribe of the map's first player; every tribe of the registry is offered, a mod's too.
+- **Sacrifices**: a check box per sacrifice the tribe has (`TribeDef.Sacrifices`, and what the map's list holds besides), with
+  its picture, its costs and its description as the tooltip, in the temple's two groups, without and with research. The
+  temple's box shows 8 of each group and drops the rest (S 00637340, `InfoBoxSacrifice.PerRow`); the window says so when more
+  are chosen. A sacrifice switched on comes last in the list. Defaults sets the tribe's own list, All and None the rest.
+- **Starting goods**: an amount per ware and settler of the tribe (0 to 9999); a good set to 0 leaves the list, one the list
+  held with 0 stays in it. Defaults sets what a new map gives. The tribe's bonus goods come on top in a match where the
+  player gets them (players-victory.md, `Player::IsStateDefault` S 005be350).
+
+Every change is one undo step at once; changes of one amount within 1.5 seconds of each other are one step. Both lists are saved
+in the `.s2m` in both formats. As intents: `core.mapeditor.tribes.sacrifice` and `core.mapeditor.tribes.good`.
+
+**A new map's starting goods** are the tribes' own lists with the amounts of `mapeditor/newmap.xml`, data of core.mapeditor that
+every mod's file of that path adds to. It gives the Egyptians 12 wood (the maintainer's tester, 2026-12-12), where their own list
+and every shipped free map give 11. Maps that exist and the game's rules stay as they are.
 
 ## 4. Editing modes and tools [draft]
 
@@ -1042,8 +1077,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 - **Replace what is there** (off at first; the maintainer's tester, 2026-12-11) [implemented: `PasteOptions.Replace`]: the
   target first loses its objects of every layer that is on and of every type not switched off (types the source does not
   hold included: deposits, animals, doodads, blocking doodads, resources, ambient sounds, caves), so it holds what the
-  source holds and what the source lacks is gone; a type switched off stays where it was. Off, the paste only adds where the
-  target is free, as the original's does. Rotate shares it.
+  source holds and what the source lacks is gone; a type switched off stays where it was. Only the cells the copy brings are
+  emptied: a cell beside them of which the copy moves no more than rim vertices keeps its objects, and cells past the map's
+  edge are left out. Off, the paste only adds where the target is free, as the original's does. Rotate shares it; Mirror
+  always replaces and has no box for it (§3.4).
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
 - **Height**: **off** (the heights are not copied), **copy** (copied as they are; the maintainer's tester, 2026-12-11: "no change" read as "off"), **add** (the copied relief over
@@ -1403,7 +1440,7 @@ The Remake format holds everything above; an original map opened in the editor k
   Undo sets the format back too. An entry is the base game's when it has the original's id and an owner that is the
   engine or a built-in mod of the match set (`MapFormats.InOriginal`) [inferred: the converted installation's entries are
   core.game's; a mod's entries carry the mod's id]. [TODO] the map info's references to a mod's tribes, goods or
-  sacrifices are listed and are Check map errors, but replaced by hand (with the players' settings, version 3).
+  sacrifices are listed and are Check map errors, but replaced by hand (its goods and sacrifices in §3.8's window).
 - **Greyed out in the Original format**: the menu entries and icons flagged `RemakeOnly` (`MenuItem`, `EditorModeType`,
   `EditorDialogType`; an entry that opens a Remake-only dialog or mode too), and in the object list every entry a mod
   brings; each says "Remake format only". In version 2 none of core.mapeditor's own menus, modes and dialogs is
@@ -1499,6 +1536,6 @@ Where, Collect, Apply as one undo step, presets); File, Set map format and savin
 original rules (§6.4); Swap objects (§3.6), the logical editor and its pre-made presets (§3.7); the Generate menu: Apply
 heightmap (§3.2), Settings and Generate map with the original's noise terrain generator and Infomap as generators of an open
 registry; Environment with the zones' partial values, blend curve and probe, and Water shader (§3.3); the Mirror mode (§3.4);
-Resize map with undo across the size change (§3.5, §5). The history keeps the world's edits and the other steps (the
+Resize map with undo across the size change (§3.5, §5); Sacrifices and starting goods (§3.8). The history keeps the world's edits and the other steps (the
 environment, a resize) in one order; a step made inside a world edit joins it (`EditHistory`, `IHistoryStep`). What each part
 leaves open is tagged [TODO] where it is described.

@@ -156,7 +156,7 @@ public sealed partial class MapEditing
 
     MatchSlot[] Slots() => PlayerSlots.ToArray();
 
-    void Apply(StartsChange change)
+    void Apply(IEditChange change)
     {
         change.Redo(World);
         Note(change);

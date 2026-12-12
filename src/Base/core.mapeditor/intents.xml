@@ -218,6 +218,14 @@
       <Set name="params" value="id=core.mapeditor.water"/>
       <Set name="order" value="600"/>
     </On>
+    <On id="core.mapeditor.item.edit.tribes" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.tribes"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.tribes"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.tribes"/>
+      <Set name="order" value="650"/>
+    </On>
     <On id="core.mapeditor.item.edit.swap" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.swap"/>
       <Set name="menu" value="edit"/>
@@ -651,6 +659,14 @@
       <Set name="emit" value="core.mapeditor.dialog"/>
       <Set name="params" value="id=core.mapeditor.environment"/>
       <Set name="order" value="1700"/>
+    </On>
+    <On id="core.mapeditor.icon.tribes" event="engine.start" emit="core.mapeditor.addicon">
+      <Set name="id" value="core.mapeditor.icon.tribes"/>
+      <Set name="icon" value="mapeditor/icons/tribes.svg"/>
+      <Set name="text" value="!core.mapeditor.icon.tribes"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.tribes"/>
+      <Set name="order" value="1750"/>
     </On>
     <On id="core.mapeditor.icon.logic" event="engine.start" emit="core.mapeditor.addicon">
       <Set name="id" value="core.mapeditor.icon.logic"/>

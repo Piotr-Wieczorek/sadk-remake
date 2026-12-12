@@ -18,7 +18,7 @@ namespace Core.Game.Entities;
 [SimSystem("core.game.doodads", After = "core.game.resources")]
 public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
 {
-    readonly SortedDictionary<EntityId, Doodad>[] classes = { new(), new(), new() };
+    readonly EntityTable<Doodad>[] classes = { new(), new(), new() };
     // the vertex indices (+0x10 static, +0x34 blocking): key fineY * (4W + 1) + fineX, one doodad per vertex, the last wins
     readonly SortedDictionary<int, Doodad> staticAt = new(), blockingAt = new();
 
@@ -63,9 +63,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     public void Query(EntityKind kind, GridRect cells, ICollection<EntityId> into)
     {
         if (kind != EntityKind.Doodad) return;
-        foreach (var c in classes)
-            foreach (var d in c.Values)
-                if (cells.Contains(d.Cell)) into.Add(d.Id);
+        foreach (var c in classes) c.Query(cells, into);
     }
 
     public override void Build(WorldBuildPhase phase, WorldBuild build)
@@ -175,7 +173,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
         {
             Id = World.Ids.NewId(), Type = type, TypeId = type.Id, FinePos = at, Cell = cell, Class = cls, Lifetime = def.LifeTime,
         };
-        classes[(int)cls][d.Id] = d;
+        classes[(int)cls].Put(d);
         int key = at.Y * map.VertexWidth + at.X;
         if (cls == DoodadClass.Static) staticAt[key] = d;
         else if (cls == DoodadClass.Blocking)

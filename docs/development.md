@@ -180,7 +180,17 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --check-assets --quit
 ```
 
-The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
+On a Linux machine with a graphics processor and no desktop the same runs go through a headless Weston, which gives Godot the
+processor and so the renderer the game uses (Vulkan, Forward+); the account needs access to the render node (the group `render`):
+
+```
+weston --backend=headless --renderer=gl --width=1600 --height=900 --socket=wayland-sadk --idle-time=0 &
+WAYLAND_DISPLAY=wayland-sadk godot --display-driver wayland --path src/Sadk.Game --rendering-driver vulkan \
+    --rendering-method forward_plus --audio-driver Dummy --resolution 1600x900 \
+    -- --install=$HOME/sadk_game --no-border-scroll --script=flow.txt
+```
+
+The exit code of `--check-assets` is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`; `seed=N` a network
 match's game seed, which distributes the map's chests) and shows it,
 the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
@@ -800,6 +810,8 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.heightmap.picture {file, black?, white?}` | the open Apply heightmap dialog's picture and the heights of black and white |
 | `core.mapeditor.environment.zone {x, z, inner, outer, partial?}` | an environment zone added at a point of the original's axes (Godot's x, −z), the map's values (`partial`: only its fog), one undo step (map-editor.md §3.3) |
 | `core.mapeditor.water.set {preset}` | Edit, Water shader without the dialog: the map's water preset (the index of a `graphics.xml` `<WaterProperty>`), one undo step |
+| `core.mapeditor.tribes.sacrifice {tribe, sacrifice, on?}` | a tribe's temples offer a sacrifice on the open map, or (`on=false`) no longer; the registry's keys, one undo step (map-editor.md §3.8) |
+| `core.mapeditor.tribes.good {tribe, good, amount}` | how much of a good a tribe starts with on the open map (0: none); the registry's keys, one undo step |
 | `core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?}` | Mirror's "Make the map fair" (map-editor.md §3.4): `preset` `leftright`, `topbottom`, `halfturn`, `quartersmirrored` or `quartersturned`, `fit` the line's choice (0 the recommended), `original` the part (halves 0, 1; quarters 0 .. 3, x side + 2 · y side), `across` the half turn's line between top and bottom, `off` the parts whose copies are off (`1,3`) |
 | `core.mapeditor.mirror.turn {x0, y0, x1, y1, flipx?, flipy?, x?, y?}` | Mirror's "Turn a part over": the rectangle of cells, the flips (left to right at first), the cell its centre lands on (back in place without) |
 | `core.mapeditor.mirror.apply` | Mirror's Apply, one undo step |

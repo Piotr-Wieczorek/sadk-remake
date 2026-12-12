@@ -117,7 +117,7 @@ public sealed partial class ResourceSystem
         d.FinePos = map.InVertexGrid(stepped) && DefOf(d).RandomFinePosOffsetState ? stepped : sample;
         Place(d);
         if (full) SetAmountFull(d, reason);
-        depositById[d.Id] = d;
+        depositById.Put(d);
         deposits.Add(d);
         if (d.NeedsUpdate) active.Add(d);
         World.MapBatch.CheckDoodadsAt(d.FinePos);
@@ -135,7 +135,7 @@ public sealed partial class ResourceSystem
         d.FinePos = finePos;
         Place(d);
         SetAmountFull(d, reason);
-        depositById[d.Id] = d;
+        depositById.Put(d);
         deposits.Add(d);
         return d;
     }

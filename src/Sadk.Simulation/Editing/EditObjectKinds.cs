@@ -109,14 +109,7 @@ public static partial class EditObjectKinds
         public object? Capture(World world, EntityId id)
         {
             var r = world.System<ResourceSystem>();
-            if (r.DepositById(id) is not { } d) return null;
-            int index = 0;
-            foreach (var other in r.Deposits)
-            {
-                if (other == d) return new DepositToken(d, index);
-                index++;
-            }
-            return null;
+            return r.DepositById(id) is { } d && r.PlaceOf(d) is var index and >= 0 ? new DepositToken(d, index) : null;
         }
 
         public void Detach(World world, object token) => world.System<ResourceSystem>().DetachDeposit(((DepositToken)token).Deposit);

@@ -1,0 +1,16 @@
+// core.mapeditor's texts of Edit, Sacrifices and starting goods (key TAB text)
+!core.mapeditor.tribes.title	Sacrifices and starting goods
+!core.mapeditor.tribes.tribe	Tribe
+!core.mapeditor.tribes.defaults	Defaults
+!core.mapeditor.tribes.all	All
+!core.mapeditor.tribes.none	None
+!core.mapeditor.tribes.sacrifices	Sacrifices
+!core.mapeditor.tribes.sacrifices.about	What this tribe's temples offer on this map. Beside each sacrifice: what it costs.
+!core.mapeditor.tribes.sacrifices.count	{0} sacrifices on this map
+!core.mapeditor.tribes.sacrifices.toomany	The temple shows only {0} without and {0} with research; chosen are {1} and {2}. The ones chosen last are not shown.
+!core.mapeditor.tribes.sacrifices.atonce	Without research
+!core.mapeditor.tribes.sacrifices.research	With research
+!core.mapeditor.tribes.sacrifices.step	Sacrifices
+!core.mapeditor.tribes.goods	Starting goods
+!core.mapeditor.tribes.goods.about	What this tribe's headquarters holds at the start on this map. In a match with high or medium starting resources the tribe's bonus goods come on top (for a computer only in the hardest setting).
+!core.mapeditor.tribes.goods.step	Starting goods

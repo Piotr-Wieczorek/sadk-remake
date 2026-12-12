@@ -41,7 +41,7 @@
 !core.mapeditor.mirror.name.turned2	Zwei Hälften, eine um 180° auf die andere gedreht, getrennt entlang der Linie {0}
 !core.mapeditor.mirror.name.turned3	Drei Teile, um 120° gedreht, der erste Schnitt {0}
 !core.mapeditor.mirror.name.mirrored4	Vier Teile, gespiegelt an den Linien {0} und {1}
-!core.mapeditor.mirror.name.turned4	Vier Viertel, um 90° gedreht: nicht genau, das Raster kennt keine Vierteldrehung
+!core.mapeditor.mirror.name.turned4	Vier Teile, um 90° gedreht, geschnitten an den Linien {0} und {1}: nicht genau, das Raster kennt keine Vierteldrehung
 !core.mapeditor.mirror.name.mirrored6	Sechs Teile, gespiegelt an drei Linien, die erste {0}
 !core.mapeditor.mirror.name.turned6	Sechs Teile, um 60° gedreht, der erste Schnitt {0}
 !core.mapeditor.mirror.spots.kept	Bauplätze: in beiden Hälften gleich, denn die Linie folgt dem Weg eines Gebäudes zu seiner Flagge.

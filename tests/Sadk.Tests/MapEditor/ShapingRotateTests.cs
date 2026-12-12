@@ -143,6 +143,43 @@ public sealed class ShapingRotateTests : IDisposable
     }
 
     /// <summary>
+    /// Replace what is there with Rotate: a target loses only what lies in its own triangle, never the rim of the source, of the
+    /// copy put down before it or of the ground outside the hexagon (the cells whose sample vertex lies in no target keep their
+    /// resource, the ones in a target hold the source's or none).
+    /// </summary>
+    [Fact]
+    public void ReplacingKeepsTheRimOfTheTriangles()
+    {
+        if (!MatchKit.Available) return;
+        var world = EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var centre = new MapPos(map.Width / 2, map.Height / 2).SampleVertex;
+        var turn = new MapTurn { Centre = centre, Angle = 0.4, Size = 60 };
+        var cells = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width)).ToList();
+        var before = cells.ToDictionary(c => c, map.ResourceAt);
+        edit.Begin("rotate");
+        turn.Apply(edit, new PasteOptions { Replace = true });
+        edit.End();
+        int copied = 0;
+        foreach (var c in cells)
+        {
+            int x = c.SampleVertex.X - centre.X, y = c.SampleVertex.Y - centre.Y, k = turn.SectorOf(x, y);
+            if (k <= 0)
+            {
+                Assert.Equal(before[c], map.ResourceAt(c));
+                continue;
+            }
+            var (sx, sy) = MapTurn.Rotated(x, y, -k);
+            var s = HexGrid.CellOfVertex(new FinePos(centre.X + sx, centre.Y + sy));
+            if (!map.InMap(s) || map.ResourceAt(c).Type == -1) continue;
+            Assert.Equal(before[s], map.ResourceAt(c));
+            copied++;
+        }
+        Assert.True(copied > 0);
+    }
+
+    /// <summary>
     /// A centre near the map's left edge with the source pointing into the map: the copies that reach over the edge are cut there
     /// (what lands inside is the source's, nothing outside is touched), and the turn undoes byte for byte.
     /// </summary>

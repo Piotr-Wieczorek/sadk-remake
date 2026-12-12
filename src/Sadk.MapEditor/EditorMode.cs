@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine;
+using Sadk.Engine.Text;
 
 namespace Core.MapEditor;
 
@@ -85,6 +86,26 @@ public abstract class EditorMode : IEditorMode
     protected void EndStroke()
     {
         if (InStroke) Context.EndEdit();
+    }
+
+    /// <summary>
+    /// Makes a change of one go as one stroke (a tool's Apply): <paramref name="change"/> between <see cref="BeginStroke"/> and
+    /// <see cref="EndStroke"/>. A change that fails takes back what it did and keeps nothing, and the status bar says so, as
+    /// <see cref="Dialogs.EditDialog.ApplyNow"/> does; false then.
+    /// </summary>
+    protected bool Stroke(string name, Action change)
+    {
+        BeginStroke(name);
+        try { change(); }
+        catch (Exception e)
+        {
+            if (Context.Edit.Open is not null) Context.Edit.Undo(Context.Edit.End());
+            GD.PushError($"core.mapeditor: {name}: {e}");
+            Context.Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.failed"), e.Message));
+            return false;
+        }
+        EndStroke();
+        return true;
     }
 
     /// <summary>

@@ -1,9 +1,12 @@
 using Core.Game.Editing;
+using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Navy;
 using Core.MapEditor;
 using Core.MapEditor.Mirror;
 using Core.MapEditor.Shaping;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Tests.Simulation;
@@ -408,18 +411,21 @@ public sealed class MirrorTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The quarters turned on a four-player map: the opposite quarter is the exact half turn, the two beside it resampled; one start
+    /// The quarters turned on a four-player map, cut upright or tilted: the opposite quarter is the exact half turn, the two beside it resampled; one start
     /// position per quarter; undone to the byte.
     /// </summary>
-    [Fact]
-    public void QuartersTurnedAreCopiedAndUndone()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    [InlineData(60)]
+    public void QuartersTurnedAreCopiedAndUndone(int angle)
     {
         if (!MatchKit.Available) return;
         using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
-        var plan = new MirrorPlan(map.Width, map.Height, MirrorPreset.QuartersTurned);
+        var plan = new MirrorPlan(map.Width, map.Height, new MirrorSymmetry(4, true, angle));
         var starts = edit.StartPositions.ToList();
         plan.Original = plan.PartOf(starts[0]);
         var before = Export(world);
@@ -536,17 +542,79 @@ public sealed class MirrorTests(ITestOutputHelper output)
             MirrorSymmetry.Angles(n, turned).Select(angle => new MirrorSymmetry(n, turned, angle))));
 
     /// <summary>
-    /// The symmetries offered: two parts mirrored or turned at six angles, three turned at four, four mirrored at three (turned
-    /// only upright, the one not exact), six at two either way; the presets are among them, each found again from its symmetry;
+    /// With Replace what is there on (Copy's switch, which Mirror shares the options of), every symmetry's copies replace what
+    /// their parts hold and nothing else (the maintainer's tester, 2026-12-11: "removes everything, always on the axis"): the
+    /// original and the cells in no part keep their deposits, resources and doodads, a copy's part keeps nothing its source
+    /// lacks, whatever the sign of a type's id. Undone to the byte.
+    /// </summary>
+    [Fact]
+    public void TheCopiesReplaceTheirPartsAlone()
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_4P_icicles");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var doodads = world.System<DoodadSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        Dictionary<MapPos, (string? Deposit, CellResource Resource)> Cells() =>
+            Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width)).ToDictionary(c => c, c => (resources.DepositAt(c)?.Type?.Key, map.ResourceAt(c)));
+        Dictionary<FinePos, string> Doodads() =>
+            Enum.GetValues<DoodadClass>().SelectMany(doodads.Of).DistinctBy(d => d.FinePos).ToDictionary(d => d.FinePos, d => doodads.FindAt(d.FinePos)!.Type!.Key);
+        var cellsBefore = Cells();
+        // a cell that turns to water or shore, or back, is emptied (MapModifier's passes S 0067b390, S 0067b820), beside a copy too
+        uint Wet(MapPos c) => map.GridStateAt(c) & (GridBits.Water | GridBits.Shore);
+        var wetBefore = cellsBefore.Keys.ToDictionary(c => c, Wet);
+        var doodadsBefore = Doodads();
+        Assert.Contains(cellsBefore.Values, c => c.Resource.Type < -1);
+        foreach (var symmetry in Symmetries())
+        {
+            var plan = new MirrorPlan(map.Width, map.Height, symmetry);
+            var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+            var cellSource = copies.SelectMany(c => c.Cells).ToDictionary(p => p.Target, p => p.Source);
+            var vertexSource = copies.SelectMany(c => c.Vertices).ToDictionary(p => p.Target, p => p.Source);
+            edit.Begin("mirror");
+            MirrorApply.Run(edit, copies, new PasteOptions { Replace = true }, new MirrorRows { Starts = false, Harbours = false });
+            var record = edit.End();
+            foreach (var (c, now) in Cells())
+            {
+                if (!cellSource.TryGetValue(c, out var s))
+                {
+                    Assert.True(now == cellsBefore[c] || Wet(c) != wetBefore[c], $"{symmetry}: {c} is no copy's and changed from {cellsBefore[c]} to {now}");
+                    continue;
+                }
+                var from = cellsBefore[s];
+                Assert.True(now.Deposit is null || now.Deposit == from.Deposit, $"{symmetry}: {c} holds {now.Deposit}, its source {s} {from.Deposit}");
+                Assert.True(now.Resource.Type == -1 || now.Resource == from.Resource, $"{symmetry}: {c} holds {now.Resource}, its source {s} {from.Resource}");
+            }
+            var left = Doodads();
+            // what the copies bring: each source doodad at its place, a blocking one on its cell's sample vertex (DoodadSystem.Add)
+            var brought = vertexSource.Where(p => doodadsBefore.ContainsKey(p.Value)).Select(p => (p.Key, Type: doodadsBefore[p.Value]))
+                .Select(p => (MatchKit.Registry.Get(BaseKinds.Doodad, p.Type).As<DoodadDef>().Blocking
+                    ? HexGrid.NearestCell(p.Key, map.Width, map.Height).SampleVertex : p.Key, p.Type)).ToHashSet();
+            foreach (var (v, key) in left)
+                Assert.True(brought.Contains((v, key)) || !vertexSource.ContainsKey(v) && doodadsBefore.GetValueOrDefault(v) == key,
+                    $"{symmetry}: the doodad {key} at {v} is neither its source's nor was there");
+            // only the rule of a deposit drawn on a doodad's vertex takes one off outside the copies (DoodadSystem.ShouldBeRemoved)
+            Assert.True(doodadsBefore.Keys.Count(v => !vertexSource.ContainsKey(v) && !left.ContainsKey(v)) <= 3, $"{symmetry}: the original lost doodads");
+            edit.Undo(record);
+            Assert.Equal(before, Export(world));
+        }
+    }
+
+    /// <summary>
+    /// The symmetries offered: two parts mirrored or turned at six angles, three turned at four, four at three either way
+    /// (turned the only ones not exact), six at two either way; the presets are among them, each found again from its symmetry;
     /// the nearest symmetry turns three parts mirrored into three turned and an angle not offered into the first.
     /// </summary>
     [Fact]
     public void TheSymmetriesOffered()
     {
         var all = Symmetries().ToList();
-        Assert.Equal(6 + 6 + 4 + 3 + 1 + 2 + 2, all.Count);
+        Assert.Equal(6 + 6 + 4 + 3 + 3 + 2 + 2, all.Count);
         Assert.All(all, s => Assert.True(s.IsValid));
-        Assert.Equal([new MirrorSymmetry(4, true, 0)], all.Where(s => !s.Exact));
+        Assert.Equal([new(4, true, 0), new(4, true, 30), new MirrorSymmetry(4, true, 60)], all.Where(s => !s.Exact));
         Assert.Equal([new MirrorSymmetry(2, false, 30)], all.Where(s => s.KeepsSpots));
         foreach (var preset in Presets)
         {
@@ -556,7 +624,8 @@ public sealed class MirrorTests(ITestOutputHelper output)
         }
         Assert.Equal(new MirrorSymmetry(2, true, 90), MirrorSymmetry.Of(MirrorPreset.HalfTurn, across: true));
         Assert.Equal(new MirrorSymmetry(3, true, 30), MirrorSymmetry.Nearest(3, false, 30));
-        Assert.Equal(new MirrorSymmetry(4, true, 0), MirrorSymmetry.Nearest(4, true, 60));
+        Assert.Equal(new MirrorSymmetry(4, true, 60), MirrorSymmetry.Nearest(4, true, 60));
+        Assert.Equal(new MirrorSymmetry(4, true, 0), MirrorSymmetry.Nearest(4, true, 90));
         Assert.Equal(new MirrorSymmetry(2, false, 0), MirrorSymmetry.Nearest(5, false, 0));
         Assert.False(new MirrorSymmetry(3, false, 0).IsValid);
         Assert.Throws<ArgumentException>(() => new MirrorPlan(40, 31, new MirrorSymmetry(6, false, 60)));
@@ -624,6 +693,38 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 // a part's share of the map: the corners a turn by 120° or 60° does not reach have no partner
                 Assert.True(partnered > width * height / (symmetry.Parts == 2 ? 4 : 10), $"{symmetry} {original}: {partnered}");
             }
+    }
+
+    /// <summary>
+    /// Four parts turned with tilted cuts (the maintainer's tester, 2026-12-11) on square and oblong maps: every cell has a
+    /// partner up to the map's rim, whose place is the cell again within the resampling, in the original but for the cells along
+    /// the cuts; the opposite part is the exact half turn; the parts are of one size.
+    /// </summary>
+    [Theory]
+    [InlineData(30, 110, 110)]
+    [InlineData(60, 110, 110)]
+    [InlineData(30, 96, 64)]
+    [InlineData(60, 115, 115)]
+    public void ATiltedQuarterTurnLandsPartOnPart(int angle, int width, int height)
+    {
+        for (int original = 0; original < 4; original++)
+        {
+            var plan = new MirrorPlan(width, height, new MirrorSymmetry(4, true, angle)) { Original = original };
+            var copies = plan.Make(4 * width + 1, 4 * height + 1);
+            int quarter = width * height / 4;
+            foreach (var c in copies)
+            {
+                Assert.InRange(c.Cells.Count, quarter - width - height, quarter + width + height);
+                int outside = c.Cells.Count(p => plan.PartOf(p.Source) != original);
+                Assert.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
+                foreach (var (t, s) in c.Cells)
+                {
+                    int off = HexGrid.Distance(plan.TargetOf(c.Part, s), t);
+                    Assert.True(off <= (plan.ExactTo(c.Part) is null ? 2 : 0), $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
+                }
+            }
+            Assert.Single(copies, c => plan.ExactTo(c.Part) is not null && c.Part == (original + 2) % 4);
+        }
     }
 
     /// <summary>

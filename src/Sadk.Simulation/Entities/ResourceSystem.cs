@@ -42,9 +42,9 @@ public interface IResourceLinkHandler
 public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimalRemover
 {
     readonly List<Deposit> deposits = new();
-    readonly SortedDictionary<EntityId, Deposit> depositById = new();
+    readonly EntityTable<Deposit> depositById = new();
     readonly List<Deposit> active = new();
-    readonly SortedDictionary<EntityId, Animal> animals = new();
+    readonly EntityTable<Animal> animals = new();
     // the animals by registered cell, key y·W + x as the original's map<uint, vector<Animal*>> (+0x4c); a key is kept when its
     // list empties, as there
     readonly Dictionary<int, List<Animal>> animalsByCell = new();
@@ -63,6 +63,22 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// The deposits in creation (file) order (+0x0c).
     /// </summary>
     public IReadOnlyList<Deposit> Deposits => deposits;
+
+    /// <summary>
+    /// A deposit's index in <see cref="Deposits"/>, −1 when it is not there: looked for outwards from where it stood last time
+    /// (a new one from the end), since what was put in or taken out before it moved it by as many places.
+    /// </summary>
+    internal int PlaceOf(Deposit d)
+    {
+        int from = Math.Clamp(d.PlaceHint, 0, Math.Max(deposits.Count - 1, 0));
+        for (int step = 0; from - step >= 0 || from + step < deposits.Count; step++)
+        {
+            int low = from - step, high = from + step;
+            if (low >= 0 && low < deposits.Count && deposits[low] == d) return d.PlaceHint = low;
+            if (high < deposits.Count && deposits[high] == d) return d.PlaceHint = high;
+        }
+        return -1;
+    }
 
     /// <summary>
     /// The deposits that need a per-tick update, in insertion order (+0x28).
@@ -157,12 +173,8 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
 
     public void Query(EntityKind kind, GridRect cells, ICollection<EntityId> into)
     {
-        if (kind == EntityKind.Deposit)
-            foreach (var d in depositById.Values)
-                if (cells.Contains(d.Cell)) into.Add(d.Id);
-        if (kind == EntityKind.Animal)
-            foreach (var a in animals.Values)
-                if (cells.Contains(a.Cell)) into.Add(a.Id);
+        if (kind == EntityKind.Deposit) depositById.Query(cells, into);
+        if (kind == EntityKind.Animal) animals.Query(cells, into);
     }
 
     IEnumerable<IResourceLinkHandler> LinkHandlers

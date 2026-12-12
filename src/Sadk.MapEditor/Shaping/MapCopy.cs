@@ -311,11 +311,16 @@ public sealed class MapCopy
             cells.Add(HexGrid.CellOfVertex(t));
             vertices.Add(t);
         }
-        if (o.Replace) done += Clear(edit, o, cells, vertices);
+        // the cells the copy brings there; a vertex at its rim may lie in a cell of the ground beside it, or past the map's last row
+        var brought = new List<(CopyCell From, MapPos Cell)>();
         foreach (var c in Cells)
         {
             var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
-            if (!map.InMap(cell) || !cells.Contains(cell)) continue;
+            if (map.InMap(cell) && cells.Contains(cell)) brought.Add((c, cell));
+        }
+        if (o.Replace) done += Clear(edit, o, brought.Select(b => b.Cell), vertices);
+        foreach (var (c, cell) in brought)
+        {
             if (o.Patterns && c.Pattern != -1 && map.PatternAt(cell) != c.Pattern && TakesId(BaseKinds.Pattern, c.Pattern))
             {
                 edit.SetPattern(cell, c.Pattern);
@@ -364,7 +369,8 @@ public sealed class MapCopy
         return done;
     }
 
-    // Replace what is there (PasteOptions.Replace): the target's objects of the layers put down and of the types taken, away
+    // Replace what is there (PasteOptions.Replace): the target's objects of the layers put down and of the types taken, away from
+    // the cells and vertices the copy brings, never from the ground beside it
     static int Clear(MapEditing edit, PasteOptions o, IEnumerable<MapPos> cells, IEnumerable<FinePos> vertices)
     {
         var map = edit.Map;

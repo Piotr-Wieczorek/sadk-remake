@@ -21,7 +21,7 @@ public sealed partial class DoodadSystem
     {
         var held = classes[(int)d.Class];
         if (held.ContainsKey(d.Id)) throw new ArgumentException($"{d} is on the map already", nameof(d));
-        held[d.Id] = d;
+        held.Put(d);
         var map = World.System<MapSystem>();
         int key = d.FinePos.Y * map.VertexWidth + d.FinePos.X;
         if (d.Class == DoodadClass.Static) staticAt[key] = d;

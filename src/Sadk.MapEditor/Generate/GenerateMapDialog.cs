@@ -131,7 +131,7 @@ public sealed class GenerateMapDialog(EditorContext context, Func<EditorView?> v
         view()?.OpenNewSession(() =>
         {
             EditorSession session;
-            try { session = NewMaps.Session(catalog, Context.Registry, NewMaps.Create(Context.Registry, mapName, width, height, groundId, elevation)); }
+            try { session = NewMaps.Session(catalog, Context.Registry, NewMaps.Create(Context.Registry, mapName, width, height, groundId, elevation, Context.TribeSetup)); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
                 Say(e.Message);

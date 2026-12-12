@@ -46,10 +46,11 @@ public static class NewMaps
     /// An empty map: <paramref name="width"/> × <paramref name="height"/> cells of the pattern <paramref name="ground"/>, every vertex
     /// at <paramref name="elevation"/>, no objects, no start positions. The map info is <c>MapInfo::Reset</c>'s (S 0052b8d0: every
     /// slot closed with no tribe, its colour the slot's index, no team, AI level 0, named as the text <c>!AI</c>; win condition 0,
-    /// water preset 0, save generation 1) with the starting goods and sacrifices of every tribe, a new UUID, and the map type of a
-    /// free game (0, the type every shipped free map stores; <c>Reset</c>'s 110 is overwritten by the loader anyway).
+    /// water preset 0, save generation 1) with the starting goods and sacrifices of every tribe (with <paramref name="setup"/>
+    /// the editor's defaults, <see cref="TribeSetup"/>), a new UUID, and the map type of a free game (0, the type every shipped free
+    /// map stores; <c>Reset</c>'s 110 is overwritten by the loader anyway).
     /// </summary>
-    public static S2mMap Create(Registry registry, string name, int width, int height, int ground, int elevation = 0)
+    public static S2mMap Create(Registry registry, string name, int width, int height, int ground, int elevation = 0, TribeSetup? setup = null)
     {
         if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width), "a map needs at least one cell");
         int cells = width * height, vw = 4 * width + 1, vh = 4 * height + 1;
@@ -74,6 +75,7 @@ public static class NewMaps
             ResourcesVersion = 6,
         };
         Reset(m.Info, registry);
+        setup?.Apply(m.Info, registry);
         m.Info.Name = name;
         m.Info.Width = width;
         m.Info.Height = height;
