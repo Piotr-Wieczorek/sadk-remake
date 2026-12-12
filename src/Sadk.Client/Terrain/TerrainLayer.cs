@@ -65,9 +65,28 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     public const int FineResolution = 4;
 
     /// <summary>
-    /// The baked normal texture's texels per fine-grid step (renderer.md §10.2).
+    /// The baked normal texture's texels per fine-grid step (renderer.md §10.2), on a map small enough
+    /// (<see cref="NormalTexelsFor"/>).
     /// </summary>
     public const int NormalTexelsPerStep = 4;
+
+    /// <summary>
+    /// The baked normal texture's longest side: a size every desktop GPU takes (the remake's own value).
+    /// </summary>
+    public const int MaxNormalTextureSize = 8192;
+
+    /// <summary>
+    /// The baked normal texture's texels per fine-grid step on a surface: <see cref="NormalTexelsPerStep"/>, fewer where the
+    /// texture's longest side would pass <see cref="MaxNormalTextureSize"/>, at least 1. Maps up to 511 × 511 cells keep 4,
+    /// 512 × 512 has 3, 768 × 768 2 and 1024 × 1024 1, one texel per vertex step (at 4 its 16386-texel texture passed Godot's
+    /// image limit, the bake failed and the levels that read it lit the ground near the camera dark; the maintainer,
+    /// 2026-12-12: maximum-size maps).
+    /// </summary>
+    public static int NormalTexelsFor(TerrainSurface surface)
+    {
+        var (w, h) = surface.NormalTextureSize(1);
+        return Math.Clamp(MaxNormalTextureSize / Math.Max(1, Math.Max(w, h)), 1, NormalTexelsPerStep);
+    }
 
     /// <summary>
     /// Colour every terrain level for looking at the bands (the map view's <c>levels=true</c>); read when a map is shown.

@@ -40,6 +40,24 @@ public class MapChangeTests
 
     static int Hills(int vx, int vy) => (int)(2000 * MathF.Sin(vx * 0.37f) * MathF.Cos(vy * 0.23f)) + (vx % 7 == 0 ? 1500 : 0);
 
+    /// <summary>
+    /// The baked normal texture stays within <see cref="TerrainLayer.MaxNormalTextureSize"/> on every map size (the maintainer,
+    /// 2026-12-12: maximum-size maps): the shipped sizes keep 4 texels per step, 512 × 512 has 3, 768 × 768 2 and
+    /// 1024 × 1024 1, its texture well within Godot's image limit.
+    /// </summary>
+    [Fact]
+    public void TheNormalTextureFitsEveryMapSize()
+    {
+        foreach (var (cells, perStep) in new[] { (64, 4), (130, 4), (511, 4), (512, 3), (768, 2), (1024, 1) })
+        {
+            var surface = new TerrainSurface(Map(cells, cells, (_, _) => 0), Scaling);
+            Assert.Equal(perStep, TerrainLayer.NormalTexelsFor(surface));
+            var (w, h) = surface.NormalTextureSize(perStep);
+            Assert.InRange(Math.Max(w, h), 1, TerrainLayer.MaxNormalTextureSize);
+            output.WriteLine($"{cells} × {cells}: {perStep} texels per step, {w} × {h}, {(long)w * h * 2 * 4 / 3 / (1 << 20)} MB with mipmaps");
+        }
+    }
+
     [Fact]
     public void ANormalPatchEqualsABakeOfTheNewHeights()
     {

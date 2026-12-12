@@ -17,6 +17,8 @@ internal sealed class TerrainNormals
 {
     readonly TerrainSurface surface;
     readonly ITerrainWorkers workers;
+    // the texels per fine-grid step, the map's (TerrainLayer.NormalTexelsFor)
+    readonly int perStep;
     WorkerJob<(byte[] Texels, Image Image)>? bake;
     ImageTexture? texture;
     // the baked texels (kept to patch them), the patch on a worker, and the texels still to patch
@@ -33,9 +35,10 @@ internal sealed class TerrainNormals
     {
         this.surface = surface;
         this.workers = workers;
+        perStep = TerrainLayer.NormalTexelsFor(surface);
         bake = WorkerJob<(byte[], Image)>.Start(workers, "terrain normals", () =>
         {
-            var (w, h, t) = surface.BakeNormals(TerrainLayer.NormalTexelsPerStep);
+            var (w, h, t) = surface.BakeNormals(perStep);
             var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, t);
             image.GenerateMipmaps();
             return (t, image);
@@ -58,7 +61,7 @@ internal sealed class TerrainNormals
     public void Changed(int x0, int y0, int x1, int y1)
     {
         changes++;
-        var t = surface.NormalTexels(TerrainLayer.NormalTexelsPerStep, x0, y0, x1, y1);
+        var t = surface.NormalTexels(perStep, x0, y0, x1, y1);
         if (t.I0 > t.I1 || t.J0 > t.J1) return;
         pending = pending is { } p ? (Math.Min(p.I0, t.I0), Math.Min(p.J0, t.J0), Math.Max(p.I1, t.I1), Math.Max(p.J1, t.J1)) : t;
     }
@@ -86,12 +89,12 @@ internal sealed class TerrainNormals
         }
         if (patch is not null || pending is not { } rect || texels is not { } t) return uploaded;
         pending = null;
-        var (w, h) = surface.NormalTextureSize(TerrainLayer.NormalTexelsPerStep);
+        var (w, h) = surface.NormalTextureSize(perStep);
         int startedAt = changes;
         patch = WorkerJob<(int, Image, double)>.Start(workers, "terrain normal patch", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            surface.BakeNormals(TerrainLayer.NormalTexelsPerStep, t, rect.I0, rect.J0, rect.I1, rect.J1);
+            surface.BakeNormals(perStep, t, rect.I0, rect.J0, rect.I1, rect.J1);
             var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, t);
             image.GenerateMipmaps();
             return (startedAt, image, sw.Elapsed.TotalMilliseconds);

@@ -1069,7 +1069,10 @@ show the 1.5-unit facets.
   original's stored vertex normals interpolated.
 - Baked normal texture (all refined settings, Low included): the smooth surface's normals at 4 texels per fine step
   over the map's extent, RG8 (x and z; y follows), with mipmaps, baked on the CPU on a worker when a map is shown
-  (Steinfjord 115 × 115: 1843² texels, 8.6 MB with mipmaps; Icebound 6.5 MB). The terrain passes read it once per pixel
+  (Steinfjord 115 × 115: 1843² texels, 8.6 MB with mipmaps; Icebound 6.5 MB). Its longest side stays within 8192 texels
+  (`TerrainLayer.NormalTexelsFor`): a larger map has fewer texels per step, 512 × 512 cells 3, 768 × 768 2, 1024 × 1024
+  1 (4097 × 4096, 42 MB with mipmaps; at 4 it passed Godot's image limit, was not made, and the ground near the camera
+  was lit dark) [implemented]. The terrain passes read it once per pixel
   in place of the interpolated vertex normal (tangent made from it as the vertices' is); globals sadk_terrain_normals,
   _normal_rect, _normal_on (core.game's). **Per level** [implemented, sadk-remake e94cc01]: the original lights each
   level with the stored normals of the height samples that level keeps, interpolated over its triangles (RE §3.3), so
