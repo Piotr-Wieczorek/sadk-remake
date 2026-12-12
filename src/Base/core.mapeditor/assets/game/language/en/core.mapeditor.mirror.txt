@@ -41,7 +41,7 @@
 !core.mapeditor.mirror.name.turned2	Two halves, one turned by 180° onto the other, cut along the line {0}
 !core.mapeditor.mirror.name.turned3	Three parts turned by 120°, the first cut {0}
 !core.mapeditor.mirror.name.mirrored4	Four parts mirrored across the lines {0} and {1}
-!core.mapeditor.mirror.name.turned4	Four quarters turned by 90°: not exact, the grid has no quarter turn
+!core.mapeditor.mirror.name.turned4	Four parts turned by 90°, cut along the lines {0} and {1}: not exact, the grid has no quarter turn
 !core.mapeditor.mirror.name.mirrored6	Six parts mirrored across three lines, the first {0}
 !core.mapeditor.mirror.name.turned6	Six parts turned by 60°, the first cut {0}
 !core.mapeditor.mirror.spots.kept	Building spots: the same in both halves, since the line runs along a building's way to its flag.

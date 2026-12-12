@@ -17,6 +17,11 @@ namespace Core.MapEditor.Mirror;
 /// quarters it lies on the original's side, so a copy across that line carries it.
 /// </para>
 /// <para>
+/// <b>Four parts turned with tilted cuts</b> (30° or 60° from upright) are the wedges of the plane the quarter turn is made in
+/// (below), numbered counter-clockwise from the first cut, so a turn lands a wedge on the next: on a map that is no square in the
+/// plane the cuts lie a few degrees off their angle. A place on a cut lies in the part before it.
+/// </para>
+/// <para>
 /// <b>Every other symmetry</b> lies about a cell, the fit's centre <c>(C/2, D/2)</c> (a cell's sample vertex), by the grid's own
 /// moves: with <c>a</c>, <c>b</c> the half columns from the centre, the turn by 60° counter-clockwise is
 /// <c>(a, b) → ((a − 3b) / 2, (a + b) / 2)</c> and the mirror across the upright line <c>(a, b) → (−a, b)</c>; the mirror across
@@ -112,10 +117,43 @@ public sealed class MirrorPlan
     // the moves about a cell (the class's list) rather than the fitted presets' maps
     bool AboutACell => Symmetry.AboutACell;
 
+    // four parts turned whose cuts are tilted (the class's list)
+    bool TiltedTurn => !Symmetry.Exact && Symmetry.Angle != 0;
+
+    // the half extents of the map in the plane the quarter turn is made in: columns, and rows times √3/2
+    (double X, double Y) HalfExtents => (Math.Max(2 * Width - 1, 1), Math.Max((2 * Height - 2) * RowStep, 1));
+
+    // the cut that opens part k of a tilted turn, from the centre in half columns
+    (double A, double B) Cut(int k)
+    {
+        var (sin, cos) = Math.SinCos(Symmetry.Angle * Math.PI / 180);
+        (double u, double v) = (-sin, cos);
+        for (int i = k & 3; i > 0; i--) (u, v) = (-v, u);
+        var (hx, hy) = HalfExtents;
+        return (2 * hx * u, hy / RowStep * v);
+    }
+
+    static double Cross((double A, double B) ray, double a, double b) => ray.A * b - ray.B * a;
+
+    // the part of a tilted turn a place lies in; a and b its way from the centre, in half columns doubled
+    int TiltedPartOf(int a, int b)
+    {
+        int first = Math.Sign(Cross(Cut(0), a, b)), second = Math.Sign(Cross(Cut(1), a, b));
+        return (first, second) switch
+        {
+            (0, 0) => Original,
+            ( > 0, <= 0) => 0,
+            ( >= 0, > 0) => 1,
+            ( < 0, >= 0) => 2,
+            _ => 3,
+        };
+    }
+
     /// <summary>The part a place in half columns lies in, or −1 for a place on a mirror's line.</summary>
     public int PartOf(int x, int y)
     {
         if (AboutACell) return WedgeOf(x - Fit.C / 2, y - Fit.D / 2);
+        if (TiltedTurn) return TiltedPartOf(2 * x - Fit.C, 2 * y - Fit.D);
         int sx = Math.Sign(2 * x - Fit.C), sy = Math.Sign(2 * y - Fit.D);
         static int Side(int s) => s < 0 ? 0 : 1;
         switch (Preset)
@@ -136,12 +174,12 @@ public sealed class MirrorPlan
 
     /// <summary>
     /// A part's box in half columns, between the fit's lines and the vertex grid's edges (of a part about a cell, its outline's
-    /// box).
+    /// box; so too of a tilted quarter turn's).
     /// </summary>
     public (double X0, double Y0, double X1, double Y1) Bounds(int part)
     {
         double w = 8.0 * Width, h = 4.0 * Height, cx = Fit.C / 2.0, cy = Fit.D / 2.0;
-        if (AboutACell)
+        if (AboutACell || TiltedTurn)
         {
             var points = Outline(part);
             if (points.Count == 0) return (cx, cy, cx, cy);
@@ -163,13 +201,18 @@ public sealed class MirrorPlan
     /// </summary>
     public IReadOnlyList<(double X, double Y)> Outline(int part)
     {
-        if (!AboutACell)
+        if (!AboutACell && !TiltedTurn)
         {
             var (x0, y0, x1, y1) = Bounds(part);
             return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
         }
         double w = 8.0 * Width, h = 4.0 * Height, cx = Fit.C / 2.0, cy = Fit.D / 2.0;
         List<(double X, double Y)> points = [(0, 0), (w, 0), (w, h), (0, h)];
+        if (TiltedTurn)
+        {
+            points = Clip(points, p => Cross(Cut(part), p.X - cx, p.Y - cy));
+            return Clip(points, p => -Cross(Cut(part + 1), p.X - cx, p.Y - cy));
+        }
         int step = 12 / Parts, first = Symmetry.Angle / 30 + part * step;
         // counter-clockwise of the ray that opens the part, and (a wedge narrower than a half) clockwise of the one that closes it
         var opens = Rays[first % 12];
@@ -346,9 +389,10 @@ public sealed class MirrorPlan
     }
 
     // quarter turns from the original to part k around the centre: the quarters in the order 0, 1, 3, 2 (low X and Y, high X, both
-    // high, high Y)
+    // high, high Y), a tilted turn's parts in their own
     int Steps(int k)
     {
+        if (TiltedTurn) return (k - Original + 4) % 4;
         static int Around(int q) => q switch { 0 => 0, 1 => 1, 3 => 2, _ => 3 };
         return (Around(k) - Around(Original) + 4) % 4;
     }
@@ -410,7 +454,7 @@ public sealed class MirrorPlan
     (double X, double Y) Turn(double px, double py, int quarters)
     {
         double cx = Fit.C / 4.0, cy = Fit.D / 2.0 * RowStep;
-        double hx = Math.Max(2 * Width - 1, 1), hy = Math.Max((2 * Height - 2) * RowStep, 1);
+        var (hx, hy) = HalfExtents;
         double u = (px - cx) / hx, v = (py - cy) / hy;
         for (int i = ((quarters % 4) + 4) % 4; i > 0; i--) (u, v) = (-v, u);
         return (cx + u * hx, cy + v * hy);

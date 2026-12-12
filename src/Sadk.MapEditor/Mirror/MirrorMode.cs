@@ -156,7 +156,7 @@ public sealed class MirrorMode : EditorMode
         box.AddChild(turnBox);
         box.AddChild(new HSeparator());
         box.AddChild(new Label { Text = "!core.mapeditor.mirror.applies", AutowrapMode = TextServer.AutowrapMode.WordSmart });
-        box.AddChild(panel.Build(flips: false));
+        box.AddChild(panel.Build(flips: false, replace: false));
         box.AddChild(OptionRows.Check("!core.mapeditor.mirror.starts", rows.Starts, on =>
         {
             rows.Starts = on;
@@ -374,11 +374,8 @@ public sealed class MirrorMode : EditorMode
         if (linesRow is null) return;
         foreach (var c in linesRow.GetChildren()) c.QueueFree();
         var s = Chosen;
-        // four parts turned offer the upright cross only; the other crosses are shown, not offered
-        var shown = s.Parts == 4 && s.Turned ? MirrorSymmetry.Angles(4, false) : MirrorSymmetry.Angles(s.Parts, s.Turned);
-        var offered = MirrorSymmetry.Angles(s.Parts, s.Turned);
         var group = new ButtonGroup();
-        foreach (int angle in shown)
+        foreach (int angle in MirrorSymmetry.Angles(s.Parts, s.Turned))
         {
             var cell = new VBoxContainer();
             cell.AddThemeConstantOverride("separation", 0);
@@ -386,7 +383,7 @@ public sealed class MirrorMode : EditorMode
             var b = new Button
             {
                 ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(30, 30),
-                ButtonPressed = angle == s.Angle, Disabled = !offered.Contains(angle), TooltipText = NameOf(option),
+                ButtonPressed = angle == s.Angle, TooltipText = NameOf(option),
                 AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
             };
             Framed(b);
@@ -473,7 +470,7 @@ public sealed class MirrorMode : EditorMode
     {
         var p = Plan;
         string key;
-        if (p.Symmetry.AboutACell)
+        if (p.Symmetry.AboutACell || p.Preset is null)
         {
             // the direction of the part's middle from upright, counter-clockwise, to the nearest of eight
             int middle = p.Symmetry.Angle + (2 * k + 1) * 180 / p.Parts;
@@ -800,17 +797,19 @@ public sealed class MirrorMode : EditorMode
                 return;
             }
         }
-        BeginStroke("!core.mapeditor.mode.mirror");
-        var result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows);
-        // the zones inside the edit, so the step joins it: one Undo
-        if (rows.Zones && Context.Session.Environment is { } env)
+        MirrorReport result = new();
+        if (!Stroke("!core.mapeditor.mode.mirror", () =>
         {
-            var plan = turning ? null : Plan;
-            var turn = part.Map;
-            MirrorZones.Run(env, Context.Geometry, map.Width, map.Height, copies,
-                (c, x, y) => plan is null ? turn.ApplyPoint(x, y) : plan.TargetOf(c.Part, x, y));
-        }
-        EndStroke();
+            result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows);
+            // the zones inside the edit, so the step joins it: one Undo
+            if (rows.Zones && Context.Session.Environment is { } env)
+            {
+                var plan = turning ? null : Plan;
+                var turn = part.Map;
+                MirrorZones.Run(env, Context.Geometry, map.Width, map.Height, copies,
+                    (c, x, y) => plan is null ? turn.ApplyPoint(x, y) : plan.TargetOf(c.Part, x, y));
+            }
+        })) return;
         Context.Shaping.ContinentsStale = true;
         Context.Say(string.Format(Locale.Fetch("!core.mapeditor.mirror.done"), result.Done, result.LeftOut.Count));
         if (report is not null)

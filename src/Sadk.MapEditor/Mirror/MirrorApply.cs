@@ -143,7 +143,7 @@ public static class MirrorApply
             if (o.Animals)
                 foreach (var a in resources.AnimalsAt(t).ToList())
                     if (Takes(a.Type)) edit.Remove(a.Id);
-            if (o.Resources && map.ResourceAt(t) is { Type: >= 0 } r
+            if (o.Resources && map.ResourceAt(t) is { Type: not -1 } r
                 && (registry is null || !registry.TryGetById(BaseKinds.Good, r.Type, out var good) || o.Takes(good)))
                 edit.SetResource(t, CellResource.None);
             if (o.Ambients)
@@ -158,9 +158,9 @@ public static class MirrorApply
         }
         if (o.Doodads || o.BlockingDoodads)
             foreach (var (t, _) in copy.Vertices)
-                if (doodads.FindAt(t) is { Type: { } type } d && Takes(type)
-                    && (type.Definition is DoodadDef { Blocking: true } ? o.BlockingDoodads : o.Doodads))
-                    edit.Remove(d.Id);
+                // a vertex may hold a doodad of each class (DoodadSystem.FindAt): all of them go, up to one that stays
+                while (doodads.FindAt(t) is { Type: { } type } d && Takes(type)
+                       && (type.Definition is DoodadDef { Blocking: true } ? o.BlockingDoodads : o.Doodads) && edit.Remove(d.Id)) { }
     }
 
     /// <summary>

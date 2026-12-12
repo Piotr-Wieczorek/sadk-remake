@@ -11,8 +11,8 @@ namespace Core.MapEditor.Mirror;
 /// its exact symmetries are few, and the tool offers them all: two parts mirrored across a line (six angles) or turned by 180°
 /// (the cut along one of six lines); three parts turned by 120° (the first cut at one of four angles); four parts mirrored across
 /// two lines at a right angle (three angles), the opposite part turned by 180°; six parts turned by 60° or mirrored across three
-/// lines (two angles each). Four parts turned by 90° is the one symmetry offered that is not exact: the grid has no quarter
-/// turn.
+/// lines (two angles each). Four parts turned by 90° (the cuts at the same three angles) is the one kind of symmetry offered that
+/// is not exact: the grid has no quarter turn.
 /// </para>
 /// <para>
 /// Five of the symmetries are presets that lie between the cells as well as through them (<see cref="MirrorFits.Of(MirrorPreset, int, int)"/>): left and
@@ -39,8 +39,7 @@ public readonly record struct MirrorSymmetry(int Parts, bool Turned, int Angle)
     {
         (2, _) => [0, 30, 60, 90, 120, 150],
         (3, true) => [0, 30, 60, 90],
-        (4, false) => [0, 30, 60],
-        (4, true) => [0],
+        (4, _) => [0, 30, 60],
         (6, _) => [0, 30],
         _ => [],
     };
@@ -92,9 +91,9 @@ public readonly record struct MirrorSymmetry(int Parts, bool Turned, int Angle)
 
     /// <summary>
     /// Whether it lies about a cell by the grid's own moves (<see cref="MirrorPlan"/>), not between the cells as the five presets
-    /// that fit (<see cref="MirrorFits.Of(MirrorPreset, int, int)"/>).
+    /// that fit (<see cref="MirrorFits.Of(MirrorPreset, int, int)"/>) and the resampled quarter turns at every angle.
     /// </summary>
-    public bool AboutACell => Preset is not (MirrorPreset.LeftRight or MirrorPreset.TopBottom or MirrorPreset.HalfTurn
+    public bool AboutACell => Exact && Preset is not (MirrorPreset.LeftRight or MirrorPreset.TopBottom or MirrorPreset.HalfTurn
         or MirrorPreset.QuartersMirrored or MirrorPreset.QuartersTurned);
 
     /// <summary>

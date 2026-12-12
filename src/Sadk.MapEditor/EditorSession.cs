@@ -169,6 +169,11 @@ public sealed class EditHistory
     public bool CanRedo => undone.Count > 0;
 
     /// <summary>
+    /// The entry that Undo takes back, or null.
+    /// </summary>
+    public HistoryEntry? Newest => done.Count > 0 ? done[^1].Entry : null;
+
+    /// <summary>
     /// The name of the entry that Undo takes back, or null.
     /// </summary>
     public string? UndoName => done.Count > 0 ? done[^1].Entry.Name : null;

@@ -1,0 +1,8 @@
+<!-- What a new map of the editor gives the tribes (docs/remake/map-editor.md §3.8), read by Core.MapEditor.TribeSetup. A new map
+     takes every tribe's starting goods from the tribe's own list (tribes.lua, tp_addStartResources), then the amounts here. Every
+     mod's file of this path is read after this one; a later amount of the same good counts. It changes new maps and the Defaults
+     button of "Sacrifices and starting goods", never a map that exists or a rule of the game. -->
+<NewMap>
+  <!-- the maintainer's tester, 2026-12-12; the tribe's own list and every shipped free map give 11 -->
+  <StartGood tribe="egyptians" good="wood" amount="12"/>
+</NewMap>

@@ -1,0 +1,16 @@
+// core.mapeditor's texts of Edit, Sacrifices and starting goods (key TAB text)
+!core.mapeditor.tribes.title	Opferungen und Startwaren
+!core.mapeditor.tribes.tribe	Volk
+!core.mapeditor.tribes.defaults	Standard
+!core.mapeditor.tribes.all	Alle
+!core.mapeditor.tribes.none	Keine
+!core.mapeditor.tribes.sacrifices	Opferungen
+!core.mapeditor.tribes.sacrifices.about	Was die Tempel dieses Volkes auf dieser Karte anbieten. Neben jeder Opferung steht, was sie kostet.
+!core.mapeditor.tribes.sacrifices.count	{0} Opferungen auf dieser Karte
+!core.mapeditor.tribes.sacrifices.toomany	Der Tempel zeigt nur {0} ohne und {0} mit Forschung; gewählt sind {1} und {2}. Die zuletzt gewählten fehlen dort.
+!core.mapeditor.tribes.sacrifices.atonce	Ohne Forschung
+!core.mapeditor.tribes.sacrifices.research	Mit Forschung
+!core.mapeditor.tribes.sacrifices.step	Opferungen
+!core.mapeditor.tribes.goods	Startwaren
+!core.mapeditor.tribes.goods.about	Was das Hauptquartier dieses Volkes auf dieser Karte zu Beginn enthält. In einem Spiel mit hohen oder mittleren Startrohstoffen kommen die Bonuswaren des Volkes dazu (beim Computer nur in der schwersten Einstellung).
+!core.mapeditor.tribes.goods.step	Startwaren

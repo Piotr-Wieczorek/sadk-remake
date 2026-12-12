@@ -143,11 +143,13 @@ public static class MirrorFits
     }
 
     /// <summary>
-    /// The ways a symmetry fits a map of the size: a preset's that fits between the cells (<see cref="Of(MirrorPreset, int, int)"/>),
-    /// else the one about the cell nearest the map's middle.
+    /// The ways a symmetry fits a map of the size: a preset's that fits between the cells (<see cref="Of(MirrorPreset, int, int)"/>;
+    /// the quarter turn's for four parts turned at any angle, whose centre is the same), else the one about the cell nearest the
+    /// map's middle.
     /// </summary>
     public static IReadOnlyList<MirrorFit> Of(MirrorSymmetry symmetry, int width, int height) =>
-        symmetry is { AboutACell: false, Preset: { } preset } ? Of(preset, width, height) : [At(symmetry, Middle(width, height))];
+        !symmetry.Exact ? Of(MirrorPreset.QuartersTurned, width, height)
+        : symmetry is { AboutACell: false, Preset: { } preset } ? Of(preset, width, height) : [At(symmetry, Middle(width, height))];
 
     /// <summary>
     /// The one way of a preset about a chosen centre (docs/remake/map-editor.md §3.4, "Centre"): its lines through the cell's

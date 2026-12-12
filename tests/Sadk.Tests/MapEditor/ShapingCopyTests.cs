@@ -169,6 +169,30 @@ public sealed class ShapingCopyTests
     }
 
     /// <summary>
+    /// Replace what is there at the map's last rows and columns: the vertex grid ends a row and a column beyond the cells, and a
+    /// copy that reaches them is put down on the cells there are. Undone to the byte.
+    /// </summary>
+    [Fact]
+    public void ReplacingReachesTheMapsEdge()
+    {
+        if (!MatchKit.Available) return;
+        using var kind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var before = LogicTests.Export(world);
+        var copy = MapCopy.Capture(world, WholeDisc.Instance, new MapPos(map.Width / 2, map.Height / 2).SampleVertex, 12);
+        foreach (var at in new[] { new MapPos(0, 0), new MapPos(map.Width - 1, 0), new MapPos(0, map.Height - 1),
+                                   new MapPos(map.Width - 1, map.Height - 1), new MapPos(map.Width / 2, map.Height - 1) })
+        {
+            edit.Begin("edge");
+            Assert.True(copy.Paste(edit, WholeDisc.Instance, at, new PasteOptions { Replace = true }) > 0);
+            edit.Undo(edit.End());
+            Assert.Equal(before, LogicTests.Export(world));
+        }
+    }
+
+    /// <summary>
     /// The fine choice of what is copied (map-editor.md §4.3, Copy: "What is copied"): a copy lists its types by layer with how often
     /// they are there, and a type switched off is not put down while the others of its layer are; the switch outlives a clone.
     /// </summary>

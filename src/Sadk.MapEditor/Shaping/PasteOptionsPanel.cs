@@ -59,9 +59,10 @@ public sealed class PasteOptionsPanel
     public EditorContext? Context { get; init; }
 
     /// <summary>
-    /// The rows, in one column (the tool panel is narrow); with <paramref name="flips"/> the check boxes flip x and flip y.
+    /// The rows, in one column (the tool panel is narrow); with <paramref name="flips"/> the check boxes flip x and flip y, with
+    /// <paramref name="replace"/> Replace what is there (not for Mirror, whose copies always replace).
     /// </summary>
-    public Control Build(bool flips)
+    public Control Build(bool flips, bool replace = true)
     {
         var box = new VBoxContainer();
         checks.Clear();
@@ -92,7 +93,7 @@ public sealed class PasteOptionsPanel
             checks.Add((c, get));
             box.AddChild(c);
         }
-        Check("!core.mapeditor.copy.replace", o => o.Replace, (o, v) => o.Replace = v);
+        if (replace) Check("!core.mapeditor.copy.replace", o => o.Replace, (o, v) => o.Replace = v);
         if (flips)
         {
             Check("!core.mapeditor.copy.flipx", o => o.FlipX, (o, v) => o.FlipX = v);

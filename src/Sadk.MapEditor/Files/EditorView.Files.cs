@@ -85,7 +85,7 @@ public sealed partial class EditorView
         var name = EditorMaps.Sanitize(p.Name ?? Locale.Fetch("!core.mapeditor.file.untitled"));
         if (name.Length == 0) name = "map";
         EditorSession session;
-        try { session = NewMaps.Session(catalog, registry, NewMaps.Create(registry, name, p.Width, p.Height, ground, p.Elevation)); }
+        try { session = NewMaps.Session(catalog, registry, NewMaps.Create(registry, name, p.Width, p.Height, ground, p.Elevation, c.TribeSetup)); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             c.Say(e.Message);
