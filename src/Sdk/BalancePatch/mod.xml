@@ -1,0 +1,9 @@
+<Mod id="balance-patch" version="1.0.0">
+    <Title>Balance patch</Title>
+    <Dependencies>
+        <Requires id="core.game" version="^0.3"/>
+    </Dependencies>
+    <Assemblies>
+        <Simulation>bin/BalancePatch.dll</Simulation>
+    </Assemblies>
+</Mod>
