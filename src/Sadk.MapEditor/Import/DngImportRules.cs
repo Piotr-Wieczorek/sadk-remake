@@ -11,7 +11,7 @@ namespace Core.MapEditor.Import;
 /// <code><![CDATA[
 /// <DngImport>
 ///   <!-- a texture swapped on every cell before the cells' flags are derived (Swap objects' line, §3.6) -->
-///   <Swap kind="core.mapeditor.logic.textures" from="pattern_pavement" to="pattern_sand"/>
+///   <Swap kind="core.mapeditor.logic.textures" from="pattern_pavement" to="pattern_sand1"/>
 ///   <!-- a swap preset (mapeditor/presets/swap/) the report offers after the import -->
 ///   <Offer preset="core.mapeditor.swap.preset.dng.gems"/>
 /// </DngImport>

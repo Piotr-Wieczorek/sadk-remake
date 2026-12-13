@@ -171,11 +171,16 @@ public sealed class DngImportTests(ITestOutputHelper output) : IDisposable
         Assert.False(s.History.CanUndo);
         Assert.Equal((shipped.Width, shipped.Height), (map.Width, map.Height));
         Assert.Equal(shipped.Heights, map.Heights.ToArray());
-        int pave = Id(BaseKinds.Pattern, "pattern_pavement"), sand = Id(BaseKinds.Pattern, "pattern_sand");
+        int pave = Id(BaseKinds.Pattern, "pattern_pavement"), stones = Id(BaseKinds.Pattern, "pattern_sand1");
         Assert.DoesNotContain(pave, map.Patterns.ToArray());
-        for (int x = 20; x < 30; x++) Assert.Equal(sand, map.PatternAt(new MapPos(x, 30)));
+        for (int x = 20; x < 30; x++)
+        {
+            // DnG's pavement is a building spot, and so is what it becomes
+            Assert.Equal(stones, map.PatternAt(new MapPos(x, 30)));
+            Assert.True(map.HasBits(new MapPos(x, 30), GridBits.Buildable));
+        }
         Assert.Equal(NewMaps.Grounds(registry)[0].Id, map.PatternAt(unknownCell));
-        Assert.Contains(new DngImportSwap(DngImportKinds.Textures, "pattern_pavement", "pattern_sand", pavement), report.Swapped);
+        Assert.Contains(new DngImportSwap(DngImportKinds.Textures, "pattern_pavement", "pattern_sand1", pavement), report.Swapped);
         Assert.Contains(new DngImportSwap(DngImportKinds.Textures, "0x12345678", NewMaps.Grounds(registry)[0].Key, 1), report.Swapped);
         Assert.Contains(new DngImportLeftOut(DngImportKinds.Doodads, DngImportReasons.Unknown, 1, "0x0badf00d"), report.LeftOut);
         Assert.Contains(report.LeftOut, l => l is { Kind: DngImportKinds.Triggers, Count: 1, Detail: "gate" });
@@ -272,7 +277,7 @@ public sealed class DngImportTests(ITestOutputHelper output) : IDisposable
     {
         var rules = Rules();
         var line = Assert.Single(rules.Swaps);
-        Assert.Equal(("pattern_pavement", "pattern_sand"), (line.From, line.To));
+        Assert.Equal(("pattern_pavement", "pattern_sand1"), (line.From, line.To));
         Assert.Equal(["core.mapeditor.swap.preset.dng.gems", "core.mapeditor.swap.preset.dng.salt"], rules.Offers);
         foreach (var id in rules.Offers) Assert.NotEmpty(Swaps.FromXml(LogicTests.Preset(SwapDialog.Kind, id)));
         if (MatchKit.Available)

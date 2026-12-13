@@ -2,16 +2,16 @@
 <!-- File, Import DnG map (docs/remake/map-editor.md §6.5), read by Core.MapEditor.Import.DngImportRules; a mod's file of this path
      is read after this one (a <Swap> of the same "from" replaces the line, remove="true" takes a line or an offer away).
 
-     Swap: a texture swapped on every cell before the cells' flags are derived from AdK's textures. DnG's harbour pavement
-     (pattern_pavement, "decade01") is a building spot in DnG; in AdK the pattern of that id is the ship ground of the
-     original's harbours ("SHIP", z_pavement_00), so the import makes it plain sand ("sand", z_sand_00), which has no building
-     spot either; a harbour does not need one (map-format.md §6.4, H3). The report counts the cells (the maintainer,
-     2026-12-10).
+     Swap: a texture swapped on every cell before the cells' flags are derived from AdK's textures. DnG's pavement
+     (pattern_pavement, "decade01") is a building spot in DnG, and DnG maps use it as one; in AdK the pattern of that id is
+     the ship ground of the original's harbours ("SHIP", z_pavement_00), so the import makes it sand stones ("sand stones",
+     z_sand_01, setEarth: a building spot, the original's script says "intended: shall be buildings on it"). The report
+     counts the cells (the maintainer's tester, 2026-12-13).
 
      Offer: the swap presets (mapeditor/presets/swap/) the report offers after the import: the ground resources AdK has and
      DnG lacks, salt and gemstones, for the ones a DnG map maker put in their place. -->
 <DngImport>
-  <Swap kind="core.mapeditor.logic.textures" from="pattern_pavement" to="pattern_sand"/>
+  <Swap kind="core.mapeditor.logic.textures" from="pattern_pavement" to="pattern_sand1"/>
   <Offer preset="core.mapeditor.swap.preset.dng.gems"/>
   <Offer preset="core.mapeditor.swap.preset.dng.salt"/>
 </DngImport>

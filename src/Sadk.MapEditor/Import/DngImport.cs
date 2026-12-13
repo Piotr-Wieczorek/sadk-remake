@@ -30,7 +30,7 @@ public sealed record DngImportResult(EditorSession Session, DngImportReport Repo
 /// for DnG's maps]. An id the registry lacks is left out and counted;
 /// a texture cannot be left out and becomes the ground a new map offers first (<see cref="NewMaps.Grounds"/>).</item>
 /// <item>The heights and the water level as DnG has them; the textures, with the import's swaps (<see cref="DngImportRules"/>:
-/// DnG's harbour pavement, a building spot in DnG, is the AdK pattern of ship ground, so it becomes plain sand, §6.5).</item>
+/// DnG's pavement, a building spot in DnG, is the AdK pattern of ship ground, so it becomes sand stones, a building spot too, §6.5).</item>
 /// <item>The cells' flags are derived from AdK's textures and objects, never taken from the file (§3.6): the pattern bits
 /// (<c>MapModifier_RefreshPatternBitsAll</c> S 00673050), the water, shore and cliff bits and the construction flags
 /// (<c>RefreshWaterAndCliffsAll</c> S 00672f30), the objects' bits by their constructors, the continents last.</item>

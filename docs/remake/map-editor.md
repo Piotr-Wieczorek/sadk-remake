@@ -1956,10 +1956,11 @@ start position, which Check map names.
   draws in AdK without a swap. The ids are designer ids (map-format.md §2.4), so the import maps by id; an id the
   registry lacks (a later DnG map's, or a mod's) is left out and counted, a texture becomes the first ground a new map
   offers (`NewMaps.Grounds`) and is counted.
-- **The one texture that differs** (the maintainer, 2026-12-10): DnG's harbour pavement (`decade01`) is a building spot;
-  in AdK the pattern of that id is the ship ground of a harbour's anchorage (`pattern_pavement`, `z_pavement_00`, "SHIP",
-  `setShip`; DnG-AdK-Mapedit's ship pattern). The import makes it plain sand (`pattern_sand`, `badeb00d`, "sand"; no
-  building spot, which a harbour does not need: map-format.md §6.4, H3) and says how many cells it swapped. The swap is
+- **The one texture that differs**: DnG's pavement (`decade01`) is a building spot, and DnG maps use it as one; in AdK the
+  pattern of that id is the ship ground of a harbour's anchorage (`pattern_pavement`, `z_pavement_00`, "SHIP", `setShip`;
+  DnG-AdK-Mapedit's ship pattern). The import makes it sand stones (`pattern_sand1`, `badeb00e`, "sand stones",
+  `z_sand_01`, `setEarth`: a building spot, "intended: shall be buildings on it" in the original's `patterns.lua`), so
+  the map's building spots stay (the maintainer's tester, 2026-12-13), and says how many cells it swapped. The swap is
   data (`mapeditor/import/dng.xml`, `DngImportRules`, which a mod's file of that path changes).
 - **The cells' flags** are derived from AdK's textures (§3.6), never taken from the file: the map is built as File, New
   builds one, its textures set, then the pattern bits (S 00673050), water, shore, cliffs and construction flags
