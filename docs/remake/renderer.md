@@ -509,7 +509,8 @@ map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 | Group | Globals |
 |---|---|
 | light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum`; `sadk_map_light_color`, `sadk_map_ambient` (the map's own light without its environment zones, for the orthographic pictures of the whole map: a material reads `SADK_LIGHT_COLOR`, `SADK_AMBIENT`, which pick the view's, §8.5) |
-| fog and sky | `sadk_fog_start`, `sadk_fog_end`, `sadk_background`, `sadk_sky_tex`, `sadk_sky_rot`, `sadk_sky_apex` |
+| fog and sky | `sadk_fog_start`, `sadk_fog_end`, `sadk_background`, `sadk_sky_tex`, `sadk_sky_rot`, `sadk_sky_apex`; `sadk_sky_zenith` (the map's sky colour overhead, alpha its weight over the remake's gradient), `sadk_sun_disc` (the sun's disc in degrees, 0 none; §11.3) |
+| water colour | core.game's own (`MapEnvironmentLayer.Globals`): `sadk_water_tint` (the map's water colour baked over the map, premultiplied, strength in alpha), `sadk_water_tint_map` (its mapping from the original's x, z), `sadk_water_tint_on` (§11.3) |
 | time | `sadk_time` (simulation-scaled presentation time; stops when the game is paused), `sadk_real_time`, `sadk_tick_alpha` |
 | map | `sadk_map_rect`, `sadk_water_level` (from the geometry; the viewer's shaders default to −0.1), `sadk_height_scale` |
 | fog of war | `sadk_fow_overlay`, `sadk_fow_cells`, `sadk_fow_blocks`, `sadk_fow_noise`, `sadk_fow_enabled` |
@@ -1164,6 +1165,16 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
   gets an empty record. Materials are made only for the patterns the map uses (`UsedPatterns`), and the blend layers'
   render priorities are numbered densely over the map's blend layers in record order, between the solid patches and
   the streets (§8.2). The ground-cover layer index of a record (+0x14) is not carried ([TODO] S 006bb3a0).
+- **A mod's own patterns** [implemented, sadk-remake, map editor version 3 round 3]: the records come from the registry and from
+  `terrain_static_data.xml` read as a presentation document, the base game's merged with every loaded layer's (mods.md §6.6),
+  so a mod draws a ground texture of its own with no code and no special case: a `<Pattern>` def in its `defs/` (the ground
+  flags, `<MiniMapColor>`, `GfxName`) and a `<Pattern name>` of that name in its
+  `assets/game/settings/terrain_static_data.xml` (pictures by logical path, `texScale`, `nrmScale`, `transition`, `type`).
+  Its record follows the base game's non-aliases by rank; theirs keep their order (test `ContentPatternTests` with
+  `tests/TestMods/GroundMod`). The map editor's own textures take the same path (map-editor.md §4.4). Every material gets a
+  pattern's values through `TerrainPatternMaterial` (`diffuse_tex`, `normal_tex`, `has_normal`, `tex_scale`, `nrm_scale`,
+  `spec`, and the remake's `depth_tex`, `has_depth`, `parallax_depth` from `<Pattern depth parallaxHeight>`), the editor's
+  test patch too.
 - **Off the main thread** [implemented, sadk-remake 8f4adb3]: rebuilds run on Godot's `WorkerThreadPool` at low
   priority; only the first picture is built at high priority and waited for. A batch region holding a block whose
   ground changed after the batch was planned is dropped and planned again, so a stale batch is never shown. Readers of
@@ -1302,6 +1313,43 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   `MapEnvData::Update` S 006ae700); equal radii are a hard edge (above).
 - **The probe** (`MapEnvironmentLayer.Probe`): a point that replaces the camera's focus as the blend point, which the editor
   sets to the cursor; `NoFog` draws the blended light without fog (the editor's View, Fog off).
+
+### 11.3 The environment's additions: water colour, weather, time of day, the sky's values
+
+[implemented, map editor version 3 round 3; tests `EnvironmentExtrasTests`, `EnvironmentFormatTests`] The remake's own parts of
+`world/environment.xml` (map-editor.md §3.3), drawn by core.game:
+
+- **Time of day** (`MapEnvironmentLayer`, `DayTime`): the hour from the match's clock (`MatchEnvironment`, a match part: the
+  simulation's tick plus the frame's fraction times the tick's length, so a replay and a loaded save show the same hour; the
+  editor's preview minute in the editor), `HourAt` = start + seconds ÷ (length × 60) × 24, or the fixed hour; `DayTime.At`
+  makes the hour's environment from the two keys around it, and the zones blend over it as over the map's own (§11.2). The
+  sun's direction follows the hour's heading and elevation (`MapEnvData::ApplyToDevice` S 006ae3a0's formula); the sky dome
+  is set only when it changes. The player's option off (`CoreGameSettings.DayRuns`): the map's own light.
+- **The sky's values**: the exposure (the tone map's, both environments), the sky's colour overhead (`sadk_sky_zenith`, mixed
+  over the remake's gradient in `sky/layer.gdshaderinc`) and the sun's disc (`sky_sun`: a disc of the given size with a soft
+  rim and a glow, in the sunlight's colour), blended at the focus over the zones by the original's rule
+  (`MapExtras.At`, the same weights as §11.2).
+- **Water colour**: baked on the CPU over the whole map (`MapExtras.WaterTint`: one texel per two vertex steps, at most 512 a
+  side, the zones' weights at each texel), again only when a water colour, a zone's place, size or curve changes; the water's
+  shaders (`water/common.gdshaderinc` through `water/tint.gdshaderinc`) move the look's colour toward it by its strength and
+  the ground under the water (`terrain/types/underwater.gdshaderinc`) moves its tint the same way. One texture and one
+  sampler more per water and under-water material; no varying.
+- **The service** `IMapEnvironment` (served by `MapEnvironmentLayer`, §2.2): the additions blended at the focus, the clock
+  and the weather seed, which the weather layer and the match part read; a mod's layer that serves it drives both.
+- **Weather** (`WeatherLayer`, the map layer `core.game.weather`; kinds in `shaders/weather/weather.xml`, `WeatherKinds`): the
+  weather blended at the focus (the map's own, or the spell's that stands in for it, `WeatherPlan`; and the zones') gives each
+  kind a strength and a wind. Each kind present is one `MultiMeshInstance3D` of quads with identity transforms and a huge
+  custom box; `weather/weather.gdshader` places each quad from its instance number, the layer's time, the wind and a box
+  around the camera (lifted toward the eye by the kind's `lift`, grown with the zoom), as a streak along its fall (rain) or a
+  camera-facing soft disc (snow, dust, fog banks), lit by the ambient and sunlight and fogged as the world is. The CPU sets six
+  values a frame; how many quads are drawn follows the strength (`VisibleInstanceCount`). Every renderer draws it the same way
+  (no particle system, no compute). Sound: the kind's loop (the base game's: snow `ambient_ice`, dust `ambient_desert2`, fog
+  banks `ambient_mountains`; rain has none in the base game, [TODO] a rain sound for a mod or data to name) through
+  `SoundLoops`, its share following the strength. The option (`CoreGameSettings.Weather`): `Full`, `Low` (a quarter), `Off`
+  (none, no sound). The particles move on the presentation's time (they follow the game's speed and pause); which weather and
+  how strong follow the match's clock.
+- The original keeps a slot for an environment particle layer and never fills it (`CEnviromentMgr +0x120`,
+  `CEnviromentMgr::Update` S 00683d50; `rain_shader.fx` exists unused, whose colour 0.7, 0.7, 1 the rain kind takes).
 
 ## 12. Map objects [draft]
 
@@ -2156,10 +2204,16 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      smears meadows into streaks. The depth must therefore be per pattern (rock yes, grass about 0): the pattern's
      `parallaxHeight` (+0x7c), which the original reads and leaves 0.0 in every pattern that carries it, is the data hook.
      Cost: 16 more texture reads per terrain pixel and pass, so a setting with Off.
-   - **To build**: a conversion job that integrates and rebuilds the maps (BC5 normals, the height as BC4 or in a spare
-     channel, as the converter's own encoders write them: [assets.md](assets.md) §6.2), the depth per pattern as data, the parallax behind a refined-look switch (default
-     Off, the original's look). Per-pixel normals from a bicubic height field (§10.2) are the cheaper sibling for the
-     geometry's facets.
+   - **Built** [sadk-remake, map editor version 3 round 3]: the integration and derivation as code (`Sadk.Formats/Images/ReliefMaps.cs`:
+     Frankot–Chellappa with both senses of green, the low-pass, normals from a height, the depth map high-passed below 1/16
+     and spread over its 2nd to 98th percentile), used by the map editor's New texture (map-editor.md §4.4), and the
+     parallax itself: a pattern with a depth map (`<Pattern depth>`, BC4, 1 the surface) and a `parallaxHeight` above 0 is
+     drawn with parallax occlusion mapping (16 steps, `terrain_parallax` in `shaders/terrain/common.gdshaderinc`) with every
+     terrain detail but Faithful (`sadk_terrain_parallax`); no base pattern has a depth map, so the base game's look is
+     unchanged. [TODO] the conversion job that rebuilds the base game's maps with it and gives the patterns depths (a
+     setting of its own then, default Off, the original's look); what the original's `terrain_shader.fx` does with
+     `parallaxHeight`. Per-pixel normals from a bicubic height field (§10.2) are the cheaper sibling for the geometry's
+     facets.
 4. **Less visible tiling**: variation of the patterns over large areas (macro variation, randomised tiles).
 5. **A PBR path** (roughness and normals per material, Godot's lighting) for new assets; CHORD gives usable
    roughness and building normals (2026-10-15), set aside for now.

@@ -65,3 +65,88 @@
 !core.mapeditor.water.none	The game has no water presets (graphics.xml): no water is drawn.
 !core.mapeditor.water.outofrange	The map names water preset {0}, which the game does not have: it is drawn with the first.
 !core.mapeditor.water.values	Water {0}, waves {1}, opacity {2}, reflection {3}; ground under water from {4} (shallow) to {5} (deep).
+// the remake's additions (map-editor.md §3.3 "Beyond the base game")
+!core.mapeditor.environment.tab.light	Light
+!core.mapeditor.environment.tab.water	Water and sky
+!core.mapeditor.environment.tab.weather	Weather
+!core.mapeditor.environment.tab.day	Day
+!core.mapeditor.environment.hour	Hour {0}
+!core.mapeditor.environment.extranames.tip	Whether the map sets this value; without it the map shows its water look's colour, the remake's sky, no weather. Remake format only.
+!core.mapeditor.environment.water	Water colour
+!core.mapeditor.environment.waterstrength	Covers the look's colour
+!core.mapeditor.environment.water.tip	The water's colour is laid over the water look (Edit, Water shader) where the map or a zone sets it: a zone colours the water inside it, wherever the camera is.
+!core.mapeditor.environment.zenith	Sky overhead
+!core.mapeditor.environment.exposure	Exposure
+!core.mapeditor.environment.sun	Sun's disc (°)
+!core.mapeditor.environment.weather	Weather
+!core.mapeditor.environment.strength	Strength
+!core.mapeditor.environment.wind	Wind toward heading (°)
+!core.mapeditor.environment.windspeed	Wind speed
+!core.mapeditor.environment.spells	Spells: weather during a match (minutes)
+!core.mapeditor.environment.spell	{0:0.#} to {1:0.#} min: {2} {3:0.##}
+!core.mapeditor.environment.addspell	Add spell
+!core.mapeditor.environment.removespell	Remove spell
+!core.mapeditor.environment.from	From minute
+!core.mapeditor.environment.length	For minutes
+!core.mapeditor.environment.random	Random spells
+!core.mapeditor.environment.every	Every minutes
+!core.mapeditor.environment.strengthfrom	Strength from
+!core.mapeditor.environment.strengthto	Strength to
+!core.mapeditor.environment.spells.tip	A spell's weather stands in for the map's while it lasts; zones keep theirs. Random spells come from the match's seed: every player, a replay and a loaded save see the same.
+!core.mapeditor.environment.day	The map has a day
+!core.mapeditor.environment.daylength	Day's length (minutes)
+!core.mapeditor.environment.daystart	Starts at hour
+!core.mapeditor.environment.fixed	Fixed hour
+!core.mapeditor.environment.addhour	Add hour
+!core.mapeditor.environment.removehour	Remove hour
+!core.mapeditor.environment.day.tip	Each hour sets the light, colours and fog; between two hours they blend. Add hour takes the light shown now; choose the hour in the list to edit it on the Light tab. The zones blend over the hour's light.
+!core.mapeditor.environment.preview	Show minute
+!core.mapeditor.environment.preview.tip	The minute of a match the map view shows: the day's hour and the spells' weather then.
+!core.mapeditor.environment.preview.spell	{0} {1:0.##}
+!core.mapeditor.environment.step.water	Water colour
+!core.mapeditor.environment.step.waterstrength	Water colour
+!core.mapeditor.environment.step.waternamed	Water colour
+!core.mapeditor.environment.step.zenith	Sky overhead
+!core.mapeditor.environment.step.zenithnamed	Sky overhead
+!core.mapeditor.environment.step.exposure	Exposure
+!core.mapeditor.environment.step.exposurenamed	Exposure
+!core.mapeditor.environment.step.sun	Sun's disc
+!core.mapeditor.environment.step.sunnamed	Sun's disc
+!core.mapeditor.environment.step.weathernamed	Weather
+!core.mapeditor.environment.step.weatherkind	Weather
+!core.mapeditor.environment.step.weatherstrength	Weather strength
+!core.mapeditor.environment.step.wind	Wind
+!core.mapeditor.environment.step.windspeed	Wind speed
+!core.mapeditor.environment.step.addspell	Add spell
+!core.mapeditor.environment.step.removespell	Remove spell
+!core.mapeditor.environment.step.spellkind	Spell
+!core.mapeditor.environment.step.spellfrom	Spell
+!core.mapeditor.environment.step.spelllength	Spell
+!core.mapeditor.environment.step.spellstrength	Spell
+!core.mapeditor.environment.step.spellwind	Spell
+!core.mapeditor.environment.step.spellwindspeed	Spell
+!core.mapeditor.environment.step.randomon	Random spells
+!core.mapeditor.environment.step.randomevery	Random spells
+!core.mapeditor.environment.step.randomlength	Random spells
+!core.mapeditor.environment.step.randommin	Random spells
+!core.mapeditor.environment.step.randommax	Random spells
+!core.mapeditor.environment.step.randomwind	Random spells
+!core.mapeditor.environment.step.randomkinds	Random spells
+!core.mapeditor.environment.step.dayon	Day
+!core.mapeditor.environment.step.daylength	Day's length
+!core.mapeditor.environment.step.daystart	Day's start
+!core.mapeditor.environment.step.dayfixed	Fixed hour
+!core.mapeditor.environment.step.fixedon	Fixed hour
+!core.mapeditor.environment.step.addhour	Add hour
+!core.mapeditor.environment.step.removehour	Remove hour
+!core.mapeditor.environment.step.original	Environment for the Original format
+!core.mapeditor.format.note.env.partial	Environment: {0} partial zones get the map's values where they set none.
+!core.mapeditor.format.note.env.smooth	Environment: {0} zones with the smooth curve blend linearly.
+!core.mapeditor.format.note.env.water	Environment: {0} water colours are dropped.
+!core.mapeditor.format.note.env.weather	Environment: {0} weathers are dropped.
+!core.mapeditor.format.note.env.spells	Environment: {0} weather spells are dropped.
+!core.mapeditor.format.note.env.day	Environment: the day with {0} hours is dropped; the map keeps its own light.
+!core.mapeditor.format.note.env.sky	Environment: {0} sky values (sky overhead, exposure, sun's disc) are dropped.
+!core.mapeditor.environment.preset.dawn	Dawn (an hour's light)
+!core.mapeditor.environment.preset.evening	Evening (an hour's light)
+!core.mapeditor.environment.preset.night	Night (an hour's light)

@@ -29,7 +29,8 @@ public abstract class RegistrySection : ObjectSection
     protected virtual bool Lists(RegistryEntry e) => true;
 
     /// <summary>
-    /// The entry's display name (the original's name), its key when it has none.
+    /// The entry's display name (the original's name, or a text key such as a mod's <c>!mod.key</c>, which is looked up), its key
+    /// when it has none.
     /// </summary>
     protected abstract string? NameOf(RegistryEntry e);
 
@@ -45,7 +46,7 @@ public abstract class RegistrySection : ObjectSection
 
     ObjectEntry Entry(EditorContext c, RegistryEntry e)
     {
-        string name = NameOf(e) is { Length: > 0 } n ? n : e.Key;
+        string name = NameOf(e) is { Length: > 0 } n ? Sadk.Engine.Text.Locale.Localize(n) : e.Key;
         return new ObjectEntry(Id, e.Key, name, e) { Biomes = HasBiomes ? c.ObjectData.BiomesOf(Kind, e.Key, name) : NoBiomes };
     }
 
@@ -198,6 +199,23 @@ public sealed class TextureSection() : RegistrySection(SectionId, "!core.mapedit
 
     protected override string? NameOf(RegistryEntry e) => (e.Definition as PatternDef)?.Name;
 
+    /// <summary>
+    /// The textures, after "New texture…", which makes one of the map's own (map-editor.md §4.4, <see cref="Content.OwnEntries"/>).
+    /// </summary>
+    public override IEnumerable<ObjectEntry> Entries(EditorContext c) => base.Entries(c).Prepend(Content.OwnEntries.New(this));
+
+    public override ObjectEntry? Find(EditorContext c, string id) => id.Length == 0 ? Content.OwnEntries.New(this) : base.Find(c, id);
+
+    /// <summary>
+    /// "New texture…" opens its dialog.
+    /// </summary>
+    public override void Preview(EditorContext c, ObjectEntry entry) => Content.OwnEntries.Preview(c, this, entry);
+
+    /// <summary>
+    /// Change and Remove for a texture of the map's own.
+    /// </summary>
+    public override Control? Options(EditorContext c) => Content.OwnEntries.Options(c, this);
+
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
     {
         if (entry.Entry is not { } pattern || !c.Map.InMap(at.Cell) || c.Map.PatternAt(at.Cell) == pattern.Id) return false;
@@ -348,12 +366,25 @@ public sealed class AmbientSection() : RegistrySection(SectionId, "!core.mapedit
     protected override bool Lists(RegistryEntry e) => e.Definition is SoundDef { Type: SoundType.Ambient };
 
     /// <summary>
-    /// A click on an ambient sound in the list plays it (the maintainer, 2026-12-10).
+    /// The ambient sounds, after "New sound…", which makes one of the map's own (map-editor.md §4.2, <see cref="Content.OwnEntries"/>).
+    /// </summary>
+    public override IEnumerable<ObjectEntry> Entries(EditorContext c) => base.Entries(c).Prepend(Content.OwnEntries.New(this));
+
+    public override ObjectEntry? Find(EditorContext c, string id) => id.Length == 0 ? Content.OwnEntries.New(this) : base.Find(c, id);
+
+    /// <summary>
+    /// A click on an ambient sound in the list plays it (the maintainer, 2026-12-10); "New sound…" opens its dialog.
     /// </summary>
     public override void Preview(EditorContext c, ObjectEntry entry)
     {
         if (entry.Entry is { } sound) SoundPreview.Play(c, sound.Id);
+        else Content.OwnEntries.Preview(c, this, entry);
     }
+
+    /// <summary>
+    /// Change and Remove for a sound of the map's own.
+    /// </summary>
+    public override Control? Options(EditorContext c) => Content.OwnEntries.Options(c, this);
 
     protected override string? NameOf(RegistryEntry e) => (e.Definition as SoundDef)?.Name;
 

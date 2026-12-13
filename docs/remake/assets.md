@@ -331,6 +331,9 @@ everything the original's look depends on; engine-native forms only in the dispo
   source]; desktop drivers expose the extension, so the usual path is native BC7. The texture job's kind version is 3.
   The decoder is checked against bcdec's decode of fixed blocks of modes 5, 6 and 7 (anchors 15, 2 and 6) and the BC5
   decoder against bcdec's of both end-point orders (tests `Bc7Tests`, `RgtcTests`).
+- **Depth maps** of the map editor's own textures are BC4 (one channel, DXGI_FORMAT_BC4_UNORM in a DX10 header, written
+  by the converter's RGTC encoder, `RgtcCompression.EncodeBc4`); Godot's DDS loader reads them as `FORMAT_RGTC_R`
+  [checked on screen, Forward+, 2026-12-13]. Their colour pictures are BC7 and their normal maps BC5, from the same encoders.
 - **Missing mip chains** of 3D textures are completed at conversion: the last level present is decoded, box-filtered
   down to 1 × 1, and each new level encoded in the texture's own format (BC1, BC2, BC3, BC7 with the transcode's alpha
   weight, BC5 or A8R8G8B8). [measured] 226
@@ -480,6 +483,11 @@ content, code. The map editor packs them ([map-editor.md](map-editor.md) §6.1).
   cache copy (§5.3b).
 - **An installed mod with the same id** is used when the map accepts its version, else the map's copy
   ([map-editor.md](map-editor.md) §6.1).
+- **The map's own textures and sounds** [implemented] are such a mod: the editor writes them as the data-only
+  `mods/map.<id>.zip` (`<id>` the map's identity when the first was made), its entries' keys beginning with its id so two
+  maps' never collide, its pictures stored as the converter stores textures (BC7 colour, BC5 normals, BC4 depth with
+  whole mip chains, §6.2), its sounds as Ogg Vorbis or 16-bit PCM WAVE, and in its `mod.xml` the digest of its other files
+  so a changed picture or sound changes its content hash ([map-editor.md](map-editor.md) §4.4).
 
 ### 7.2 The remake's own map format: sections beside the `.s2m` [implemented]
 

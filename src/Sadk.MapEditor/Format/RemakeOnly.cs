@@ -120,7 +120,8 @@ public sealed class RemakeOnly
             mods ??= MapMods.Read(package);
             SurveyPackage(package, result);
         }
-        foreach (var mod in mods?.Brings.Mods ?? []) result.Notes.Add(("!core.mapeditor.format.note.bundledmod", mod.Source.Id));
+        foreach (var mod in mods?.Brings.Mods ?? [])
+            result.Notes.Add(Content.OwnContent.IsOwnId(mod.Source.Id) ? ("!core.mapeditor.format.note.owncontent", "") : ("!core.mapeditor.format.note.bundledmod", mod.Source.Id));
         foreach (var required in mods?.Brings.Required ?? []) result.Notes.Add(("!core.mapeditor.format.note.requiredmod", required.Id));
         return result;
     }
@@ -183,11 +184,13 @@ public sealed class RemakeOnly
 
     /// <summary>
     /// The base entries that may replace a use: the entries of its kind the Original format holds, in the registry's order.
-    /// For a doodad, those of its class (blocking or not), so a replacement stands where the old one stood.
+    /// For a doodad, those of its class (blocking or not), so a replacement stands where the old one stood; for a sound, those of
+    /// its type (an ambient sound by an ambient sound).
     /// </summary>
     public static IEnumerable<RegistryEntry> Replacements(Registry registry, RemakeOnlyUse use, SimulationCatalog? catalog) =>
         registry.Entries(use.Kind).Where(e => MapFormats.InOriginal(e, catalog)
-            && (use.Entry.Definition is not DoodadDef d || e.Definition is DoodadDef od && od.Blocking == d.Blocking));
+            && (use.Entry.Definition is not DoodadDef d || e.Definition is DoodadDef od && od.Blocking == d.Blocking)
+            && (use.Entry.Definition is not SoundDef sd || e.Definition is SoundDef os && os.Type == sd.Type));
 
     /// <summary>
     /// Replaces the uses inside the open edit: each entry of <paramref name="swaps"/> by its replacement, or removed where the

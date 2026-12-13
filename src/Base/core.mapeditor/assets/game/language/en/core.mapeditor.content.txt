@@ -1,0 +1,85 @@
+// The map's own textures and sounds (docs/remake/map-editor.md §4.4, §4.2): key TAB text
+!core.mapeditor.content.newtexture	New texture…
+!core.mapeditor.content.newsound	New sound…
+!core.mapeditor.content.change	Change…
+!core.mapeditor.content.remove	Remove…
+!core.mapeditor.content.keep	Keep
+!core.mapeditor.content.noeditor	No map is open in the editor.
+!core.mapeditor.content.reopen	A texture or sound of your own is part of the map once it is saved and opened again: the map is saved now and opened again where you are. You cannot undo earlier changes after that. Every later texture or sound of your own does the same, without this question.\n\nSave and open it again?
+!core.mapeditor.content.reopening	The map is saved and opened again with its own textures and sounds.
+!core.mapeditor.content.asked	Waiting for your answer.
+!core.mapeditor.content.texture.made	The texture is the map's own now.
+!core.mapeditor.content.sound.made	The sound is the map's own now.
+!core.mapeditor.content.changed	Changed.
+!core.mapeditor.content.removed	Removed.
+!core.mapeditor.content.removed.step	Remove own texture or sound
+!core.mapeditor.content.flags	Ground flags of an own texture
+!core.mapeditor.content.unknown	The map has no own texture or sound "{0}".
+!core.mapeditor.content.needreplacement	The map uses it: choose the base texture that takes its place.
+!core.mapeditor.content.nopicture	Choose a picture.
+!core.mapeditor.content.nosound	Choose an audio file.
+!core.mapeditor.content.noname	Give it a name.
+!core.mapeditor.content.badsound	{0} is not an Ogg Vorbis or WAVE file the game can play.
+!core.mapeditor.content.badcolour	"{0}" is no colour: write it as #rrggbb.
+!core.mapeditor.content.making	Making the texture…
+!core.mapeditor.content.shown	The texture is shown on the ground around the middle of the view. Nothing is changed until you press Keep.
+!core.mapeditor.content.nothingshown	nothing of the map lies at the middle of the view
+// New texture
+!core.mapeditor.content.texture.title	New texture
+!core.mapeditor.content.texture.changing	Changing {0}: give a new picture or map only where it should change.
+!core.mapeditor.content.name	Name ({0})
+!core.mapeditor.content.name.hint	The name in the list
+!core.mapeditor.content.picture	Picture
+!core.mapeditor.content.normal	Normal map
+!core.mapeditor.content.depthmap	Depth map
+!core.mapeditor.content.source.none	None
+!core.mapeditor.content.source.file	From a file
+!core.mapeditor.content.source.generated	Generated
+!core.mapeditor.content.strength	Relief strength
+!core.mapeditor.content.strength.about	How steep a generated normal map makes the relief: higher is bumpier.
+!core.mapeditor.content.tile	Picture size on the ground
+!core.mapeditor.content.tile.about	How many units of the ground one picture covers before it repeats.
+!core.mapeditor.content.depth	Depth
+!core.mapeditor.content.depth.about	How deep the depth map reaches below the ground, in units of the ground (0: drawn flat).
+!core.mapeditor.content.look	Look
+!core.mapeditor.content.edge	Edge
+!core.mapeditor.content.edge.n	Edge {0}
+!core.mapeditor.content.ground	Ground
+!core.mapeditor.content.flag.building	Buildings
+!core.mapeditor.content.flag.building.about	Buildings may stand on it.
+!core.mapeditor.content.flag.mining	Mines
+!core.mapeditor.content.flag.mining.about	Mines may stand on it (buildings then do not).
+!core.mapeditor.content.flag.ship	Ship ground
+!core.mapeditor.content.flag.ship.about	Shipyards may be built at it, where it is neither ground for buildings nor blocked.
+!core.mapeditor.content.flag.planting	Planting
+!core.mapeditor.content.flag.planting.about	Foresters and farmers may plant on it.
+!core.mapeditor.content.flag.blocked	Blocked
+!core.mapeditor.content.flag.blocked.about	Nobody walks on it and nothing is built on it.
+!core.mapeditor.content.minimap	Minimap colour
+!core.mapeditor.content.show	Show on the ground
+!core.mapeditor.content.hide	Hide
+!core.mapeditor.content.texture.about	The picture should repeat without a seam; it is made a power of two wide and high (at most 1024). A generated normal map comes from the depth map given, or from the picture's light and dark parts; a generated depth map from the normal map given, or from the picture. The texture is saved with the map as part of it and works only in the Remake format.
+// New sound
+!core.mapeditor.content.sound.title	New sound
+!core.mapeditor.content.sound.changing	Changing {0}: give a new file only to replace its sound.
+!core.mapeditor.content.sound.file	Audio file
+!core.mapeditor.content.sound.file.hint	An Ogg Vorbis or WAVE file
+!core.mapeditor.content.range	Range
+!core.mapeditor.content.range.about	How far from its place the sound is heard, in units of the ground.
+!core.mapeditor.content.volume	Volume
+!core.mapeditor.content.play	Play
+!core.mapeditor.content.stop	Stop
+!core.mapeditor.content.sound.about	An ambient sound loops where it is placed, as the base game's do. It is saved with the map as part of it and works only in the Remake format.
+// Remove
+!core.mapeditor.content.remove.title	Remove own texture or sound
+!core.mapeditor.content.remove.apply	Remove
+!core.mapeditor.content.remove.instead	Instead
+!core.mapeditor.content.remove.none	Choose a texture or sound of the map's own in the list first.
+!core.mapeditor.content.remove.texture	{0} covers {1} cells. The texture chosen below takes its place there.
+!core.mapeditor.content.remove.sound	{0} sounds at {1} places. The sound chosen below takes its place there, or the places go.
+!core.mapeditor.content.remove.away	None (the places go)
+// Check map
+!core.mapeditor.content.check.textures	{0} cells have a texture no loaded mod has ({1} textures): the map's own textures are missing. Paint those cells with another texture.
+!core.mapeditor.content.check.sounds	{0} ambient sounds are of a sound no loaded mod has: the map's own sounds are missing. Remove them or place another sound.
+!core.mapeditor.content.check.notloaded	These own textures and sounds are not loaded yet: {0}. Save the map and open it again.
+!core.mapeditor.format.note.owncontent	The map's own textures and sounds are not saved any more (the original files have no place for them); where the map uses them, the base textures and sounds chosen above take their place.

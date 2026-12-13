@@ -65,3 +65,88 @@
 !core.mapeditor.water.none	Das Spiel hat keine Wasservorlagen (graphics.xml): Es wird kein Wasser gezeichnet.
 !core.mapeditor.water.outofrange	Die Karte nennt die Wasservorlage {0}, die das Spiel nicht hat: Sie wird mit der ersten gezeichnet.
 !core.mapeditor.water.values	Wasser {0}, Wellen {1}, Deckkraft {2}, Spiegelung {3}; Boden unter Wasser von {4} (seicht) bis {5} (tief).
+// die Zusätze des Remakes (map-editor.md §3.3)
+!core.mapeditor.environment.tab.light	Licht
+!core.mapeditor.environment.tab.water	Wasser und Himmel
+!core.mapeditor.environment.tab.weather	Wetter
+!core.mapeditor.environment.tab.day	Tag
+!core.mapeditor.environment.hour	Stunde {0}
+!core.mapeditor.environment.extranames.tip	Ob die Karte diesen Wert setzt; ohne ihn zeigt sie die Farbe ihres Wasser-Shaders, den Himmel des Remakes, kein Wetter. Nur im Remake-Format.
+!core.mapeditor.environment.water	Wasserfarbe
+!core.mapeditor.environment.waterstrength	Deckt die Farbe des Shaders
+!core.mapeditor.environment.water.tip	Die Wasserfarbe liegt über dem Wasser-Shader (Bearbeiten, Wasser-Shader), wo die Karte oder eine Zone sie setzt: Eine Zone färbt das Wasser in ihr, wo die Kamera auch steht.
+!core.mapeditor.environment.zenith	Himmel oben
+!core.mapeditor.environment.exposure	Belichtung
+!core.mapeditor.environment.sun	Sonnenscheibe (°)
+!core.mapeditor.environment.weather	Wetter
+!core.mapeditor.environment.strength	Stärke
+!core.mapeditor.environment.wind	Wind in Richtung (°)
+!core.mapeditor.environment.windspeed	Windstärke
+!core.mapeditor.environment.spells	Wetterlagen im Spiel (Minuten)
+!core.mapeditor.environment.spell	{0:0.#} bis {1:0.#} Min.: {2} {3:0.##}
+!core.mapeditor.environment.addspell	Wetterlage dazu
+!core.mapeditor.environment.removespell	Wetterlage weg
+!core.mapeditor.environment.from	Ab Minute
+!core.mapeditor.environment.length	Für Minuten
+!core.mapeditor.environment.random	Zufällige Wetterlagen
+!core.mapeditor.environment.every	Alle Minuten
+!core.mapeditor.environment.strengthfrom	Stärke von
+!core.mapeditor.environment.strengthto	Stärke bis
+!core.mapeditor.environment.spells.tip	Das Wetter einer Wetterlage tritt an die Stelle des Kartenwetters, solange sie dauert; Zonen behalten ihres. Zufällige Wetterlagen kommen aus dem Startwert der Partie: Alle Spieler, eine Wiederholung und ein geladener Spielstand sehen dasselbe.
+!core.mapeditor.environment.day	Die Karte hat einen Tag
+!core.mapeditor.environment.daylength	Länge des Tages (Minuten)
+!core.mapeditor.environment.daystart	Beginnt zur Stunde
+!core.mapeditor.environment.fixed	Feste Stunde
+!core.mapeditor.environment.addhour	Stunde dazu
+!core.mapeditor.environment.removehour	Stunde weg
+!core.mapeditor.environment.day.tip	Jede Stunde setzt Licht, Farben und Nebel; zwischen zwei Stunden gehen sie ineinander über. Stunde dazu nimmt das Licht, das gerade gezeigt wird; die Stunde in der Liste wählen und auf der Seite Licht bearbeiten. Die Zonen liegen über dem Licht der Stunde.
+!core.mapeditor.environment.preview	Minute zeigen
+!core.mapeditor.environment.preview.tip	Die Minute einer Partie, die die Kartenansicht zeigt: die Stunde des Tages und das Wetter der Wetterlagen.
+!core.mapeditor.environment.preview.spell	{0} {1:0.##}
+!core.mapeditor.environment.step.water	Wasserfarbe
+!core.mapeditor.environment.step.waterstrength	Wasserfarbe
+!core.mapeditor.environment.step.waternamed	Wasserfarbe
+!core.mapeditor.environment.step.zenith	Himmel oben
+!core.mapeditor.environment.step.zenithnamed	Himmel oben
+!core.mapeditor.environment.step.exposure	Belichtung
+!core.mapeditor.environment.step.exposurenamed	Belichtung
+!core.mapeditor.environment.step.sun	Sonnenscheibe
+!core.mapeditor.environment.step.sunnamed	Sonnenscheibe
+!core.mapeditor.environment.step.weathernamed	Wetter
+!core.mapeditor.environment.step.weatherkind	Wetter
+!core.mapeditor.environment.step.weatherstrength	Wetterstärke
+!core.mapeditor.environment.step.wind	Wind
+!core.mapeditor.environment.step.windspeed	Windstärke
+!core.mapeditor.environment.step.addspell	Wetterlage dazu
+!core.mapeditor.environment.step.removespell	Wetterlage weg
+!core.mapeditor.environment.step.spellkind	Wetterlage
+!core.mapeditor.environment.step.spellfrom	Wetterlage
+!core.mapeditor.environment.step.spelllength	Wetterlage
+!core.mapeditor.environment.step.spellstrength	Wetterlage
+!core.mapeditor.environment.step.spellwind	Wetterlage
+!core.mapeditor.environment.step.spellwindspeed	Wetterlage
+!core.mapeditor.environment.step.randomon	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randomevery	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randomlength	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randommin	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randommax	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randomwind	Zufällige Wetterlagen
+!core.mapeditor.environment.step.randomkinds	Zufällige Wetterlagen
+!core.mapeditor.environment.step.dayon	Tag
+!core.mapeditor.environment.step.daylength	Länge des Tages
+!core.mapeditor.environment.step.daystart	Beginn des Tages
+!core.mapeditor.environment.step.dayfixed	Feste Stunde
+!core.mapeditor.environment.step.fixedon	Feste Stunde
+!core.mapeditor.environment.step.addhour	Stunde dazu
+!core.mapeditor.environment.step.removehour	Stunde weg
+!core.mapeditor.environment.step.original	Umgebung für das Original-Format
+!core.mapeditor.format.note.env.partial	Umgebung: {0} Teilzonen bekommen die Werte der Karte, wo sie keine setzen.
+!core.mapeditor.format.note.env.smooth	Umgebung: {0} Zonen mit weicher Kurve gehen linear über.
+!core.mapeditor.format.note.env.water	Umgebung: {0} Wasserfarben fallen weg.
+!core.mapeditor.format.note.env.weather	Umgebung: {0} Wetter fallen weg.
+!core.mapeditor.format.note.env.spells	Umgebung: {0} Wetterlagen fallen weg.
+!core.mapeditor.format.note.env.day	Umgebung: Der Tag mit {0} Stunden fällt weg; die Karte behält ihr eigenes Licht.
+!core.mapeditor.format.note.env.sky	Umgebung: {0} Himmelswerte (Himmel oben, Belichtung, Sonnenscheibe) fallen weg.
+!core.mapeditor.environment.preset.dawn	Morgengrauen (Licht einer Stunde)
+!core.mapeditor.environment.preset.evening	Abend (Licht einer Stunde)
+!core.mapeditor.environment.preset.night	Nacht (Licht einer Stunde)

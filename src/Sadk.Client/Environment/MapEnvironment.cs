@@ -42,32 +42,7 @@ public static class MapEnvironment
         int n = env.Spheres.Count;
         var weights = new float[n];
         var counted = new bool[n];
-        int count = 0;
-        for (int k = 0; k < n; k++)
-        {
-            var sp = env.Spheres[k];
-            float dx = sp.CentreX - x, dz = sp.CentreZ - z;
-            float outer2 = sp.Outer * sp.Outer;
-            float dsq = (float)((double)dz * dz + (double)dx * dx);
-            float inner2 = sp.Inner * sp.Inner;
-            if (inner2 > dsq)
-            {
-                weights[k] = 1;
-                counted[k] = true;
-                count++;
-            }
-            else if (outer2 < dsq) weights[k] = 0;
-            else
-            {
-                float d = (float)Math.Sqrt(dsq);
-                double span = (double)sp.Outer - sp.Inner;
-                float w = span == 0 ? 1f : (float)(1.0 - ((double)d - sp.Inner) / span);
-                if (sp.Blend == EnvBlend.Smooth) w = w * w * (3 - 2 * w);
-                weights[k] = w;
-                counted[k] = true;
-                count++;
-            }
-        }
+        int count = Weights(env, x, z, weights, counted);
         var b = Raw(env);
         if (count == 0) return From(b);
         foreach (var (field, at, length) in Groups)
@@ -97,6 +72,48 @@ public static class MapEnvironment
             Array.Copy(g, 0, b, at, length);
         }
         return From(b);
+    }
+
+    /// <summary>
+    /// Each zone's weight at a point in the original's axes before the share (<see cref="Blend"/>'s first pass,
+    /// <c>MapEnvData::Update</c> S 006ae700, with the smooth curve of a smooth zone): <paramref name="weights"/>[k] and whether the
+    /// zone counts (<paramref name="counted"/>[k]), both as long as the zones; returns how many count. What blends with the
+    /// zones beside the original's values (the remake's additions, <see cref="MapExtras"/>) shares by the same weights.
+    /// </summary>
+    public static int Weights(EnvData env, float x, float z, float[] weights, bool[] counted)
+    {
+        int n = env.Spheres.Count;
+        int count = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var sp = env.Spheres[k];
+            float dx = sp.CentreX - x, dz = sp.CentreZ - z;
+            float outer2 = sp.Outer * sp.Outer;
+            float dsq = (float)((double)dz * dz + (double)dx * dx);
+            float inner2 = sp.Inner * sp.Inner;
+            if (inner2 > dsq)
+            {
+                weights[k] = 1;
+                counted[k] = true;
+                count++;
+            }
+            else if (outer2 < dsq)
+            {
+                weights[k] = 0;
+                counted[k] = false;
+            }
+            else
+            {
+                float d = (float)Math.Sqrt(dsq);
+                double span = (double)sp.Outer - sp.Inner;
+                float w = span == 0 ? 1f : (float)(1.0 - ((double)d - sp.Inner) / span);
+                if (sp.Blend == EnvBlend.Smooth) w = w * w * (3 - 2 * w);
+                weights[k] = w;
+                counted[k] = true;
+                count++;
+            }
+        }
+        return count;
     }
 
     // the groups of values the blend weighs together: where they lie among the 12 floats, how many

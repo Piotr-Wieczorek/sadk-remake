@@ -207,13 +207,31 @@ public sealed partial class EnvironmentRig : Node3D
     }
 
     /// <summary>
-    /// Back to neutral (no world shown): unlit, no sky texture, the sun straight down, no mirror.
+    /// The remake's additions of the world's environment for this frame (docs/remake/renderer.md §11.3): the sky's colour overhead
+    /// (gamma space) with how much of it stands in for the remake's gradient (<c>W</c>, 0: the gradient; global
+    /// <c>sadk_sky_zenith</c>), the picture's exposure (Godot's tone mapper, both views; 1 changes nothing) and the sun's disc in
+    /// degrees across (global <c>sadk_sun_disc</c>, 0: none).
+    /// </summary>
+    public void SetExtras(Vector4 zenith, float exposure, float sunDisc)
+    {
+        RenderGlobals.Set("sadk_sky_zenith", zenith);
+        RenderGlobals.Set("sadk_sun_disc", sunDisc);
+        if (Environment.TonemapExposure != exposure)
+        {
+            Environment.TonemapExposure = exposure;
+            MirrorEnvironment.TonemapExposure = exposure;
+        }
+    }
+
+    /// <summary>
+    /// Back to neutral (no world shown): unlit, no sky texture, the sun straight down, no mirror, none of the remake's additions.
     /// </summary>
     public void Reset()
     {
         SetLight(WorldLight.Unlit);
         SetSky(null, 0);
         SetLightDirection(new Vector3(0, -1, 0));
+        SetExtras(Vector4.Zero, 1, 0);
         RenderGlobals.Set("sadk_mirror_enabled", false);
     }
 

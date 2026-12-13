@@ -59,6 +59,8 @@ public sealed class EditorPresets
     public const string ModFolder = "mapeditor/presets/";
 
     readonly List<EditorPreset> presets = new();
+    // the readers of preset files that are not XML, by kind and then by extension (".bin")
+    static readonly Dictionary<(string Kind, string Extension), Func<byte[], XElement?>> readers = new();
     // the mods' presets as they came, which a deleted user's copy gives way to
     readonly Dictionary<string, EditorPreset> pristine = new(StringComparer.Ordinal);
 
@@ -94,26 +96,61 @@ public sealed class EditorPresets
     public static string UserFolder(string kind) => Path.Combine(UserData.Root, "mapeditor", "presets", CheckKind(kind));
 
     /// <summary>
-    /// The presets of a kind: the mods' files, then the user's.
+    /// Lets presets of a kind come from files of another form than XML (the environment's from the original's <c>.bin</c>, as
+    /// DnG-AdK-Mapedit's presets are, docs/remake/map-editor.md §3.3): a file of the kind's folder with the extension (with its dot,
+    /// <c>.bin</c>) is one preset, its id and name the file's name without the extension, its body what <paramref name="read"/>
+    /// makes of its bytes (null: not a preset, reported). Dispose the result to take the reader away.
+    /// </summary>
+    public static IDisposable RegisterReader(string kind, string extension, Func<byte[], XElement?> read)
+    {
+        var key = (CheckKind(kind), extension.ToLowerInvariant());
+        readers[key] = read;
+        return new Unregister(() => readers.Remove(key));
+    }
+
+    sealed class Unregister(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>
+    /// The presets of a kind: the mods' files, then the user's (each XML, or of a form a reader was registered for,
+    /// <see cref="RegisterReader"/>).
     /// </summary>
     public static EditorPresets Load(VirtualFileSystem vfs, string kind, string folder, Action<string> log)
     {
         var store = new EditorPresets(kind, folder);
         var prefix = ModFolder + store.Kind + "/";
-        foreach (var e in vfs.EnumerateFiles().Where(e => e.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                                                          && e.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+        var others = readers.Where(r => r.Key.Kind == store.Kind).ToDictionary(r => r.Key.Extension, r => r.Value);
+        bool Takes(string path) => path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || others.ContainsKey(Path.GetExtension(path).ToLowerInvariant());
+        foreach (var e in vfs.EnumerateFiles().Where(e => e.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Takes(e.Path))
                      .OrderBy(e => e.Path, StringComparer.Ordinal))
-            store.Read(() => vfs.Open(e), e.Path, PresetSource.Mod, log);
+            store.Read(() => vfs.Open(e), e.Path, PresetSource.Mod, log, others);
         if (Directory.Exists(folder))
-            foreach (var f in Directory.GetFiles(folder, "*.xml").OrderBy(f => f, StringComparer.Ordinal))
-                store.Read(() => File.OpenRead(f), f, PresetSource.User, log);
+            foreach (var f in Directory.GetFiles(folder).Where(Takes).OrderBy(f => f, StringComparer.Ordinal))
+                store.Read(() => File.OpenRead(f), f, PresetSource.User, log, others);
         return store;
     }
 
-    void Read(Func<Stream> open, string path, PresetSource source, Action<string> log)
+    void Read(Func<Stream> open, string path, PresetSource source, Action<string> log, IReadOnlyDictionary<string, Func<byte[], XElement?>>? others = null)
     {
         try
         {
+            if (others is not null && others.TryGetValue(Path.GetExtension(path).ToLowerInvariant(), out var read))
+            {
+                using var raw = open();
+                using var bytes = new MemoryStream();
+                raw.CopyTo(bytes);
+                var name = Path.GetFileNameWithoutExtension(path);
+                if (read(bytes.ToArray()) is not { } body)
+                {
+                    log($"core.mapeditor: the preset file {path} is not a preset of {Kind}");
+                    return;
+                }
+                Put(new EditorPreset(name, name, source, new XElement("Preset", new XAttribute("id", name), new XAttribute("name", name),
+                    body.Attributes().Where(a => a.Name != "id" && a.Name != "name"), body.Nodes())));
+                return;
+            }
             using var s = open();
             var root = XDocument.Load(s).Root;
             var elements = root?.Name == "Preset" ? [root] : root?.Elements("Preset").ToList() ?? [];

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- merged into the base game's terrain_static_data.xml (docs/remake/mods.md §6.6): the <Pattern> named by the pattern's GfxName,
+     its pictures by logical path, its tiling, its edge (a transition mask of graphics.xml) and its look (a type of
+     shaders/terrain/types.xml) -->
+<terrain_static_data>
+  <Patterns>
+    <Pattern name="groundmod.slate" texture="game/map/textures/groundmod/slate.dds" texScale="0.12 0.12"
+             normal="game/map/textures/groundmod/slate_n.dds" nrmScale="0.12 0.12" transition="0" type="0"/>
+  </Patterns>
+</terrain_static_data>

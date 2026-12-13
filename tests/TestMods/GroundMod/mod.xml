@@ -1,0 +1,4 @@
+<Mod id="groundmod" version="1.0.0">
+  <Title>Ground texture test mod</Title>
+  <Description>A data-only mod with a ground texture of its own: a pattern in defs/patterns.xml (its ground flags and minimap colour) drawn by a pattern of the same name in its game/settings/terrain_static_data.xml (its pictures, tiling, look and edge), as any mod draws a texture (docs/remake/renderer.md §10.4).</Description>
+</Mod>

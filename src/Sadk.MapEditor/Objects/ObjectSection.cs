@@ -26,6 +26,12 @@ public sealed record ObjectEntry(string Section, string Id, string Name, Registr
     public bool Counted { get; init; } = true;
 
     /// <summary>
+    /// Whether the entry is offered only for a map in the Remake format (an entry that makes a texture or sound of the map's own,
+    /// map-editor.md §4.4): greyed out for one in the Original format, as a section's <see cref="ObjectSection.RemakeOnly"/>.
+    /// </summary>
+    public bool RemakeOnly { get; init; }
+
+    /// <summary>
     /// The player slot of the object an entry was taken from (<see cref="ObjectSection.At"/>), whose player the choice then is;
     /// null for an entry of the list.
     /// </summary>

@@ -99,6 +99,7 @@
   <ItemGroup>
     <!-- data-only test mods: their package folders copied as they are -->
     <None Include="../TestMods/XmlDefsMod/**" LinkBase="testmods/XmlDefsMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TestMods/GroundMod/**" LinkBase="testmods/GroundMod" CopyToOutputDirectory="PreserveNewest" />
     <!-- the HUD mod's layout patch, next to its assembly -->
     <None Include="../TestMods/HudMod/patches/**" LinkBase="testmods/HudMod/patches" CopyToOutputDirectory="PreserveNewest" />
     <!-- a code mod's data (its assembly goes to testmods/ComponentMod/bin with the other test mods') -->

@@ -177,7 +177,7 @@ public static class OriginalChecks
     }
 
     /// <summary>
-    /// The bits a cell's texture sets, as the texture says (<see cref="Core.Game.Editing.GridBitPasses.RefreshPatternBits"/>: 0x200
+    /// The bits a cell's texture sets, as the texture says (<see cref="Core.Game.Editing.GridBitPasses.RefreshPatternBits(Sadk.Engine.Simulation.MapPos)"/>: 0x200
     /// iff building ground and neither mining ground nor blocked, 0x10 iff mining ground, 0x20000 iff ship ground and neither
     /// building ground nor blocked); the cells that differ, counted, the first one shown.
     /// </summary>

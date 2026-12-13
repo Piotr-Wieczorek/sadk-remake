@@ -40,13 +40,28 @@ vec3 sky_mirrored_eye() {
 	return vec3(eye.x, 2.0 * sadk_water_level - eye.y, eye.z);
 }
 
+// The sun's disc (the remake's own, docs/remake/renderer.md §11.3; sadk_sun_disc degrees across, 0: none) over a colour `col`
+// seen along `d`: toward the light's source (sadk_light_dir is the way the light travels, in the original's axes), in the
+// sunlight's colour, with a soft rim and a faint glow around it.
+vec3 sky_sun(vec3 col, vec3 d) {
+	if (sadk_sun_disc <= 0.0) return col;
+	vec3 to_sun = normalize(vec3(-sadk_light_dir.x, -sadk_light_dir.y, sadk_light_dir.z));
+	float c = dot(normalize(d), to_sun);
+	float r = radians(sadk_sun_disc) * 0.5;
+	float disc = smoothstep(cos(r * 1.25), cos(r), c);
+	float glow = 0.25 * pow(max(c, 0.0), 800.0 / max(sadk_sun_disc, 0.5));
+	vec3 sun = sadk_lin(clamp(sadk_light_color * 1.3, 0.0, 1.0));
+	return mix(col, sun, clamp(disc + glow * (1.0 - disc), 0.0, 1.0));
+}
+
 // The sky seen along a world direction `d` (Godot's axes) from the point `origin`, linear: the cloud layer at the apex's
 // height, its texture fixed to the apex (the dome moves with the eye).
 vec3 layered_sky_from(vec3 origin, vec3 d, float time) {
 	float up = d.y;
 	vec3 background = sadk_lin(sadk_sky_background);
-	vec3 zenith = sadk_lin(sadk_sky_background * vec3(0.72, 0.84, 1.0));
+	vec3 zenith = sadk_lin(mix(sadk_sky_background * vec3(0.72, 0.84, 1.0), sadk_sky_zenith.rgb, clamp(sadk_sky_zenith.w, 0.0, 1.0)));
 	vec3 col = mix(background, zenith, sqrt(clamp(up, 0.0, 1.0)));
+	col = sky_sun(col, d);
 	float rise = sadk_sky_apex.y - origin.y;
 	if (sadk_sky_has_tex && up > 0.0 && rise > 0.0) {
 		vec2 p = origin.xz - sadk_sky_apex.xz + d.xz / max(up, 0.01) * rise;

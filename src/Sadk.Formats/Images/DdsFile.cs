@@ -33,6 +33,11 @@ public enum DdsFormat
     /// BC7 (DXGI_FORMAT_BC7_UNORM), written with a DX10 header.
     /// </summary>
     Bc7,
+
+    /// <summary>
+    /// BC4 (DXGI_FORMAT_BC4_UNORM, one channel), written with a DX10 header: a map's own depth maps (map-editor.md §4.4).
+    /// </summary>
+    Bc4,
 }
 
 /// <summary>
@@ -41,7 +46,7 @@ public enum DdsFormat
 /// </summary>
 public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCount, uint RMask, uint GMask, uint BMask, uint AMask, uint Dxgi = 0)
 {
-    public const uint DxgiBc5Unorm = 83, DxgiBc7Unorm = 98;
+    public const uint DxgiBc4Unorm = 80, DxgiBc5Unorm = 83, DxgiBc7Unorm = 98;
 
     public const uint FlagAlphaPixels = 0x1, FlagAlpha = 0x2, FlagFourCC = 0x4, FlagRgb = 0x40, FlagLuminance = 0x20000;
 
@@ -66,7 +71,7 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
         get
         {
             if (IsDx10)
-                return Dxgi switch { DxgiBc5Unorm => DdsFormat.Bc5, DxgiBc7Unorm => DdsFormat.Bc7, _ => DdsFormat.Unknown };
+                return Dxgi switch { DxgiBc4Unorm => DdsFormat.Bc4, DxgiBc5Unorm => DdsFormat.Bc5, DxgiBc7Unorm => DdsFormat.Bc7, _ => DdsFormat.Unknown };
             if (IsCompressed)
                 return FourCCText switch { "DXT1" => DdsFormat.Dxt1, "DXT3" => DdsFormat.Dxt3, "DXT5" => DdsFormat.Dxt5, _ => DdsFormat.Unknown };
             uint a = (Flags & (FlagAlphaPixels | FlagAlpha)) != 0 ? AMask : 0;
@@ -90,7 +95,7 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
     /// <summary>
     /// Bytes per 4 x 4 block of a block-compressed format, 0 otherwise.
     /// </summary>
-    public int BlockBytes => Format switch { DdsFormat.Dxt1 => 8, DdsFormat.Dxt3 or DdsFormat.Dxt5 or DdsFormat.Bc5 or DdsFormat.Bc7 => 16, _ => 0 };
+    public int BlockBytes => Format switch { DdsFormat.Dxt1 or DdsFormat.Bc4 => 8, DdsFormat.Dxt3 or DdsFormat.Dxt5 or DdsFormat.Bc5 or DdsFormat.Bc7 => 16, _ => 0 };
 
     /// <summary>
     /// Whether <c>UncompressedPixels</c> can decode it: a mask format of 8, 16, 24 or 32 bits.
@@ -103,6 +108,7 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
         DdsFormat.Dxt1 => new(FlagFourCC, MakeFourCC("DXT1"), 0, 0, 0, 0, 0),
         DdsFormat.Dxt3 => new(FlagFourCC, MakeFourCC("DXT3"), 0, 0, 0, 0, 0),
         DdsFormat.Dxt5 => new(FlagFourCC, MakeFourCC("DXT5"), 0, 0, 0, 0, 0),
+        DdsFormat.Bc4 => new(FlagFourCC, MakeFourCC("DX10"), 0, 0, 0, 0, 0, DxgiBc4Unorm),
         DdsFormat.Bc5 => new(FlagFourCC, MakeFourCC("DX10"), 0, 0, 0, 0, 0, DxgiBc5Unorm),
         DdsFormat.Bc7 => new(FlagFourCC, MakeFourCC("DX10"), 0, 0, 0, 0, 0, DxgiBc7Unorm),
         DdsFormat.A8R8G8B8 => new(FlagRgb | FlagAlphaPixels, 0, 32, 0xff0000, 0xff00, 0xff, 0xff000000),
@@ -316,6 +322,7 @@ public sealed class DdsFile
             DdsFormat.Dxt1 => BlockCompression.DecodeBc1(data, w, h),
             DdsFormat.Dxt3 => BlockCompression.DecodeBc2(data, w, h),
             DdsFormat.Dxt5 => BlockCompression.DecodeBc3(data, w, h),
+            DdsFormat.Bc4 => RgtcCompression.DecodeBc4(data, w, h),
             DdsFormat.Bc5 => RgtcCompression.DecodeBc5(data, w, h),
             DdsFormat.Bc7 => Bc7Compression.Decode(data, w, h),
             _ => UncompressedPixels.Decode(PixelFormat, data, w, h),
@@ -323,7 +330,7 @@ public sealed class DdsFile
     }
 
     /// <summary>
-    /// One surface in one of the converter's output formats: DXT1 (opaque, four-colour blocks), DXT3, DXT5, BC5 (red
+    /// One surface in one of the converter's output formats: DXT1 (opaque, four-colour blocks), DXT3, DXT5, BC4 (red), BC5 (red
     /// and green), BC7 (alpha weighted like colour) or A8R8G8B8.
     /// </summary>
     public static byte[] EncodeLevel(DdsFormat format, RgbaImage image) => format switch
@@ -331,6 +338,7 @@ public sealed class DdsFile
         DdsFormat.Dxt1 => BlockCompression.EncodeBc1(image),
         DdsFormat.Dxt3 => BlockCompression.EncodeBc2(image),
         DdsFormat.Dxt5 => BlockCompression.EncodeBc3(image),
+        DdsFormat.Bc4 => RgtcCompression.EncodeBc4(image),
         DdsFormat.Bc5 => RgtcCompression.EncodeBc5(image),
         DdsFormat.Bc7 => Bc7Compression.Encode(image),
         DdsFormat.A8R8G8B8 => UncompressedPixels.EncodeA8R8G8B8(image),

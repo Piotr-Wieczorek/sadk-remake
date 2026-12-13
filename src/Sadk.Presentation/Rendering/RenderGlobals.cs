@@ -45,6 +45,10 @@ public static class RenderGlobals
         new("sadk_sky_background", GlobalType.Vec3, Vector3.Zero),
         new("sadk_sky_rot", GlobalType.Vec2, new Vector2(1, 0)),
         new("sadk_sky_apex", GlobalType.Vec3, Vector3.Zero),
+        // the remake's additions of a world's environment (EnvironmentRig.SetExtras): the sky's colour overhead and its weight, the
+        // sun's disc in degrees (0: none)
+        new("sadk_sky_zenith", GlobalType.Vec4, Vector4.Zero),
+        new("sadk_sun_disc", GlobalType.Float, 0f),
         // time: the presentation clock, which stops when the game is paused (shaders read it instead of TIME)
         new("sadk_time", GlobalType.Float, 0f),
         new("sadk_real_time", GlobalType.Float, 0f),

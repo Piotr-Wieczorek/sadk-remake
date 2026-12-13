@@ -2343,12 +2343,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`,
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
-- `Core.Game.Rendering`: `IMapLayer`, `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
-  `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`, `MapServices.Register`, `MatchContext.Geometry`,
-  `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`,
-  `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`,
-  `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
-  `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`
+- `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapGeometry.CellAt`,
+  `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`,
+  `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Intents`, `MatchContext.Local`,
+  `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
+  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
+  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
+  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
@@ -2374,7 +2375,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`,
   `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
-- `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`
+- `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
   `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
   `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`, `GoodExchangeEffect`, `ISacrificeEffect`,
@@ -2426,14 +2427,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `EditorOverlays` (since 0.3), `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3),
   `EditorRegistry<T>` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
   `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EnvironmentDialog` (since 0.3),
-  `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3),
-  `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3),
-  `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
-  `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
-  `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3),
-  `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3),
-  `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
-  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
+  `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3), `EnvironmentState` (since 0.3),
+  `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3), `HeightScope` (since 0.3),
+  `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3),
+  `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `MapCheck` (since 0.3),
+  `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3), `MapEditorParts` (since 0.3),
+  `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3),
+  `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3),
+  `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3), `ModRow` (since 0.3),
+  `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
   `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
   `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
   `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
@@ -2441,6 +2443,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3),
   `StatusField` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3),
   `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+- `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
+  `OwnContent` (since 0.3), `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnSound` (since 0.3),
+  `OwnTexture` (since 0.3), `ReliefSource` (since 0.3), `RemoveContentDialog` (since 0.3), `SoundDialog` (since 0.3),
+  `SoundRequest` (since 0.3), `TextureDialog` (since 0.3), `TextureImages` (since 0.3), `TextureMaking` (since 0.3),
+  `TextureRequest` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)

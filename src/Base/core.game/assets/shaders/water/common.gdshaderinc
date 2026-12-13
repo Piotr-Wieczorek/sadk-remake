@@ -25,6 +25,7 @@ uniform vec4 tex_rot;                     // cos, sin of tex0Rot, tex1Rot
 uniform vec4 phase;                       // phaseSpeed0, phaseSpeed1
 uniform vec4 overlay_map;                 // overlay u = x * .x + .y, v = z * .z + .w (original axes)
 varying vec3 wpos;
+#include "tint.gdshaderinc"
 
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
@@ -66,7 +67,7 @@ WaterSample water_sample(vec3 world, vec3 camera_world, uint layers) {
 	// the overview shows the map's own light (globals.gdshaderinc)
 	vec3 light_color = s.overview ? sadk_map_light_color : sadk_light_color, ambient = s.overview ? sadk_map_ambient : sadk_ambient;
 	s.D = mix(1.0, 0.4, clamp(dot(s.L, s.N), 0.0, 1.0)) * light_color + ambient;
-	s.C = mix(wave_color, water_color, s.N.y);
+	s.C = water_tinted(mix(wave_color, water_color, s.N.y), water_color, s.p);
 	return s;
 }
 

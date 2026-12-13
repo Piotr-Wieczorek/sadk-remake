@@ -28,6 +28,7 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         Global(ctx, Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         Global(ctx, Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
+        Global(ctx, Terrain.TerrainLayer.ParallaxGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the blocks' drawn levels, which the layers laid on the ground follow (Terrain.GroundLevels)
         Global(ctx, Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         Global(ctx, Terrain.TerrainLayer.LevelsOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
@@ -45,11 +46,17 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
         foreach (var (name, type, value) in FogOfWar.FogOfWarLayer.Globals) Global(ctx, name, type, value);
+        // the map's and its zones' water colour (renderer.md §11.3), read by the water's shaders (shaders/water/tint.gdshaderinc)
+        foreach (var (name, type, value) in MapEnvironmentLayer.Globals) Global(ctx, name, type, value);
         // the selection markers, which the ground's shaders draw (shaders/overlay/markers.gdshaderinc)
         foreach (var (name, type, value) in Selection.SelectionRing.Globals) Global(ctx, name, type, value);
         // the fog of war first: the layers after it read the exploration it took from the frame's changes
         ctx.Own(MapLayers.Register("core.game.fogofwar", 50, () => new FogOfWar.FogOfWarLayer()));
         ctx.Own(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
+        // the map's weather around the camera, after the environment that blends it (renderer.md §11.3)
+        ctx.Own(MapLayers.Register("core.game.weather", 110, () => new Weather.WeatherLayer()));
+        // the match's clock and weather seed for the map's day and weather
+        ctx.Own(MatchParts.Register(MatchEnvironment.PartName, 0, MatchEnvironment.Install));
         ctx.Own(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         // after the terrain, which sets the surface it bakes; before the objects and buildings, which report their occluders
         ctx.Own(MapLayers.Register("core.game.occlusion", 210, () => new Terrain.GroundOcclusionLayer()));

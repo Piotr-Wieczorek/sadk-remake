@@ -486,14 +486,62 @@ them (§6.1, SDK guide "Shaders for the world").
   ([renderer.md](renderer.md) §11.2), so a match draws the map as the editor shows it.
 - **The Original format** (§6.4): the partial zones' "sets" boxes and the blend are greyed "Remake format only" (a box may be
   ticked back, a smooth zone set back to linear); Save writes the `.bin` and the package's environment with every zone whole (a
-  value it does not name taken from the map's) and linear (`EnvData.AsOriginal`). [TODO] setting a map to Original does not yet
-  reduce the open environment as one undo step with the format; until Save the view shows the partial zones.
+  value it does not name taken from the map's) and linear (`EnvData.AsOriginal`). Set map format lists the environment's remake
+  parts one by one (partial and smooth zones, water colours, weathers, spells, the day, the sky's values;
+  `EnvironmentFormat.Notes`) and takes them off the open environment in the step of the change (`EnvironmentFormat.ToOriginal`),
+  so the view shows what Save writes and one Undo brings them back.
 - **The zones' API** for Mirror and Resize: `EnvironmentState.TransformZones(name, zone → zones)` (none: the zone goes; one:
   moved and sized; more: copies) and `MoveAndScaleZones(name, centre → centre, radius factor)`, each one step, which joins
   the world's edit when it is made while one is open (Mirror's Apply: one Undo takes both back, `EditHistory.Add`);
   `ZoneSpace` converts between the original's x, z and a map's vertices (the origin depends on the map's size: a resize
   converts through the old map's geometry and back through the new one's).
 - **The status bar's Zone field**: the zones whose blend reaches the cursor, each with its weight before the share.
+
+**The additions as built** [implemented, version 3 round 3; the file `EnvExtras`, the drawing core.game's
+([renderer.md](renderer.md) §11.3), the editor `EnvironmentDialog.Extras`]:
+
+- **The file**: elements of the remake's own in `world/environment.xml`, after `<Values>`, for the map and in each `<Sphere>`:
+  `<Water color strength/>`, `<Sky zenith exposure sun/>`, `<Weather kind strength wind windSpeed/>`; for the map alone
+  `<Day length start fixed?>` with its `<Hour hour skydome lightheading lightelevation background lightambient lightcolor
+  shadowIntensity fog/>` keys (the form of `daytimes.xml`'s, without its misspelt `lighteeading`, [original-bug] S 00684130)
+  and `<Spells>` with `<Spell from length kind strength wind windSpeed/>` and one `<Random every length kinds strength="min
+  max" wind/>`. A file without them is written as before; they are read and written to the same bytes and undone to the
+  byte, as every other value. The Original format drops them (above).
+- **Water colour**: the map's and the zones' colours with a strength (how far the water look's colour gives way), blended by
+  the zones' rule **at each place of the map**, not at the camera's focus: a green marsh stays green wherever the camera is.
+  It colours the water's surface and the ground under the water (the under-water tint is most of what water looks like from
+  above).
+- **Weather**: a kind of core.game's weather table (rain, snow, dust, fog banks; a mod adds kinds), its strength, the wind's
+  heading and speed, for the map and each zone, blended at the camera's focus by the zones' rule. **Spells** stand in for the
+  map's own weather while they last (zones keep theirs): the map's list (from which minute of the match, for how long) and
+  random spells (every so many minutes on average, for so long, the kinds, a strength range, the wind's top speed), drawn from
+  the match's seed (setup seed, network seed and the map's id), never from the simulation's random numbers; a spell fades in
+  and out over half a minute, one from the match's start is there at once. A map's offline matches have the same random
+  weather each time, as the setup has no seed of its own per match [inferred, the remake's decision].
+- **Time of day**: hours with the light, the colours, the fog, the sky dome and the sun's direction; between two hours each
+  value runs straight to the next (the heading the short way round, the sky dome the earlier hour's); the day's length in
+  minutes of the match's clock, the hour it starts at (by default `graphics.xml`'s `<Enviroment localtime>`, the exe's
+  default 10, S 00684c38), or a fixed hour. The zones blend over the hour's environment. The original reads the day's keys
+  and never runs them (`CEnviromentMgr::Update` S 00683d50 keeps the hour at `localtime`): the running day is the remake's own.
+- **The sky's values**: the sky's colour overhead (blended over the remake's sky gradient), the exposure, the sun's disc (its
+  size in degrees, 0 none). [TODO] the original's `sun.tga` and `moon.dds` (`<Sun>`, `<Moon>` of `graphics.xml`, S 00684c38)
+  as the disc's picture; own sky textures, cloud layers, a grading table and the water's textures; height and volumetric fog
+  and glow (the world's passes write their own fog, so a height fog needs the world position in `sadk_fog`).
+- **The dialog**: the tabs Light (the original's values, of the map, a zone or a chosen hour), Water and sky, Weather (with the
+  spells, map only) and Day; every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
+  holds the hours of the day under the zones; a chosen hour is edited on the Light tab, Add hour takes the light shown at the
+  preview's hour. **Show minute** sets the minute of a match the view shows (its hour, its spells' weather), and the line
+  beside it names both. The editor shows the day and the weather whatever the player's options say (a quarter of the
+  particles with weather off).
+- **Presets**: the dialog's presets row keeps the map's values or a chosen hour's; DnG-AdK-Mapedit's 25 environment presets
+  are shipped as the `.bin` files they are (`mapeditor/presets/environment/`, public domain) and read as the original reads a
+  map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered with `EditorPresets.RegisterReader`; any map's
+  `.bin` dropped into the user's folder of the kind is a preset too); three hours' presets (dawn, evening, night) as XML.
+- **The player's say**: core.game's options on the game tab (the graphics tab is full): the maps' weather `Full`, `Low` (a
+  quarter of the particles) or `Off` (no particles, no sound), and whether the maps' time of day runs (off: the map's own
+  light).
+- **Intents** for script flows: `core.mapeditor.environment.water`, `.weather`, `.spell`, `.day`, `.hour`, `.preset`, `.preview`
+  (docs/development.md).
 
 **Water shader** (`WaterDialog`, `core.mapeditor.water`) [implemented]: what the original keeps per map for its water is one
 number, the map info's water preset (`+0x1cc`, map-format.md §4.2), whose only reader is `CMapRenderer::InitForMap`
@@ -984,7 +1032,7 @@ mod adds biomes and entries. The list's sections:
 | Blocking Doodads | doodads that block their cells |
 | Caves | animal caves (what spawns there) |
 | Animals | animals |
-| Ambient Sounds | ambient sound sources; a click on one in the list plays it at the listener, so it is heard at its full volume (the maintainer, 2026-12-10). Importing sound files of one's own waits for version 3 (the maintainer, 2026-12-11) |
+| Ambient Sounds | ambient sound sources; a click on one in the list plays it at the listener, so it is heard at its full volume (the maintainer, 2026-12-10). "New sound…" at the top makes one of the map's own (Remake format; greyed out in the Original format): an Ogg Vorbis or WAVE file (stored as it is, a WAVE as 16-bit PCM), its name in the game's languages, its range (`sn_set2DDistance`) and volume; the rest (priority, looping, 2D) as the base game's first ambient sound. Play plays the file in the dialog, Keep makes it an ambient `SoundDef` of the map's content mod (§4.4), listed, placed and played on click as the base game's; Change and Remove in the Add panel for an own sound, Remove giving its places a base ambient sound or none [implemented: `Content/SoundDialog`, `Content/RemoveContentDialog`] |
 | Buildings | what the chosen player's tribe builds and its headquarters, with a drop-down for the player they belong to; Remake format only (§6) |
 | Ships | a ship of the chosen player, with the same drop-down; Remake format only (§6) |
 | Chests | a chest per ware, with the amount in the panel; Remake format only (§6). The chest places of a network match are the map info's |
@@ -1341,36 +1389,69 @@ of the Generate menu; Validate map is Tools, Check map.
 
 The terrain types and materials mods add (renderer.md principle 13) appear in the lists like the base game's.
 
-### 4.4 Custom textures (Remake format)
+### 4.4 Textures and sounds of the map's own (Remake format)
 
-A map in the Remake format brings ground textures of its own ("custom brushes", the maintainer, 2026-12-10). A custom
-texture is made once in the editor from images and stored in the map package; from then on it is selectable for
-painting like any texture: in the object list's Textures section (Add, Fill) beside the base game's and the mods'
-textures, and in brushes. A custom texture has these parts:
+A map in the Remake format brings ground textures and ambient sounds of its own ("custom brushes", the maintainer,
+2026-12-10). One is made once in the editor and travels in the map package; from then on it is an entry of its section like
+any other: textures in the object list's Textures section (Add, Fill, brushes, Swap objects), sounds among the Ambient
+Sounds (§4.2). [implemented: `src/Sadk.MapEditor/Content/`]
+
+**The content mod.** The map's own content is a data-only mod the package carries as round 2's carried mods are (§6.1):
+`mods/map.<id>.zip`, where `<id>` is the map's identity (map info UUID, 32 hexadecimal digits) when its first texture or sound
+was made; it stays with the content when the map is saved under another name. Its entries' keys begin with the mod's id
+(`map.<id>.<key>`), so two maps' textures and sounds never share an id (the hash of the key, mods.md §6.4). Nobody is asked
+about it (§6.3: definitions and assets, no code), it is no row of Mods of this map, and it is written from the content alone,
+always to the same bytes (`OwnContent.Files`, `ModPack`):
+
+| File | |
+|---|---|
+| `mod.xml` | id, version 1.0.0, and `<Content sha256>`: the digest of the other files, since a mod's content hash counts its manifest and definitions but not its assets (mods.md §9.1), and a changed picture or sound must give the map another mod set |
+| `defs/content.xml` | a `<Pattern>` per texture (its flags, `<MiniMapColor>`, `GfxName` = its key) and a `<Sound Type="Ambient">` per sound (range, volume, priority, looping, its file) |
+| `assets/game/settings/terrain_static_data.xml` | a `<Pattern name>` per texture: its pictures, `texScale`/`nrmScale`, `parallaxHeight`, `transition`, `type`, merged with the base game's (the open path any mod draws a texture through, [renderer.md](renderer.md) §10.4) |
+| `assets/game/map/textures/map.<id>/<key>.dds` | the picture (BC7), `<key>_n.dds` the normal map (BC5), `<key>_d.dds` the depth map (BC4), each with its whole mip chain ([assets.md](assets.md) §6.2) |
+| `assets/game/sound/ambients/map.<id>/<key>.<ogg\|wav>` | a sound's file |
+| `assets/game/language/<lang>/map.<id>.txt` | the names, `!map.<id>.<key>` TAB name; the entries' `Name` is that key |
+
+The registry has a mod's entries only once the mod is loaded: keeping a texture or sound (and changing or removing one) puts
+the content mod into the map's mods, saves the map and opens it again where the user is, as Mods of this map does. The first
+time in a run the editor says so in plain words and waits for the yes; afterwards it only says it in the status bar.
+
+**New texture** ("New texture…" at the top of the Textures section; Change… for a texture of the map's own in the Add panel):
 
 | Part | |
 |---|---|
-| Picture | the texture's colour image (required); PNG, tiled over the ground |
-| Normal map | optional: given, generated, or none |
-| Depth map | optional: given, generated, or none |
-| Tiling | how large one tile of the picture and of the normal map lies on the ground (the original patterns' texture and normal scales) |
-| Depth | how deep the depth map reaches (parallax; about 0 for grass, more for rock) |
-| Ground | the flags a pattern has: blocked, building spot, mining ground, ship ground (`PatternDef`); they decide what may stand and grow on it |
-| Minimap colour | the cell's colour on the minimap |
-| Name | its name in the list, in the map's languages |
+| Picture | the colour picture (required; PNG or any picture Godot reads), made a power of two wide and high (the nearest, at most 1024), tiled over the ground |
+| Normal map | given (a file), generated, or none |
+| Depth map | given, generated, or none |
+| Relief strength | how steep a generated normal map makes the relief (the remake's design value 8 [inferred]) |
+| Picture size on the ground | how many world units one picture covers (`texScale` = its inverse, the normal and depth maps tiled alike); at first the middle one of the base game's patterns of the look |
+| Depth | how deep the depth map reaches below the ground, in world units (`parallaxHeight`; 0 at first, the original's default, `TerrainPatternDef::ctor` S 006ba3f0) |
+| Look, Edge | the pattern type (`shaders/terrain/types.xml`) and the transition mask (`graphics.xml`) |
+| Ground | blocked, buildings, mines, ship ground, planting (`PatternDef`); a new texture is ground to build and plant on |
+| Minimap colour | the cell's colour on the minimap; at first the picture's mean colour |
+| Name | its name in the list, in each of the game's languages |
 
-- **Generated maps** are made the way the conversion makes them for the base game's textures ([renderer.md](renderer.md)
-  §25 item 3): a depth map integrated from a given normal map; a normal map derived from the depth map, or, with
-  neither given, from the picture (weaker: a picture holds colour, not shape). The editor shows the generated map
-  beside the picture, on a test patch of ground, before the texture is kept.
-- **None** draws the texture flat (no normal map) or without parallax (no depth map), as the base game's textures do
-  when the parallax setting is off.
-- **In the package** the images are stored compressed as the converter stores the base game's (BC7 colour, BC5
-  normals, BC4 depth; [assets.md](assets.md) §6.2), and the definitions as a data-only mod's would be: the map's
-  textures are a layer of its own while the map is loaded and are gone after it. [TODO] their pattern ids, scoped to
-  the map so two maps' textures never collide.
-- **The original format** has no custom textures: their entries are disabled, and setting a map that uses some to
-  Original asks which base texture replaces each (Swap objects, §3.6).
+- **Generated maps** are made as [renderer.md](renderer.md) §25 item 3 makes them from the base game's (`ReliefMaps`): a
+  depth map integrated from a given normal map (Frankot–Chellappa, both senses of green tried, the better kept); a normal
+  map derived from a given depth map, or, with neither given, both from the picture's luminance (weaker: a picture holds
+  colour, not shape). A generated normal map's green points the way the base game's do (+1, [known] measured on its
+  terrain normal maps, `ContentTextureTests`).
+- **Show on the ground** draws the texture around the view's centre through its look's own terrain shader before it is kept
+  (the test patch; the map is not changed), and shows the picture and the maps beside it. The maps are made on a worker.
+- **None** draws the texture flat (no normal map) or without parallax (no depth map). A depth map is drawn with parallax
+  occlusion with every terrain detail but Faithful (renderer.md §10.4).
+- **Change** keeps what is not given again: the picture without a new file, a given map without a new file. A change of the
+  ground flags gives the cells that have the texture the new flags' bits at once (one undo step, `GridBitPasses`'s rule
+  S 00673050), since the registry has the old flags until the map is opened again.
+- **Remove** says how many cells the texture covers (or at how many places a sound plays) and lets the user pick the base
+  texture that takes its place, the first of the same ground flags at first (as Set map format, §6.4); a sound's places get
+  a base ambient sound or go. The replacement is one undo step, then the content without it.
+- **The Original format** has no own textures or sounds: "New texture…" and "New sound…" are greyed out, Set map format lists
+  each own texture and sound the map uses with a base replacement (a sound by an ambient sound or removed) and notes that
+  the content is not saved, and the content mod goes with the other mods. Check map names cells whose texture and places
+  whose sound no loaded mod has (the map's own content missing), and own entries not loaded yet (`ContentChecks`).
+- **Intents** for script flows and mods: `core.mapeditor.content.texture`, `.preview`, `.sound`, `.remove`
+  ([development.md](../development.md)).
 
 ## 5. Undo [draft]
 
@@ -1777,5 +1858,7 @@ find (§4.2); a direction for deposits, doodads, animals and caves (§3.7); Set 
 mod's own layer, whole, as an example (`tests/TestMods/BeaconMod`). The second is built [implemented, 2026-12-13]: mods a map
 carries or requires, chosen in the editor and loaded for the map alone (§6.1); the question before a map's code runs, and the map
 without it (§6.3); the free game, saves, replays, the command line and rooms on such maps (§6.1, §6.3); C# map scripts, written from the
-editor (§6.2). [TODO] the next: custom textures and one's own sounds (§4.4, §4.2), the environment's extras (§3.3) and the DnG import
-(§6.5); last the handbook and the game's look.
+editor (§6.2). The third brings content of one's own: ground textures made from a picture with generated or given normal and depth
+maps and ambient sounds from a file, kept as a data-only mod the package carries (§4.4, §4.2), and the environment's extras: water
+colour, weather with its spells, the time of day and the sky's values, per map and per zone, with DnG-AdK-Mapedit's presets (§3.3)
+[implemented, 2026-12-13]. [TODO] the DnG import (§6.5), which waits for DnG maps to measure; last the handbook and the game's look.

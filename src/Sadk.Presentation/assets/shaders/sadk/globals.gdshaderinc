@@ -19,6 +19,8 @@ global uniform bool sadk_sky_has_tex;
 global uniform vec3 sadk_sky_background;   // the map's background (fog) colour
 global uniform vec2 sadk_sky_rot;          // cos, sin of the skydome's rotation
 global uniform vec3 sadk_sky_apex;         // the main camera's eye + (0, 15, 0): the original dome's apex
+global uniform vec4 sadk_sky_zenith;       // the remake's: the sky's colour overhead (gamma) and how much of it is named (w)
+global uniform float sadk_sun_disc;        // the remake's: the sun's disc in degrees across (0: none)
 // Time: the presentation clock (stops when the game is paused) and real time, in seconds, wrapped every hour. Shaders
 // read these instead of TIME; a sky shader that read TIME would also re-render its radiance every frame.
 global uniform float sadk_time;

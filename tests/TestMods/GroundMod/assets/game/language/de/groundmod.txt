@@ -1,0 +1,2 @@
+// die Namen des Testmods (Schlüssel TAB Text)
+!groundmod.slate	Schiefer (Testmod)

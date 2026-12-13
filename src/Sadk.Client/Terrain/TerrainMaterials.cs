@@ -7,8 +7,8 @@ namespace Core.Game.Rendering.Terrain;
 /// <summary>
 /// The terrain's materials by map pattern id (renderer.md §10): per drawn pattern a solid material and, when it has a
 /// transition mask, a blend one, made on the main thread from its type's entry (<see cref="TerrainTypes"/>) with the
-/// pattern's values as uniforms (<c>diffuse_tex</c>, <c>normal_tex</c>, <c>has_normal</c>, <c>tex_scale</c>,
-/// <c>nrm_scale</c>, <c>spec</c>, <c>mask_tex</c> on the blend pass, and the environment cube map where the type asks for it).
+/// pattern's values as uniforms (<see cref="TerrainPatternMaterial"/>, <c>mask_tex</c> on the blend pass, and the environment cube
+/// map where the type asks for it).
 /// The workers that make the meshes read a copy (<see cref="ForWorkers"/>), replaced whole when a pattern new to the map adds
 /// materials. A new reflection mode swaps the shaders of the types that have variants for it.
 /// </summary>
@@ -94,6 +94,7 @@ internal sealed class TerrainMaterials
         var type = types.Get(def.Type)!;
         var diffuse = rc.Texture(tex.Texture);
         var normal = rc.Texture(tex.Normal);
+        var depth = rc.Texture(tex.Depth);
         Cubemap? cube = null;
         if (type.EnvironmentCube)
         {
@@ -104,12 +105,7 @@ internal sealed class TerrainMaterials
         {
             var mat = new ShaderMaterial { Shader = ShaderOf(type, pass) };
             shaded.Add((mat, type, pass));
-            mat.SetShaderParameter("diffuse_tex", OrNil(diffuse));
-            mat.SetShaderParameter("normal_tex", OrNil(normal));
-            mat.SetShaderParameter("has_normal", normal is not null);
-            mat.SetShaderParameter("tex_scale", new Vector2(def.TexScale[0], def.TexScale[1]));
-            mat.SetShaderParameter("nrm_scale", new Vector2(def.NrmScale[0], def.NrmScale[1]));
-            mat.SetShaderParameter("spec", new Vector2(def.SpecularIntensity, def.SpecularPower));
+            TerrainPatternMaterial.Set(mat, def, diffuse, normal, depth);
             if (type.EnvironmentCube)
             {
                 mat.SetShaderParameter("env_cube", OrNil(cube));

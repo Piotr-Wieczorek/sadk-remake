@@ -95,3 +95,39 @@ vec3 terrain_debug(vec3 albedo, vec2 uv) {
 // The normal map at a point in the original's axes: rgb the normal, a the mask of the specular light and the ice's
 // bump; flat and unmasked without a map.
 vec4 terrain_normal(vec3 p) { return has_normal ? texture(normal_tex, p.xz * nrm_scale) : vec4(0.5, 0.5, 1.0, 0.0); }
+
+// The depth map of a pattern that has one (terrain_static_data.xml <Pattern depth>, the remake's own attribute; a mod's or a
+// map's own texture, renderer.md §25 item 3): one channel, 1 the drawn surface and 0 parallax_depth world units below it
+// (<Pattern parallaxHeight>), tiled as the normal map. Drawn with parallax occlusion mapping where the terrain detail is a
+// refined one (sadk_terrain_parallax, TerrainLayer.ParallaxGlobal: every detail but Faithful, the cheap setting); flat
+// without a depth map, with a depth of 0 or with the Faithful detail, as every base pattern is. [TODO] what the original's
+// terrain_shader.fx does with parallaxHeight (def+0x7c, read by TerrainPatterns_RegisterFromXml S 006bade0): not read yet.
+uniform sampler2D depth_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform bool has_depth;
+uniform float parallax_depth = 0.0;
+global uniform bool sadk_terrain_parallax;
+const int TERRAIN_PARALLAX_STEPS = 16;
+
+// The point, in the original's axes, whose texels the eye's ray through p meets first below the drawn surface (p itself
+// without parallax). The ground is taken as level under the ray: its slope is small against the ray's at the camera's
+// heights.
+vec3 terrain_parallax(vec3 p, vec3 cam) {
+	if (!has_depth || !sadk_terrain_parallax || parallax_depth <= 0.0) return p;
+	vec3 v = normalize(cam - p);
+	vec2 run = -v.xz / max(v.y, 0.2);
+	vec2 uv = p.xz * nrm_scale;
+	vec2 gx = dFdx(uv), gy = dFdy(uv);
+	float step = parallax_depth / float(TERRAIN_PARALLAX_STEPS);
+	float d = 0.0;
+	float surf = (1.0 - textureGrad(depth_tex, uv, gx, gy).r) * parallax_depth;
+	float prev_d = 0.0, prev_surf = surf;
+	for (int i = 0; i < TERRAIN_PARALLAX_STEPS && surf > d; i++) {
+		prev_d = d;
+		prev_surf = surf;
+		d += step;
+		surf = (1.0 - textureGrad(depth_tex, uv + run * d * nrm_scale, gx, gy).r) * parallax_depth;
+	}
+	float a = prev_surf - prev_d, b = surf - d;
+	float hit = d <= 0.0 ? 0.0 : mix(prev_d, d, clamp(a / max(a - b, 1e-5), 0.0, 1.0));
+	return vec3(p.x + run.x * hit, p.y, p.z + run.y * hit);
+}

@@ -60,7 +60,9 @@ public sealed partial class GameSettings
             return new XDocument(new XElement("Missing"));
         }
 
-        s.ReadGraphics(Doc("graphics.xml"));
+        var graphics = Doc("graphics.xml");
+        s.ReadGraphics(graphics);
+        s.ReadDaytime(graphics);
         s.ReadTerrainPatterns(Doc("terrain_static_data.xml"));
         s.ReadLandscapeElements(Doc("map_objects.xml"));
         s.ReadAnimals(Doc("animals.xml"));

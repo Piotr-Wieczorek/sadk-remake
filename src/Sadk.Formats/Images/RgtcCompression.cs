@@ -40,6 +40,34 @@ public static class RgtcCompression
     }
 
     /// <summary>
+    /// One channel of <c>image</c> (0 red, the default) as BC4 (DXGI_FORMAT_BC4_UNORM): one 8-byte block per 4 x 4 texels, encoded as
+    /// each of BC5's two blocks is. A depth map is stored so (docs/remake/assets.md §6.2).
+    /// </summary>
+    public static byte[] EncodeBc4(RgbaImage image, int channel = 0)
+    {
+        int bw = Math.Max(1, (image.Width + 3) / 4), bh = Math.Max(1, (image.Height + 3) / 4);
+        var o = new byte[bw * bh * 8];
+        void Row(int by)
+        {
+            var st = new State();
+            var v = st.V;
+            for (int bx = 0; bx < bw; bx++)
+            {
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 4; x++)
+                    {
+                        int sx = Math.Min(bx * 4 + x, image.Width - 1), sy = Math.Min(by * 4 + y, image.Height - 1);
+                        v[y * 4 + x] = image.Pixels[(sy * image.Width + sx) * 4 + channel];
+                    }
+                EncodeBlock(st, o.AsSpan((by * bw + bx) * 8, 8));
+            }
+        }
+        if (bw * bh >= 2048) Parallel.For(0, bh, Row);
+        else for (int by = 0; by < bh; by++) Row(by);
+        return o;
+    }
+
+    /// <summary>
     /// The eight palette values of end points (e0, e1): eight steps if e0 &gt; e1 (integer division as the reference
     /// decoders), else six and 0 and 255.
     /// </summary>
@@ -169,6 +197,27 @@ public static class RgtcCompression
         ulong bits = 0;
         for (int i = 0; i < 6; i++) bits |= (ulong)blk[2 + i] << (8 * i);
         return pal[(int)(bits >> (3 * texel) & 7)];
+    }
+
+    /// <summary>
+    /// BC4 to RGBA: the value in red, green and blue 0, alpha 255 (what GPUs sample).
+    /// </summary>
+    public static RgbaImage DecodeBc4(ReadOnlySpan<byte> data, int width, int height)
+    {
+        int bw = Math.Max(1, (width + 3) / 4), bh = Math.Max(1, (height + 3) / 4);
+        if (data.Length < bw * bh * 8) throw new InvalidDataException($"BC4 data of {data.Length} bytes for {width} x {height}");
+        var img = new RgbaImage(width, height);
+        var p = img.Pixels;
+        for (int i = 0; i < width * height; i++) p[i * 4 + 3] = 255;
+        for (int by = 0; by < bh; by++)
+            for (int bx = 0; bx < bw; bx++)
+            {
+                var blk = data.Slice((by * bw + bx) * 8, 8);
+                for (int y = 0; y < 4 && by * 4 + y < height; y++)
+                    for (int x = 0; x < 4 && bx * 4 + x < width; x++)
+                        p[((by * 4 + y) * width + bx * 4 + x) * 4] = (byte)Value(blk, y * 4 + x);
+            }
+        return img;
     }
 
     /// <summary>

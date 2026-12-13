@@ -26,6 +26,8 @@ public sealed partial class MapEditorMod
             c => new WaterDialog(c))));
         registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(ZonesMode.Id, "!core.mapeditor.mode.zones", 1900, c => new ZonesMode(c))));
         registrations.Add(MapEditorParts.StatusFields.Register(new StatusField(ZoneFieldId, "!" + ZoneFieldId, 900, false, ZoneAt)));
+        // the environment's presets in the original's .bin form (DnG-AdK-Mapedit's among them)
+        registrations.Add(Dialogs.EditorPresets.RegisterReader(EnvironmentPresets.Kind, ".bin", EnvironmentPresets.FromBin));
         MapEditorParts.Opened += ShowEnvironment;
         MapEditorParts.Closing += EnvironmentView.Close;
         registrations.Add(new Unsubscribe(() =>
@@ -84,6 +86,7 @@ public sealed partial class MapEditorMod
             var values = e.Clone();
             values.Spheres.Clear();
             values.Skydome = values.Heading = values.Elevation = 0;
+            values.Extras = new EnvExtras(); // a zone sets none of the remake's additions until the map maker gives it one
             if (p.Partial) values.Sets = EnvFields.Fog;
             e.Spheres.Add(new EnvSphere(p.X, p.Z, p.Inner, Math.Max(p.Outer, p.Inner), values));
         });

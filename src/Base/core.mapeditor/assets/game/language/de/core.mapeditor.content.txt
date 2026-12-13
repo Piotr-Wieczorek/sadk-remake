@@ -1,0 +1,85 @@
+// Die eigenen Texturen und Klänge der Karte (docs/remake/map-editor.md §4.4, §4.2): Schlüssel TAB Text
+!core.mapeditor.content.newtexture	Neue Textur…
+!core.mapeditor.content.newsound	Neuer Klang…
+!core.mapeditor.content.change	Ändern…
+!core.mapeditor.content.remove	Entfernen…
+!core.mapeditor.content.keep	Behalten
+!core.mapeditor.content.noeditor	Im Editor ist keine Karte geöffnet.
+!core.mapeditor.content.reopen	Eine eigene Textur oder ein eigener Klang gehört zur Karte, sobald sie gespeichert und wieder geöffnet ist: Die Karte wird jetzt gespeichert und dort wieder geöffnet, wo du gerade bist. Frühere Änderungen lassen sich danach nicht mehr rückgängig machen. Jede weitere eigene Textur und jeder weitere eigene Klang tut dasselbe, ohne diese Frage.\n\nSpeichern und wieder öffnen?
+!core.mapeditor.content.reopening	Die Karte wird mit ihren eigenen Texturen und Klängen gespeichert und wieder geöffnet.
+!core.mapeditor.content.asked	Warte auf deine Antwort.
+!core.mapeditor.content.texture.made	Die Textur gehört jetzt zur Karte.
+!core.mapeditor.content.sound.made	Der Klang gehört jetzt zur Karte.
+!core.mapeditor.content.changed	Geändert.
+!core.mapeditor.content.removed	Entfernt.
+!core.mapeditor.content.removed.step	Eigene Textur oder eigenen Klang entfernen
+!core.mapeditor.content.flags	Bodeneigenschaften einer eigenen Textur
+!core.mapeditor.content.unknown	Die Karte hat keine eigene Textur und keinen eigenen Klang „{0}“.
+!core.mapeditor.content.needreplacement	Die Karte verwendet sie: Wähle die Grundtextur, die an ihre Stelle tritt.
+!core.mapeditor.content.nopicture	Wähle ein Bild.
+!core.mapeditor.content.nosound	Wähle eine Audiodatei.
+!core.mapeditor.content.noname	Gib ihr einen Namen.
+!core.mapeditor.content.badsound	{0} ist keine Ogg-Vorbis- oder WAVE-Datei, die das Spiel abspielen kann.
+!core.mapeditor.content.badcolour	„{0}“ ist keine Farbe: Schreibe sie als #rrggbb.
+!core.mapeditor.content.making	Die Textur wird erstellt…
+!core.mapeditor.content.shown	Die Textur ist um die Mitte der Ansicht auf dem Boden zu sehen. Nichts ist geändert, bis du auf Behalten drückst.
+!core.mapeditor.content.nothingshown	in der Mitte der Ansicht liegt nichts von der Karte
+// Neue Textur
+!core.mapeditor.content.texture.title	Neue Textur
+!core.mapeditor.content.texture.changing	{0} ändern: Gib nur dort ein neues Bild oder eine neue Karte an, wo sich etwas ändern soll.
+!core.mapeditor.content.name	Name ({0})
+!core.mapeditor.content.name.hint	Der Name in der Liste
+!core.mapeditor.content.picture	Bild
+!core.mapeditor.content.normal	Normal-Map
+!core.mapeditor.content.depthmap	Tiefenkarte
+!core.mapeditor.content.source.none	Keine
+!core.mapeditor.content.source.file	Aus einer Datei
+!core.mapeditor.content.source.generated	Erzeugt
+!core.mapeditor.content.strength	Reliefstärke
+!core.mapeditor.content.strength.about	Wie steil eine erzeugte Normal-Map das Relief macht: höher ist unebener.
+!core.mapeditor.content.tile	Bildgröße auf dem Boden
+!core.mapeditor.content.tile.about	Wie viele Einheiten des Bodens ein Bild bedeckt, bevor es sich wiederholt.
+!core.mapeditor.content.depth	Tiefe
+!core.mapeditor.content.depth.about	Wie tief die Tiefenkarte unter den Boden reicht, in Einheiten des Bodens (0: flach gezeichnet).
+!core.mapeditor.content.look	Aussehen
+!core.mapeditor.content.edge	Rand
+!core.mapeditor.content.edge.n	Rand {0}
+!core.mapeditor.content.ground	Boden
+!core.mapeditor.content.flag.building	Gebäude
+!core.mapeditor.content.flag.building.about	Gebäude dürfen darauf stehen.
+!core.mapeditor.content.flag.mining	Minen
+!core.mapeditor.content.flag.mining.about	Minen dürfen darauf stehen (Gebäude dann nicht).
+!core.mapeditor.content.flag.ship	Schiffsgrund
+!core.mapeditor.content.flag.ship.about	Werften dürfen daran gebaut werden, wo sie weder Baugrund noch gesperrt ist.
+!core.mapeditor.content.flag.planting	Pflanzen
+!core.mapeditor.content.flag.planting.about	Förster und Bauern dürfen darauf pflanzen.
+!core.mapeditor.content.flag.blocked	Gesperrt
+!core.mapeditor.content.flag.blocked.about	Niemand geht darauf, und nichts wird darauf gebaut.
+!core.mapeditor.content.minimap	Farbe auf der Minikarte
+!core.mapeditor.content.show	Auf dem Boden zeigen
+!core.mapeditor.content.hide	Ausblenden
+!core.mapeditor.content.texture.about	Das Bild sollte sich ohne Naht wiederholen; es wird auf eine Zweierpotenz an Breite und Höhe gebracht (höchstens 1024). Eine erzeugte Normal-Map entsteht aus der angegebenen Tiefenkarte oder aus den hellen und dunklen Teilen des Bildes, eine erzeugte Tiefenkarte aus der angegebenen Normal-Map oder aus dem Bild. Die Textur wird als Teil der Karte mit ihr gespeichert und gilt nur im Remake-Format.
+// Neuer Klang
+!core.mapeditor.content.sound.title	Neuer Klang
+!core.mapeditor.content.sound.changing	{0} ändern: Gib nur eine neue Datei an, um seinen Klang zu ersetzen.
+!core.mapeditor.content.sound.file	Audiodatei
+!core.mapeditor.content.sound.file.hint	Eine Ogg-Vorbis- oder WAVE-Datei
+!core.mapeditor.content.range	Reichweite
+!core.mapeditor.content.range.about	Wie weit von seinem Ort der Klang zu hören ist, in Einheiten des Bodens.
+!core.mapeditor.content.volume	Lautstärke
+!core.mapeditor.content.play	Abspielen
+!core.mapeditor.content.stop	Stopp
+!core.mapeditor.content.sound.about	Ein Umgebungsklang spielt in Schleife, wo er platziert ist, wie die des Grundspiels. Er wird als Teil der Karte mit ihr gespeichert und gilt nur im Remake-Format.
+// Entfernen
+!core.mapeditor.content.remove.title	Eigene Textur oder eigenen Klang entfernen
+!core.mapeditor.content.remove.apply	Entfernen
+!core.mapeditor.content.remove.instead	Stattdessen
+!core.mapeditor.content.remove.none	Wähle zuerst eine eigene Textur oder einen eigenen Klang der Karte in der Liste.
+!core.mapeditor.content.remove.texture	{0} bedeckt {1} Felder. Die unten gewählte Textur tritt dort an ihre Stelle.
+!core.mapeditor.content.remove.sound	{0} erklingt an {1} Orten. Der unten gewählte Klang tritt dort an seine Stelle, oder die Orte entfallen.
+!core.mapeditor.content.remove.away	Keiner (die Orte entfallen)
+// Karte prüfen
+!core.mapeditor.content.check.textures	{0} Felder haben eine Textur, die kein geladener Mod hat ({1} Texturen): Die eigenen Texturen der Karte fehlen. Bemale diese Felder mit einer anderen Textur.
+!core.mapeditor.content.check.sounds	{0} Umgebungsklänge sind von einem Klang, den kein geladener Mod hat: Die eigenen Klänge der Karte fehlen. Entferne sie oder platziere einen anderen Klang.
+!core.mapeditor.content.check.notloaded	Diese eigenen Texturen und Klänge sind noch nicht geladen: {0}. Speichere die Karte und öffne sie wieder.
+!core.mapeditor.format.note.owncontent	Die eigenen Texturen und Klänge der Karte werden nicht mehr gespeichert (die Dateien des Originals haben keinen Platz dafür); wo die Karte sie verwendet, treten die oben gewählten Grundtexturen und -klänge an ihre Stelle.

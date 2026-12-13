@@ -48,7 +48,7 @@ public static class ObjectTools
     /// (<see cref="ObjectSection.RemakeOnly"/>) or for an entry only a mod brings (map-editor.md §6.4).
     /// </summary>
     public static string? WhyNot(EditorContext c, ObjectSection section, ObjectEntry? entry) => section.Unavailable
-        ?? (c.Session.Format != MapFormat.Remake && (section.RemakeOnly || entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation))
+        ?? (c.Session.Format != MapFormat.Remake && (section.RemakeOnly || entry?.RemakeOnly == true || entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation))
             ? "!core.mapeditor.remakeonly"
             : null);
 

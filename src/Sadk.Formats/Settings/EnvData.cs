@@ -33,16 +33,22 @@ public sealed class EnvData
     public EnvFields Sets = EnvFields.All;
 
     /// <summary>
+    /// The remake's additions (water colour, weather, sky, the day, the weather's spells; docs/remake/map-editor.md §3.3), each
+    /// named or not; the original's <c>.bin</c> holds none of them.
+    /// </summary>
+    public EnvExtras Extras = new();
+
+    /// <summary>
     /// Local environments of the map (the original's <c>EnvSphere</c>; the editor's zones): the same values, weighted by the
     /// distance of the blend point to a centre.
     /// </summary>
     public List<EnvSphere> Spheres { get; } = new();
 
     /// <summary>
-    /// Whether the environment holds anything only the remake knows: a partial zone or a zone with the smooth blend. The
-    /// original's <c>.bin</c> holds the rest (<see cref="AsOriginal"/>).
+    /// Whether the environment holds anything only the remake knows: a partial zone, a zone with the smooth blend, or an addition
+    /// (<see cref="Extras"/>) of the map's or a zone's. The original's <c>.bin</c> holds the rest (<see cref="AsOriginal"/>).
     /// </summary>
-    public bool HasRemakeParts => Spheres.Any(s => s.Env.Sets != EnvFields.All || s.Blend != EnvBlend.Linear);
+    public bool HasRemakeParts => !Extras.IsEmpty || Spheres.Any(s => s.Env.Sets != EnvFields.All || s.Blend != EnvBlend.Linear || !s.Env.Extras.IsEmpty);
 
     /// <summary>
     /// A copy of every value and zone, nothing shared.
@@ -50,6 +56,7 @@ public sealed class EnvData
     public EnvData Clone()
     {
         var e = CloneValues();
+        e.Extras = Extras.Clone();
         foreach (var s in Spheres) e.Spheres.Add(s.Clone());
         return e;
     }
@@ -63,7 +70,8 @@ public sealed class EnvData
 
     /// <summary>
     /// The environment as the original's <c>.bin</c> holds it (docs/remake/map-editor.md §6.4): every zone carries all its values,
-    /// a value a partial zone does not name taken from the map's, and blends linearly.
+    /// a value a partial zone does not name taken from the map's, and blends linearly; the remake's additions
+    /// (<see cref="Extras"/>) are left out.
     /// </summary>
     public EnvData AsOriginal()
     {
@@ -117,8 +125,8 @@ public sealed class EnvData
     /// The map package's <c>world/environment.xml</c> (docs/remake/assets.md §7): the <c>.bin</c> fields under the names
     /// <c>local_enviroment.xml</c> gives them, floats in their shortest round-trip form, so nothing is lost. The remake's own
     /// (docs/remake/map-editor.md §3.3): a partial zone's <c>&lt;Values&gt;</c> carries only the attributes it names, and a zone
-    /// with the smooth blend says <c>blend="smooth"</c>; an environment without them is written as the converter has always
-    /// written it.
+    /// with the smooth blend says <c>blend="smooth"</c>, and the additions (<see cref="EnvExtras"/>) follow a <c>&lt;Values&gt;</c> as
+    /// elements of their own; an environment without them is written as the converter has always written it.
     /// </summary>
     public XElement ToXml()
     {
@@ -127,6 +135,7 @@ public sealed class EnvData
             new XAttribute("lightheading", Heading),
             new XAttribute("lightelevation", Elevation));
         root.Add(ValuesXml(this, EnvFields.All));
+        Extras.Write(root);
         foreach (var s in Spheres)
         {
             var e = new XElement("Sphere",
@@ -135,6 +144,7 @@ public sealed class EnvData
                 new XAttribute("outerRadius", Float(s.Outer)));
             if (s.Blend == EnvBlend.Smooth) e.Add(new XAttribute("blend", "smooth"));
             e.Add(ValuesXml(s.Env, s.Env.Sets));
+            s.Env.Extras.Write(e);
             root.Add(e);
         }
         return root;
@@ -148,12 +158,15 @@ public sealed class EnvData
     {
         int I(string n) => int.Parse((string?)root.Attribute(n) ?? "0", System.Globalization.CultureInfo.InvariantCulture);
         var env = ReadValues(root.Element("Values")!, new EnvData { Skydome = I("skydomeindex"), Heading = I("lightheading"), Elevation = I("lightelevation") }, false);
+        env.Extras = EnvExtras.Read(root);
         foreach (var s in root.Elements("Sphere"))
         {
             var c = GameSettings.Floats((string)s.Attribute("center")!);
             var blend = string.Equals((string?)s.Attribute("blend"), "smooth", StringComparison.OrdinalIgnoreCase) ? EnvBlend.Smooth : EnvBlend.Linear;
+            var values = ReadValues(s.Element("Values") ?? new XElement("Values"), new EnvData(), true);
+            values.Extras = EnvExtras.Read(s);
             env.Spheres.Add(new EnvSphere(c[0], c[1], GameSettings.Floats((string)s.Attribute("innerRadius")!)[0],
-                GameSettings.Floats((string)s.Attribute("outerRadius")!)[0], ReadValues(s.Element("Values") ?? new XElement("Values"), new EnvData(), true), blend));
+                GameSettings.Floats((string)s.Attribute("outerRadius")!)[0], values, blend));
         }
         return env;
     }

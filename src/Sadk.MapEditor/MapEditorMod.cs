@@ -68,6 +68,7 @@ public sealed partial class MapEditorMod : IClientMod
         LoadPlaced(own);
         LoadMods(own);
         LoadScripts(own);
+        LoadContent(own);
         ToolsLoaded(ctx);
     }
 
@@ -94,6 +95,8 @@ public sealed partial class MapEditorMod : IClientMod
     partial void LoadMods(List<IDisposable> registrations);
     // version 3, round 2: a map's C# script (MapEditorMod.Scripts.cs)
     partial void LoadScripts(List<IDisposable> registrations);
+    // version 3, round 3: the map's own textures and sounds (MapEditorMod.Content.cs)
+    partial void LoadContent(List<IDisposable> registrations);
 
     public void OnUnload(ModContext ctx)
     {

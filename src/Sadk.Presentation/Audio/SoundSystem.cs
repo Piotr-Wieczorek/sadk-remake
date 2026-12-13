@@ -35,6 +35,7 @@ public sealed class SoundSystem : IEffectSounds
         Music = new MusicPlayer(this, output);
         Playlist = new SoundPlaylist(this, output);
         Voice = new VoiceOverPlayer(this, output);
+        Loops = new SoundLoops(this, output);
     }
 
     /// <summary>
@@ -86,6 +87,11 @@ public sealed class SoundSystem : IEffectSounds
     /// <c>+0xa0</c>: the voice-over.
     /// </summary>
     public VoiceOverPlayer Voice { get; }
+
+    /// <summary>
+    /// The loops their owners hold at a volume of their own (a map's weather; the remake's own).
+    /// </summary>
+    public SoundLoops Loops { get; }
 
     /// <summary>
     /// Each sound the system starts, for <c>--trace-audio</c> and tests: <c>(player, record id, sound id)</c>.
@@ -220,6 +226,7 @@ public sealed class SoundSystem : IEffectSounds
         if (!Enabled) return;
         Effects.SetPausedAll(true);
         Emitters.SetPausedAll(true);
+        Loops.SetPausedAll(true);
         Voice.SetPaused(true);
     }
 
@@ -231,6 +238,7 @@ public sealed class SoundSystem : IEffectSounds
         if (!Enabled) return;
         Effects.SetPausedAll(false);
         Emitters.SetPausedAll(false);
+        Loops.SetPausedAll(false);
         Voice.SetPaused(false);
     }
 
@@ -259,6 +267,7 @@ public sealed class SoundSystem : IEffectSounds
         Playlist.Reset();
         Effects.StopAll();
         Emitters.Clear();
+        Loops.StopAll();
         Music.StopAll();
         Ui.StopAll();
         Voice.Stop();

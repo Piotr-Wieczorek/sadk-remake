@@ -134,3 +134,12 @@
 !core.game.mapscript.errors	The script of the map {0} has errors, so the match does not start. Its author can correct them in the map editor (Edit, Scripts).
 !core.game.mapscript.notallowed	This map's script runs in this match for all players, and its code was not let in on this computer.
 !core.game.mapscript.failed	Error in the map's script
+!core.game.environment.weather	Maps' weather
+!core.game.environment.weather.Full	Full
+!core.game.environment.weather.Low	Low (fewer particles)
+!core.game.environment.weather.Off	Off
+!core.game.environment.day	Maps' time of day runs
+!core.game.weather.rain	Rain
+!core.game.weather.snow	Snow
+!core.game.weather.dust	Dust
+!core.game.weather.fog	Fog banks

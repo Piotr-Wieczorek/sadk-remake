@@ -14,6 +14,9 @@ void fragment() {
 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 p = sadk_to_d3d(wpos);
+	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
+	// a pattern with a depth map: the point the eye sees below the surface (common: terrain_parallax; p itself otherwise)
+	p = terrain_parallax(p, cam);
 	if (sadk_terrain_normal_on && baked_weight > 0.0) {
 		// the baked smooth normal in place of the interpolated one where the level keeps every height sample (common:
 		// terrain_light_normal), its tangent made as the vertices' ((n x X) x n)
@@ -22,7 +25,6 @@ void fragment() {
 		TANGENT = normalize((VIEW_MATRIX * vec4(cross(cross(n, vec3(1.0, 0.0, 0.0)), n), 0.0)).xyz);
 		BINORMAL = cross(NORMAL, TANGENT);
 	}
-	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
 	vec4 d = texture(diffuse_tex, uv);
 	vec4 mask = texture(mask_tex, UV2 + 0.5 / vec2(textureSize(mask_tex, 0)));

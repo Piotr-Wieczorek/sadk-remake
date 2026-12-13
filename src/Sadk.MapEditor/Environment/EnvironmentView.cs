@@ -20,7 +20,8 @@ public sealed class EnvironmentView
 
     readonly EditorContext c;
     readonly bool shownAtFirst;
-    int selected = -1;
+    int selected = -1, selectedHour = -1;
+    double previewMinute;
     bool probe;
     SceneTree? tree;
 
@@ -37,6 +38,8 @@ public sealed class EnvironmentView
         c.Session.History.Changed += FollowWater;
         tree = c.Marks.IsInsideTree() ? c.Marks.GetTree() : null;
         if (tree is not null) tree.ProcessFrame += Frame;
+        // the maker sees what the map makes: its day and weather whatever the options say
+        if (Layer is { } layer) layer.ShowAll = true;
         Show();
         FollowWater();
     }
@@ -70,14 +73,71 @@ public sealed class EnvironmentView
             value = value < 0 || value >= State.Env.Spheres.Count ? -1 : value;
             if (value == selected) return;
             selected = value;
+            if (value >= 0 && selectedHour >= 0)
+            {
+                selectedHour = -1;
+                ShowPreview();
+            }
             SelectedChanged?.Invoke();
         }
     }
 
     /// <summary>
-    /// The chosen zone changed.
+    /// The chosen zone or hour changed.
     /// </summary>
     public event Action? SelectedChanged;
+
+    /// <summary>
+    /// The chosen hour of the map's day (its index in <see cref="EnvDay.Hours"/>), or −1; choosing one leaves the zones' choice and
+    /// shows the map at that hour.
+    /// </summary>
+    public int SelectedHour
+    {
+        get => selectedHour;
+        set
+        {
+            int count = State.Env.Extras.Day?.Hours.Count ?? 0;
+            value = value < 0 || value >= count ? -1 : value;
+            if (value == selectedHour) return;
+            selectedHour = value;
+            if (value >= 0) selected = -1;
+            ShowPreview();
+            SelectedChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The minute of a match the map view shows (map-editor.md §3.3, the preview of the day and the weather; 0 at first): the hour
+    /// the day has then, and the spells' weather then, drawn as an offline match on this map draws it.
+    /// </summary>
+    public double PreviewMinute
+    {
+        get => previewMinute;
+        set
+        {
+            previewMinute = Math.Max(0, value);
+            ShowPreview();
+            PreviewChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The preview's minute changed.
+    /// </summary>
+    public event Action? PreviewChanged;
+
+    /// <summary>
+    /// The environment layer of the map view, or null.
+    /// </summary>
+    public MapEnvironmentLayer? EnvironmentLayer => Layer;
+
+    void ShowPreview()
+    {
+        if (Layer is not { } l) return;
+        l.Preview = previewMinute * 60;
+        var hours = State.Env.Extras.Day?.Hours;
+        l.HourShown = selectedHour >= 0 && hours is not null && selectedHour < hours.Count ? hours[selectedHour].Hour : null;
+    }
 
     /// <summary>
     /// The probe (map-editor.md §3.3): the map view is lit by the environment at the cursor instead of the camera's focus.
@@ -98,6 +158,8 @@ public sealed class EnvironmentView
     void Show()
     {
         if (Selected >= State.Env.Spheres.Count) Selected = -1;
+        if (selectedHour >= (State.Env.Extras.Day?.Hours.Count ?? 0)) SelectedHour = -1;
+        ShowPreview();
         var env = !shownAtFirst && !State.Own ? null : State.Env;
         if (env is null && c.Shown.Environment is null) return;
         c.Shown.Environment = env;
@@ -135,6 +197,9 @@ public sealed class EnvironmentView
         if (Layer is { } l)
         {
             l.Probe = null;
+            l.ShowAll = false;
+            l.HourShown = null;
+            l.Preview = 0;
         }
     }
 }

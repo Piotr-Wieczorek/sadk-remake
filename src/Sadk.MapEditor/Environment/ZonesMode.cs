@@ -135,6 +135,7 @@ public sealed class ZonesMode : EditorMode
             var values = env.Clone();
             values.Spheres.Clear();
             values.Skydome = values.Heading = values.Elevation = 0;
+            values.Extras = new EnvExtras(); // a zone sets none of the remake's additions until the map maker gives it one
             env.Spheres.Add(new EnvSphere(at.X, at.Z, inner, outer, values));
         }, $"drag {gesture}");
         view.Selected = index;

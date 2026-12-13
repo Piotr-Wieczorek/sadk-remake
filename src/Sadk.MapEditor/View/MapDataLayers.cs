@@ -317,7 +317,8 @@ public static class MapDataLayers
         registry.TryGetById(kind, id, out var e) ? e.Definition as T : null;
 
     /// <summary>
-    /// The property script's name (<c>xx_setName</c>) of a kind's original id; the id in hex when the registry has none.
+    /// The property script's name (<c>xx_setName</c>) of a kind's original id (a text key, as a mod's <c>!mod.key</c>, looked up);
+    /// the id in hex when the registry has none.
     /// </summary>
     public static string Name(Registry registry, string kind, int id)
     {
@@ -333,7 +334,7 @@ public static class MapDataLayers
             HarbourDef d => d.Name,
             SoundDef d => d.Name,
             _ => e.Key,
-        } is { Length: > 0 } name ? name : e.Key;
+        } is { Length: > 0 } name ? Locale.Localize(name) : e.Key;
     }
 
     /// <summary>

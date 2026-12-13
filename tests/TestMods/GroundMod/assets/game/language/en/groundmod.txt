@@ -1,0 +1,2 @@
+// the ground texture test mod's names (key TAB text)
+!groundmod.slate	Slate (test mod)

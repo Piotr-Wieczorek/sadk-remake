@@ -134,3 +134,12 @@
 !core.game.mapscript.errors	Das Skript der Karte {0} hat Fehler, darum startet die Partie nicht. Wer die Karte gemacht hat, kann sie im Karteneditor beheben (Bearbeiten, Skripte).
 !core.game.mapscript.notallowed	Das Skript dieser Karte läuft in dieser Partie bei allen Spielern, und ihr Code wurde auf diesem Computer nicht zugelassen.
 !core.game.mapscript.failed	Fehler im Skript der Karte
+!core.game.environment.weather	Wetter der Karten
+!core.game.environment.weather.Full	Voll
+!core.game.environment.weather.Low	Wenig (weniger Teilchen)
+!core.game.environment.weather.Off	Aus
+!core.game.environment.day	Tageszeit der Karten läuft
+!core.game.weather.rain	Regen
+!core.game.weather.snow	Schnee
+!core.game.weather.dust	Staub
+!core.game.weather.fog	Nebelbänke

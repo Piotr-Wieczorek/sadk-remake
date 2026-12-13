@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Presets of the environment dialog for the hours of a map's day (docs/remake/map-editor.md §3.3): the light of a time of day
+     to choose an hour of the day with (the dialog's presets row with an hour chosen, or core.mapeditor.environment.hour?preset=).
+     The remake's own design values; the original's daytimes.xml carries the same light at every hour. The DnG-AdK-Mapedit presets
+     beside them are .bin files read as a map's environment (EnvironmentPresets). -->
+<Presets>
+  <Preset id="core.mapeditor.dawn" name="!core.mapeditor.environment.preset.dawn" skydomeindex="0" lightheading="90" lightelevation="15">
+    <Values background="0.75 0.7 0.75" lightambient="0.5 0.45 0.55" lightcolor="1 0.75 0.6" shadowIntensity="0.6" fog="100 240"/>
+  </Preset>
+  <Preset id="core.mapeditor.evening" name="!core.mapeditor.environment.preset.evening" skydomeindex="0" lightheading="260" lightelevation="12">
+    <Values background="0.85 0.6 0.45" lightambient="0.45 0.38 0.45" lightcolor="1 0.62 0.35" shadowIntensity="0.7" fog="120 260"/>
+  </Preset>
+  <Preset id="core.mapeditor.night" name="!core.mapeditor.environment.preset.night" skydomeindex="1" lightheading="120" lightelevation="35">
+    <Values background="0.12 0.15 0.25" lightambient="0.22 0.25 0.38" lightcolor="0.35 0.42 0.65" shadowIntensity="0.6" fog="80 220"/>
+  </Preset>
+</Presets>

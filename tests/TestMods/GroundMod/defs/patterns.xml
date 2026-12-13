@@ -1,0 +1,6 @@
+<Defs>
+  <!-- the pattern: what may stand and grow on it, its minimap colour, and the name of the <Pattern> that draws it (GfxName) -->
+  <Pattern key="groundmod.slate" Name="!groundmod.slate" GfxName="groundmod.slate" ForBuilding="true" ForPlanting="true">
+    <MiniMapColor R="104" G="112" B="128" A="255"/>
+  </Pattern>
+</Defs>

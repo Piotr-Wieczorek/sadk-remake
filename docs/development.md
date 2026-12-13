@@ -825,6 +825,17 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.mods.set {mod, use, accepts?}` | Edit, Mods of this map without the window (map-editor.md §6.1): `use` is `none`, `carried` or `required`, `accepts` the version range; saves and opens the map again without asking when it then needs another mod set |
 | `core.mapeditor.scripts.new {name?}` | Edit, Scripts…, New script without the dialog: the template under `script/` (`Start` without a name), one undo step (map-editor.md §6.2); the dialog is `core.mapeditor.dialog?id=core.mapeditor.scripts` |
 | `core.mapeditor.scripts.add {file, name?}`, `.remove {name}` | a `.cs` file of the disk into the map's scripts (in place of one of that name), or one out of them; one undo step |
+| `core.mapeditor.content.texture {name?, picture?, normal?, depth?, strength?, tile?, depthunits?, type?, edge?, blocked?, building?, mining?, ship?, planting?, colour?, key?}` | New texture without the dialog (map-editor.md §4.4): a texture of the map's own from a picture file, `normal` and `depth` each `none`, `generated` (the default) or a file, `tile` the world units one picture covers, `depthunits` the parallax depth, `edge` the transition from 1, the ground flags `true`/`false`, `colour` `#rrggbb`; with `key` the own texture of that key changed (what is not given kept); saves and opens the map again without asking |
+| `core.mapeditor.content.preview {…}` | the New texture dialog opened with the same values and the texture shown on the ground around the view's centre (the test patch); nothing kept |
+| `core.mapeditor.content.sound {name?, file?, range?, volume?, key?}` | New sound without the dialog (map-editor.md §4.2): an ambient sound of the map's own from an Ogg Vorbis or WAVE file, or with `key` the own sound of that key changed; saves and opens the map again without asking |
+| `core.mapeditor.content.remove {key, replacement?}` | an own texture or sound removed, its places given the base entry of the registry key `replacement` (a texture that the map uses needs one; a sound's places go without one); saves and opens the map again without asking |
+| `core.mapeditor.environment.water {r, g, b, strength?, zone?}` | the water colour of the map (`zone` −1, the default) or of a zone (its index from 0), `strength` 0 takes it away; one undo step, Remake format only (map-editor.md §3.3) |
+| `core.mapeditor.environment.weather {kind, strength?, wind?, windSpeed?, zone?}` | the standing weather of the map or a zone (a kind of core.game's `shaders/weather/weather.xml`; empty: none) |
+| `core.mapeditor.environment.spell {kind, from, length, strength?, wind?, windSpeed?}` | a weather spell added to the map's (minutes of the match's clock) |
+| `core.mapeditor.environment.day {length?, start?, fixed?, off?}` | the map's day: its length in minutes, the start hour, a fixed hour (−1: none); `off` takes it away |
+| `core.mapeditor.environment.hour {hour, preset?}` | an hour of the day with an environment preset's values (`core.mapeditor.evening`, a DnG preset such as `Autumn`) or the light shown at that hour |
+| `core.mapeditor.environment.preset {id}` | an environment preset's values as the map's own (the zones stay) |
+| `core.mapeditor.environment.preview {minute}` | the minute of a match the view shows: the day's hour and the spells' weather then |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

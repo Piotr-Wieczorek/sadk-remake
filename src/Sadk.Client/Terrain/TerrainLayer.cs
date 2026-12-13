@@ -56,6 +56,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public const string EyeGlobal = "sadk_terrain_eye", MorphGlobal = "sadk_terrain_morph", DebugGlobal = "sadk_terrain_debug",
         NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on",
+        // whether a pattern's depth map is drawn with parallax (common.gdshaderinc terrain_parallax): with every terrain detail but Faithful
+        ParallaxGlobal = "sadk_terrain_parallax",
         FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels", LevelsOnGlobal = "sadk_terrain_levels_on";
 
     /// <summary>
@@ -272,6 +274,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         renderer.AddChild(root);
         RequestMirror();
         RenderGlobals.Set(MorphGlobal, !chain.Faithful);
+        RenderGlobals.Set(ParallaxGlobal, !chain.Faithful);
         // the levels that keep every height sample (renderer.md §10.2): the baked normals light only them; a coarser level
         // is lit by its own vertices' normals interpolated, as the original lights each level with the stored normals of
         // the height samples it keeps (rendering.md §3.3, TerrainDrawBatch::AddPatch S 006bd940)

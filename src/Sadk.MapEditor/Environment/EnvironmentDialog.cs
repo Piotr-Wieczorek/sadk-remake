@@ -23,17 +23,21 @@ namespace Core.MapEditor;
 /// The remake's own, greyed "Remake format only" in the Original format: a zone names only the values it is ticked for (a
 /// partial zone) and blends linearly or along a smooth curve.</item>
 /// <item><b>Probe</b>: the map view lit by the environment at the cursor instead of the camera's focus.</item>
+/// <item><b>The remake's additions</b> (tabs of their own, greyed "Remake format only" in the Original format; the
+/// <c>EnvironmentDialog.Extras.cs</c> part): the water's colour and the sky's values for the map and each zone, the weather and its
+/// spells, the day's hours (chosen in the list as the zones are, their light edited on the Light tab), and the preview of a match's
+/// minute.</item>
 /// <item><b>Presets</b> of kind <c>environment</c>: the map's own values (not its zones); and the game's default
 /// (<c>local_enviroment.xml</c>, <c>MapEnvData::LoadDefaultsXml</c> S 006aec60) taken over by a button.</item>
 /// </list>
 /// The original's editor has no page for the environment (map-editor-devtools.md); the dialog is the remake's own.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.mapeditor.environment.title")
+public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.mapeditor.environment.title")
 {
     public const string DialogId = "core.mapeditor.environment";
 
-    const string PresetKindName = "environment";
+    const string PresetKindName = EnvironmentPresets.Kind;
 
     EnvironmentView? view;
     string? previousMode;
@@ -53,7 +57,7 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
     protected override bool CanCollect => false;
     protected override bool HasApply => false;
     protected override string? PresetKind => PresetKindName;
-    protected override Vector2I Size => new(560, 760);
+    protected override Vector2I Size => new(600, 820);
 
     EnvironmentState State => view!.State;
 
@@ -66,7 +70,7 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
 
         // the targets: the map and its zones
         list = new ItemList { CustomMinimumSize = new Vector2(0, 110), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, SelectMode = ItemList.SelectModeEnum.Single };
-        list.ItemSelected += i => { if (!filling) view.Selected = (int)i - 1; };
+        list.ItemSelected += i => { if (!filling) Choose((int)i); };
         box.AddChild(list);
         var buttons = new HBoxContainer();
         var add = Button("!core.mapeditor.environment.addzone");
@@ -83,7 +87,11 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
             TooltipText = Locale.Fetch("!core.mapeditor.environment.probe.tip") };
         probe.Toggled += on => view.Probe = on;
         box.AddChild(probe);
-        box.AddChild(new HSeparator());
+        tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        box.AddChild(tabs);
+        var lightTab = new VBoxContainer { Name = Locale.Fetch("!core.mapeditor.environment.tab.light") };
+        tabs.AddChild(lightTab);
+        box = lightTab;
 
         // the map's own: sky dome and light
         skydome = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
@@ -131,6 +139,9 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
         reset.TooltipText = Locale.Fetch("!core.mapeditor.environment.default.tip");
         reset.Pressed += TakeDefault;
         box.AddChild(reset);
+        BuildExtras(tabs);
+        box = (VBoxContainer)tabs.GetParent();
+        box.AddChild(PreviewRow());
 
         State.Changed += Fill;
         view.SelectedChanged += Fill;
@@ -145,6 +156,7 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
     protected override void OnClosing()
     {
         if (view is null) return;
+        view.PreviewChanged -= FillPreview;
         State.Changed -= Fill;
         view.SelectedChanged -= Fill;
         Context.Session.FormatChanged -= Fill;
@@ -206,11 +218,18 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
 
     // ── Changes ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    string Target => view!.Selected < 0 ? "map" : $"zone {view.Selected}";
+    string Target => view!.SelectedHour >= 0 ? $"hour {view.SelectedHour}" : view.Selected < 0 ? "map" : $"zone {view.Selected}";
 
+    // a value of the map's own (the sky dome, the light's direction), or of the chosen hour's
     void Edit(string what, Action<EnvData> change, bool map)
     {
         if (filling) return;
+        int h = view!.SelectedHour;
+        if (h >= 0)
+        {
+            State.Change(StepName(what), e => { if (e.Extras.Day is { } d && h < d.Hours.Count) change(d.Hours[h].Values); }, $"{Target} {what}");
+            return;
+        }
         State.Change(StepName(what), change, map ? $"map {what}" : $"{Target} {what}");
     }
 
@@ -218,10 +237,14 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
     void EditValues(string what, Action<EnvData> change)
     {
         if (filling) return;
-        int k = view!.Selected;
+        int k = view!.Selected, h = view.SelectedHour;
         State.Change(StepName(what), e =>
         {
-            if (k < 0 || k >= e.Spheres.Count) change(e);
+            if (h >= 0)
+            {
+                if (e.Extras.Day is { } d && h < d.Hours.Count) change(d.Hours[h].Values);
+            }
+            else if (k < 0 || k >= e.Spheres.Count) change(e);
             else
             {
                 var z = e.Spheres[k].Env;
@@ -261,6 +284,7 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
             var values = e.Clone();
             values.Spheres.Clear();
             values.Skydome = values.Heading = values.Elevation = 0;
+            values.Extras = new EnvExtras(); // a zone sets none of the remake's additions until the map maker gives it one
             e.Spheres.Add(new EnvSphere(x, z, r, 2 * r, values));
         });
         view!.Selected = index;
@@ -305,15 +329,27 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
 
     protected override XElement? SavePreset()
     {
-        var e = State.Env.Clone();
+        int h = view!.SelectedHour;
+        var e = h >= 0 && State.Env.Extras.Day is { } d && h < d.Hours.Count ? d.Hours[h].Values.Clone() : State.Env.Clone();
         e.Spheres.Clear();
         return e.ToXml();
     }
 
+    // a preset's values into the map's own or the chosen hour's; the additions it names (not the zones') into the map's, in the
+    // Remake format
     protected override void LoadPreset(XElement body)
     {
-        var p = EnvData.FromXml(body);
-        State.Change("!core.mapeditor.environment.step.preset", e => TakeValues(e, p, sky: true));
+        var p = (body.Name == "Environment" ? body : body.Element("Environment") ?? body) is var root && root.Element("Values") is not null
+            ? EnvData.FromXml(root) : null;
+        if (p is null) return;
+        int h = view!.SelectedHour;
+        bool remake = Context.Session.Format != MapFormat.Original;
+        State.Change("!core.mapeditor.environment.step.preset", e =>
+        {
+            if (h >= 0 && e.Extras.Day is { } d && h < d.Hours.Count) TakeValues(d.Hours[h].Values, p, sky: true);
+            else TakeValues(e, p, sky: true);
+            if (remake && h < 0) TakeExtras(e.Extras, p.Extras);
+        });
     }
 
     // ── Showing the state ────────────────────────────────────────────────────────────────────────────────────────────
@@ -325,26 +361,30 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
         try
         {
             var env = State.Env;
-            int k = view.Selected;
+            int k = view.Selected, hourAt = view.SelectedHour;
+            var hours = env.Extras.Day?.Hours ?? [];
             list.Clear();
             list.AddItem(Locale.Fetch("!core.mapeditor.environment.map"));
             for (int i = 0; i < env.Spheres.Count; i++)
             {
                 var z = env.Spheres[i];
                 list.AddItem(string.Format(CultureInfo.InvariantCulture, Locale.Fetch("!core.mapeditor.environment.zone"), i + 1,
-                    z.CentreX, z.CentreZ, z.Inner, z.Outer) + (z.Env.Sets != EnvFields.All ? " *" : ""));
+                    z.CentreX, z.CentreZ, z.Inner, z.Outer) + (z.Env.Sets != EnvFields.All || !z.Env.Extras.IsEmpty ? " *" : ""));
             }
-            list.Select(k + 1);
+            foreach (var hour in hours) list.AddItem(string.Format(CultureInfo.InvariantCulture, Locale.Fetch("!core.mapeditor.environment.hour"), HourText(hour.Hour)));
+            list.Select(hourAt >= 0 ? 1 + env.Spheres.Count + hourAt : k + 1);
             removeZone!.Disabled = k < 0;
             onMap!.ButtonPressed = Context.ModeId == ZonesMode.Id;
             mapRows!.Visible = k < 0;
             zoneRows!.Visible = k >= 0;
             bool original = Context.Session.Format == MapFormat.Original;
             remakeNote!.Visible = k >= 0 && original;
-            skydome!.Select(env.Skydome >= 0 && env.Skydome < skydome.ItemCount ? env.Skydome : -1);
-            heading!.Value = env.Heading;
-            elevation!.Value = env.Elevation;
-            var values = env;
+            // an hour's light stands where the map's own does
+            var own = hourAt >= 0 && hourAt < hours.Count ? hours[hourAt].Values : env;
+            skydome!.Select(own.Skydome >= 0 && own.Skydome < skydome.ItemCount ? own.Skydome : -1);
+            heading!.Value = own.Heading;
+            elevation!.Value = own.Elevation;
+            var values = own;
             if (k >= 0)
             {
                 var z = env.Spheres[k];
@@ -359,7 +399,7 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
                 blend.TooltipText = original ? Locale.Fetch("!core.mapeditor.remakeonly") : "";
             }
             // a value a zone does not name shows the map's
-            EnvData Shown(EnvFields f) => (values.Sets & f) != 0 ? values : env;
+            EnvData Shown(EnvFields f) => (values.Sets & f) != 0 ? values : own;
             background!.Color = ColourOf(Shown(EnvFields.Background).Background);
             ambient!.Color = ColourOf(Shown(EnvFields.Ambient).Ambient);
             light!.Color = ColourOf(Shown(EnvFields.LightColor).LightColor);
@@ -376,7 +416,39 @@ public sealed class EnvironmentDialog(EditorContext c) : EditDialog(c, "!core.ma
                 box.Disabled = k < 0 || (original && box.ButtonPressed);
                 box.TooltipText = Locale.Fetch(original ? "!core.mapeditor.remakeonly" : "!core.mapeditor.environment.names.tip");
             }
+            // an hour of the day is the remake's own: in the Original format its light can only be looked at
+            bool hourLocked = hourAt >= 0 && original;
+            foreach (var c in new Control[] { skydome, heading, elevation, background, ambient, light, shadow, fogStart, fogEnd })
+                SetLocked(c, hourLocked);
+            FillExtras(original);
         }
         finally { filling = false; }
+    }
+
+    // the list's line: the map, a zone, or an hour of the day
+    void Choose(int line)
+    {
+        int zones = State.Env.Spheres.Count;
+        if (line <= zones)
+        {
+            view!.SelectedHour = -1;
+            view.Selected = line - 1;
+        }
+        else view!.SelectedHour = line - 1 - zones;
+    }
+
+    static string HourText(float hour)
+    {
+        int minutes = (int)MathF.Round(EnvDay.Wrap(hour) * 60) % (24 * 60);
+        return $"{minutes / 60:00}:{minutes % 60:00}";
+    }
+
+    static void SetLocked(Control c, bool locked)
+    {
+        switch (c)
+        {
+            case SpinBox spin: spin.Editable = !locked; break;
+            case BaseButton button: button.Disabled = locked; break;
+        }
     }
 }

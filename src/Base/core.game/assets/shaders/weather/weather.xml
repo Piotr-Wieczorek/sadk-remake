@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kinds of weather a map names (docs/remake/renderer.md §11.3, map-editor.md §3.3; the remake's own: the original keeps an
+     environment particle layer it never makes, rendering.md §3.13), a presentation document that mods patch like any other
+     (mods.md §6.6); a mod's kind takes an id with its mod's prefix.
+       shader   the particles' shader of every kind that names none
+     <Kind>:
+       id       what maps name it by (EnvWeather.Kind)
+       name     its name in the editor (a text key)
+       count    the particles at full strength with the weather setting at Full (Low draws a quarter)
+       box      the box they fill around the camera at the original's zoom: across, high (world units; it grows with the zoom)
+       lift     where the box's centre lies between the ground the camera looks at (0) and the camera (1)
+       sound    a sound's registry key or name, looped at the weather's strength; empty: none
+     <Value name value>: the shader's values (weather.gdshader): color, size (half width, half length), fall, alpha, softness,
+       sway, spin, lit.
+     The base game has no sound of rain (its ambient sounds: game/scripts/properties/sounds.lua), so rain is silent until a mod
+     brings one; snow takes the ice's wind, dust the desert's, fog banks the mountains'. -->
+<Weather shader="shaders/weather/weather.gdshader">
+  <!-- the colour of the original's unused rain shader (game/gfx/fx_20/rain_shader.fx, PS_SimpleRain: 0.7, 0.7, 1) -->
+  <Kind id="rain" name="!core.game.weather.rain" count="6000" box="60 40" lift="0.35" sound="">
+    <Value name="color" value="0.7 0.7 1.0"/>
+    <Value name="size" value="0.03 0.9"/>
+    <Value name="fall" value="28"/>
+    <Value name="alpha" value="0.4"/>
+    <Value name="softness" value="0.8"/>
+    <Value name="lit" value="1"/>
+  </Kind>
+  <Kind id="snow" name="!core.game.weather.snow" count="5000" box="60 40" lift="0.3" sound="ambient_ice">
+    <Value name="color" value="1.0 1.0 1.0"/>
+    <Value name="size" value="0.12 0.12"/>
+    <Value name="fall" value="2.5"/>
+    <Value name="alpha" value="0.85"/>
+    <Value name="softness" value="0.7"/>
+    <Value name="sway" value="0.6"/>
+    <Value name="spin" value="1.2"/>
+    <Value name="lit" value="1"/>
+  </Kind>
+  <Kind id="dust" name="!core.game.weather.dust" count="3000" box="70 20" lift="0.1" sound="ambient_desert2">
+    <Value name="color" value="0.78 0.64 0.45"/>
+    <Value name="size" value="0.35 0.35"/>
+    <Value name="fall" value="0.4"/>
+    <Value name="alpha" value="0.3"/>
+    <Value name="softness" value="1.0"/>
+    <Value name="sway" value="1.5"/>
+    <Value name="spin" value="0.6"/>
+    <Value name="lit" value="1"/>
+  </Kind>
+  <Kind id="fog" name="!core.game.weather.fog" count="500" box="140 12" lift="0" sound="ambient_mountains">
+    <Value name="color" value="0.85 0.88 0.9"/>
+    <Value name="size" value="7 7"/>
+    <Value name="fall" value="0.05"/>
+    <Value name="alpha" value="0.12"/>
+    <Value name="softness" value="1.0"/>
+    <Value name="sway" value="3"/>
+    <Value name="spin" value="0.15"/>
+    <Value name="lit" value="1"/>
+  </Kind>
+</Weather>

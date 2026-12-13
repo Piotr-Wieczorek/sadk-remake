@@ -1,0 +1,142 @@
+using System.Xml.Linq;
+using Core.Game.Rendering.Weather;
+using Core.MapEditor;
+using Core.MapEditor.Dialogs;
+using Sadk.Engine.Assets;
+using Sadk.Formats.Settings;
+using Sadk.Tests.Simulation;
+using Xunit;
+
+namespace Sadk.Tests.MapEditor;
+
+/// <summary>
+/// The environment's additions and the map's formats (docs/remake/map-editor.md §3.3, §6.4): Set map format lists each addition
+/// and takes them off the open environment in its own undo step; the environment presets in the original's <c>.bin</c> form
+/// (DnG-AdK-Mapedit's, shipped as data) read as the original reads a map's environment; the weather table names shaders and
+/// sounds that are there.
+/// </summary>
+public sealed class EnvironmentFormatTests : IDisposable
+{
+    readonly string folder = Path.Combine(Path.GetTempPath(), "sadk-envformat-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+    }
+
+    static EnvData Env(float v) => new()
+    {
+        Skydome = 3, Heading = 40, Elevation = 45,
+        Background = [v, v, 1], Ambient = [v, 0.5f, v], LightColor = [0.9f, v, 0.8f], ShadowIntensity = 0.7f, Fog = [120, 220],
+    };
+
+    static EnvData WithAdditions()
+    {
+        var env = Env(0.3f);
+        env.Extras.Weather = new EnvWeather("snow", 0.6f);
+        env.Extras.Exposure = 1.1f;
+        env.Extras.Day = new EnvDay { Length = 20, Start = 9 };
+        env.Extras.Day.Hours.Add(new EnvHour { Hour = 18, Values = Env(0.7f) });
+        env.Extras.Spells = new EnvSpells();
+        env.Extras.Spells.Fixed.Add(new EnvSpell(4, 2, new EnvWeather("rain", 1)));
+        var zone = Env(0.5f);
+        zone.Extras.Water = new EnvWater(0.1f, 0.7f, 0.2f, 1);
+        env.Spheres.Add(new EnvSphere(-40, 20, 10, 30, zone));
+        return env;
+    }
+
+    [Fact]
+    public void SetMapFormatListsEachAddition()
+    {
+        var notes = EnvironmentFormat.Notes(WithAdditions()).Select(n => n.Key[(n.Key.LastIndexOf('.') + 1)..]).ToList();
+        Assert.Equal(["water", "weather", "spells", "day", "sky"], notes);
+        Assert.Empty(EnvironmentFormat.Notes(Env(0.3f)));
+        Assert.Empty(EnvironmentFormat.Notes(null));
+        var partial = Env(0.3f);
+        var fog = Env(0.6f);
+        fog.Sets = EnvFields.Fog;
+        partial.Spheres.Add(new EnvSphere(0, 0, 5, 9, fog, EnvBlend.Smooth));
+        Assert.Equal([("!core.mapeditor.format.note.env.partial", "1"), ("!core.mapeditor.format.note.env.smooth", "1")], EnvironmentFormat.Notes(partial));
+    }
+
+    /// <summary>
+    /// The change to the Original format takes the additions off the open environment in the step of the change (one Undo brings
+    /// them back to the byte); with nothing to take off it adds nothing.
+    /// </summary>
+    [Fact]
+    public void TheOriginalFormatTakesTheAdditionsOffInTheSameStep()
+    {
+        if (!MatchKit.Available) return;
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
+        var state = s.StartEnvironment(WithAdditions(), own: true);
+        var before = state.FileBytes();
+        var newest = s.History.Newest;
+        s.Edit.Begin("format");
+        Assert.True(EnvironmentFormat.ToOriginal(s));
+        s.History.Add(s.Edit.End());
+        Assert.NotSame(newest, s.History.Newest);
+        Assert.Equal("format", s.History.UndoName);
+        Assert.False(state.Env.HasRemakeParts);
+        Assert.Empty(EnvironmentFormat.Notes(state.Env));
+        Assert.Equal(EnvDataBin.Write(WithAdditions()), EnvDataBin.Write(state.Env));
+        Assert.False(EnvironmentFormat.ToOriginal(s));
+        s.History.UndoEntry();
+        Assert.Equal(before, state.FileBytes());
+    }
+
+    /// <summary>
+    /// DnG-AdK-Mapedit's environment presets, shipped in core.mapeditor as the <c>.bin</c> files they are, are presets of the
+    /// environment dialog: named by their files, their values as the original reads a map's sidecar.
+    /// </summary>
+    [Fact]
+    public void TheBinPresetsAreReadAsTheOriginalReadsAMap()
+    {
+        var source = Path.Combine(LogicTests.Repo(), "src", "Base", "core.mapeditor", "assets");
+        var bins = Directory.GetFiles(Path.Combine(source, "mapeditor", "presets", "environment"), "*.bin");
+        Assert.Equal(25, bins.Length);
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("core.mapeditor", source));
+        using (EditorPresets.RegisterReader(EnvironmentPresets.Kind, ".bin", EnvironmentPresets.FromBin))
+        {
+            var store = EditorPresets.Load(vfs, EnvironmentPresets.Kind, Path.Combine(folder, "user"), Assert.Fail);
+            foreach (var bin in bins)
+            {
+                var name = Path.GetFileNameWithoutExtension(bin);
+                var preset = store.Get(name);
+                Assert.NotNull(preset);
+                Assert.Equal(name, preset!.Name);
+                var expected = EnvData.ParseBin(File.ReadAllBytes(bin))!;
+                var read = EnvData.FromXml(preset.Body);
+                Assert.Equal(EnvDataBin.Write(expected), EnvDataBin.Write(read));
+                Assert.Empty(read.Spheres);
+            }
+            // the hours' presets beside them are XML
+            Assert.NotNull(store.Get("core.mapeditor.evening"));
+        }
+        // without the reader the .bin files are not presets
+        Assert.Null(EditorPresets.Load(vfs, EnvironmentPresets.Kind, Path.Combine(folder, "user"), _ => { }).Get("Autumn"));
+    }
+
+    [Fact]
+    public void TooShortBytesAreNoPreset() => Assert.Null(EnvironmentPresets.FromBin(new byte[10]));
+
+    /// <summary>
+    /// core.game's weather table: every kind names a shader that is there, a count, a box; the sounds it names are the base game's.
+    /// </summary>
+    [Fact]
+    public void TheWeatherTableIsComplete()
+    {
+        var assets = Path.Combine(LogicTests.Repo(), "src", "Base", "core.game", "assets");
+        var problems = new List<string>();
+        var kinds = WeatherKinds.Read(XDocument.Load(Path.Combine(assets, WeatherKinds.TablePath)), problems);
+        Assert.Empty(problems);
+        Assert.Equal(["rain", "snow", "dust", "fog"], kinds.All.Select(k => k.Id));
+        foreach (var k in kinds.All)
+        {
+            Assert.True(File.Exists(Path.Combine(assets, k.Shader)), k.Shader);
+            Assert.True(k.Count > 0 && k.Box.X > 0 && k.Box.Y > 0, k.Id);
+        }
+        Assert.Equal("", kinds.Get("rain")!.Sound);
+        Assert.Equal("ambient_ice", kinds.Get("snow")!.Sound);
+    }
+}

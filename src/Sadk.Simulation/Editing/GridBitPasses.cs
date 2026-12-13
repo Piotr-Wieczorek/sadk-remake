@@ -108,7 +108,7 @@ public sealed class GridBitPasses
 
     /// <summary>
     /// <c>MapModifier_RefreshPatternBitsAll</c> S 00673050 (read 2026-12-10): y outer, x inner over the whole map, each cell's
-    /// bits 0x200, 0x10, 0x1 and 0x20000 in that order (<see cref="RefreshPatternBits"/>).
+    /// bits 0x200, 0x10, 0x1 and 0x20000 in that order (<see cref="RefreshPatternBits(MapPos)"/>).
     /// </summary>
     public void RefreshPatternBitsAll()
     {
@@ -123,9 +123,15 @@ public sealed class GridBitPasses
     /// S 0067b650 (0x20000 iff <c>forShip</c> and neither <c>forBuilding</c> nor <c>blocked</c>). A change of 0x200, 0x10 or
     /// 0x20000 empties the ground resource (read in S 0067b820; [known] for the other two from map-resources.md §3.3).
     /// </summary>
-    public void RefreshPatternBits(MapPos c)
+    public void RefreshPatternBits(MapPos c) => RefreshPatternBits(c, PatternOf(map.PatternAt(c)));
+
+    /// <summary>
+    /// One cell's pattern bits as <see cref="RefreshPatternBits(MapPos)"/> makes them, from the flags of the pattern given instead of
+    /// the cell's own: what the cell's texture gives once its flags change (a texture of the map's own changed in the map editor before
+    /// the registry has the new flags, map-editor.md §4.4).
+    /// </summary>
+    public void RefreshPatternBits(MapPos c, PatternDef p)
     {
-        var p = PatternOf(map.PatternAt(c));
         Refresh(c, GridBits.Buildable, p.ForBuilding && !p.ForMining && !p.Blocked);
         Refresh(c, GridBits.Mining, p.ForMining);
         RefreshBlocked(c, p);

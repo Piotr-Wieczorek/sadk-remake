@@ -118,6 +118,8 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
         byte[]? package = s.PackagePath is { } path && c.Render.Vfs.Find(path) is { } entry ? c.Render.Vfs.ReadAllBytes(entry) : null;
         var found = RemakeOnly.Survey(s.Edit, c.Mod.Simulation, package, c.Snapshot, s.Mods);
         foreach (var script in s.ReadScriptFolder()) found.Notes.Add(("!core.mapeditor.scripts.remakeonly", script.Name["script/".Length..]));
+        // the open environment's remake parts (map-editor.md §3.3)
+        found.Notes.AddRange(EnvironmentFormat.Notes(s.Environment?.Env));
         if (s.Edit.Open is null) found.Sections.AddRange(MapSectionParts.Survey(c));
         return found;
     }
@@ -157,6 +159,8 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
         {
             changed = RemakeOnly.Replace(s.Edit, all);
             if (format == MapFormat.Original) changed += MapSectionParts.Drop(c);
+            // the environment as the .bin holds it, in the same step (map-editor.md §3.3)
+            if (format == MapFormat.Original && EnvironmentFormat.ToOriginal(s)) changed++;
             var change = new FormatChange(s, s.Format, format);
             s.Edit.Note(change);
             change.Redo(s.World);

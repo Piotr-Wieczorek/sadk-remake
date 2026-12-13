@@ -30,6 +30,7 @@ public sealed partial class GameSettings
                 TexScale = Vec(p, "texScale", 1, 1), NrmScale = Vec(p, "nrmScale", 1, 1),
                 Transition = (int)Num(p, "transition", 0), Type = (int)Num(p, "type", 0),
                 SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 1),
+                ParallaxHeight = Num(p, "parallaxHeight", 0), Depth = p.Attribute("depth")?.Value,
             });
         }
     }
@@ -69,4 +70,17 @@ public sealed class TerrainPattern
     /// <c>specularIntensity</c> and <c>specularPower</c>; 0 and 1 when absent (TerrainPatternDef::ctor S 006ba3f0).
     /// </summary>
     public float SpecularIntensity, SpecularPower = 1;
+
+    /// <summary>
+    /// <c>parallaxHeight</c> (<c>def+0x7c</c>, read by S 006bade0 when present; 0 when absent, TerrainPatternDef::ctor S 006ba3f0): how
+    /// deep the pattern's depth map reaches below the ground, in world units. Every shipped pattern that names it says 0.0; the remake
+    /// draws it only for a pattern with a <see cref="Depth"/> map (docs/remake/renderer.md §25 item 3, the setting Terrain parallax).
+    /// </summary>
+    public float ParallaxHeight;
+
+    /// <summary>
+    /// <c>depth</c>, the remake's own attribute: the pattern's depth map (one channel, 1 the ground's surface, 0 the deepest point
+    /// <see cref="ParallaxHeight"/> reaches), tiled as the normal map; null when absent. The original has no such map.
+    /// </summary>
+    public string? Depth;
 }

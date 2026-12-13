@@ -40,6 +40,28 @@ public enum MatchCameraZoom
 }
 
 /// <summary>
+/// The map's weather (docs/remake/map-editor.md §3.3; <see cref="CoreGameSettings.WeatherName"/>): integrated graphics are a
+/// target, so it has a cheap setting and an off switch.
+/// </summary>
+public enum MapWeather
+{
+    /// <summary>
+    /// The weather's particles as the weather table gives them, and its sound.
+    /// </summary>
+    Full,
+
+    /// <summary>
+    /// A quarter of the particles (integrated graphics), and the sound.
+    /// </summary>
+    Low,
+
+    /// <summary>
+    /// No weather: no particles, no sound.
+    /// </summary>
+    Off,
+}
+
+/// <summary>
 /// How wide the pause panel's band is drawn (<c>pause/bar</c> of <c>menuingame.xml</c>; the user setting
 /// <see cref="CoreGameSettings.PauseBarName"/>).
 /// </summary>
@@ -124,6 +146,18 @@ public sealed class CoreGameSettings : ISettingsStage
     /// when more than this many seconds of real time have passed (<c>nGame::Autosave::Update</c> S 0078b040).
     /// </summary>
     public const string AutosaveName = "core.game.autosave";
+
+    /// <summary>
+    /// The maps' weather (the remake's own, docs/remake/map-editor.md §3.3): <c>Full</c> (default), <c>Low</c> or <c>Off</c>
+    /// (<see cref="MapWeather"/>).
+    /// </summary>
+    public const string WeatherName = "core.game.environment.weather";
+
+    /// <summary>
+    /// The maps' time of day runs (the remake's own, docs/remake/map-editor.md §3.3; on by default); off keeps every map at its own
+    /// values, its day.
+    /// </summary>
+    public const string DayName = "core.game.environment.day";
 
     /// <summary>
     /// The original 3D lobby's mouse option (<c>UserProfile +0xac</c> invert mouse; off, S 00579c00). Stored only: the remake has
@@ -231,6 +265,9 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Section("game", "!GAME", tab: GameTab);
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
+        // the maps' weather and day (the remake's own additions of a map's environment)
+        s.Choice(WeatherName, nameof(MapWeather.Full), Enum.GetNames<MapWeather>(), user, "The maps' weather");
+        s.Bool(DayName, true, user, "The maps' time of day runs");
         // the network games: a tab of core.game's own, after the engine's tabs
         s.Tab(MultiplayerTab, "!MULTIPLAYER");
         s.Section(MultiplayerTab, "!MULTIPLAYER", tab: MultiplayerTab);
@@ -274,4 +311,6 @@ public sealed class CoreGameSettings : ISettingsStage
     public static bool SmartCursor => Values.Get<bool>(SmartCursorName);
     public static PauseBar PauseBand => Enum.Parse<PauseBar>(Values.Get<string>(PauseBarName));
     public static int AutosaveSeconds => Values.Get<int>(AutosaveName);
+    public static MapWeather Weather => Enum.Parse<MapWeather>(Values.Get<string>(WeatherName));
+    public static bool DayRuns => Values.Get<bool>(DayName);
 }
