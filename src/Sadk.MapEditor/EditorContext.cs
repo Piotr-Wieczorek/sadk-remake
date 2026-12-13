@@ -37,6 +37,7 @@ public sealed partial class EditorContext
         Render = render;
         Intents = intents;
         Session = session;
+        session.Edit.DepositsOnAnyLand = EditorSettings.Flag(mod.Settings, EditorSettings.DepositsOnAnyLand, true);
         Renderer = renderer;
         Shown = shown;
         Camera = camera;

@@ -289,7 +289,7 @@ public sealed class InfomapGenerator : MapGenerator
         void Cluster(MapPos cell, int[] deposits, Func<int> pattern, int[] doodads, int doodadCount)
         {
             if (!edit.Map.InMap(cell) || !run.InScope(cell)) return;
-            if (!Known(BaseKinds.Deposit, deposits[0], out var test) || !edit.CanPlaceDeposit(cell, test)) return;
+            if (!Known(BaseKinds.Deposit, deposits[0], out var test) || !edit.CanPlaceDepositAsOriginal(cell, test)) return;
             if (Known(BaseKinds.Deposit, deposits[Rand() % 6], out var deposit)) edit.AddDeposit(deposit, cell, full: true);
             Pattern(cell, pattern());
             int steps = Rand() % 2;

@@ -496,6 +496,51 @@ public sealed class MirrorTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// A mirrored harbour faces the mirrored way (the maintainer's tester, 2026-12-12): across the upright line east and west change
+    /// places, across the level one north and south, and a half turn does both.
+    /// </summary>
+    [Theory]
+    [InlineData(MirrorPreset.LeftRight)]
+    [InlineData(MirrorPreset.TopBottom)]
+    [InlineData(MirrorPreset.HalfTurn)]
+    public void AMirroredHarbourFacesTheMirroredWay(MirrorPreset preset)
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_6P_ship_ahoi");
+        var map = world.System<MapSystem>();
+        var navy = world.System<NavySystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, preset);
+        map.RebuildContinents();
+        var source = navy.Harbours.Where(h => plan.PartOf(h.Cell) == 0).Select(h => (h.Cell, Name: h.Type!.As<HarbourDef>().Name)).ToList();
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        edit.Begin("mirror");
+        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false });
+        edit.End();
+        string Turned(string name)
+        {
+            var words = name.Split(' ').Select(w => preset switch
+            {
+                MirrorPreset.LeftRight => w switch { "east" => "west", "west" => "east", _ => w },
+                MirrorPreset.TopBottom => w switch { "north" => "south", "south" => "north", _ => w },
+                _ => w switch { "east" => "west", "west" => "east", "north" => "south", "south" => "north", _ => w },
+            });
+            return string.Join(' ', words);
+        }
+        int made = 0;
+        foreach (var (cell, name) in source)
+        {
+            var to = copies[0].Forward(cell);
+            if (navy.Harbours.FirstOrDefault(h => h.Cell == to) is not { } copy) continue;
+            made++;
+            output.WriteLine($"{preset} {cell} {name} -> {to} {copy.Type!.As<HarbourDef>().Name}");
+            Assert.Equal(Turned(name), copy.Type!.As<HarbourDef>().Name);
+        }
+        Assert.True(made > 0);
+    }
+
+    /// <summary>
     /// A part turned over from left to right and put back: the rows of the centre row's kind land on the rectangle, the others one
     /// cell aside, every height at its turned place; from top to bottom with an odd number of rows it lands on the rectangle; the
     /// turn undoes to the byte.

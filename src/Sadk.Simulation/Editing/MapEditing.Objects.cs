@@ -68,11 +68,42 @@ public sealed partial class MapEditing
     public bool IsWalkable(MapPos cell) => Settle() && Map.InMap(cell) && Map.Grid.IsWalkable(MapGrid.Of(cell));
 
     /// <summary>
-    /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 (<see cref="ResourceSystem.CanPlaceDepositAt"/>), the rule of the
-    /// editor's Trees and Stones tools (S 00604dd0 modes 2, 3).
+    /// Where a tree or a stone may be put down: with <see cref="DepositsOnAnyLand"/> on any land (<see cref="CanPlaceDepositOnLand"/>),
+    /// else by the original editor's rule (<see cref="CanPlaceDepositAsOriginal"/>).
     /// </summary>
     public bool CanPlaceDeposit(MapPos cell, RegistryEntry type) =>
+        DepositsOnAnyLand ? Settle() && type.Definition is DepositDef && CanPlaceDepositOnLand(cell) : CanPlaceDepositAsOriginal(cell, type);
+
+    /// <summary>
+    /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 (<see cref="ResourceSystem.CanPlaceDepositAt"/>), the rule of the original
+    /// editor's Trees and Stones tools (S 00604dd0 modes 2, 3): no shore, no pattern for mining (the mountains), a pattern with a tree
+    /// type for a tree. The generators keep it, since they choose the trees by the ground.
+    /// </summary>
+    public bool CanPlaceDepositAsOriginal(MapPos cell, RegistryEntry type) =>
         Settle() && type.Definition is DepositDef def && resources.CanPlaceDepositAt(cell, def);
+
+    /// <summary>
+    /// Trees and stones on any land (the maintainer's tester, 2026-12-12: on the mountains and the coast too): <see cref="CanPlaceDeposit"/>
+    /// takes <see cref="CanPlaceDepositOnLand"/> in place of the original's rule. Off in a world of its own; the map editor turns it on
+    /// unless its setting says otherwise. A match keeps such a deposit as it keeps every one (<c>NResources::System::Load</c> S 00540fd0
+    /// checks no place).
+    /// </summary>
+    public bool DepositsOnAnyLand { get; set; }
+
+    /// <summary>
+    /// A cell of land a deposit may stand on: in the map, no flag, none of the bits street, water, deposit, building footprint, logic
+    /// object, harbour, and a pattern neither blocked (the water, the border) nor for ships. The original's rule
+    /// (<see cref="ResourceSystem.CanPlaceDepositAt"/>) without what keeps the shore, the cliffs, the mountains' patterns for mining and
+    /// the patterns without a tree type free.
+    /// </summary>
+    public bool CanPlaceDepositOnLand(MapPos cell)
+    {
+        if (!Settle() || !Map.InMap(cell) || Map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        uint forbidden = GridBits.Street | GridBits.Water | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Harbour;
+        if ((Map.GridStateAt(cell) & forbidden) != 0) return false;
+        var p = resources.PatternOf(Map.PatternAt(cell));
+        return !p.Blocked && !p.ForShip;
+    }
 
     /// <summary>
     /// The doodad tool's rule (S 00604dd0 mode 8): a vertex in the grid without a doodad (<c>FindDoodadAtFinePos</c> S 00544080),

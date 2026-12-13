@@ -174,8 +174,8 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The editor's placement rules are the game's (map-editor-devtools.md §3.10): a deposit where
-    /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 allows it, an animal and a spawn point only on a walkable cell
+    /// The editor's placement rules are the game's (map-editor-devtools.md §3.10): a deposit, without
+    /// <see cref="MapEditing.DepositsOnAnyLand"/>, where <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 allows it, an animal and a spawn point only on a walkable cell
     /// (<c>Map_IsCellWalkable</c> S 0052df20) without one, a doodad only where none stands on the vertex.
     /// </summary>
     [Fact]
@@ -196,6 +196,43 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         Assert.False(edit.CanPlaceAnimal(withAnimal));
         var doodad = world.System<DoodadSystem>().Of(DoodadClass.Static).First();
         Assert.False(edit.CanPlaceDoodad(doodad.Type!, doodad.FinePos));
+    }
+
+    /// <summary>
+    /// Trees and stones on any land (the maintainer's tester, 2026-12-12): with <see cref="MapEditing.DepositsOnAnyLand"/> a tree goes
+    /// on the mountains' patterns for mining and on the shore, where the original editor refuses it, never into the water; a match on the
+    /// saved map keeps both.
+    /// </summary>
+    [Fact]
+    public void TreesAndStonesGoOnAnyLandAndAMatchKeepsThem()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, loaded);
+        var map = s.Edit.Map;
+        var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { TreeTypes.Count: > 0 });
+        bool Mining(MapPos c) => MatchKit.Registry.TryGetById(BaseKinds.Pattern, map.PatternAt(c), out var p) && p.Definition is PatternDef { ForMining: true };
+        var mountain = Cells(map).First(c => Mining(c) && !map.HasBits(c, GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street | GridBits.Water));
+        var shore = Cells(map).First(c => map.HasBits(c, GridBits.Shore) && !map.HasBits(c, GridBits.Water | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street)
+                                         && !Mining(c) && !map.ObjectAt(c, CellLayer.Flag).IsValid);
+        output.WriteLine($"a mountain cell {mountain}, a shore cell {shore}, the tree {tree.Key}");
+        Assert.False(s.Edit.CanPlaceDeposit(mountain, tree));
+        Assert.False(s.Edit.CanPlaceDeposit(shore, tree));
+
+        s.Edit.DepositsOnAnyLand = true;
+        Assert.True(s.Edit.CanPlaceDeposit(mountain, tree));
+        Assert.True(s.Edit.CanPlaceDeposit(shore, tree));
+        Assert.All(Cells(map).Where(c => map.HasBits(c, GridBits.Water)), c => Assert.False(s.Edit.CanPlaceDeposit(c, tree)));
+        Assert.False(s.Edit.CanPlaceDepositAsOriginal(mountain, tree));
+        s.Edit.Begin("trees");
+        s.Edit.AddDeposit(tree, mountain);
+        s.Edit.AddDeposit(tree, shore);
+        s.Edit.End();
+
+        var match = MatchKit.Build(loaded with { Map = EditorWorlds.ExportMap(s.World, s.Opened) });
+        var deposits = match.System<ResourceSystem>();
+        Assert.NotNull(deposits.DepositAt(mountain));
+        Assert.NotNull(deposits.DepositAt(shore));
     }
 
     /// <summary>

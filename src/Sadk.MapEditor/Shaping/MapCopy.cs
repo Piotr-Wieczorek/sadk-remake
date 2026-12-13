@@ -350,8 +350,7 @@ public sealed partial class MapCopy
         foreach (var (c, cell) in brought)
         {
             if (o.Deposits && c.Deposit is { } dk && registry is not null && registry.TryGet(BaseKinds.Deposit, dk, out var deposit)
-                && o.Takes(deposit) && resources.DepositAt(cell) is null && deposit.Definition is DepositDef def
-                && resources.CanPlaceDepositAt(cell, def))
+                && o.Takes(deposit) && resources.DepositAt(cell) is null && edit.CanPlaceDeposit(cell, deposit))
             {
                 edit.Turn(edit.AddDeposit(deposit, cell), turn.Of(c.DepositDirection));
                 done++;

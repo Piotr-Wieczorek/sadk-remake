@@ -73,3 +73,4 @@
 !core.mapeditor.objects.builds.mines	Hier können Minen stehen
 !core.mapeditor.objects.builds.shipyards	Schiffsgrund: hier können Werften stehen
 !core.mapeditor.objects.builds.flags	Hier können Flaggen und Straßen hin
+!core.mapeditor.objects.deposits.anyland	Auch auf Bergen und Küsten

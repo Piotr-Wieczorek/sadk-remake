@@ -294,7 +294,7 @@ public sealed partial class ResourceSystem
         return true;
     }
 
-    PatternDef PatternOf(int id) =>
+    internal PatternDef PatternOf(int id) =>
         World.Registry is { } r && r.TryGetById(BaseKinds.Pattern, id, out var e) && e.Definition is PatternDef p ? p : new PatternDef();
 
     void Refresh(MapSystem map, MapPos cell, uint bit, bool on)

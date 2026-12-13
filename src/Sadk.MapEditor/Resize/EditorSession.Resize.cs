@@ -21,6 +21,7 @@ public sealed partial class EditorSession
         Mods = before.Mods;
         scripts = before.scripts;
         CodeTrust = before.CodeTrust;
+        Edit.DepositsOnAnyLand = before.Edit.DepositsOnAnyLand;
     }
 
     /// <summary>

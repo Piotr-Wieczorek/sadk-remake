@@ -85,6 +85,17 @@ public sealed class DepositSection() : RegistrySection(SectionId, "!core.mapedit
 
     protected override string? NameOf(RegistryEntry e) => (e.Definition as DepositDef)?.Name;
 
+    /// <summary>
+    /// Whether trees and stones go on any land, the mountains and the coast too, or only where the original editor puts them
+    /// (<see cref="EditorSettings.DepositsOnAnyLand"/>).
+    /// </summary>
+    public override Control? Options(EditorContext c) =>
+        OptionRows.Check("!core.mapeditor.objects.deposits.anyland", c.Edit.DepositsOnAnyLand, on =>
+        {
+            c.Edit.DepositsOnAnyLand = on;
+            EditorSettings.Put(c.Mod.Settings, EditorSettings.DepositsOnAnyLand, on);
+        });
+
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
     {
         if (entry.Entry is not { } type || !c.Map.InMap(at.Cell)) return false;

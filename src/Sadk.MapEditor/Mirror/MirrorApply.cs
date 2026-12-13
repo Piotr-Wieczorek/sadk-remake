@@ -160,27 +160,46 @@ public static class MirrorApply
 
     /// <summary>
     /// The facing a harbour of the source part turns to at its place in a copy: among the facings that may stand there
-    /// (<see cref="MapEditing.CanPlaceHarbour"/>), the one with the most exits where the harbour's own exits land
-    /// (<see cref="NavySystem.ExitOf"/> through the copy's map), its own facing first on a tie, then the definition order. Null
-    /// when none may stand there.
+    /// (<see cref="MapEditing.CanPlaceHarbour"/>), the one that points most nearly the way the harbour's own exits point once they
+    /// went through the copy's map (<see cref="NavySystem.ExitOf"/>, <see cref="MirrorCopy.Forward"/>). A way is the sum of the
+    /// exits' directions on the plane, as the Harbours mode turns a harbour (<see cref="MapEditing.HarbourFacing"/>): the exits
+    /// are fixed cell offsets, the facings have two or three of them, and odd rows are shifted half a cell, so a mirrored exit
+    /// seldom falls on another facing's exit cell (the maintainer's tester, 2026-12-12: mirrored harbours kept their facing). On a
+    /// tie the harbour's own facing, then the definition order. Null when none may stand there.
     /// </summary>
     public static RegistryEntry? Facing(MapEditing edit, RegistryEntry type, MapPos cell, MapPos at, MirrorCopy copy)
     {
-        var def = type.As<HarbourDef>();
-        var landed = new HashSet<MapPos>();
-        for (int dir = 0; dir < 4; dir++)
-            if (NavySystem.ExitOf(def, cell, dir) is { } e) landed.Add(copy.Forward(e.Exit));
-        int Score(RegistryEntry f)
+        var want = Way(type, cell, e => copy.Forward(e), at);
+        double Score(RegistryEntry f)
         {
-            int n = 0;
-            for (int dir = 0; dir < 4; dir++)
-                if (NavySystem.ExitOf(f.As<HarbourDef>(), at, dir) is { } e && landed.Contains(e.Exit)) n++;
-            return n;
+            var way = Way(f, at, e => e, at);
+            double a = Math.Sqrt(want.X * want.X + want.Y * want.Y), b = Math.Sqrt(way.X * way.X + way.Y * way.Y);
+            return a == 0 || b == 0 ? -2 : (want.X * way.X + want.Y * way.Y) / (a * b);
         }
-        return edit.HarbourFacings.Select((f, i) => (f, i, Score(f)))
-            .OrderByDescending(x => x.Item3).ThenBy(x => x.f == type ? 0 : 1).ThenBy(x => x.i)
-            .Select(x => x.f).FirstOrDefault(f => edit.CanPlaceHarbour(f, at));
+        return edit.HarbourFacings.Where(f => edit.CanPlaceHarbour(f, at)).Select((f, i) => (f, i, Score: Score(f)))
+            .OrderByDescending(x => Math.Round(x.Score, 9)).ThenBy(x => x.f == type ? 0 : 1).ThenBy(x => x.i)
+            .Select(x => x.f).FirstOrDefault();
     }
+
+    // the sum of the directions from a cell to a facing's exits there (each through a map), on the plane: odd rows half a cell to the
+    // right, rows √3/2 apart
+    static (double X, double Y) Way(RegistryEntry facing, MapPos cell, Func<MapPos, MapPos> to, MapPos from)
+    {
+        double x = 0, y = 0;
+        for (int dir = 0; dir < 4; dir++)
+        {
+            if (NavySystem.ExitOf(facing.As<HarbourDef>(), cell, dir) is not { } e) continue;
+            var (ex, ey) = Plane(to(e.Exit));
+            var (fx, fy) = Plane(from);
+            double dx = ex - fx, dy = ey - fy, len = Math.Sqrt(dx * dx + dy * dy);
+            if (len == 0) continue;
+            x += dx / len;
+            y += dy / len;
+        }
+        return (x, y);
+    }
+
+    static (double X, double Y) Plane(MapPos c) => (c.X + ((c.Y & 1) != 0 ? 0.5 : 0), c.Y * 0.8660254037844386);
 
     // a route between two copied harbours: along the mirrored cells between their nearest free exits, else through those cells as
     // waypoints, else the cheapest route between the two harbours

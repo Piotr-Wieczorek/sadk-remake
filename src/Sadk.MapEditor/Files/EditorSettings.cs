@@ -6,7 +6,7 @@ namespace Core.MapEditor;
 /// <summary>
 /// The editor's settings (docs/remake/map-editor.md §2, §3; <see cref="SettingScope.User"/>, kept in the mod profile and listed in no
 /// section of the options): the maps opened last (File), the status bar's fields in the user's order (§2), the last file and size
-/// of Render map (§3.1), and where the icon bar stands (§2, View).
+/// of Render map (§3.1), where the icon bar stands (§2, View), and whether trees and stones go on any land (§4.2).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class EditorSettings : ISettingsStage
@@ -43,6 +43,12 @@ public sealed class EditorSettings : ISettingsStage
     /// </summary>
     public const string Toolbar = "core.mapeditor.toolbar";
 
+    /// <summary>
+    /// Trees and stones on any land, the mountains and the coast too (<see cref="Core.Game.Editing.MapEditing.DepositsOnAnyLand"/>; the
+    /// maintainer's tester, 2026-12-12); off: the original editor's rule. On at first.
+    /// </summary>
+    public const string DepositsOnAnyLand = "core.mapeditor.deposits.anyland";
+
     /// <summary>The icon bar's places (<see cref="Toolbar"/>).</summary>
     public const string ToolbarHorizontal = "horizontal", ToolbarOff = "off", ToolbarBefore = "before", ToolbarAfter = "after";
 
@@ -61,6 +67,7 @@ public sealed class EditorSettings : ISettingsStage
         s.Int(RenderWidth, 2048, user, "Render map: width");
         s.Int(RenderHeight, 2048, user, "Render map: height");
         s.String(Toolbar, ToolbarHorizontal, user, "Where the icon bar stands");
+        s.Bool(DepositsOnAnyLand, true, user, "Trees and stones on any land");
     }
 
     /// <summary>
@@ -88,6 +95,11 @@ public sealed class EditorSettings : ISettingsStage
     /// A whole-number setting, or <paramref name="fallback"/> when the mod set does not declare it.
     /// </summary>
     public static int Number(ModSettings s, string name, int fallback) => s.Has(name) ? s.Get<int>(name) : fallback;
+
+    /// <summary>
+    /// A yes-or-no setting, or <paramref name="fallback"/> when the mod set does not declare it.
+    /// </summary>
+    public static bool Flag(ModSettings? s, string name, bool fallback) => s is not null && s.Has(name) ? s.Get<bool>(name) : fallback;
 
     /// <summary>
     /// Sets a setting the mod set declares (nothing otherwise).

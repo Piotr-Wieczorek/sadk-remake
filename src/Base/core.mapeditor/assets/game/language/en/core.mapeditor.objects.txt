@@ -73,3 +73,4 @@
 !core.mapeditor.objects.builds.mines	Mines can stand here
 !core.mapeditor.objects.builds.shipyards	Ship ground: shipyards can stand here
 !core.mapeditor.objects.builds.flags	Flags and streets can go here
+!core.mapeditor.objects.deposits.anyland	Also on mountains and coasts

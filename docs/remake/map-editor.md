@@ -599,7 +599,7 @@ Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 | Heights | mirrored with the vertices [implemented]; [TODO] a seam smoothed over a number of cells (0 = none), since a turned copy meets its original with a step |
 | Ground patterns, resources and deposits | as the heights, each object where its rule lets it stand (Copy's paste, `MapCopy.PasteMapped`) [implemented] |
 | Trees, stones, doodads, animals, ambient sounds, caves | at the mirrored place [implemented] |
-| Harbours | at the mirrored place, turned to the facing whose exits land where the mirrored exits do; one that may not stand there is left out and listed [implemented] |
+| Harbours | at the mirrored place, turned to the facing that points most nearly the mirrored way (the sum of its exits' directions on the plane, as the Harbours mode turns one: the facings have two or three exits at fixed cell offsets and odd rows are shifted, so a mirrored exit seldom falls on another facing's exit cell); one that may not stand there is left out and listed [implemented; PROVEN: `MirrorTests.AMirroredHarbourFacesTheMirroredWay`] |
 | Start positions | one per copy, numbered by the table below; those on a copy's part give way [implemented] |
 | Ship routes | a route between two harbours of the original part joins their copies along its mirrored cells, else through them as waypoints, else as the cheapest route between the two; one without a way is listed [implemented]; [TODO] a route that crosses from the original into a copy (listed, not copied) |
 | Environment zones | a zone on a copy's part goes, a zone of the original part gets a copy at its mirrored place (radii and values kept), in the same undo step as the mirror [implemented: `MirrorZones`] |
@@ -690,7 +690,7 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
   cell keeps its amounts per cell); a cell keeps it where it is water or mining ground as the old one was, or where the editor's
   tool would put it (`CanHoldResourceAtCell` S 00674210), the rest are counted |
   | Deposits, trees, stones, doodads, animals, caves, ambient sounds | at their scaled places, the nearest place where the game's
-  rules let them stand (`CanPlaceDepositAt` S 0052eb10, `Map_IsCellFreeForSpawn` S 0052e4e0, `Map_IsCellWalkable` S 0052df20,
+  rules let them stand (the deposit rule of §4.2, `Map_IsCellFreeForSpawn` S 0052e4e0, `Map_IsCellWalkable` S 0052df20,
   `Ambients::FindAt` S 00536590, the doodad tool's rule S 00604dd0 mode 8); the user chooses to keep their number (spread out or
   closer together) or their density (each object copied the area ratio's number of times, rounded at random, the copies scattered
   within the area its old cell covers now: more on a bigger map, thinned on a smaller one), from a seed with the editor's random
@@ -999,8 +999,12 @@ field over every section, the player drop-down for the sections whose objects be
 sections are an open registry (`ObjectParts.Sections`: a mod registers an `ObjectSection` with its entries and how it
 places, finds and takes away its objects); core.mapeditor's are the table's, their entries the registry's (the converted
 installation's and the mods'), named by the original's display names. Each placement goes through the open edit
-(`MapEditing`, so undo is exact) and the game's own rule for the object (map-editor-devtools.md §3.10): deposits through
-`CanPlaceDepositAt` S 0052eb10; ground resources with the chosen amount, only where the cell may hold the good
+(`MapEditing`, so undo is exact) and the game's own rule for the object (map-editor-devtools.md §3.10): deposits on any land
+(`MapEditing.CanPlaceDepositOnLand`: not into water, onto a street, a flag, a building, a harbour or another object, nor a blocked
+pattern; the maintainer's tester, 2026-12-12, so trees and stones go on the mountains, the cliffs and the coast too), or, with the
+Deposits section's option off, through the original editor's `CanPlaceDepositAt` S 0052eb10 (no shore, no mountain pattern for
+mining, a pattern with a tree type for a tree; the generators always take it, as they choose trees by the ground; a match keeps a
+deposit wherever it stands, `NResources::System::Load` S 00540fd0 checks no place); ground resources with the chosen amount, only where the cell may hold the good
 (`CanHoldResourceAtCell` S 00674210; §4.3, Add); doodads where none stands on the vertex (a blocking one
 also none of its type on the cell, S 00543dc0); animals, caves and spawn points on a walkable cell without one
 (S 0052df20, S 0052e4e0); ambient sounds where the cell has none. Caves are the spawn-point types that make animals; Spawn
