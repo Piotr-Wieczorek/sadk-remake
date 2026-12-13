@@ -1,0 +1,35 @@
+// core.mapeditor's texts of File, Import DnG map (key TAB text); {0}, {1}, ... are filled in
+!core.mapeditor.import.title	DnG-Karte importieren
+!core.mapeditor.import.pick	DnG-Karte wählen (.s2m)
+!core.mapeditor.import.failed	{0} wurde nicht importiert: {1}
+!core.mapeditor.import.done	DnG-Karte „{0}“ importiert, {1} × {2} Felder, noch nicht gespeichert
+!core.mapeditor.import.report	DnG-Karte „{0}“: {1} × {2} Felder (Karteninfo Version {3})
+!core.mapeditor.import.converted	Übernommen:
+!core.mapeditor.import.swapped	Getauscht:
+!core.mapeditor.import.leftout	Weggelassen:
+!core.mapeditor.import.nothing	nichts
+!core.mapeditor.import.kind.cells	Höhen und Texturen von {0} Feldern
+!core.mapeditor.import.kind.resources	Bodenschätze auf {0} Feldern
+!core.mapeditor.import.kind.deposits	{0} Bäume und Steine
+!core.mapeditor.import.kind.animals	{0} Tiere
+!core.mapeditor.import.kind.doodads	{0} Dekorationen
+!core.mapeditor.import.kind.ambients	{0} Umgebungsgeräusche
+!core.mapeditor.import.kind.starts	{0} Startpositionen
+!core.mapeditor.import.swap	{0} zu {1}: {2} Felder
+!core.mapeditor.import.what.textures	Texturen
+!core.mapeditor.import.what.resources	Bodenschätze
+!core.mapeditor.import.what.deposits	Bäume und Steine
+!core.mapeditor.import.what.animals	Tiere
+!core.mapeditor.import.what.doodads	Dekorationen
+!core.mapeditor.import.what.ambients	Umgebungsgeräusche
+!core.mapeditor.import.what.starts	Startpositionen
+!core.mapeditor.import.what.triggers	Auslöser
+!core.mapeditor.import.what.tribes	die Völker der Spieler
+!core.mapeditor.import.reason.unknown	{0} mit einer Kennung, die AdK nicht hat ({2}): {1}
+!core.mapeditor.import.reason.place	{0} außerhalb der Karte oder auf besetztem Platz: {1}
+!core.mapeditor.import.reason.ground	{0} ({2}) auf Boden, der keine hält: {1} Felder
+!core.mapeditor.import.reason.missing	{0}, die AdK nicht kennt: {1} ({2})
+!core.mapeditor.import.reason.setup	{0}, im Spiel-Setup zu wählen: {1} (Spieler → DnG-Volk: {2})
+!core.mapeditor.import.offer	Objekte tauschen mit der Vorlage „{0}“…
+!core.mapeditor.swap.preset.dng.gems	DnG: Gold zu Edelsteinen
+!core.mapeditor.swap.preset.dng.salt	DnG: Granit zu Salz

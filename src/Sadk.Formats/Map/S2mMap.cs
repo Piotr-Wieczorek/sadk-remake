@@ -46,6 +46,18 @@ public sealed class S2mMap
     /// </summary>
     public uint TickCounter = 0xFFFFFFFF;
 
+    /// <summary>
+    /// The version the <c>LogicSystem</c> record was read with (8, which the writer writes; older ones hold fewer fields,
+    /// <c>S2mReader</c>).
+    /// </summary>
+    public int LogicVersion = 8;
+
+    /// <summary>
+    /// The records of the obsolete trigger system a <c>LogicSystem</c> before version 8 carries (map-format.md §9.2): read so the
+    /// file reads to its end, played and written by nothing (the original has no trigger system).
+    /// </summary>
+    public List<MapTrigger> Triggers { get; } = new();
+
     public int Width, Height;
 
     // Terrain grids (§4.5-§4.11)
@@ -109,6 +121,12 @@ public sealed class S2mMap
 
 public sealed class MapInfo
 {
+    /// <summary>
+    /// The version the record was read with (15, which the writer writes; an older one lacks fields, <c>MapInfo::Load</c>
+    /// S 0052bd40).
+    /// </summary>
+    public int Version = 15;
+
     public List<Cell> StartPositions { get; } = new();
     public string Name = "";
     public int Width, Height;
@@ -122,12 +140,19 @@ public sealed class MapInfo
     public bool GuidValid;
     public byte[] Guid = new byte[16];
     public bool NetworkGame;
-    public string[] PlayerNames = new string[8];
+    public string[] PlayerNames = ["", "", "", "", "", "", "", ""];
     public int SaveGeneration;
     public List<Cell> ChestPositions { get; } = new();
     public Dictionary<int, List<(int Good, int Amount)>> InitialGoods { get; } = new();
     public Dictionary<int, List<int>> Sacrifices { get; } = new();
 }
+
+/// <summary>
+/// A record of the obsolete trigger system (<c>TriggerObject</c> version 1, map-format.md §9.2; the fields after the S2-modders'
+/// <c>s2-map-format</c>, <c>src/logic.rs</c>, [inferred]): its id, its type (1, 2, 3 = a win), its cell, a value, whether it is active,
+/// its name (what a map script asks for), its owner's slot and a time in seconds.
+/// </summary>
+public sealed record MapTrigger(long? Id, int Type, Cell Cell, int Value, bool Active, string Name, int Owner, float Time);
 
 /// <summary>
 /// A cell's ground resource; empty is (0, -1).

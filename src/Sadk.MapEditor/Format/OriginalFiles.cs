@@ -14,7 +14,7 @@ namespace Core.MapEditor;
 /// <list type="bullet">
 /// <item><description><c>&lt;name&gt;.s2m</c>: the package's <c>world/&lt;name&gt;.s2m</c> (the world's map part,
 /// <c>EditorWorlds.ExportMap</c> + <c>S2mWriter</c>, MapInfo's name set to the file's base name, map-format.md §7 X2) in the
-/// encrypted container the shipped maps have (<see cref="SadkContainer.Encrypt"/>, the base key of an <c>.s2m</c>).
+/// encrypted container the shipped maps have (<see cref="SadkContainer.Encrypt(ReadOnlySpan{byte}, string)"/>, the base key of an <c>.s2m</c>).
 /// [TODO] whether the original also loads an unencrypted <c>.s2m</c> (DnG-AdK-Mapedit's output, which it loads, is packed
 /// too; the maintainer's question, §6.4): the editor writes what the shipped maps are, so the answer does not block it;</description></item>
 /// <item><description><c>&lt;name&gt;.bin</c>: the package's <c>world/environment.xml</c> written back into the sidecar

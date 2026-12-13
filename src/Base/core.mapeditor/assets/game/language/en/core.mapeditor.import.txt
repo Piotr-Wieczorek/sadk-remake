@@ -1,0 +1,35 @@
+// core.mapeditor's texts of File, Import DnG map (key TAB text); {0}, {1}, ... are filled in
+!core.mapeditor.import.title	Import DnG map
+!core.mapeditor.import.pick	Choose a DnG map (.s2m)
+!core.mapeditor.import.failed	{0} was not imported: {1}
+!core.mapeditor.import.done	DnG map "{0}" imported, {1} × {2} cells, not saved yet
+!core.mapeditor.import.report	DnG map "{0}": {1} × {2} cells (map info version {3})
+!core.mapeditor.import.converted	Converted:
+!core.mapeditor.import.swapped	Swapped:
+!core.mapeditor.import.leftout	Left out:
+!core.mapeditor.import.nothing	nothing
+!core.mapeditor.import.kind.cells	heights and textures of {0} cells
+!core.mapeditor.import.kind.resources	ground resources on {0} cells
+!core.mapeditor.import.kind.deposits	{0} trees and stones
+!core.mapeditor.import.kind.animals	{0} animals
+!core.mapeditor.import.kind.doodads	{0} doodads
+!core.mapeditor.import.kind.ambients	{0} ambient sounds
+!core.mapeditor.import.kind.starts	{0} start positions
+!core.mapeditor.import.swap	{0} to {1}: {2} cells
+!core.mapeditor.import.what.textures	textures
+!core.mapeditor.import.what.resources	ground resources
+!core.mapeditor.import.what.deposits	trees and stones
+!core.mapeditor.import.what.animals	animals
+!core.mapeditor.import.what.doodads	doodads
+!core.mapeditor.import.what.ambients	ambient sounds
+!core.mapeditor.import.what.starts	start positions
+!core.mapeditor.import.what.triggers	triggers
+!core.mapeditor.import.what.tribes	the players' nations
+!core.mapeditor.import.reason.unknown	{0} with an id AdK lacks ({2}): {1}
+!core.mapeditor.import.reason.place	{0} outside the map or on a taken place: {1}
+!core.mapeditor.import.reason.ground	{0} ({2}) on ground that holds none: {1} cells
+!core.mapeditor.import.reason.missing	{0}, which AdK has not: {1} ({2})
+!core.mapeditor.import.reason.setup	{0}, left to the match setup: {1} (player → DnG nation: {2})
+!core.mapeditor.import.offer	Swap objects with the preset "{0}"…
+!core.mapeditor.swap.preset.dng.gems	DnG: gold to gemstones
+!core.mapeditor.swap.preset.dng.salt	DnG: granite to salt

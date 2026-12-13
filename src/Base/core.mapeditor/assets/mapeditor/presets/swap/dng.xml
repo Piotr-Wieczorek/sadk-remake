@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The DnG import's swap lists (docs/remake/map-editor.md §3.6, §6.5), offered by its report (mapeditor/import/dng.xml). Every
+     pattern, tree, stone, animal, doodad and ambient sound of a DnG map is AdK's under the same id, so nothing must be swapped;
+     what a DnG map cannot hold are AdK's ground resources salt and gemstones (DnG-AdK-Mapedit's resource swaps offer them, its
+     original-format check wants more salt than gold). A DnG map maker puts another resource in their place: these lines turn
+     DnG's gold into gemstones and its granite into salt; change a line's "from" to the stand-in a map uses. -->
+<Presets>
+  <Preset id="core.mapeditor.swap.preset.dng.gems" name="!core.mapeditor.swap.preset.dng.gems">
+    <Swap kind="core.mapeditor.logic.resources" from="gold" to="gemstones"/>
+  </Preset>
+  <Preset id="core.mapeditor.swap.preset.dng.salt" name="!core.mapeditor.swap.preset.dng.salt">
+    <Swap kind="core.mapeditor.logic.resources" from="stone" to="salt"/>
+  </Preset>
+</Presets>

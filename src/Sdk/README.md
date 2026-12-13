@@ -2458,6 +2458,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `NoiseParameters` (since 0.3), `OriginalNoise` (since 0.3), `PngDecoder` (since 0.3), `RasterImage` (since 0.3),
   `TerrainBuffer` (since 0.3), `TerrainGenerator` (since 0.3), `TerrainMode` (since 0.3), `TerrainSettings` (since 0.3),
   `VertexFrame` (since 0.3)
+- `Core.MapEditor.Import`: `DngImport` (since 0.3), `DngImportCount` (since 0.3), `DngImportKinds` (since 0.3),
+  `DngImportLeftOut` (since 0.3), `DngImportReasons` (since 0.3), `DngImportReport` (since 0.3),
+  `DngImportResult` (since 0.3), `DngImportRules` (since 0.3), `DngImportSwap` (since 0.3),
+  `MapInfoUpgrades` (since 0.3)
 - `Core.MapEditor.Logic`: `AnimalLogicKind` (since 0.3), `DepositLogicKind` (since 0.3), `DoodadLogicKind` (since 0.3),
   `GridFlag` (since 0.3), `ILogicCondition` (since 0.3), `ILogicMap` (since 0.3), `ILogicOperation` (since 0.3),
   `LogicBase` (since 0.3), `LogicCatalog` (since 0.3), `LogicCompile` (since 0.3), `LogicConditionType` (since 0.3),

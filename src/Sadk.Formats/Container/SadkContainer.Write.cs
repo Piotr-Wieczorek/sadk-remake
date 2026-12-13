@@ -6,20 +6,27 @@ public static partial class SadkContainer
 {
     /// <summary>
     /// A container for <paramref name="plain"/> under the file name <paramref name="fileName"/>, which the client's reader
-    /// (<c>NBase::gDecryptData</c> S 006e6660) and <see cref="Decrypt"/> accept: the 20-byte header (version, <c>sadk</c>, the
+    /// (<c>NBase::gDecryptData</c> S 006e6660) and <see cref="Decrypt(ReadOnlySpan{byte}, string)"/> accept: the 20-byte header (version, <c>sadk</c>, the
     /// CRC-32 of the plaintext, the CRC-32 of the file key, the plaintext size), then the LZSS-packed, scrambled payload
     /// (<c>FileCrypt_PackAndEncrypt</c> S 006ee8e0; asset-formats.md §1). The key depends on the name: a <c>.aav</c> or
     /// <c>.s2m</c> keeps the base key and can be renamed. Unlike the original's writer the plaintext is not padded to the
     /// memory stream's capacity (the reader never reaches the padding, save-format.md §2.5).
     /// </summary>
-    public static byte[] Encrypt(ReadOnlySpan<byte> plain, string fileName)
+    public static byte[] Encrypt(ReadOnlySpan<byte> plain, string fileName) => Encrypt(plain, fileName, ContainerGame.Adk);
+
+    /// <summary>
+    /// A container of <paramref name="game"/> for <paramref name="plain"/>: <see cref="Encrypt(ReadOnlySpan{byte}, string)"/> with
+    /// the game's tag and base key (<see cref="ContainerGame"/>), which <see cref="Decrypt(ReadOnlySpan{byte}, string, ContainerGame)"/>
+    /// reads back.
+    /// </summary>
+    public static byte[] Encrypt(ReadOnlySpan<byte> plain, string fileName, ContainerGame game)
     {
-        var key = FileKey(fileName);
+        var key = FileKey(fileName, game);
         var payload = LzssEncode(plain);
         XorScramble(payload, key);
         var blob = new byte[20 + payload.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(blob, Version);
-        blob[4] = (byte)'s'; blob[5] = (byte)'a'; blob[6] = (byte)'d'; blob[7] = (byte)'k';
+        game.TagBytes.CopyTo(blob.AsSpan(4));
         BinaryPrimitives.WriteUInt32LittleEndian(blob.AsSpan(8), Crc32.Compute(plain));
         BinaryPrimitives.WriteUInt32LittleEndian(blob.AsSpan(12), Crc32.Compute(key));
         BinaryPrimitives.WriteUInt32LittleEndian(blob.AsSpan(16), (uint)plain.Length);

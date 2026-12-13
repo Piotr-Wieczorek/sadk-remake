@@ -40,14 +40,11 @@ public static partial class S2mReader
     {
         var m = new S2mMap { GameFileVersion = r.Section("Game File Map", 0, 1) };
         ReadMapInfo(r, m.Info);
-        r.Section("LogicSystem", 8);                                   // NLogic::System::Load S 00527d60
-        m.UidCounter = r.Int64(); m.Running = r.Bool(); m.FrameDelta = r.Single(); m.NextTickTime = r.Single(); m.AccumulatedTime = r.Single();
-        m.TickCounter = r.UInt32();
+        ReadLogic(r, m);
         ReadMapSystem(r, m);
         ReadResources(r, m);
         ReadDoodads(r, m, doodadHasLifetime);
-        r.Section("Logic Ambients", 0); r.Bool();                       // NLogic::Ambients::Load S 00536fd0
-        for (int n = r.Count(24); n > 0; n--) m.Ambients.Add(new Ambient(r.Int32(), r.PatternCursor()));
+        ReadAmbients(r, m);
         ReadNavy(r, m);
         if (m.GameFileVersion > 0)                                 // the spawn system only from version 1 on
         {
@@ -61,19 +58,42 @@ public static partial class S2mReader
         return m;
     }
 
-    static void ReadMapInfo(TaggedReader r, MapInfo i)                        // MapInfo::Load S 0052bd40, v15
+    /// <summary>
+    /// <c>NLogic::MapInfo::Load</c> S 0052bd40 with its version gates (read 2026-12-13): the start positions and the name; from
+    /// version 2 the size; the eight slot kinds; from 3 per slot tribe, colour and team, from 6 its computer level; from 1 the win
+    /// condition, from 4 the water preset, from 5 the map type; from 7 the UUID (an older map gets none here: the original makes a
+    /// new one, <c>NCore::UUID::Generate</c> S 0057ce00, which is the caller's to do); from 8 the network flag and the eight names;
+    /// from 9 the save-generation marker (0 before); from 10 the chest positions, the starting goods and the sacrifices. A field a
+    /// version lacks keeps the value <see cref="MapInfo"/> starts with. The version read is <see cref="MapInfo.Version"/>; the
+    /// load's upgrades of an older one (version 13 and before <c>ResetInitialGoodsFromTribes</c> S 0052b550, 12 and before
+    /// <c>ResetSacrificesFromTribes</c> S 0052bb40, 14 and before <c>NormalizeInitialGoodsForTribes</c> S 0052a670) need the
+    /// tribes of the registry and are the caller's (the map editor's DnG import, <c>Core.MapEditor.Import.MapInfoUpgrades</c>).
+    /// </summary>
+    internal static void ReadMapInfo(TaggedReader r, MapInfo i)
     {
-        r.Section("MapInfo", 15);
+        int v = i.Version = r.Section("MapInfo", Enumerable.Range(0, 16).ToArray());
         i.StartPositions.AddRange(r.PatternCursors());
         i.Name = r.String();
-        i.Width = r.Int32(); i.Height = r.Int32();
+        if (v >= 2) { i.Width = r.Int32(); i.Height = r.Int32(); }
         for (int k = 0; k < 8; k++) i.PlayerController[k] = r.Int32();
-        for (int k = 0; k < 8; k++) i.Players[k] = (r.Int32(), r.Int32(), r.Int32(), r.Int32());
-        i.WinCondition = r.Int32(); i.WaterPreset = r.Int32(); i.MapType = r.Int32();
-        r.Section("Core UUID", 0); i.GuidValid = r.Bool(); i.Guid = r.Bytes(16);
-        i.NetworkGame = r.Bool();
-        for (int k = 0; k < 8; k++) i.PlayerNames[k] = r.String();
-        i.SaveGeneration = r.Int32();
+        if (v >= 3)
+            for (int k = 0; k < 8; k++)
+            {
+                int tribe = r.Int32(), colour = r.Int32(), team = r.Int32();
+                i.Players[k] = (tribe, colour, team, v >= 6 ? r.Int32() : i.Players[k].Ai);
+            }
+        if (v >= 1) i.WinCondition = r.Int32();
+        if (v >= 4) i.WaterPreset = r.Int32();
+        if (v >= 5) i.MapType = r.Int32();
+        if (v >= 7) { r.Section("Core UUID", 0); i.GuidValid = r.Bool(); i.Guid = r.Bytes(16); }
+        else i.GuidValid = false;
+        if (v >= 8)
+        {
+            i.NetworkGame = r.Bool();
+            for (int k = 0; k < 8; k++) i.PlayerNames[k] = r.String();
+        }
+        i.SaveGeneration = v >= 9 ? r.Int32() : 0;
+        if (v < 10) return;
         i.ChestPositions.AddRange(r.PatternCursors());
         for (int n = r.Count(8); n > 0; n--)
         {
@@ -89,7 +109,60 @@ public static partial class S2mReader
         }
     }
 
-    static void ReadMapSystem(TaggedReader r, S2mMap m)                       // NMap::System::Load S 00672030
+    /// <summary>
+    /// <c>NLogic::System::Load</c> S 00527d60 after the map info (read 2026-12-13): the id counter (<c>LogicId_LoadGlobal</c>), the
+    /// running flag; in versions 1 to 5 a value the original reads and drops; from 4 the three times; before 8 the obsolete
+    /// <c>TriggerSystem</c> (map-format.md §9.2); from 7 the tick counter. The original keeps none of the trigger system: it reads
+    /// its tag, a bool and the count, and nothing of a record. [original-bug] S 00527d60: a file with a trigger desynchronises at its
+    /// first record; the remake reads the records (<see cref="ReadTriggers"/>) into <see cref="S2mMap.Triggers"/>, which nothing
+    /// plays or writes. Of the times the original clamps the accumulated time below the next tick's
+    /// (<c>accumulated = next − 0.01</c> when it is not smaller), a value of the running logic that the reader keeps as stored.
+    /// </summary>
+    internal static void ReadLogic(TaggedReader r, S2mMap m)
+    {
+        int v = m.LogicVersion = r.Section("LogicSystem", 0, 1, 2, 3, 4, 5, 6, 7, 8);
+        m.UidCounter = r.Int64(); m.Running = r.Bool();
+        if (v is >= 1 and <= 5) r.Int32();
+        if (v > 3) { m.FrameDelta = r.Single(); m.NextTickTime = r.Single(); m.AccumulatedTime = r.Single(); }
+        if (v < 8) ReadTriggers(r, m);
+        if (v > 6) m.TickCounter = r.UInt32();
+    }
+
+    /// <summary>
+    /// The obsolete <c>TriggerSystem</c> of a <c>LogicSystem</c> before version 8: its tag, a bool, the count, then each record
+    /// (<c>TriggerObject</c> version 1: the tag and a bool, the id, the trigger's type, its cell, a value, whether it is active, its
+    /// name, its owner, a time). The original reads no record (<see cref="ReadLogic"/>); the record's layout is the S2-modders'
+    /// "Settlers II AE map format" (<c>s2-map-format</c>, <c>src/logic.rs</c> <c>Trigger</c>) [inferred], which the one record of the
+    /// prototype map <c>Presentation.s2m</c> matches byte for byte (map-format.md §9.2) [known].
+    /// </summary>
+    static void ReadTriggers(TaggedReader r, S2mMap m)
+    {
+        r.Section("TriggerSystem"); r.Bool();
+        for (int n = r.Count(56); n > 0; n--)
+        {
+            r.Section("TriggerObject", 1); r.Bool();
+            var id = r.Uniq();
+            int type = r.Int32();
+            var cell = r.PatternCursor();
+            int value = r.Int32();
+            bool active = r.Bool();
+            string name = r.String();
+            int owner = r.Int32();
+            float time = r.Single();
+            m.Triggers.Add(new MapTrigger(id, type, cell, value, active, name, owner, time));
+        }
+    }
+
+    /// <summary>
+    /// <c>NLogic::Ambients::Load</c> S 00536fd0: the ambient sounds, each its sound's property id and its cell.
+    /// </summary>
+    internal static void ReadAmbients(TaggedReader r, S2mMap m)
+    {
+        r.Section("Logic Ambients", 0); r.Bool();
+        for (int n = r.Count(24); n > 0; n--) m.Ambients.Add(new Ambient(r.Int32(), r.PatternCursor()));
+    }
+
+    internal static void ReadMapSystem(TaggedReader r, S2mMap m)                       // NMap::System::Load S 00672030
     {
         r.Section("MapSystem", 0); r.Bool(); m.Width = r.Int32(); m.Height = r.Int32();
         if (m.Width <= 0 || m.Height <= 0 || m.Width > 4096 || m.Height > 4096) throw r.Fail($"map size {m.Width} x {m.Height}");
@@ -120,7 +193,7 @@ public static partial class S2mReader
         m.LandCellCount = r.UInt32();
     }
 
-    static void ReadResources(TaggedReader r, S2mMap m)                       // NResources::System::Load S 00540fd0
+    internal static void ReadResources(TaggedReader r, S2mMap m)                       // NResources::System::Load S 00540fd0
     {
         int v = m.ResourcesVersion = r.Section("resources", 4, 5, 6);
         r.Bool();
@@ -157,7 +230,7 @@ public static partial class S2mReader
         if (v > 5) m.MapTreeType = r.Int32();
     }
 
-    static void ReadDoodads(TaggedReader r, S2mMap m, Func<int, bool> hasLifetime)   // NDoodads::System::Load S 00544ef0
+    internal static void ReadDoodads(TaggedReader r, S2mMap m, Func<int, bool> hasLifetime)   // NDoodads::System::Load S 00544ef0
     {
         r.Section("DoodadsSystem", 0); r.Bool();
         for (int list = 0; list < 3; list++)
@@ -280,7 +353,7 @@ public static partial class S2mReader
     /// <summary>
     /// The writer's unused buffer capacity after the last section (§3.2): zero bytes only.
     /// </summary>
-    static void ExpectZeroTail(this TaggedReader r)
+    internal static void ExpectZeroTail(this TaggedReader r)
     {
         var rest = r.Peek(r.Remaining);
         if (rest.IndexOfAnyExcept((byte)0) >= 0) throw r.Fail($"{rest.Length} bytes after the last section are not zero");

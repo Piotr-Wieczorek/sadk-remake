@@ -6,16 +6,26 @@ namespace Sadk.Formats.Container;
 /// <summary>
 /// The game's encrypted data files ("sadk" containers), decrypted byte-exact to the client's reader
 /// (NBase::gDecryptData S 006e6660 and its callees; sadk-resurrected/docs/asset-formats.md §1).
-/// The key depends on the file's own name, so a file only decrypts under its name.
+/// The key depends on the file's own name, so a file only decrypts under its name. The same container holds the files of
+/// <i>The Settlers II: 10th Anniversary</i> (DnG) under its own tag and base key (<see cref="ContainerGame"/>); the methods
+/// without a game are the original's (<see cref="ContainerGame.Adk"/>).
 /// </summary>
 public static partial class SadkContainer
 {
     const uint Version = 0x06091812;
-    static readonly byte[] BaseKey = Le(0xBDC28CBD, 0xF84B6730, 0xF91B9BB4, 0xF42E82F6);
 
-    public static bool IsEncrypted(ReadOnlySpan<byte> head) =>
-        head.Length >= 8 && BinaryPrimitives.ReadUInt32LittleEndian(head) == Version
-        && head[4] == (byte)'s' && head[5] == (byte)'a' && head[6] == (byte)'d' && head[7] == (byte)'k';
+    public static bool IsEncrypted(ReadOnlySpan<byte> head) => GameOf(head) == ContainerGame.Adk;
+
+    /// <summary>
+    /// The game whose container the bytes begin with (the version, then its tag), or null for a plain file or another tag.
+    /// </summary>
+    public static ContainerGame? GameOf(ReadOnlySpan<byte> head)
+    {
+        if (head.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(head) != Version) return null;
+        foreach (var g in ContainerGame.All)
+            if (head[4..8].SequenceEqual(g.TagBytes)) return g;
+        return null;
+    }
 
     /// <summary>
     /// Plain files are returned unchanged; containers are decrypted and verified like the client does.
@@ -26,13 +36,19 @@ public static partial class SadkContainer
         return IsEncrypted(blob) ? Decrypt(blob, Path.GetFileName(path)) : blob;
     }
 
-    public static byte[] Decrypt(ReadOnlySpan<byte> blob, string fileName)
+    public static byte[] Decrypt(ReadOnlySpan<byte> blob, string fileName) => Decrypt(blob, fileName, ContainerGame.Adk);
+
+    /// <summary>
+    /// A container of <paramref name="game"/> decrypted and verified as the original's reader does (<c>NBase::gDecryptData</c>
+    /// S 006e6660): the key's CRC, the plaintext's size and its CRC.
+    /// </summary>
+    public static byte[] Decrypt(ReadOnlySpan<byte> blob, string fileName, ContainerGame game)
     {
-        if (!IsEncrypted(blob) || blob.Length < 20) throw new InvalidDataException("not a sadk container");
+        if (GameOf(blob) != game || blob.Length < 20) throw new InvalidDataException($"not a {game.Tag} container");
         uint dataCrc = BinaryPrimitives.ReadUInt32LittleEndian(blob[8..]);
         uint keyCrc = BinaryPrimitives.ReadUInt32LittleEndian(blob[12..]);
         uint plainSize = BinaryPrimitives.ReadUInt32LittleEndian(blob[16..]);
-        var key = FileKey(fileName);
+        var key = FileKey(fileName, game);
         if (Crc32.Compute(key) != keyCrc) throw new InvalidDataException($"{fileName}: key crc mismatch");
         var payload = blob[20..].ToArray();
         XorScramble(payload, key);
@@ -43,13 +59,13 @@ public static partial class SadkContainer
     }
 
     // FileCrypt_DeriveFileKey S 006eeac0: base key XOR 16 generator bytes seeded with CRC-32 of the lower-case
-    // file name without folders; .s2m and .aav keep the base key.
-    static byte[] FileKey(string name)
+    // file name without folders; .s2m and .aav keep the base key (the game's own extensions, ContainerGame.BaseKeyExtensions).
+    static byte[] FileKey(string name, ContainerGame game)
     {
         string b = name.Replace('/', '\\');
         b = b[(b.LastIndexOf('\\') + 1)..].ToLowerInvariant();
-        var key = (byte[])BaseKey.Clone();
-        if (b.Length > 0 && !b.EndsWith(".s2m") && !b.EndsWith(".aav"))
+        var key = game.BaseKeyCopy();
+        if (b.Length > 0 && !game.BaseKeyExtensions.Any(e => b.EndsWith(e, StringComparison.Ordinal)))
         {
             var rng = new ParkMiller(Crc32.Compute(Encoding.Latin1.GetBytes(b)));
             for (int i = 0; i < 16; i++) key[i] ^= (byte)rng.Next();
@@ -113,7 +129,7 @@ public static partial class SadkContainer
         return output.ToArray();
     }
 
-    static byte[] Le(params uint[] words)
+    internal static byte[] Le(params uint[] words)
     {
         var b = new byte[words.Length * 4];
         for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(i * 4), words[i]);

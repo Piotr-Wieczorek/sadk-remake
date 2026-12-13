@@ -50,6 +50,7 @@ public sealed partial class EditorView
         ReadyTools(c);
         SayKeptSections(c);
         OpenScripts(c);
+        ShowPendingImport(c);
     }
 
     // the dynamic menu entries, before the screen is built (so no rebuild): the maps opened last, Move to's players

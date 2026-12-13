@@ -171,7 +171,7 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 | Exit editor | back to the main menu; asks first what becomes of unsaved changes |
 
 [implemented: New, Open, Open user maps folder, Set map format, Save, Save as (in both formats), Render map, Test play, the
-maps opened last, Exit editor; Import DnG map [TODO] (version 3)] Saved maps go into the user folder's `maps/`
+maps opened last, Exit editor, Import DnG map (version 3, [inferred] until a DnG map is read, §6.5)] Saved maps go into the user folder's `maps/`
 (`maps/<name>.sadkmap` in the virtual file system, the layer `core.mapeditor:maps`), where the free game's map list finds
 them the next time it opens (`SaveTests.ASavedMapIsOfferedByTheFreeGame`). Maps copied into the folder or out of it by
 hand are listed once the game's window has the focus again (`EditorMaps.Refresh`: the layer is mounted again when the
@@ -837,7 +837,7 @@ Apply is one undoable step (§5).
 grid of what it swaps (a texture: Ground texture → Set ground texture; a resource: Resource → Set resource, mode "change the
 kind"; an object: Contains object → Replace object or Remove object), so a mod's kind of object (`LogicParts.ObjectKinds`)
 appears in the lists and swaps like the base game's. The shipped swap presets are two examples
-(`mapeditor/presets/swap/base.xml`); [TODO] the DnG preset waits for the DnG import (§6.5, version 3).
+(`mapeditor/presets/swap/base.xml`), and the DnG import's two (`dng.xml`: gold to gemstones, granite to salt, §6.5).
 
 ### 3.7 Logical editor
 
@@ -1788,19 +1788,85 @@ The Remake format holds everything above; an original map opened in the editor k
 
 *The Settlers II: 10th Anniversary* (DnG, *Die Siedler II: Die nächste Generation*) runs on the same engine and ships a
 full map editor; the community makes AdK maps in it and converts them with DnG-AdK-Mapedit. File, Import DnG map does
-that conversion in the editor:
+that conversion in the editor: the map becomes a new map (unsaved, named after the file, its undo history starting
+there), and a report says what was converted, swapped and left out. No DnG map has been read yet: what follows is built
+from three descriptions, and everything about DnG's side is [inferred] until a real map confirms it (the list at the end).
 
-- **The file**: decrypted and read as the converter does; [TODO] the format's differences, measured against
-  map-format.md (subsystems.md, "The S2DnG editor lead", has them as not yet measured).
-- **The cells' flags** are derived from AdK's textures (§3.6), not taken from the DnG file.
-- **The one texture that differs** (the maintainer, 2026-12-10): DnG's harbour pavement is a building spot, and the AdK
-  texture with the same id is sand, without one. AdK has DnG's harbour texture too (`z_pavement_00`, the pattern named
-  "SHIP", ship ground), but the import's replacement is plain sand (`pattern_sand`, `z_sand_00`, "sand" in `patterns.lua`; no building
-  spot, which a harbour does not need: map-format.md §6.4, H3); the import says how many cells it swapped.
-- **The swap list** (§3.6) starts from the DnG preset: what DnG has and AdK lacks to its AdK counterpart, and the
-  resources AdK has and DnG lacks (salt, gems) offered as swaps.
+- **The sources** (none of their code taken): the S2-modders' decrypter `S2-10th-Anniversary-decrypter` (MIT) for the
+  container; the S2-modders' `s2-map-format` (no licence: read as a description only) for the sections and their
+  versions; DnG-AdK-Mapedit (public domain) for what a conversion does; its review's list of defects ported none.
+- **The container** is AdK's (LZSS, the same scrambling, the key's CRC, the size and the plaintext's CRC: asset-formats.md
+  §1) under the tag `rc00` and a base key of its own, the bytes of the UUID `c95946ca-d9f0-4f0a-a100-aab8cbe8db6b` in the
+  decrypter's order; `.s2m` and `.sav` keep the base key, as AdK's `.s2m` and `.aav` do (`FileCrypt_DeriveFileKey`
+  S 006eeac0). AdK's base key is the bytes of a UUID in the same order (`bd8cc2bd-3067-4bf8-b49b-1bf9f6822ef4`), the
+  evidence that the derivation is the same [inferred]. A map decrypted beforehand (the decrypter's output) is read too.
+- **The layout** is that of AdK's prototype maps (map-format.md §9): no `Game File Map` tag, then the logic system's
+  sections, ending after `Logic Ambients` with no `Navy System` and no `Logic SpawnSystem`, then zeros. Every section is one
+  AdK's loader reads at DnG's version, so the reader is AdK's (`S2mReader`) with its version branches:
+
+  | Section | DnG's version | AdK's loader | |
+  |---|---|---|---|
+  | `MapInfo` | 9 (7 and 8 too) | `NLogic::MapInfo::Load` S 0052bd40 | every gate from version 0; no chests, starting goods or sacrifices before 10; then the loader's upgrades (below) |
+  | `LogicSystem` | 7 | `NLogic::System::Load` S 00527d60 | with a `TriggerSystem` and its `TriggerObject` records (map-format.md §9.2) |
+  | `MapSystem` … `Map Continents` | 0, `ElevationMap` 1, `Map Exploration` 1, `Map Continent` 3 | `NMap::System::Load` S 00672030, `Continent::Load` S 00677450 | as AdK's |
+  | `resources` | 4: `deposit` 1, `Resources Animal` 2, the respawn's 32 bytes | `NResources::System::Load` S 00540fd0 | as AdK's |
+  | `DoodadsSystem` | 0, `DoodadsObject` 1 | `NDoodads::System::Load` S 00544ef0 | a lifetime for the geologist's signs, which AdK's `doodads.lua` gives one too |
+  | `Logic Ambients` | 0 | `NLogic::Ambients::Load` S 00536fd0 | as AdK's |
+
+  [original-bug] S 00527d60: AdK's loader reads a version-7 `TriggerSystem` as its tag, a bool and a count, without the
+  records, so a map with a trigger would fall out of step; the reader reads the records (`S2mMap.Triggers`). A saved
+  game of DnG (map type 1) is refused.
+- **The ids are AdK's** [known for the descriptions' ids, measured 2026-12-13 against `data/game/scripts/properties/*.lua`;
+  inferred for DnG's maps]: every pattern (73),
+  deposit (30), animal (3), doodad (112) and ambient sound (13) `s2-map-format` names, and every entry of DnG-AdK-Mapedit's
+  lists, is created by AdK's property scripts under the same id; of 36 goods, 32 (tools, beer, shields and the donkey,
+  which lie on no map, are missing); every AdK pattern has its entry in `settings/terrain_static_data.xml` (35 of them
+  over another pattern's texture or as an alias) and every doodad its entry in `settings/map_objects.xml`, so a DnG map
+  draws in AdK without a swap. The ids are designer ids (map-format.md §2.4), so the import maps by id; an id the
+  registry lacks (a later DnG map's, or a mod's) is left out and counted, a texture becomes the first ground a new map
+  offers (`NewMaps.Grounds`) and is counted.
+- **The one texture that differs** (the maintainer, 2026-12-10): DnG's harbour pavement (`decade01`) is a building spot;
+  in AdK the pattern of that id is the ship ground of a harbour's anchorage (`pattern_pavement`, `z_pavement_00`, "SHIP",
+  `setShip`; DnG-AdK-Mapedit's ship pattern). The import makes it plain sand (`pattern_sand`, `badeb00d`, "sand"; no
+  building spot, which a harbour does not need: map-format.md §6.4, H3) and says how many cells it swapped. The swap is
+  data (`mapeditor/import/dng.xml`, `DngImportRules`, which a mod's file of that path changes).
+- **The cells' flags** are derived from AdK's textures (§3.6), never taken from the file: the map is built as File, New
+  builds one, its textures set, then the pattern bits (S 00673050), water, shore, cliffs and construction flags
+  (S 00672f30), the objects' bits by their constructors, the continents last. The save's passes change none of them.
+- **The objects** go down through set-up mode where DnG has them, without the editor tools' tests (as Resize map carries
+  a map, §3.5): deposits, animals, ambient sounds, then the doodads, then the start positions; one whose place is outside
+  the map or taken is counted. A ground resource stays where AdK's ground holds its good (`CanHoldResourceAtCell`
+  S 00674210, without its shore test for fish, as Resize map), the rest is counted.
+- **The map info**: the start positions, the slots' kinds, colours, teams and computer levels, the win condition (DnG's
+  mission targets 1 to 3 are AdK's; 4, the portal, becomes none), the water preset and the names, as AdK's loader reads
+  DnG's version; every slot's tribe is left free (DnG's nations are not AdK's tribes; the report lists them); a new UUID;
+  then the loader's upgrades (`MapInfoUpgrades`): the tribes' starting goods and sacrifices
+  (`ResetInitialGoodsFromTribes` S 0052b550, `ResetSacrificesFromTribes` S 0052bb40) and
+  `NormalizeInitialGoodsForTribes` S 0052a670 (with `GoodIdList_FindGoodByMiningGood` S 00552d20,
+  `GoodAmountList_AddAmount` S 00552aa0, `GoodAmountList_RemoveAmount` S 005525b0), then the editor's starting goods
+  (`mapeditor/newmap.xml`), as File, New.
+- **Left out**: DnG's triggers (AdK has no trigger system; map scripts do their work), counted with their names.
+- **The swap presets** (§3.6): DnG has nothing AdK lacks, so the import's presets (`mapeditor/presets/swap/dng.xml`) are
+  for what AdK has and DnG lacks, the ground resources salt and gemstones, as DnG-AdK-Mapedit's resource swaps offer them
+  (gold to gemstones, granite to salt); the report offers them as links that open Swap objects with the preset
+  (`DngImportRules.Offers`).
 - **The rest** is set in the editor as for any map, as DnG-AdK-Mapedit's tabs do: harbours and ship routes, the
-  environment, the players, the starting goods and sacrifices.
+  environment, chests, the players' tribes, the starting goods and sacrifices.
+
+**As built** [implemented, version 3 round 3; `src/Sadk.Formats/Container/ContainerGame.cs`,
+`src/Sadk.Formats/Map/DngMap.cs`, `src/Sadk.MapEditor/Import/`]: `ContainerGame` (`Adk`, `Dng`) and
+`SadkContainer.GameOf`/`Encrypt`/`Decrypt` with a game (AdK's path unchanged to the byte); `DngMapReader`;
+`Core.MapEditor.Import.DngImport` (`Read`, `Convert`, `HoldsResource`), `DngImportReport`, `DngImportRules`,
+`MapInfoUpgrades`; File, Import DnG map (a file dialog) and `core.mapeditor.import.dng {file?, format?}`; the report in a
+window and the log. Tests: `Formats/DngContainerTests` (round trip, the tag, AdK's path), `MapEditor/DngImportTests` over
+shipped maps written in DnG's layout (`DngTestMaps`: read to the end in map info versions 7 to 9, plain and in the
+container; converted with the pavement swapped, unknown ids and the trigger counted, the flags consistent; Check map, both
+formats, a match), and `MapEditor/DngImportSampleTests` over `~/sadk_dng_maps/*.s2m` (or `SADK_DNG_MAPS`), which passes
+without maps while none are there.
+
+[TODO] what the first real DnG map confirms: the container's tag and key; the layout and its versions; the trigger record;
+the map info's fields at versions 7 to 9 (whether `+0x1cc` is the water preset there, what DnG-AdK-Mapedit's "water type"
+is); the slots' colour palette; the zeros after the last section.
 
 ## 7. What the editor needs from the engine
 
@@ -1863,4 +1929,6 @@ without it (§6.3); the free game, saves, replays, the command line and rooms on
 editor (§6.2). The third brings content of one's own: ground textures made from a picture with generated or given normal and depth
 maps and ambient sounds from a file, kept as a data-only mod the package carries (§4.4, §4.2), and the environment's extras: water
 colour, weather with its spells, the time of day and the sky's values, per map and per zone, with DnG-AdK-Mapedit's presets (§3.3)
-[implemented, 2026-12-13]. [TODO] the DnG import (§6.5), which waits for DnG maps to measure; last the handbook and the game's look.
+and File, Import DnG map (§6.5: DnG's container and layout read, the map converted with its flags from AdK's textures, the
+harbour pavement swapped, a report) [implemented, 2026-12-13; DnG's side [inferred] from S2-modders' decrypter and
+s2-map-format and DnG-AdK-Mapedit until a real DnG map is measured]. [TODO] last the handbook and the game's look.

@@ -836,6 +836,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.environment.hour {hour, preset?}` | an hour of the day with an environment preset's values (`core.mapeditor.evening`, a DnG preset such as `Autumn`) or the light shown at that hour |
 | `core.mapeditor.environment.preset {id}` | an environment preset's values as the map's own (the zones stay) |
 | `core.mapeditor.environment.preview {minute}` | the minute of a match the view shows: the day's hour and the spells' weather then |
+| `core.mapeditor.import.dng {file?, format?}` | File, Import DnG map (map-editor.md §6.5): the DnG map `file` (`.s2m`, in DnG's container or decrypted) as a new unsaved map in the format `remake` (default) or `original`, then the report; without a file the file dialog; asks about unsaved changes first |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)
