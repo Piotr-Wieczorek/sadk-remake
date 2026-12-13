@@ -34,7 +34,8 @@ You need the original game installed, Godot 4.7.2 (.NET build) and the .NET 10 S
   tests; without the filter the whole suite, best in Release).
 - **Without Godot:** `src/Sadk.Headless` converts and checks an installation, runs matches and replays, and validates
   mods ([docs/development.md](docs/development.md) "Game").
-- **A release:** `tools/export-game.sh <folder> windows|linux`.
+- **A release:** `tools/export-game.sh <folder> windows|linux`, or the Godot editor's Export dialog (Project, Export): every export
+  puts `engine/`, `base/`, `mods/` and `sdk/` beside the executable.
 
 [docs/development.md](docs/development.md) has the rest: run options, debugging, tests, building on Linux.
 

@@ -144,7 +144,7 @@ public partial class Boot : Node
         var overlayRoot = UiTheme.Root("OverlayRoot");
         overlays.AddChild(overlayRoot);
         // the engine's own assets from the start: the UI theme for the screens before the conversion
-        GameAssets.MountEngine();
+        bool engineThere = GameAssets.MountEngine();
         // the engine's own texts for the screens before the installation is mounted (GameText.Start replaces them)
         GameText.StartEngine(Args.GetValueOrDefault("language") is { Length: > 0 } early ? early : settings.Language);
         var bus = new IntentBus(new ModeHost(this, overlayRoot, world)) { Trace = Args.ContainsKey("trace-intents") };
@@ -193,7 +193,26 @@ public partial class Boot : Node
                 }
                 GetTree().Quit(0);
             };
+        if (MissingFolders(engineThere) is { } missing)
+        {
+            // the game folder lacks what the build puts beside the program (an export made without tools/export-game.sh, a
+            // copy without its folders): said in plain English, since the engine's texts are in engine/ themselves
+            GD.PrintErr($"game folder incomplete: {missing}");
+            if (Unattended) { GetTree().Quit(3); return; }
+            Show(new MessageScreen($"The game's own files are missing: {missing}\n\nThe folders \"engine\" and \"base\" belong next to the "
+                + "program. Build the game with tools/export-game.sh, or start it from the Godot editor once the solution is built."));
+            return;
+        }
         await Guarded(() => Start(Args.GetValueOrDefault("install")));
+    }
+
+    // the folders the build puts beside the program (engine/, base/) that the game folder lacks, or null when both are there
+    static string? MissingFolders(bool engineThere)
+    {
+        var missing = new List<string>();
+        if (!engineThere) missing.Add(Path.Combine(GameFolder, Sadk.Presentation.Assets.EngineAssets.FolderName));
+        if (!Directory.Exists(GameMods.BaseFolder)) missing.Add(GameMods.BaseFolder);
+        return missing.Count == 0 ? null : string.Join(", ", missing);
     }
 
     /// <summary>

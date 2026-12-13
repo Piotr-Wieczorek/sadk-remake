@@ -34,10 +34,14 @@ public static class GameAssets
     /// Mounts the engine's assets alone, at the start: the screens before the conversion (finding the installation,
     /// converting) have the UI theme too. <see cref="MountConversion"/> mounts them again under the installation.
     /// </summary>
-    public static void MountEngine()
+    /// <returns>false when the game folder has no <c>engine/</c> (reported): without its texts every screen would show its keys</returns>
+    public static bool MountEngine()
     {
         if (Vfs.Layers.Count == 0 && EngineAssets.Open(Boot.GameFolder) is { } engine) Vfs.Mount(engine);
         RebuildTheme();
+        if (Vfs.Layers.Count > 0) return true;
+        Godot.GD.PrintErr($"engine assets missing: {Path.Combine(Boot.GameFolder, EngineAssets.FolderName)}");
+        return false;
     }
 
     /// <summary>
