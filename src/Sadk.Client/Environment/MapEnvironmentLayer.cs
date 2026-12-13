@@ -140,7 +140,7 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
     {
         renderer = r;
         map = m;
-        weatherSeed = WeatherPlan.SeedOf(Sadk.Engine.Simulation.SimRandom.DefaultSeed, 0, m.Map.Info.Guid);
+        weatherSeed = WeatherPlan.SeedOf(Sadk.Engine.Simulation.SimRandom.DefaultSeed, 0, 0, m.Map.Info.Guid);
         Refresh();
     }
 

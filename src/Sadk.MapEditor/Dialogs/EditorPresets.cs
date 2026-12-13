@@ -132,7 +132,7 @@ public sealed class EditorPresets
         return store;
     }
 
-    void Read(Func<Stream> open, string path, PresetSource source, Action<string> log, IReadOnlyDictionary<string, Func<byte[], XElement?>>? others = null)
+    void Read(Func<Stream> open, string path, PresetSource source, Action<string> log, Dictionary<string, Func<byte[], XElement?>>? others = null)
     {
         try
         {

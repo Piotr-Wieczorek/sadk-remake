@@ -26,7 +26,7 @@ public static class MatchEnvironment
             var k = host.Clock;
             return Math.Max(0, (k.Tick + k.Alpha(false)) * k.TickInterval);
         };
-        layer.WeatherSeed = WeatherPlan.SeedOf(c.Setup.RandomSeed, c.Setup.GameSeed, c.Map.Map.Info.Guid);
+        layer.WeatherSeed = WeatherPlan.SeedOf(c.Setup.RandomSeed, c.Setup.GameSeed, c.Setup.MatchSeed, c.Map.Map.Info.Guid);
         return new Undo(() => layer.Clock = null);
     }
 }

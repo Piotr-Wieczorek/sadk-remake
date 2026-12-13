@@ -185,14 +185,54 @@ public sealed class SoundLibrary
     }
 
     /// <summary>
-    /// The table of a registry's <c>sound</c> kind.
+    /// The table of a registry's <c>sound</c> kind, then the presentation's own sounds (<see cref="ReadDocument"/>, the remake's:
+    /// played as the registry's are, but no registry entry); one whose key the registry has, or whose id its key hashes to is
+    /// taken, is left out (a problem).
     /// </summary>
-    public static SoundLibrary FromRegistry(Registry registry, Func<string, string?> resolve)
+    public static SoundLibrary FromRegistry(Registry registry, Func<string, string?> resolve, IEnumerable<SoundRecord>? presentation = null)
     {
         var list = new List<SoundRecord>();
         foreach (var e in registry.EntriesById(BaseKinds.Sound))
             if (e.Definition is SoundDef d) list.Add(SoundRecord.From(d, e.Id, e.Key));
-        return new SoundLibrary(list, resolve);
+        var skipped = new List<string>();
+        var ids = list.Select(r => r.Id).ToHashSet();
+        var keys = list.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var r in presentation ?? [])
+        {
+            if (keys.Contains(r.Key)) continue;
+            if (!ids.Add(r.Id)) { skipped.Add($"{r.Key} ({r.Id:x8}): its id is another sound's"); continue; }
+            keys.Add(r.Key);
+            list.Add(r);
+        }
+        var library = new SoundLibrary(list, resolve);
+        library.problems.AddRange(skipped);
+        return library;
+    }
+
+    /// <summary>
+    /// The sounds of a presentation sound document (<c>AudioService.SoundsDocument</c>): <c>&lt;Sound key name type looping is3D
+    /// distance2D volume priority&gt;</c> with its <c>&lt;File&gt;</c> elements; the id is the one its key hashes to
+    /// (<see cref="Registry.IdFromKey"/>), as a registry entry without an original id gets. A sound without a key is left out.
+    /// </summary>
+    public static IReadOnlyList<SoundRecord> ReadDocument(System.Xml.Linq.XDocument? document)
+    {
+        var list = new List<SoundRecord>();
+        foreach (var s in document?.Root?.Elements("Sound") ?? [])
+        {
+            if ((string?)s.Attribute("key") is not { Length: > 0 } key) continue;
+            static float F(System.Xml.Linq.XElement e, string n, float d) =>
+                float.TryParse((string?)e.Attribute(n), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : d;
+            list.Add(new SoundRecord
+            {
+                Id = Registry.IdFromKey(key), Key = key, Name = (string?)s.Attribute("name") ?? key,
+                Files = s.Elements("File").Select(f => f.Value.Trim()).Where(f => f.Length > 0).ToArray(),
+                Looping = (bool?)s.Attribute("looping") ?? false,
+                Type = Enum.TryParse<SoundType>((string?)s.Attribute("type"), true, out var t) ? t : SoundType.Sound,
+                Volume = (int)F(s, "volume", 255), Priority = (int)F(s, "priority", 0),
+                Is3D = (bool?)s.Attribute("is3D") ?? true, Distance2D = F(s, "distance2D", 10f),
+            });
+        }
+        return list;
     }
 
     /// <summary>

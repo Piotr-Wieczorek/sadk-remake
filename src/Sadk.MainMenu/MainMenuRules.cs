@@ -303,6 +303,13 @@ public static class MainMenuRules
     public static string CreditsKey(int i) => $"cr{i:000}";
 
     /// <summary>
+    /// The remake's own credits' text keys (core.mainmenu's table, the remake's own): <c>!core.mainmenu.cr000</c>, … until one is
+    /// missing, shown before the original's (<see cref="CreditsKey"/>) in the same line styles. A mod's text table adds lines by
+    /// going on with the numbers, or replaces one by its key.
+    /// </summary>
+    public static string RemakeCreditsKey(int i) => $"!core.mainmenu.cr{i:000}";
+
+    /// <summary>
     /// <c>nUi::TextScroller</c> S 004ca8f0: a line's opacity near the frame's edges, <paramref name="y"/> its place from the top
     /// and <paramref name="height"/> the frame's, faded over <paramref name="border"/> pixels at the top and the bottom.
     /// [TODO] S 004b3ce0: the original does not test <c>y &gt; height − border</c>, so its factor rises above 1 between the

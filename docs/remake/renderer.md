@@ -1344,7 +1344,8 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   camera-facing soft disc (snow, dust, fog banks), lit by the ambient and sunlight and fogged as the world is. The CPU sets six
   values a frame; how many quads are drawn follows the strength (`VisibleInstanceCount`). Every renderer draws it the same way
   (no particle system, no compute). Sound: the kind's loop (the base game's: snow `ambient_ice`, dust `ambient_desert2`, fog
-  banks `ambient_mountains`; rain has none in the base game, [TODO] a rain sound for a mod or data to name) through
+  banks `ambient_mountains`; rain, which the base game has no sound for, core.game's own `core.game.weather.rain`, a CC0 loop in the
+  presentation sounds `audio/sounds.xml`, which no map places and no registry holds) through
   `SoundLoops`, its share following the strength. The option (`CoreGameSettings.Weather`): `Full`, `Low` (a quarter), `Off`
   (none, no sound). The particles move on the presentation's time (they follow the game's speed and pause); which weather and
   how strong follow the match's clock.

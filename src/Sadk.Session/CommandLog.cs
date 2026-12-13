@@ -40,7 +40,7 @@ public sealed record CommandLogHeader(MatchSetup Setup, MatchIdentity Identity);
 /// flag, 4 since it carries the god players, 5 since it carries the game rules, 6 since it carries the whole
 /// <see cref="MatchIdentity"/>, 7 since its setup carries the chosen victory condition, 8 since its identity carries the engine's
 /// version and the match settings the session runs with (<see cref="MatchIdentity.MatchSettings"/>, fixed for the match), 9 for a match with the map's C# script, whose setup and identity say so
-/// (<see cref="MatchSetup.Form"/> 6); 1 to 8
+/// (<see cref="MatchSetup.Form"/> 6), 10 for a match with a seed of its own (<see cref="MatchSetup.MatchSeed"/>, form 7); 1 to 9
 /// are still read, a replay of a log without match settings
 /// starting with each one's default, their setups as offline sessions without gods as far as they lack the
 /// fields, their identities with the registry checksum and the mods, from 5 on the rules); a header block (from 6 on the
@@ -58,10 +58,11 @@ public sealed class CommandLog
     /// <summary>
     /// The newest version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 9;
+    public static ushort FormatVersion => 10;
 
-    // the form of this log: 8, the bytes of before map scripts in C#, without one
-    ushort Form => Setup.Form >= 6 ? FormatVersion : (ushort)8;
+    // the form of this log: its setup's (9 with a map script, 10 with a seed of the match's own); 8, the bytes of before both,
+    // without either
+    ushort Form => Setup.Form >= 7 ? FormatVersion : Setup.Form >= 6 ? (ushort)9 : (ushort)8;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 
@@ -152,11 +153,11 @@ public sealed class CommandLog
         var h = r.Block();
         // the setup's form: the log's version up to 4; formats 5 and 6 changed the identity around a setup of form 4; 7 carries
         // a setup of form 5 (the chosen victory condition), as does 8 (an identity of form 3: the engine's version, the match settings);
-        // 9 carries one of form 6 (the map's C# script)
+        // 9 carries one of form 6 (the map's C# script), 10 one of form 7 (a seed of the match's own)
         if (version >= 6)
         {
             var identity = MatchIdentity.Read(h);
-            return new CommandLogHeader(MatchSetup.Read(h, version >= 9 ? 6 : version >= 7 ? 5 : 4), identity);
+            return new CommandLogHeader(MatchSetup.Read(h, version >= 10 ? 7 : version >= 9 ? 6 : version >= 7 ? 5 : 4), identity);
         }
         var checksum = h.String() ?? "";
         var mods = new (string, string)[h.Count(2)];

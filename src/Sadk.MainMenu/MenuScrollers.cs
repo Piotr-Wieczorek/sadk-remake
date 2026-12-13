@@ -103,12 +103,14 @@ public partial class CreditsScroller : Control
     /// <summary>
     /// <c>FillCreditsText</c> S 005e2550: the lines cleared, then <c>cr000</c>, <c>cr001</c>, … added until a key is missing from
     /// the text tables. [inferred] the first line starts at the frame's bottom edge (the doc does not give the cursor's start).
+    /// The remake's own credits (<see cref="MainMenuRules.RemakeCreditsKey"/>) come first, then the original's.
     /// </summary>
     public void Fill(TextService? texts)
     {
         foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
         cursor = Size.Y;
         if (texts is null) return;
+        for (int i = 0; texts.TryFetch(MainMenuRules.RemakeCreditsKey(i), out var line); i++) AddLine(texts, line);
         for (int i = 0; texts.TryFetch(MainMenuRules.CreditsKey(i), out var line); i++) AddLine(texts, line);
     }
 

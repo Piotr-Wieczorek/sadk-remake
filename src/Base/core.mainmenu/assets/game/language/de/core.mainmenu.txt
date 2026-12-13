@@ -7,3 +7,23 @@
 !core.mainmenu.menu	HAUPTMENÜ
 !core.mainmenu.backdrop	3D-Menühintergrund
 !core.mainmenu.backdrop.tip	Das Dorf hinter dem Hauptmenü, wie das Original es zeichnet. Aus: eine einfarbige Fläche, die keinen Grafikspeicher und keine Zeichenzeit kostet.
+!core.mainmenu.cr000	
+!core.mainmenu.cr001	#Die Siedler
+!core.mainmenu.cr002	%AUFBRUCH DER KULTUREN: DAS REMAKE
+!core.mainmenu.cr003	
+!core.mainmenu.cr004	%AUTOREN
+!core.mainmenu.cr005	J4n1X
+!core.mainmenu.cr006	Piotr-Wieczorek
+!core.mainmenu.cr007	
+!core.mainmenu.cr008	%GESCHRIEBEN MIT
+!core.mainmenu.cr009	Claude (Anthropic)
+!core.mainmenu.cr010	
+!core.mainmenu.cr011	%ENGLISCHE ÜBERSETZUNG DES ORIGINALS
+!core.mainmenu.cr012	KonradAr
+!core.mainmenu.cr013	
+!core.mainmenu.cr014	%REGENGERÄUSCH
+!core.mainmenu.cr015	Ylmir (CC0)
+!core.mainmenu.cr016	
+!core.mainmenu.cr017	%DAS ORIGINALSPIEL
+!core.mainmenu.cr018	
+!core.mainmenu.cr019	

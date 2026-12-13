@@ -539,6 +539,22 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
+    /// A new offline match's own seed (<see cref="MatchSetup.MatchSeed"/>: what differs from one match to the next outside the
+    /// simulation, the random weather): drawn anew, never 0; a replay's is the one its log's setup keeps (0 when the log has none
+    /// or does not read), so it shows the weather of the match it recorded.
+    /// </summary>
+    static uint MatchSeedFor(MatchParams p)
+    {
+        if (p.Replay is { Length: > 0 } replay)
+            try { return CommandLog.ReadHeader(File.ReadAllBytes(replay)).Setup.MatchSeed; }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return 0; }
+        uint seed;
+        do seed = BitConverter.ToUInt32(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+        while (seed == 0);
+        return seed;
+    }
+
+    /// <summary>
     /// The map or save read and the world's build prepared (a map: its package, setup, texts and script read here; a save
     /// (<c>load=</c>, <see cref="ReadSave"/>): the file, and the texts and script of the package it was started from,
     /// <see cref="MatchMaps.ForSave"/>; the world made in the build); null when the map does not read (reported).
@@ -567,7 +583,7 @@ public sealed partial class MatchView : Node3D
             else if (save is null)
             {
                 setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win, GameSeed = unchecked((uint)p.Seed), Victory = p.Victory is { Length: > 0 } v ? v : null };
-                setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
+                setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots), MatchSeed = MatchSeedFor(p) };
             }
             // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
             if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)

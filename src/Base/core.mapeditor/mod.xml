@@ -4,6 +4,10 @@
 <Mod id="core.mapeditor" version="0.3.0">
   <Title>Map editor</Title>
   <Description>The map editor (docs/remake/map-editor.md): the map shown by core.game's renderer, edited through core.game's simulation in set-up mode, with the menus, the icon bar, the editing modes, the left panel's tabs, the screen's regions, the status bar's fields and the View menu's overlays that the mods declare and register; its own are declared the same way, in its intents.xml and its code.</Description>
+  <Authors>
+    <Author>J4n1X</Author>
+    <Author>Piotr-Wieczorek</Author>
+  </Authors>
   <Dependencies>
     <Requires id="core.game" version="^0.3"/>
     <Requires id="core.mainmenu" version="^0.3"/>

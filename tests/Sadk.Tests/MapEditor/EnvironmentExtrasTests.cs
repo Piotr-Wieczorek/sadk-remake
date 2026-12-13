@@ -150,9 +150,12 @@ public sealed class EnvironmentExtrasTests
         var spells = WithExtras().Extras.Spells!;
         var id = new byte[16];
         id[3] = 7;
-        ulong seed = WeatherPlan.SeedOf(0x5432ACE0, 0, id);
-        Assert.Equal(seed, WeatherPlan.SeedOf(0x5432ACE0, 0, id));
-        Assert.NotEqual(seed, WeatherPlan.SeedOf(0x5432ACE0, 1, id));
+        ulong seed = WeatherPlan.SeedOf(0x5432ACE0, 0, 0, id);
+        Assert.Equal(seed, WeatherPlan.SeedOf(0x5432ACE0, 0, 0, id));
+        Assert.NotEqual(seed, WeatherPlan.SeedOf(0x5432ACE0, 1, 0, id));
+        // every offline match its own weather: the match's seed changes the draw
+        Assert.NotEqual(seed, WeatherPlan.SeedOf(0x5432ACE0, 0, 0x1234, id));
+        Assert.NotEqual(new WeatherPlan(spells, seed).RandomUntil(600), new WeatherPlan(spells, WeatherPlan.SeedOf(0x5432ACE0, 0, 0x1234, id)).RandomUntil(600));
         var a = new WeatherPlan(spells, seed).RandomUntil(600);
         var b = new WeatherPlan(spells, seed);
         // asked in another order (a later minute first), the same spells

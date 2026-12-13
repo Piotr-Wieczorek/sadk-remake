@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The remake's own sounds beside the registry's, a presentation document (Sadk.Presentation.Audio.AudioService.SoundsDocument):
+     the audio plays them as it plays the original's, but they are no registry entry, so no map places them, the Original format
+     never meets them and no checksum holds them. What names a sound (the weather table, the music tables) names one of these by its
+     key as it names a registry sound; a registry sound of the same key wins. A mod adds a <Sound> or patches one.
+     <Sound>: key, name (an sn_setName name), type (Ambient, Music, Gui, Sound), looping, is3D, distance2D, volume (0..255),
+     priority; <File> its file (a logical path; several: random variants).
+     Rain (shaders/weather/weather.xml): "Rain (loopable)" by Ylmir, CC0 (opengameart.org/content/rain-loopable, its first loop,
+     27 s), as the README's Credits name it; the values of the original's ambient loops (sounds.lua: ambient_ice and its kin). -->
+<Sounds>
+  <Sound key="core.game.weather.rain" name="rain" type="Ambient" looping="true" is3D="false" distance2D="50" volume="64" priority="100">
+    <File>game/sound/weather/rain.ogg</File>
+  </Sound>
+</Sounds>

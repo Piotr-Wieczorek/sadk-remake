@@ -37,15 +37,18 @@ public sealed class WeatherPlan
     public ulong Seed { get; }
 
     /// <summary>
-    /// A match's weather seed: its setup's seeds (the simulation's <c>RandomSeed</c> and the lobby's <c>GameSeed</c>, which a save
-    /// and a replay keep) and the map's identity (its GUID), mixed, so two maps of one offline match setup draw different weather.
+    /// A match's weather seed: its setup's seeds (the simulation's <c>RandomSeed</c>, the lobby's <c>GameSeed</c> and the match's
+    /// own <see cref="Sadk.Engine.Simulation.MatchSetup.MatchSeed"/>, which a save and a replay keep) and the map's identity (its
+    /// GUID), mixed: every new offline match draws other weather (its own seed), a network match too (the lobby's), two maps of
+    /// one setup differ. A match seed of 0 (none) leaves the mix as the two seeds alone make it.
     /// </summary>
-    public static ulong SeedOf(uint randomSeed, uint gameSeed, ReadOnlySpan<byte> mapId)
+    public static ulong SeedOf(uint randomSeed, uint gameSeed, uint matchSeed, ReadOnlySpan<byte> mapId)
     {
-        ulong h = 14695981039346656037UL;    // FNV-1a over the map's identity, then both seeds
+        ulong h = 14695981039346656037UL;    // FNV-1a over the map's identity, then the seeds
         foreach (var b in mapId) h = (h ^ b) * 1099511628211UL;
         h = (h ^ randomSeed) * 1099511628211UL;
         h = (h ^ gameSeed) * 1099511628211UL;
+        if (matchSeed != 0) h = (h ^ matchSeed) * 1099511628211UL;
         return h;
     }
 

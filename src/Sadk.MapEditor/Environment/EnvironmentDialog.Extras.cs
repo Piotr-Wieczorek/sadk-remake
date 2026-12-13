@@ -76,7 +76,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Water and sky ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Control WaterAndSkyTab()
+    VBoxContainer WaterAndSkyTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.water");
         var grid = new GridContainer { Columns = 3 };
@@ -113,7 +113,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Weather ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Control WeatherTab()
+    VBoxContainer WeatherTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.weather");
         weatherKind = KindChoice(i => EditWeather("weatherkind", w => w with { Kind = KindAt(i) }));
@@ -267,7 +267,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Day ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Control DayTab()
+    VBoxContainer DayTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.day");
         dayOn = Check("!core.mapeditor.environment.day", on => EditDay("dayon", d => on ? d ?? NewDay() : null, merge: false));
@@ -349,7 +349,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Preview ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Control PreviewRow()
+    HBoxContainer PreviewRow()
     {
         var row = new HBoxContainer();
         row.AddChild(Label("!core.mapeditor.environment.preview"));

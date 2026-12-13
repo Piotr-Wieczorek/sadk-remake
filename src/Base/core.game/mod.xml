@@ -5,6 +5,10 @@
 <Mod id="core.game" version="0.3.0">
   <Title>Die Siedler – Aufbruch der Kulturen</Title>
   <Description>The base game: its content from the player's installation (the registry built by the original's property scripts), and how it looks. Matches and their networking come here too.</Description>
+  <Authors>
+    <Author>J4n1X</Author>
+    <Author>Piotr-Wieczorek</Author>
+  </Authors>
   <Dependencies>
     <!-- its "Free game" entry in the main menu (intents.xml); the game itself needs no other mod -->
     <Optional id="core.mainmenu"/>

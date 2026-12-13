@@ -18,6 +18,7 @@ static class ScholarDigRadius
 {
     const int NewRadius = 8;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "the transpiler signature Harmony looks for")]
     static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
     {
         var getter = AccessTools.PropertyGetter(typeof(SearchScholarDiggingPosition),

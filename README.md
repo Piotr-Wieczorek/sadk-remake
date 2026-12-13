@@ -66,11 +66,18 @@ The original's behaviour, which the game ports, is specified in the research rep
 [SAdK-Resurrected](https://github.com/J4n1X/SAdK-Resurrected) (`docs/sim/`, the file formats and protocols).
 Agents start at [AGENTS.md](AGENTS.md).
 
+## Authors
+
+**J4n1X** and **Piotr-Wieczorek**, written with **Claude** (Anthropic's AI model). The game shows the same names first in its
+credits (main menu, Credits), before the original's.
+
 ## Credits
 
 - **English translation of the original game's texts: KonradAr**, *SAdK English Fan Translation* v0.11 (October 2026),
   <https://www.moddb.com/games/the-settlers-rise-of-cultures/downloads/english-fan-translation-sadk>. Shipped with
   permission in `src/Sadk.Presentation/assets/game/language/en/` (texts, fonts, the tech tree and logo pictures); the
   translator's notes are in `src/Sadk.Presentation/assets/credits/english-translation-readme.txt`.
+- Rain sound (`src/Base/core.game/assets/game/sound/weather/rain.ogg`): "Rain (loopable)" by Ylmir, CC0,
+  <https://opengameart.org/content/rain-loopable> (its first loop).
 - Fonts: Liberation and Instrument Serif, SIL Open Font License (`src/Sadk.Presentation/assets/fonts/`).
 - BC7 partition tables (`src/Sadk.Formats/Images/Bc7Tables.cs`): from bcdec by Sergii Kudlai, <https://github.com/iOrange/bcdec>, MIT or the Unlicense (licence text in the file); the BC7 and BC5 decoder tests compare against blocks bcdec decodes. The BC7 and BC5 encoders are the remake's own, written from the formats' published layouts.

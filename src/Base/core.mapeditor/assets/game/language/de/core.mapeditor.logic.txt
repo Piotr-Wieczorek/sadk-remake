@@ -79,7 +79,7 @@
 !core.mapeditor.logic.param.player	Spieler:
 !core.mapeditor.logic.param.op	Operation:
 !core.mapeditor.logic.param.value	Wert:
-!core.mapeditor.logic.param.aroundwater	Am Wasserspiegel spiegeln:
+!core.mapeditor.logic.param.aroundwater	Spiegeln: am Wasserspiegel (aus: am Wert):
 !core.mapeditor.logic.param.relative	Relativ zum Wasserspiegel:
 !core.mapeditor.logic.param.strength	Stärke:
 !core.mapeditor.logic.param.amount	Stärke:

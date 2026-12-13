@@ -12,11 +12,11 @@
        sound    a sound's registry key or name, looped at the weather's strength; empty: none
      <Value name value>: the shader's values (weather.gdshader): color, size (half width, half length), fall, alpha, softness,
        sway, spin, lit.
-     The base game has no sound of rain (its ambient sounds: game/scripts/properties/sounds.lua), so rain is silent until a mod
-     brings one; snow takes the ice's wind, dust the desert's, fog banks the mountains'. -->
+     The base game has no sound of rain (its ambient sounds: game/scripts/properties/sounds.lua): rain plays core.game's own
+     (audio/sounds.xml, a CC0 loop); snow takes the ice's wind, dust the desert's, fog banks the mountains'. -->
 <Weather shader="shaders/weather/weather.gdshader">
   <!-- the colour of the original's unused rain shader (game/gfx/fx_20/rain_shader.fx, PS_SimpleRain: 0.7, 0.7, 1) -->
-  <Kind id="rain" name="!core.game.weather.rain" count="6000" box="60 40" lift="0.35" sound="">
+  <Kind id="rain" name="!core.game.weather.rain" count="6000" box="60 40" lift="0.35" sound="core.game.weather.rain">
     <Value name="color" value="0.7 0.7 1.0"/>
     <Value name="size" value="0.03 0.9"/>
     <Value name="fall" value="28"/>

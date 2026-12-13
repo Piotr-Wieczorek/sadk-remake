@@ -33,6 +33,12 @@ public sealed partial class AudioService : Node, IEffectSounds
     /// </summary>
     public const string MusicDocument = "audio/music.xml";
 
+    /// <summary>
+    /// The remake's own sounds beside the registry's, a presentation document (<see cref="SoundLibrary.ReadDocument"/>): played as
+    /// the registry's are, never a registry entry, so no map places one and no checksum holds one (core.game's: the weather's rain).
+    /// </summary>
+    public const string SoundsDocument = "audio/sounds.xml";
+
     readonly GodotSoundOutput output = new() { Name = "Output" };
     readonly Dictionary<string, int> names = new(StringComparer.Ordinal);
     readonly HashSet<string> unknown = new(StringComparer.Ordinal);
@@ -126,7 +132,8 @@ public sealed partial class AudioService : Node, IEffectSounds
     public void Use(VirtualFileSystem vfs, AssetCache assets, Sadk.Engine.Registry.Registry registry, PresentationDocuments? documents)
     {
         var rc = new RenderContext(vfs, assets, registry, documents);
-        var library = SoundLibrary.FromRegistry(registry, reference => rc.Find(reference, AssetKinds.Sound)?.Path);
+        var library = SoundLibrary.FromRegistry(registry, reference => rc.Find(reference, AssetKinds.Sound)?.Path,
+            SoundLibrary.ReadDocument(rc.Document(SoundsDocument)));
         foreach (var p in library.Problems.Take(20)) GD.PrintErr($"audio: {p}");
         if (library.Problems.Count > 20) GD.PrintErr($"audio: {library.Problems.Count - 20} more files not found");
         Music = rc.Document(MusicDocument);

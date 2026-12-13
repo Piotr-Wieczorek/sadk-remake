@@ -18,6 +18,13 @@
   <PropertyGroup>
     <SadkVersion>0.3.0</SadkVersion>
   </PropertyGroup>
+  <!-- The authors, as the README's Authors and the game's credits name them; every assembly carries them. -->
+  <PropertyGroup>
+    <Authors>J4n1X, Piotr-Wieczorek</Authors>
+    <Company>J4n1X, Piotr-Wieczorek</Company>
+    <Product>SAdK Remake</Product>
+    <Copyright>J4n1X, Piotr-Wieczorek</Copyright>
+  </PropertyGroup>
   <!-- The .NET every project targets (its C# is the framework's default, C# 14 for net10.0). Three name the same framework
        as a value: the SDK's Mod.props, which is shipped without this file, and the Godot projects (Sadk.Game, Sadk.Viewer),
        whose framework the Godot editor rewrites to its minimum when it is not a value; Repository/VersionTests keeps them

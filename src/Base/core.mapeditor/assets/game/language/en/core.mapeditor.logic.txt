@@ -79,7 +79,7 @@
 !core.mapeditor.logic.param.player	Player:
 !core.mapeditor.logic.param.op	Operation:
 !core.mapeditor.logic.param.value	Value:
-!core.mapeditor.logic.param.aroundwater	Flip around the water level:
+!core.mapeditor.logic.param.aroundwater	Flip: at the water level (off: at the value):
 !core.mapeditor.logic.param.relative	Relative to the water level:
 !core.mapeditor.logic.param.strength	Strength:
 !core.mapeditor.logic.param.amount	Amount:

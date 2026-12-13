@@ -515,9 +515,11 @@ them (§6.1, SDK guide "Shaders for the world").
   heading and speed, for the map and each zone, blended at the camera's focus by the zones' rule. **Spells** stand in for the
   map's own weather while they last (zones keep theirs): the map's list (from which minute of the match, for how long) and
   random spells (every so many minutes on average, for so long, the kinds, a strength range, the wind's top speed), drawn from
-  the match's seed (setup seed, network seed and the map's id), never from the simulation's random numbers; a spell fades in
-  and out over half a minute, one from the match's start is there at once. A map's offline matches have the same random
-  weather each time, as the setup has no seed of its own per match [inferred, the remake's decision].
+  the match's seeds (the setup's seed, the network seed, the match's own seed and the map's id), never from the simulation's
+  random numbers; a spell fades in and out over half a minute, one from the match's start is there at once. Every match draws
+  other random weather: an offline match its own seed (`MatchSetup.MatchSeed`, drawn when it starts), a network match the
+  lobby's seed, the same on every machine; a save, a replay and a command log keep both, so they show the same weather
+  [implemented].
 - **Time of day**: hours with the light, the colours, the fog, the sky dome and the sun's direction; between two hours each
   value runs straight to the next (the heading the short way round, the sky dome the earlier hour's); the day's length in
   minutes of the match's clock, the hour it starts at (by default `graphics.xml`'s `<Enviroment localtime>`, the exe's

@@ -126,6 +126,17 @@ public sealed record MatchSetup
     public uint GameSeed { get; init; }
 
     /// <summary>
+    /// A seed of the match's own, for what may differ from one match to the next without touching the simulation: the random
+    /// weather spells of a map (<c>WeatherPlan.SeedOf</c>, core.game's renderer) and any mod's own presentation randomness. Every
+    /// new offline match draws one (core.game's <c>MatchMode</c>), and its saves, replays and command logs keep it, so a loaded
+    /// match and a replay see the same weather; 0 is none: a network match, whose lobby <see cref="GameSeed"/> already differs
+    /// per match and is the same on every machine, and the tests' and headless runs' setups. The remake's own (the original has
+    /// none): the simulation never reads it, and no checksum holds it.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public uint MatchSeed { get; init; }
+
+    /// <summary>
     /// The session is a network match: the original's network mode (NComm manager <c>+0x3c8</c>, the argument of
     /// <c>StartUpNetwork</c> S 0040a9a0: 0 offline, 1 / 2 LAN client / host, 3 / 4 Internet client / host; network-session.md
     /// §3.3) is not 0, i.e. <c>NComm_Manager_IsRole0</c> S 004083d0 is false. False for an offline session; the transport of a
@@ -159,14 +170,14 @@ public sealed record MatchSetup
     /// <summary>
     /// The newest version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 6;
+    public static int FormatVersion => 7;
 
     /// <summary>
-    /// The version of the form <see cref="Write"/> writes this setup in: 6 for a match with the map's C# script
-    /// (<see cref="RunsMapScript"/>), else 5, whose bytes are what they were before such scripts. What stores a setup stores this
-    /// beside it.
+    /// The version of the form <see cref="Write"/> writes this setup in: 7 for a match with a seed of its own
+    /// (<see cref="MatchSeed"/>), 6 for a match with the map's C# script (<see cref="RunsMapScript"/>), else 5, whose bytes are what
+    /// they were before either. What stores a setup stores this beside it.
     /// </summary>
-    public int Form => RunsMapScript ? 6 : 5;
+    public int Form => MatchSeed != 0 ? 7 : RunsMapScript ? 6 : 5;
 
     public void Write(SimBinaryWriter w)
     {
@@ -200,12 +211,13 @@ public sealed record MatchSetup
         foreach (var p in GodPlayers) w.VarInt(p);
         w.String(Victory);
         if (Form >= 6) w.Bool(RunsMapScript);
+        if (Form >= 7) w.UInt32(MatchSeed);
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
     /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none; 4: without <see cref="Victory"/>,
-    /// none; 5: without <see cref="RunsMapScript"/>, false).
+    /// none; 5: without <see cref="RunsMapScript"/>, false; 6: without <see cref="MatchSeed"/>, 0).
     /// </summary>
     public static MatchSetup Read(SimBinaryReader r, int version = 5)
     {
@@ -231,10 +243,12 @@ public sealed record MatchSetup
         for (int i = 0; i < gods.Length; i++) gods[i] = (int)r.VarInt();
         string? victory = version >= 5 ? r.String() : null;
         bool script = version >= 6 && r.Bool();
+        uint matchSeed = version >= 7 ? r.UInt32() : 0;
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
             Slots = slots, Network = network, GodPlayers = gods, Victory = victory, RunsMapScript = script,
+            MatchSeed = matchSeed,
         };
     }
 
@@ -242,7 +256,8 @@ public sealed record MatchSetup
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
         && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network
-        && GodPlayers.SequenceEqual(other.GodPlayers) && Victory == other.Victory && RunsMapScript == other.RunsMapScript;
+        && GodPlayers.SequenceEqual(other.GodPlayers) && Victory == other.Victory && RunsMapScript == other.RunsMapScript
+        && MatchSeed == other.MatchSeed;
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

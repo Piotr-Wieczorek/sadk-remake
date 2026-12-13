@@ -7,3 +7,23 @@
 !core.mainmenu.menu	MAIN MENU
 !core.mainmenu.backdrop	3D menu background
 !core.mainmenu.backdrop.tip	The village behind the main menu, as the original draws it. Off: a plain colour, which costs no graphics memory or drawing time.
+!core.mainmenu.cr000	
+!core.mainmenu.cr001	#The Settlers
+!core.mainmenu.cr002	%RISE OF CULTURES: THE REMAKE
+!core.mainmenu.cr003	
+!core.mainmenu.cr004	%AUTHORS
+!core.mainmenu.cr005	J4n1X
+!core.mainmenu.cr006	Piotr-Wieczorek
+!core.mainmenu.cr007	
+!core.mainmenu.cr008	%WRITTEN WITH
+!core.mainmenu.cr009	Claude (Anthropic)
+!core.mainmenu.cr010	
+!core.mainmenu.cr011	%ENGLISH TRANSLATION OF THE ORIGINAL
+!core.mainmenu.cr012	KonradAr
+!core.mainmenu.cr013	
+!core.mainmenu.cr014	%RAIN SOUND
+!core.mainmenu.cr015	Ylmir (CC0)
+!core.mainmenu.cr016	
+!core.mainmenu.cr017	%THE ORIGINAL GAME
+!core.mainmenu.cr018	
+!core.mainmenu.cr019	

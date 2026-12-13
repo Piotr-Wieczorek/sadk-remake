@@ -74,7 +74,7 @@ public sealed class EnvironmentFormatTests : IDisposable
         s.Edit.Begin("format");
         Assert.True(EnvironmentFormat.ToOriginal(s));
         s.History.Add(s.Edit.End());
-        Assert.NotSame(newest, s.History.Newest);
+        Assert.NotEqual(newest, s.History.Newest);
         Assert.Equal("format", s.History.UndoName);
         Assert.False(state.Env.HasRemakeParts);
         Assert.Empty(EnvironmentFormat.Notes(state.Env));
@@ -136,7 +136,20 @@ public sealed class EnvironmentFormatTests : IDisposable
             Assert.True(File.Exists(Path.Combine(assets, k.Shader)), k.Shader);
             Assert.True(k.Count > 0 && k.Box.X > 0 && k.Box.Y > 0, k.Id);
         }
-        Assert.Equal("", kinds.Get("rain")!.Sound);
+        Assert.Equal("core.game.weather.rain", kinds.Get("rain")!.Sound);
+        // rain's own sound (the base game has none): a presentation sound of core.game, its file beside it, no registry entry
+        var sounds = Sadk.Presentation.Audio.SoundLibrary.ReadDocument(XDocument.Load(Path.Combine(assets, Sadk.Presentation.Audio.AudioService.SoundsDocument)));
+        var rain = Assert.Single(sounds, s => s.Key == "core.game.weather.rain");
+        Assert.True(rain.Looping);
+        Assert.False(rain.Is3D);
+        Assert.Equal(Sadk.Engine.Content.SoundType.Ambient, rain.Type);
+        Assert.True(File.Exists(Path.Combine(assets, rain.Files.Single())));
+        if (MatchKit.Available)
+        {
+            Assert.False(MatchKit.Registry.TryGet(Sadk.Engine.Content.BaseKinds.Sound, "core.game.weather.rain", out _));
+            var library = Sadk.Presentation.Audio.SoundLibrary.FromRegistry(MatchKit.Registry, r => r, sounds);
+            Assert.Equal(rain.Id, library.FindIdByKey("core.game.weather.rain"));
+        }
         Assert.Equal("ambient_ice", kinds.Get("snow")!.Sound);
     }
 }

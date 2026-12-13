@@ -137,6 +137,7 @@ public sealed class MainMenuRulesTests
         Assert.Equal((CreditsStyle.Default, ""), MainMenuRules.CreditsLine(""));
         Assert.Equal("cr000", MainMenuRules.CreditsKey(0));
         Assert.Equal("cr400", MainMenuRules.CreditsKey(400));
+        Assert.Equal("!core.mainmenu.cr007", MainMenuRules.RemakeCreditsKey(7));
         // faded over the border at the top and the bottom
         Assert.Equal(0.5f, MainMenuRules.CreditsAlpha(50, 768, 100, 1f), 4);
         Assert.Equal(0.25f, MainMenuRules.CreditsAlpha(743, 768, 100, 1f), 4);
