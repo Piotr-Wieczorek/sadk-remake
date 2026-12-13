@@ -67,14 +67,46 @@ public static partial class LogicBase
             .Select(k => new LogicOption(k, c.Registry.TryGet(BaseKinds.Good, k, out var e) && (e.Definition as GoodDef)?.Name is { Length: > 0 } n ? n : k));
 
     /// <summary>
+    /// The ground resources as values of an object list (Contains object; the maintainer's tester, 2026-12-13, as DnG-AdK-Mapedit's
+    /// presets name them): every resource (<see cref="Swaps.Resources"/>) and each good (<c>…resources:gold</c>), grouped as
+    /// Resources after the object kinds.
+    /// </summary>
+    public static IEnumerable<LogicOption> ResourceOptions(LogicCatalog c)
+    {
+        string group = "!core.mapeditor.swap.kind.resources";
+        yield return new LogicOption(Swaps.Resources, group, group);
+        foreach (var o in Resources(c)) yield return new LogicOption(Swaps.Resources + ":" + o.Value, o.Text, group);
+    }
+
+    /// <summary>
+    /// The ground resources an object list names (<see cref="ResourceOptions"/>): null when it names none, an empty set for every
+    /// resource, else the goods' ids.
+    /// </summary>
+    internal static HashSet<int>? ResourcesNamed(LogicCatalog c, IEnumerable<string> values)
+    {
+        HashSet<int>? goods = null;
+        bool any = false;
+        foreach (var v in values)
+        {
+            if (v == Swaps.Resources) any = true;
+            else if (v.StartsWith(Swaps.Resources + ":", StringComparison.Ordinal) && GoodId(c.Registry, v[(Swaps.Resources.Length + 1)..]) is { } g)
+                (goods ??= new HashSet<int>()).Add(g);
+            else continue;
+            goods ??= new HashSet<int>();
+        }
+        if (any) goods!.Clear();
+        return goods;
+    }
+
+    /// <summary>
     /// The base game's conditions (map-editor.md §3.7, Conditions).
     /// </summary>
     public static IEnumerable<LogicConditionType> Conditions() =>
     [
         new(Prefix + "none", T("if.none"), 100, [], (_, _) => new Always()),
         new(Prefix + "object", T("if.object"), 200,
-            [LogicParam.Entries("objects", T("param.objects"), c => c.ObjectOptions())],
-            (s, c) => new HasObject(c.Catalog.Objects(s.List("objects")))),
+            [LogicParam.Entries("objects", T("param.objects"), c => c.ObjectOptions().Concat(ResourceOptions(c)))],
+            (s, c) => new HasObject(c.Catalog.Objects(s.List("objects")), ResourcesNamed(c.Catalog, s.List("objects")))),
         new(Prefix + "gridstate", T("if.gridstate"), 300,
             [LogicParam.Choice("flag", T("param.flag"), _ => GridFlags.Select(f => new LogicOption(f.Name, f.Text)), "water")],
             (s, _) => new HasFlag(GridFlags.FirstOrDefault(f => f.Name == s.Get("flag"))?.Bit ?? 0)),
@@ -148,12 +180,18 @@ public static partial class LogicBase
     /// <summary>
     /// Contains object: the place holds an object the filter names (any object when it names none).
     /// </summary>
-    sealed class HasObject(ObjectFilter filter) : ILogicCondition
+    // Contains object: an object the filter names (any object when the list names none), or a ground resource the list names
+    // (resources: null none, empty every one, else the goods' ids); a list of resources alone names no object
+    sealed class HasObject(ObjectFilter filter, HashSet<int>? resources = null) : ILogicCondition
     {
         readonly List<LogicObject> found = new();
 
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
+            if (resources is not null && map.ResourceAt(place.Cell) is { Type: not -1, Amount: > 0 } r
+                && (resources.Count == 0 || resources.Contains(r.Type)))
+                return true;
+            if (filter.IsEmpty && resources is not null) return false;
             found.Clear();
             map.ObjectsAt(place, found);
             foreach (var o in found)

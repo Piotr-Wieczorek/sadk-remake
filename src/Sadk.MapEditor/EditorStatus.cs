@@ -287,7 +287,7 @@ public static class EditorStatus
     {
         if (c.ModeId is not { } id) return null;
         string mode = Locale.Fetch(MapEditorParts.Modes.Get(id)?.Text ?? id);
-        return c.Mode?.HasRadius == true ? string.Format(Locale.Fetch("!core.mapeditor.status.toolradius"), mode, c.Tools.Radius) : mode;
+        return c.Mode is { HasRadius: true } m ? string.Format(Locale.Fetch("!core.mapeditor.status.toolradius"), mode, m.Radius) : mode;
     }
 
     static string? Map(EditorContext c, EditorPoint? at)

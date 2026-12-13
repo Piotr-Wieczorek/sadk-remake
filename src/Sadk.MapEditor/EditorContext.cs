@@ -43,6 +43,8 @@ public sealed partial class EditorContext
         Camera = camera;
         Marks = marks;
         this.setMode = setMode;
+        Memory = new ToolMemory(mod.Settings);
+        EditorSettings.KeepTools(this);
     }
 
     public ModContext Mod { get; }
@@ -90,6 +92,12 @@ public sealed partial class EditorContext
     /// The entry chosen in the object list (map-editor.md §4.2) and the brush chosen in the brush list.
     /// </summary>
     public EditorPick Pick { get; } = new();
+
+    /// <summary>
+    /// The choices kept between editor sessions and runs (map-editor.md §2, "The user's choices"): the View menu's overlays and
+    /// regions and every mode's options, each named once with a getter and a setter (<see cref="ToolMemory.Keep(string, Func{string?}, Action{string})"/>).
+    /// </summary>
+    public ToolMemory Memory { get; }
 
     /// <summary>
     /// Which part of a tool's disc the tools reach (map-editor.md §4.3, Cliff mode): the whole disc unless a part replaced it

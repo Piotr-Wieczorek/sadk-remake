@@ -155,6 +155,7 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
         report.Clear();
         appliedDirection = null;
         appliedSkydome = int.MinValue;
+        ShowCelestials(r, m);
         if (m.Environment is { } env)
         {
             plan = new WeatherPlan(env.Extras.Spells, weatherSeed);
@@ -220,6 +221,26 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
         }
         else report.Add($"sky: graphics.xml has no skydome {index} ({domes.Count} skydomes): no cloud texture");
         r.Environment.SetSky(tex, rotation);
+    }
+
+    /// <summary>
+    /// The sun's and the moon's pictures of graphics.xml <c>&lt;Enviroment&gt;&lt;Sun&gt;</c>, <c>&lt;Moon&gt;</c> on the sky's disc
+    /// (<see cref="Sadk.Formats.Settings.GameSettings.Sun"/>): the moon's disc the sun's times their sizes' ratio.
+    /// </summary>
+    void ShowCelestials(MapRenderer r, MapData m)
+    {
+        Texture2D? Load((string Texture, float Size)? of, string what)
+        {
+            if (of is not { } o) return null;
+            var tex = r.Context.Texture(o.Texture);
+            if (tex is null) report.Add($"sky: the {what}'s texture {o.Texture} not loaded");
+            return tex;
+        }
+        var settings = m.Settings;
+        var sun = Load(settings.Sun, "sun");
+        var moon = Load(settings.Moon, "moon");
+        float scale = settings.Sun is { Size: > 0 } s && settings.Moon is { Size: > 0 } mo ? mo.Size / s.Size : 0;
+        r.Environment.SetCelestials(sun, moon, scale);
     }
 
     public void Clear()

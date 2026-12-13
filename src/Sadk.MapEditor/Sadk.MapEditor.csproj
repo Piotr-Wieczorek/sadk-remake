@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="GodotSharp" Version="4.7.2" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <!-- core.game: its renderer and world feeds (Sadk.Client), its simulation's set-up mode (Sadk.Simulation) -->
     <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />

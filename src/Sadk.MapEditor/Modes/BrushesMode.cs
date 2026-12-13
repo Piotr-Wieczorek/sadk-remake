@@ -14,7 +14,8 @@ namespace Core.MapEditor.Modes;
 /// A brush of the form <see cref="BrushForm.Spread"/> (the draft's brush) paints over a circle of the radius: every place (a cell,
 /// or a vertex for a section on the detailed grid) the tools reach (<see cref="EditorContext.Reach"/>) gets, per category, one
 /// entry drawn by the entries' weights (the original's weighted draw, <c>ScatterAtCursor</c> S 00602f20 step 4), with the tools'
-/// probability times the share of the place the circle covers, so the edge thins out. The share is the overlap of the circle
+/// probability times the category's strength (<see cref="Brush.StrengthOf"/>, DnG-AdK-Mapedit's brush editor's strength of its
+/// elements and of its patterns) times the share of the place the circle covers, so the edge thins out. The share is the overlap of the circle
 /// with the place across its width (half a vertex step for a vertex, the cell's inner radius for a cell) as a linear ramp
 /// [inferred: an approximation of the covered area]. Ground categories (textures) are painted first, so objects test the new
 /// ground. Every placement is the section's (<see cref="ObjectSection.Place"/>: the game's rules; an object already there stays).
@@ -50,6 +51,21 @@ public sealed class BrushesMode : EditorMode
     /// </summary>
     public static HashSet<string> SwitchedOff { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The Brushes mode's choices kept between sessions and runs (<see cref="ToolMemory"/>): the brush chosen and the categories
+    /// switched off. The radius, the probability and "allow replacements" are kept with the options the modes share
+    /// (<see cref="EditorSettings.KeepTools"/>).
+    /// </summary>
+    internal static void Keep(EditorContext c)
+    {
+        c.Memory.Keep("brushes.chosen", () => c.Pick.Brush, v => c.Pick.Brush = v.Length > 0 ? v : null);
+        c.Memory.Keep("brushes.off", () => string.Join("|", SwitchedOff.Order(StringComparer.Ordinal)), v =>
+        {
+            SwitchedOff.Clear();
+            foreach (var id in v.Split('|', StringSplitOptions.RemoveEmptyEntries)) SwitchedOff.Add(id);
+        });
+    }
+
     int button;
     FinePos? last;
     VBoxContainer? categories;
@@ -79,6 +95,9 @@ public sealed class BrushesMode : EditorMode
         var box = new VBoxContainer();
         var name = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
         box.AddChild(name);
+        var editor = new Button { Text = "!core.mapeditor.brusheditor.open", TooltipText = "!core.mapeditor.brusheditor.open.tip" };
+        editor.Pressed += () => Context.OpenDialog(Brushes.BrushEditor.DialogId);
+        box.AddChild(editor);
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.radius", 0, ToolOptions.MaxRadius,
             () => Context.Tools.Radius, v => Context.Tools.Radius = v, Context.Tools));
         box.AddChild(OptionRows.Slider("!core.mapeditor.option.probability", 1, 100,
@@ -236,11 +255,11 @@ public sealed class BrushesMode : EditorMode
             }
         }
         else if (brush.Form == BrushForm.Scatter) Scatter(at, brush, groups);
-        else Spread(at, groups);
+        else Spread(at, brush, groups);
         Context.Edit.Show();
     }
 
-    void Spread(EditorPoint at, List<(ObjectSection Section, List<(ObjectEntry Entry, float Weight)> Entries)> groups)
+    void Spread(EditorPoint at, Brush brush, List<(ObjectSection Section, List<(ObjectEntry Entry, float Weight)> Entries)> groups)
     {
         List<(MapPos Cell, float Share)>? cells = null;
         List<(FinePos Vertex, float Share)>? vertices = null;
@@ -249,8 +268,10 @@ public sealed class BrushesMode : EditorMode
             var places = section.OnVertices
                 ? (vertices ??= Vertices(at).ToList()).Select(x => (Place: new ObjectPlace(HexGrid.NearestCell(x.Vertex, Context.Map.Width, Context.Map.Height), x.Vertex), x.Share))
                 : (cells ??= Cells(at).ToList()).Select(x => (Place: ObjectPlace.OfCell(x.Cell), x.Share));
+            float strength = Math.Clamp(brush.StrengthOf(section.Id) / Brush.FullStrength, 0f, 1f);
+            if (strength <= 0) continue;
             foreach (var (place, share) in places)
-                if (ObjectTools.Draw(Context, share) && Weighted(entries) is { } entry) section.Place(Context, entry, place, Context.Objects.Replace);
+                if (ObjectTools.Draw(Context, share * strength) && Weighted(entries) is { } entry) section.Place(Context, entry, place, Context.Objects.Replace);
         }
     }
 

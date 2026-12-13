@@ -34,8 +34,10 @@ public abstract class RegistrySection : ObjectSection
     /// </summary>
     protected abstract string? NameOf(RegistryEntry e);
 
+    // the list offers no obsolete entry (ObjectData.Obsolete); Find and EntryOf still know one, so a map's own is picked and removed
     public override IEnumerable<ObjectEntry> Entries(EditorContext c) =>
-        c.Registry.Entries(Kind).Where(Lists).Select(e => Entry(c, e)).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
+        c.Registry.Entries(Kind).Where(e => Lists(e) && !c.ObjectData.IsObsolete(Kind, e.Key)).Select(e => Entry(c, e))
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
 
     public override ObjectEntry? Find(EditorContext c, string id) => c.Registry.TryGet(Kind, id, out var e) ? EntryOf(c, e) : null;
 

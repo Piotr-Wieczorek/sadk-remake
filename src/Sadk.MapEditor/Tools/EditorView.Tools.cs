@@ -254,7 +254,18 @@ public sealed partial class EditorView
     internal IEditorOverlay? OverlayOf(string id) => overlays.GetValueOrDefault(id);
 
     /// <summary>
-    /// Help: the editor's keys and mouse buttons in a window (<see cref="HelpWindow"/>).
+    /// Help (F1): the editor's handbook (<see cref="Handbook"/>), written as one HTML file into the user's cache folder and opened
+    /// with the system's default program.
+    /// </summary>
+    public void ShowHandbook()
+    {
+        if (Context is not { } c) return;
+        var path = Handbook.Open(c.Render.Vfs);
+        if (path is null) c.Say(string.Format(Locale.Fetch("!core.mapeditor.help.nohandbook"), Handbook.Folder));
+    }
+
+    /// <summary>
+    /// Help, Keys and mouse buttons: the editor's keys and mouse buttons in a window (<see cref="HelpWindow"/>).
     /// </summary>
     public void ShowHelp()
     {
@@ -267,42 +278,82 @@ public sealed partial class EditorView
     // ── Test play (§8) ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Test play (map-editor.md §8): the map as it stands written as a package in memory (as Save writes it, without the preview)
-    /// and started as a free game (<see cref="TestPlayMaps"/>), the session put aside with the mode, the overlays, the
+    /// Test play (F5; map-editor.md §8): the map as it stands written as a package in memory (as Save writes it, without the preview)
+    /// and started as a free game at once (<see cref="TestPlayMaps"/>), the session put aside with the mode, the overlays, the
     /// sidecar parts' state and the camera, and taken up again when the match is left (<c>core.mapeditor.resume</c>). Nothing is
     /// saved; the history stays whole.
     /// </summary>
     public void TestPlay()
     {
+        if (Context is not { } c || PrepareTestPlay(c) is not { } prepared) return;
+        var slots = TestPlayMaps.Slots(c.Map.Info.StartPositions.Count, c.Map.Info.Slots, c.Registry);
+        StashForTestPlay(c, prepared.Editor);
+        GD.Print($"core.mapeditor: test play of {c.Session.Name} as {prepared.Path}, slots {slots}");
+        intents.Emit(Intent.Parse(TestPlayMaps.MatchIntent(prepared.Path, slots)));
+    }
+
+    /// <summary>
+    /// Test play with setup (Shift + F5; map-editor.md §8): the map written as for <see cref="TestPlay"/>, then the free game's own
+    /// setup over the editor (<c>core.game.freegame</c> on that map: the players, their tribes, teams, colours and start positions, the
+    /// start resources, the win condition, the fog), whose Start puts the session aside and starts the match
+    /// (<c>core.mapeditor.testplay.start</c>), and whose Leave goes back into the editor as it was.
+    /// </summary>
+    public void TestPlayWithSetup()
+    {
+        if (Context is not { } c || PrepareTestPlay(c) is not { } prepared) return;
+        setupEditor = prepared.Editor;
+        GD.Print($"core.mapeditor: test play of {c.Session.Name} as {prepared.Path}, with the free game's setup");
+        intents.Emit(Intent.Of("core.game.freegame", ("map", prepared.Path), ("back", TestPlayMaps.Back), ("start", TestPlayMaps.StartIntent)));
+    }
+
+    // the editor's file of the map the setup was opened on, put aside with the session when the setup starts the match
+    System.Xml.Linq.XElement? setupEditor;
+
+    /// <summary>
+    /// The setup's Start (<c>core.mapeditor.testplay.start</c>, with <c>core.game.match</c>'s parameters): the session put aside as
+    /// <see cref="TestPlay"/> puts it, then the match started with those parameters and the way back into the editor.
+    /// </summary>
+    public void StartSetupPlay(Intent match)
+    {
         if (Context is not { } c) return;
+        StashForTestPlay(c, setupEditor ?? MapPackages.EditorXml(c));
+        var p = new Dictionary<string, object>(match.Params) { ["back"] = TestPlayMaps.Back };
+        var intent = new Intent("core.game.match", p);
+        GD.Print($"core.mapeditor: test play started from the setup: {intent}");
+        intents.Emit(intent);
+    }
+
+    // the test play's map written and served (TestPlayMaps.Mount); null when it cannot start (the status bar says why)
+    (string Path, System.Xml.Linq.XElement? Editor)? PrepareTestPlay(EditorContext c)
+    {
         var s = c.Session;
         if (s.Edit.Open is not null)
         {
             c.Say("!core.mapeditor.file.editopen");
-            return;
+            return null;
         }
-        var slots = TestPlayMaps.Slots(c.Map.Info.StartPositions.Count, c.Map.Info.Slots, c.Registry);
-        if (slots.Length == 0)
+        if (c.Map.Info.StartPositions.Count == 0 || TestPlayMaps.Slots(c.Map.Info.StartPositions.Count, c.Map.Info.Slots, c.Registry).Length == 0)
         {
             c.Say("!core.mapeditor.testplay.nostarts");
-            return;
+            return null;
         }
         c.BeginEdit("!core.mapeditor.file.refresh");
         s.Edit.RefreshForSave();
         c.EndEdit();
-        if (!ScriptsCompile(c)) return;
+        if (!ScriptsCompile(c)) return null;
         var editor = MapPackages.EditorXml(c);
         byte[] bytes;
         try { bytes = PackageBytes(c, s.Name, null, editor); }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException)
         {
             c.Say(string.Format(Locale.Fetch("!core.mapeditor.file.savefailed"), s.Name, e.Message));
-            return;
+            return null;
         }
         var path = TestPlayMaps.Mount(c.Render.Vfs, s.Name, bytes);
         AllowOwnCode(s, path, bytes);
-        mod.Stash(new EditorStash(s, c.ModeId, OverlaysShown.ToList(), editor, back, (camera.Focus, camera.Yaw, camera.Pitch, camera.Distance)));
-        GD.Print($"core.mapeditor: test play of {s.Name} as {path}, slots {slots}");
-        intents.Emit(Intent.Parse(TestPlayMaps.MatchIntent(path, slots)));
+        return (path, editor);
     }
+
+    void StashForTestPlay(EditorContext c, System.Xml.Linq.XElement? editor) =>
+        mod.Stash(new EditorStash(c.Session, c.ModeId, OverlaysShown.ToList(), editor, back, (camera.Focus, camera.Yaw, camera.Pitch, camera.Distance)));
 }

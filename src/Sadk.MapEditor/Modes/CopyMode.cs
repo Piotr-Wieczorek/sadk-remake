@@ -10,7 +10,7 @@ namespace Core.MapEditor.Modes;
 /// CopyPaste tool (<c>nMenu::Debug::HandleToolClick</c> S 00604dd0, mode 16; map-editor-devtools.md §3.7).
 /// <list type="bullet">
 /// <item>The first left click copies what lies under the hexagon of the radius around the clicked cell, as far as the tools reach
-/// (<see cref="MapCopy.Capture(World, IEditorReach, FinePos, int)"/>; the original sets an anchor with the click and copies on the release, its radius the distance
+/// (<see cref="MapCopy.Capture(World, IEditorReach, FinePos, int, CliffMarks)"/>; the original sets an anchor with the click and copies on the release, its radius the distance
 /// dragged, S 00609130).</item>
 /// <item>Every further left click puts the copy down at the clicked cell (<see cref="MapCopy.Paste"/>,
 /// <c>PasteCopyBuffer</c> S 00602780), one undo step each; the cursor shows where it lands.</item>
@@ -47,6 +47,13 @@ public sealed class CopyMode : EditorMode
 
     // Copy the selection: the first click copies the selected cells, put down later as they lay around the clicked cell
     static bool fromSelection;
+
+    /// <summary>
+    /// Copy's own choice kept between sessions and runs (<see cref="ToolMemory"/>): "Copy the selection". What is copied is kept with
+    /// the options Copy, Rotate and Mirror share (<see cref="EditorSettings.KeepPaste"/>).
+    /// </summary>
+    internal static void Keep(EditorContext c) =>
+        c.Memory.Keep("copy.fromselection", () => fromSelection, v => fromSelection = v);
 
     public override string Help => "!core.mapeditor.copy.help";
 
@@ -186,8 +193,8 @@ public sealed class CopyMode : EditorMode
         if (Context.Shaping.Copy is not { } copy)
         {
             copy = fromSelection && !Context.Session.Selection.IsEmpty
-                ? MapCopy.CaptureCells(Context.Session.World, p.Cell.SampleVertex, Context.Session.Selection.Cells())
-                : MapCopy.Capture(Context.Session.World, Context.Reach, p.Cell.SampleVertex, Context.Tools.Radius);
+                ? MapCopy.CaptureCells(Context.Session.World, p.Cell.SampleVertex, Context.Session.Selection.Cells(), Context.Cliffs)
+                : MapCopy.Capture(Context.Session.World, Context.Reach, p.Cell.SampleVertex, Context.Tools.Radius, Context.Cliffs);
             Context.Shaping.Copy = copy;
             Context.Say(string.Format(Locale.Fetch("!core.mapeditor.copy.copied"), copy.Cells.Count));
             Fill();
@@ -196,7 +203,7 @@ public sealed class CopyMode : EditorMode
         }
         BeginStroke("!core.mapeditor.copy.paste");
         var placed = PlacedPastes.For(Context);
-        copy.Paste(Context.Edit, Context.Reach, p.Cell, Paste, placed);
+        copy.Paste(Context.Edit, Context.Reach, p.Cell, Paste, placed, Context.Cliffs);
         EndStroke();
         PlacedPastes.Say(Context, placed);
         return true;

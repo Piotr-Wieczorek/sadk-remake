@@ -224,6 +224,18 @@ public sealed partial class EnvironmentRig : Node3D
     }
 
     /// <summary>
+    /// The pictures of the sun's disc and of the moon (<c>graphics.xml</c> <c>&lt;Sun&gt;</c>, <c>&lt;Moon&gt;</c>; docs/remake/renderer.md
+    /// §11.3): the sun's picture stands for the drawn disc, the moon is drawn opposite the sun while the sun is below the horizon,
+    /// its disc <paramref name="moonScale"/> times the sun's; null draws the disc without a picture or no moon.
+    /// </summary>
+    public void SetCelestials(Texture2D? sun, Texture2D? moon, float moonScale)
+    {
+        if (sun is not null) RenderGlobals.Set("sadk_sun_tex", sun);
+        if (moon is not null) RenderGlobals.Set("sadk_moon_tex", moon);
+        RenderGlobals.Set("sadk_celestial", new Vector3(sun is null ? 0 : 1, moon is null ? 0 : 1, moonScale));
+    }
+
+    /// <summary>
     /// Back to neutral (no world shown): unlit, no sky texture, the sun straight down, no mirror, none of the remake's additions.
     /// </summary>
     public void Reset()
@@ -232,6 +244,7 @@ public sealed partial class EnvironmentRig : Node3D
         SetSky(null, 0);
         SetLightDirection(new Vector3(0, -1, 0));
         SetExtras(Vector4.Zero, 1, 0);
+        SetCelestials(null, null, 0);
         RenderGlobals.Set("sadk_mirror_enabled", false);
     }
 

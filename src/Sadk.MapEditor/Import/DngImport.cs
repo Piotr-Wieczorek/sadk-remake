@@ -96,7 +96,7 @@ public static class DngImport
         map.UidCounter = Math.Max(map.UidCounter, src.UidCounter);
         TakeInfo(src.Info, map.Info, registry, setup, report);
         var session = NewMaps.Session(catalog, registry, map);
-        new Carry(src, session.Edit, registry, report).Run();
+        new Carry(src, session.Edit, registry, rules, report).Run();
         if (src.Triggers.Count > 0)
             report.LeftOut.Add(new DngImportLeftOut(DngImportKinds.Triggers, DngImportReasons.Missing, src.Triggers.Count,
                 string.Join(", ", src.Triggers.Select(t => t.Name).Where(n => n.Length > 0).Distinct())));
@@ -183,12 +183,13 @@ public static class DngImport
 
     // ── The objects, through set-up mode ─────────────────────────────────────────────────────────────────────────────
 
-    sealed class Carry(S2mMap src, MapEditing edit, Registry registry, DngImportReport report)
+    sealed class Carry(S2mMap src, MapEditing edit, Registry registry, DngImportRules rules, DngImportReport report)
     {
         readonly MapSystem map = edit.Map;
         readonly SortedDictionary<(string Kind, int Id), int> unknown = new();
         readonly SortedDictionary<string, int> place = new(StringComparer.Ordinal);
         readonly SortedDictionary<string, int> ground = new(StringComparer.Ordinal);
+        readonly SortedDictionary<string, int> obsolete = new(StringComparer.Ordinal);
         int resources, deposits, animals, doodads, ambients, starts;
 
         public void Run()
@@ -284,6 +285,12 @@ public static class DngImport
                 foreach (var d in list)
                 {
                     if (!Known(BaseKinds.Doodad, DngImportKinds.Doodads, d.PropertyId, out var type)) continue;
+                    if (rules.Obsolete.Contains((BaseKinds.Doodad, type.Key)))
+                    {
+                        string name = (type.Definition as DoodadDef)?.Name is { Length: > 0 } n ? n : type.Key;
+                        obsolete[name] = obsolete.GetValueOrDefault(name) + 1;
+                        continue;
+                    }
                     var v = new FinePos(d.FinePos.X, d.FinePos.Y);
                     if (!map.InVertexGrid(v) || edit.DoodadAt(v) is not null || !edit.AddDoodad(type, v).IsValid) Missed(DngImportKinds.Doodads);
                     else doodads++;
@@ -314,6 +321,7 @@ public static class DngImport
             foreach (var ((kind, id), n) in unknown) report.LeftOut.Add(new DngImportLeftOut(kind, DngImportReasons.Unknown, n, Hex(id)));
             foreach (var (good, n) in ground) report.LeftOut.Add(new DngImportLeftOut(DngImportKinds.Resources, DngImportReasons.Ground, n, good));
             foreach (var (kind, n) in place) report.LeftOut.Add(new DngImportLeftOut(kind, DngImportReasons.Place, n));
+            foreach (var (key, n) in obsolete) report.LeftOut.Add(new DngImportLeftOut(DngImportKinds.Doodads, DngImportReasons.Obsolete, n, key));
         }
     }
 }

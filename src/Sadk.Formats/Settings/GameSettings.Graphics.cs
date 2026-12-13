@@ -63,6 +63,15 @@ public sealed partial class GameSettings
     public string? EnvironmentCube;
 
     /// <summary>
+    /// <c>&lt;Enviroment&gt;&lt;Sun texture size&gt;</c> and <c>&lt;Moon texture size&gt;</c> (<c>Env_ParseEnvironmentXml</c> S 00684c38):
+    /// the original loads both textures (<c>CEnviromentMgr::CreateCelestialTextures</c> S 00683c90) and hands the sizes to its sky
+    /// renderer (the constructor S 00685169), but draws neither: <c>RenderSkydome</c> S 00683e50 draws the dome alone [inferred:
+    /// no reader of the textures found]. The remake's sun disc shows the sun's picture, and the moon opposite the sun at night,
+    /// its disc the sun's times the moon's size over the sun's (docs/remake/renderer.md §11.3). Null without the element.
+    /// </summary>
+    public (string Texture, float Size)? Sun, Moon;
+
+    /// <summary>
     /// <c>graphics.xml</c>: the map scaling, the street, the landscape's values, the transitions, the environment's cube map and
     /// skydomes and the water.
     /// </summary>
@@ -90,6 +99,10 @@ public sealed partial class GameSettings
         }
         foreach (var t in g.Descendants("Transitions").Elements("Transition")) Transitions.Add(t.Attribute("texture")!.Value);
         if (g.Descendants("Enviroment").Elements("Cubemap").FirstOrDefault()?.Attribute("texture")?.Value is { } cube) EnvironmentCube = cube;
+        if (g.Descendants("Enviroment").Elements("Sun").FirstOrDefault() is { } sun && sun.Attribute("texture")?.Value is { Length: > 0 } sunTex)
+            Sun = (sunTex, Num(sun, "size", 0));
+        if (g.Descendants("Enviroment").Elements("Moon").FirstOrDefault() is { } moon && moon.Attribute("texture")?.Value is { Length: > 0 } moonTex)
+            Moon = (moonTex, Num(moon, "size", 0));
         foreach (var d in g.Descendants("Enviroment").Elements("Skydome"))
             Skydomes.Add((d.Attribute("name")?.Value ?? "", d.Attribute("texture")?.Value ?? "", Num(d, "rotation", 0)));
         // Gfx_Water_LoadFromXml S 006a93c0: the <Water> values go into globals that start at zero (S 0088d9b4..d9d8), so

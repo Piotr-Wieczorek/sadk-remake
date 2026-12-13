@@ -12,9 +12,14 @@ namespace Core.Game.Rendering.Minimap;
 /// sizes (<c>OrthoLH</c> S 006e8e10) with near 0.1 (S 007e02a8) and far 200 (S 007dfe24), the eye above the box's centre at its
 /// top plus 50 (the double S 007e5b30) looking straight down at the box's bottom; <c>LookAtLH_AutoUp</c> S 006e9c10 takes +z
 /// for up when the view runs along y (S 00882870), so the picture's top is the map's far side (the largest y) and its right
-/// the largest x. The box runs from cell centre to cell centre: the outer half cells are not in the picture. Only the two
-/// corner cells' heights enter the box, so ground higher than the top corner plus 49.9 is cut by the near plane and ground
-/// lower than its top minus 150 by the far plane, as in the original.
+/// the largest x. The box runs from cell centre to cell centre: the outer half cells are not in the picture.
+/// <para>
+/// [fixed] The original puts only the two corner cells' heights into the box, so ground higher than the top corner plus 49.9 is
+/// cut by the near plane and ground lower than its top minus 150 by the far plane: on a map whose corners lie low, the
+/// mountains are missing from the minimap (the maintainer's tester, 2026-12-13). The remake's box spans the ground's whole height
+/// range (<see cref="Fit(Vector3, Vector3, float, float)"/>, the terrain blocks' bounds) and its far plane reaches the lowest
+/// ground (<see cref="FarFor"/>), so the whole map is drawn.
+/// </para>
 /// </summary>
 public static class MinimapOverviewCamera
 {
@@ -37,13 +42,49 @@ public static class MinimapOverviewCamera
     /// The camera for the box of two Godot points (the corner cells' centres): the eye, the point it looks at, and the box's
     /// sizes along x and z (the projection's width and height).
     /// </summary>
-    public static (Vector3 Eye, Vector3 Target, float ExtentX, float ExtentZ) Fit(Vector3 a, Vector3 b)
+    public static (Vector3 Eye, Vector3 Target, float ExtentX, float ExtentZ) Fit(Vector3 a, Vector3 b) =>
+        Fit(a, b, MathF.Min(a.Y, b.Y), MathF.Max(a.Y, b.Y));
+
+    /// <summary>
+    /// The camera for the box of two Godot points (the corner cells' centres) whose height spans at least the ground's, from
+    /// <paramref name="lowest"/> to <paramref name="highest"/> (Godot's y): the eye <see cref="EyeAbove"/> over the highest of
+    /// them, looking at the lowest.
+    /// </summary>
+    public static (Vector3 Eye, Vector3 Target, float ExtentX, float ExtentZ) Fit(Vector3 a, Vector3 b, float lowest, float highest)
     {
-        var min = new Vector3(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y), MathF.Min(a.Z, b.Z));
-        var max = new Vector3(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y), MathF.Max(a.Z, b.Z));
+        var min = new Vector3(MathF.Min(a.X, b.X), MathF.Min(MathF.Min(a.Y, b.Y), lowest), MathF.Min(a.Z, b.Z));
+        var max = new Vector3(MathF.Max(a.X, b.X), MathF.Max(MathF.Max(a.Y, b.Y), highest), MathF.Max(a.Z, b.Z));
         var centre = (min + max) * 0.5f;
         var eye = new Vector3(centre.X, (float)(max.Y + EyeAbove), centre.Z);
         return (eye, new Vector3(centre.X, min.Y, centre.Z), max.X - min.X, max.Z - min.Z);
+    }
+
+    /// <summary>
+    /// The far plane for a camera of <see cref="Fit(Vector3, Vector3, float, float)"/>: the original's <see cref="Far"/>, or
+    /// farther where the lowest ground lies deeper below the eye (with <see cref="EyeAbove"/> to spare for what stands below the
+    /// sea, the water's floor).
+    /// </summary>
+    public static float FarFor(Vector3 eye, Vector3 target) => MathF.Max(Far, eye.Y - target.Y + (float)EyeAbove);
+
+    /// <summary>
+    /// The ground's height range in Godot's y, from the terrain blocks' bounds (<see cref="MapData.Blocks"/>); the corner cells'
+    /// heights when the map has no blocks.
+    /// </summary>
+    public static (float Lowest, float Highest) GroundRange(MapData map)
+    {
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var block in map.Blocks)
+        {
+            lo = MathF.Min(lo, block.Bounds.Position.Y);
+            hi = MathF.Max(hi, block.Bounds.End.Y);
+        }
+        if (lo > hi)
+        {
+            var g = map.Geometry;
+            float a = g.CellCenter(new MapPos(0, 0)).Y, b = g.CellCenter(new MapPos(map.Map.Width - 1, map.Map.Height - 1)).Y;
+            (lo, hi) = (MathF.Min(a, b), MathF.Max(a, b));
+        }
+        return (lo, hi);
     }
 
     /// <summary>
@@ -238,8 +279,10 @@ public sealed partial class MinimapOverview : SubViewport
     void Place()
     {
         var g = map.Geometry;
+        var (lowest, highest) = MinimapOverviewCamera.GroundRange(map);
         var (eye, target, ex, ez) = MinimapOverviewCamera.Fit(g.CellCenter(new MapPos(0, 0)),
-            g.CellCenter(new MapPos(map.Map.Width - 1, map.Map.Height - 1)));
+            g.CellCenter(new MapPos(map.Map.Width - 1, map.Map.Height - 1)), lowest, highest);
+        camera.Far = MinimapOverviewCamera.FarFor(eye, target);
         var (size, keepHeight) = MinimapOverviewCamera.Target(ex, ez, MinimapPixels.DefaultBaseSize);
         Size = size;
         World3D = renderer.GetWorld3D();

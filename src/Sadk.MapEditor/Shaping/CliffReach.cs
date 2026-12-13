@@ -74,6 +74,12 @@ public sealed class CliffReach : IEditorReach
         return HexGrid.Spiral(centre, radius).Where(reached.Contains).ToList();
     }
 
+    /// <summary>
+    /// Whether no drawn cliff (or the coast, while it counts as one) lies between two neighbouring vertices' cells.
+    /// </summary>
+    public bool Joins(FinePos a, FinePos b) =>
+        Free || !map.InVertexGrid(a) || !map.InVertexGrid(b) || !cliffs.Stops(CellOf(a), CellOf(b), IsWater);
+
     bool IsWater(MapPos c) => map.HasBits(c, GridBits.Water);
 
     /// <summary>

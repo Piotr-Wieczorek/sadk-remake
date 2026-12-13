@@ -79,6 +79,45 @@ public sealed class ShapingCliffTests
     }
 
     /// <summary>
+    /// A brush that reads its neighbours joins only the ones on its side of a drawn cliff (smoothing beside a cliff keeps its step;
+    /// the maintainer's tester, 2026-12-13): every neighbouring pair of vertices across the ring around a cell is not joined, every
+    /// pair inside it is, and the whole disc joins everything.
+    /// </summary>
+    [Fact]
+    public void NeighboursAcrossACliffAreNotJoined()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var marks = new CliffMarks(map.Width, map.Height);
+        var reach = new CliffReach(marks, map);
+        var cell = new MapPos(map.Width / 2, map.Height / 2);
+        for (int dir = 0; dir < 6; dir++) marks.Set(cell, dir, true);
+        int across = 0, inside = 0;
+        foreach (var v in HexGrid.Spiral(cell.SampleVertex, 8))
+            for (int dir = 0; dir < 6; dir++)
+            {
+                var w = HexGrid.Step(v, dir);
+                if (!map.InVertexGrid(v) || !map.InVertexGrid(w)) continue;
+                bool vIn = reach.CellOf(v) == cell, wIn = reach.CellOf(w) == cell;
+                if (vIn != wIn)
+                {
+                    Assert.False(reach.Joins(v, w));
+                    across++;
+                }
+                else if (vIn)
+                {
+                    Assert.True(reach.Joins(v, w));
+                    inside++;
+                }
+                Assert.True(((IEditorReach)WholeDisc.Instance).Joins(v, w));
+            }
+        Assert.True(across > 0 && inside > 0);
+        marks.CliffsStop = false;
+        Assert.True(reach.Joins(cell.SampleVertex, HexGrid.Step(cell.SampleVertex, 0, 8)));
+    }
+
+    /// <summary>
     /// With the coast as a cliff, a disc on land does not reach the water.
     /// </summary>
     [Fact]

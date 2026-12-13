@@ -150,6 +150,19 @@ public sealed partial class MapEditorMod
     void Play() => View?.TestPlay();
 
     /// <summary>
+    /// Test play with setup (§8; Shift + F5): the free game's setup over the editor, on the map as it stands.
+    /// </summary>
+    [Handler("core.mapeditor.testplay.setup")]
+    void PlayWithSetup() => View?.TestPlayWithSetup();
+
+    /// <summary>
+    /// The setup's Start for a test play (<see cref="TestPlayMaps.StartIntent"/>, with <c>core.game.match</c>'s parameters): the
+    /// session put aside, then the match.
+    /// </summary>
+    [Handler(TestPlayMaps.StartIntent)]
+    void StartSetupPlay(Intent match) => View?.StartSetupPlay(match);
+
+    /// <summary>
     /// Back from a test play: the session put aside taken up again.
     /// </summary>
     [Handler("core.mapeditor.resume")]
@@ -199,10 +212,16 @@ public sealed partial class MapEditorMod
     void MoveTo(MoveToParams p) => View?.MoveTo(p.Player, p.Point);
 
     /// <summary>
-    /// Help (F1).
+    /// Help (F1): the handbook, opened beside the editor with the system's default program.
     /// </summary>
     [Handler("core.mapeditor.help")]
-    void Help() => View?.ShowHelp();
+    void Help() => View?.ShowHandbook();
+
+    /// <summary>
+    /// Help, Keys and mouse buttons: the list of what is bound, in a window.
+    /// </summary>
+    [Handler("core.mapeditor.help.keys")]
+    void HelpKeys() => View?.ShowHelp();
 
     IntentEmitter? intents;
 

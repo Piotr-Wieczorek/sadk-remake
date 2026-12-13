@@ -199,9 +199,10 @@ public abstract class ObjectSection : IEditorEntry
     public virtual ObjectEntry? At(EditorContext c, ObjectPlace at) => null;
 
     /// <summary>
-    /// The entry's picture in the list, or null (<see cref="ObjectPictures"/>); asked when its section is opened in the list.
+    /// The entry's picture in the list, or null (<see cref="ObjectPictures"/>); asked when its section is opened in the list. By
+    /// default a registry entry's object drawn by the game's renderer (<see cref="ObjectPictures.Model"/>).
     /// </summary>
-    public virtual Texture2D? Picture(EditorContext c, ObjectEntry entry) => null;
+    public virtual Texture2D? Picture(EditorContext c, ObjectEntry entry) => entry.Entry is { } e ? c.Pictures.Model(e) : null;
 
     /// <summary>
     /// Small pictures shown after the entry's name in the list, each with its tooltip (a text key), none at first; asked with

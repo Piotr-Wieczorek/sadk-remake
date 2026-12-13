@@ -1,3 +1,4 @@
+using Core.Game.Rendering.Hud;
 using Core.Game.Rendering.Minimap;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -12,7 +13,10 @@ namespace Core.MapEditor;
 /// terrain, map objects and water), drawn again a moment after the edits, with the camera's view on it; a left press, and every
 /// move while it stays held, moves the view to the point (as the game's minimap focuses the vertex under the cursor,
 /// <c>MiniMap::FocusCameraOnCursor</c> S 005f1520). core.game's minimap widget itself is the game screen's (its round mask, the
-/// local player's exploration, the players' symbols), which a world that stands still without players does not have.
+/// local player's exploration, the players' symbols), which a world that stands still without players does not have. In the game's
+/// look (<see cref="EditorLook"/>) it stands in the match minimap's round brass frame, masked round as the match's is
+/// (<see cref="MinimapFrame"/>), the view's frame and the marks cut at the mask too, and a press outside the round does nothing; in
+/// the plain look it fills its region, square.
 /// </summary>
 internal sealed partial class EditorMinimap : Control
 {
@@ -29,9 +33,12 @@ internal sealed partial class EditorMinimap : Control
     bool dragging;
     Vector2[] frame = [];
 
+    // the round mask's materials (the game's look), whose rectangle follows the widget's size
+    readonly List<ShaderMaterial> masks = new();
+
     public EditorMinimap() { }
 
-    EditorMinimap(EditorContext c)
+    EditorMinimap(EditorContext c, MinimapFrame? round)
     {
         this.c = c;
         Name = "Minimap";
@@ -58,15 +65,51 @@ internal sealed partial class EditorMinimap : Control
         overview.Rendered += () => picture.Visible = true;
         overview.Request();
         c.MapEdited += _ => redrawIn = RedrawDelay;
+        if (round is null) return;
+        // the picture, the view's frame and the marks through the match minimap's mask
+        foreach (var item in new CanvasItem[] { picture, frameLayer })
+            if (HudFrame.MaskShaderMaterial(c.Render, round.Shape, Vector2.One) is { } m)
+            {
+                item.Material = m;
+                masks.Add(m);
+            }
+        Round = masks.Count > 0;
+        Resized += () =>
+        {
+            foreach (var m in masks) m.SetShaderParameter("rect_size", Size);
+        };
     }
 
+    // drawn round (the game's look): a press outside the round does nothing
+    bool Round { get; }
+
     /// <summary>
-    /// The region's builder: the minimap in a panel of the region's size.
+    /// The region's builder: the minimap in a panel of the region's size; in the game's look in the match minimap's frame.
     /// </summary>
     public static Control Create(EditorContext c)
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
-        panel.AddChild(new EditorMinimap(c) { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill });
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Minimap };
+        var frame = EditorLook.IsGame(c.Mod.Settings) ? MinimapFrame.Read(c.Render) : null;
+        if (frame is null)
+        {
+            panel.AddChild(new EditorMinimap(c, null) { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill });
+            return panel;
+        }
+        var holder = new Control { Name = "Frame", MouseFilter = MouseFilterEnum.Ignore };
+        panel.AddChild(holder);
+        var minimap = new EditorMinimap(c, frame)
+        {
+            AnchorLeft = frame.Inner.Position.X, AnchorTop = frame.Inner.Position.Y,
+            AnchorRight = frame.Inner.End.X, AnchorBottom = frame.Inner.End.Y,
+        };
+        holder.AddChild(minimap);
+        var border = new TextureRect
+        {
+            Name = "Border", Texture = frame.Border, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore,
+        };
+        border.SetAnchorsPreset(LayoutPreset.FullRect);
+        holder.AddChild(border);
         return panel;
     }
 
@@ -85,6 +128,7 @@ internal sealed partial class EditorMinimap : Control
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
         {
+            if (b.Pressed && Round && (b.Position - Size / 2).Length() > Math.Min(Size.X, Size.Y) / 2) return;
             dragging = b.Pressed;
             if (b.Pressed) Focus(b.Position);
             AcceptEvent();

@@ -2,6 +2,7 @@ using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Rendering;
 using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Objects;
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Content;
@@ -14,13 +15,11 @@ namespace Core.MapEditor;
 /// <summary>
 /// The View menu's overlays (docs/remake/map-editor.md §3, View), each an entry of <see cref="MapEditorParts.Overlays"/> that the
 /// menu's check box of the same id switches: start positions, ambient sounds, blocked heights, resources, building spots (with
-/// the water a waterway may cross), the logical and the detailed grid, the animals, the ghost object, the fog, and whether the
-/// overlays are drawn through the hills. A mod replaces one by registering its own under the id, or adds one with a menu entry
-/// of its own (<c>core.mapeditor.addmenuitem</c> with <c>check="overlay:&lt;id&gt;"</c>, emitting <c>core.mapeditor.overlay</c>).
-/// <para>
-/// [TODO] Deposits and Doodads (show or hide these objects, to see the ground under them): core.game's map object layer has no
-/// visibility per kind of object (its batches are by visual and region); the entries stay disabled until it has one.
-/// </para>
+/// the water a waterway may cross), the logical and the detailed grid, the deposits, the doodads, the blocking doodads, the animal
+/// caves, the animals, the ghost object, the fog, and whether the overlays are drawn through the hills. A mod replaces one by
+/// registering its own under the id, or adds one with a menu entry of its own (<c>core.mapeditor.addmenuitem</c> with
+/// <c>check="overlay:&lt;id&gt;"</c>, emitting <c>core.mapeditor.overlay</c>); a kind of map object of its own is shown and hidden
+/// with <see cref="RegisterKind"/>.
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class EditorOverlays
@@ -33,6 +32,10 @@ public static class EditorOverlays
     public const string LogicalGridId = "core.mapeditor.overlay.logicalgrid";
     public const string DetailedGridId = "core.mapeditor.overlay.detailedgrid";
     public const string AnimalsId = "core.mapeditor.overlay.animals";
+    public const string DepositsId = "core.mapeditor.overlay.deposits";
+    public const string DoodadsId = "core.mapeditor.overlay.doodads";
+    public const string BlockingDoodadsId = "core.mapeditor.overlay.blockingdoodads";
+    public const string CavesId = "core.mapeditor.overlay.caves";
     public const string GhostId = "core.mapeditor.overlay.ghost";
     public const string FogId = "core.mapeditor.overlay.fog";
     public const string OnTopId = "core.mapeditor.overlay.ontop";
@@ -65,8 +68,45 @@ public static class EditorOverlays
             Overlay(GhostId, "!core.mapeditor.item.view.ghost", 1500, true, _ => new FlagOverlay()),
             Overlay(FogId, "!core.mapeditor.item.view.fog", 1600, true, c => new FogOverlay(c)),
             Overlay(OnTopId, "!core.mapeditor.item.view.ontop", 1700, false, _ => new OnTopOverlay()),
+            RegisterKind(DepositsId, "!core.mapeditor.item.view.deposits", 1200, _ => r => r.List == MapObjectList.Deposit),
+            RegisterKind(DoodadsId, "!core.mapeditor.item.view.doodads", 1300, c => r => r.List == MapObjectList.Doodad && !Blocks(c, r.TypeId)),
+            RegisterKind(BlockingDoodadsId, "!core.mapeditor.item.view.blockingdoodads", 1320, c => r => r.List == MapObjectList.Doodad && Blocks(c, r.TypeId)),
+            RegisterKind(CavesId, "!core.mapeditor.item.view.caves", 1340, _ => r => r.List == MapObjectList.Spawn),
         };
         return new Owned(parts);
+    }
+
+    // whether a doodad type blocks its cell (the object list's split of Doodads and Blocking Doodads)
+    static bool Blocks(EditorContext c, int typeId) =>
+        c.Registry.TryGetById(BaseKinds.Doodad, typeId, out var e) && e.Definition is DoodadDef { Blocking: true };
+
+    /// <summary>
+    /// A View menu entry that shows a kind of map object while it is on and hides it while it is off (map-editor.md §3, View:
+    /// Deposits, Doodads, Blocking doodads, Caves; to see the ground under them), on at first. The kind is a test of core.game's
+    /// map object records (<see cref="ObjectLayer.Hide"/>: their list, their type's id, their element), made for each open editor
+    /// by <paramref name="which"/>; nothing is drawn differently, the objects only leave their batches. Its menu entry checks
+    /// <c>overlay:&lt;id&gt;</c> and emits <c>core.mapeditor.overlay</c> with the id, as every overlay's.
+    /// <code><![CDATA[
+    /// ctx.Own(EditorOverlays.RegisterKind("mymod.overlay.beacons", "!mymod.view.beacons", 1390,
+    ///     c => r => r.Element.StartsWith("beacon", StringComparison.Ordinal)));
+    /// ]]></code>
+    /// </summary>
+    public static IDisposable RegisterKind(string id, string text, int order, Func<EditorContext, Func<MapObjectRecord, bool>> which)
+    {
+        var overlay = Overlay(id, text, order, true, c => new KindOverlay(c, id));
+        // hidden from the start, until the overlay is shown (on at first, or as the user left it)
+        void Opened(EditorContext c)
+        {
+            c.KindTests[id] = which(c);
+            KindOverlay.Hide(c, id);
+        }
+        MapEditorParts.Opened += Opened;
+        return new Owned([overlay, new Unsubscribe(() => MapEditorParts.Opened -= Opened)]);
+    }
+
+    sealed class Unsubscribe(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
     }
 
     static IDisposable Overlay(string id, string text, int order, bool atFirst, Func<EditorContext, IEditorOverlay> create) =>
@@ -333,6 +373,38 @@ internal sealed class CullOverlay : IEditorOverlay
     {
         if (GodotObject.IsInstanceValid(c.Renderer.Camera)) c.Renderer.Camera.CullMask &= ~layer;
     }
+}
+
+/// <summary>
+/// A kind of map object shown while it is on (<see cref="EditorOverlays.RegisterKind"/>): switched on, it takes back the hide of its
+/// kind; switched off (or before it was ever on), the kind's objects stay out of core.game's object layer's batches
+/// (<see cref="ObjectLayer.Hide"/>).
+/// </summary>
+internal sealed class KindOverlay : IEditorOverlay
+{
+    readonly EditorContext c;
+    readonly string id;
+
+    public KindOverlay(EditorContext c, string id)
+    {
+        this.c = c;
+        this.id = id;
+        if (c.KindHides.Remove(id, out var hide)) hide.Dispose();
+    }
+
+    public Node3D Node { get; } = new() { Name = "kind" };
+
+    /// <summary>
+    /// Hides the kind of the id in the editor's object layer (nothing when it is hidden already or no editor test was made).
+    /// </summary>
+    public static void Hide(EditorContext c, string id)
+    {
+        if (c.KindHides.ContainsKey(id) || !c.KindTests.TryGetValue(id, out var test) || !GodotObject.IsInstanceValid(c.Renderer)
+            || c.Renderer.Layer<ObjectLayer>() is not { } layer) return;
+        c.KindHides[id] = layer.Hide(test);
+    }
+
+    public void Dispose() => Hide(c, id);
 }
 
 /// <summary>

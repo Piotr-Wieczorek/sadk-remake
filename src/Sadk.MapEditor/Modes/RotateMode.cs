@@ -38,10 +38,18 @@ public sealed class RotateMode : EditorMode
     MapTurn? turn;
     bool held;
     MapCopy? source;
-    int sectorCount = 6;
+    // six or three players, kept between sessions and runs (Keep)
+    static int sectorCount = 6;
     OptionButton? sectors;
     readonly List<CheckBox> targetBoxes = new();
     VBoxContainer? targetsBox;
+
+    /// <summary>
+    /// Rotate's choice kept between sessions and runs (<see cref="ToolMemory"/>): six or three players. What is copied is kept with
+    /// the options Copy, Rotate and Mirror share (<see cref="EditorSettings.KeepPaste"/>).
+    /// </summary>
+    internal static void Keep(EditorContext c) =>
+        c.Memory.Keep("rotate.players", () => sectorCount, v => sectorCount = v is 3 ? 3 : 6);
 
     public RotateMode(EditorContext context) : base(context)
     {
@@ -154,6 +162,7 @@ public sealed class RotateMode : EditorMode
         sectors = new OptionButton();
         sectors.AddItem(Locale.Fetch("!core.mapeditor.rotate.six"), 6);
         sectors.AddItem(Locale.Fetch("!core.mapeditor.rotate.three"), 3);
+        sectors.Select(sectors.GetItemIndex(sectorCount));
         sectors.ItemSelected += i =>
         {
             int count = sectors.GetItemId((int)i);
@@ -212,7 +221,7 @@ public sealed class RotateMode : EditorMode
         if (turn is null || turn.Size < 1) return;
         BeginStroke("!core.mapeditor.rotate.apply");
         var placed = PlacedPastes.For(Context);
-        turn.Apply(Context.Edit, Context.Shaping.Paste, placed);
+        turn.Apply(Context.Edit, Context.Shaping.Paste, placed, Context.Cliffs);
         EndStroke();
         PlacedPastes.Say(Context, placed);
     }

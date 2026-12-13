@@ -8,11 +8,12 @@ using Sadk.Engine.Text;
 namespace Core.Game.Rendering.FreeGame;
 
 /// <summary>
-/// <c>core.game.freegame {map?, back?}</c>: the free-game panel (<see cref="FreeGamePanel"/>) over the current mode, the main
+/// <c>core.game.freegame {map?, back?, start?}</c>: the free-game panel (<see cref="FreeGamePanel"/>) over the current mode, the main
 /// menu's "Free game" entry (core.game's <c>intents.xml</c> adds it with <c>core.mainmenu.addmenuitem</c>; the original's
 /// <c>BtFreegame</c>, <c>Main::ShowFreeGamePanel</c> S 005de8e0). It opens on <c>map</c>, else on the chooser's first map
 /// (<c>BindWidgets</c> S 005e8820). Start emits <c>core.game.match</c> with the setup (<see cref="FreeGameSetup.ToIntent"/>) and
-/// <c>back</c> as the match's way back; Leave closes the panel.
+/// <c>back</c> as the match's way back, or <c>start</c> with the same parameters when one is named (the map editor's test play with
+/// setup: <c>core.mapeditor.testplay.start</c> puts the edited map aside before it starts the match); Leave closes the panel.
 /// <para>
 /// Unattended, the handlers <c>core.game.freegame.map {map}</c>, <c>.row {row, type, tribe, team, colour, hq}</c>,
 /// <c>.options {resources, win, fog, god}</c>, <c>.choosemap {row, ok}</c> and <c>.start</c> work the panel's controls:
@@ -47,6 +48,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         panel.StartRequested += () =>
         {
             var intent = setup.ToIntent(p.Back);
+            if (p.Start is { Length: > 0 } start && start != intent.Key) intent = new Intent(start, intent.Params);
             GD.Print($"core.game.freegame: start {intent}");
             Intents.Emit(intent);
         };
@@ -104,10 +106,10 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
 }
 
 /// <summary>
-/// The panel's parameters: the map it opens on (a package's logical path or name; the chooser's first when absent) and the
-/// intent the match's back button emits.
+/// The panel's parameters: the map it opens on (a package's logical path or name; the chooser's first when absent), the intent the
+/// match's back button emits, and the intent Start emits with the match's parameters (<c>core.game.match</c> when absent).
 /// </summary>
-public sealed record FreeGameParams(string? Map = null, string Back = "core.mainmenu.main");
+public sealed record FreeGameParams(string? Map = null, string Back = "core.mainmenu.main", string? Start = null);
 
 /// <summary>
 /// The open free-game panel (core.game's one object of the class), for the handlers that work it unattended.

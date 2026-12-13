@@ -114,8 +114,10 @@ internal sealed partial class MapPicture : SubViewport
     void Place()
     {
         var g = map.Geometry;
+        var (lowest, highest) = MinimapOverviewCamera.GroundRange(map);
         var (eye, target, ex, ez) = MinimapOverviewCamera.Fit(g.CellCenter(new MapPos(0, 0)),
-            g.CellCenter(new MapPos(map.Map.Width - 1, map.Map.Height - 1)));
+            g.CellCenter(new MapPos(map.Map.Width - 1, map.Map.Height - 1)), lowest, highest);
+        camera.Far = MinimapOverviewCamera.FarFor(eye, target);
         int side = Math.Max(want.X, want.Y);
         Size = ex >= ez
             ? new Vector2I(side, Math.Clamp((int)MathF.Round(side * ez / MathF.Max(ex, 0.001f)), 1, MaxSide))

@@ -45,6 +45,8 @@
 !core.mapeditor.item.view.detailedgrid	Detailed grid
 !core.mapeditor.item.view.deposits	Deposits
 !core.mapeditor.item.view.doodads	Doodads
+!core.mapeditor.item.view.blockingdoodads	Blocking doodads
+!core.mapeditor.item.view.caves	Caves
 !core.mapeditor.item.view.animals	Animals
 !core.mapeditor.item.view.ghost	Ghost object (add mode)
 !core.mapeditor.item.view.fog	Fog
@@ -54,7 +56,8 @@
 !core.mapeditor.item.tools.cursor	Hardware cursor
 !core.mapeditor.item.tools.statistics	Statistics…
 !core.mapeditor.item.moveto.centre	Centre of map
-!core.mapeditor.item.help.help	Help
+!core.mapeditor.item.help.help	Handbook
+!core.mapeditor.item.help.keys	Keys and mouse buttons
 !core.mapeditor.mode.add	Add
 !core.mapeditor.mode.remove	Remove
 !core.mapeditor.mode.heights	Heights

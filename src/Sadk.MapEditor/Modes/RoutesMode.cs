@@ -53,6 +53,33 @@ public sealed class RoutesMode : EditorMode
 
     public override string Help => "!core.mapeditor.routes.help";
 
+    /// <summary>
+    /// The panel: "Connect all harbours" (<see cref="ConnectAll"/>) and what it did.
+    /// </summary>
+    public override Control? Options()
+    {
+        var box = new VBoxContainer();
+        var all = new Button { Text = "!core.mapeditor.routes.connectall", TooltipText = "!core.mapeditor.routes.connectall.tip" };
+        all.Pressed += () => ConnectAll(Context);
+        box.AddChild(all);
+        return box;
+    }
+
+    /// <summary>
+    /// Routes, "Connect all harbours" (<c>core.mapeditor.routes.connectall</c>): a route between every two harbours that no route joins
+    /// yet, as their buoy spots allow (<see cref="HarbourRoutes.ConnectAll"/>), one undo step; the status bar says how many were made
+    /// and how many pairs were left.
+    /// </summary>
+    public static void ConnectAll(EditorContext c)
+    {
+        if (c.Edit.Open is not null) return;
+        c.Shaping.EnsureContinents(c.Map);
+        c.BeginEdit("!core.mapeditor.routes.connectall");
+        var report = HarbourRoutes.ConnectAll(c.Edit);
+        c.EndEdit();
+        c.Say(string.Format(Sadk.Engine.Text.Locale.Fetch("!core.mapeditor.routes.connected"), report.Made, report.NoSpot, report.NoWay));
+    }
+
     protected override MeshInstance3D? MakeCursor(EditorPoint at)
     {
         var buoy = Context.Edit.RouteAtBuoy(at.Cell) is not null;

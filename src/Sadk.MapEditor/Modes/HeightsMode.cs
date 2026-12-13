@@ -16,7 +16,8 @@ namespace Core.MapEditor.Modes;
 /// not above the centre (raising) or not below it (lowering) moves by <c>(radius − ring) · (amount / radius)</c> in integer
 /// division, so the outermost ring stays and repeated strokes grow a cone or a pit. Smoothing is <c>SmoothElevationBrush</c>
 /// S 00601c00 (unreachable in the original): per pass, every vertex of the disc in walk order and in place moves towards the
-/// mean of its in-grid neighbours by the strength, truncated.
+/// mean of its in-grid neighbours by the strength, truncated; with drawn cliffs only the neighbours on its side of them
+/// (<see cref="IEditorReach.Joins"/>), so smoothing beside a cliff keeps its step (the maintainer's tester, 2026-12-13).
 /// </para>
 /// </summary>
 public sealed class HeightsMode : EditorMode
@@ -161,14 +162,15 @@ public sealed class HeightsMode : EditorMode
     void Smooth(FinePos centre, int radius, float strength)
     {
         var map = Context.Map;
-        foreach (var v in Context.Reach.Vertices(centre, radius))
+        var reach = Context.Reach;
+        foreach (var v in reach.Vertices(centre, radius))
         {
             if (!map.InVertexGrid(v)) continue;
             int sum = 0, n = 0;
             for (int dir = 0; dir < 6; dir++)
             {
                 var w = HexGrid.Step(v, dir);
-                if (!map.InVertexGrid(w)) continue;
+                if (!map.InVertexGrid(w) || !reach.Joins(v, w)) continue;
                 sum += map.HeightAt(w);
                 n++;
             }

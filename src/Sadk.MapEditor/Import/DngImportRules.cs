@@ -39,6 +39,12 @@ public sealed record DngImportRules
     public IReadOnlyList<string> Offers { get; init; } = Array.Empty<string>();
 
     /// <summary>
+    /// The entries the import leaves off the map, by registry kind and key: the object list's obsolete ones
+    /// (<see cref="Objects.ObjectData.Obsolete"/>, <c>mapeditor/objects.xml</c>), which the editor sets.
+    /// </summary>
+    public IReadOnlySet<(string Kind, string Key)> Obsolete { get; init; } = new HashSet<(string Kind, string Key)>();
+
+    /// <summary>
     /// Every layer's file, in the order of the layers; a file that does not read is reported through <paramref name="log"/> and
     /// left out.
     /// </summary>

@@ -65,16 +65,17 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
 |---|---|
 | toolbar | the menus of §3 |
 | icon bar | the file actions, the modes and three dialogs as icons (below); View, Toolbar places it: horizontal under the toolbar, off, or upright in front of or behind the object list, wrapping into a second column where the window is too low (the maintainer's tester, 2026-12-11: wide screens) [implemented: `EditorSettings.Toolbar`, `core.mapeditor.toolbar {place}`] |
-| Objects / Brushes | two tabs: the object list and the brush list (§4.2) |
+| Objects / Brushes | two tabs: the object list and the brush list (§4.2); the panel's edge is dragged to widen or narrow it, the width kept (§4.2) |
 | Biome, section | the biome chosen in a drop-down, and the sections of the list (§4.2) |
 | Selection | the entries, each with a rendered icon on its left (the original's element list, `RefillElementList` S 00608160) |
 | map view | the game's renderer on the map, with the editor's overlay (the original's editor overlay, map-editor-devtools.md §3.12) |
-| minimap | the map from above, flush in the window's top right corner beside the toolbar and the icon bar, over the map view's corner (the maintainer's tester, 2026-12-11: less distracting; `dock="windowtopright"`); a click moves the view |
+| minimap | the map from above, flush in the window's top right corner beside the toolbar and the icon bar, over the map view's corner (the maintainer's tester, 2026-12-11: less distracting; `dock="windowtopright"`); a click moves the view; in the game's look round in the match minimap's brass frame (the look, below) |
 | currently used tool | the active tool's options (radius, strength, probability, the player a building belongs to, a harbour's direction, …) and its key bindings; it scrolls when they do not fit |
 | status bar | what lies under the cursor, the active tool and the map, in the fields the user chooses (below) |
 
 **The icon bar** (the maintainer, 2026-12-10), in this order; the emoji name each icon's motif, and the icons are the
-editor's own pictures (SVG, the same on every system, later in the game's look):
+editor's own pictures (SVG, the same on every system), in the game's look on the game's round buttons, a mode's ringed while it is
+active (the look, below):
 
 | Icon | Motif | Entry |
 |---|---|---|
@@ -112,7 +113,7 @@ region, mode, left-panel tab, status field and overlay is an entry of an open re
 `Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`). The
 menus and the icon bar are declared through intents, as the main menu's entries are (`core.mapeditor.addmenu`,
 `.addmenuitem`, `.removemenuitem`, `.addicon`, `.removeicon` in a mod's `intents.xml`; an entry emits an intent, so a
-mod's entry is the same as the editor's own). The controls are Godot's own until the game's look comes (below).
+mod's entry is the same as the editor's own). The controls are Godot's, styled by the editor's look (below).
 [implemented: the regions, the menu bar, the icon bar, the tool panel, the status bar with the user's choice and order of
 its fields, the minimap]
 
@@ -124,7 +125,9 @@ dialogs and menus keep their keyboard while open [implemented].
 
 **The minimap** (`core.mapeditor.minimap`, placed in the window's top right corner by `mapeditor/screen.xml`) is the map from straight
 above, drawn as the match's minimap draws its overview (`RenderOverviewTexture` S 00680d90) and drawn again a moment after
-an edit; the view's frame is outlined on it, and a click or a drag with the left button moves the view there. [implemented]
+an edit; the view's frame is outlined on it, and a click or a drag with the left button moves the view there. Its camera spans
+the ground's whole height range, where the original's takes only the two corner cells' heights and cuts the mountains off
+(`MinimapOverviewCamera`; the maintainer's tester, 2026-12-13); Render map's picture too. [implemented]
 
 **The status bar** (the maintainer, 2026-12-10) shows the coordinates and heights under the cursor and whatever else the
 user picks: a right click on it, or the small button at its end, lists the fields to switch on, and they can be dragged into
@@ -149,9 +152,43 @@ Fields too long for the bar are cut, and the whole text is in the field's toolti
 | Map | its size and format (Remake or Original, §6.4), and whether it has unsaved changes | on |
 | Messages | the last operation's result ("1,204 places changed"), warnings | on |
 
-**The look** (the maintainer, 2026-12-10): in the end the whole editor is styled like the game itself (its frames,
-buttons, fonts and colours, as the in-game UI draws them from the converted data). The first versions do without it and
-use Godot's own UI controls; the game's look comes later, without changing what the editor does.
+**The look** (the maintainer, 2026-12-10): the whole editor is styled like the game itself, as the in-match interface draws it
+from the converted data: the menu bar, the icon bar and the status bar as the match's top bar (dark leather, a copper rim, its
+end cap); a menu's title lit as the match's MESSAGES and MENU buttons and set in the game's serif in parchment gold; popup
+menus as the combo box's navy items; the left panel, the tool panel and the tooltips in the game's tip frame (the tool's name in
+the game's Garamond subline); the Edit and Generate dialogs and the editor's windows in the selection window's copper frame
+with its orange title band and close button; tabs, buttons, drop-downs, text fields, scroll bars, sliders, separators and the
+tree's arrows from the in-match and menu layouts' pictures; the icons on the game's round buttons; the minimap in the match
+minimap's round brass frame, masked round as the match masks it (`menuingame.xml` `miniMapBorder` and `miniMap`'s shape,
+placed by their deployments; a press outside the round does nothing). It is a Godot theme, `ui/mapeditor.tres` of
+`core.mapeditor`: its pictures are regions of the converted installation's interface atlases named by their `vfs://` paths
+(`game/gfx/ui_ingame.dds`, `ui_ingame4`, `ui_ingame5`, `ui_menus`; the file names each region's layout element), its fonts
+the engine's, so the repository holds no picture of the original.
+
+The editor's screen root carries a theme of its own (`Core.MapEditor.EditorLook`): the game's theme (`UiTheme.Current`) with
+every layer's `ui/mapeditor.tres` laid over it, bottom to top (`UiTheme.Layered`). The editor's regions, a mod's regions and
+tabs, and the dialogs, windows, popup menus and tooltips, which all hang under that root, take it; the main menu and the
+in-match interface keep the game's theme. A mod's `ui/mapeditor.tres` holds only what it changes. The regions take type
+variations of the editor's own (`Core.MapEditor.EditorVariations`): `MapEditorBar` (the bars), `MapEditorPanel` (the
+panels), `MapEditorMinimap` (under the minimap's frame) and `MapEditorIconButton` (an icon, with the icon `marked` drawn over
+an active mode's), declared on the game theme's variations in core.mapeditor's part of the game's theme (`ui/theme.tres`)
+and styled anew in `ui/mapeditor.tres`; a mod restyles them in either. View, Look chooses the game's look (at first) or
+**Plain**: without `ui/mapeditor.tres`, Godot's controls as the game's theme draws them, flat icons and a square minimap;
+the choice is kept in the editor's settings (`core.mapeditor.look`) and shown at once (the screen is built again).
+[implemented: `EditorLook`, `EditorVariations`, `ui/mapeditor.tres`, `core.mapeditor.look {look}`, `MinimapFrame`; tests
+`LookTests`]
+
+**The user's choices** (the maintainer's tester, 2026-12-13): what the user chose stays chosen in the next session and the next
+run: the View menu's overlays and regions (Status bar, Object list, Minimap) and every mode's options, the radius, strength
+and probability the modes share, Add's allow replacements and amounts, Fill's check texture, the categories Brushes leaves out
+and the chosen brush, what the copies put down (Copy's layers, height, Replace, flips, drawn cliffs, owner and the types left
+out, which Rotate and Mirror share), Copy's "Copy the selection", Rotate's players, Cliff mode's tool, and Mirror's choices (what
+to do, the symmetry, its rows with the seam, a part's flips; not the centre and the rectangle, which belong to one map). They are
+one setting of the user's profile (`core.mapeditor.tools`, a `key=value` line each), which the editor asks its options for
+every two seconds and when it closes, and writes only when something changed. One mechanism keeps them all: an option is kept by
+naming it with a getter and a setter in the open editor's `ToolMemory` (`EditorContext.Memory.Keep`), which gives it its stored
+value at once, so a mod keeps its own modes' options the same way (in `MapEditorParts.Opened`). A test play's way back restores
+the overlays as they were left. [implemented: `ToolMemory`, `EditorSettings.KeepTools`]
 
 ## 3. Menus [draft]
 
@@ -167,11 +204,12 @@ use Godot's own UI controls; the game's look comes later, without changing what 
 | Save, Save as | the map in its format (§6.4); Ctrl + S, Ctrl + Shift + S |
 | Render map | an image of the whole map from above, made the way the map's preview is (§3.1), at a resolution and into a folder the user chooses |
 | Test play | the map started as a free game without saving it, and back into the editor where it was left (§8); F5 |
+| Test play with setup | the same, after the free game's setup: the players, their tribes, teams and colours, the start resources, the win condition (§8); Shift + F5 |
 | the four maps opened last | |
 | Exit editor | back to the main menu; asks first what becomes of unsaved changes |
 
-[implemented: New, Open, Open user maps folder, Set map format, Save, Save as (in both formats), Render map, Test play, the
-maps opened last, Exit editor, Import DnG map (version 3, [inferred] until a DnG map is read, §6.5)] Saved maps go into the user folder's `maps/`
+[implemented: New, Open, Open user maps folder, Set map format, Save, Save as (in both formats), Render map, Test play, Test
+play with setup, the maps opened last, Exit editor, Import DnG map (version 3, §6.5)] Saved maps go into the user folder's `maps/`
 (`maps/<name>.sadkmap` in the virtual file system, the layer `core.mapeditor:maps`), where the free game's map list finds
 them the next time it opens (`SaveTests.ASavedMapIsOfferedByTheFreeGame`). Maps copied into the folder or out of it by
 hand are listed once the game's window has the focus again (`EditorMaps.Refresh`: the layer is mounted again when the
@@ -263,7 +301,7 @@ a dialog has the keyboard, unless one of its fields takes the key (a text field'
 | Minimap | the minimap (§2) |
 | Logical grid | the grid of everything the cells carry: ground patterns (textures), resources, deposits, buildings, … |
 | Detailed grid | the grid of the heights and the doodads |
-| Deposits, Doodads, Animals | these objects on the map (to see the ground under them) |
+| Deposits, Doodads, Blocking doodads, Caves, Animals | these objects on the map (to see the ground under them); doodads by whether they block, as the object list's sections |
 | Ghost object (add mode) | the object about to be placed, at the cursor |
 | Fog | the map's fog (`world/environment.xml`) |
 
@@ -280,8 +318,14 @@ window of the map's data layers, the former map viewer's (`core.mapeditor.overla
 deposits, doodads, animals and their ranges, spawn points, ship routes, harbours with their exits and docks, start and
 chest positions, ambient sounds, continents, patterns), with their legend and everything the map holds about the cell
 under the cursor. [implemented; Toolbar as a submenu of radio entries (a menu entry's `submenu` and a `setting:name=value`
-check), Status bar, Object list, Minimap as the regions' check boxes; Deposits and
-Doodads [TODO]: the game's object layer has no visibility per kind yet]
+check), Status bar, Object list, Minimap as the regions' check boxes]
+
+Deposits, Doodads, Blocking doodads and Caves hide their kind of map object while they are off: each is a test of core.game's
+map object records (their list: deposit, doodad, spawn point; a doodad's type blocking or not, `DoodadDef.Blocking`), which the
+game's object layer asks for every record it places (`ObjectLayer.Hide`): a hidden record leaves its batch (the tools still
+reach the object: a hidden kind is only out of sight), nothing is drawn differently, and a record placed later (an Add, an undo) is asked too. A mod registers its own kinds the same
+way (`EditorOverlays.RegisterKind` with a test of the records). Animals hide the characters' render layer. [implemented:
+`EditorOverlays.RegisterKind`, `ObjectLayer.Hide`]
 
 The overlays' labels (start positions, harbours, spawn points, ambient sounds) keep one size on the screen; one that would
 overlap another there is hidden until the view moves them apart, the start positions' larger labels first, and the emitters of
@@ -340,21 +384,28 @@ world stands still at every speed. **Hardware cursor** switches the interface se
 
 [implemented: the players' and the points' entries follow the start positions and points as they are edited]
 
-**Help**: Help opens the editor's **handbook** (the maintainer, 2026-12-10): every menu, mode, tool and option of this
-document explained for map makers, with pictures of the editor, opened with the system's default program for its file
-type (Godot's `OS.ShellOpen`), so it is read beside the editor in a full window.
+**Help**: Help (F1, the Help menu's Handbook) opens the editor's **handbook** (the maintainer, 2026-12-10): every menu, mode,
+tool and option of this document explained for map makers, with pictures of the editor, opened with the system's default
+program for its file type (Godot's `OS.ShellOpen`), so it is read beside the editor in a full window. Help, Keys and mouse
+buttons opens the list of what is bound.
 
-- **The form**: one self-contained HTML file with its pictures embedded, which every system opens in its browser
-  without a network; written as Markdown in the repository (readable and reviewable as text) and turned into that HTML
-  when the game is exported. [TODO] the converter (a Markdown library in the build, no tool the player needs).
-- **The pictures**: the handbook shows the editor in screenshots embedded in the file (the maintainer, 2026-12-10), taken
-  unattended (the game's `--shot`), so they are taken again when the editor changes.
-- **Written last**, when the editor is built, in English and German like the game's texts; it ships with
-  `core.mapeditor`. [TODO] (version 3)
-
-Until the handbook comes, Help (F1) lists the editor's keys and mouse buttons, made from what is bound (the camera's input
-actions, the modes' keys, the menus' shortcuts), so the list stays true when a mod or the player changes them.
-[implemented]
+- **The text**: Markdown in the repository (readable and reviewable as text), one file per language:
+  `mapeditor/handbook/handbook.en.md` and `handbook.de.md` (assets of `core.mapeditor`, in the game's English and German,
+  with the editor's own menu and button names). It is for map makers: what each entry, mode, tool and option does, and
+  workflows from a new map to a saved one. A mod lays its own `handbook.<language>.md` over the base game's, and adds a page
+  with `mapeditor/handbook/<name>.<language>.md`, which follows the handbook as a chapter. Where a language has no page,
+  English is shown. [implemented: `Handbook`, `HandbookTests`]
+- **The form**: one self-contained HTML file, which every system opens in its browser without a network. The editor makes it
+  at run time, no tool the player needs: Help converts the pages found in the virtual file system with Markdig (a table of
+  contents from the headings, a stylesheet in the game's colours, each picture embedded as a data URI), writes the file
+  into the user's cache folder (`cache/mapeditor/handbook.<language>.html`) and opens it. [implemented: `Handbook.Write`,
+  `Handbook.Open`]
+- **The pictures**: the handbook shows the editor in screenshots (the maintainer, 2026-12-10), taken unattended with the
+  game's `--shot` by `tools/handbook-shots.sh`, one run per picture, in English and German
+  (`pictures/<name>.jpg`, `pictures/de/<name>.jpg`), so they are taken again when the editor changes. They show the original
+  game's art, so they are never committed (the folder `assets/mapeditor/handbook/pictures/` is in `.gitignore`); a release
+  that ships them takes them from there. A picture that is not there shows its caption instead and the German page falls
+  back to the English picture. [implemented]
 
 ### 3.1 Render map
 
@@ -526,8 +577,8 @@ them (§6.1, SDK guide "Shaders for the world").
   default 10, S 00684c38), or a fixed hour. The zones blend over the hour's environment. The original reads the day's keys
   and never runs them (`CEnviromentMgr::Update` S 00683d50 keeps the hour at `localtime`): the running day is the remake's own.
 - **The sky's values**: the sky's colour overhead (blended over the remake's sky gradient), the exposure, the sun's disc (its
-  size in degrees, 0 none). [TODO] the original's `sun.tga` and `moon.dds` (`<Sun>`, `<Moon>` of `graphics.xml`, S 00684c38)
-  as the disc's picture; own sky textures, cloud layers, a grading table and the water's textures; height and volumetric fog
+  size in degrees, 0 none), which shows the original's `sun.tga`, and the moon (`moon.dds`) opposite it at night (`<Sun>`,
+  `<Moon>` of `graphics.xml`, S 00684c38; renderer.md §11.3) [implemented]. [TODO] own sky textures, cloud layers, a grading table and the water's textures; height and volumetric fog
   and glow (the world's passes write their own fog, so a height fog needs the world position in `sadk_fog`).
 - **The dialog**: the tabs Light (the original's values, of the map, a zone or a chosen hour), Water and sky, Weather (with the
   spells, map only) and Day; every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
@@ -646,13 +697,14 @@ Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 
 | Layer | What happens |
 |---|---|
-| Heights | mirrored with the vertices [implemented]; [TODO] a seam smoothed over a number of cells (0 = none), since a turned copy meets its original with a step |
+| Heights | mirrored with the vertices [implemented]; **Smooth the seam (cells)**, 0 to 8 (0 = none, at first): a turned copy meets its original with a step, since its edge comes from another edge of the original, so the heights within that many cells of every border between a copy and the ground beside it are blended towards their mean around them, fully at the border and fading out (a smoothstep), in the same undo step; the ground beyond the band stays the plain mirror's (the remake's own) [implemented: `MirrorSeam`] |
 | Ground patterns, resources and deposits | as the heights, each object where its rule lets it stand (Copy's paste, `MapCopy.PasteMapped`) [implemented] |
 | Trees, stones, doodads, animals, ambient sounds, caves | at the mirrored place [implemented] |
 | Harbours | at the mirrored place, turned to the facing that points most nearly the mirrored way (the sum of its exits' directions on the plane, as the Harbours mode turns one: the facings have two or three exits at fixed cell offsets and odd rows are shifted, so a mirrored exit seldom falls on another facing's exit cell); one that may not stand there is left out and listed [implemented; PROVEN: `MirrorTests.AMirroredHarbourFacesTheMirroredWay`] |
 | Start positions | one per copy, numbered by the table below; those on a copy's part give way [implemented] |
 | Ship routes | a route between two harbours of the original part joins their copies along its mirrored cells, else through them as waypoints, else as the cheapest route between the two; one without a way is listed [implemented]; [TODO] a route that crosses from the original into a copy (listed, not copied) |
 | Environment zones | a zone on a copy's part goes, a zone of the original part gets a copy at its mirrored place (radii and values kept), in the same undo step as the mirror [implemented: `MirrorZones`] |
+| Drawn cliffs | Copy's "Drawn cliffs" (§4.3, Cliff mode): a copy's part loses its own and gets the original part's at the mirrored edges [implemented: `MapCopy.CapturePairs` with the marks] |
 
 Models are never drawn mirrored (writing and light would be wrong): a harbour at a mirrored place is turned to face the mirrored
 way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. The others keep the turn
@@ -878,7 +930,7 @@ where any one may hold come in a later version [TODO]):
 | Condition | Holds where | |
 |---|---|---|
 | None | everywhere | DnG |
-| Contains object | the place holds an object of the chosen kinds or types (a tree, a doodad, an animal, …; any object when none is chosen) | DnG |
+| Contains object | the place holds an object of the chosen kinds or types (a tree, a doodad, an animal, …; any object when none is chosen), or a ground resource the list names (every resource, or one good; the maintainer's tester, 2026-12-13, as DnG-AdK-Mapedit's presets name them) | DnG |
 | Grid state | a cell flag is set: water, shore, blocked, building spot, mining ground, ship ground, cliff, deposit, … (`LogicBase.GridFlags`, which a mod extends) | DnG |
 | Is even or odd | X, Y or the height is even or odd | DnG |
 | Is in range | X, Y or the height lies between two values | DnG |
@@ -1044,6 +1096,12 @@ mod adds biomes and entries. The list's sections:
 A search field above the list finds an entry by name in every section. The original's editor places buildings, chests,
 spawn points and ships too (map-editor-devtools.md §2.3); here they are sections like the rest.
 
+**Obsolete entries** (`<Obsolete kind="…" key="…"/>` in `mapeditor/objects.xml`, `ObjectData.Obsolete`): the list does not offer
+them and an import (File, Import DnG map) leaves them off the map with a line in its report; a map that has one keeps it, and the
+tools still pick and remove it. The base game's one is the geologist's water sign (`doodad_waterSign`, "Water"): the geologist
+puts it where he finds no resource on buildable ground (`GoDigging::PlaceResourceSignAndNotify` S 0077b2f0), so placed in a map it
+marks nothing (the maintainer's tester, 2026-12-13). A mod's `<Obsolete … remove="true"/>` offers one again. [implemented]
+
 [implemented] The tab `core.mapeditor.objects` (`Core.MapEditor.Objects.ObjectsTab`): the biome drop-down, the search
 field over every section, the player drop-down for the sections whose objects belong to a player, and the list. The
 sections are an open registry (`ObjectParts.Sections`: a mod registers an `ObjectSection` with its entries and how it
@@ -1073,9 +1131,25 @@ click does).
   landscape use: it belongs to every landscape biome. Textures, Deposits, Doodads, Blocking Doodads and Caves are narrowed
   by the biome; the other sections always show.
 - **Pictures**: a texture's is its ground texture, the one the terrain draws it with, shown small (its minimap colour where
-  the terrain has none), loaded when its section is first opened. [TODO] the objects' pictures rendered once by the game's
-  renderer: an offscreen render of each entry's visual, which the renderer does not offer yet; until then those sections
-  show none.
+  the terrain has none), loaded when its section is first opened. The objects (deposits, doodads, blocking doodads, caves,
+  animals, a mod's registry entries of those kinds) are drawn by the game's renderer, once each (`ObjectPictures.Model`): an
+  offscreen viewport with a world of its own (`PictureStudio`) in which the object layer's visuals and batches draw an
+  element (its mesh, its shaders and the globals they read) and the character layer's an animal standing in its first clip,
+  through an orthographic camera at the game's slant, so the shaders take the map's own light without its local zones and the
+  overview's switches (no fog, nothing hidden by the fog of war); each is fitted into a cell of 64 pixels
+  (`PictureFraming`). Up to 16 are drawn in one render, one render every second frame at most, read back the frame after,
+  and only for the rows in view and a little beyond (`ObjectPictures.Want`), so a long list costs a little per frame and
+  never stalls; a row shows its empty picture until then. A row shows an object's picture at 40 pixels, its tooltip at its
+  full size with the whole name and the id. A drawn picture is kept in the user folder (`cache/mapeditor/pictures/`: a PNG
+  named by a hash of the subject's definition, the map's own light and the size, beside the list of files it was drawn from:
+  the model, its textures, the shaders) and read from there in the next session, unless one of those files now resolves to
+  another one (a mod's, a changed one). An ambient sound shows the editor's sound icon. [implemented: `ObjectPictures`,
+  `PictureStudio`; tests `LookTests`] [TODO] the ship's picture (the tribe's ship character, `CharacterFamily.Ship`, in the
+  studio).
+- **Width** (the maintainer's tester, 2026-12-13: names were cut): the left panel's edge is dragged to widen or narrow it,
+  down to 160 pixels; the width is kept in the editor's settings (`core.mapeditor.leftpanel.width`; at first the region's
+  width in `mapeditor/screen.xml`), and a row's tooltip has its whole name. [implemented: `EditorScreen` (a split between the
+  left regions and the map view), `EditorSettings.LeftPanelWidth`]
 - **Named points** are a section of the map (`core.game.points`, §6) owned by a system of core.game
   (`Core.Game.Map.MapPoints`), edited through `MapEditing` (`AddPoint`, `MovePoint`, `RenamePoint`, `RemovePoint`). "New named
   point" places one with a free name at the clicked cell; a point's entry moves that point; the chosen point is renamed below
@@ -1095,10 +1169,36 @@ click does).
   building as the one of the same name of that player's tribe. Shift and a click take the player and a chest's amount over too.
   Their pictures are the game's own icons (`iconconfig.xml`). What they are in the map and the rules of placement: §6.
 
-**Brushes** (the right tab, in the same place): the brush list. A brush is made, changed, duplicated and deleted there;
-it says, for each category it paints (textures, deposits, blocking doodads, doodads, animals), which entries and how
-many of each. The original's scatter presets (`scripts\editor\scatter.lua`) are the first brushes. Brushes are saved
-in the user folder and can be shared; a mod can ship brushes.
+**Brushes** (the right tab, in the same place): the brush list. A brush is made, duplicated and deleted there, and changed in
+the **brush editor**; it says, for each category it paints (the object list's sections: textures, deposits, doodads, blocking
+doodads, animals, caves, ambient sounds, …), which entries and how much of each, and how strongly the category paints. The
+original's scatter presets (`scripts\editor\scatter.lua`) are the first brushes. Brushes are saved in the user folder and can be
+shared; a mod can ship brushes.
+
+**The brush editor** (Edit, Brush editor, Ctrl + B; "Brush editor…" in the Brushes tab and the Brushes mode's panel, or a double
+click on a brush; the maintainer's tester, 2026-12-13: DnG's brush editor is much quicker): one window, laid out after
+DnG-AdK-Mapedit's ("Edytor pędzli": the brush list on the left with New, Duplicate, Delete; the chosen brush on the right with its
+elements and its patterns, each list with New, Delete and a strength slider; the elements added from an object tree beside it),
+with the remake's categories in place of DnG's two:
+
+- **left**, the brush list: New, Duplicate, and Delete, which for the user's changed copy of the game's or a mod's brush is
+  **Reset** (theirs comes back); each brush says whose it is (original, mod, yours, changed);
+- **middle**, the chosen brush: its name, how it paints (spread over the circle, or the original's scatter with its distance),
+  and per category its **strength** (0..100 %: Spread places one of the category's entries on that share of the places in the
+  circle, times the tools' probability; DnG's 6 % of elements and 70 % of patterns are such strengths) and its entries, each with
+  its **weight** as a slider and a number (how often it is drawn against the category's other entries) and its share of the
+  category in percent, and × to take an entry or a whole category out. In the original's scatter an object's number is the chance
+  it is left out (S 00602f20) and the categories have no strength; the editor says so and shows the chance it is placed. An
+  entry of a mod that is not loaded is kept in the brush and counted, not painted;
+- **right**, the object list as a tree of its sections (in the object list's biome; the search field searches all biomes), with
+  the entries' pictures: an entry is added by **dragging** it onto the brush, by a double click, or with "Add to the brush"; "Add
+  the object list's chosen entry" adds the left panel's choice. An entry goes into the category of the section that lists it.
+
+Every change holds at once (the next stroke paints the brush as it stands) and is written to the user folder half a second after
+the last change and when the window closes; nothing asks to be saved. **The rule for the game's and the mods' brushes**: they are
+never changed in place; the first change of one keeps the user's own copy under its id, which covers it in the list (marked
+"changed") and wins in every later session, and Reset deletes the copy, so theirs comes back as it is. Duplicate makes a brush of
+the user's own under a new id.
 
 [implemented] The tab `core.mapeditor.brushes` (`Core.MapEditor.Objects.BrushesTab`, the list `BrushStore`): the
 original's presets are read from the converted `scatter.lua`, run once in a recording state against the `editor` table's
@@ -1106,11 +1206,21 @@ scatter functions (`scatter_addElement` S 00609e80, `scatter_addPattern` S 00609
 `scatter_setSize`; names found by display name in the original's table order, `FindIdByNameAnyTable` S 00546100; the
 shipped script's `stone05` .. `stone08` name no entry and are left out, as the original's id −1 is never placed), each a
 brush `original.<name>` that paints as the original's scatter. A mod ships brushes as `mapeditor/brushes/*.xml`; the user's
-are files in `<user data>/mapeditor/brushes/`, one per brush. New, Duplicate and Delete; the chosen brush's name, how it
-paints (spread over the circle, or the original's scatter with its distance), and per category (the object list's section
-of each entry) its entries with their weights; "Add the object list's chosen entry". A changed original or mod brush is
-kept as the user's copy, which wins; deleting the copy brings the original back. The choice goes into `EditorPick.Brush`
-(`core.mapeditor.brushes.choose {id}`).
+are files in `<user data>/mapeditor/brushes/`, one per brush, of the same form a mod ships:
+
+```xml
+<Brush id="user.birches" name="Birches" form="spread" size="7">
+  <Entry kind="deposit" key="tree_birch_a" weight="2"/>
+  <Entry kind="pattern" key="pattern_meadow" weight="1"/>
+  <Category section="core.mapeditor.objects.deposits" strength="6"/>
+  <Category section="core.mapeditor.objects.textures" strength="70"/>
+</Brush>
+```
+
+A category without a `Category` element paints at 100 % (as every brush did before the strengths). The tab lists the brushes
+with New, Duplicate, Delete and "Brush editor…", and what the chosen brush paints, per category with its strength. The brush
+editor is the dialog `core.mapeditor.brusheditor` (`Core.MapEditor.Brushes.BrushEditor`, `core.mapeditor.dialog
+{id=core.mapeditor.brusheditor}`). The choice goes into `EditorPick.Brush` (`core.mapeditor.brushes.choose {id}`).
 
 ### 4.3 The modes
 
@@ -1158,7 +1268,9 @@ is the disc's vertex hexagon in red.
 - Left click raises, right click lowers, held for as long as the button is pressed.
 - **Space** held smooths the ground in the radius under the cursor, for as long as it is held, without a button and without
   a switch (the maintainer's tester, 2026-12-11); each hold is one undo step. The original's smoothing brush
-  (`SmoothElevationBrush` S 00601c00) is unreachable in its editor, so the key is the remake's.
+  (`SmoothElevationBrush` S 00601c00) is unreachable in its editor, so the key is the remake's. Beside a drawn cliff a vertex
+  is smoothed towards its neighbours on its own side only (`IEditorReach.Joins`), so the cliff keeps its step (the maintainer's
+  tester, 2026-12-13). [implemented]
 - **Shift** and **Ctrl** speed up raising, lowering and smoothing: each by two, both together by four.
 - The ground recomputes what a height change recomputes (map-editor-devtools.md §3.3: water, shore, slopes, building
   spots).
@@ -1167,21 +1279,22 @@ is the disc's vertex hexagon in red.
 
 - Options: **radius**; **probability** (%); **allow replacements** (Add's: an object already there is replaced; without it
   the place is skipped; the maintainer's tester, 2026-12-11); the **categories** the brush paints (textures, deposits,
-  blocking doodads, doodads, animals), each one switchable for this stroke.
+  blocking doodads, doodads, animals, …), each one switchable for this stroke; "Brush editor…" opens the brush editor (§4.2).
 - The cursor is a circle on a hexagonal grid: a cell or vertex only partly inside the circle gets the probability
   times the share of it the circle covers, so a brush's edge thins out instead of ending in a jagged hexagon.
 - Left click and drag paint; right click and drag remove, inside the circle, what the brush paints (as Add's right
   click).
 - [implemented] `core.mapeditor.brushes`: a brush painting **over the circle** gives every place the tools reach (cells, or
-  vertices for non-blocking doodads), per category, one entry drawn by the weights, with the probability times the share
-  of the place the circle covers (a linear ramp across the place's width [inferred: an approximation of the covered
-  area]); textures first, so the objects test the new ground; every placement through its section's rule, an object
+  vertices for non-blocking doodads), per category, one entry drawn by the weights, with the probability times the
+  category's strength (§4.2) times the share of the place the circle covers (a linear ramp across the place's width
+  [inferred: an approximation of the covered area]); textures first, so the objects test the new ground; every placement through its section's rule, an object
   already there staying. A brush painting as **the original's scatter** is `ScatterAtCursor` S 00602f20, ported whole:
   from the cursor cell's sample vertex, every object entry in order unless its weight draws it out, at one of six points the
   brush's distance away (`MapEditor_PlaceObjectByPropertyId` S 00602ac0 through the sections' rules), and under each object
   placed a ground entry drawn by weight. [original-bug] S 00602ac0: the original's scatter puts a blocking doodad down
   without its doodad tool's cell test; the remake's sections test it everywhere. [TODO] S 00602ac0's buildings (the
-  Buildings section, §4.2). The categories switched off are kept while the editor runs.
+  Buildings section, §4.2). The categories switched off and the chosen brush are kept for the next session (§2, "The user's
+  choices").
 
 **Copy** (C): copies what lies under the hexagon and puts it down elsewhere. [implemented] (`CopyMode`, `MapCopy`), the
 original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 00602780, `MapEditor_PasteCell` S 00601300,
@@ -1194,8 +1307,8 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   resources, ambient sounds, caves**, each with the types the copy in hand holds and how often (cells; vertices for the
   doodads), named as the object list names them; each layer and each type has its check box (the maintainer's tester,
   2026-12-11: a very fine choice of what is copied over). A layer is on when it takes all its types, half on when it takes
-  some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy
-  while the editor runs (`PasteOptions.Skipped`); the presets set the layers only. An ambient sound is put down where the
+  some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy,
+  in the next session too (`PasteOptions.Skipped`; §2, "The user's choices"); the presets set the layers only. An ambient sound is put down where the
   cell has none (the original's `useAmbient`), a cave (an animal spawn point, the remake's) where the spawn-point tool may
   place one. **Buildings, ships and chests** go down where their rules let them (§6), between the textures and the deposits; what
   finds no place is counted in the status bar. "Buildings and ships for" gives them to their own player, the player of the
@@ -1210,6 +1323,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   always replaces and has no box for it (§3.4).
 - **Flip x**, **flip y**: the copy turned over on the lattice (on the grid's rows as Mirror map, §3.4) [implemented]; the
   original negates the column alone and shears a hill on odd rows, a bug the remake fixes.
+- **Drawn cliffs** (on at first) [implemented: `MapCopy.Edges`, `PasteOptions.Cliffs`]: the cliffs drawn in Cliff mode between
+  the copied cells go with the copy, each between the two cells its cells land on (turned over, turned or mirrored with them);
+  with Replace the cliffs among the cells the copy brings go first. A kept copy holds them (`<E ax ay bx by/>`). Rotate and
+  Mirror share the box. One undo step with the paste.
 - **Height**: **off** (the heights are not copied), **copy** (copied as they are; the maintainer's tester, 2026-12-11: "no change"
   read as "off"), **add** (the copied relief over
   its lowest vertex added to the ground where it is put down: a hill on a slope stays a hill), **subtract** (taken away
@@ -1271,8 +1388,9 @@ players (the maintainer, 2026-12-10). The remake's own tool: the original's edit
 the part that is copied. The targets are the same triangle turned about the centre, partly transparent and blue, without
 a border: where the copies land; a target switched off is drawn faint.
 
-- **What is copied** and **Height** (**off**, **copy**, **add**, **subtract**): Copy's, the same options and the same
-  rows in the tool panel (Copy's flips are not offered); the tree lists the held triangle's types (none while it turns).
+- **What is copied**, **Height** (**off**, **copy**, **add**, **subtract**) and **Drawn cliffs**: Copy's, the same options and
+  the same rows in the tool panel (Copy's flips are not offered); the tree lists the held triangle's types (none while it
+  turns). The drawn cliffs inside the triangle are turned with it into every copy.
 - **Exact on this grid**: the vertices form an equilateral triangular lattice (`graphics.xml` `<Map scaling="1.5 0.001
   1.2990375"/>`: the rows' step is the columns' times √3/2, rendering.md §2.1), and so do the cells' centres; a turn
   by a multiple of 60° about a cell's centre therefore lands every cell and vertex on a cell and a vertex (computed in
@@ -1305,14 +1423,17 @@ original's editor has none. [implemented] (`CliffMode`, `CliffMarks`, `CliffReac
   S 0067be50, map-format.md §5.7) are not drawn as lines; the status bar names a cell's flags, and the logical editor tests
   them.
 - **Add cliff**: the drag marks the edge nearest to the cursor along the way the mouse goes, so a drag draws a wall.
-  **Remove cliff** takes away the drawn edges within the radius of the drag (the nearest edge at radius 0). Left drag uses
-  the chosen tool, right drag the other; one undo step.
+  **Remove cliff** takes away the drawn edges within the eraser's radius along the drag (the nearest edge at 0). The eraser
+  has a radius of its own, 0 at first and kept between runs, not the radius the height tools share: with that, removing one
+  cliff removed its neighbours too (the maintainer's tester, 2026-12-13; `IEditorMode.Radius`, which Ctrl + scroll and the
+  status bar follow). Left drag uses the chosen tool, right drag the other; one undo step.
 - **What a cliff does to the tools**: with **Cliffs stop the tools** (on at first), every other tool affects only the part
   of its cursor on the cliff's side where the cursor's centre is: the places it reaches from the centre without crossing
   a drawn cliff (`EditorContext.Reach`, through which every mode with a radius walks its disc). Raising the land above a
   cliff leaves the ground below it alone. **Coast as a cliff** (off at first) lets the coast stop them too: a beach painted
   then stops at the water. The cursors are drawn cut as the reach cuts them.
-- [TODO] Copy, Rotate and Mirror do not carry the drawn cliffs; Resize map does (§3.5).
+- Copy, Rotate and Mirror carry the drawn cliffs (Copy's "Drawn cliffs", on at first), as Resize map does (§3.5)
+  [implemented].
 
 **Harbours** (P): places the map's harbours (the maintainer, 2026-12-10). [implemented] (`HarboursMode`,
 `MapEditing.CheckHarbour` / `AddHarbour` / `RemoveHarbour`, the original's Harbors tool, S 00604dd0 mode 14).
@@ -1358,8 +1479,14 @@ mode 15).
   coasts and other harbours, and run straight. It replaces, for the editor, the original route tool's search
   (`DebugShipRouteTool::AddPoint` S 0078d960 over the navy's route search, `GetStepCost` S 005bb9d0 / S 005bba90:
   1 per cell, 2 next to land or the edge, 12 on a dock, its path read back at random), which hugs coasts; ships in a match
-  still search with the original's costs. DnG also routes all of a map's connections together at the least total cost;
-  the editor makes one route at a time, so that part waits for a "connect all harbours" entry [TODO].
+  still search with the original's costs.
+- **Connect all harbours** (the panel's button, `core.mapeditor.routes.connectall`) [implemented: `HarbourRoutes.ConnectAll`]:
+  a route between every two harbours on the same water that no route joins yet, as one undo step. The pairs go nearest first
+  (by the distance between the harbours, then in the harbours' order), so a harbour's free buoy spots go to its nearest
+  neighbours; each pair gets the cheapest route between its free spots (the search above), which then lies on the map, so a
+  later route keeps clear of it. The status bar counts the routes made, the pairs without a free buoy spot and those without a
+  way. DnG routes all of a map's connections together at the least total cost; the remake's order is its own, as DnG's joint
+  search is not in the code the remake has read [TODO: DnG's joint search].
 - **Shaping it by hand**: the route is dragged where it should go: a dragged point becomes a waypoint the route passes
   (a waypoint dragged again moves), and the path is found again through the waypoints, leg by leg. Where it cannot pass
   (land, another route), the dragged part is drawn red and the last good path stays. The waypoints are the editor's; the
@@ -1789,8 +1916,11 @@ The Remake format holds everything above; an original map opened in the editor k
 *The Settlers II: 10th Anniversary* (DnG, *Die Siedler II: Die nächste Generation*) runs on the same engine and ships a
 full map editor; the community makes AdK maps in it and converts them with DnG-AdK-Mapedit. File, Import DnG map does
 that conversion in the editor: the map becomes a new map (unsaved, named after the file, its undo history starting
-there), and a report says what was converted, swapped and left out. No DnG map has been read yet: what follows is built
-from three descriptions, and everything about DnG's side is [inferred] until a real map confirms it (the list at the end).
+there), and a report says what was converted, swapped and left out. Built from three descriptions and confirmed by DnG's map
+pack (the maintainer's sample folder, 2026-12-13): all of its 200 maps are in DnG's container, of map info 7 (192) or 8 (8) and
+logic 7, read to their end, use no id AdK lacks, convert, save in both formats and start a match; the reports leave out doodads on
+a taken place (30 maps), ground resources on ground that holds none (22) and triggers (12), and one map (`sig5`) has stones on a
+start position, which Check map names.
 
 - **The sources** (none of their code taken): the S2-modders' decrypter `S2-10th-Anniversary-decrypter` (MIT) for the
   container; the S2-modders' `s2-map-format` (no licence: read as a description only) for the sections and their
@@ -1814,10 +1944,11 @@ from three descriptions, and everything about DnG's side is [inferred] until a r
   | `Logic Ambients` | 0 | `NLogic::Ambients::Load` S 00536fd0 | as AdK's |
 
   [original-bug] S 00527d60: AdK's loader reads a version-7 `TriggerSystem` as its tag, a bool and a count, without the
-  records, so a map with a trigger would fall out of step; the reader reads the records (`S2mMap.Triggers`). A saved
-  game of DnG (map type 1) is refused.
+  records, so a map with a trigger would fall out of step; the reader reads the records (`S2mMap.Triggers`). Map type 1 is
+  AdK's saved game, but eight of DnG's pack's maps (the scripted portal maps) are of type 1 in the map's layout: a file is a map
+  when it reads to its end in this layout, whatever its type; a file of type 1 that does not is refused as a saved game.
 - **The ids are AdK's** [known for the descriptions' ids, measured 2026-12-13 against `data/game/scripts/properties/*.lua`;
-  inferred for DnG's maps]: every pattern (73),
+  confirmed by DnG's map pack, none of whose 200 maps names another]: every pattern (73),
   deposit (30), animal (3), doodad (112) and ambient sound (13) `s2-map-format` names, and every entry of DnG-AdK-Mapedit's
   lists, is created by AdK's property scripts under the same id; of 36 goods, 32 (tools, beer, shields and the donkey,
   which lie on no map, are missing); every AdK pattern has its entry in `settings/terrain_static_data.xml` (35 of them
@@ -1861,12 +1992,12 @@ from three descriptions, and everything about DnG's side is [inferred] until a r
 window and the log. Tests: `Formats/DngContainerTests` (round trip, the tag, AdK's path), `MapEditor/DngImportTests` over
 shipped maps written in DnG's layout (`DngTestMaps`: read to the end in map info versions 7 to 9, plain and in the
 container; converted with the pavement swapped, unknown ids and the trigger counted, the flags consistent; Check map, both
-formats, a match), and `MapEditor/DngImportSampleTests` over `~/sadk_dng_maps/*.s2m` (or `SADK_DNG_MAPS`), which passes
-without maps while none are there.
+formats, a match), and `MapEditor/DngImportSampleTests` over `~/sadk_dng_maps/*.s2m` (or `SADK_DNG_MAPS`; Heavy), which
+passes without maps while none are there and lists Check map's errors as the maps' own.
 
-[TODO] what the first real DnG map confirms: the container's tag and key; the layout and its versions; the trigger record;
-the map info's fields at versions 7 to 9 (whether `+0x1cc` is the water preset there, what DnG-AdK-Mapedit's "water type"
-is); the slots' colour palette; the zeros after the last section.
+The map pack confirms the container's tag and key, the layout and its versions, the trigger record and the zeros after the
+last section. [TODO] the map info's fields at versions 7 and 8 beyond reading to the end (whether `+0x1cc` is the water preset
+there, what DnG-AdK-Mapedit's "water type" is) and the slots' colour palette: they read, but no picture has been compared.
 
 ## 7. What the editor needs from the engine
 
@@ -1884,8 +2015,13 @@ is); the slots' colour palette; the zeros after the last section.
   is written as Save would write it into a package in memory (no preview, nothing on disk) and started at once without the
   free game's setup: player 1 is the local human, the other start positions computer players, each with the map's tribe
   for the slot or else the tribes dealt in the order of their ids; the match's way back returns to the editor with the
-  session, its undo history, the mode, the overlays and the camera as they were. [TODO] a setup screen before the start
-  (players, tribes, teams), should test play need one.
+  session, its undo history, the mode, the overlays and the camera as they were. **Test play with setup** (File, or Shift + F5;
+  the maintainer's tester, 2026-12-13) [implemented: `EditorView.TestPlayWithSetup`]: the map written the same way, then the
+  free game's own setup over the editor on that map (`core.game.freegame {map, back, start}`: the players, human or computer and
+  their difficulty, tribes, teams, colours and start positions, the start resources, the win condition, the fog, fixed tribes
+  locked as the map says); its Start puts the session aside and starts the match with the setup's choices
+  (`core.mapeditor.testplay.start`, which the free game emits in place of `core.game.match` with the same parameters), and its
+  Leave goes back into the editor as it was. F5 stays the quick start.
 
 - The original's two editor presets as data: `scatter.lua` as the first brushes (§4.2) and `copypaste.lua` /
   `copypaste.dat` as kept copies of the Copy mode (§4.3) [implemented: both read by running them against a recording
@@ -1899,15 +2035,14 @@ The maintainer's split (2026-12-10):
 |---|---|
 | 1 | open a map, edit it, save it, test play: the object list and brushes, the modes of §4.3 (Add, Remove, Heights, Cliff mode, Brushes, Copy, Fill, Select, Start positions, Rotate, Harbours, Routes), undo (§5), the File menu with Render map, Check map, Statistics, the status bar, the minimap, the View menu's overlays (the map viewer's layers; `tools.mapviewer` is retired), Move to, Game speed (presentation only), test play; saved as §6 says for version 1 |
 | 2 | the Edit menu's dialogs (Environment, Mirror, Resize, Swap objects, the Logical editor), saving in the Original format (§6.4), the Generate menu |
-| 3 | the sectioned map format (§6) with buildings, ships and chests in a map (§4.2), embedded and required mods with the player's consent (§6.1, §6.3), C# map scripts (§6.2), DnG import (§6.5), custom textures (§4.4), importing one's own ambient sounds (§4.2), the environment's remake extras, a handbook, the game's look |
+| 3 | the sectioned map format (§6) with buildings, ships and chests in a map (§4.2), embedded and required mods with the player's consent (§6.1, §6.3), C# map scripts (§6.2), DnG import (§6.5), custom textures (§4.4), importing one's own ambient sounds (§4.2), the environment's remake extras, a handbook (§3, Help), the game's look |
 
 Version 1 is built [implemented, 2026-12-11; play-tested by the maintainer, 2026-12-11]: the editor as the built-in mod
 `core.mapeditor` (`src/Sadk.MapEditor`, data in `src/Base/core.mapeditor`), opened from the main menu's Extras panel
 (`core.mapeditor.open {map?, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?}`); set-up mode, the grid-bit passes
 and undo (§1, §5); the screen from data with the keyboard kept for the editor (§2); the game's ambient sounds (no music)
 (§1); all twelve modes of §4.3 and the object and brush lists of §4.2; File, View, Tools, Move to and Help of §3; test
-play (§8). What each part leaves open is tagged [TODO] where it is described; the largest: the objects' pictures in the
-list.
+play (§8). What each part leaves open is tagged [TODO] where it is described.
 
 Version 2 is built [implemented, 2026-12-11]: the base the Edit and Generate dialogs share (§3, `Core.MapEditor.Dialogs`:
 Where, Collect, Apply as one undo step, presets); File, Set map format and saving in the Original format with Check map's
@@ -1930,5 +2065,6 @@ editor (§6.2). The third brings content of one's own: ground textures made from
 maps and ambient sounds from a file, kept as a data-only mod the package carries (§4.4, §4.2), and the environment's extras: water
 colour, weather with its spells, the time of day and the sky's values, per map and per zone, with DnG-AdK-Mapedit's presets (§3.3)
 and File, Import DnG map (§6.5: DnG's container and layout read, the map converted with its flags from AdK's textures, the
-harbour pavement swapped, a report) [implemented, 2026-12-13; DnG's side [inferred] from S2-modders' decrypter and
-s2-map-format and DnG-AdK-Mapedit until a real DnG map is measured]. [TODO] last the handbook and the game's look.
+harbour pavement swapped, a report) [implemented, 2026-12-13; confirmed by DnG's map pack of 200 maps]. The game's look (§2) and the objects' pictures drawn by
+the game's renderer (§4.2) [implemented, 2026-12-13]. The handbook (§3, Help), in English and German with its pictures taken by
+`tools/handbook-shots.sh` [implemented, 2026-12-13].

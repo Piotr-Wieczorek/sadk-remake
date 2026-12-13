@@ -314,19 +314,65 @@ public sealed partial class EditorView : Node3D
         {
             foreach (var o in overlays.Values) o.MapChanged(cells);
         };
-        if (restoreOverlays is { } shownBefore)
-            foreach (var id in shownBefore) ShowOverlay(id, true);
-        else
-            foreach (var o in MapEditorParts.Overlays.All)
-                if (o.OnAtFirst) ShowOverlay(o.Id, true);
+        KeepView(c);
         foreach (var id in AskedOverlays(p.Overlay)) ShowOverlay(id, true);
         ViewReady();
     }
+
+    /// <summary>
+    /// The View menu's choices, kept between sessions and runs (map-editor.md §2, "The user's choices"; <see cref="ToolMemory"/>):
+    /// each overlay a View menu entry checks (<c>overlay:&lt;id&gt;</c>) on or off as it was left (one never switched shows as its
+    /// <see cref="EditorOverlay.OnAtFirst"/> says), and each region a View entry checks (<c>region:&lt;id&gt;</c>) shown or hidden; an
+    /// overlay no menu entry switches (the Map data window's layers) starts as it says. A session taken up again (test play) shows
+    /// the overlays it had instead.
+    /// </summary>
+    void KeepView(EditorContext c)
+    {
+        bool resumed = restoreOverlays is not null;
+        var checks = mod.ItemsOf("view").Select(i => i.Check).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var o in MapEditorParts.Overlays.All)
+        {
+            var id = o.Id;
+            var key = "view.overlay." + id;
+            bool kept = checks.Contains("overlay:" + id);
+            if (!resumed && (!kept || c.Memory[key] is null) && o.OnAtFirst) ShowOverlay(id, true);
+            if (!kept) continue;
+            c.Memory.Keep(key, () => overlays.ContainsKey(id), on =>
+            {
+                if (!resumed) ShowOverlay(id, on);
+            });
+        }
+        if (restoreOverlays is { } shownBefore)
+            foreach (var id in shownBefore) ShowOverlay(id, true);
+        if (Screen is not { } screen) return;
+        foreach (var r in MapEditorParts.Regions.All)
+        {
+            var id = r.Id;
+            if (!checks.Contains("region:" + id)) continue;
+            c.Memory.Keep("view.region." + id, () => screen.Region(id)?.Visible ?? true, on =>
+            {
+                if (screen.Region(id) is { } region && region.Visible != on) screen.ToggleRegion(id);
+            });
+        }
+    }
+
+    // how long until the kept choices are written again (ToolMemory.Flush), in seconds
+    double flushIn = ChoicesEvery;
+
+    /// <summary>
+    /// How often the editor writes the kept choices while it is open, in seconds (only when one changed; also when it closes).
+    /// </summary>
+    public static double ChoicesEvery { get; set; } = 2;
 
     public override void _Process(double delta)
     {
         if (Context is not { } c || feeds is null) return;
         clockNow += delta * speed;
+        if ((flushIn -= delta) <= 0)
+        {
+            flushIn = ChoicesEvery;
+            c.Memory.Flush();
+        }
         Publish();
         var vp = GetViewport();
         var mouse = vp.GetMousePosition();
@@ -366,8 +412,8 @@ public sealed partial class EditorView : Node3D
     {
         if (e is InputEventMouseButton { Pressed: true, CtrlPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
         {
-            if (c.Mode?.HasRadius != true) return false;
-            c.Tools.Radius += w.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
+            if (c.Mode is not { HasRadius: true } mode) return false;
+            mode.Radius += w.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
             return true;
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return false;
@@ -440,6 +486,7 @@ public sealed partial class EditorView : Node3D
         if (Context is { } c)
         {
             MapEditorParts.RaiseClosing(c);
+            c.Memory.Flush();
             c.Mode?.Dispose();
             c.Mode = null;
         }

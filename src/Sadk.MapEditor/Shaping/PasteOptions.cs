@@ -110,6 +110,13 @@ public sealed partial class PasteOptions
     /// <summary>The cells' animal caves (spawn points of animals; the remake's).</summary>
     public bool Caves { get; set; } = true;
 
+    /// <summary>
+    /// The cliffs drawn between the copied cells (the remake's Cliff mode, docs/remake/map-editor.md §4.3; <see cref="MapCopy.Edges"/>):
+    /// put down between the cells they land on; with <see cref="Replace"/> those cells lose their own first. Not one of the layers of
+    /// "What is copied" (the original's presets know no cliffs and leave it as it is).
+    /// </summary>
+    public bool Cliffs { get; set; } = true;
+
     /// <summary><c>invertX</c>: turned over from left to right.</summary>
     public bool FlipX { get; set; }
 

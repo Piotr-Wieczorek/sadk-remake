@@ -30,6 +30,7 @@
 !core.mapeditor.import.reason.ground	{0} ({2}) auf Boden, der keine hält: {1} Felder
 !core.mapeditor.import.reason.missing	{0}, die AdK nicht kennt: {1} ({2})
 !core.mapeditor.import.reason.setup	{0}, im Spiel-Setup zu wählen: {1} (Spieler → DnG-Volk: {2})
+!core.mapeditor.import.reason.obsolete	{0}, die der Editor nicht mehr anbietet, weggelassen: {1} ({2})
 !core.mapeditor.import.offer	Objekte tauschen mit der Vorlage „{0}“…
 !core.mapeditor.swap.preset.dng.gems	DnG: Gold zu Edelsteinen
 !core.mapeditor.swap.preset.dng.salt	DnG: Granit zu Salz

@@ -16,7 +16,10 @@
      by its registry kind and key and wins over the prefixes (the lava trees, named LavaTreeA..C without a prefix). The Textures,
      Deposits, Doodads, Blocking Doodads and Caves sections are narrowed by the biome; the others always show. The original's
      names know no desert set: its Mediterranean set (!!!MED, !!MED: sand, cypress, olive, camel) is the dry landscape, the
-     editor's Desert (the maintainer, 2026-12-11). -->
+     editor's Desert (the maintainer, 2026-12-11).
+
+     Obsolete: entries the object list does not offer and an import (File, Import DnG map) leaves off the map, by registry kind and
+     key; a map that has one keeps it, and the tools still pick and remove it. A mod's <Obsolete remove="true"/> offers one again. -->
 <Objects>
   <Resources>
     <Good key="gold" colour="#e8c21e"/>
@@ -28,6 +31,11 @@
     <Good key="salt" colour="#f6f6f6"/>
     <Good key="gemstones" colour="#1fb5a8"/>
   </Resources>
+
+  <!-- the geologist's water sign (doodads.lua, "Water"): the geologist puts it where he finds no resource on
+       buildable ground (GoDigging::PlaceResourceSignAndNotify S 0077b2f0, the good the rules find there); placed in a map it marks
+       nothing (the maintainer's tester, 2026-12-13: "Water sign is obsolete") -->
+  <Obsolete kind="doodad" key="doodad_waterSign"/>
 
   <Biome id="meadow" text="!core.mapeditor.biome.meadow" default="true"/>
   <Biome id="highland" text="!core.mapeditor.biome.highland" default="true">

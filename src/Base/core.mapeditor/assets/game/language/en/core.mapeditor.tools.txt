@@ -31,6 +31,7 @@
 !core.mapeditor.file.rendered	Rendered {0} ({1} × {2}).
 !core.mapeditor.file.renderfailed	The map could not be rendered.
 !core.mapeditor.item.file.testplay	Test play
+!core.mapeditor.item.file.testplaysetup	Test play with setup…
 !core.mapeditor.testplay.nostarts	The map has no start position to play from.
 !core.mapeditor.moveto.player	Player {0}
 !core.mapeditor.moveto.atplayer	At player {0}'s start position ({1}, {2}).
@@ -243,4 +244,4 @@
 !core.mapeditor.help.mouse.rightbar.what	choose the status bar's fields; drag a field onto another to move it
 !core.mapeditor.help.modes	Modes
 !core.mapeditor.help.menus	Menus
-!core.mapeditor.help.handbook	The editor's handbook comes with a later version.
+!core.mapeditor.help.nohandbook	The handbook has no page: {0}

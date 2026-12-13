@@ -2361,8 +2361,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`,
   `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
   `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
-- `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.NearFade`, `ObjectLayer.Records`,
-  `ObjectVisual.Bounds`
+- `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
+  `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
 - `Core.Game.Rendering.Selection`: `BoxMember`, `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
   `DepotBoxPart.SetSlot`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
@@ -2423,26 +2423,27 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
 - `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
   `EditorContext` (since 0.3), `EditorDialogType` (since 0.3), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3),
-  `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3),
-  `EditorOverlays` (since 0.3), `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3),
-  `EditorRegistry<T>` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
-  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EnvironmentDialog` (since 0.3),
-  `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3), `EnvironmentState` (since 0.3),
-  `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3), `HeightScope` (since 0.3),
-  `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3),
-  `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `MapCheck` (since 0.3),
-  `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3), `MapEditorParts` (since 0.3),
-  `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3),
-  `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3),
-  `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3), `ModRow` (since 0.3),
-  `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
+  `EditorLook` (since 0.3), `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeType` (since 0.3),
+  `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3), `EditorPick` (since 0.3), `EditorPoint` (since 0.3),
+  `EditorRegion` (since 0.3), `EditorRegistry<T>` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
+  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EditorVariations` (since 0.3),
+  `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3),
+  `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3),
+  `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3),
+  `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
+  `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
+  `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3),
+  `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3),
+  `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
+  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
   `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
   `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
   `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
   `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3),
   `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3),
-  `StatusField` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3),
-  `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+  `StatusField` (since 0.3), `ToolMemory` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3),
+  `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+- `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
   `OwnContent` (since 0.3), `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnSound` (since 0.3),
   `OwnTexture` (since 0.3), `ReliefSource` (since 0.3), `RemoveContentDialog` (since 0.3), `SoundDialog` (since 0.3),
@@ -2474,8 +2475,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SwapResult` (since 0.3), `Swaps` (since 0.3)
 - `Core.MapEditor.Mirror`: `FitKind` (since 0.3), `LatticeMap` (since 0.3), `MirrorApply` (since 0.3),
   `MirrorCopy` (since 0.3), `MirrorFit` (since 0.3), `MirrorFits` (since 0.3), `MirrorPlan` (since 0.3),
-  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorSymmetry` (since 0.3),
-  `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
+  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorSeam` (since 0.3),
+  `MirrorSymmetry` (since 0.3), `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
   `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
   `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `BuildingSection` (since 0.3),
@@ -2489,11 +2490,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
   `ResourceRule` (since 0.3)
 - `Core.MapEditor.Shaping`: `CliffChange` (since 0.3), `CliffMarks` (since 0.3), `CliffOverlay` (since 0.3),
-  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyPlaced` (since 0.3),
-  `CopyVertex` (since 0.3), `DirectionTurn` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3),
-  `MapCopy` (since 0.3), `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3),
-  `PasteLayer` (since 0.3), `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3),
-  `PlacedPaste` (since 0.3), `ShapingState` (since 0.3), `StartMarks` (since 0.3)
+  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyEdge` (since 0.3),
+  `CopyPlaced` (since 0.3), `CopyVertex` (since 0.3), `DirectionTurn` (since 0.3), `HarbourRouteReport` (since 0.3),
+  `HarbourRoutes` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3),
+  `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteLayer` (since 0.3),
+  `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `PlacedPaste` (since 0.3),
+  `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,

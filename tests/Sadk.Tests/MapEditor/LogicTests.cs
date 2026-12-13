@@ -401,4 +401,43 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
         foreach (var c in Cells(map))
             if (c.X == 0 || c.Y == 0 || c.X == map.Width - 1 || c.Y == map.Height - 1) Assert.Equal(rock, map.PatternAt(c));
     }
+
+    /// <summary>
+    /// Contains object names ground resources too (the maintainer's tester, 2026-12-13, for DnG-AdK-Mapedit's presets): one good
+    /// marks exactly its cells, every resource marks every cell with one, and a list of resources alone names no object.
+    /// </summary>
+    [Fact]
+    public void ContainsObjectFindsGroundResources()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var held = Cells(map).Where(c => map.ResourceAt(c) is { Type: not -1, Amount: > 0 }).ToList();
+        Assert.NotEmpty(held);
+        int goodId = map.ResourceAt(held[0]).Type;
+        Assert.True(MatchKit.Registry.TryGetById(BaseKinds.Good, goodId, out var good));
+        int sand = PatternId("pattern_sand"), rock = PatternId("pattern_rock");
+        var before = Cells(map).ToDictionary(c => c, map.PatternAt);
+
+        LogicRuleList Mark(string value, string texture)
+        {
+            var list = new LogicRuleList { Grid = LogicGrid.Cells };
+            var rule = new LogicRule { Name = "mark" };
+            rule.Conditions.Add(new LogicStep("core.mapeditor.logic.object").Set("objects", new[] { value }));
+            rule.Operations.Add(new LogicStep("core.mapeditor.logic.settexture").Set("textures", new[] { texture }));
+            list.Rules.Add(rule);
+            return list;
+        }
+
+        // a texture that changes the cell's flags may empty its resource (the original's passes): the cells are those held before
+        var ofGood = Cells(map).Where(c => map.ResourceAt(c) is { Amount: > 0 } r && r.Type == goodId).ToHashSet();
+        var (result, _) = Apply(edit, Mark("core.mapeditor.logic.resources:" + good.Key, "pattern_sand"));
+        Assert.Empty(result.Problems);
+        foreach (var c in Cells(map)) Assert.Equal(ofGood.Contains(c) ? sand : before[c], map.PatternAt(c));
+        var mid = Cells(map).ToDictionary(c => c, map.PatternAt);
+        var any = Cells(map).Where(c => map.ResourceAt(c) is { Type: not -1, Amount: > 0 }).ToHashSet();
+        Apply(edit, Mark("core.mapeditor.logic.resources", "pattern_rock"));
+        foreach (var c in Cells(map)) Assert.Equal(any.Contains(c) ? rock : mid[c], map.PatternAt(c));
+    }
 }

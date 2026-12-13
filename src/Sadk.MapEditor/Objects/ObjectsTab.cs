@@ -11,7 +11,10 @@ namespace Core.MapEditor.Objects;
 /// player drop-down of the sections whose objects belong to a player, and the list of the sections (<see cref="ObjectParts.Sections"/>)
 /// with their entries, each with its picture. A click chooses the entry (<see cref="EditorContext.Objects"/>, which sets
 /// <see cref="EditorPick.Entry"/>); a named point chosen in the list can be renamed below it. The list follows the registry of
-/// sections, the named points and the choice that Add's Shift + press makes.
+/// sections, the named points and the choice that Add's Shift + press makes. An object's picture is asked for when its row is
+/// seen (<see cref="ObjectPictures.Want"/>), so a long section draws only what is looked at; a row's tooltip shows its whole name
+/// (the panel's edge widens the list, <see cref="EditorSettings.LeftPanelWidth"/>), its id and an object's picture at its full
+/// size.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed partial class ObjectsTab : VBoxContainer
@@ -25,12 +28,15 @@ public sealed partial class ObjectsTab : VBoxContainer
     readonly OptionButton biomes = null!, players = null!;
     readonly HBoxContainer playerRow = null!, renameRow = null!;
     readonly LineEdit search = null!, rename = null!;
-    readonly Tree tree = null!;
+    readonly ObjectTree tree = null!;
     readonly HashSet<string> open = new(StringComparer.Ordinal);
     // the entries whose pictures are not asked yet, by the item of their section's heading (a picture is made when its section
     // is first opened, so a long list loads only what is looked at)
     readonly Dictionary<TreeItem, List<(TreeItem Item, ObjectSection Section, ObjectEntry Entry)>> pictureless = new();
     bool filling, choosing, dirty;
+    // the list scrolled, grew or was filled since its seen rows' pictures were asked for
+    bool unseen = true;
+    float seenScroll = -1;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -45,7 +51,8 @@ public sealed partial class ObjectsTab : VBoxContainer
 
         var biomeRow = new HBoxContainer();
         biomeRow.AddChild(new Label { Text = "!core.mapeditor.objects.biome", CustomMinimumSize = new Vector2(70, 0) });
-        biomes = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        // the drop-downs do not widen the panel to their longest entry: the panel's edge sets its width (EditorSettings.LeftPanelWidth)
+        biomes = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true };
         biomes.AddItem(Locale.Fetch("!core.mapeditor.biome.all"));
         foreach (var b in c.ObjectData.Biomes) biomes.AddItem(Locale.Fetch(b.Text));
         biomes.ItemSelected += i =>
@@ -62,7 +69,7 @@ public sealed partial class ObjectsTab : VBoxContainer
 
         playerRow = new HBoxContainer { Visible = false };
         playerRow.AddChild(new Label { Text = "!core.mapeditor.objects.player", CustomMinimumSize = new Vector2(70, 0) });
-        players = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        players = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true };
         players.ItemSelected += i =>
         {
             c.Objects.Player = (int)i;
@@ -72,7 +79,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         playerRow.AddChild(players);
         AddChild(playerRow);
 
-        tree = new Tree
+        tree = new ObjectTree
         {
             HideRoot = true, SizeFlagsVertical = SizeFlags.ExpandFill, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
             SelectMode = Tree.SelectModeEnum.Single,
@@ -88,6 +95,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         tree.ItemCollapsed += item =>
         {
             if (filling || item.GetMetadata(0).AsString() is not { Length: > 0 } id || id.Contains('\n')) return;
+            unseen = true;
             if (item.Collapsed) open.Remove(id);
             else
             {
@@ -95,6 +103,8 @@ public sealed partial class ObjectsTab : VBoxContainer
                 ShowPictures(item);
             }
         };
+        tree.Resized += () => unseen = true;
+        tree.Pictures = c.Pictures;
         AddChild(tree);
 
         renameRow = new HBoxContainer { Visible = false };
@@ -111,8 +121,10 @@ public sealed partial class ObjectsTab : VBoxContainer
         ObjectParts.Sections.Changed += Refill;
         c.Session.FormatChanged += Refill;
         c.Session.History.Changed += PlayersChanged;
+        c.Pictures.Drawn += tree.QueueRedraw;
         TreeExiting += () =>
         {
+            c.Pictures.Drawn -= tree.QueueRedraw;
             c.Session.FormatChanged -= Refill;
             c.Session.History.Changed -= PlayersChanged;
             c.Objects.Changed -= ChoiceChanged;
@@ -160,10 +172,42 @@ public sealed partial class ObjectsTab : VBoxContainer
 
     public override void _Process(double delta)
     {
-        if (!dirty || c is null) return;
-        dirty = false;
-        Fill();
-        if (tree.GetSelected() is { } selected) tree.ScrollToItem(selected);
+        if (c is null) return;
+        if (dirty)
+        {
+            dirty = false;
+            Fill();
+            if (tree.GetSelected() is { } selected) tree.ScrollToItem(selected);
+        }
+        float scroll = tree.GetScroll().Y;
+        if (unseen || scroll != seenScroll)
+        {
+            unseen = false;
+            seenScroll = scroll;
+            WantSeen(scroll);
+        }
+    }
+
+    /// <summary>
+    /// How far beyond the seen rows pictures are asked for, in pixels.
+    /// </summary>
+    public static float SeenMargin { get; set; } = 120;
+
+    // the pictures of the rows in view (and a little beyond) of the open sections, asked for in their order
+    void WantSeen(float scroll)
+    {
+        float top = scroll - SeenMargin, bottom = scroll + tree.Size.Y + SeenMargin;
+        for (var header = tree.GetRoot()?.GetFirstChild(); header is not null; header = header.GetNext())
+        {
+            if (header.Collapsed) continue;
+            for (var item = header.GetFirstChild(); item is not null; item = item.GetNext())
+            {
+                var r = tree.GetItemAreaRect(item);
+                if (r.End.Y < top) continue;
+                if (r.Position.Y > bottom) return;
+                c.Pictures.Want(item.GetIcon(0));
+            }
+        }
     }
 
     // the player drop-down for a section of a player's objects; the rename field for a named point
@@ -185,6 +229,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         {
             tree.Clear();
             pictureless.Clear();
+            unseen = true;
             var root = tree.CreateItem();
             string text = search.Text.Trim();
             var chosen = c.Objects;
@@ -202,9 +247,11 @@ public sealed partial class ObjectsTab : VBoxContainer
                 {
                     var item = tree.CreateItem(header);
                     item.SetText(0, e.Name);
-                    // not built yet, or nothing for a map in the Original format (map-editor.md §6.4)
+                    // not built yet, or nothing for a map in the Original format (map-editor.md §6.4); the whole name first, which a
+                    // narrow list cuts
                     var why = ObjectTools.WhyNot(c, section, e);
-                    item.SetTooltipText(0, why is not null ? $"{e.Id}\n{Locale.Fetch(why)}" : e.Id);
+                    string tip = e.Name == e.Id ? e.Id : $"{e.Name}\n{e.Id}";
+                    item.SetTooltipText(0, why is not null ? $"{tip}\n{Locale.Fetch(why)}" : tip);
                     item.SetMetadata(0, $"{section.Id}\n{e.Id}");
                     if (!pictureless.TryGetValue(header, out var waiting)) pictureless[header] = waiting = new();
                     waiting.Add((item, section, e));
@@ -232,7 +279,7 @@ public sealed partial class ObjectsTab : VBoxContainer
             if (section.Picture(c, entry) is { } picture)
             {
                 item.SetIcon(0, picture);
-                item.SetIconMaxWidth(0, ObjectPictures.Size);
+                item.SetIconMaxWidth(0, c.Pictures.IsModel(picture) ? ObjectPictures.ModelShown : ObjectPictures.Size);
             }
             foreach (var (icon, tip) in section.Badges(c, entry)) item.AddButton(0, icon, -1, false, Locale.Fetch(tip));
         }
@@ -272,5 +319,30 @@ public sealed partial class ObjectsTab : VBoxContainer
         }
         c.Objects.Choose(section, section.Find(c, to));
         dirty = true;
+    }
+}
+
+/// <summary>
+/// The object list's tree: a row's tooltip shows an object's picture at its full size above the row's text.
+/// </summary>
+internal sealed partial class ObjectTree : Tree
+{
+    /// <summary>
+    /// The pictures whose objects' rows show them in their tooltip.
+    /// </summary>
+    public ObjectPictures? Pictures { get; set; }
+
+    public override GodotObject? _MakeCustomTooltip(string forText)
+    {
+        if (forText.Length == 0 || GetItemAtPosition(GetLocalMousePosition()) is not { } item || item.GetIcon(0) is not { } picture
+            || Pictures?.IsModel(picture) != true) return null;
+        var box = new VBoxContainer();
+        box.AddChild(new TextureRect
+        {
+            Texture = picture, StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            CustomMinimumSize = new Vector2(ObjectPictures.ModelSide, ObjectPictures.ModelSide),
+        });
+        box.AddChild(new Label { Text = forText, ThemeTypeVariation = "TooltipLabel", AutoTranslateMode = AutoTranslateModeEnum.Disabled });
+        return box;
     }
 }

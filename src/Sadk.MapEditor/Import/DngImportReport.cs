@@ -141,4 +141,9 @@ public static class DngImportReasons
     /// The players' nations: DnG's are not AdK's tribes, the match setup chooses them (the detail: the slots).
     /// </summary>
     public const string Setup = "setup";
+
+    /// <summary>
+    /// An entry the editor no longer offers (<see cref="DngImportRules.Obsolete"/>; the detail: its name).
+    /// </summary>
+    public const string Obsolete = "obsolete";
 }

@@ -96,6 +96,7 @@ public sealed partial class PasteOptionsPanel
             checks.Add((c, get));
             box.AddChild(c);
         }
+        Check("!core.mapeditor.copy.cliffs", o => o.Cliffs, (o, v) => o.Cliffs = v);
         if (replace) Check("!core.mapeditor.copy.replace", o => o.Replace, (o, v) => o.Replace = v);
         if (flips)
         {

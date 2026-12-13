@@ -43,7 +43,7 @@ public sealed partial class EditorView
         if (Context is not { } c || c.Mod.Simulation is not { } catalog) return;
         var name = EditorMaps.Sanitize(Path.GetFileNameWithoutExtension(file));
         if (name.Length == 0) name = "dng";
-        var rules = DngImportRules.Read(c.Render.Vfs, m => GD.PushWarning($"core.mapeditor: {m}"));
+        var rules = DngImportRules.Read(c.Render.Vfs, m => GD.PushWarning($"core.mapeditor: {m}")) with { Obsolete = c.ObjectData.Obsolete };
         DngImportResult result;
         try
         {

@@ -79,7 +79,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
-    /// A brush's file holds its id, name, form, size and entries, and reads back as it was written.
+    /// A brush's file holds its id, name, form, size, entries and the categories' strengths, and reads back as it was written.
     /// </summary>
     [Fact]
     public void ABrushFileRoundTrips()
@@ -87,10 +87,20 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         var b = new Brush("user.birches", "Birches", BrushSource.User) { Form = BrushForm.Spread, Size = 9 };
         b.Entries.Add(new BrushEntry(BaseKinds.Deposit, "tree_02", 2.5f));
         b.Entries.Add(new BrushEntry(BaseKinds.Pattern, "pattern_meadow", 1f));
+        b.Strengths["core.mapeditor.objects.deposits"] = 6;
+        b.Strengths["core.mapeditor.objects.textures"] = 70;
         var x = XElement.Parse(b.ToXml().ToString());
         var back = Brush.FromXml(x, BrushSource.Mod)!;
         Assert.Equal((b.Id, b.Name, b.Form, b.Size), (back.Id, back.Name, back.Form, back.Size));
         Assert.Equal(b.Entries, back.Entries);
+        Assert.Equal(b.Strengths, back.Strengths);
+        Assert.Equal((6f, 70f, Brush.FullStrength),
+            (back.StrengthOf("core.mapeditor.objects.deposits"), back.StrengthOf("core.mapeditor.objects.textures"), back.StrengthOf("core.mapeditor.objects.animals")));
+        Assert.Equal(b.Strengths, b.Copy("user.copy", "Copy", BrushSource.User).Strengths);
+        // a strength out of range is clamped, one that is no number left out
+        var odd = Brush.FromXml(XElement.Parse(
+            """<Brush id="o"><Category section="a" strength="250"/><Category section="b" strength="x"/></Brush>"""), BrushSource.User)!;
+        Assert.Equal((Brush.FullStrength, false), (odd.Strengths["a"], odd.Strengths.ContainsKey("b")));
         Assert.Null(Brush.FromXml(new XElement("Brush"), BrushSource.Mod));
         Assert.Equal("file", Brush.FromXml(new XElement("Brush"), BrushSource.Mod, "file")!.Id);
     }
@@ -113,9 +123,13 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         Assert.NotEqual(made.Id, copy.Id);
         var trees = store.Get("original.trees")!;
         Assert.False(store.Delete(trees));
+        Assert.False(store.IsChangedCopy(trees));
         trees.Size = 12;
         store.Save(trees);
         Assert.Equal(BrushSource.User, trees.Source);
+        Assert.True(store.IsChangedCopy(trees));
+        Assert.False(store.IsChangedCopy(made));
+        Assert.Equal(Brush.DefaultSize, store.Below("original.trees")!.Size);
 
         var again = BrushStore.Load(MatchKit.Vfs, MatchKit.Registry, folder, _ => { });
         Assert.Equal(originals + 2, again.All.Count);

@@ -1,0 +1,33 @@
+// core.mapeditor's texts of the brush editor (key TAB text); {0}, {1}, ... are filled in by the code
+!core.mapeditor.brusheditor	Brush editor
+!core.mapeditor.item.edit.brusheditor	Brush editor…
+!core.mapeditor.brusheditor.open	Brush editor…
+!core.mapeditor.brusheditor.open.tip	Change the chosen brush: what it paints, each category's strength and each entry's weight (Ctrl + B)
+!core.mapeditor.brusheditor.brushes	Brushes
+!core.mapeditor.brusheditor.objects	Objects
+!core.mapeditor.brusheditor.search	Search all biomes
+!core.mapeditor.brusheditor.tree.tip	Drag an entry onto the brush, double-click it or press Add
+!core.mapeditor.brusheditor.add	Add to the brush
+!core.mapeditor.brusheditor.added	{0} added to {1}
+!core.mapeditor.brusheditor.already	{0} is in the brush already
+!core.mapeditor.brusheditor.notpaintable	A brush cannot paint this entry
+!core.mapeditor.brusheditor.drop	Drag entries of the object list here
+!core.mapeditor.brusheditor.nobrush	No brush chosen: choose one on the left, or make a new one
+!core.mapeditor.brusheditor.origin.base	A brush of the game or of a mod: your first change keeps your own copy of it under its name.
+!core.mapeditor.brusheditor.origin.changed	Your changed copy of a brush of the game or of a mod: Reset brings theirs back.
+!core.mapeditor.brusheditor.origin.user	Your brush, kept in your user folder.
+!core.mapeditor.brusheditor.scatter.note	The original's scatter: an object's number is the chance it is left out; the categories have no strength.
+!core.mapeditor.brusheditor.strength	Strength
+!core.mapeditor.brusheditor.strength.tip	How many of the places in the circle get one of this category's entries (with the tools' probability)
+!core.mapeditor.brusheditor.weight.tip	The entry's weight: how often it is drawn against the category's other entries
+!core.mapeditor.brusheditor.leftout.tip	The chance the original's scatter leaves the object out (0 to 1)
+!core.mapeditor.brusheditor.share.tip	The entry's share of its category
+!core.mapeditor.brusheditor.placed.tip	The chance the object is placed
+!core.mapeditor.brusheditor.removecategory	Take the whole category out of the brush
+!core.mapeditor.brusheditor.missing	{0} entries of this brush are not in the game (a mod that is not loaded?): they are kept, but not painted
+!core.mapeditor.brusheditor.reset	Reset
+!core.mapeditor.brusheditor.reset.done	The brush is as the game or the mod has it again
+!core.mapeditor.brusheditor.deleted	Brush deleted
+!core.mapeditor.brusheditor.size.tip	The original's scatter: the distance between two placed objects
+!core.mapeditor.brusheditor.savefailed	The brush could not be saved: {0}
+!core.mapeditor.brushes.source.changed	changed

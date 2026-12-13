@@ -8,6 +8,8 @@
 !core.mapeditor.mirror.starts	Startpositionen (eine je Kopie)
 !core.mapeditor.mirror.harbours	Häfen und Schiffsrouten
 !core.mapeditor.mirror.zones	Umgebungszonen
+!core.mapeditor.mirror.seam	Naht glätten (Zellen)
+!core.mapeditor.mirror.seam.tip	Höhen an der Grenze zwischen dem Original und seinen Kopien über so viele Zellen zu beiden Seiten geglättet (0: gar nicht)
 !core.mapeditor.mirror.apply	Anwenden
 !core.mapeditor.mirror.symmetry	Symmetrie
 !core.mapeditor.mirror.parts	Spieler

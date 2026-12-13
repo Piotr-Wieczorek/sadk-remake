@@ -146,22 +146,24 @@ public sealed class MapTurn
     }
 
     /// <summary>
-    /// The source copied (<see cref="MapCopy.Capture(World, FinePos, IEnumerable{FinePos}, int, bool)"/>, each cell by its centre):
-    /// what the turn puts down, and what the tool panel lists while the triangle is held.
+    /// The source copied (<see cref="MapCopy.Capture(World, FinePos, IEnumerable{FinePos}, int, bool, CliffMarks)"/>, each cell by its centre):
+    /// what the turn puts down, and what the tool panel lists while the triangle is held; with <paramref name="cliffs"/> the drawn
+    /// cliffs between its cells.
     /// </summary>
-    public MapCopy Capture(World world) =>
-        MapCopy.Capture(world, Centre, SourceVertices(world.System<MapSystem>()), (int)Math.Ceiling(Size), cellsBySample: true);
+    public MapCopy Capture(World world, CliffMarks? cliffs = null) =>
+        MapCopy.Capture(world, Centre, SourceVertices(world.System<MapSystem>()), (int)Math.Ceiling(Size), cellsBySample: true, cliffs);
 
     /// <summary>
     /// The turn made in the open edit: the source copied (<see cref="Capture"/>) and put down turned at every target switched on (<see cref="MapCopy.PasteTurned"/>);
-    /// what would land outside the map is cut off. Returns how many things were put down.
+    /// what would land outside the map is cut off; with <paramref name="cliffs"/> the source's drawn cliffs go along
+    /// (<see cref="PasteOptions.Cliffs"/>). Returns how many things were put down.
     /// </summary>
-    public int Apply(MapEditing edit, PasteOptions o, PlacedPaste? placed = null)
+    public int Apply(MapEditing edit, PasteOptions o, PlacedPaste? placed = null, CliffMarks? cliffs = null)
     {
-        var copy = Capture(edit.World);
+        var copy = Capture(edit.World, cliffs);
         int done = 0;
         for (int k = 1; k < Sectors; k++)
-            if (Targets[k]) done += copy.PasteTurned(edit, Centre, o, k * Step, placed);
+            if (Targets[k]) done += copy.PasteTurned(edit, Centre, o, k * Step, placed, cliffs);
         return done;
     }
 }

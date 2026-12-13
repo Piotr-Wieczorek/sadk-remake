@@ -125,6 +125,14 @@
       <Set name="order" value="720"/>
       <Set name="shortcut" value="F5"/>
     </On>
+    <On id="core.mapeditor.item.file.testplaysetup" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.file.testplaysetup"/>
+      <Set name="menu" value="file"/>
+      <Set name="text" value="!core.mapeditor.item.file.testplaysetup"/>
+      <Set name="emit" value="core.mapeditor.testplay.setup"/>
+      <Set name="order" value="725"/>
+      <Set name="shortcut" value="Shift+F5"/>
+    </On>
     <On id="core.mapeditor.item.file.exit" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.file.exit"/>
       <Set name="menu" value="file"/>
@@ -193,6 +201,15 @@
       <Set name="params" value="id=core.mapeditor.environment"/>
       <Set name="order" value="300"/>
       <Set name="separator" value="true"/>
+    </On>
+    <On id="core.mapeditor.item.edit.brusheditor" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.edit.brusheditor"/>
+      <Set name="menu" value="edit"/>
+      <Set name="text" value="!core.mapeditor.item.edit.brusheditor"/>
+      <Set name="emit" value="core.mapeditor.dialog"/>
+      <Set name="params" value="id=core.mapeditor.brusheditor"/>
+      <Set name="order" value="350"/>
+      <Set name="shortcut" value="Ctrl+B"/>
     </On>
     <On id="core.mapeditor.item.edit.mirror" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.edit.mirror"/>
@@ -314,6 +331,32 @@
       <Set name="order" value="40"/>
       <Set name="check" value="setting:core.mapeditor.toolbar=after"/>
     </On>
+    <!-- View, Look: the game's look or Godot's plain controls (EditorSettings.Look, EditorLook), a submenu of radio entries -->
+    <On id="core.mapeditor.item.view.look" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.look"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.look"/>
+      <Set name="submenu" value="view.look"/>
+      <Set name="order" value="150"/>
+    </On>
+    <On id="core.mapeditor.item.view.look.game" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.look.game"/>
+      <Set name="menu" value="view.look"/>
+      <Set name="text" value="!core.mapeditor.item.view.look.game"/>
+      <Set name="emit" value="core.mapeditor.look"/>
+      <Set name="params" value="look=game"/>
+      <Set name="order" value="10"/>
+      <Set name="check" value="setting:core.mapeditor.look=game"/>
+    </On>
+    <On id="core.mapeditor.item.view.look.plain" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.look.plain"/>
+      <Set name="menu" value="view.look"/>
+      <Set name="text" value="!core.mapeditor.item.view.look.plain"/>
+      <Set name="emit" value="core.mapeditor.look"/>
+      <Set name="params" value="look=plain"/>
+      <Set name="order" value="20"/>
+      <Set name="check" value="setting:core.mapeditor.look=plain"/>
+    </On>
     <On id="core.mapeditor.item.view.statusbar" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.view.statusbar"/>
       <Set name="menu" value="view"/>
@@ -410,6 +453,8 @@
       <Set name="id" value="core.mapeditor.view.deposits"/>
       <Set name="menu" value="view"/>
       <Set name="text" value="!core.mapeditor.item.view.deposits"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.deposits"/>
       <Set name="order" value="1200"/>
       <Set name="check" value="overlay:core.mapeditor.overlay.deposits"/>
       <Set name="separator" value="true"/>
@@ -418,8 +463,28 @@
       <Set name="id" value="core.mapeditor.view.doodads"/>
       <Set name="menu" value="view"/>
       <Set name="text" value="!core.mapeditor.item.view.doodads"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.doodads"/>
       <Set name="order" value="1300"/>
       <Set name="check" value="overlay:core.mapeditor.overlay.doodads"/>
+    </On>
+    <On id="core.mapeditor.item.view.blockingdoodads" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.blockingdoodads"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.blockingdoodads"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.blockingdoodads"/>
+      <Set name="order" value="1320"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.blockingdoodads"/>
+    </On>
+    <On id="core.mapeditor.item.view.caves" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.caves"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!core.mapeditor.item.view.caves"/>
+      <Set name="emit" value="core.mapeditor.overlay"/>
+      <Set name="params" value="id=core.mapeditor.overlay.caves"/>
+      <Set name="order" value="1340"/>
+      <Set name="check" value="overlay:core.mapeditor.overlay.caves"/>
     </On>
     <On id="core.mapeditor.item.view.animals" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.view.animals"/>
@@ -520,6 +585,13 @@
       <Set name="emit" value="core.mapeditor.help"/>
       <Set name="order" value="100"/>
       <Set name="shortcut" value="F1"/>
+    </On>
+    <On id="core.mapeditor.item.help.keys" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.help.keys"/>
+      <Set name="menu" value="help"/>
+      <Set name="text" value="!core.mapeditor.item.help.keys"/>
+      <Set name="emit" value="core.mapeditor.help.keys"/>
+      <Set name="order" value="200"/>
     </On>
 
     <!-- the icon bar (§2), in the maintainer's order -->

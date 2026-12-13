@@ -53,6 +53,12 @@ public sealed class MirrorRows
     public bool Zones { get; set; } = true;
 
     /// <summary>
+    /// How many cells from a copy's border the heights are smoothed (<see cref="MirrorSeam"/>), where a turned copy meets its
+    /// original with a step; 0 (at first) smooths nothing.
+    /// </summary>
+    public int Seam { get; set => field = Math.Max(0, value); }
+
+    /// <summary>
     /// The numbers of the start positions that stay (their index in the list before → their number), which sort them among the
     /// copies' (<see cref="MirrorCopy.Numbers"/>); a start position not named sorts after every numbered one, in its old order.
     /// </summary>

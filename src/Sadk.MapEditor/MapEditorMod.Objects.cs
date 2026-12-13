@@ -12,7 +12,7 @@ public sealed partial class MapEditorMod
 
     /// <summary>
     /// The object list, the brushes and the modes that place and take away (docs/remake/map-editor.md §4.2, §4.3): the object
-    /// list's sections, the left panel's Objects and Brushes tabs, the modes Add, Remove, Brushes, Fill and Select, the undo of
+    /// list's sections, the left panel's Objects and Brushes tabs, the brush editor, the modes Add, Remove, Brushes, Fill and Select, the undo of
     /// spawn points, the named points of an Original-format map kept beside it, and the marks every open editor draws (the selection, the named
     /// points).
     /// </summary>
@@ -21,6 +21,8 @@ public sealed partial class MapEditorMod
         foreach (var s in CoreSections()) registrations.Add(ObjectParts.Sections.Register(s));
         registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c))));
         registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c))));
+        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(Brushes.BrushEditor.DialogId, "!core.mapeditor.brusheditor", 350,
+            c => new Brushes.BrushEditor(c))));
         registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(AddMode.Id, "!core.mapeditor.mode.add", 100, c => new AddMode(c))
         {
             Key = Key.A, Icon = "mapeditor/icons/add.svg",

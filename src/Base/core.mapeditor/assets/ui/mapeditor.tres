@@ -1,0 +1,693 @@
+[gd_resource type="Theme" format=3]
+
+; The map editor's look (docs/remake/map-editor.md §2, the look): the game's frames, buttons, fonts and colours for Godot's controls,
+; laid over the game's theme (ui/theme.tres) on the editor's screen alone. The pictures are regions of the converted installation's
+; interface atlases (game/gfx/ui_*.dds, 1024 x 1024: the regions are the layouts' mappings), named by their vfs:// paths; the
+; fonts are the engine's. Every mod's file of this path is laid over this one (EditorLook), so a mod's file holds only what it
+; changes. View, Look, Plain leaves this file out.
+;
+; Where each picture comes from (menuingame.xml, templates.xml):
+;   bars           ui_ingame 640 0 378 32       goodInfoPanel (the resource bar's leather and copper rim, its right end cap)
+;   menu titles    ui_ingame 392 0 120 31       the combobox buttons of cbMessages and cbMenu (MESSAGES, MENU), lit: their cursorover
+;   popup menus    ui_ingame 8 39 / 136 39      the combobox's items and their cursorover
+;   panels, tips   ui_ingame5 308 24 126 118    tipDefault (borders 20 23 16 22)
+;   windows        ui_ingame 8 505 512 198      SelectionInfoDialog_Dialog (copper frame, orange title band)
+;   close          ui_ingame5 188 140, 216 140  the small close buttons
+;   tabs           ui_menus 785 669, 888 669    menubutton_tabactive, menubutton_tabinactive; their page tabBackground 777 695
+;   buttons        ui_menus 160 896, 160 920    NormalDialog_Button and its cursorover
+;   icon buttons   ui_ingame 912 240 44 45      an empty round button; an active mode's ringed by roundingamebutton's
+;                                               highlightGreen (roundingamebuttonhighlight, 766 526 72 72, centred)
+;   drop-downs     ui_ingame 352 64 109 18      comboboxSettings (borders 21 21 9 9) and its arrow 59 116
+;   text fields    ui_ingame4 652 132 264 28    ChatInput (border 12)
+;   scroll bars    ui_ingame4 677 386 ...       ChatScrollbar (track 677 453, throttle 725 386, decrease 677 386, increase 701 386)
+;   sliders        ui_ingame 184 88 130 18      slider (track), slider throttle 160 88; the filled part the lit track 184 112
+;   separators     ui_ingame5 245 16 139 2      separatorH; ui_ingame 3 538 2 157 separator
+;   tree arrows    ui_ingame 58 114, 58 88      smallTriDown, smallTriRight
+
+[ext_resource type="Texture2D" path="vfs://game/gfx/ui_ingame.dds" id="1_ingame"]
+[ext_resource type="Texture2D" path="vfs://game/gfx/ui_ingame4.dds" id="2_ingame4"]
+[ext_resource type="Texture2D" path="vfs://game/gfx/ui_ingame5.dds" id="3_ingame5"]
+[ext_resource type="Texture2D" path="vfs://game/gfx/ui_menus.dds" id="4_menus"]
+[ext_resource type="FontFile" path="vfs://fonts/instrument-serif/InstrumentSerif-Regular.ttf" id="5_serif"]
+[ext_resource type="FontFile" path="vfs://fonts/liberation/LiberationSans-Regular.ttf" id="6_sans"]
+
+[sub_resource type="FontVariation" id="FontVariation_serif"]
+base_font = ExtResource("5_serif")
+spacing_glyph = 1
+variation_transform = Transform2D(1.1, 0, 0, 1, 0, 0)
+
+[sub_resource type="FontVariation" id="FontVariation_sans"]
+base_font = ExtResource("6_sans")
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_none"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_pad"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_dialog"]
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_menutitle"]
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bar"]
+content_margin_left = 6.0
+content_margin_top = 3.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
+texture = ExtResource("1_ingame")
+texture_margin_top = 4.0
+texture_margin_right = 18.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(640, 0, 378, 32)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_menutitle"]
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 12.0
+texture_margin_top = 6.0
+texture_margin_right = 12.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(392, 0, 120, 31)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_popup"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+region_rect = Rect2(8, 39, 120, 18)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_popuphover"]
+content_margin_left = 6.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+region_rect = Rect2(136, 39, 120, 18)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_panel"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+texture = ExtResource("3_ingame5")
+texture_margin_left = 16.0
+texture_margin_top = 20.0
+texture_margin_right = 22.0
+texture_margin_bottom = 23.0
+region_rect = Rect2(308, 24, 126, 118)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tip"]
+content_margin_left = 12.0
+content_margin_top = 7.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+texture = ExtResource("3_ingame5")
+texture_margin_left = 16.0
+texture_margin_top = 20.0
+texture_margin_right = 22.0
+texture_margin_bottom = 23.0
+region_rect = Rect2(308, 24, 126, 118)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_window"]
+texture = ExtResource("1_ingame")
+texture_margin_left = 8.0
+texture_margin_top = 33.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+expand_margin_left = 8.0
+expand_margin_top = 33.0
+expand_margin_right = 8.0
+expand_margin_bottom = 8.0
+region_rect = Rect2(8, 505, 512, 198)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_windowunfocused"]
+texture = ExtResource("1_ingame")
+texture_margin_left = 8.0
+texture_margin_top = 33.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+expand_margin_left = 8.0
+expand_margin_top = 33.0
+expand_margin_right = 8.0
+expand_margin_bottom = 8.0
+modulate_color = Color(0.85, 0.82, 0.8, 1)
+region_rect = Rect2(8, 505, 512, 198)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tabactive"]
+content_margin_left = 12.0
+content_margin_top = 3.0
+content_margin_right = 12.0
+content_margin_bottom = 3.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 4.0
+region_rect = Rect2(785, 669, 98, 24)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tabinactive"]
+content_margin_left = 12.0
+content_margin_top = 3.0
+content_margin_right = 12.0
+content_margin_bottom = 3.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 4.0
+region_rect = Rect2(888, 669, 98, 24)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tabhover"]
+content_margin_left = 12.0
+content_margin_top = 3.0
+content_margin_right = 12.0
+content_margin_bottom = 3.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 4.0
+modulate_color = Color(1.35, 1.3, 1.2, 1)
+region_rect = Rect2(888, 669, 98, 24)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tabpage"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(777, 695, 240, 235)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_button"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(160, 896, 122, 20)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_buttonhover"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(160, 920, 122, 20)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_buttondisabled"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+texture = ExtResource("4_menus")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+modulate_color = Color(1, 1, 1, 0.5)
+region_rect = Rect2(160, 896, 122, 20)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_round"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 11.0
+texture = ExtResource("1_ingame")
+region_rect = Rect2(912, 240, 44, 45)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_roundhover"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 11.0
+texture = ExtResource("1_ingame")
+modulate_color = Color(1.4, 1.35, 1.25, 1)
+region_rect = Rect2(912, 240, 44, 45)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_rounddisabled"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 11.0
+texture = ExtResource("1_ingame")
+modulate_color = Color(0.7, 0.7, 0.7, 0.55)
+region_rect = Rect2(912, 240, 44, 45)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_marked"]
+atlas = ExtResource("1_ingame")
+region = Rect2(766, 526, 72, 72)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_combo"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 21.0
+texture_margin_top = 9.0
+texture_margin_right = 21.0
+texture_margin_bottom = 9.0
+region_rect = Rect2(352, 64, 109, 18)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_combohover"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 21.0
+texture_margin_top = 9.0
+texture_margin_right = 21.0
+texture_margin_bottom = 9.0
+modulate_color = Color(1.35, 1.3, 1.25, 1)
+region_rect = Rect2(352, 64, 109, 18)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_combodisabled"]
+content_margin_left = 8.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 21.0
+texture_margin_top = 9.0
+texture_margin_right = 21.0
+texture_margin_bottom = 9.0
+modulate_color = Color(1, 1, 1, 0.5)
+region_rect = Rect2(352, 64, 109, 18)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_comboarrow"]
+atlas = ExtResource("1_ingame")
+region = Rect2(59, 116, 19, 16)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_field"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 3.0
+texture = ExtResource("2_ingame4")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+region_rect = Rect2(652, 132, 264, 28)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_fieldreadonly"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 3.0
+texture = ExtResource("2_ingame4")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+modulate_color = Color(1, 1, 1, 0.6)
+region_rect = Rect2(652, 132, 264, 28)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_scrolltrack"]
+content_margin_left = 1.0
+content_margin_right = 1.0
+texture = ExtResource("2_ingame4")
+region_rect = Rect2(677, 453, 17, 2)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_throttle"]
+texture = ExtResource("2_ingame4")
+texture_margin_top = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(725, 386, 17, 17)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_throttlehover"]
+texture = ExtResource("2_ingame4")
+texture_margin_top = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(725, 410, 17, 17)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_throttlepressed"]
+texture = ExtResource("2_ingame4")
+texture_margin_top = 8.0
+texture_margin_bottom = 8.0
+region_rect = Rect2(725, 434, 17, 17)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hthrottle"]
+texture = ExtResource("2_ingame4")
+texture_margin_left = 8.0
+texture_margin_right = 8.0
+region_rect = Rect2(725, 386, 17, 17)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hthrottlehover"]
+texture = ExtResource("2_ingame4")
+texture_margin_left = 8.0
+texture_margin_right = 8.0
+region_rect = Rect2(725, 410, 17, 17)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hthrottlepressed"]
+texture = ExtResource("2_ingame4")
+texture_margin_left = 8.0
+texture_margin_right = 8.0
+region_rect = Rect2(725, 434, 17, 17)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_htrack"]
+content_margin_top = 1.0
+content_margin_bottom = 1.0
+bg_color = Color(0, 0, 0, 0.35)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_up"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(677, 386, 19, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uphover"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(677, 410, 19, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uppressed"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(677, 434, 19, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_down"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(701, 386, 19, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_downhover"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(701, 410, 19, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_downpressed"]
+atlas = ExtResource("2_ingame4")
+region = Rect2(701, 434, 19, 16)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_slider"]
+content_margin_top = 9.0
+content_margin_bottom = 9.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 8.0
+texture_margin_right = 8.0
+region_rect = Rect2(184, 88, 130, 18)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_sliderfill"]
+content_margin_top = 9.0
+content_margin_bottom = 9.0
+texture = ExtResource("1_ingame")
+texture_margin_left = 8.0
+texture_margin_right = 8.0
+region_rect = Rect2(184, 112, 130, 18)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_grabber"]
+atlas = ExtResource("1_ingame")
+region = Rect2(160, 88, 10, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_grabberhover"]
+atlas = ExtResource("1_ingame")
+region = Rect2(160, 112, 10, 16)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hseparator"]
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+texture = ExtResource("3_ingame5")
+region_rect = Rect2(245, 16, 139, 2)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_vseparator"]
+content_margin_left = 1.0
+content_margin_right = 1.0
+texture = ExtResource("1_ingame")
+region_rect = Rect2(3, 538, 2, 157)
+
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_popupseparator"]
+color = Color(0.58, 0.435, 0.137, 0.7)
+grow_begin = -4.0
+grow_end = -4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rowhover"]
+bg_color = Color(1, 0.85, 0.5, 0.1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_rowselected"]
+content_margin_left = 4.0
+content_margin_right = 4.0
+texture = ExtResource("4_menus")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+region_rect = Rect2(160, 920, 122, 20)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_treeopen"]
+atlas = ExtResource("1_ingame")
+region = Rect2(58, 114, 22, 20)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_treeclosed"]
+atlas = ExtResource("1_ingame")
+region = Rect2(58, 88, 22, 20)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_close"]
+atlas = ExtResource("3_ingame5")
+region = Rect2(188, 140, 22, 22)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_closepressed"]
+atlas = ExtResource("3_ingame5")
+region = Rect2(216, 140, 22, 22)
+
+[resource]
+default_font = SubResource("FontVariation_sans")
+default_font_size = 14
+AcceptDialog/constants/buttons_separation = 12
+AcceptDialog/styles/panel = SubResource("StyleBoxEmpty_dialog")
+Button/colors/font_color = Color(0.898, 0.82, 0.769, 1)
+Button/colors/font_disabled_color = Color(0.62, 0.57, 0.52, 0.7)
+Button/colors/font_focus_color = Color(0.898, 0.82, 0.769, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/styles/disabled = SubResource("StyleBoxTexture_buttondisabled")
+Button/styles/focus = SubResource("StyleBoxEmpty_none")
+Button/styles/hover = SubResource("StyleBoxTexture_buttonhover")
+Button/styles/hover_pressed = SubResource("StyleBoxTexture_buttonhover")
+Button/styles/normal = SubResource("StyleBoxTexture_button")
+Button/styles/pressed = SubResource("StyleBoxTexture_buttonhover")
+CheckBox/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+CheckBox/colors/font_hover_color = Color(1, 1, 1, 1)
+CheckBox/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+CheckBox/colors/font_pressed_color = Color(0.95, 0.91, 0.8, 1)
+CheckBox/constants/h_separation = 6
+CheckBox/styles/disabled = SubResource("StyleBoxEmpty_pad")
+CheckBox/styles/focus = SubResource("StyleBoxEmpty_none")
+CheckBox/styles/hover = SubResource("StyleBoxEmpty_pad")
+CheckBox/styles/hover_pressed = SubResource("StyleBoxEmpty_pad")
+CheckBox/styles/normal = SubResource("StyleBoxEmpty_pad")
+CheckBox/styles/pressed = SubResource("StyleBoxEmpty_pad")
+CheckButton/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+CheckButton/colors/font_hover_color = Color(1, 1, 1, 1)
+CheckButton/styles/focus = SubResource("StyleBoxEmpty_none")
+CheckButton/styles/hover = SubResource("StyleBoxEmpty_pad")
+CheckButton/styles/hover_pressed = SubResource("StyleBoxEmpty_pad")
+CheckButton/styles/normal = SubResource("StyleBoxEmpty_pad")
+CheckButton/styles/pressed = SubResource("StyleBoxEmpty_pad")
+HScrollBar/styles/grabber = SubResource("StyleBoxTexture_hthrottle")
+HScrollBar/styles/grabber_highlight = SubResource("StyleBoxTexture_hthrottlehover")
+HScrollBar/styles/grabber_pressed = SubResource("StyleBoxTexture_hthrottlepressed")
+HScrollBar/styles/scroll = SubResource("StyleBoxFlat_htrack")
+HScrollBar/styles/scroll_focus = SubResource("StyleBoxFlat_htrack")
+HSeparator/constants/separation = 6
+HSeparator/styles/separator = SubResource("StyleBoxTexture_hseparator")
+HSlider/icons/grabber = SubResource("AtlasTexture_grabber")
+HSlider/icons/grabber_disabled = SubResource("AtlasTexture_grabber")
+HSlider/icons/grabber_highlight = SubResource("AtlasTexture_grabberhover")
+HSlider/styles/grabber_area = SubResource("StyleBoxTexture_sliderfill")
+HSlider/styles/grabber_area_highlight = SubResource("StyleBoxTexture_sliderfill")
+HSlider/styles/slider = SubResource("StyleBoxTexture_slider")
+Hud/styles/panel = SubResource("StyleBoxTexture_panel")
+ItemList/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+ItemList/colors/font_hovered_color = Color(1, 0.98, 0.9, 1)
+ItemList/colors/font_selected_color = Color(1, 1, 1, 1)
+ItemList/colors/guide_color = Color(0, 0, 0, 0)
+ItemList/styles/cursor = SubResource("StyleBoxEmpty_none")
+ItemList/styles/cursor_unfocused = SubResource("StyleBoxEmpty_none")
+ItemList/styles/focus = SubResource("StyleBoxEmpty_none")
+ItemList/styles/hovered = SubResource("StyleBoxFlat_rowhover")
+ItemList/styles/panel = SubResource("StyleBoxEmpty_pad")
+ItemList/styles/selected = SubResource("StyleBoxTexture_rowselected")
+ItemList/styles/selected_focus = SubResource("StyleBoxTexture_rowselected")
+Label/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+Label/colors/font_shadow_color = Color(0.08, 0.04, 0.01, 0.75)
+Label/constants/shadow_offset_x = 1
+Label/constants/shadow_offset_y = 1
+LineEdit/colors/caret_color = Color(1, 0.9, 0.6, 1)
+LineEdit/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+LineEdit/colors/font_placeholder_color = Color(0.8, 0.74, 0.62, 0.55)
+LineEdit/colors/font_selected_color = Color(1, 1, 1, 1)
+LineEdit/colors/selection_color = Color(0.85, 0.45, 0.15, 0.55)
+LineEdit/styles/focus = SubResource("StyleBoxEmpty_none")
+LineEdit/styles/normal = SubResource("StyleBoxTexture_field")
+LineEdit/styles/read_only = SubResource("StyleBoxTexture_fieldreadonly")
+MapEditorBar/base_type = &"PanelContainer"
+MapEditorBar/styles/panel = SubResource("StyleBoxTexture_bar")
+MapEditorIconButton/base_type = &"Button"
+MapEditorIconButton/icons/marked = SubResource("AtlasTexture_marked")
+MapEditorIconButton/styles/disabled = SubResource("StyleBoxTexture_rounddisabled")
+MapEditorIconButton/styles/hover = SubResource("StyleBoxTexture_roundhover")
+MapEditorIconButton/styles/hover_pressed = SubResource("StyleBoxTexture_roundhover")
+MapEditorIconButton/styles/normal = SubResource("StyleBoxTexture_round")
+MapEditorIconButton/styles/pressed = SubResource("StyleBoxTexture_round")
+MapEditorMinimap/base_type = &"PanelContainer"
+MapEditorMinimap/styles/panel = SubResource("StyleBoxEmpty_none")
+MapEditorPanel/base_type = &"PanelContainer"
+MapEditorPanel/styles/panel = SubResource("StyleBoxTexture_panel")
+MenuBar/colors/font_color = Color(0.93, 0.85, 0.58, 1)
+MenuBar/colors/font_disabled_color = Color(0.6, 0.55, 0.45, 0.7)
+MenuBar/colors/font_focus_color = Color(0.93, 0.85, 0.58, 1)
+MenuBar/colors/font_hover_color = Color(1, 1, 0.745, 1)
+MenuBar/colors/font_hover_pressed_color = Color(1, 1, 0.745, 1)
+MenuBar/colors/font_outline_color = Color(0.12, 0.06, 0, 0.9)
+MenuBar/colors/font_pressed_color = Color(1, 1, 0.745, 1)
+MenuBar/constants/h_separation = 2
+MenuBar/constants/outline_size = 4
+MenuBar/font_sizes/font_size = 18
+MenuBar/fonts/font = SubResource("FontVariation_serif")
+MenuBar/styles/disabled = SubResource("StyleBoxEmpty_menutitle")
+MenuBar/styles/focus = SubResource("StyleBoxEmpty_none")
+MenuBar/styles/hover = SubResource("StyleBoxTexture_menutitle")
+MenuBar/styles/hover_pressed = SubResource("StyleBoxTexture_menutitle")
+MenuBar/styles/normal = SubResource("StyleBoxEmpty_menutitle")
+MenuBar/styles/pressed = SubResource("StyleBoxTexture_menutitle")
+OptionButton/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+OptionButton/colors/font_hover_color = Color(1, 1, 1, 1)
+OptionButton/colors/font_pressed_color = Color(1, 1, 1, 1)
+OptionButton/constants/arrow_margin = 2
+OptionButton/icons/arrow = SubResource("AtlasTexture_comboarrow")
+OptionButton/styles/disabled = SubResource("StyleBoxTexture_combodisabled")
+OptionButton/styles/focus = SubResource("StyleBoxEmpty_none")
+OptionButton/styles/hover = SubResource("StyleBoxTexture_combohover")
+OptionButton/styles/hover_pressed = SubResource("StyleBoxTexture_combohover")
+OptionButton/styles/normal = SubResource("StyleBoxTexture_combo")
+OptionButton/styles/pressed = SubResource("StyleBoxTexture_combohover")
+PanelContainer/styles/panel = SubResource("StyleBoxEmpty_pad")
+PopupMenu/colors/font_accelerator_color = Color(0.72, 0.68, 0.58, 0.85)
+PopupMenu/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+PopupMenu/colors/font_disabled_color = Color(0.6, 0.6, 0.66, 0.65)
+PopupMenu/colors/font_hover_color = Color(1, 1, 1, 1)
+PopupMenu/colors/font_separator_color = Color(0.93, 0.85, 0.58, 1)
+PopupMenu/constants/h_separation = 6
+PopupMenu/constants/item_end_padding = 8
+PopupMenu/constants/item_start_padding = 6
+PopupMenu/constants/v_separation = 6
+PopupMenu/styles/hover = SubResource("StyleBoxTexture_popuphover")
+PopupMenu/styles/labeled_separator_left = SubResource("StyleBoxLine_popupseparator")
+PopupMenu/styles/labeled_separator_right = SubResource("StyleBoxLine_popupseparator")
+PopupMenu/styles/panel = SubResource("StyleBoxTexture_popup")
+PopupMenu/styles/separator = SubResource("StyleBoxLine_popupseparator")
+RichTextLabel/colors/default_color = Color(0.95, 0.91, 0.8, 1)
+ScrollContainer/styles/panel = SubResource("StyleBoxEmpty_none")
+SpinBox/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+TabBar/colors/font_hovered_color = Color(1, 0.95, 0.8, 1)
+TabBar/colors/font_outline_color = Color(0.12, 0.06, 0, 0.9)
+TabBar/colors/font_selected_color = Color(1, 1, 0.745, 1)
+TabBar/colors/font_unselected_color = Color(0.82, 0.74, 0.56, 1)
+TabBar/constants/outline_size = 3
+TabBar/font_sizes/font_size = 17
+TabBar/fonts/font = SubResource("FontVariation_serif")
+TabBar/styles/tab_disabled = SubResource("StyleBoxTexture_tabinactive")
+TabBar/styles/tab_focus = SubResource("StyleBoxEmpty_none")
+TabBar/styles/tab_hovered = SubResource("StyleBoxTexture_tabhover")
+TabBar/styles/tab_selected = SubResource("StyleBoxTexture_tabactive")
+TabBar/styles/tab_unselected = SubResource("StyleBoxTexture_tabinactive")
+TabContainer/colors/font_hovered_color = Color(1, 0.95, 0.8, 1)
+TabContainer/colors/font_outline_color = Color(0.12, 0.06, 0, 0.9)
+TabContainer/colors/font_selected_color = Color(1, 1, 0.745, 1)
+TabContainer/colors/font_unselected_color = Color(0.82, 0.74, 0.56, 1)
+TabContainer/constants/outline_size = 3
+TabContainer/constants/side_margin = 2
+TabContainer/font_sizes/font_size = 17
+TabContainer/fonts/font = SubResource("FontVariation_serif")
+TabContainer/styles/panel = SubResource("StyleBoxTexture_tabpage")
+TabContainer/styles/tab_disabled = SubResource("StyleBoxTexture_tabinactive")
+TabContainer/styles/tab_focus = SubResource("StyleBoxEmpty_none")
+TabContainer/styles/tab_hovered = SubResource("StyleBoxTexture_tabhover")
+TabContainer/styles/tab_selected = SubResource("StyleBoxTexture_tabactive")
+TabContainer/styles/tab_unselected = SubResource("StyleBoxTexture_tabinactive")
+TooltipLabel/colors/font_color = Color(0.93, 0.88, 0.72, 1)
+TooltipLabel/colors/font_shadow_color = Color(0, 0, 0, 0.6)
+TooltipLabel/font_sizes/font_size = 16
+TooltipLabel/fonts/font = SubResource("FontVariation_serif")
+TooltipPanel/styles/panel = SubResource("StyleBoxTexture_tip")
+Tree/colors/font_color = Color(0.95, 0.91, 0.8, 1)
+Tree/colors/font_hovered_color = Color(1, 0.98, 0.9, 1)
+Tree/colors/font_selected_color = Color(1, 1, 1, 1)
+Tree/colors/guide_color = Color(0, 0, 0, 0)
+Tree/colors/relationship_line_color = Color(0, 0, 0, 0)
+Tree/constants/draw_guides = 0
+Tree/constants/draw_relationship_lines = 0
+Tree/constants/v_separation = 2
+Tree/icons/arrow = SubResource("AtlasTexture_treeopen")
+Tree/icons/arrow_collapsed = SubResource("AtlasTexture_treeclosed")
+Tree/styles/cursor = SubResource("StyleBoxEmpty_none")
+Tree/styles/cursor_unfocused = SubResource("StyleBoxEmpty_none")
+Tree/styles/focus = SubResource("StyleBoxEmpty_none")
+Tree/styles/hovered = SubResource("StyleBoxFlat_rowhover")
+Tree/styles/panel = SubResource("StyleBoxEmpty_pad")
+Tree/styles/selected = SubResource("StyleBoxTexture_rowselected")
+Tree/styles/selected_focus = SubResource("StyleBoxTexture_rowselected")
+VScrollBar/icons/decrement = SubResource("AtlasTexture_up")
+VScrollBar/icons/decrement_highlight = SubResource("AtlasTexture_uphover")
+VScrollBar/icons/decrement_pressed = SubResource("AtlasTexture_uppressed")
+VScrollBar/icons/increment = SubResource("AtlasTexture_down")
+VScrollBar/icons/increment_highlight = SubResource("AtlasTexture_downhover")
+VScrollBar/icons/increment_pressed = SubResource("AtlasTexture_downpressed")
+VScrollBar/styles/grabber = SubResource("StyleBoxTexture_throttle")
+VScrollBar/styles/grabber_highlight = SubResource("StyleBoxTexture_throttlehover")
+VScrollBar/styles/grabber_pressed = SubResource("StyleBoxTexture_throttlepressed")
+VScrollBar/styles/scroll = SubResource("StyleBoxTexture_scrolltrack")
+VScrollBar/styles/scroll_focus = SubResource("StyleBoxTexture_scrolltrack")
+VSeparator/constants/separation = 6
+VSeparator/styles/separator = SubResource("StyleBoxTexture_vseparator")
+Window/colors/title_color = Color(1, 0.96, 0.85, 1)
+Window/colors/title_outline_modulate = Color(0.25, 0.1, 0.02, 1)
+Window/constants/close_h_offset = 28
+Window/constants/close_v_offset = 24
+Window/constants/title_height = 26
+Window/constants/title_outline_size = 5
+Window/font_sizes/title_font_size = 18
+Window/fonts/title_font = SubResource("FontVariation_serif")
+Window/icons/close = SubResource("AtlasTexture_close")
+Window/icons/close_pressed = SubResource("AtlasTexture_closepressed")
+Window/styles/embedded_border = SubResource("StyleBoxTexture_window")
+Window/styles/embedded_unfocused_border = SubResource("StyleBoxTexture_windowunfocused")

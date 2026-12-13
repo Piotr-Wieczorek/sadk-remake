@@ -45,6 +45,8 @@
 !core.mapeditor.item.view.detailedgrid	Feines Raster
 !core.mapeditor.item.view.deposits	Vorkommen
 !core.mapeditor.item.view.doodads	Dekoration
+!core.mapeditor.item.view.blockingdoodads	Blockierende Dekoration
+!core.mapeditor.item.view.caves	Höhlen
 !core.mapeditor.item.view.animals	Tiere
 !core.mapeditor.item.view.ghost	Geisterobjekt (Hinzufügen)
 !core.mapeditor.item.view.fog	Nebel
@@ -54,7 +56,8 @@
 !core.mapeditor.item.tools.cursor	System-Mauszeiger
 !core.mapeditor.item.tools.statistics	Statistik…
 !core.mapeditor.item.moveto.centre	Kartenmitte
-!core.mapeditor.item.help.help	Hilfe
+!core.mapeditor.item.help.help	Handbuch
+!core.mapeditor.item.help.keys	Tasten und Maustasten
 !core.mapeditor.mode.add	Hinzufügen
 !core.mapeditor.mode.remove	Entfernen
 !core.mapeditor.mode.heights	Höhen

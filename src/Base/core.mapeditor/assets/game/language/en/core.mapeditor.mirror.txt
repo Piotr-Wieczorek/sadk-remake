@@ -8,6 +8,8 @@
 !core.mapeditor.mirror.starts	Start positions (one per copy)
 !core.mapeditor.mirror.harbours	Harbours and ship routes
 !core.mapeditor.mirror.zones	Environment zones
+!core.mapeditor.mirror.seam	Smooth the seam (cells)
+!core.mapeditor.mirror.seam.tip	Heights along the border between the original and its copies smoothed over this many cells on either side (0: not at all)
 !core.mapeditor.mirror.apply	Apply
 !core.mapeditor.mirror.symmetry	Symmetry
 !core.mapeditor.mirror.parts	Players

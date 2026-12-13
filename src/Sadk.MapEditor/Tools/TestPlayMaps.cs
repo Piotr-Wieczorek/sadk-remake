@@ -33,8 +33,8 @@ internal sealed record EditorStash(EditorSession Session, string? Mode, IReadOnl
 }
 
 /// <summary>
-/// Test play (docs/remake/map-editor.md §8): the edited map started as a free game without saving it, and back into the editor
-/// where it was left. The map is written as a package in memory (as Save writes it, without the preview) and served by a layer of
+/// Test play (docs/remake/map-editor.md §8): the edited map started as a free game without saving it, at once or after the free
+/// game's setup, and back into the editor where it was left. The map is written as a package in memory (as Save writes it, without the preview) and served by a layer of
 /// the file system of its own (<see cref="LayerName"/>, under <c>maps/</c>, above the saved maps so the edited state wins over a
 /// saved one of the same name); the match is <c>core.game.match</c> on it with <see cref="Slots"/> and the way back
 /// <c>core.mapeditor.resume</c>, which takes the session up again (<see cref="EditorStash"/>) with its history, mode, overlays and
@@ -106,7 +106,18 @@ internal static class TestPlayMaps
     /// The intent that starts the test play's match on a mounted package.
     /// </summary>
     public static string MatchIntent(string path, string slots) =>
-        $"core.game.match?map={Uri.EscapeDataString(path)}&slots={Uri.EscapeDataString(slots)}&back=core.mapeditor.resume&loading=true";
+        $"core.game.match?map={Uri.EscapeDataString(path)}&slots={Uri.EscapeDataString(slots)}&back={Back}&loading=true";
+
+    /// <summary>
+    /// The way back from a test play's match into the editor.
+    /// </summary>
+    public const string Back = "core.mapeditor.resume";
+
+    /// <summary>
+    /// What the free game's setup emits in place of <c>core.game.match</c> for a test play with setup (map-editor.md §8): the
+    /// editor's handler puts the session aside and starts the match.
+    /// </summary>
+    public const string StartIntent = "core.mapeditor.testplay.start";
 
     /// <summary>
     /// One file held in memory, at one logical path.

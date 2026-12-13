@@ -12,7 +12,9 @@ namespace Core.MapEditor;
 /// each built by what registered its id (<see cref="MapEditorParts.Regions"/>). core.mapeditor's own: the menu bar and the icon
 /// bar (the entries the mods declare), the left panel (the registered tabs), the current tool's panel and the status bar; a mod
 /// moves, sizes or drops a region by overlaying the screen file, and adds one by registering a builder and naming it there. The
-/// first versions use Godot's own controls; the game's look comes later without changing what the editor does (§2, the look).
+/// controls take the editor's look (<see cref="EditorLook"/>, View, Look: the game's or Godot's plain one), which the screen's root
+/// lays over the game's theme; the regions take its variations. The left panel's edge is dragged to widen it, its width kept in the
+/// editor's settings (<see cref="EditorSettings.LeftPanelWidth"/>; the screen file's width at first).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class EditorScreen : IDisposable
@@ -45,6 +47,9 @@ public sealed class EditorScreen : IDisposable
         this.mod = mod;
         this.context = context;
         context.Screen = this;
+        // the editor's look on its root alone: the screen, its dialogs and windows take it, the rest of the game keeps its theme
+        Look = new EditorLook(context.Mod.Settings);
+        ui.Theme = Look.Theme;
         root = new Control { Name = "Screen", MouseFilter = Control.MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         ui.AddChild(root);
@@ -65,6 +70,25 @@ public sealed class EditorScreen : IDisposable
     /// The control of a region, or null when the screen file does not place it or no builder is registered for it.
     /// </summary>
     public Control? Region(string id) => regions.GetValueOrDefault(id);
+
+    /// <summary>
+    /// The editor's look on the screen's root.
+    /// </summary>
+    public EditorLook Look { get; }
+
+    /// <summary>
+    /// The look the settings choose is shown (View, Look): the theme is filled again and the regions built again with its variations.
+    /// </summary>
+    public void ShowLook()
+    {
+        Look.Refresh();
+        Rebuild();
+    }
+
+    /// <summary>
+    /// The narrowest the left panel is dragged, in pixels (the remake's own).
+    /// </summary>
+    public static int LeftPanelLeast { get; set; } = 160;
 
     /// <summary>
     /// Shows or hides a region (the View menu).
@@ -178,9 +202,13 @@ public sealed class EditorScreen : IDisposable
             lefts.Insert(at, iconBar);
         }
         main.AddChild(middle);
-        foreach (var c in lefts) middle.AddChild(c);
-        middle.AddChild(centre);
-        foreach (var c in rights) middle.AddChild(c);
+        if (regions.GetValueOrDefault(LeftPanelId) is { } objectList && lefts.Contains(objectList)) Split(middle, lefts, objectList, centre);
+        else
+        {
+            foreach (var c in lefts) middle.AddChild(c);
+            middle.AddChild(centre);
+        }
+        foreach (var c in rights) (centre.GetParent() ?? middle).AddChild(c);
         foreach (var c in bottoms) main.AddChild(c);
         // over the top rows and the map view's corner, flush with the window's
         foreach (var c in windowCorners) root.AddChild(c.Control);
@@ -200,6 +228,39 @@ public sealed class EditorScreen : IDisposable
         int Room(bool right) => cornersShown.Where(c => c.Right == right && c.Control.Visible).Select(c => c.Width).DefaultIfEmpty(0).Max();
         header.AddThemeConstantOverride("margin_left", Room(false));
         header.AddThemeConstantOverride("margin_right", Room(true));
+    }
+
+    // the regions on the left in the first part of a split whose edge widens the left panel (the maintainer's tester, 2026-12-13: the
+    // object list's names were cut), the map view and the regions on the right in the second; the panel's width is kept in the
+    // settings, the screen file's width at first
+    void Split(HBoxContainer middle, List<Control> lefts, Control leftPanel, Control centre)
+    {
+        var split = new HSplitContainer
+        {
+            Name = "LeftSplit", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        var first = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        first.AddThemeConstantOverride("separation", 0);
+        var second = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        second.AddThemeConstantOverride("separation", 0);
+        int width = (int)leftPanel.CustomMinimumSize.X;
+        int kept = EditorSettings.Number(context.Mod.Settings, EditorSettings.LeftPanelWidth, 0);
+        if (kept > 0) width = kept;
+        leftPanel.CustomMinimumSize = new Vector2(Math.Min(LeftPanelLeast, width), leftPanel.CustomMinimumSize.Y);
+        leftPanel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        int others = 0;
+        foreach (var c in lefts)
+        {
+            first.AddChild(c);
+            if (c != leftPanel && c.Visible) others += (int)c.GetCombinedMinimumSize().X;
+        }
+        second.AddChild(centre);
+        split.AddChild(first);
+        split.AddChild(second);
+        split.SplitOffsets = [width + others];
+        split.DragEnded += () => EditorSettings.Put(context.Mod.Settings, EditorSettings.LeftPanelWidth, (int)leftPanel.Size.X);
+        middle.AddChild(split);
     }
 
     // the screen file's regions in their order
@@ -288,8 +349,9 @@ public sealed class EditorScreen : IDisposable
 
     PanelContainer MenuBar()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
-        var bar = new MenuBar { Flat = true };
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Bar };
+        // the game's look lights a menu's title as the match lights its MENU button (the theme's styles); plain draws it flat
+        var bar = new MenuBar { Flat = !Look.Game };
         panel.AddChild(bar);
         int index = 0;
         foreach (var menu in mod.Menus)
@@ -435,7 +497,7 @@ public sealed class EditorScreen : IDisposable
 
     PanelContainer IconBar()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Bar };
         // upright beside the object list (View, Toolbar), wrapping into a second column where the window is too low
         bool upright = EditorSettings.Text(context.Mod.Settings, EditorSettings.Toolbar, EditorSettings.ToolbarHorizontal)
             is EditorSettings.ToolbarBefore or EditorSettings.ToolbarAfter;
@@ -444,12 +506,27 @@ public sealed class EditorScreen : IDisposable
         foreach (var item in mod.Icons)
         {
             if (item.Separator && bar.GetChildCount() > 0) bar.AddChild(upright ? new HSeparator() : new VSeparator());
+            // the game's look draws the icons on round buttons, a mode's ringed while it is active; the plain look draws them flat
             var b = new Button
             {
-                Flat = true, ToggleMode = item.Mode is not null, FocusMode = Control.FocusModeEnum.None,
-                CustomMinimumSize = new Vector2(34, 34), ExpandIcon = true,
+                Flat = !Look.Game, ThemeTypeVariation = EditorVariations.IconButton, ToggleMode = item.Mode is not null,
+                FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Look.Game ? IconButtonSize : new Vector2(34, 34), ExpandIcon = true,
                 Disabled = !Offered(item.Emit, item.Params) || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode) is null),
             };
+            if (Look.Game && item.Mode is not null && Look.Theme.HasIcon(EditorVariations.MarkedIcon, EditorVariations.IconButton))
+            {
+                // centred on the button at its own size, as the round buttons' highlight stands (roundingamebuttonhighlight)
+                var ring = Look.Theme.GetIcon(EditorVariations.MarkedIcon, EditorVariations.IconButton);
+                var half = ring.GetSize() / 2;
+                var marked = new TextureRect
+                {
+                    Name = "Marked", Texture = ring, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+                    AnchorLeft = 0.5f, AnchorTop = 0.5f, AnchorRight = 0.5f, AnchorBottom = 0.5f,
+                    OffsetLeft = -half.X, OffsetTop = -half.Y, OffsetRight = half.X, OffsetBottom = half.Y,
+                };
+                b.AddChild(marked);
+            }
             // an entry the open map's format leaves out (map-editor.md §6.4): disabled, and its tooltip says why
             bool remakeOnly = context.Session.Format != MapFormat.Remake && (RemakeOnlyTarget(item.Emit, item.Params)
                 || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode)?.RemakeOnly == true));
@@ -472,11 +549,16 @@ public sealed class EditorScreen : IDisposable
         return panel;
     }
 
+    /// <summary>
+    /// The size of an icon of the icon bar in the game's look (the round buttons', 44 × 45).
+    /// </summary>
+    public static Vector2 IconButtonSize { get; set; } = new(44, 45);
+
     // ── Left panel (§4.2) ────────────────────────────────────────────────────────────────────────────────────────────
 
     PanelContainer LeftPanel()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Panel };
         var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         panel.AddChild(tabs);
         foreach (var t in MapEditorParts.Tabs.All)
@@ -498,10 +580,13 @@ public sealed class EditorScreen : IDisposable
 
     PanelContainer ToolPanel()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Panel };
         var box = new VBoxContainer();
         panel.AddChild(box);
-        toolTitle = new Label { Modulate = new Color(1, 0.85f, 0.5f) };
+        // the tool's name: in the game's look a subline of the game's (its Garamond role), else gold
+        toolTitle = new Label();
+        if (Look.Game) UiFonts.Style(toolTitle, GaramondRole.Subline);
+        else toolTitle.Modulate = new Color(1, 0.85f, 0.5f);
         box.AddChild(toolTitle);
         toolOptions = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         box.AddChild(toolOptions);
@@ -541,7 +626,7 @@ public sealed class EditorScreen : IDisposable
 
     PanelContainer StatusBar()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Hud };
+        var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Bar };
         panel.GuiInput += StatusInput;
         statusChooser = new PopupMenu { Name = "StatusFields", HideOnCheckableItemSelection = false };
         statusChooser.IdPressed += ChosenStatusField;
@@ -694,7 +779,11 @@ public sealed class EditorScreen : IDisposable
         ShowStatus();
         if (!all) return;
         foreach (var (b, item) in iconButtons)
-            if (item.Mode is not null) b.SetPressedNoSignal(context.ModeId == item.Mode);
+            if (item.Mode is not null)
+            {
+                b.SetPressedNoSignal(context.ModeId == item.Mode);
+                if (b.GetNodeOrNull<Control>("Marked") is { } ring) ring.Visible = b.ButtonPressed;
+            }
         foreach (var (menu, index, item) in checks) menu.SetItemChecked(index, IsChecked(item.Check!));
         ShowTool();
     }

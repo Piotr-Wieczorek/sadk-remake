@@ -49,6 +49,11 @@ public static class RenderGlobals
         // sun's disc in degrees (0: none)
         new("sadk_sky_zenith", GlobalType.Vec4, Vector4.Zero),
         new("sadk_sun_disc", GlobalType.Float, 0f),
+        // the sun's and the moon's pictures on the disc (graphics.xml <Sun>, <Moon>; EnvironmentRig.SetCelestials): x the sun's
+        // shown, y the moon's, z the moon's disc over the sun's
+        new("sadk_sun_tex", GlobalType.Sampler2D, default(Variant)),
+        new("sadk_moon_tex", GlobalType.Sampler2D, default(Variant)),
+        new("sadk_celestial", GlobalType.Vec3, Vector3.Zero),
         // time: the presentation clock, which stops when the game is paused (shaders read it instead of TIME)
         new("sadk_time", GlobalType.Float, 0f),
         new("sadk_real_time", GlobalType.Float, 0f),

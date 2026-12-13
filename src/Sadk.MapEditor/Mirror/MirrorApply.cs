@@ -37,22 +37,25 @@ namespace Core.MapEditor.Mirror;
 /// for the player its copy's start position becomes (<see cref="MirrorOwners"/>); one that does not fit, or whose player's tribe has
 /// no such building, is left out and listed.</item>
 /// </list>
-/// The environment zones follow in the same undo step (<see cref="MirrorZones"/>, called by the mode beside this).
-/// [TODO] A seam smoothed over a number of cells where a turned copy meets its original (map-editor.md §3.4, the heights' row).
+/// The environment zones follow in the same undo step (<see cref="MirrorZones"/>, called by the mode beside this). Where the heights
+/// were put down, the seams are smoothed over <see cref="MirrorRows.Seam"/> cells (<see cref="MirrorSeam"/>), and with
+/// <see cref="PasteOptions.Cliffs"/> the drawn cliffs of the copies' parts are replaced by the source part's, mirrored.
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class MirrorApply
 {
     /// <summary>
-    /// Puts the copies down in the open edit; returns what it did and what it left out.
+    /// Puts the copies down in the open edit; returns what it did and what it left out. With <paramref name="cliffs"/> (and
+    /// <see cref="PasteOptions.Cliffs"/>) the drawn cliffs between the copies' cells are replaced by the source part's, mirrored.
     /// </summary>
-    public static MirrorReport Run(MapEditing edit, IReadOnlyList<MirrorCopy> copies, PasteOptions o, MirrorRows rows)
+    public static MirrorReport Run(MapEditing edit, IReadOnlyList<MirrorCopy> copies, PasteOptions o, MirrorRows rows, CliffMarks? cliffs = null)
     {
         var world = edit.World;
         var navy = world.System<NavySystem>();
         var report = new MirrorReport();
+        if (!o.Cliffs) cliffs = null;
         // 1. read first
-        var pulled = copies.Select(c => MapCopy.CapturePairs(world, c.Vertices, c.Cells)).ToList();
+        var pulled = copies.Select(c => MapCopy.CapturePairs(world, c.Vertices, c.Cells, cliffs)).ToList();
         var starts = edit.StartPositions.ToList();
         var harbours = rows.Harbours
             ? edit.Harbours.Where(h => copies.Any(c => c.InSource(h.Cell))).Select(h => (h.Id, h.Type!, h.Cell)).ToList()
@@ -75,6 +78,7 @@ public static class MirrorApply
         {
             Clear(edit, c, o);
             MapCopy.ClearPlaced(edit, o, c.InTarget);
+            if (cliffs is not null) report.Done += MapCopy.ClearCliffs(edit, cliffs, c.Cells.Select(p => p.Target).ToHashSet());
         }
         var list = rows.Starts && copies.Any(c => c.Numbers is not null) ? MirrorStarts.List(edit, starts, copies, rows, report) : null;
         var owners = new MirrorOwners(list, copies.Count);
@@ -83,9 +87,11 @@ public static class MirrorApply
         {
             int copy = i;
             var placed = new PlacedPaste { Owner = (slot, _) => owners.Of(copy, slot) };
-            report.Done += pulled[i].PasteMapped(edit, default, o, null, placed, DirectionTurn.Of(copies[copy]));
+            report.Done += pulled[i].PasteMapped(edit, default, o, null, placed, DirectionTurn.Of(copies[copy]), cliffs);
             report.LeftOut.AddRange(placed.LeftOut);
         }
+        // the seams, on the heights the copies put down
+        if (rows.Seam > 0 && o.Height != HeightPaste.Off) report.Done += MirrorSeam.Smooth(edit, copies, rows.Seam);
 
         // 4. harbours and routes
         if (rows.Harbours && harbours.Count > 0)

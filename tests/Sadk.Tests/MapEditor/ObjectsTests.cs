@@ -241,6 +241,20 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     /// and cave of the converted installation belongs to some biome, and the Resources section's goods all exist.
     /// </summary>
     [Fact]
+    public void TheWaterSignIsObsolete()
+    {
+        // the geologist's water sign is obsolete (the maintainer's tester, 2026-12-13): the list leaves it out, a mod offers it again
+        var data = ShippedObjectData();
+        Assert.True(data.IsObsolete(BaseKinds.Doodad, "doodad_waterSign"));
+        Assert.False(data.IsObsolete(BaseKinds.Doodad, "doodad_coalSignS"));     // the coal sign stays
+        data.Add(XElement.Parse("<Objects><Obsolete kind=\"doodad\" key=\"doodad_waterSign\" remove=\"true\"/></Objects>"));
+        Assert.False(data.IsObsolete(BaseKinds.Doodad, "doodad_waterSign"));
+        if (!MatchKit.Available) return;
+        Assert.True(MatchKit.Registry.TryGet(BaseKinds.Doodad, "doodad_waterSign", out var sign));
+        Assert.Equal("Water", (sign.Definition as DoodadDef)?.Name);
+    }
+
+    [Fact]
     public void BiomesComeFromTheOriginalsNames()
     {
         var data = ShippedObjectData();

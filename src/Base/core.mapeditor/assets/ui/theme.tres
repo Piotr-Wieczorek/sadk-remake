@@ -1,0 +1,13 @@
+[gd_resource type="Theme" format=3]
+
+; core.mapeditor's part of the game's theme: the editor's type variations (Core.MapEditor.EditorVariations) on the game theme's,
+; as the plain look shows them (View, Look, Plain). The game's look (ui/mapeditor.tres) styles them anew on the editor's screen.
+; TooltipLabel is Godot's own tooltip text (as its default theme declares it), which the object list's tooltips with a picture
+; take too.
+
+[resource]
+MapEditorBar/base_type = &"Hud"
+MapEditorIconButton/base_type = &"Button"
+MapEditorMinimap/base_type = &"Hud"
+MapEditorPanel/base_type = &"Hud"
+TooltipLabel/base_type = &"Label"

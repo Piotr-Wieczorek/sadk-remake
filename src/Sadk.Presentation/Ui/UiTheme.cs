@@ -48,25 +48,54 @@ public static class UiTheme
     /// </summary>
     public static void Rebuild(VirtualFileSystem vfs, VfsResourceLoader loader)
     {
+        files = vfs;
+        layerLoader = loader;
         problems.Clear();
         var used = new List<string>();
+        var merged = Merge(vfs, loader, Path, problems, used);
+        // the layers are read before the shown theme is touched; Clear leaves the defaults, so those go back by hand
+        Clear(Current);
+        Current.MergeWith(merged);
+        Layers = used;
+    }
+
+    static VirtualFileSystem? files;
+    static VfsResourceLoader? layerLoader;
+
+    /// <summary>
+    /// A theme of a screen's own, made as <see cref="Current"/> is from every layer's file of <paramref name="path"/>, bottom to top,
+    /// each over what lies below it: the map editor's look (<c>ui/mapeditor.tres</c>), which its screen's root lays over the game's
+    /// theme. A file that is no theme is named in <paramref name="problems"/> and left out. Empty before the first
+    /// <see cref="Rebuild"/>, which names the file system.
+    /// </summary>
+    public static Theme Layered(string path, ICollection<string>? problems = null) =>
+        files is not null && layerLoader is not null ? Merge(files, layerLoader, path, problems, null) : new Theme();
+
+    static Theme Merge(VirtualFileSystem vfs, VfsResourceLoader loader, string path, ICollection<string>? problems, List<string>? used)
+    {
         var merged = new Theme();
-        foreach (var entry in vfs.FindAll(Path))
+        foreach (var entry in vfs.FindAll(path))
         {
             if (loader.LoadLayerFile(entry) is Theme layer)
             {
                 merged.MergeWith(layer);
-                used.Add(entry.Layer.Name);
+                used?.Add(entry.Layer.Name);
             }
-            else problems.Add($"{entry}: not a Theme resource; left out");
+            else problems?.Add($"{entry}: not a Theme resource; left out");
         }
-        // the layers are read before the shown theme is touched; Clear leaves the defaults, so those go back by hand
-        Current.Clear();
-        Current.DefaultFont = null;
-        Current.DefaultFontSize = -1;
-        Current.DefaultBaseScale = 0;
-        Current.MergeWith(merged);
-        Layers = used;
+        return merged;
+    }
+
+    /// <summary>
+    /// Empties a theme to be filled again, its defaults too (<c>Theme.Clear</c> leaves those), so the controls that show it follow
+    /// the refill.
+    /// </summary>
+    public static void Clear(Theme theme)
+    {
+        theme.Clear();
+        theme.DefaultFont = null;
+        theme.DefaultFontSize = -1;
+        theme.DefaultBaseScale = 0;
     }
 
     /// <summary>

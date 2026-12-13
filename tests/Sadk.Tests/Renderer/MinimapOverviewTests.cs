@@ -25,6 +25,22 @@ public sealed class MinimapOverviewTests
         Assert.Equal(new Vector3(102, 3, -76), target);
     }
 
+    [Fact]
+    public void TheBoxSpansTheWholeGroundNotOnlyTheCorners()
+    {
+        // the corners low (3 and 7), a mountain up to 90 and a sea floor down to -20 between them: the original's box (the corners
+        // alone) would cut the mountain at 7 + 49.9 by the near plane; the remake's eye stands over the mountain
+        var (eye, target, ex, ez) = MinimapOverviewCamera.Fit(new Vector3(2, 3, -1), new Vector3(202, 7, -151), -20, 90);
+        Assert.Equal(200f, ex, 4);
+        Assert.Equal(150f, ez, 4);
+        Assert.Equal(new Vector3(102, 140, -76), eye);
+        Assert.Equal(new Vector3(102, -20, -76), target);
+        // the far plane reaches the sea floor (160 below the eye) with room to spare; a flat map keeps the original's 200
+        Assert.Equal(210f, MinimapOverviewCamera.FarFor(eye, target), 4);
+        var (flatEye, flatTarget, _, _) = MinimapOverviewCamera.Fit(new Vector3(2, 3, -1), new Vector3(202, 7, -151));
+        Assert.Equal(MinimapOverviewCamera.Far, MinimapOverviewCamera.FarFor(flatEye, flatTarget), 4);
+    }
+
     [Theory]
     [InlineData(200f, 150f, 683, 512, true)]     // wider than deep: the depth takes 512 pixels, the width the rest
     [InlineData(150f, 200f, 512, 683, false)]

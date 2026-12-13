@@ -68,6 +68,36 @@ public sealed class MirrorMode : EditorMode
     SpinBox? fromX, fromY, toX, toY, atX, atY;
     CheckBox? inPlace;
 
+    /// <summary>
+    /// The widest seam the panel's slider offers, in cells (<see cref="MirrorRows.Seam"/>).
+    /// </summary>
+    public static int MaxSeam { get; set; } = 8;
+
+    /// <summary>
+    /// Mirror's choices kept between sessions and runs (<see cref="ToolMemory"/>): what to do, the symmetry, the rows of what it
+    /// applies to (start positions, harbours and routes, zones, the seam) and the flips of a part turned over; not the centre and the
+    /// rectangle, which belong to one map.
+    /// </summary>
+    internal static void Keep(EditorContext c)
+    {
+        var m = c.Memory;
+        m.Keep("mirror.turnpart", () => turning, v => turning = v);
+        m.Keep("mirror.symmetry", () => symmetry is { } s ? $"{s.Parts},{(s.Turned ? 1 : 0)},{s.Angle}" : null, v =>
+        {
+            var f = v.Split(',');
+            if (f.Length == 3 && int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parts)
+                && int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int angle)
+                && new MirrorSymmetry(parts, f[1] == "1", angle) is { IsValid: true } s)
+                symmetry = s;
+        });
+        m.Keep("mirror.starts", () => rows.Starts, v => rows.Starts = v);
+        m.Keep("mirror.harbours", () => rows.Harbours, v => rows.Harbours = v);
+        m.Keep("mirror.zones", () => rows.Zones, v => rows.Zones = v);
+        m.Keep("mirror.seam", () => rows.Seam, v => rows.Seam = Math.Min(v, MaxSeam));
+        m.Keep("mirror.turn.flipx", () => part.FlipX, v => part.FlipX = v);
+        m.Keep("mirror.turn.flipy", () => part.FlipY, v => part.FlipY = v);
+    }
+
     public MirrorMode(EditorContext context) : base(context)
     {
         panel = new PasteOptionsPanel(() => Context.Shaping.Paste, () => { }) { Context = context };
@@ -164,6 +194,9 @@ public sealed class MirrorMode : EditorMode
         }));
         box.AddChild(OptionRows.Check("!core.mapeditor.mirror.harbours", rows.Harbours, on => rows.Harbours = on));
         box.AddChild(OptionRows.Check("!core.mapeditor.mirror.zones", rows.Zones, on => rows.Zones = on));
+        var seam = OptionRows.Slider("!core.mapeditor.mirror.seam", 0, MaxSeam, () => rows.Seam, v => rows.Seam = v);
+        seam.TooltipText = "!core.mapeditor.mirror.seam.tip";
+        box.AddChild(seam);
         var apply = new Button { Text = "!core.mapeditor.mirror.apply" };
         apply.Pressed += Apply;
         box.AddChild(apply);
@@ -306,8 +339,11 @@ public sealed class MirrorMode : EditorMode
 
     static readonly Color Accent = new(0.98f, 0.78f, 0.35f);
 
-    // the chosen one of a row of toggles framed in the panel's accent colour
-    static readonly StyleBoxFlat ChosenStyle = ChosenFrame();
+    // the chosen one of a row of toggles framed in the panel's accent colour; made when first drawn, so the kept choices
+    // (Keep, from the editor's context) touch no Godot object
+    static StyleBoxFlat? chosenStyle;
+
+    static StyleBoxFlat ChosenStyle => chosenStyle is not null && GodotObject.IsInstanceValid(chosenStyle) ? chosenStyle : chosenStyle = ChosenFrame();
 
     static StyleBoxFlat ChosenFrame()
     {
@@ -801,7 +837,7 @@ public sealed class MirrorMode : EditorMode
         MirrorReport result = new();
         if (!Stroke("!core.mapeditor.mode.mirror", () =>
         {
-            result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows);
+            result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows, Context.Cliffs);
             // the zones inside the edit, so the step joins it: one Undo
             if (rows.Zones && Context.Session.Environment is { } env)
             {

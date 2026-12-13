@@ -29,6 +29,13 @@ public interface IEditorMode : IDisposable
     bool HasRadius => false;
 
     /// <summary>
+    /// The radius the mode works within when it has one (<see cref="HasRadius"/>), in steps of the detailed grid: the tools' shared
+    /// one (<see cref="ToolOptions.Radius"/>) unless the mode keeps its own (Cliff mode's eraser, which takes one edge at 0).
+    /// Ctrl + scroll, the cursor and the status bar use it.
+    /// </summary>
+    int Radius { get => 0; set { } }
+
+    /// <summary>
     /// Whether the mode uses Shift + scroll (Add turns the object under the cursor): the camera leaves it to the mode then.
     /// </summary>
     bool TakesShiftScroll => false;
@@ -73,6 +80,7 @@ public abstract class EditorMode : IEditorMode
     public virtual Control? Options() => null;
     public virtual string Help => "";
     public virtual bool HasRadius => false;
+    public virtual int Radius { get => Context.Tools.Radius; set => Context.Tools.Radius = value; }
     public virtual bool TakesShiftScroll => false;
     public virtual bool Input(InputEvent e, EditorPoint? at) => false;
 
@@ -124,7 +132,7 @@ public abstract class EditorMode : IEditorMode
     /// as far as the tools reach (<see cref="EditorContext.Reach"/>).
     /// </summary>
     protected virtual MeshInstance3D? MakeCursor(EditorPoint at) =>
-        GroundMarks.VertexHexagon(Context, at.Vertex, HasRadius ? Context.Tools.Radius : 0, CursorColour, reach: Context.Reach);
+        GroundMarks.VertexHexagon(Context, at.Vertex, HasRadius ? Radius : 0, CursorColour, reach: Context.Reach);
 
     /// <summary>
     /// The cursor drawn again on the next frame (an option it shows changed).
@@ -133,7 +141,7 @@ public abstract class EditorMode : IEditorMode
 
     void DrawCursor(EditorPoint? at)
     {
-        int radius = HasRadius ? Context.Tools.Radius : 0;
+        int radius = HasRadius ? Radius : 0;
         if (drawn.At?.Vertex == at?.Vertex && drawn.Radius == radius && drawn.Version == cursorVersion) return;
         drawn = (at, radius, cursorVersion);
         cursor?.QueueFree();

@@ -509,7 +509,7 @@ map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 | Group | Globals |
 |---|---|
 | light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum`; `sadk_map_light_color`, `sadk_map_ambient` (the map's own light without its environment zones, for the orthographic pictures of the whole map: a material reads `SADK_LIGHT_COLOR`, `SADK_AMBIENT`, which pick the view's, §8.5) |
-| fog and sky | `sadk_fog_start`, `sadk_fog_end`, `sadk_background`, `sadk_sky_tex`, `sadk_sky_rot`, `sadk_sky_apex`; `sadk_sky_zenith` (the map's sky colour overhead, alpha its weight over the remake's gradient), `sadk_sun_disc` (the sun's disc in degrees, 0 none; §11.3) |
+| fog and sky | `sadk_fog_start`, `sadk_fog_end`, `sadk_background`, `sadk_sky_tex`, `sadk_sky_rot`, `sadk_sky_apex`; `sadk_sky_zenith` (the map's sky colour overhead, alpha its weight over the remake's gradient), `sadk_sun_disc` (the sun's disc in degrees, 0 none; §11.3), `sadk_sun_tex`, `sadk_moon_tex`, `sadk_celestial` (the sun's and the moon's pictures of `graphics.xml`, whether each is shown, the moon's disc over the sun's; §11.3) |
 | water colour | core.game's own (`MapEnvironmentLayer.Globals`): `sadk_water_tint` (the map's water colour baked over the map, premultiplied, strength in alpha), `sadk_water_tint_map` (its mapping from the original's x, z), `sadk_water_tint_on` (§11.3) |
 | time | `sadk_time` (simulation-scaled presentation time; stops when the game is paused), `sadk_real_time`, `sadk_tick_alpha` |
 | map | `sadk_map_rect`, `sadk_water_level` (from the geometry; the viewer's shaders default to −0.1), `sadk_height_scale` |
@@ -708,7 +708,9 @@ was not traced.
   match's world, rendered once with `UpdateMode.Once`: its camera's cull mask is `RenderLayers.Overview` (bit 10, set by the
   terrain chunks, the water meshes and the batches of map objects drawn at detail 0) plus the shadowless sun and the marker
   `RenderLayers.OverviewMarker` (bit 18), by which the shaders drop the fog, the fog of war and the mirror
-  (`shaders/sadk/overview.gdshaderinc`). It shows the map's own light, not that of the environment zone the camera is in, as
+  (`shaders/sadk/overview.gdshaderinc`). Its camera's box spans the ground's whole height range (the terrain blocks' bounds)
+  and its far plane reaches the lowest ground; the original's box takes only the two corner cells' heights, so ground more than
+  49.9 above the higher corner is cut by the near plane (`MinimapOverviewCamera`, a UI bug fixed outright). It shows the map's own light, not that of the environment zone the camera is in, as
   does the map editor's preview (the original's picture takes the zone's over the whole map). The map objects out of the
   main view are held in their batches for the frame of the render (`ObjectLayer.HoldAll`).
 - Object previews in the UI (a building in its panel) render through one shared preview `SubViewport`.
@@ -1326,9 +1328,14 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   sun's direction follows the hour's heading and elevation (`MapEnvData::ApplyToDevice` S 006ae3a0's formula); the sky dome
   is set only when it changes. The player's option off (`CoreGameSettings.DayRuns`): the map's own light.
 - **The sky's values**: the exposure (the tone map's, both environments), the sky's colour overhead (`sadk_sky_zenith`, mixed
-  over the remake's gradient in `sky/layer.gdshaderinc`) and the sun's disc (`sky_sun`: a disc of the given size with a soft
-  rim and a glow, in the sunlight's colour), blended at the focus over the zones by the original's rule
-  (`MapExtras.At`, the same weights as §11.2).
+  over the remake's gradient in `sky/layer.gdshaderinc`) and the sun's disc (`sky_sun`: a disc of the given size in the
+  sunlight's colour, showing the picture of `graphics.xml`'s `<Sun>`, or a drawn disc with a soft rim and a glow where there is
+  none), blended at the focus over the zones by the original's rule (`MapExtras.At`, the same weights as §11.2). The moon
+  (`graphics.xml`'s `<Moon>`) stands opposite the sun and shows while the sun is below the horizon, its disc the sun's times the
+  moon's size over the sun's (9 / 30 in the shipped file). The original loads both pictures and hands the sizes to its sky
+  renderer (`CEnviromentMgr::CreateCelestialTextures` S 00683c90, the constructor S 00685169) but draws neither
+  (`RenderSkydome` S 00683e50 draws the dome alone) [inferred: no other reader found]; the remake draws them with the disc, which
+  is off unless the map gives it a size (`EnvironmentRig.SetCelestials`).
 - **Water colour**: baked on the CPU over the whole map (`MapExtras.WaterTint`: one texel per two vertex steps, at most 512 a
   side, the zones' weights at each texel), again only when a water colour, a zone's place, size or curve changes; the water's
   shaders (`water/common.gdshaderinc` through `water/tint.gdshaderinc`) move the look's colour toward it by its strength and
@@ -1375,6 +1382,11 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   `EntityAdded.Direction` and `EntityTurned`) stands at that yaw instead of the drawn one [implemented]. The four draws are taken all
   the same, so its scales and every object after it stay as they are without it. It is the instance's own transform in its batch
   (`ObjectLayer.Turn`): no draw call, no node and no material more, and a turn writes one instance.
+- **Hidden by a test** (`ObjectLayer.Hide`, for a tool such as the map editor's View menu, [map-editor.md](map-editor.md) §3
+  View): a test of the map object records (their list, deposit, doodad, spawn point, …, their type's id, their element) that
+  hides every record it holds true while it is registered, a record placed later included; a hidden record leaves its batch
+  (as one out of view) and stays out of a render's held batches. No kind is named in the layer: the test is the caller's
+  [implemented].
 - **Kinds by the element's `type`** instead of names in code: `mapobject.tree` (growth scale `(min(1, 3g), g,
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`

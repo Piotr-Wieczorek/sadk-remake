@@ -19,3 +19,4 @@ src/Sadk.Game/base/
 # Godot's source generators for source mods, copied from their package into the game folder's sdk/
 src/Sadk.Game/sdk/
 src/Sadk.Game/profiles/
+src/Base/core.mapeditor/assets/mapeditor/handbook/pictures/

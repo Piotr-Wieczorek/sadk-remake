@@ -31,6 +31,7 @@
 !core.mapeditor.file.rendered	{0} gerendert ({1} × {2}).
 !core.mapeditor.file.renderfailed	Die Karte konnte nicht gerendert werden.
 !core.mapeditor.item.file.testplay	Probespiel
+!core.mapeditor.item.file.testplaysetup	Probespiel mit Einstellungen…
 !core.mapeditor.testplay.nostarts	Die Karte hat keine Startposition zum Spielen.
 !core.mapeditor.moveto.player	Spieler {0}
 !core.mapeditor.moveto.atplayer	An der Startposition von Spieler {0} ({1}, {2}).
@@ -243,4 +244,4 @@
 !core.mapeditor.help.mouse.rightbar.what	die Felder der Statusleiste wählen; ein Feld auf ein anderes ziehen, um es zu verschieben
 !core.mapeditor.help.modes	Modi
 !core.mapeditor.help.menus	Menüs
-!core.mapeditor.help.handbook	Das Handbuch des Editors kommt mit einer späteren Version.
+!core.mapeditor.help.nohandbook	Das Handbuch hat keine Seite: {0}

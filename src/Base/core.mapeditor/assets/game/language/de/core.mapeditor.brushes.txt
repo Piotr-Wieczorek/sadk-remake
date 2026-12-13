@@ -1,0 +1,33 @@
+// Texte von core.mapeditor für den Pinseleditor (Schlüssel TAB Text); {0}, {1}, ... füllt der Code
+!core.mapeditor.brusheditor	Pinseleditor
+!core.mapeditor.item.edit.brusheditor	Pinseleditor…
+!core.mapeditor.brusheditor.open	Pinseleditor…
+!core.mapeditor.brusheditor.open.tip	Den gewählten Pinsel ändern: was er malt, die Stärke jeder Kategorie und das Gewicht jedes Eintrags (Strg + B)
+!core.mapeditor.brusheditor.brushes	Pinsel
+!core.mapeditor.brusheditor.objects	Objekte
+!core.mapeditor.brusheditor.search	In allen Biomen suchen
+!core.mapeditor.brusheditor.tree.tip	Einen Eintrag auf den Pinsel ziehen, doppelt anklicken oder Hinzufügen drücken
+!core.mapeditor.brusheditor.add	Zum Pinsel hinzufügen
+!core.mapeditor.brusheditor.added	{0} zu {1} hinzugefügt
+!core.mapeditor.brusheditor.already	{0} ist schon im Pinsel
+!core.mapeditor.brusheditor.notpaintable	Diesen Eintrag kann ein Pinsel nicht malen
+!core.mapeditor.brusheditor.drop	Einträge der Objektliste hierher ziehen
+!core.mapeditor.brusheditor.nobrush	Kein Pinsel gewählt: wähle links einen oder lege einen neuen an
+!core.mapeditor.brusheditor.origin.base	Ein Pinsel des Spiels oder eines Mods: deine erste Änderung legt deine eigene Kopie unter seinem Namen an.
+!core.mapeditor.brusheditor.origin.changed	Deine geänderte Kopie eines Pinsels des Spiels oder eines Mods: Zurücksetzen bringt dessen Pinsel zurück.
+!core.mapeditor.brusheditor.origin.user	Dein Pinsel, in deinem Benutzerordner.
+!core.mapeditor.brusheditor.scatter.note	Die Streuung des Originals: die Zahl eines Objekts ist die Chance, dass es ausgelassen wird; die Kategorien haben keine Stärke.
+!core.mapeditor.brusheditor.strength	Stärke
+!core.mapeditor.brusheditor.strength.tip	Wie viele der Plätze im Kreis einen Eintrag dieser Kategorie bekommen (mit der Wahrscheinlichkeit der Werkzeuge)
+!core.mapeditor.brusheditor.weight.tip	Das Gewicht des Eintrags: wie oft er gegen die anderen Einträge der Kategorie gezogen wird
+!core.mapeditor.brusheditor.leftout.tip	Die Chance, dass die Streuung des Originals das Objekt auslässt (0 bis 1)
+!core.mapeditor.brusheditor.share.tip	Der Anteil des Eintrags an seiner Kategorie
+!core.mapeditor.brusheditor.placed.tip	Die Chance, dass das Objekt gesetzt wird
+!core.mapeditor.brusheditor.removecategory	Die ganze Kategorie aus dem Pinsel nehmen
+!core.mapeditor.brusheditor.missing	{0} Einträge dieses Pinsels gibt es im Spiel nicht (ein Mod, der nicht geladen ist?): sie bleiben erhalten, werden aber nicht gemalt
+!core.mapeditor.brusheditor.reset	Zurücksetzen
+!core.mapeditor.brusheditor.reset.done	Der Pinsel ist wieder so, wie das Spiel oder der Mod ihn hat
+!core.mapeditor.brusheditor.deleted	Pinsel gelöscht
+!core.mapeditor.brusheditor.size.tip	Die Streuung des Originals: der Abstand zwischen zwei gesetzten Objekten
+!core.mapeditor.brusheditor.savefailed	Der Pinsel ließ sich nicht speichern: {0}
+!core.mapeditor.brushes.source.changed	geändert

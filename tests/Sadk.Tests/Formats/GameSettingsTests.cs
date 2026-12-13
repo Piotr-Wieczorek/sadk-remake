@@ -23,7 +23,7 @@ public class GameSettingsTests
                 <Graphics>
                   <Map scaling="2 0.002 1.5"/>
                   <Landscape><Transitions><Transition texture="[data]\map\transitions\t0.dds"/></Transitions></Landscape>
-                  <Enviroment><Cubemap texture="[data]\enviroment\cube_1.dds"/><Skydome name="Clouds" texture="[data]\enviroment\sky.dds" rotation="90"/></Enviroment>
+                  <Enviroment><Cubemap texture="[data]\enviroment\cube_1.dds"/><Skydome name="Clouds" texture="[data]\enviroment\sky.dds" rotation="90"/><Sun texture="[data]\enviroment\sun.tga" size="30.0"/><Moon texture="[data]\enviroment\moon.dds" size="9"/></Enviroment>
                   <Water phaseSpeed0="0.1 0.2"><WaterProperty name="Default" waterColor="0.1 0.2 0.3" normalMap0="[data]\map\textures\w.dds"/></Water>
                 </Graphics>
                 """),
@@ -38,6 +38,8 @@ public class GameSettingsTests
         Assert.Equal(new[] { @"[data]\map\transitions\t0.dds" }, s.Transitions);
         Assert.Equal(@"[data]\enviroment\cube_1.dds", s.EnvironmentCube);
         Assert.Equal(("Clouds", @"[data]\enviroment\sky.dds", 90f), s.Skydomes.Single());
+        Assert.Equal((@"[data]\enviroment\sun.tga", 30f), s.Sun);
+        Assert.Equal((@"[data]\enviroment\moon.dds", 9f), s.Moon);
         Assert.Equal("Default", s.WaterPresets.Single().Name);
         Assert.Equal(new[] { 0.1f, 0.2f, 0.3f }, s.WaterPresets.Single().WaterColor);
         // a second <Pattern> of a known name is ignored (TerrainPatterns_RegisterFromXml S 006bade0); file order = rank

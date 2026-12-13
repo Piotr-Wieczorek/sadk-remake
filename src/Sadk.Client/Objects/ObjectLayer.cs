@@ -25,6 +25,25 @@ public sealed class MapObjectRecord
     /// </summary>
     public string Source { get; init; } = "";
 
+    /// <summary>
+    /// The map list the object belongs to (a deposit, a doodad, a spawn point, …), or null for one added with a transform
+    /// (<see cref="ObjectLayer.AddObject"/>).
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public MapObjectList? List { get; internal set; }
+
+    /// <summary>
+    /// The original id of its type (a deposit's, doodad's or spawn point type's registry id), or −1.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public int TypeId { get; internal set; } = -1;
+
+    /// <summary>
+    /// Whether a hide (<see cref="ObjectLayer.Hide"/>) keeps it out of its batches: not drawn, wherever the camera looks.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool Hidden { get; internal set; }
+
     public Transform3D Transform { get; internal set; }
     public (int X, int Y) Region { get; internal set; }
 
@@ -113,6 +132,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     long bookkeeping;
     // holds of every object in its batches (HoldAll): while one is held the notifiers' reports wait
     int holds;
+    // the hides: each picks objects that are not drawn while it stands (Hide); kept across Clear and Show
+    readonly List<Func<MapObjectRecord, bool>> hides = new();
 
     public string Name => "core.game.objects";
 
@@ -224,6 +245,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         var r = records[o.Id];
         r.Yaw = o.Yaw;
         r.DrawnYaw = o.DrawnYaw;
+        r.List = request.List;
+        r.TypeId = request.TypeId;
+        if (hides.Count > 0) SetHidden(r, IsHidden(r));
     }
 
     // a placed object turned to the direction the map gives it, or back to its draw's: its instance alone changes
@@ -640,6 +664,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
                 r.ShadowBatch = BatchOf(v, r.Region, true);
                 r.ShadowBatch.Join(transform);
             }
+            if (hides.Count > 0) r.Hidden = IsHidden(r);
             if (Slotted(r)) Slot(r);
             if (useVisibility && notifiers is not null) r.View = notifiers.Track(r);
             if (v.Fx.Mirror) mirrorDirty = true;
@@ -676,11 +701,65 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(r.Transform * v.Bounds, r.Transform.Origin.Y));
     }
 
-    // whether the object is drawn: it has a visual and is in view, or has no notifier
-    static bool Drawn(MapObjectRecord r) => r.Visual is not null && (r.View?.Drawn ?? true);
+    // whether the object is drawn: it has a visual, no hide picks it, and it is in view or has no notifier
+    static bool Drawn(MapObjectRecord r) => r.Visual is not null && !r.Hidden && (r.View?.Drawn ?? true);
 
-    // whether the object holds its slots: it is drawn, or every object is held (HoldAll)
-    bool Slotted(MapObjectRecord r) => r.Visual is not null && (holds > 0 || Drawn(r));
+    // whether the object holds its slots: it is drawn, or every object is held (HoldAll) and no hide picks it
+    bool Slotted(MapObjectRecord r) => r.Visual is not null && !r.Hidden && (holds > 0 || Drawn(r));
+
+    /// <summary>
+    /// Hides the objects <paramref name="which"/> picks (a kind of map object, docs/remake/map-editor.md §3, View: the editor's
+    /// Deposits and Doodads), wherever the camera looks, until the returned handle is disposed: they leave their batches as objects
+    /// out of view do (renderer.md §4.7) and keep everything else (their place, their notifier, their decal). Objects added later
+    /// are asked too. Hides stack: an object is drawn when none picks it. The test sees the record (<see cref="MapObjectRecord.List"/>,
+    /// <see cref="MapObjectRecord.TypeId"/>, <see cref="MapObjectRecord.Kind"/>, …), so no kind is named here:
+    /// <code><![CDATA[
+    /// ctx.Own(objects.Hide(r => r.List == MapObjectList.Deposit));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IDisposable Hide(Func<MapObjectRecord, bool> which)
+    {
+        hides.Add(which);
+        Rehide();
+        return new HideHandle(this, which);
+    }
+
+    sealed class HideHandle(ObjectLayer layer, Func<MapObjectRecord, bool> which) : IDisposable
+    {
+        bool done;
+
+        public void Dispose()
+        {
+            if (done) return;
+            done = true;
+            layer.hides.Remove(which);
+            layer.Rehide();
+        }
+    }
+
+    bool IsHidden(MapObjectRecord r)
+    {
+        foreach (var h in hides)
+            if (h(r)) return true;
+        return false;
+    }
+
+    void Rehide()
+    {
+        foreach (var r in records.Values) SetHidden(r, IsHidden(r));
+    }
+
+    // a record hidden or shown again: its slots follow
+    void SetHidden(MapObjectRecord r, bool hidden)
+    {
+        if (r.Hidden == hidden) return;
+        bool was = Slotted(r);
+        r.Hidden = hidden;
+        bool now = Slotted(r);
+        if (was && !now) Unslot(r);
+        else if (!was && now) Slot(r);
+    }
 
     /// <summary>
     /// Puts every object with a visual into its batches until <see cref="ReleaseAll"/>, whether the main camera sees it or not:
@@ -692,7 +771,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         if (holds++ > 0) return;
         foreach (var r in records.Values)
-            if (r.Visual is not null && !Drawn(r)) Slot(r);
+            if (r.Visual is not null && !r.Hidden && !Drawn(r)) Slot(r);
     }
 
     /// <summary>
@@ -702,7 +781,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         if (holds == 0 || --holds > 0) return;
         foreach (var r in records.Values)
-            if (r.Visual is not null && !Drawn(r)) Unslot(r);
+            if (r.Visual is not null && !r.Hidden && !Drawn(r)) Unslot(r);
     }
 
     // the object's slots in its batches: drawn
@@ -730,8 +809,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
 
     void Apply(MapObjectRecord r, ViewChange change)
     {
-        // while every object is held, the view's state alone changes; ReleaseAll slots by it
-        if (change == ViewChange.None || holds > 0) return;
+        // while every object is held, the view's state alone changes; ReleaseAll slots by it; a hidden object stays out
+        if (change == ViewChange.None || holds > 0 || r.Hidden) return;
         changes++;
         if (change == ViewChange.Show) Slot(r);
         else Unslot(r);

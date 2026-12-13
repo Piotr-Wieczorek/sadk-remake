@@ -30,6 +30,7 @@
 !core.mapeditor.import.reason.ground	{0} ({2}) on ground that holds none: {1} cells
 !core.mapeditor.import.reason.missing	{0}, which AdK has not: {1} ({2})
 !core.mapeditor.import.reason.setup	{0}, left to the match setup: {1} (player → DnG nation: {2})
+!core.mapeditor.import.reason.obsolete	{0} the editor no longer offers, left off: {1} ({2})
 !core.mapeditor.import.offer	Swap objects with the preset "{0}"…
 !core.mapeditor.swap.preset.dng.gems	DnG: gold to gemstones
 !core.mapeditor.swap.preset.dng.salt	DnG: granite to salt

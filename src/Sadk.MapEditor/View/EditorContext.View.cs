@@ -12,6 +12,17 @@ public sealed partial class EditorContext
     S2mMap? snapshot;
 
     /// <summary>
+    /// The tests of the kinds of map object the View menu shows and hides (<see cref="EditorOverlays.RegisterKind"/>), by the entry's
+    /// id, made when the editor opened.
+    /// </summary>
+    internal Dictionary<string, Func<Core.Game.Rendering.Objects.MapObjectRecord, bool>> KindTests { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The hides of the kinds switched off, by the entry's id (<see cref="Core.Game.Rendering.Objects.ObjectLayer.Hide"/>).
+    /// </summary>
+    internal Dictionary<string, IDisposable> KindHides { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Whether the overlay of an id is switched on (the View menu's check boxes, <see cref="MapEditorParts.Overlays"/>): a mode
     /// that draws something only while an overlay is on asks here (Add's ghost object, <see cref="EditorOverlays.GhostId"/>).
     /// </summary>

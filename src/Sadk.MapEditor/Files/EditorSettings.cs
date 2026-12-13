@@ -9,7 +9,7 @@ namespace Core.MapEditor;
 /// of Render map (§3.1), where the icon bar stands (§2, View), and whether trees and stones go on any land (§4.2).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class EditorSettings : ISettingsStage
+public sealed partial class EditorSettings : ISettingsStage
 {
     /// <summary>
     /// The maps opened or saved last, newest first, their logical paths separated by <c>|</c> (File: the four maps opened last).
@@ -68,7 +68,15 @@ public sealed class EditorSettings : ISettingsStage
         s.Int(RenderHeight, 2048, user, "Render map: height");
         s.String(Toolbar, ToolbarHorizontal, user, "Where the icon bar stands");
         s.Bool(DepositsOnAnyLand, true, user, "Trees and stones on any land");
+        DeclareLook(s, user);
+        DeclareTools(s, user);
     }
+
+    // the settings of the editor's look (the panels' sizes) and of its tools (the View menu's choices, the modes' options), each
+    // declared in its own part of this class (EditorSettings.Look.cs, EditorSettings.Tools.cs)
+    partial void DeclareLook(ModSettings s, SettingScope scope);
+
+    partial void DeclareTools(ModSettings s, SettingScope scope);
 
     /// <summary>
     /// The maps opened last, newest first.

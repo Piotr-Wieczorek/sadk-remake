@@ -50,9 +50,11 @@ public sealed class DngMap
 /// </list>
 /// The section versions and the layout are those of the S2-modders' description of DnG's map file (<c>s2-map-format</c>,
 /// <c>src/logic.rs</c> <c>MapFile</c> and the files it names; no licence: read as a description, nothing of its code taken) and of
-/// DnG-AdK-Mapedit's reader (<c>DnG_AdK_Mapedit.cs</c>, public domain) [inferred: no DnG map has been read yet]. The tags are
-/// checked by name, so a DnG map of another layout fails at its first differing section. A saved game of DnG (<see cref="DngMap.FileType"/>
-/// 1) goes on with the save's logic after the ambients and is refused.
+/// DnG-AdK-Mapedit's reader (<c>DnG_AdK_Mapedit.cs</c>, public domain), confirmed by DnG's map pack (all of its 200 maps, in DnG's container, map info 7 or 8, read to their end and convert; the maintainer's sample folder, 2026-12-13). The tags are
+/// checked by name, so a DnG map of another layout fails at its first differing section. The map info's type 1 is AdK's saved game,
+/// but DnG's own map pack ships scripted maps of type 1 in the map's layout (the portal maps: "Atoll Portal", "Mastermind", …), so
+/// a file is a map when it reads to its end in this layout, whatever its type; a saved game of DnG goes on with the save's logic
+/// and fails, and a file of type 1 that fails is reported as one [known: eight of the pack's 200 maps are of type 1, 2026-12-13].
 /// </summary>
 public static class DngMapReader
 {
@@ -90,13 +92,19 @@ public static class DngMapReader
         var r = new TaggedReader(plain);
         var m = new S2mMap { GameFileVersion = 0 };
         S2mReader.ReadMapInfo(r, m.Info);
-        if (m.Info.MapType == 1) throw r.Fail("a saved game of DnG, not a map");
-        S2mReader.ReadLogic(r, m);
-        S2mReader.ReadMapSystem(r, m);
-        S2mReader.ReadResources(r, m);
-        S2mReader.ReadDoodads(r, m, doodadHasLifetime);
-        S2mReader.ReadAmbients(r, m);
-        r.ExpectZeroTail();
+        try
+        {
+            S2mReader.ReadLogic(r, m);
+            S2mReader.ReadMapSystem(r, m);
+            S2mReader.ReadResources(r, m);
+            S2mReader.ReadDoodads(r, m, doodadHasLifetime);
+            S2mReader.ReadAmbients(r, m);
+            r.ExpectZeroTail();
+        }
+        catch (InvalidDataException e) when (m.Info.MapType == 1)
+        {
+            throw new InvalidDataException($"a saved game of DnG, not a map ({e.Message})", e);
+        }
         return new DngMap { Map = m };
     }
 }

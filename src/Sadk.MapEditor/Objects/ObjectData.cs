@@ -38,6 +38,7 @@ public sealed class ObjectData
     readonly List<string> resources = new();
     readonly Dictionary<string, Color> colours = new();
     readonly Dictionary<(string Kind, string Key), HashSet<string>> explicitBiomes = new();
+    readonly HashSet<(string Kind, string Key)> obsolete = new();
 
     /// <summary>
     /// The biomes, in their order.
@@ -54,6 +55,19 @@ public sealed class ObjectData
     /// <c>colour</c> in the file (<c>#rrggbb</c>; a later file's replaces it), null when no file gives one.
     /// </summary>
     public Color? ColourOf(string good) => colours.TryGetValue(good, out var c) ? c : null;
+
+    /// <summary>
+    /// The entries the object list does not offer and an import leaves off the map (<c>&lt;Obsolete kind="…" key="…"/&gt;</c>):
+    /// their registry kinds and keys.
+    /// </summary>
+    public IReadOnlySet<(string Kind, string Key)> Obsolete => obsolete;
+
+    /// <summary>
+    /// Whether an entry is obsolete (<see cref="Obsolete"/>).
+    /// </summary>
+    /// <param name="kind">the registry kind (<c>doodad</c>, …)</param>
+    /// <param name="key">the entry's key</param>
+    public bool IsObsolete(string kind, string key) => obsolete.Contains((kind, key));
 
     /// <summary>
     /// Reads every layer's file, the lowest first.
@@ -97,6 +111,12 @@ public sealed class ObjectData
             int at = biomes.FindIndex(x => x.Id == id);
             if (at >= 0) biomes[at] = biome;
             else biomes.Add(biome);
+        }
+        foreach (var o in root.Elements("Obsolete"))
+        {
+            if ((string?)o.Attribute("kind") is not { Length: > 0 } kind || (string?)o.Attribute("key") is not { Length: > 0 } key) continue;
+            if ((bool?)o.Attribute("remove") ?? false) obsolete.Remove((kind, key));
+            else obsolete.Add((kind, key));
         }
         foreach (var e in root.Elements("Entry"))
         {

@@ -754,7 +754,8 @@ drawn again after every edit:
   cells), resources (ground resources by good, alpha by amount), building spots (the game's construction icons where a
   building of each size may stand, every cell counted as a player's; in blue a dash on every water cell a waterway may
   cross, the game's `net.waterStreet` rule), the logical grid (the cells), the detailed grid (the vertices, around the
-  cursor), animals, the ghost object, fog, and whether the overlays are drawn through the hills.
+  cursor), deposits, doodads, blocking doodads, caves and animals (each kind hidden while its entry is off), the ghost object,
+  fog, and whether the overlays are drawn through the hills. What the View menu shows is kept for the next session.
 - **View, Map data** (a window; overlays `core.mapeditor.overlay.data.<key>`): the viewer's layers of what the map stores,
   drawn from the map as Save would write it. Grid bits (sadk-resurrected `docs/map-format.md` §5.4: `blocked`, `water`,
   `shore`, `mining`, `cliff`, `depositbit`, `buildable`, `logicobject`, `dockbit`, `harborbit`, `exitbit`, `routebit`,
@@ -802,10 +803,14 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.recent {index}` | one of the four maps opened last |
 | `core.mapeditor.render {width?, height?, file?, overlays?}` | Render map (§3.1) into a PNG |
 | `core.mapeditor.testplay`, `.resume` | test play (§8, F5) and the way back from the match |
+| `core.mapeditor.testplay.setup` | test play with the free game's setup first (§8, Shift + F5); its Start emits `core.mapeditor.testplay.start` with `core.game.match`'s parameters |
 | `core.mapeditor.mapdata` | the window of the map's data layers |
 | `core.mapeditor.dialog {id}` | opens an Edit or Generate dialog (`MapEditorParts.Dialogs`: `core.mapeditor.swap`, `.logic`, `.heightmap`, …) |
 | `core.mapeditor.dialog.collect {id}`, `.apply {id}`, `.close {id}`, `.preset {id, preset}` | the open dialog's buttons and its presets row, for script flows |
-| `core.mapeditor.check`, `.statistics`, `.help` | Check map, Statistics, the key list (F1) |
+| `core.mapeditor.dialog {id=core.mapeditor.brusheditor}` | the brush editor (Edit, Brush editor, Ctrl + B; map-editor.md §4.2) |
+| `core.mapeditor.routes.connectall` | Routes, Connect all harbours, one undo step (map-editor.md §4.3) |
+| `core.mapeditor.check`, `.statistics` | Check map, Statistics |
+| `core.mapeditor.help`, `.help.keys` | Help (F1): the handbook (below) as one HTML file in the user's cache folder, opened with the system's default program; Help, Keys and mouse buttons: the list of what is bound, in a window |
 | `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
 | `core.mapeditor.moveto {player?}` | the view to a start position (1, 2, …) or the map's centre (0) |
 | `core.mapeditor.format.set {format}` | File, Set map format without the dialog: `original` or `remake` (a mod's texture or object replaced by its default); Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
@@ -846,6 +851,14 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 42 core.mapeditor.testplay
 77 core.mapeditor.resume
 ```
+
+The handbook (`src/Base/core.mapeditor/assets/mapeditor/handbook/handbook.en.md` and `.de.md`, converted by `Core.MapEditor.Handbook` with
+Markdig at the Help menu's click) shows pictures of the editor. `tools/handbook-shots.sh` takes them, one game run per picture and
+language, into `.../handbook/pictures/` and `pictures/de/` (JPEG, 1200 px wide; the folder is in `.gitignore`: the pictures show the
+installation's art). Its table names each picture and the intents that bring the editor to it; a new picture is a row of it and a line
+of the Markdown (`HandbookTests` keeps the two together). `HANDBOOK_RUN` names a command that starts the game with a display (a
+GPU's Wayland or X session; the default is Godot under `xvfb-run`), `HANDBOOK_LANGS` and the picture names on the command line narrow
+a run, `tools/handbook-shots.sh --list` lists the pictures.
 
 The editor's settings (the status bar's fields, the maps opened last, the render's size and file) are core.mapeditor's mod
 settings in the profile (`core.mapeditor.*`).

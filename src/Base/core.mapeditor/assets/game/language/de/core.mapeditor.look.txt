@@ -1,0 +1,4 @@
+// Texte von core.mapeditor zu seinem Aussehen (Ansicht, Aussehen), der Breite der Objektliste und den Bildern der Objekte (Schlüssel TAB Text)
+!core.mapeditor.item.view.look	Aussehen
+!core.mapeditor.item.view.look.game	Wie im Spiel
+!core.mapeditor.item.view.look.plain	Schlicht

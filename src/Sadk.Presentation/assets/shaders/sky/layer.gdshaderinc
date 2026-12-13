@@ -40,17 +40,39 @@ vec3 sky_mirrored_eye() {
 	return vec3(eye.x, 2.0 * sadk_water_level - eye.y, eye.z);
 }
 
+// A picture on a disc of angular radius `r` around the direction `axis`, seen along `d` (both normalised): its colour and alpha,
+// alpha 0 outside the disc.
+vec4 sky_disc_picture(sampler2D tex, vec3 axis, vec3 d, float r) {
+	float c = dot(d, axis);
+	if (c <= cos(r)) return vec4(0.0);
+	vec3 t = normalize(cross(axis, abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+	vec3 b = cross(t, axis);
+	vec2 uv = vec2(dot(d, t), dot(d, b)) / sin(r) * 0.5 + 0.5;
+	return textureLod(tex, uv, 0.0);
+}
+
 // The sun's disc (the remake's own, docs/remake/renderer.md §11.3; sadk_sun_disc degrees across, 0: none) over a colour `col`
-// seen along `d`: toward the light's source (sadk_light_dir is the way the light travels, in the original's axes), in the
-// sunlight's colour, with a soft rim and a faint glow around it.
+// seen along `d`: toward the light's source (sadk_light_dir is the way the light travels, in the original's axes), tinted by the
+// sunlight's colour; the picture of graphics.xml's <Sun> where the world has one (sadk_celestial.x), else a drawn disc with a
+// soft rim and a faint glow. The moon (graphics.xml's <Moon>, sadk_celestial.y) stands opposite the sun and shows while the sun is
+// below the horizon, its disc sadk_celestial.z times the sun's.
 vec3 sky_sun(vec3 col, vec3 d) {
 	if (sadk_sun_disc <= 0.0) return col;
+	vec3 nd = normalize(d);
 	vec3 to_sun = normalize(vec3(-sadk_light_dir.x, -sadk_light_dir.y, sadk_light_dir.z));
-	float c = dot(normalize(d), to_sun);
 	float r = radians(sadk_sun_disc) * 0.5;
+	vec3 sun = sadk_lin(clamp(sadk_light_color * 1.3, 0.0, 1.0));
+	if (sadk_celestial.y > 0.5 && sadk_celestial.z > 0.0) {
+		vec4 moon = sky_disc_picture(sadk_moon_tex, -to_sun, nd, r * sadk_celestial.z);
+		col = mix(col, moon.rgb, moon.a * smoothstep(0.05, -0.15, to_sun.y));
+	}
+	if (sadk_celestial.x > 0.5) {
+		vec4 pic = sky_disc_picture(sadk_sun_tex, to_sun, nd, r);
+		return mix(col, pic.rgb * sun / max(max(sun.r, sun.g), max(sun.b, 0.001)), pic.a);
+	}
+	float c = dot(nd, to_sun);
 	float disc = smoothstep(cos(r * 1.25), cos(r), c);
 	float glow = 0.25 * pow(max(c, 0.0), 800.0 / max(sadk_sun_disc, 0.5));
-	vec3 sun = sadk_lin(clamp(sadk_light_color * 1.3, 0.0, 1.0));
 	return mix(col, sun, clamp(disc + glow * (1.0 - disc), 0.0, 1.0));
 }
 

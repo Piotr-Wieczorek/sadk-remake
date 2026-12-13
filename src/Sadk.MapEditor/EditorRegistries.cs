@@ -183,6 +183,12 @@ public interface IEditorReach
     /// The cells of the disc around <paramref name="centre"/> that a tool reaches, in the hex walk's order, the centre first.
     /// </summary>
     IEnumerable<MapPos> Cells(MapPos centre, int radius);
+
+    /// <summary>
+    /// Whether a tool's effect passes between two neighbouring vertices (no cliff stops it there): a brush that reads its
+    /// neighbours, as smoothing does, reads only the ones it joins, so a cliff stays a step. True by default.
+    /// </summary>
+    bool Joins(FinePos a, FinePos b) => true;
 }
 
 /// <summary>

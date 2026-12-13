@@ -36,13 +36,16 @@ public sealed record BrushEntry(string Kind, string Key, float Weight);
 /// <summary>
 /// A brush of the brush list (docs/remake/map-editor.md §4.2): its id, its name, how it paints, the scatter distance, and what it
 /// paints, per category (the object list's section an entry belongs to: textures, deposits, blocking doodads, doodads, animals,
-/// …) which entries and how much of each. The original's scatter presets (<c>scripts\editor\scatter.lua</c>) are the first
-/// brushes (<see cref="ScatterPresets"/>); a mod ships brushes as <c>mapeditor/brushes/*.xml</c>; the user's are kept in the
-/// user folder (<see cref="BrushStore"/>).
+/// …) which entries and how much of each, and each category's strength (Spread: the share of the places in the circle that get
+/// one of its entries). The original's scatter presets (<c>scripts\editor\scatter.lua</c>) are the first brushes
+/// (<see cref="ScatterPresets"/>); a mod ships brushes as <c>mapeditor/brushes/*.xml</c>; the user's are kept in the user folder
+/// (<see cref="BrushStore"/>), each a file of this form, which a mod can ship as it is:
 /// <code><![CDATA[
 /// <Brush id="mymod.birches" name="Birches" form="spread">
 ///   <Entry kind="deposit" key="tree_birch_a" weight="2"/>
 ///   <Entry kind="pattern" key="pattern_meadow" weight="1"/>
+///   <Category section="core.mapeditor.objects.deposits" strength="6"/>
+///   <Category section="core.mapeditor.objects.textures" strength="70"/>
 /// </Brush>
 /// ]]></code>
 /// </summary>
@@ -77,6 +80,23 @@ public sealed class Brush
     public List<BrushEntry> Entries { get; } = new();
 
     /// <summary>
+    /// The categories' strengths in percent (0..100), by the object list's section id (<see cref="ObjectSection.Id"/>); a category
+    /// not named paints at <see cref="FullStrength"/>. Spread multiplies the tools' probability by it; the original's scatter has none.
+    /// </summary>
+    public SortedDictionary<string, float> Strengths { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The strength of a category not named in <see cref="Strengths"/>: every place gets one of its entries (with the tools'
+    /// probability), as a brush painted before the strengths came.
+    /// </summary>
+    public static float FullStrength => 100f;
+
+    /// <summary>
+    /// A category's strength in percent (<see cref="Strengths"/>).
+    /// </summary>
+    public float StrengthOf(string section) => Strengths.TryGetValue(section, out var s) ? s : FullStrength;
+
+    /// <summary>
     /// Where it comes from: the original's presets, a mod, the user.
     /// </summary>
     public BrushSource Source { get; set; }
@@ -90,13 +110,16 @@ public sealed class Brush
     {
         var b = new Brush(id, name, source) { Form = Form, Size = Size };
         b.Entries.AddRange(Entries);
+        foreach (var (section, strength) in Strengths) b.Strengths[section] = strength;
         return b;
     }
 
     public XElement ToXml() => new("Brush", new XAttribute("id", Id), new XAttribute("name", Name),
         new XAttribute("form", Form.ToString().ToLowerInvariant()), new XAttribute("size", Size),
         Entries.Select(e => new XElement("Entry", new XAttribute("kind", e.Kind), new XAttribute("key", e.Key),
-            new XAttribute("weight", e.Weight.ToString(CultureInfo.InvariantCulture)))));
+            new XAttribute("weight", e.Weight.ToString(CultureInfo.InvariantCulture)))),
+        Strengths.Select(s => new XElement("Category", new XAttribute("section", s.Key),
+            new XAttribute("strength", s.Value.ToString(CultureInfo.InvariantCulture)))));
 
     /// <summary>
     /// A brush from its element; null without an id.
@@ -113,6 +136,10 @@ public sealed class Brush
             if ((string?)e.Attribute("kind") is { } kind && (string?)e.Attribute("key") is { } key)
                 b.Entries.Add(new BrushEntry(kind, key,
                     float.TryParse((string?)e.Attribute("weight"), NumberStyles.Float, CultureInfo.InvariantCulture, out var w) ? w : 1f));
+        foreach (var c in x.Elements("Category"))
+            if ((string?)c.Attribute("section") is { Length: > 0 } section
+                && float.TryParse((string?)c.Attribute("strength"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && float.IsFinite(s))
+                b.Strengths[section] = Math.Clamp(s, 0f, FullStrength);
         return b;
     }
 }
@@ -171,6 +198,16 @@ public sealed class BrushStore
     public event Action? Changed;
 
     public Brush? Get(string? id) => id is null ? null : brushes.Find(b => b.Id == id);
+
+    /// <summary>
+    /// Whether a brush is the user's changed copy of an original or a mod's brush (its id is theirs; deleting it brings theirs back).
+    /// </summary>
+    public bool IsChangedCopy(Brush b) => b.Source == BrushSource.User && pristine.ContainsKey(b.Id);
+
+    /// <summary>
+    /// The original or mod's brush a brush of the same id covers, as it came; null when there is none.
+    /// </summary>
+    public Brush? Below(string id) => pristine.GetValueOrDefault(id);
 
     /// <summary>
     /// The list of an installation: the original's presets, the mods' files, the user's files.

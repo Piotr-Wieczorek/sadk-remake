@@ -1,0 +1,4 @@
+// core.mapeditor's texts of its look (View, Look), the object list's width and the objects' pictures (key TAB text)
+!core.mapeditor.item.view.look	Look
+!core.mapeditor.item.view.look.game	The game's look
+!core.mapeditor.item.view.look.plain	Plain

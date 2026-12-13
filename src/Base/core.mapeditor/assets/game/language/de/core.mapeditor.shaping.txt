@@ -2,6 +2,7 @@
 !core.mapeditor.cliffs.help	Links ziehen: gewähltes Werkzeug · rechts ziehen: das andere · Strg + Mausrad: Radius (Entfernen)
 !core.mapeditor.cliffs.add	Klippe setzen
 !core.mapeditor.cliffs.remove	Klippe entfernen
+!core.mapeditor.cliffs.radius	Radius des Radierers
 !core.mapeditor.cliffs.coast	Küste als Klippe
 !core.mapeditor.cliffs.stop	Klippen halten Werkzeuge auf
 !core.mapeditor.overlay.cliffs	Klippen
@@ -48,6 +49,9 @@
 !core.mapeditor.routes.blocked	Dort kann die Route nicht verlaufen: sie behält ihren letzten Weg
 !core.mapeditor.routes.spot	Auf einen der Bojenplätze des Hafens (blau) klicken: dort beginnt oder endet die Route
 !core.mapeditor.routes.near	Diese Bojenplätze lassen sich nicht verbinden: sie müssen zu zwei Häfen gehören und mehr als zwei Zellen auseinanderliegen
+!core.mapeditor.routes.connectall	Alle Häfen verbinden
+!core.mapeditor.routes.connectall.tip	Eine Route zwischen je zwei Häfen am selben Wasser, die noch keine Route verbindet, die nächsten zuerst
+!core.mapeditor.routes.connected	{0} Routen angelegt; {1} Paare ohne freien Bojenplatz, {2} ohne Weg durchs Wasser
 !core.mapeditor.copy.help	Erster Linksklick: kopieren, was unter dem Sechseck liegt · weitere Linksklicks: Kopie absetzen · Rechtsklick: verwerfen · Strg + Mausrad: Radius
 !core.mapeditor.copy.paste	Kopie absetzen
 !core.mapeditor.copy.preset	Die Einfüge-Vorgaben des Original-Editors
@@ -63,6 +67,7 @@
 !core.mapeditor.copy.ambients	Umgebungsgeräusche
 !core.mapeditor.copy.caves	Höhlen
 !core.mapeditor.copy.replace	Vorhandenes ersetzen
+!core.mapeditor.copy.cliffs	Gezeichnete Klippen
 !core.mapeditor.copy.flipx	Spiegeln in x
 !core.mapeditor.copy.flipy	Spiegeln in y
 !core.mapeditor.copy.height	Höhe

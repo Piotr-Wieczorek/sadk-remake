@@ -10,7 +10,7 @@ namespace Core.MapEditor.Modes;
 /// <see cref="EditorContext.Reach"/>): the height tools change only the side of a cliff where the cursor's centre is. Drawing
 /// changes no height and nothing else in the world. Left drag uses the chosen tool, right drag does the other: <b>add cliff</b>
 /// marks the edge nearest to the cursor along the way the mouse goes, so a drag draws a wall; <b>remove cliff</b> takes away
-/// the marks within the radius (the nearest edge at radius 0). <b>Cliffs stop the tools</b> switches the stop off and on;
+/// the marks within the eraser's own radius (the nearest edge at 0, as it starts). <b>Cliffs stop the tools</b> switches the stop off and on;
 /// <b>Coast as a cliff</b> lets the coast stop the tools too, without marks. A stroke is one undo step. The remake's own mode:
 /// the original's editor has none; the game's cliff cells (bit 0x40) stay derived from the slopes.
 /// </summary>
@@ -21,7 +21,24 @@ public sealed class CliffMode : EditorMode
     /// </summary>
     public const string Id = "core.mapeditor.cliffs";
 
-    bool removing;
+    // the tool of the left button (Add cliff or Remove cliff), kept between sessions and runs (Keep)
+    static bool removing;
+
+    // the eraser's own radius, not the tools' shared one: at 0 it takes the one edge nearest to the cursor (the maintainer's tester,
+    // 2026-12-13: with the shared radius of the height tools, removing one cliff removed its neighbours too); kept as the tool is
+    static int eraseRadius;
+    Godot.Range? radiusSlider;
+    Label? radiusValue;
+
+    /// <summary>
+    /// Cliff mode's choice kept between sessions and runs (<see cref="ToolMemory"/>): which tool the left button uses. Whether the
+    /// cliffs stop the tools and the coast counts as one belong to the map (its editor's file, <see cref="CliffMarks"/>).
+    /// </summary>
+    internal static void Keep(EditorContext c)
+    {
+        c.Memory.Keep("cliffs.remove", () => removing, v => removing = v);
+        c.Memory.Keep("cliffs.radius", () => eraseRadius, v => eraseRadius = Math.Clamp(v, 0, ToolOptions.MaxRadius));
+    }
     int button;   // 0 none, 1 left, 2 right
     CliffChange? change;
     Vector3 last;
@@ -29,6 +46,21 @@ public sealed class CliffMode : EditorMode
     public CliffMode(EditorContext context) : base(context) { }
 
     public override bool HasRadius => true;
+
+    /// <summary>
+    /// The eraser's radius (its own; 0 at first: one edge).
+    /// </summary>
+    public override int Radius
+    {
+        get => eraseRadius;
+        set
+        {
+            eraseRadius = Math.Clamp(value, 0, ToolOptions.MaxRadius);
+            radiusSlider?.SetValueNoSignal(eraseRadius);
+            if (radiusValue is not null) radiusValue.Text = eraseRadius.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            RedrawCursor();
+        }
+    }
 
     public override string Help => "!core.mapeditor.cliffs.help";
 
@@ -44,8 +76,10 @@ public sealed class CliffMode : EditorMode
         remove.Toggled += on => { if (on) { removing = true; RedrawCursor(); } };
         box.AddChild(add);
         box.AddChild(remove);
-        box.AddChild(OptionRows.Slider("!core.mapeditor.option.radius", 0, ToolOptions.MaxRadius,
-            () => Context.Tools.Radius, v => Context.Tools.Radius = v, Context.Tools));
+        var radiusRow = OptionRows.Slider("!core.mapeditor.cliffs.radius", 0, ToolOptions.MaxRadius, () => Radius, v => Radius = v);
+        radiusSlider = radiusRow.GetChildren().OfType<Godot.Range>().FirstOrDefault();
+        radiusValue = radiusRow.GetChildren().OfType<Label>().LastOrDefault();
+        box.AddChild(radiusRow);
         box.AddChild(OptionRows.Check("!core.mapeditor.cliffs.stop", Context.Cliffs.CliffsStop, on => Context.Cliffs.CliffsStop = on));
         box.AddChild(OptionRows.Check("!core.mapeditor.cliffs.coast", Context.Cliffs.CoastIsCliff, on => Context.Cliffs.CoastIsCliff = on));
         return box;
@@ -87,7 +121,7 @@ public sealed class CliffMode : EditorMode
     void Apply(Vector3 at)
     {
         var marks = Context.Cliffs;
-        int radius = Context.Tools.Radius;
+        int radius = Radius;
         if (Adding || radius == 0)
         {
             if (NearestEdge(Context, at) is { } e) marks.Set(e.Cell, e.Dir, Adding, change);
@@ -139,12 +173,12 @@ public sealed class CliffMode : EditorMode
 
     protected override MeshInstance3D? MakeCursor(EditorPoint at)
     {
-        if (!removing || Context.Tools.Radius == 0)
+        if (!removing || Radius == 0)
             return NearestEdge(Context, at.Position) is { } e
                 ? CliffOverlay.Draw(Context, new[] { Context.Cliffs.Edge(e.Cell, e.Dir)!.Value }, new Color(1f, 0.75f, 0.2f))
                 : null;
         // the eraser is not stopped by the marks it takes away
-        return GroundMarks.VertexHexagon(Context, at.Vertex, Context.Tools.Radius, CursorColour);
+        return GroundMarks.VertexHexagon(Context, at.Vertex, Radius, CursorColour);
     }
 
     public override void Dispose()

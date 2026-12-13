@@ -113,8 +113,8 @@ internal sealed partial class CheckWindow : Window
 
 /// <summary>
 /// Help (docs/remake/map-editor.md §3): the editor's keys and mouse buttons, made from what is bound (the camera's input actions,
-/// the modes' keys, the menus' shortcuts), so the list stays true when a mod or the player changes them. [TODO] the handbook
-/// (§3, Help: a Markdown file turned into one HTML file at export, opened with <c>OS.ShellOpen</c>).
+/// the modes' keys, the menus' shortcuts), so the list stays true when a mod or the player changes them. Help, Keys and mouse
+/// buttons; Help itself opens the handbook (<see cref="Handbook"/>).
 /// </summary>
 internal sealed partial class HelpWindow : Window
 {
@@ -182,8 +182,7 @@ internal sealed partial class HelpWindow : Window
         foreach (var menu in mod.Menus)
             foreach (var item in mod.ItemsOf(menu.Id).Where(i => i.Shortcut is { Length: > 0 }))
                 Row(item.Shortcut!, $"{Locale.Fetch(menu.Text)} › {Locale.Fetch(item.Text)}");
-        sb.Append("[/table]\n\n");
-        sb.Append(Locale.Fetch("!core.mapeditor.help.handbook"));
+        sb.Append("[/table]");
         return sb.ToString();
     }
 

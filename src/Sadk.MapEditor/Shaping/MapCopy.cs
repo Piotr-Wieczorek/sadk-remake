@@ -98,17 +98,18 @@ public sealed partial class MapCopy
     /// every cell holding one of them (<c>MapPos::SetFromFinePos</c>), once, with its pattern, its deposit, its first animal, its
     /// ground resource, its ambient sound (the first on the cell, <c>NLogic::Ambients::FindAt</c>) and its animal cave (the
     /// remake's: the original's record keeps no spawn point). The buildings (by their anchor), ships and chests on the cells are
-    /// copied too (<see cref="Placed"/>).
+    /// copied too (<see cref="Placed"/>), and with <paramref name="cliffs"/> the drawn cliffs between the copied cells
+    /// (<see cref="Edges"/>).
     /// </summary>
-    public static MapCopy Capture(World world, IEditorReach reach, FinePos centre, int radius) =>
-        Capture(world, centre, reach.Vertices(centre, radius), radius, cellsBySample: false);
+    public static MapCopy Capture(World world, IEditorReach reach, FinePos centre, int radius, CliffMarks? cliffs = null) =>
+        Capture(world, centre, reach.Vertices(centre, radius), radius, cellsBySample: false, cliffs);
 
     /// <summary>
     /// The capture of a set of cells (Copy's "Copy the selection", the maintainer, 2026-12-10): every vertex whose cell is one
     /// of them, around <paramref name="centre"/> (the clicked cell's sample vertex), so the copy keeps the cells' places relative
-    /// to the click; its radius is the farthest vertex's distance.
+    /// to the click; its radius is the farthest vertex's distance. With <paramref name="cliffs"/> the drawn cliffs between them.
     /// </summary>
-    public static MapCopy CaptureCells(World world, FinePos centre, IEnumerable<MapPos> cells)
+    public static MapCopy CaptureCells(World world, FinePos centre, IEnumerable<MapPos> cells, CliffMarks? cliffs = null)
     {
         var map = world.System<MapSystem>();
         var set = cells.ToHashSet();
@@ -130,15 +131,17 @@ public sealed partial class MapCopy
                 vertices.Add(v);
                 radius = Math.Max(radius, HexGrid.Distance(v, centre));
             }
-        return Capture(world, centre, vertices, radius, cellsBySample: false);
+        return Capture(world, centre, vertices, radius, cellsBySample: false, cliffs);
     }
 
     /// <summary>
-    /// The capture of <see cref="Capture(World, IEditorReach, FinePos, int)"/> over any set of vertices around a centre (a cell's
+    /// The capture of <see cref="Capture(World, IEditorReach, FinePos, int, CliffMarks)"/> over any set of vertices around a centre (a cell's
     /// sample vertex): with <paramref name="cellsBySample"/> a cell is copied only when its sample vertex is among them, so the
-    /// copies of a region that tiles the map around the centre (Rotate's triangles, <see cref="MapTurn"/>) never share a cell.
+    /// copies of a region that tiles the map around the centre (Rotate's triangles, <see cref="MapTurn"/>) never share a cell. With
+    /// <paramref name="cliffs"/> the drawn cliffs between the copied cells (<see cref="Edges"/>).
     /// </summary>
-    public static MapCopy Capture(World world, FinePos centre, IEnumerable<FinePos> vertices, int radius, bool cellsBySample)
+    public static MapCopy Capture(World world, FinePos centre, IEnumerable<FinePos> vertices, int radius, bool cellsBySample,
+        CliffMarks? cliffs = null)
     {
         var read = new Reader(world);
         var map = read.Map;
@@ -156,18 +159,20 @@ public sealed partial class MapCopy
             copy.Cells.Add(read.Cell(cell, sv.X - centre.X, sv.Y - centre.Y));
         }
         copy.CapturePlaced(world, seen.ToLookup(c => c, c => (c.SampleVertex.X - centre.X, c.SampleVertex.Y - centre.Y)));
+        copy.CaptureCliffs(cliffs, seen.Select(c => (c, (c.SampleVertex.X - centre.X, c.SampleVertex.Y - centre.Y))));
         return copy;
     }
 
     /// <summary>
     /// A copy read from other places than it is kept at (Mirror, docs/remake/map-editor.md §3.4: a part of the map mirrored, turned
     /// or resampled): each vertex pair's target keeps the source's height and doodad, each cell pair's target sample vertex the
-    /// source cell's values, read as <see cref="Capture(World, FinePos, IEnumerable{FinePos}, int, bool)"/> reads them; the places
+    /// source cell's values, read as <see cref="Capture(World, FinePos, IEnumerable{FinePos}, int, bool, CliffMarks)"/> reads them; the places
     /// are absolute (offsets from the vertex (0, 0)), so <see cref="PasteMapped"/> with no centre puts it down where the targets
-    /// are. A source outside the map is skipped.
+    /// are. A source outside the map is skipped. With <paramref name="cliffs"/>, two neighbouring targets take the drawn cliff between
+    /// their sources when those are neighbours too (<see cref="Edges"/>).
     /// </summary>
     public static MapCopy CapturePairs(World world, IEnumerable<(FinePos Target, FinePos Source)> vertices,
-        IEnumerable<(MapPos Target, MapPos Source)> cells)
+        IEnumerable<(MapPos Target, MapPos Source)> cells, CliffMarks? cliffs = null)
     {
         var read = new Reader(world);
         var copy = new MapCopy();
@@ -181,6 +186,7 @@ public sealed partial class MapCopy
             copy.Cells.Add(read.Cell(s, sv.X, sv.Y));
         }
         copy.CapturePlaced(world, pairs.ToLookup(p => p.Source, p => (p.Target.SampleVertex.X, p.Target.SampleVertex.Y)));
+        copy.CapturePairCliffs(cliffs, pairs.Where(p => read.Map.InMap(p.Source)));
         return copy;
     }
 
@@ -247,12 +253,13 @@ public sealed partial class MapCopy
     /// The original handles one vertex record at a time (its height, its cell's objects, its doodad); the remake puts down all
     /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped, and so is a type the options
     /// leave out (<see cref="PasteOptions.Skipped"/>, the remake's). The buildings, ships and chests (<see cref="Placed"/>) go
-    /// down between the patterns and the other objects, as <paramref name="placed"/> says. Returns how many things were put down.
+    /// down between the patterns and the other objects, as <paramref name="placed"/> says; with <paramref name="cliffs"/> and
+    /// <see cref="PasteOptions.Cliffs"/> the drawn cliffs last (<see cref="Edges"/>). Returns how many things were put down.
     /// </summary>
-    public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o, PlacedPaste? placed = null)
+    public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o, PlacedPaste? placed = null, CliffMarks? cliffs = null)
     {
         var reached = reach.Vertices(at.SampleVertex, Radius).ToHashSet();
-        return Put(edit, at.SampleVertex, o, (x, y) => Turned(x, y, o), reached.Contains, placed);
+        return Put(edit, at.SampleVertex, o, (x, y) => Turned(x, y, o), reached.Contains, placed, null, cliffs);
     }
 
     /// <summary>
@@ -260,8 +267,8 @@ public sealed partial class MapCopy
     /// <paramref name="sixths"/> times 60° on the lattice (<see cref="MapTurn.Rotated"/>; Rotate), everywhere in the map: what
     /// would land outside it is cut off. The flips of the options are not used.
     /// </summary>
-    public int PasteTurned(MapEditing edit, FinePos centre, PasteOptions o, int sixths, PlacedPaste? placed = null) =>
-        Put(edit, centre, o, (x, y) => MapTurn.Rotated(x, y, sixths), _ => true, placed);
+    public int PasteTurned(MapEditing edit, FinePos centre, PasteOptions o, int sixths, PlacedPaste? placed = null, CliffMarks? cliffs = null) =>
+        Put(edit, centre, o, (x, y) => MapTurn.Rotated(x, y, sixths), _ => true, placed, null, cliffs);
 
     /// <summary>
     /// The copy put down as <see cref="Paste"/> does through any map of the lattice (Mirror, docs/remake/map-editor.md §3.4): each
@@ -275,12 +282,13 @@ public sealed partial class MapCopy
     /// <param name="placed">whose the copy's buildings and ships become, and what found no place</param>
     /// <param name="turn">how the objects' directions turn; null: as <paramref name="place"/> turns the places (a copy whose places
     /// were moved before, <see cref="CapturePairs"/>, says it)</param>
+    /// <param name="cliffs">the drawn cliffs the copy's go into (<see cref="PasteOptions.Cliffs"/>), or null to leave them</param>
     public int PasteMapped(MapEditing edit, FinePos centre, PasteOptions o, Func<int, int, (int X, int Y)>? place = null,
-        PlacedPaste? placed = null, DirectionTurn? turn = null) =>
-        Put(edit, centre, o, place ?? ((x, y) => (x, y)), _ => true, placed, turn);
+        PlacedPaste? placed = null, DirectionTurn? turn = null, CliffMarks? cliffs = null) =>
+        Put(edit, centre, o, place ?? ((x, y) => (x, y)), _ => true, placed, turn, cliffs);
 
     int Put(MapEditing edit, FinePos centre, PasteOptions o, Func<int, int, (int X, int Y)> place, Func<FinePos, bool> isReached,
-        PlacedPaste? placed, DirectionTurn? turned = null)
+        PlacedPaste? placed, DirectionTurn? turned = null, CliffMarks? cliffs = null)
     {
         var turn = turned ?? DirectionTurn.Of(place);
         var world = edit.World;
@@ -391,6 +399,7 @@ public sealed partial class MapCopy
                 edit.Turn(edit.AddDoodad(doodad, t), turn.Of(v.Direction));
                 done++;
             }
+        if (o.Cliffs && cliffs is not null) done += PutCliffs(edit, cliffs, o.Replace, Target, cells);
         return done;
     }
 
@@ -450,8 +459,9 @@ public sealed partial class MapCopy
     /// <summary>
     /// The copy as a kept copy's file holds it: <c>&lt;Copy name radius&gt;</c> with <c>&lt;V x y h doodad? direction?/&gt;</c> and
     /// <c>&lt;C x y pattern deposit? animal? resource? amount? ambient? cave?/&gt;</c> and, for the buildings, ships and chests,
-    /// <c>&lt;O layer x y type slot? amount?/&gt;</c>; objects by their registry key, so a copy outlives a change of ids; a cell's
-    /// objects with a direction add <c>depositdirection</c>, <c>animaldirection</c>, <c>cavedirection</c>.
+    /// <c>&lt;O layer x y type slot? amount?/&gt;</c>, for the drawn cliffs <c>&lt;E ax ay bx by/&gt;</c>; objects by their registry key,
+    /// so a copy outlives a change of ids; a cell's objects with a direction add <c>depositdirection</c>, <c>animaldirection</c>,
+    /// <c>cavedirection</c>.
     /// </summary>
     public XElement ToXml()
     {
@@ -481,6 +491,7 @@ public sealed partial class MapCopy
             root.Add(e);
         }
         root.Add(PlacedXml());
+        root.Add(EdgesXml());
         return root;
     }
 
@@ -502,6 +513,7 @@ public sealed partial class MapCopy
                 CaveDirection = (int?)c.Attribute("cavedirection"),
             });
         copy.ReadPlaced(root);
+        copy.ReadEdges(root);
         return copy;
     }
 

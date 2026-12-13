@@ -5,6 +5,7 @@ using Core.Game.Map;
 using Core.MapEditor;
 using Core.MapEditor.Import;
 using Core.MapEditor.Logic;
+using Core.MapEditor.Objects;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -67,6 +68,27 @@ public sealed class DngImportTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// The import leaves the object list's obsolete entries off the map and counts them: the geologist's water sign (the
+    /// maintainer's tester, 2026-12-13).
+    /// </summary>
+    [Fact]
+    public void TheImportLeavesTheWaterSignsOff()
+    {
+        if (!MatchKit.Available) return;
+        var registry = MatchKit.Registry;
+        var m = DngLike(out _, out _);
+        m.Doodads[0].Add(new Doodad { PropertyId = 0x121aa343, Id = 99998, FinePos = new Cell(165, 165), Lifetime = 0 });
+        m.Doodads[0].Add(new Doodad { PropertyId = 0x121aa343, Id = 99997, FinePos = new Cell(169, 165), Lifetime = 0 });
+        var dng = DngMapReader.Parse(DngTestMaps.Write(m), DngImport.LifetimeOf(registry));
+        var data = new ObjectData();
+        data.Add(XDocument.Load(Path.Combine(LogicTests.Repo(), "src", "Base", "core.mapeditor", "assets", "mapeditor", "objects.xml")).Root);
+        var (s, report) = DngImport.Convert(dng, "steinfjord_dng", MatchKit.Catalog(), registry, Rules() with { Obsolete = data.Obsolete });
+        Assert.Contains(new DngImportLeftOut(DngImportKinds.Doodads, DngImportReasons.Obsolete, 2, "Water"), report.LeftOut);
+        var doodads = s.World.System<Core.Game.Entities.DoodadSystem>();
+        Assert.DoesNotContain(Enum.GetValues<Core.Game.Entities.DoodadClass>().SelectMany(doodads.Of), d => d.Type?.Key == "doodad_waterSign");
+    }
+
+    /// <summary>
     /// A map in DnG's layout reads to its end with every section, in the map infos of versions 7, 8 and 9, plain and in DnG's
     /// container; AdK's container, an AdK map's layout and a saved game of DnG are refused.
     /// </summary>
@@ -116,8 +138,12 @@ public sealed class DngImportTests(ITestOutputHelper output) : IDisposable
         // what is no DnG map
         Assert.Throws<InvalidDataException>(() => DngMapReader.Decrypt(SadkContainer.Encrypt(plain, "x.s2m"), "x.s2m"));
         Assert.Throws<InvalidDataException>(() => DngMapReader.Parse(S2mWriter.Write(MatchKit.Map(Shipped).Map), lifetime));
+        // type 1 in the map's layout is a map (DnG's scripted maps); type 1 with a save's logic after it is a saved game
         m.Info.MapType = 1;
-        Assert.Throws<InvalidDataException>(() => DngMapReader.Parse(DngTestMaps.Write(m, version, lifetime), lifetime));
+        Assert.Equal(m.Patterns, DngMapReader.Parse(DngTestMaps.Write(m, version, lifetime), lifetime).Map.Patterns);
+        var save = DngTestMaps.Write(m, version, lifetime).Concat(new byte[] { 0x42, 0x53, 0x41, 0x56 }).ToArray();
+        var refused = Assert.Throws<InvalidDataException>(() => DngMapReader.Parse(save, lifetime));
+        Assert.Contains("saved game", refused.Message);
     }
 
     /// <summary>

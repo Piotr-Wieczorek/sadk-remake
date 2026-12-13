@@ -55,6 +55,15 @@ public sealed partial class MapEditorMod
     }
 
     /// <summary>
+    /// Routes, "Connect all harbours" (map-editor.md §4.3): <c>core.mapeditor.routes.connectall</c>.
+    /// </summary>
+    [Sadk.Engine.Intents.Handler("core.mapeditor.routes.connectall")]
+    void ConnectAllHarbours()
+    {
+        if (View?.Context is { } c) RoutesMode.ConnectAll(c);
+    }
+
+    /// <summary>
     /// A handler of <see cref="MapEditorParts.Opened"/> for as long as it is not disposed.
     /// </summary>
     sealed class OpenedHandler : IDisposable
