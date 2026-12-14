@@ -396,18 +396,6 @@ public sealed partial class EnvironmentDialog
         }, merge ? $"{Target} {what}" : null);
     }
 
-    // the additions a preset names into the map's
-    static void TakeExtras(EnvExtras into, EnvExtras from)
-    {
-        if (from.Water is { } w) into.Water = w;
-        if (from.Weather is { } weather) into.Weather = weather;
-        if (from.Zenith is { } z) into.Zenith = (float[])z.Clone();
-        if (from.Exposure is { } x) into.Exposure = x;
-        if (from.Sun is { } s) into.Sun = s;
-        if (from.Day is { } d) into.Day = d.Clone();
-        if (from.Spells is { } sp) into.Spells = sp.Clone();
-    }
-
     // the values the Light tab shows (the map's, the chosen hour's, or the chosen zone's with the map's where it names none)
     EnvData ShownValues()
     {

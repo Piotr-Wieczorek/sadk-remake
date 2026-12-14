@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Presets of Edit, Sacrifices and starting goods (docs/remake/map-editor.md §3.8): the sacrifices of every tribe at once, read by
+     Core.MapEditor.SacrificePresets. These are DnG-AdK-Mapedit's five included sacrifice presets (its "Included sacrifice
+     presets/*.dams", public domain), converted by its own lists of sacrifice ids (BavariansNoResearch … ScotsResearch in
+     DnG_AdK_Mapedit.cs). Each tribe's list is in the order DnG's export writes it into a map (the ones without research, then the
+     researched ones, each by falling index), so a map gets the list it gets from DnG. DnG allows 4 sacrifices without research and
+     8 with research per tribe; the temple's box shows 8 of each. -->
+<Presets>
+  <Preset id="core.mapeditor.sacrifices.dng.standard" name="!core.mapeditor.tribes.preset.standard">
+    <Tribe key="bavarians">
+      <Sacrifice key="sacrifice_GE_fishBav"/>
+      <Sacrifice key="sacrifice_prodSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornBav"/>
+      <Sacrifice key="sacrifice_exploreEnemiesBav"/>
+      <Sacrifice key="sacrifice_GE_stoneBav"/>
+      <Sacrifice key="sacrifice_GE_goldBav"/>
+      <Sacrifice key="sacrifice_GE_halberdBav"/>
+      <Sacrifice key="sacrifice_soldierHeal"/>
+      <Sacrifice key="sacrifice_soldierArmorBav"/>
+      <Sacrifice key="sacrifice_GE_coinBav"/>
+      <Sacrifice key="sacrifice_minerStarve"/>
+    </Tribe>
+    <Tribe key="egyptians">
+      <Sacrifice key="sacrifice_GE_fishEgypt"/>
+      <Sacrifice key="sacrifice_GE_woodEgypt2"/>
+      <Sacrifice key="sacrifice_prodSpeedEgypt"/>
+      <Sacrifice key="sacrifice_GE_cornEgypt"/>
+      <Sacrifice key="sacrifice_exploreEnemies"/>
+      <Sacrifice key="sacrifice_GE_stoneEgypt"/>
+      <Sacrifice key="sacrifice_soldierHealEgypt"/>
+      <Sacrifice key="sacrifice_GE_bowEgypt"/>
+      <Sacrifice key="sacrifice_soldierArmorEgypt"/>
+      <Sacrifice key="sacrifice_GE_coinEgypt"/>
+      <Sacrifice key="sacrifice_minerStarveEgypt"/>
+      <Sacrifice key="sacrifice_archerAttackSpeedEgypt"/>
+    </Tribe>
+    <Tribe key="scots">
+      <Sacrifice key="sacrifice_workerPause"/>
+      <Sacrifice key="sacrifice_GE_fishScots"/>
+      <Sacrifice key="sacrifice_carrierSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornScots"/>
+      <Sacrifice key="sacrifice_exploreEnemiesScots"/>
+      <Sacrifice key="sacrifice_GE_stoneScots"/>
+      <Sacrifice key="sacrifice_strongerSoldierScots"/>
+      <Sacrifice key="sacrifice_GE_claymoreScots"/>
+      <Sacrifice key="sacrifice_GE_goldScots"/>
+      <Sacrifice key="sacrifice_soldierHealScots"/>
+      <Sacrifice key="sacrifice_GE_coinScots"/>
+      <Sacrifice key="sacrifice_minerStarveScot"/>
+    </Tribe>
+  </Preset>
+  <Preset id="core.mapeditor.sacrifices.dng.standard_close" name="!core.mapeditor.tribes.preset.standard_close">
+    <Tribe key="bavarians">
+      <Sacrifice key="sacrifice_GE_fishBav"/>
+      <Sacrifice key="sacrifice_prodSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornBav"/>
+      <Sacrifice key="sacrifice_GE_stoneBav"/>
+      <Sacrifice key="sacrifice_peaceTime"/>
+      <Sacrifice key="sacrifice_GE_goldBav"/>
+      <Sacrifice key="sacrifice_GE_halberdBav"/>
+      <Sacrifice key="sacrifice_soldierHeal"/>
+      <Sacrifice key="sacrifice_soldierArmorBav"/>
+      <Sacrifice key="sacrifice_GE_coinBav"/>
+      <Sacrifice key="sacrifice_minerStarve"/>
+    </Tribe>
+    <Tribe key="egyptians">
+      <Sacrifice key="sacrifice_GE_fishEgypt"/>
+      <Sacrifice key="sacrifice_GE_woodEgypt2"/>
+      <Sacrifice key="sacrifice_prodSpeedEgypt"/>
+      <Sacrifice key="sacrifice_GE_cornEgypt"/>
+      <Sacrifice key="sacrifice_GE_stoneEgypt"/>
+      <Sacrifice key="sacrifice_peaceTimeEgypt"/>
+      <Sacrifice key="sacrifice_soldierHealEgypt"/>
+      <Sacrifice key="sacrifice_GE_bowEgypt"/>
+      <Sacrifice key="sacrifice_soldierArmorEgypt"/>
+      <Sacrifice key="sacrifice_GE_coinEgypt"/>
+      <Sacrifice key="sacrifice_minerStarveEgypt"/>
+      <Sacrifice key="sacrifice_archerAttackSpeedEgypt"/>
+    </Tribe>
+    <Tribe key="scots">
+      <Sacrifice key="sacrifice_workerPause"/>
+      <Sacrifice key="sacrifice_GE_fishScots"/>
+      <Sacrifice key="sacrifice_carrierSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornScots"/>
+      <Sacrifice key="sacrifice_GE_stoneScots"/>
+      <Sacrifice key="sacrifice_strongerSoldierScots"/>
+      <Sacrifice key="sacrifice_peaceTimeScot"/>
+      <Sacrifice key="sacrifice_GE_claymoreScots"/>
+      <Sacrifice key="sacrifice_GE_goldScots"/>
+      <Sacrifice key="sacrifice_soldierHealScots"/>
+      <Sacrifice key="sacrifice_GE_coinScots"/>
+      <Sacrifice key="sacrifice_minerStarveScot"/>
+    </Tribe>
+  </Preset>
+  <Preset id="core.mapeditor.sacrifices.dng.corridors" name="!core.mapeditor.tribes.preset.corridors">
+    <Tribe key="bavarians">
+      <Sacrifice key="sacrifice_GE_fishBav"/>
+      <Sacrifice key="sacrifice_prodSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornBav"/>
+      <Sacrifice key="sacrifice_GE_stoneBav"/>
+      <Sacrifice key="sacrifice_expandTerritoryBav"/>
+      <Sacrifice key="sacrifice_GE_halberdBav"/>
+      <Sacrifice key="sacrifice_GE_weissbeerBav"/>
+      <Sacrifice key="sacrifice_soldierSpeed"/>
+      <Sacrifice key="sacrifice_soldierArmorBav"/>
+      <Sacrifice key="sacrifice_GE_coinBav"/>
+      <Sacrifice key="sacrifice_minerStarve"/>
+    </Tribe>
+    <Tribe key="egyptians">
+      <Sacrifice key="sacrifice_GE_fishEgypt"/>
+      <Sacrifice key="sacrifice_GE_woodEgypt"/>
+      <Sacrifice key="sacrifice_prodSpeedEgypt"/>
+      <Sacrifice key="sacrifice_GE_cornEgypt"/>
+      <Sacrifice key="sacrifice_GE_stoneEgypt"/>
+      <Sacrifice key="sacrifice_strongerSoldierEgypt"/>
+      <Sacrifice key="sacrifice_expandTerritory"/>
+      <Sacrifice key="sacrifice_GE_bowEgypt"/>
+      <Sacrifice key="sacrifice_GE_fleshEgypt"/>
+      <Sacrifice key="sacrifice_GE_coinEgypt"/>
+      <Sacrifice key="sacrifice_GE_milkEgypt"/>
+      <Sacrifice key="sacrifice_minerStarveEgypt"/>
+    </Tribe>
+    <Tribe key="scots">
+      <Sacrifice key="sacrifice_workerPause"/>
+      <Sacrifice key="sacrifice_GE_fishScots"/>
+      <Sacrifice key="sacrifice_carrierSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornScots"/>
+      <Sacrifice key="sacrifice_GE_stoneScots"/>
+      <Sacrifice key="sacrifice_strongerSoldierScots"/>
+      <Sacrifice key="sacrifice_expandTerritoryScots"/>
+      <Sacrifice key="sacrifice_GE_claymoreScots"/>
+      <Sacrifice key="sacrifice_GE_whiskyScots"/>
+      <Sacrifice key="sacrifice_GE_coinScots"/>
+      <Sacrifice key="sacrifice_GE_kiltScots"/>
+      <Sacrifice key="sacrifice_minerStarveScot"/>
+    </Tribe>
+  </Preset>
+  <Preset id="core.mapeditor.sacrifices.dng.naval" name="!core.mapeditor.tribes.preset.naval">
+    <Tribe key="bavarians">
+      <Sacrifice key="sacrifice_GE_fishBav"/>
+      <Sacrifice key="sacrifice_prodSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornBav"/>
+      <Sacrifice key="sacrifice_destroyShips"/>
+      <Sacrifice key="sacrifice_GE_stoneBav"/>
+      <Sacrifice key="sacrifice_shipSpeedUp"/>
+      <Sacrifice key="sacrifice_GE_goldBav"/>
+      <Sacrifice key="sacrifice_GE_halberdBav"/>
+      <Sacrifice key="sacrifice_soldierArmorBav"/>
+      <Sacrifice key="sacrifice_GE_coinBav"/>
+      <Sacrifice key="sacrifice_minerStarve"/>
+    </Tribe>
+    <Tribe key="egyptians">
+      <Sacrifice key="sacrifice_GE_fishEgypt"/>
+      <Sacrifice key="sacrifice_GE_woodEgypt2"/>
+      <Sacrifice key="sacrifice_prodSpeedEgypt"/>
+      <Sacrifice key="sacrifice_GE_cornEgypt"/>
+      <Sacrifice key="sacrifice_destroyShipsEgypt"/>
+      <Sacrifice key="sacrifice_GE_stoneEgypt"/>
+      <Sacrifice key="sacrifice_shipSpeedDown"/>
+      <Sacrifice key="sacrifice_GE_bowEgypt"/>
+      <Sacrifice key="sacrifice_soldierArmorEgypt"/>
+      <Sacrifice key="sacrifice_GE_coinEgypt"/>
+      <Sacrifice key="sacrifice_minerStarveEgypt"/>
+      <Sacrifice key="sacrifice_archerAttackSpeedEgypt"/>
+    </Tribe>
+    <Tribe key="scots">
+      <Sacrifice key="sacrifice_workerPause"/>
+      <Sacrifice key="sacrifice_GE_fishScots"/>
+      <Sacrifice key="sacrifice_carrierSpeed"/>
+      <Sacrifice key="sacrifice_GE_cornScots"/>
+      <Sacrifice key="sacrifice_destroyShipsScots"/>
+      <Sacrifice key="sacrifice_GE_stoneScots"/>
+      <Sacrifice key="sacrifice_strongerSoldierScots"/>
+      <Sacrifice key="sacrifice_GE_claymoreScots"/>
+      <Sacrifice key="sacrifice_GE_goldScots"/>
+      <Sacrifice key="sacrifice_shipSpeedDownScots"/>
+      <Sacrifice key="sacrifice_GE_coinScots"/>
+      <Sacrifice key="sacrifice_minerStarveScot"/>
+    </Tribe>
+  </Preset>
+  <Preset id="core.mapeditor.sacrifices.dng.empty" name="!core.mapeditor.tribes.preset.empty">
+    <Tribe key="bavarians"/>
+    <Tribe key="egyptians"/>
+    <Tribe key="scots"/>
+  </Preset>
+</Presets>

@@ -121,6 +121,72 @@ public sealed class EnvironmentFormatTests : IDisposable
     public void TooShortBytesAreNoPreset() => Assert.Null(EnvironmentPresets.FromBin(new byte[10]));
 
     /// <summary>
+    /// A preset goes into what the dialog has chosen (<see cref="EnvironmentPresets.Take"/>): into a zone its colours, shadow
+    /// intensity and fog, which the zone then names all, without a sky dome or sun, its weather along in the Remake format only and
+    /// never its day (DnG-AdK-Mapedit's "Overwrite current zone"); into an hour its light; else into the map's own values with the
+    /// sky dome and the sun. A zone kept as a preset is the map's values with the zone's in their place.
+    /// </summary>
+    [Fact]
+    public void APresetGoesIntoWhatIsChosen()
+    {
+        var preset = Env(0.9f);
+        preset.Skydome = 1;
+        preset.Heading = 270;
+        preset.Elevation = 35;
+        preset.Extras.Weather = new EnvWeather("rain", 0.4f);
+        preset.Extras.Day = new EnvDay { Length = 30, Start = 6 };
+        var zone = Env(0.2f);
+        zone.Sets = EnvFields.Background;
+        var map = WithAdditions();
+        int k = map.Spheres.Count;
+        map.Spheres.Add(new EnvSphere(10, 20, 5, 15, zone));
+
+        var env = map.Clone();
+        Assert.True(EnvironmentPresets.Take(env, preset, zone: k));
+        var z = env.Spheres[k].Env;
+        Assert.Equal(EnvFields.All, z.Sets);
+        Assert.Equal(preset.Background, z.Background);
+        Assert.Equal(preset.Ambient, z.Ambient);
+        Assert.Equal(preset.LightColor, z.LightColor);
+        Assert.Equal(preset.ShadowIntensity, z.ShadowIntensity);
+        Assert.Equal(preset.Fog, z.Fog);
+        Assert.Equal("rain", z.Extras.Weather?.Kind);
+        Assert.Null(z.Extras.Day);
+        // the map's own values stay
+        Assert.Equal((map.Skydome, map.Heading, map.Elevation), (env.Skydome, env.Heading, env.Elevation));
+        Assert.Equal(map.Background, env.Background);
+        Assert.Equal(map.Extras.Weather, env.Extras.Weather);
+        Assert.Equal(20, env.Extras.Day!.Length);
+        Assert.False(EnvironmentPresets.Take(env, preset, zone: k + 1));
+
+        var original = map.Clone();
+        Assert.True(EnvironmentPresets.Take(original, preset, zone: k, remake: false));
+        Assert.Equal(preset.LightColor, original.Spheres[k].Env.LightColor);
+        Assert.Null(original.Spheres[k].Env.Extras.Weather);
+
+        Assert.True(EnvironmentPresets.Take(env, preset, hour: 0));
+        var hour = env.Extras.Day!.Hours[0].Values;
+        Assert.Equal((1, 270, 35), (hour.Skydome, hour.Heading, hour.Elevation));
+        Assert.Equal(preset.Background, hour.Background);
+        Assert.False(EnvironmentPresets.Take(env, preset, hour: 1));
+
+        Assert.True(EnvironmentPresets.Take(env, preset));
+        Assert.Equal((1, 270, 35), (env.Skydome, env.Heading, env.Elevation));
+        Assert.Equal(preset.Background, env.Background);
+        Assert.Equal(preset.Extras.Weather, env.Extras.Weather);
+        Assert.Equal(30, env.Extras.Day!.Length);
+
+        var kept = EnvironmentPresets.OfZone(map, k);
+        Assert.Empty(kept.Spheres);
+        Assert.Null(kept.Extras.Day);
+        Assert.Null(kept.Extras.Spells);
+        Assert.Equal(zone.Background, kept.Background);
+        Assert.Equal(map.Ambient, kept.Ambient);
+        Assert.Equal(map.Skydome, kept.Skydome);
+        Assert.Equal(map.Extras.Weather, kept.Extras.Weather);
+    }
+
+    /// <summary>
     /// core.game's weather table: every kind names a shader that is there, a count, a box; the sounds it names are the base game's.
     /// </summary>
     [Fact]

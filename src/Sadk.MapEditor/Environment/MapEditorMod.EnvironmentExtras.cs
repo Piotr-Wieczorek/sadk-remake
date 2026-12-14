@@ -122,25 +122,18 @@ public sealed partial class MapEditorMod
     }
 
     /// <summary>
-    /// <c>core.mapeditor.environment.preset {id}</c>: an environment preset's values taken as the map's own, as the dialog's
-    /// presets row takes them (the zones stay).
+    /// <c>core.mapeditor.environment.preset {id, zone?}</c>: an environment preset's values taken as the map's own (the zones stay),
+    /// or with <c>zone</c> (from 0) as that zone's, as the dialog's presets row takes them (<see cref="EnvironmentPresets.Take"/>).
     /// </summary>
     [Handler("core.mapeditor.environment.preset")]
     void TakeEnvPreset(EnvPresetParams p)
     {
         if (View?.Context is not { } c || c.Presets(EnvironmentPresets.Kind).Get(p.Id)?.Body is not { } body || body.Element("Values") is null) return;
         var preset = EnvData.FromXml(body);
-        EnvironmentView.Of(c).State.Change("!core.mapeditor.environment.step.preset", e =>
-        {
-            e.Skydome = preset.Skydome;
-            e.Heading = preset.Heading;
-            e.Elevation = preset.Elevation;
-            e.Background = (float[])preset.Background.Clone();
-            e.Ambient = (float[])preset.Ambient.Clone();
-            e.LightColor = (float[])preset.LightColor.Clone();
-            e.ShadowIntensity = preset.ShadowIntensity;
-            e.Fog = (float[])preset.Fog.Clone();
-        });
+        var state = EnvironmentView.Of(c).State;
+        if (p.Zone >= state.Env.Spheres.Count) return;
+        bool remake = c.Session.Format != MapFormat.Original;
+        state.Change("!core.mapeditor.environment.step.preset", e => EnvironmentPresets.Take(e, preset, Math.Max(p.Zone, -1), remake: remake));
     }
 
     /// <summary>
@@ -181,9 +174,9 @@ public sealed record EnvDayParams(float Length = -1, float Start = -1, float Fix
 public sealed record EnvHourParams(float Hour, string Preset = "");
 
 /// <summary>
-/// The parameters of <c>core.mapeditor.environment.preset</c>: the preset's id.
+/// The parameters of <c>core.mapeditor.environment.preset</c>: the preset's id and the zone (−1: the map).
 /// </summary>
-public sealed record EnvPresetParams(string Id);
+public sealed record EnvPresetParams(string Id, int Zone = -1);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.environment.preview</c>: the minute of a match.

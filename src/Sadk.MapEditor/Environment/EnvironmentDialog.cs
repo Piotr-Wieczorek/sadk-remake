@@ -27,7 +27,8 @@ namespace Core.MapEditor;
 /// <c>EnvironmentDialog.Extras.cs</c> part): the water's colour and the sky's values for the map and each zone, the weather and its
 /// spells, the day's hours (chosen in the list as the zones are, their light edited on the Light tab), and the preview of a match's
 /// minute.</item>
-/// <item><b>Presets</b> of kind <c>environment</c>: the map's own values (not its zones); and the game's default
+/// <item><b>Presets</b> of kind <c>environment</c>: the map's own values (not its zones), a chosen hour's or a chosen zone's,
+/// saved and taken into what is chosen (<see cref="EnvironmentPresets.Take"/>); and the game's default
 /// (<c>local_enviroment.xml</c>, <c>MapEnvData::LoadDefaultsXml</c> S 006aec60) taken over by a button.</item>
 /// </list>
 /// The original's editor has no page for the environment (map-editor-devtools.md); the dialog is the remake's own.
@@ -306,49 +307,36 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
             Say("!core.mapeditor.environment.nodefault");
             return;
         }
-        State.Change("!core.mapeditor.environment.step.default", e => TakeValues(e, d, sky: true));
+        State.Change("!core.mapeditor.environment.step.default", e => EnvironmentPresets.TakeValues(e, d, sky: true));
         Say("!core.mapeditor.environment.defaulttaken");
     }
 
-    static void TakeValues(EnvData into, EnvData from, bool sky)
-    {
-        if (sky)
-        {
-            into.Skydome = from.Skydome;
-            into.Heading = from.Heading;
-            into.Elevation = from.Elevation;
-        }
-        into.Background = (float[])from.Background.Clone();
-        into.Ambient = (float[])from.Ambient.Clone();
-        into.LightColor = (float[])from.LightColor.Clone();
-        into.ShadowIntensity = from.ShadowIntensity;
-        into.Fog = (float[])from.Fog.Clone();
-    }
-
-    // ── Presets: the map's own values ────────────────────────────────────────────────────────────────────────────────
+    // ── Presets: the map's own values, the chosen hour's or the chosen zone's ────────────────────────────────────────
 
     protected override XElement? SavePreset()
     {
-        int h = view!.SelectedHour;
-        var e = h >= 0 && State.Env.Extras.Day is { } d && h < d.Hours.Count ? d.Hours[h].Values.Clone() : State.Env.Clone();
+        int h = view!.SelectedHour, k = view.Selected;
+        var env = State.Env;
+        var e = h >= 0 && env.Extras.Day is { } d && h < d.Hours.Count ? d.Hours[h].Values.Clone()
+            : k >= 0 && k < env.Spheres.Count ? EnvironmentPresets.OfZone(env, k) : env.Clone();
         e.Spheres.Clear();
         return e.ToXml();
     }
 
-    // a preset's values into the map's own or the chosen hour's; the additions it names (not the zones') into the map's, in the
-    // Remake format
+    // a preset's values into the chosen hour's, the chosen zone's (DnG-AdK-Mapedit's "Overwrite current zone") or the map's own;
+    // the additions it names along, in the Remake format (EnvironmentPresets.Take)
     protected override void LoadPreset(XElement body)
     {
         var p = (body.Name == "Environment" ? body : body.Element("Environment") ?? body) is var root && root.Element("Values") is not null
             ? EnvData.FromXml(root) : null;
         if (p is null) return;
-        int h = view!.SelectedHour;
+        int h = view!.SelectedHour, k = view.Selected;
         bool remake = Context.Session.Format != MapFormat.Original;
         State.Change("!core.mapeditor.environment.step.preset", e =>
         {
-            if (h >= 0 && e.Extras.Day is { } d && h < d.Hours.Count) TakeValues(d.Hours[h].Values, p, sky: true);
-            else TakeValues(e, p, sky: true);
-            if (remake && h < 0) TakeExtras(e.Extras, p.Extras);
+            int hour = h >= 0 && e.Extras.Day is { } d && h < d.Hours.Count ? h : -1;
+            int zone = hour < 0 && k >= 0 && k < e.Spheres.Count ? k : -1;
+            EnvironmentPresets.Take(e, p, zone, hour, remake);
         });
     }
 

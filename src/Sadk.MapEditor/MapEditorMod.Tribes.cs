@@ -32,6 +32,20 @@ public sealed partial class MapEditorMod
     }
 
     /// <summary>
+    /// <c>core.mapeditor.tribes.preset {id}</c>: a sacrifice preset (<see cref="SacrificePresets"/>, its id:
+    /// <c>core.mapeditor.sacrifices.dng.standard</c>, a user's preset) taken on the open map, as the dialog's presets row takes it;
+    /// one undo step.
+    /// </summary>
+    [Handler("core.mapeditor.tribes.preset")]
+    void TakeSacrificePreset(TribePresetParams p)
+    {
+        if (View?.Context is not { } c || c.Edit.Open is not null || c.Presets(SacrificePresets.Kind).Get(p.Id)?.Body is not { } body) return;
+        c.BeginEdit("!core.mapeditor.tribes.sacrifices.step");
+        SacrificePresets.Apply(c.Edit, c.Registry, body, m => Godot.GD.PushWarning(m));
+        c.EndEdit();
+    }
+
+    /// <summary>
     /// <c>core.mapeditor.tribes.good {tribe, good, amount}</c>: how much of a good a tribe starts with on the open map (0: none);
     /// by the registry's keys, one undo step.
     /// </summary>
@@ -50,6 +64,11 @@ public sealed partial class MapEditorMod
 /// The parameters of <c>core.mapeditor.tribes.sacrifice</c>: the tribe's and the sacrifice's key, offered or not.
 /// </summary>
 public sealed record TribeSacrificeParams(string Tribe, string Sacrifice, bool On = true);
+
+/// <summary>
+/// The parameters of <c>core.mapeditor.tribes.preset</c>: the preset's id.
+/// </summary>
+public sealed record TribePresetParams(string Id);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.tribes.good</c>: the tribe's and the good's key, the amount.

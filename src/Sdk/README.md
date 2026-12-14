@@ -2439,10 +2439,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
   `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
   `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
-  `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3),
-  `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3),
-  `StatusField` (since 0.3), `ToolMemory` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3),
-  `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+  `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3),
+  `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3),
+  `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolMemory` (since 0.3), `ToolOptions` (since 0.3),
+  `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3),
+  `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
   `OwnContent` (since 0.3), `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnSound` (since 0.3),

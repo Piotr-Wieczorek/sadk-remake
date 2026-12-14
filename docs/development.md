@@ -844,6 +844,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.water.set {preset}` | Edit, Water shader without the dialog: the map's water preset (the index of a `graphics.xml` `<WaterProperty>`), one undo step |
 | `core.mapeditor.tribes.sacrifice {tribe, sacrifice, on?}` | a tribe's temples offer a sacrifice on the open map, or (`on=false`) no longer; the registry's keys, one undo step (map-editor.md §3.8) |
 | `core.mapeditor.tribes.good {tribe, good, amount}` | how much of a good a tribe starts with on the open map (0: none); the registry's keys, one undo step |
+| `core.mapeditor.tribes.preset {id}` | a sacrifice preset (`core.mapeditor.sacrifices.dng.standard`, a user's) taken on the open map: every tribe it names gets its list, one undo step |
 | `core.mapeditor.mirror.fair {preset, fit?, original?, across?, off?}` | Mirror's "Make the map fair" (map-editor.md §3.4): `preset` `leftright`, `topbottom`, `halfturn`, `quartersmirrored` or `quartersturned`, `fit` the line's choice (0 the recommended), `original` the part (halves 0, 1; quarters 0 .. 3, x side + 2 · y side), `across` the half turn's line between top and bottom, `off` the parts whose copies are off (`1,3`) |
 | `core.mapeditor.mirror.turn {x0, y0, x1, y1, flipx?, flipy?, x?, y?}` | Mirror's "Turn a part over": the rectangle of cells, the flips (left to right at first), the cell its centre lands on (back in place without) |
 | `core.mapeditor.mirror.apply` | Mirror's Apply, one undo step |
@@ -862,7 +863,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.environment.spell {kind, from, length, strength?, wind?, windSpeed?}` | a weather spell added to the map's (minutes of the match's clock) |
 | `core.mapeditor.environment.day {length?, start?, fixed?, off?}` | the map's day: its length in minutes, the start hour, a fixed hour (−1: none); `off` takes it away |
 | `core.mapeditor.environment.hour {hour, preset?}` | an hour of the day with an environment preset's values (`core.mapeditor.evening`, a DnG preset such as `Autumn`) or the light shown at that hour |
-| `core.mapeditor.environment.preset {id}` | an environment preset's values as the map's own (the zones stay) |
+| `core.mapeditor.environment.preset {id, zone?}` | an environment preset's values as the map's own (the zones stay), or with `zone` (from 0) as that zone's |
 | `core.mapeditor.environment.preview {minute}` | the minute of a match the view shows: the day's hour and the spells' weather then |
 | `core.mapeditor.import.dng {file?, format?}` | File, Import DnG map (map-editor.md §6.5): the DnG map `file` (`.s2m`, in DnG's container or decrypted) as a new unsaved map in the format `remake` (default) or `original`, then the report; without a file the file dialog; asks about unsaved changes first |
 

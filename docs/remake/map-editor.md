@@ -586,7 +586,13 @@ them (§6.1, SDK guide "Shaders for the world").
   preview's hour. **Show minute** sets the minute of a match the view shows (its hour, its spells' weather), and the line
   beside it names both. The editor shows the day and the weather whatever the player's options say (a quarter of the
   particles with weather off).
-- **Presets**: the dialog's presets row keeps the map's values or a chosen hour's; DnG-AdK-Mapedit's 25 environment presets
+- **Presets**: the dialog's presets row keeps the map's values, a chosen hour's or a chosen zone's (the map's where the zone
+  names none) and loads a preset into what is chosen (`EnvironmentPresets.Take`): into a zone its colours, shadow intensity and
+  fog, which the zone then names all, as DnG-AdK-Mapedit's "Overwrite current zone" (a zone has no sky dome or sun of its own;
+  in the Remake format the preset's water, sky values and weather come along, the day and the spells only into the map's).
+  DnG's "Overwrite current zone" (`Environment_preset_local_Click`) gives the zone the preset's ambient and sunlight colours
+  swapped, a bug of that tool: its labels of the map's two colours are swapped against the original's reading, its zone
+  writer's are not. The remake gives a zone the colours the preset gives the map [known: DnG-AdK-Mapedit's source]. DnG-AdK-Mapedit's 25 environment presets
   are shipped as the `.bin` files they are (`mapeditor/presets/environment/`, public domain) and read as the original reads a
   map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered with `EditorPresets.RegisterReader`; any map's
   `.bin` dropped into the user's folder of the kind is a preset too); three hours' presets (dawn, evening, night) as XML.
@@ -1028,12 +1034,20 @@ maintainer's tester, 2026-12-12) [implemented: `TribesDialog`, `TribeSetup`; `Ma
   its picture, its costs and its description as the tooltip, in the temple's two groups, without and with research. The
   temple's box shows 8 of each group and drops the rest (S 00637340, `InfoBoxSacrifice.PerRow`); the window says so when more
   are chosen. A sacrifice switched on comes last in the list. Defaults sets the tribe's own list, All and None the rest.
+- **Presets** (`SacrificePresets`, kind `sacrifices`): the sacrifices of every tribe at once. A preset names tribes and for each
+  its list in the map's order (`<Tribe key><Sacrifice key/></Tribe>`, the registry's keys); a tribe it names gets exactly that
+  list, one it does not name keeps its own; loading one is one undo step. core.mapeditor ships DnG-AdK-Mapedit's five sacrifice
+  presets (Standard, Standard with enemies close, Corridors, Naval battle, none; `mapeditor/presets/sacrifices/dng.xml`, public
+  domain), converted from its `.dams` files by its lists of sacrifice ids, each tribe's list in the order DnG's export writes it
+  (without research, then with research, each by falling index), so a map gets the list DnG gives it. DnG allows 4 sacrifices
+  without research and 8 with research; the temple's box shows 8 of each.
 - **Starting goods**: an amount per ware and settler of the tribe (0 to 9999); a good set to 0 leaves the list, one the list
   held with 0 stays in it. Defaults sets what a new map gives. The tribe's bonus goods come on top in a match where the
   player gets them (players-victory.md, `Player::IsStateDefault` S 005be350).
 
 Every change is one undo step at once; changes of one amount within 1.5 seconds of each other are one step. Both lists are saved
-in the `.s2m` in both formats. As intents: `core.mapeditor.tribes.sacrifice` and `core.mapeditor.tribes.good`.
+in the `.s2m` in both formats. As intents: `core.mapeditor.tribes.sacrifice`, `core.mapeditor.tribes.good` and
+`core.mapeditor.tribes.preset`.
 
 **A new map's starting goods** are the tribes' own lists with the amounts of `mapeditor/newmap.xml`, data of core.mapeditor that
 every mod's file of that path adds to. It gives the Egyptians 12 wood (the maintainer's tester, 2026-12-12), where their own list

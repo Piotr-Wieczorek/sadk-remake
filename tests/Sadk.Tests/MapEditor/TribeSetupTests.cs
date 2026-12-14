@@ -6,7 +6,10 @@ using Core.Game;
 using Core.Game.Sacrifices;
 using Core.Game.Village;
 using Core.MapEditor;
+using Core.MapEditor.Dialogs;
+using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -123,6 +126,81 @@ public sealed class TribeSetupTests
         setup.Add(XElement.Parse("""<NewMap><StartGood tribe="egyptians" good="wood" amount="20"/><StartGood tribe="scots" good="plank" amount="x"/></NewMap>"""), warnings.Add);
         Assert.Single(warnings);
         Assert.Contains((wood, 20), setup.DefaultGoods(registry, Entry(BaseKinds.Tribe, "egyptians")));
+    }
+
+    /// <summary>
+    /// DnG-AdK-Mapedit's five sacrifice presets, shipped as XML: every tribe and sacrifice they name is there and the tribe's own;
+    /// each list holds at most 4 without research, then at most 8 with research (DnG's limits); Standard gives the Bavarians what
+    /// DnG's export writes for its <c>.dams</c> lines <c>0,1,3</c> and <c>1,2,4,7,8,9,13,14</c>, by DnG's own ids.
+    /// </summary>
+    [Fact]
+    public void TheShippedSacrificePresets()
+    {
+        if (!MatchKit.Available) return;
+        var registry = MatchKit.Registry;
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("core.mapeditor", Path.Combine(LogicTests.Repo(), "src", "Base", "core.mapeditor", "assets")));
+        var store = EditorPresets.Load(vfs, SacrificePresets.Kind, Path.Combine(Path.GetTempPath(), "sadk-nopresets-" + Guid.NewGuid().ToString("N")), Assert.Fail);
+        var ids = new[] { "standard", "standard_close", "corridors", "naval", "empty" }.Select(n => "core.mapeditor.sacrifices.dng." + n).ToList();
+        Assert.Equal(ids.Order(), store.All.Select(p => p.Id).Order());
+        foreach (var preset in store.All)
+        {
+            var tribes = SacrificePresets.Read(registry, preset.Body, Assert.Fail);
+            Assert.Equal(["bavarians", "egyptians", "scots"], tribes.Select(t => t.Tribe.Key));
+            foreach (var (tribe, list) in tribes)
+            {
+                var own = tribe.As<TribeDef>().Sacrifices.Select(s => s.Entry!.Id).ToHashSet();
+                Assert.All(list, id => Assert.Contains(id, own));
+                var researched = list.Select(id => registry.TryGetById(BaseKinds.Sacrifice, id, out var e) && e.As<SacrificeDef>().ResearchDuration > 0).ToList();
+                int atOnce = researched.TakeWhile(r => !r).Count();
+                Assert.All(researched.Skip(atOnce), Assert.True);
+                Assert.InRange(atOnce, 0, 4);
+                Assert.InRange(list.Count - atOnce, 0, 8);
+            }
+            Assert.Equal(preset.Id.EndsWith(".empty", StringComparison.Ordinal), tribes.All(t => t.Sacrifices.Count == 0));
+        }
+        var standard = SacrificePresets.Read(registry, store.Get(ids[0])!.Body, Assert.Fail)[0].Sacrifices;
+        // DnG_AdK_Mapedit.cs BavariansNoResearch[3, 1, 0], BavariansResearch[14, 13, 9, 8, 7, 4, 2, 1]
+        Assert.Equal(new[] { "f383de73", "a2f5e32d", "35c4b71d", "7ba91903", "480a25f4", "d4f78e4d", "323126d4", "5b539fba", "5e280c63", "1febb7fd", "e004ee9d" }
+            .Select(HexId.Parse), standard);
+    }
+
+    /// <summary>
+    /// A sacrifice preset gives each tribe it names its list in the preset's order, each sacrifice once, and leaves the tribes it
+    /// does not name; what is not there is reported and left out; one undo step takes it back. A preset written is read the same.
+    /// </summary>
+    [Fact]
+    public void ASacrificePresetSetsTheTribesItNames()
+    {
+        if (!MatchKit.Available) return;
+        var registry = MatchKit.Registry;
+        var world = EditorWorlds.Build(MatchKit.Catalog(), registry, MatchKit.Map("MP_2P_steinfjord"));
+        var edit = new MapEditing(world);
+        var before = LogicTests.Export(world);
+        RegistryEntry bavarians = Entry(BaseKinds.Tribe, "bavarians"), scots = Entry(BaseKinds.Tribe, "scots");
+        var scotsBefore = edit.SacrificesOf(scots.Id).ToList();
+        var two = bavarians.As<TribeDef>().Sacrifices.Select(s => s.Entry!).Take(2).ToList();
+        var body = XElement.Parse($"""
+            <Preset>
+              <Tribe key="bavarians"><Sacrifice key="{two[1].Key}"/><Sacrifice key="nothing"/><Sacrifice key="{two[0].Key}"/><Sacrifice key="{two[1].Key}"/></Tribe>
+              <Tribe key="nobody"/>
+            </Preset>
+            """);
+        var warnings = new List<string>();
+        edit.Begin("preset");
+        Assert.True(SacrificePresets.Apply(edit, registry, body, warnings.Add));
+        var record = edit.End();
+        Assert.Equal(2, warnings.Count);
+        Assert.Equal([two[1].Id, two[0].Id], edit.SacrificesOf(bavarians.Id));
+        Assert.Equal(scotsBefore, edit.SacrificesOf(scots.Id));
+
+        var all = TribeSetup.Tribes(registry).Select(t => (t, edit.SacrificesOf(t.Id))).ToList();
+        var again = SacrificePresets.Read(registry, SacrificePresets.Write(registry, all), Assert.Fail);
+        Assert.Equal(all.Select(t => t.t.Id), again.Select(t => t.Tribe.Id));
+        for (int i = 0; i < all.Count; i++) Assert.Equal(all[i].Item2, again[i].Sacrifices);
+
+        edit.Undo(record);
+        Assert.Equal(before, LogicTests.Export(world));
     }
 
     /// <summary>

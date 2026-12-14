@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml.Linq;
 using Core.Game.Editing;
 using Core.Game.Rendering.Panels;
 using Core.Game.Rendering.Selection;
@@ -18,7 +19,8 @@ namespace Core.MapEditor;
 /// own (the maintainer's tester, 2026-12-12): the original's editor has neither; its maps got both from the tribes' lists when
 /// they were made. Every change is one undo step at once through set-up mode (<see cref="MapEditing.SetSacrifices"/>,
 /// <see cref="MapEditing.SetInitialGoods"/>), the changes of one amount shortly after each other a single one; both are saved in
-/// the map in both formats.
+/// the map in both formats. The presets row keeps the sacrifices of every tribe at once (<see cref="SacrificePresets"/>, kind
+/// <c>sacrifices</c>; core.mapeditor ships DnG-AdK-Mapedit's five); a preset loaded is one undo step.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class TribesDialog(EditorContext c) : EditDialog(c, "!core.mapeditor.tribes.title")
@@ -49,6 +51,7 @@ public sealed class TribesDialog(EditorContext c) : EditDialog(c, "!core.mapedit
     protected override bool HasWhere => false;
     protected override bool CanCollect => false;
     protected override bool HasApply => false;
+    protected override string? PresetKind => SacrificePresets.Kind;
     protected override Vector2I Size => new(680, 680);
 
     protected override string? Apply(EditScope where) => null;
@@ -158,6 +161,14 @@ public sealed class TribesDialog(EditorContext c) : EditDialog(c, "!core.mapedit
         var record = Change("!core.mapeditor.tribes.goods.step", e => e.SetInitialGoods(t.Id, TribeSetup.With(e.InitialGoodsOf(t.Id), good.Id, amount)));
         last = record is { IsEmpty: false } ? (t.Id, good.Id, record, now) : null;
     }
+
+    // ── Presets: every tribe's sacrifices ────────────────────────────────────────────────────────────────────────────
+
+    protected override XElement? SavePreset() =>
+        SacrificePresets.Write(Context.Registry, tribes.Select(t => (t, Context.Edit.SacrificesOf(t.Id))));
+
+    protected override void LoadPreset(XElement body) =>
+        Change("!core.mapeditor.tribes.sacrifices.step", e => SacrificePresets.Apply(e, Context.Registry, body, m => GD.PushWarning(m)));
 
     // ── What is shown ────────────────────────────────────────────────────────────────────────────────────────────────
 
