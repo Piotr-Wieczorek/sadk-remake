@@ -571,8 +571,9 @@ dotnet test tests/Sadk.Tests --no-build                              # the full 
 
 ### A network match without Godot (`host`, `join`)
 
-Two (or more) headless processes play one match in lockstep over TCP on 127.0.0.1 (the session layer of
-`src/Sadk.Session/Net/`, the original's protocol of sadk-resurrected `docs/sim/network-session.md` §3):
+Two (or more) headless processes play one match in lockstep over the UDP link on 127.0.0.1 (the session layer of
+`src/Sadk.Session/Net/`, the original's protocol of sadk-resurrected `docs/sim/network-session.md` §3, over the remake's
+transport of docs/remake/multiplayer.md §2):
 
 ```bash
 dotnet run --project src/Sadk.Headless -- host --map=MP_2P_steinfjord --slots=human,remote --game-folder=src/Sadk.Game \
@@ -583,7 +584,8 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
 
 - `host` opens the session on the map: the `--slots` entries `remote` are the joiners' slots, `computer` slots play as
   computers on every side (`MP_4P_icicles --slots=human,remote,computer,computer`). It starts the loading when every
-  human slot is filled (`--wait`, 60 s).
+  human slot is filled and ready (`--wait`, 60 s): a joiner says ready once it has its slot and the room's map, so one that
+  fetches first (below) is waited for.
 - `join` connects to the port. The host refuses it with the original's kick reasons: `!VERSION MISMATCH` (the protocol),
   `!CHECKSUM MISMATCH` (the content hash of the mod set's identity: the registry, the mods with their versions and, for mods
   that are not built in, their files' hashes, the rules and the Harmony patches on simulation code: `--enable` and the mods
@@ -595,20 +597,37 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   as the original's `SetupSession` S 004562d0 does (`NetSession.BuildRoomSetup`), since a room carries no match setup.
 - Each side runs `--ticks` ticks with its own `--commands` script (the `world` format; the commands are its player's and
   run two net ticks after they are submitted), prints the session's notices, then the sides exchange their per-system
-  state hashes and print a summary. Exit code 0: in sync and equal; 3: a desync; 1: an error or a refusal.
+  state hashes and print a summary. Exit code 0: in sync and equal (also after a desync a resync mended); 3: a desync;
+  1: an error or a refusal.
+- A joiner refused for a map it does not have (`!MAP NOT EXISTING`) or a mod set that differs (`!CHECKSUM MISMATCH`) fetches
+  what it lacks from the host (assetshare, docs/remake/multiplayer.md §4) and joins again, up to three rounds (`--no-fetch`:
+  not). Received maps go to `<SADK_USER_DATA>/maps-received/`, mods to `<game folder>/mods/received/`; a mod with code needs
+  `--map-code=allow`. The host prints what it sends (`[host] assetshare: ...`).
 - `--desync-at=<tick>` is the test switch: one side adds a unit to its own stock at that tick, the session reports
-  `!DESYNC DETECTED` two net ticks later and names the differing systems. `--ping=<s>` is the host's ping and net tick
+  `!DESYNC DETECTED` two net ticks later, names the differing systems, and the host resyncs the side (its world as a save,
+  docs/remake/multiplayer.md §5; `!RESYNC DETECTED` follows). `--cut-at=<tick>:<s>` makes this side's socket deaf both ways
+  for that long, so the connection ends and the player comes back; `--die-at=<tick>` ends this side's process without a word,
+  so its players change host (three processes: `--slots=human,remote,remote` on `MP_4P_icicles`). `--reconnect=<s>` is how long
+  a host keeps a dropped player's slot (60; `0`: the original's rules), `--reconnector=<host wait>,<client waits>,<retries>,
+  <waits failed>` stands in for `network.ini`'s `[Reconnector]` (30, 3, 5, 4; `15,1,5,1` for a quicker test). `--ping=<s>` is the host's ping and net tick
   length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
   peer is dropped (30; `0`: wait for ever, as the original). `--seed=<n>` gives the host's session that game seed
   (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
-- `--transport=tincat` carries the session over the original's TinCat 3 framing (`src/Sadk.Net`, `TinCatLink`) instead of
-  plain TCP; `--host=<ip>` is the address the host binds and the joiner connects to (127.0.0.1).
-- `--lan` (both sides; implies TinCat) runs the LAN game: the host listens on every network (unless `--host` says) and
-  announces its session through TinCat's LAN discovery on `network.ini`'s broadcast port (UDP 6583, the reply to each
-  query); the joiner needs no address: it searches (UDP 6582, the query to 255.255.255.255 and each network's directed
-  broadcast) and joins the first game that answers (`--game=<name>`: the one of that name), at the address the answer came
-  from and the record's game port. The host prints when its announcement closes (at the start of the loading).
-- Run both through `.claude/tools/heavy.sh` on this machine (one Godot-free job each).
+- `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; `--host=<ip>` is the address
+  the host binds and the joiner connects to (127.0.0.1). `--loss=<percent>` (`--loss-seed=<n>`) drops that share of the
+  datagrams that arrive at this side's socket.
+- `--lan` (both sides) runs the LAN game: the host listens on every network (unless `--host` says) and announces its room
+  from its game socket to `network.ini`'s broadcast port (UDP 6582, the limited and each network's directed broadcast, once a
+  second); the joiner needs no address: it listens there and joins the first game it hears of (`--game=<name>`: the one of
+  that name), at the address the record came from and the record's game port. The host prints when its announcement closes
+  (at the start of the loading).
+- `--rendezvous=<host[:port]> --game-id=<n>` (both sides) runs a lobby game's connection ladder against a lobby's rendezvous
+  (UDP 7074 by default): the host registers its socket for the game id, the joiner tries the address, then hole punching,
+  then the relay, and prints the way that worked; `--ladder=direct,punch,relay` leaves rungs out. Test against a private copy
+  of the lobby (below), never the public one.
+- Run both through `.claude/tools/heavy.sh` on this machine (one Godot-free job each). Headless takes its user folder from
+  `SADK_USER_DATA`; the game does not (it uses Godot's user folder): two games on one machine get their own with
+  `XDG_DATA_HOME=<folder>` each.
 
 ### A LAN match in the game (`core.game.lan`)
 
@@ -617,23 +636,26 @@ The main menu's `BtMultiplayer` opens core.game's multiplayer panel (`core.game.
 online lobby, below) and `BtLan`, the games of the local network (`src/Sadk.Client/Lobby/LanOverlay.cs`). The options'
 Multiplayer tab holds the network games' settings: the callsign (`core.game.multiplayer.callsign`, default and empty:
 "Player"), the host port (`core.game.multiplayer.port`, 5479, the exe's `gamePort`; outside 1..65535: `network.ini`'s) and
-"Make LAN game public" (`core.game.multiplayer.public`, off). The list searches the network with the original's LAN discovery
-(`network.ini`: the client binds UDP `broadcastPort` 6582, a host answers on 6583; one refresh cycle is `broadcastTimeout`,
-10 s; Refresh list sends the query again at once); a row is a host's record (name, humans of players, map, host address and
-port). The buttons are Close (Esc), Join (Enter: the selected row), Join with IP (an `<ip>:<port>` typed into a dialog;
+"Make LAN game public" (`core.game.multiplayer.public`, off). The list hears the hosts' records on UDP `broadcastPort` (6582,
+`network.ini`), each host sending its room's record from its game socket once a second (docs/remake/multiplayer.md §2); a game
+not heard of for a while is dropped; a row is a host's record (name, humans of players, map, host address and port). The buttons are Close (Esc), Join (Enter: the selected row), Join with IP (an `<ip>:<port>` typed into a dialog;
 nothing else is taken), Create and Refresh list. Create opens a room on the host port (a free port when it is taken, e.g. by
 a second game on the machine) and announces it until the match starts loading; a game that is not public turns away a peer
 from outside the host's own networks (its interfaces' subnets and the loopback) before its logon, a public one takes anyone
-who reaches the port (from outside, the port forwarded to the host). A join is asked for the password when the host refuses
+who reaches the port (from outside, the port the router forwards: a public game asks the router itself by UPnP for as long as it
+is hosted, docs/remake/multiplayer.md §3). A join is asked for the password when the host refuses
 with `!PASSWORD_MISMATCH`. The room and the match are the online lobby's, without lobby server and referee: the match loads
 as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions speak the remake's protocol, so the mod
 sets must match (a refused player is told which mods differ). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
 once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
 listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
 ready (`map=<name>` chooses the host's map, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
-(docs/remake/map-editor.md §6.3); `--map-code=allow` answers the question about its code. The firewall must let in TCP on the host port and UDP 6583 on a host, UDP 6582 on a client. A joiner (LAN and
-lobby) finds the room's map by the GUID in its header among its installed maps (`MatchMaps.FindByGuid`) on every game
-information and leaves with `!MAP NOT EXISTING` without it.
+(docs/remake/map-editor.md §6.3); `--map-code=allow` answers the question about its code. The firewall must let in UDP on the
+host port on a host and UDP 6582 on every side. A joiner (LAN and lobby) finds the room's map by the GUID and the room's
+hash among its installed and received maps (`MatchMaps.FindByGuid`); without it, or without a mod of the room's set, it gets
+them from the host (assetshare, docs/remake/multiplayer.md §4: the room says what comes, with the progress) and joins again. In
+the match a player whose connection ends comes back by itself, a desync is resynced from the host, and a lost host is
+replaced by the next player (§5).
 
 ### A lobby match in the game (`core.game.lobby`)
 
@@ -650,7 +672,8 @@ client's game is not listed), and a join speaks it, so the mod sets must match (
 games on one machine: start them a while apart (the resource cache race) with a `--script` each. Test against a private
 copy of the lobby stub, never against a public server: copy `lobby/sadk_lobby` to a scratch folder, give its `config.py`
 ports of their own and bind it to 127.0.0.1, and start it with `SADK_ADVERTISE_IP=127.0.0.1` and `SADK_STORE_PATH` in that
-folder. In a network match the match logs the session's notices, a stall while it lasts (what the lockstep waits for) and
+folder; its `config.py`'s `RENDEZVOUS_PORT` (7074) is the rendezvous of the connection ladder (docs/remake/multiplayer.md §3),
+which a joiner reaches at the lobby server's address. In a network match the match logs the session's notices, a stall while it lasts (what the lockstep waits for) and
 its state once a minute (`core.game.match: session ...`); the joins, leaves, a kick and the checksum letters also stand in
 the message list as letters, as the original's game screen shows them.
 

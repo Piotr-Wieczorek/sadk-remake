@@ -585,23 +585,25 @@ identity [implemented, sadk-remake 1ff850e].
 A map's bundled mods ([assets.md](assets.md) §7.1) belong to the match set while the map is played; they travel
 with the map.
 
-### 9.2 Joining [draft; a map's mods implemented]
+### 9.2 Joining [implemented: [multiplayer.md](multiplayer.md) §4]
 
-**A room on a map with mods** [implemented: [map-editor.md](map-editor.md) §6.3]: host and players load the map's set before the room
-is opened or joined, and a room says which mods it plays with (`RoomNeeds`), so a refused player is told which mods differ instead of
-`!CHECKSUM MISMATCH`. The mods come from the player's own copy of the map or their own installation; fetching them from the host is the rest of this
-section:
+**A room on a map with mods** [[map-editor.md](map-editor.md) §6.3]: host and players load the map's set before the room is opened or
+joined, and a room says which mods it plays with (`RoomNeeds`), so a refused player is told which mods differ instead of
+`!CHECKSUM MISMATCH`.
 
-The host's simulation set wins, as with today's server mods (`server-mods` design, 2026-10-08):
+The host's simulation set wins, as with the server mods (`server-mods` design, 2026-10-08):
 
-1. the joiner compares the host's match set with its own;
-2. mods it lacks (or has in another version or hash) are requested from the host and stored under
-   `mods-received/` (§4); transfer is compressed and resumable; mods with `Transfer` = `forbidden` cannot be fetched
-   and the join fails with the mod's name; code mods need the player's confirmation (§7.4);
-3. if the joiner's running set differs from the match set, it restarts into the match set (§9.3) and reconnects
-   automatically;
-4. after connecting, registry checksum and match-set hash are compared once more; any difference refuses the
-   join.
+1. a joiner refused over the content hash compares the host's match set (`RoomNeeds`) with its own (`RoomFetch.Wanted`,
+   `MapModSet.For` with the room's set, `RoomMods`);
+2. the mods it lacks, or has in another version or hash, it gets from the host on the session's file channel (assetshare,
+   `AssetFetcher`, `AssetServer`): the zip `ModPack.Pack` makes, packed, resumable, checked by hash; they are stored under
+   `<game folder>/mods/received/<id>-<version>-<hash>/` (§4) after their manifest's id and version are checked; a mod with
+   `Transfer` = `forbidden` is not sent and the player is told the mod's name; a mod with code needs the player's confirmation
+   (`MapGate`'s question, §7.4);
+3. the match's set is then the host's: a received copy is the one loaded for the match (`ModCatalog.With`), and the player's
+   own simulation mods the host does not play with are left out; the player's game switches to that set in the process through
+   the map gate, as for a map's mods (§9.3), and joins again by itself (up to three rounds); the gates compare the registry
+   checksum and match-set hash once more: any difference refuses the join.
 
 Client-only mods of either side are untouched.
 

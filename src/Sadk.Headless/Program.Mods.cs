@@ -113,6 +113,8 @@ static partial class Program
     {
         var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
+        // the maps received from hosts (docs/remake/multiplayer.md §4)
+        ReceivedAssets.MountMaps(vfs);
         return vfs;
     }
 

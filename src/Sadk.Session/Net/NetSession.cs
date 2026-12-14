@@ -54,6 +54,18 @@ public enum SessionNoticeKind : byte
     StallTimeout,
     ConnectionLost,
     Error,
+    /// <summary>The remake's: a resync began (docs/remake/multiplayer.md §5).</summary>
+    ResyncStarted,
+    /// <summary>The remake's: a player loaded the host's world.</summary>
+    ResyncDone,
+    /// <summary>The remake's: a player's connection ended; the match waits for the player (host).</summary>
+    PlayerDropped,
+    /// <summary>The connection to the host ended; this player comes back (network-session.md §3.9).</summary>
+    Reconnecting,
+    /// <summary>A player is back (host), or this player is back with a host.</summary>
+    Reconnected,
+    /// <summary>The host is gone: another player hosts (network-session.md §3.9).</summary>
+    HostChanged,
 }
 
 /// <summary>
@@ -240,12 +252,46 @@ public sealed record NetSessionOptions
 
     /// <summary>
     /// A client's lookup of the session's map among its installed maps (<c>GameFile_FindMapByGuidAnyType</c> S 005ac2f0):
-    /// the name of the map whose header carries the GUID, null when none does (<see cref="MatchMaps.FindByGuid"/> over the
-    /// game's file system). A client runs it on every game information (0x30003, network-session.md §3.6 step 3): the
+    /// the name of the map whose header carries the GUID, null when none does (<see cref="MatchMaps.FindByGuid(Sadk.Engine.Assets.VirtualFileSystem, Guid, string)"/> over the
+    /// game's file system). The remake's: the second argument is the first digits of the room's map's content hash
+    /// (<see cref="RoomNeeds.MapHash"/>, empty without one), so of two maps of one GUID the room's is found, a received one among them. A client runs it on every game information (0x30003, network-session.md §3.6 step 3): the
     /// session's map name becomes the name found, and without one the client kicks itself with <c>!MAP NOT EXISTING</c>.
     /// Null: the session has no maps to look in and keeps the host's map name (tests of the session alone).
     /// </summary>
-    public Func<NetGuid, string?>? FindMap { get; init; }
+    public Func<NetGuid, string, string?>? FindMap { get; init; }
+
+    /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §5, decision 3): seconds a host keeps the slot of a player whose connection ended in
+    /// a running match, while the match waits for the player to come back; then the player leaves as by 0x3000b. A player whose
+    /// host connection ended comes back on its own. 0: the original's rules (the player leaves at once; a client whose host is gone
+    /// ends its session, the original's reconnector being TinCat's).
+    /// </summary>
+    public double ReconnectSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// <c>network.ini [Reconnector]</c>: the waits of the way back (network-session.md §3.9, §6).
+    /// </summary>
+    public ReconnectorTimes Reconnector { get; init; } = new();
+
+    /// <summary>
+    /// The remake's: tries back to the old host before the next host is chosen (a host whose connection to one player ended keeps the
+    /// player's slot; one that is gone costs these tries).
+    /// </summary>
+    public int OldHostTries { get; init; } = 2;
+
+    /// <summary>
+    /// How long one try to reach a host may take before it counts as failed (the library's connect attempts,
+    /// <see cref="UdpNodeOptions.MaxConnectAttempts"/> × <see cref="UdpNodeOptions.ReconnectDelayMs"/>).
+    /// </summary>
+    public double ConnectSeconds { get; init; } = 5;
+
+    /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §5, decision 4): how often in one match the host resyncs the players whose checksum
+    /// differs from its own (<see cref="NetSession.MaxResyncs"/>); its driver hands its world as a save
+    /// (<see cref="NetSession.ResyncSaveWanted"/>), the players' drivers load it (<see cref="NetSession.ResyncWanted"/>). 0: the
+    /// original's rule, the letter alone.
+    /// </summary>
+    public int Resyncs { get; init; } = NetSession.MaxResyncs;
 }
 
 /// <summary>
@@ -274,7 +320,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     public const int RemakeProtocolVersion = 0x5adc0002;
 
     readonly object sync = new();
-    readonly INetLink link;
+    INetLink link;
     readonly NetCodec codec;
     readonly NetSessionOptions options;
     readonly Func<double> clock;
@@ -292,6 +338,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     NetSession(INetLink link, NetCodec codec, NetSessionOptions options, NetRole role)
     {
         this.link = link;
+        files = new SessionFiles(this);
         this.codec = codec;
         this.options = options;
         Role = role;
@@ -331,7 +378,10 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
         return new NetSession(link, new NetCodec(commands), options, NetRole.Client);
     }
 
-    public NetRole Role { get; }
+    /// <summary>
+    /// The role: a client that becomes the host after the host is gone (network-session.md §3.9) changes it.
+    /// </summary>
+    public NetRole Role { get; private set; }
     public bool IsHost => Role == NetRole.Host;
     public INetLink Link => link;
     public NetSessionOptions Options => options;
@@ -465,6 +515,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 {
                     case NetLinkEventKind.Connected:
                         if (!IsHost && state == NetSessionState.NetworkStarted) ConnectAndJoin();
+                        else if (!IsHost && reconnectState != ReconnectState.None) ReconnectLinkEvent(true, "");
                         break;
                     case NetLinkEventKind.Disconnected:
                         ConnectionEnded(report.From, report.Reason ?? "connection lost");
@@ -477,7 +528,12 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             double now = clock();
             if (leaveRequested && !leaveCompleted && now >= leaveDeadline) leaveCompleted = true;
             if (IsHost && state == NetSessionState.GameStarting && description.AreAllSlotsLoaded()) BroadcastStartGame();
-            if (state == NetSessionState.GameRunning) PumpRunning(now);
+            if (state == NetSessionState.GameRunning)
+            {
+                PumpRunning(now);
+                if (IsHost) PumpDropped(now);
+                PumpReconnect(now);
+            }
         }
         FlushChat();
         FlushDescription();
@@ -533,7 +589,40 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 // AddReceivedHostTickPackage S 004082a0: into the package to execute of the header's tick
                 if (!IsHost && from == NetIds.Host) toExecute.AddReceived(data, from);
                 break;
+            case NetChannel.File:
+                // the remake's: a resync's world (docs/remake/multiplayer.md §5) for the session, assetshare (§4) for whoever reads Files
+                if (data.Length > 0 && data[0] == ResyncFrame)
+                {
+                    if (!IsHost && from == NetIds.Host) ReceiveResync(data);
+                    break;
+                }
+                files.Arrived.Enqueue((from, data));
+                break;
         }
+    }
+
+    readonly SessionFiles files;
+
+    /// <summary>
+    /// The session's file channel (<see cref="NetChannel.File"/>, docs/remake/multiplayer.md §4): what arrived on it waits here for
+    /// the reader (a host's <see cref="AssetServer"/>); it is sent on the session's link. Safe from any thread.
+    /// </summary>
+    public IFileEndpoint Files => files;
+
+    sealed class SessionFiles(NetSession session) : IFileEndpoint
+    {
+        public readonly ConcurrentQueue<(uint, byte[])> Arrived = new();
+
+        public void Send(uint to, ReadOnlySpan<byte> data) => session.link.Send(to, NetChannel.File, data);
+
+        public bool TryTake(out uint from, out byte[] data)
+        {
+            if (Arrived.TryDequeue(out var f)) { (from, data) = f; return true; }
+            (from, data) = (0, Array.Empty<byte>());
+            return false;
+        }
+
+        public bool Reaches(uint user) => session.link.Users.Contains(user);
     }
 
     /// <summary>
@@ -620,25 +709,61 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             case StateHashesEvent hashes:
                 HandleStateHashes(hashes);
                 break;
+            case IntEvent { Type: NetEventIds.ResyncHold or NetEventIds.ResyncReady or NetEventIds.ResyncLoaded } resync:
+                HandleResyncEvent(resync);
+                break;
+            case RejoinEvent rejoin:
+                if (IsHost) HandleRejoin(rejoin);
+                break;
+            case PeerAddressesEvent addresses:
+                if (!IsHost && e.SenderId == NetIds.Host)
+                    foreach (var a in addresses.Peers) peerAddresses[a.Guid] = a;
+                break;
             default:
-                // 0x30002 (the room), 0x30008, 0x3000c, 0x3000e, 0x30011: [TODO] S 0040e560 room and reconnect cases
+                // 0x3000c: consumed without an action, as the original's
                 break;
         }
     }
 
     /// <summary>
-    /// <c>Shutdown(keepErrorLatch)</c> S 0040b410: the link closes, state <c>None</c>.
+    /// <c>Shutdown(keepErrorLatch)</c> S 0040b410: the link closes, state <c>None</c>. The link closes also when the session ended
+    /// before (a kick, a lost host), so the host frees a refused player's slot at once and not after its timeout.
     /// </summary>
     public void Shutdown(bool keepErrorLatch = false, string? reason = null)
     {
+        Action[] after;
         lock (sync)
         {
-            if (state == NetSessionState.None) return;
-            state = NetSessionState.None;
-            errorLatch = keepErrorLatch;
-            hangReason ??= reason ?? "the session ended";
+            if (state != NetSessionState.None)
+            {
+                state = NetSessionState.None;
+                errorLatch = keepErrorLatch;
+                hangReason ??= reason ?? "the session ended";
+            }
+            shutDown = true;
+            after = onShutdown.ToArray();
+            onShutdown.Clear();
         }
         link.Dispose();
+        foreach (var action in after) action();
+    }
+
+    readonly List<Action> onShutdown = new();
+    bool shutDown;
+
+    /// <summary>
+    /// Runs <paramref name="action"/> once when the session shuts down (its link closes), at once when it has: what lives as long as the
+    /// session, such as the port a host had its router forward (<see cref="IPortMapper"/>). Safe from any thread.
+    /// </summary>
+    public void OnShutdown(Action action)
+    {
+        bool now;
+        lock (sync)
+        {
+            now = shutDown;
+            if (!now) onShutdown.Add(action);
+        }
+        if (now) action();
     }
 
     public void Dispose() => Shutdown();

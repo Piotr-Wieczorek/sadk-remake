@@ -10,8 +10,8 @@ namespace Sadk.Session.Net;
 /// A link over plain TCP sockets: the host listens, every client holds one connection to it. A frame is a 32-bit length,
 /// the channel (0: the link's own control frames), the sender's and the receiver's net ids, and the message; the channels
 /// share the connection but each keeps its order. The host relays a client's message to everyone or to another client, as
-/// TinCat does. This is the remake's own framing; the original's TinCat framing is another <see cref="INetLink"/>,
-/// <see cref="TinCatLink"/>.
+/// TinCat does. The remake's own framing, for tests and tools (<c>Sadk.Headless host --transport=tcp</c>); the match transport is
+/// <see cref="UdpLink"/>.
 /// </summary>
 public sealed class TcpLink : INetLink
 {

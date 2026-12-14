@@ -131,7 +131,7 @@ public sealed class MapRoomTests
 
         NetSessionOptions Options(string name) => new()
         {
-            Name = name, ContentHash = Entry.ContentHash, PingSeconds = null, FindMap = guid => MatchMaps.FindByGuid(Vfs, guid.Value)?.Name,
+            Name = name, ContentHash = Entry.ContentHash, PingSeconds = null, FindMap = (guid, hash) => MatchMaps.FindByGuid(Vfs, guid.Value, hash)?.Name,
         };
 
         public void Dispose()
@@ -169,8 +169,8 @@ public sealed class MapRoomTests
 
         // the lists: the LAN's record and the lobby's description, beside the players' names
         using var host = NetSession.HostRoom(new LoopbackHub().Host(), Commands, new NetSessionOptions { Name = "Host", PingSeconds = null }, "valley", new NetGuid(Valley), 2, needs: needs);
-        var record = Sadk.Net.Lan.LanGameInfo.Deserialize(LanAnnouncement.InfoOf(host.Description, 5479).Serialize());
-        Same(LanAnnouncement.NeedsOf(record));
+        var record = LanRoomInfo.Parse(LanRoomInfo.Of(host.Description, 5479).ToBytes())!;
+        Same(record.RoomNeeds);
         var listed = new LobbyGameInfo { MapName = "valley" };
         Assert.True(listed.TryParseDescription(LobbyRooms.Description(host.Description)));
         Same(LobbyRooms.NeedsOf(listed));

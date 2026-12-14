@@ -8,7 +8,14 @@ namespace Sadk.Engine.Intents;
 /// <param name="CodeRequired">the map is not entered without its code (a match with other players, who all run it): the question
 /// offers no "without", and an earlier one does not count</param>
 [ModApi(Since = "0.3")]
-public sealed record MapUse(string Map, bool RunsScript, bool CodeRequired = false);
+public sealed record MapUse(string Map, bool RunsScript, bool CodeRequired = false)
+{
+    /// <summary>
+    /// The mods of the room's host when the map is a network room's (docs/remake/mods.md §9.2): they come in place of the player's own
+    /// mods of the match set; null for the player's own set.
+    /// </summary>
+    public Sadk.Engine.Mods.RoomMods? Room { get; init; }
+}
 
 /// <summary>
 /// A mode that shows or plays a map package says which one before it is entered, so the engine loads the mods the map brings and

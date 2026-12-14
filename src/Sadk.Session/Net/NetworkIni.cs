@@ -40,6 +40,11 @@ public sealed record NetworkIni
     public int BroadcastTimeoutMs { get; init; } = TinCatConstants.DefaultBroadcastTimeoutMs;
 
     /// <summary>
+    /// <c>[Reconnector]</c>: the waits of a host change (network-session.md §3.9, §6; code defaults S 0040a390).
+    /// </summary>
+    public ReconnectorTimes Reconnector { get; init; } = new();
+
+    /// <summary>
     /// The values of the file's bytes <paramref name="bytes"/>, each key the file lacks at its code default.
     /// </summary>
     public static NetworkIni Parse(ReadOnlySpan<byte> bytes)
@@ -51,7 +56,54 @@ public sealed record NetworkIni
             GamePort = GetInt(lines, "Basics", "gamePort", d.GamePort),
             BroadcastPort = GetInt(lines, "Broadcast", "broadcastPort", d.BroadcastPort),
             BroadcastTimeoutMs = GetInt(lines, "Broadcast", "broadcastTimeout", d.BroadcastTimeoutMs),
+            Reconnector = new ReconnectorTimes
+            {
+                HostWaitForClients = GetFloat(lines, "Reconnector", "timeHostWaitForClients", "30.0"),
+                ClientWaits = GetFloat(lines, "Reconnector", "timeClientWaits", "3.0"),
+                ClientRetries = GetInt(lines, "Reconnector", "timesClientRetries", 5),
+                ClientWaitsFailed = GetFloat(lines, "Reconnector", "timeClientWaitsFailed", "4.0"),
+            },
         };
+    }
+
+    /// <summary>
+    /// A float key as the original reads it (<c>GetPrivateProfileStringA</c> with a text fallback, then the C library's <c>atof</c>
+    /// [inferred]): the value's leading number, 0 when it has none.
+    /// </summary>
+    public static double GetFloat(IReadOnlyList<string> lines, string section, string key, string fallback)
+    {
+        bool inSection = false, sectionSeen = false;
+        string? text = null;
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.StartsWith('['))
+            {
+                if (inSection) break;
+                int close = line.IndexOf(']');
+                var name = (close > 0 ? line[1..close] : line[1..]).Trim();
+                inSection = !sectionSeen && name.Equals(section, StringComparison.OrdinalIgnoreCase);
+                sectionSeen |= inSection;
+                continue;
+            }
+            if (!inSection) continue;
+            int eq = line.IndexOf('=');
+            if (eq <= 0 || !line[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) continue;
+            text = line[(eq + 1)..];
+            break;
+        }
+        return LeadingFloat(text ?? fallback);
+    }
+
+    static double LeadingFloat(string text)
+    {
+        var s = text.TrimStart();
+        int end = 0;
+        if (end < s.Length && s[end] is '-' or '+') end++;
+        while (end < s.Length && (char.IsAsciiDigit(s[end]) || s[end] == '.')) end++;
+        for (; end > 0; end--)
+            if (double.TryParse(s.AsSpan(0, end), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v)) return v;
+        return 0;
     }
 
     /// <summary>
@@ -92,4 +144,23 @@ public sealed record NetworkIni
         v = Math.Min(v, int.MaxValue);
         return (int)(negative ? -v : v);
     }
+}
+
+/// <summary>
+/// <c>[Reconnector]</c> of <c>network.ini</c> (network-session.md §3.9, §6): how long a new host waits for the others, how long a
+/// player waits before it rejoins, how often it tries and how long it waits after a failed try.
+/// </summary>
+public sealed record ReconnectorTimes
+{
+    /// <summary><c>timeHostWaitForClients</c> (s, 30.0).</summary>
+    public double HostWaitForClients { get; init; } = 30.0;
+
+    /// <summary><c>timeClientWaits</c> (s, 3.0).</summary>
+    public double ClientWaits { get; init; } = 3.0;
+
+    /// <summary><c>timesClientRetries</c> (5).</summary>
+    public int ClientRetries { get; init; } = 5;
+
+    /// <summary><c>timeClientWaitsFailed</c> (s, 4.0).</summary>
+    public double ClientWaitsFailed { get; init; } = 4.0;
 }

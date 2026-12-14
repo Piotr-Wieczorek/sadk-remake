@@ -34,9 +34,11 @@ static partial class Program
     /// The mod set for a map (docs/remake/map-editor.md §6.1): the mods <paramref name="enabled"/> names and the map's, as the game loads
     /// them when the map is entered. A map that brings code is loaded with <c>--map-code=allow</c>, or without its code with
     /// <c>--map-code=without</c>; without the option it is refused. Null (after the reason is printed) when the set does not load. The
-    /// caller disposes the file system.
+    /// caller disposes the file system. <paramref name="room"/>: the mods of a room's host, which a joining player loads in place of its own
+    /// (docs/remake/mods.md §9.2).
     /// </summary>
-    static (ModSet Set, VirtualFileSystem Vfs)? LoadModSetFor(Dictionary<string, string> opts, string output, IReadOnlyList<string> enabled, string map)
+    static (ModSet Set, VirtualFileSystem Vfs)? LoadModSetFor(Dictionary<string, string> opts, string output, IReadOnlyList<string> enabled, string map,
+        RoomMods? room = null)
     {
         MapAnswer? answer = opts.GetValueOrDefault("map-code") switch
         {
@@ -50,7 +52,7 @@ static partial class Program
         MountMaps(maps, map);
         var loaded = "";
         var gate = new MapGate(maps, MapConsents.None()) { Always = answer, Installed = () => new InstalledMods(catalog, enabled, loaded) };
-        var use = new MapUse(MapName(map), RunsScript: true);
+        var use = new MapUse(MapName(map), RunsScript: true) { Room = room };
         MapDecision decision;
         try
         {

@@ -222,6 +222,12 @@ public sealed partial class NetSession
             }
             return;
         }
+        if (info.Type == NetEventIds.HostReconnectRestart)
+        {
+            // 0x3000f: the new host goes on (network-session.md §3.9)
+            if (InGame) HandleHostRestart(d);
+            return;
+        }
         if (info.Type == NetEventIds.StartLoading)
         {
             // 0x30012: the description, the humans whose checksums are expected, the loading flag (+0x3cc)
@@ -254,14 +260,16 @@ public sealed partial class NetSession
     /// S 005ac2f0). Found: the session's map name becomes the local one. Not found: with the description's
     /// <c>fetchMapFromHost</c> set and map file type 3 the original asks the host for the map's <c>.s2m</c> and <c>.bmp</c>
     /// (<c>RequestFileFromHost</c> S 004084d0, S2TFTP; no caller sets the flag in the original's build) and sets the map name to
-    /// the empty result of the lookup; [TODO] S 004084d0: the remake has no map download and only empties the name. Otherwise
-    /// the client kicks itself: a local <c>EventKickUser</c> with <c>!MAP NOT EXISTING</c> (<see cref="HandleKick"/>: the
-    /// notice, then outside a match the session ends, in one the player leaves).
+    /// the empty result of the lookup; the remake keeps that rule and fetches no file here. Otherwise the client kicks itself: a
+    /// local <c>EventKickUser</c> with <c>!MAP NOT EXISTING</c> (<see cref="HandleKick"/>: the notice, then outside a match the
+    /// session ends, in one the player leaves). The remake's player then fetches the map from the host before it joins again
+    /// (assetshare, <see cref="RoomFetch"/>, docs/remake/multiplayer.md §4): the join hash covers the map's mods, so the map has to
+    /// be there before the join, not after it as with the original's S2TFTP.
     /// </summary>
     void FindSessionMap()
     {
         if (options.FindMap is not { } find) return;
-        if (find(description.MapGuid) is { } name)
+        if (find(description.MapGuid, description.Needs?.MapHash ?? "") is { } name)
         {
             description.MapName = name;
             return;
@@ -433,6 +441,8 @@ public sealed partial class NetSession
         var copy = WireDescription();
         description.SettingsCrc = copy.SettingsCrc;
         BroadcastEvent(new GameInformationEvent(NetEventIds.StartGame, copy));
+        // the remake's: where the players can be reached, for a host change (§3.9)
+        SendPeerAddresses();
     }
 
     /// <summary>

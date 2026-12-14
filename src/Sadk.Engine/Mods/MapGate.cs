@@ -152,6 +152,11 @@ public sealed class MapGate
     public Func<InstalledMods> Installed { get; set; } = () => InstalledMods.None;
 
     /// <summary>
+    /// What assetshare needs of the game (docs/remake/multiplayer.md §4); the game sets it, a run without rooms leaves it null.
+    /// </summary>
+    public AssetShareHome? Share { get; set; }
+
+    /// <summary>
     /// What a map brings and needs of mods, with the player's mods as they are: what a screen says before the map is entered. Null when
     /// there is no such package or it does not read.
     /// </summary>
@@ -228,7 +233,7 @@ public sealed class MapGate
     {
         var (catalog, enabled, loaded) = Installed();
         var map = use is null ? MapBrings.None : MapBrings.Of(vfs, use.Map);
-        var set = MapModSet.For(map, catalog, enabled, withCode: true);
+        var set = MapModSet.For(map, catalog, enabled, withCode: true, use?.Room);
         bool required = use is { CodeRequired: true };
         MapDecision Refused(MapModSet s) => new(MapStep.Refuse, map, s, map.Problems.Errors.Concat(s.Problems.Errors).ToList());
         if (map.Problems.HasErrors || set.Problems.HasErrors) return Refused(set);
@@ -243,7 +248,7 @@ public sealed class MapGate
         if (runs && !allowed && !without) return new(MapStep.Ask, map, set, Array.Empty<Diagnostic>()) { CodeRequired = required };
         if (without)
         {
-            set = MapModSet.For(map, catalog, enabled, withCode: false);
+            set = MapModSet.For(map, catalog, enabled, withCode: false, use?.Room);
             if (set.Problems.HasErrors) return Refused(set);
         }
         if (set.Key != loaded) return new(MapStep.Switch, map, set, Array.Empty<Diagnostic>());
@@ -260,4 +265,26 @@ public sealed class MapGate
         declined = hash;
         return true;
     }
+}
+
+/// <summary>
+/// What assetshare needs of the game (docs/remake/multiplayer.md §4): where a player keeps the mods a room's host sent, how the game
+/// takes received maps and mods in, and which mods a host sends.
+/// </summary>
+public sealed class AssetShareHome
+{
+    /// <summary>
+    /// The game folder's <c>mods/</c>; received mods go to its <c>received/</c>.
+    /// </summary>
+    public required string ModsFolder { get; init; }
+
+    /// <summary>
+    /// Takes in what was received: the received maps' layer mounted again, the mod catalog read again.
+    /// </summary>
+    public required Action Refresh { get; init; }
+
+    /// <summary>
+    /// The mods of the loaded set: what a host sends of its match set.
+    /// </summary>
+    public required Func<IEnumerable<ModSource>> Loaded { get; init; }
 }

@@ -28,6 +28,12 @@ public enum RoomStep
     /// The player cannot take part; the text says why.
     /// </summary>
     Refuse,
+
+    /// <summary>
+    /// What is missing comes from the host first (<see cref="RoomVerdict.Wanted"/>, docs/remake/multiplayer.md §4): the room's map, or the
+    /// mods of the host's set that are not here; then the way in is looked at again.
+    /// </summary>
+    Fetch,
 }
 
 /// <summary>
@@ -36,7 +42,13 @@ public enum RoomStep
 /// <param name="Step">what comes next</param>
 /// <param name="Map">the installed map's logical path; empty when there is none</param>
 /// <param name="Text">a line for the player, in the game's language: why not, or what the map brings; empty for nothing to say</param>
-public sealed record RoomVerdict(RoomStep Step, string Map, string Text);
+public sealed record RoomVerdict(RoomStep Step, string Map, string Text)
+{
+    /// <summary>
+    /// What to fetch from the host with <see cref="RoomStep.Fetch"/>.
+    /// </summary>
+    public IReadOnlyList<AssetRequest> Wanted { get; init; } = Array.Empty<AssetRequest>();
+}
 
 /// <summary>
 /// The way into a room of the LAN or the lobby when its map brings or needs mods (docs/remake/map-editor.md §6.3; mods.md §9.2): the
@@ -89,9 +101,11 @@ public sealed class RoomEntry
     public MapOutlook? Look(string map) => gate?.Look(map);
 
     /// <summary>
-    /// The map a room plays as the gate is asked for it: everyone runs its code.
+    /// The map a room plays as the gate is asked for it: everyone runs its code; a joining player's set takes the host's mods
+    /// (<paramref name="needs"/>, mods.md §9.2), a host's is its own.
     /// </summary>
-    public static MapUse UseOf(string map) => new(map, RunsScript: true, CodeRequired: true);
+    public static MapUse UseOf(string map, RoomNeeds? needs = null) =>
+        new(map, RunsScript: true, CodeRequired: true) { Room = needs is { Mods.Count: > 0 } ? RoomFetch.RoomModsOf(needs) : null };
 
     /// <summary>
     /// What the host's room on a map needs of its players, with the map's set loaded.
@@ -118,22 +132,73 @@ public sealed class RoomEntry
     public RoomVerdict Join(RoomNeeds needs)
     {
         if (needs.MapGuid.Value == Guid.Empty) return Compare(needs, "", "");
-        if (MatchMaps.FindByGuid(vfs, needs.MapGuid.Value) is not { } map)
+        // without the gate (a run without modes) nothing is fetched, nor a set switched
+        var share = gate?.Share;
+        if (MatchMaps.FindByGuid(vfs, needs.MapGuid.Value, needs.MapHash) is not { } map)
+        {
+            if (share is not null)
+                return new(RoomStep.Fetch, "", Locale.Format("!core.game.room.fetchmap", needs.MapName))
+                {
+                    Wanted = new[] { new AssetRequest(SharedAsset.Map, needs.MapGuid.Value.ToString("N"), "", needs.MapHash) },
+                };
+            if (MatchMaps.FindByGuid(vfs, needs.MapGuid.Value) is { } other)
+                return new(RoomStep.Refuse, other.Path, Locale.Format("!core.game.room.othermap", other.Name));
             return new(RoomStep.Refuse, "", needs.Mods.Count == 0
                 ? Locale.Format("!core.game.room.nomap", needs.MapName)
                 : Locale.Format("!core.game.room.nomapmods", needs.MapName, string.Join(", ", needs.Mods.Select(m => $"{m.Id} {m.Version}"))));
-        if (!needs.IsMap(MatchMaps.HashOf(vfs, map.Path) ?? ""))
-            return new(RoomStep.Refuse, map.Path, Locale.Format("!core.game.room.othermap", map.Name));
+        }
         if (Look(map.Path) is not { } look) return Compare(needs, map.Path, "");
-        if (look.Refused) return new(RoomStep.Refuse, map.Path, string.Join(" ", look.Reasons));
-        return gate!.Peek(UseOf(map.Path)).Step switch
+        var decision = gate!.Peek(UseOf(map.Path, share is null ? null : needs));
+        var missing = decision.Set.Missing.Where(m => m.Reason == MissingReason.FromHost).ToList();
+        if (missing.Count > 0)
+            return new(RoomStep.Fetch, map.Path, Locale.Format("!core.game.room.fetchmods", string.Join(", ", missing.Select(m => $"{m.Need.Id} {VersionOf(needs, m.Need.Id)}"))))
+            {
+                Wanted = missing.Select(m => new AssetRequest(SharedAsset.Mod, m.Need.Id, VersionOf(needs, m.Need.Id), m.Need.ContentHash)).ToList(),
+            };
+        return decision.Step switch
         {
             MapStep.Enter => Compare(needs, map.Path, look.Line),
             MapStep.Ask => new(RoomStep.Enter, map.Path, Locale.Format("!core.game.room.asks", look.Line)),
-            MapStep.Refuse => new(RoomStep.Refuse, map.Path, Locale.Fetch("!core.game.room.declined")),
+            MapStep.Refuse when decision.CodeRequired => new(RoomStep.Refuse, map.Path, Locale.Fetch("!core.game.room.declined")),
+            // the player's words for what is missing when the map's own needs refuse it, else what the gate found
+            MapStep.Refuse => new(RoomStep.Refuse, map.Path, look.Refused || decision.Problems.Count == 0 ? string.Join(" ", look.Reasons)
+                : string.Join(" ", decision.Problems.Select(p => p.Message))),
             _ => new(RoomStep.Enter, map.Path, look.Line),
         };
     }
+
+    static string VersionOf(RoomNeeds needs, string id) => needs.Mods.FirstOrDefault(m => m.Id == id).Version ?? "";
+
+    /// <summary>
+    /// Keeps what a fetch brought and lets the game take it in; the text of what went wrong, null when all is kept.
+    /// </summary>
+    public string? Keep(RoomFetch fetch)
+    {
+        if (gate?.Share is not { } share) return null;
+        if (fetch.Failure is { } failure) return Say(failure);
+        try { fetch.Store(share.ModsFolder); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Locale.Format("!core.game.room.fetchfailed", e.Message);
+        }
+        share.Refresh();
+        return null;
+    }
+
+    /// <summary>
+    /// A host's refusal or a failed fetch in words.
+    /// </summary>
+    public static string Say(string refusal) => AssetRefusal.Parse(refusal) switch
+    {
+        ({ } key, var args) when key.StartsWith('!') => Locale.Format("!core.game.room.fetchfailed", Locale.Format(key, args)),
+        var (text, _) => Locale.Format("!core.game.room.fetchfailed", text),
+    };
+
+    /// <summary>
+    /// What a host serves of its room on the file channel (<see cref="AssetServer"/>); null in a run without the gate.
+    /// </summary>
+    public AssetServer? Serve(NetSession session) =>
+        gate?.Share is { } share ? new AssetServer(session.Files, new RoomAssets(vfs, () => session.Description.Needs, share.Loaded).Provide) : null;
 
     RoomVerdict Compare(RoomNeeds needs, string map, string line)
     {

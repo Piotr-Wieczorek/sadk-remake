@@ -23,7 +23,7 @@ marked **[binding]**. Facts about the original carry the tags of the documents t
 | [lua.md](lua.md) | the Lua surface: runtime and number model, the converter, script states, when map scripts run, every function table with its class and remake service, callbacks, saves, the remake's own `sadk` surface |
 | [performance.md](performance.md) | budgets and how they are measured; every technique the original uses to save work, sorted into keep exactly (the simulation's), adopt, leave to Redot, drop; the original's waste; the viewer's measurements |
 | [map-editor.md](map-editor.md) | [draft] the map editor: where it lives (a built-in mod that also views maps), its screen and menus, the original's tools ported, undo, the remake's map format, mods embedded or required by a map, C# map scripts |
-| [multiplayer.md](multiplayer.md) | [draft] multiplayer between remakes (milestone 4): the UDP transport under the session layer, the connection ladder (UPnP, hole punching through the lobby, the relay), assetshare of maps and mods, resync, reconnect and host migration |
+| [multiplayer.md](multiplayer.md) | multiplayer between remakes (milestone 4): the UDP transport under the session layer, the LAN announcement, the connection ladder (UPnP, hole punching and the relay through the lobby's rendezvous), assetshare of maps and mods, resync, reconnect and the host change |
 
 Reading order: this file, then `sim-boundary.md` (the interface everything else uses), then the topic you need.
 

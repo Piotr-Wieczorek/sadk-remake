@@ -80,6 +80,8 @@ public static class GameAssets
         if (EngineAssets.Open(Boot.GameFolder) is { } engine) Vfs.Mount(engine);
         else Godot.GD.PrintErr($"engine assets missing: {Path.Combine(Boot.GameFolder, EngineAssets.FolderName)} (the world renderers' shaders will not load)");
         Vfs.Mount(new DirectoryLayer("install", Path.Combine(conversionFolder, "data")));
+        // the maps received from rooms' hosts (docs/remake/multiplayer.md §4)
+        ReceivedAssets.MountMaps(Vfs);
         RebuildTheme();
     }
 }

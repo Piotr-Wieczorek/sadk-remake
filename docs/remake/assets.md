@@ -51,8 +51,9 @@ files: decrypted, the `.dds` files hold 756 MiB. 55 file names occur more than o
 | the game's folder: `settings.xml` | the game, at the first start and after each change | the installation's path and the conversion folder [implemented, maintainer 2026-10-15]; the language, `<Window>` (mode, size, screen, V-Sync, frame limit), `<Graphics>` ([renderer.md](renderer.md) §19) and `<Input>` (key bindings, [godot-capabilities.md](godot-capabilities.md) §6) [implemented 2026-10-15] |
 | `<user data>/cache/` | the game, on demand | engine-native forms of converted and modded assets (Godot binary meshes, baked animation textures, compiled shader variants), keyed by `(content hash, converter version, engine version)`; may be deleted at any time |
 | the game's folder | the installer | the engine (with `engine/` and the built-in base game's data in `base/`: `core.game`, `core.mainmenu`, later `core.lobby`) and, in `mods/`, the mods that ship with it: `tools.assetbrowser` (assemblies, shaders, the remake's own layouts) |
-| `<user data>/mods/`, `mods-received/` | the player / transfers | mods ([mods.md](mods.md) §4) |
-| `<user data>/maps/`, `maps-received/` | the editor / transfers | map packages (§7) |
+| `<user data>/mods/`; the game's folder: `mods/received/` | the player; assetshare | mods ([mods.md](mods.md) §4); those received from a host ([multiplayer.md](multiplayer.md) §4) |
+| `<user data>/maps/`, `maps-received/` | the editor; assetshare | map packages (§7); those received from a host, mounted as `maps/received/` |
+| `<user data>/received-parts/`, `resync/` | assetshare; a resync | the part files of unfinished transfers; the host's world of the last resync ([multiplayer.md](multiplayer.md) §5) |
 | `<user data>/saves/`, `profiles/`, `settings.xml` | the game | saves, mod profiles, settings |
 
 `<user data>` is Godot's `user://` of the remake, a custom user folder named `sadk-remake` (`%APPDATA%\sadk-remake`

@@ -40,7 +40,7 @@ public static class LoadOrder
         var set = new Dictionary<string, ModSource>(StringComparer.Ordinal);
         foreach (var id in enabled.Distinct())
         {
-            var m = catalog.Mods.FirstOrDefault(x => x.Id == id && x.Origin != ModOrigin.Received);
+            var m = catalog.Mods.FirstOrDefault(x => x.Id == id && catalog.Loads(x));
             if (m is null) errors.Warning(id, $"the enabled mod \"{id}\" is not installed: left out");
             else set[id] = m;
         }

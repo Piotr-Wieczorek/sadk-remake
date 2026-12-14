@@ -109,6 +109,18 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
         };
+        // the host's world for this player (a resync, docs/remake/multiplayer.md §5): the match again from it, the session carried on
+        made.ResyncRequested += (net, load) =>
+        {
+            var folder = Path.Combine(Sadk.Engine.UserData.Root, "resync");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "resync" + SaveGame.ExtendedFileExtension);
+            SaveGame.WriteFile(file, load.Save);
+            GD.Print($"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
+            networkMatch.Stage(net.Carry(load));
+            var again = Hud.LoadSavePanel.LoadIntent(file, p.Back);
+            Intents.Emit(again);
+        };
         made.Refused += reason =>
         {
             if (p.Quit) { Intents.Emit("engine.quit", ("code", 1)); return; }
@@ -297,6 +309,7 @@ public sealed partial class MatchView : Node3D
     IEnumerable<LoadStep> Load(RenderContext rc, ModContext ctx, IntentEmitter intents, string? mapPath, MatchParams p, ActiveNetworkMatch? activeNet)
     {
         if (activeNet is not null) installs.Add(activeNet);
+        network = activeNet;
         yield return LoadStages.Scene;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
@@ -360,8 +373,11 @@ public sealed partial class MatchView : Node3D
                 }
         }
         var options = SimHostOptions.For(ctx, local);
-        var running = new SimHost(world, transport, p.Guard ? options with { Fences = true } : options);
+        if (p.Guard) options = options with { Fences = true };
+        // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
+        var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
         host = running;
+        driver = running;
         // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
         if (p.Thread) running.StartThread();
         installs.Add(running.StopThread);
@@ -462,6 +478,8 @@ public sealed partial class MatchView : Node3D
         BuildMode.UiFrameProfile.Enabled = withStats;
         ShowReport();
         GD.Print(string.Join("\n", summary));
+        // a resync's world stands and is shown: the session goes on from the host's tick
+        if (activeNet?.Resync is { } resynced) activeNet.Session.ResyncDone(resynced.Round);
         // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
         // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
         yield return LoadStages.Finalizing;
@@ -569,6 +587,13 @@ public sealed partial class MatchView : Node3D
             // (GameFile_LoadMap S 005aa7b0: a save finds the script of the map it was started from)
             var save = p.Load is { Length: > 0 } file ? ReadSave(registry, file) : null;
             var loaded = save is not null ? MatchMaps.ForSave(rc.Vfs, save) : MatchMaps.Load(rc.Vfs, registry, mapPath!);
+            // the host's world in a network match (a resync): this player's seats, as its world as built had them
+            if (save is not null && netSession is not null)
+            {
+                var own = netSession.Description.Setup is not null ? netSession.LocalSetup
+                    : netSession.BuildRoomSetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
+                save.Seats = own.Slots.Select(s => s.Kind).ToArray();
+            }
             mapContent = loaded.Content;
             MatchSetup? setup = null;
             IReadOnlyList<(string Name, string Value)>? matchSettings = null;
@@ -686,6 +711,37 @@ public sealed partial class MatchView : Node3D
     /// The match cannot start (<see cref="MissingTribeException"/>): the reason for the player.
     /// </summary>
     public event Action<string>? Refused;
+
+    /// <summary>
+    /// The host's world came for this player (a resync, docs/remake/multiplayer.md §5): the match is to be built again from it, the
+    /// session carried on (<see cref="ActiveNetworkMatch.Carry"/>).
+    /// </summary>
+    public event Action<ActiveNetworkMatch, ResyncLoad>? ResyncRequested;
+
+    // the network match this view drives, its simulation's driver
+    ActiveNetworkMatch? network;
+    SimHost? driver;
+    bool resyncAsked;
+
+    /// <summary>
+    /// A network match's resync in the frame (docs/remake/multiplayer.md §5): the host saves its world between two ticks when a
+    /// resync wants it; a player whose host's world came has the match built again from it.
+    /// </summary>
+    void PumpResync()
+    {
+        if (netSession is null || driver is null) return;
+        if (netSession.ResyncSaveWanted is { } at)
+        {
+            // the simulation thread is between two ticks while the session holds it
+            var save = driver.Save();
+            if (driver.Net == at) netSession.ProvideResyncSave(at, save);
+        }
+        if (netSession.ResyncWanted is { } load && !resyncAsked && network is not null && network.Resync?.Round != load.Round)
+        {
+            resyncAsked = true;
+            ResyncRequested?.Invoke(network, load);
+        }
+    }
 
     /// <summary>
     /// After an unattended run (<c>ticks</c>): whether it went well.
@@ -996,6 +1052,7 @@ public sealed partial class MatchView : Node3D
     public override void _Process(double delta)
     {
         TakeSessionNotices();
+        PumpResync();
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)

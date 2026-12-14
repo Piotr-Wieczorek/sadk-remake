@@ -7,7 +7,6 @@ using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
 using Sadk.Formats.Map;
-using Sadk.Net.Lan;
 using Sadk.Session.Net;
 using Core.Game.Rendering.FreeGame;
 
@@ -18,21 +17,19 @@ namespace Core.Game.Rendering.Lobby;
 /// panel (<c>BtLan</c>). The original's LAN roles (1 client, 2 host; lan-and-transport.md §3.1) have the whole code path below the
 /// menu, but no screen starts them; this overlay does, over the same session as the online lobby's games:
 /// <list type="bullet">
-/// <item><description>The list (<see cref="LanBrowseGameDialog"/>): TinCat's LAN discovery as the client's <c>BC_Start</c> /
-/// <c>BC_Update</c> run it (<see cref="LanBrowser"/>, S 0041aa90, S 0041adb0), on the ports of <c>network.ini</c>
+/// <item><description>The list (<see cref="LanBrowseGameDialog"/>): the remake's own LAN announcement
+/// (<see cref="LanBrowser"/>, docs/remake/multiplayer.md §2) on <c>network.ini</c>'s <c>broadcastPort</c>
 /// (<see cref="NetworkIni"/>). The player's callsign, the host port and whether a hosted game is public are settings of the
 /// options' Multiplayer tab (<see cref="CoreGameSettings.Callsign"/>, <see cref="CoreGameSettings.HostPort"/>,
 /// <see cref="CoreGameSettings.PublicLanGame"/>).</description></item>
-/// <item><description>Create: the host's TinCat server on the host port (<c>TinCatNetwork::StartUp</c> S 0041e610 with the host's
-/// mode, on <c>gamePort</c>; the remake falls back to a free port when it is taken, e.g. by a second game on the machine,
-/// which the record announces as ever); a game that is not public takes only the peers of the host's own networks
-/// (<see cref="LanNetworks"/>), a public one anyone who reaches the port [the remake's own]; the room as the online lobby's
-/// create opens it (<see cref="NetSession.HostRoom"/>), and the room announced (<see cref="LanAnnouncement"/>: <c>BC_Start</c>,
-/// <c>BC_Update</c> at every game information broadcast, <c>BC_Stop</c> when the match starts loading).</description></item>
-/// <item><description>Join: the TinCat client to the selected row's address and port, or with Join with IP to an
-/// <c>&lt;ip&gt;:&lt;port&gt;</c> the player types (<see cref="LanJoinIpDialog"/>; <c>ConnectToServer</c> S 0041a1b0), then the
-/// room; a host's password is asked when the host refuses the join with <c>!PASSWORD_MISMATCH</c> (a LAN record carries no
-/// password flag).</description></item>
+/// <item><description>Create: the host's UDP link (<see cref="UdpLink"/>) on the host port (a free port when it is taken, e.g. by a
+/// second game on the machine, which the record announces as ever); a game that is not public takes only the peers of the
+/// host's own networks (<see cref="LanNetworks"/>), a public one anyone who reaches the port; the room as the online lobby's
+/// create opens it (<see cref="NetSession.HostRoom"/>), and the room announced from the game's socket
+/// (<see cref="LanAnnouncement"/>, until the match starts loading).</description></item>
+/// <item><description>Join: the UDP link to the selected row's address and port, or with Join with IP to an
+/// <c>&lt;ip&gt;:&lt;port&gt;</c> the player types (<see cref="LanJoinIpDialog"/>), then the room; a host's password is asked when the
+/// host refuses the join with <c>!PASSWORD_MISMATCH</c>.</description></item>
 /// <item><description>The room (<see cref="LobbySetupGameDialog"/>) and the match as after the online lobby, without the lobby
 /// server and the referee: the session's game seed stays 0 (the referee's <c>RegisterGameResult</c> is its only writer,
 /// <c>SetGameSeedIfState2</c> S 004082e0, and a LAN session has no game id), so the match has no lobby chests
@@ -70,7 +67,9 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
     }
 
     public MapUse? MapOf(Sadk.Engine.Intents.Intent args) =>
-        IntentParams.Create<LanParams>(args) is { Map: { Length: > 0 } map } p && (p.Host || p.Join) ? RoomEntry.UseOf(map) : null;
+        IntentParams.Create<LanParams>(args) is { Map: { Length: > 0 } map } p && (p.Host || p.Join)
+            ? RoomEntry.UseOf(map, p.Join ? RoomNeeds.Parse(p.Needs, map) : null)
+            : null;
 
     protected override void Reopen(LanParams p) => Enter(p);
 
@@ -103,7 +102,7 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
             ini,
             maps,
             name => LobbyOverlay.LoadMapAndPreview(rc, maps, name),
-            guid => MatchMaps.FindByGuid(rc.Vfs, guid),
+            (guid, hash) => MatchMaps.FindByGuid(rc.Vfs, guid, hash),
             commands,
             entry,
             ctx.Settings,
@@ -138,7 +137,7 @@ public sealed partial class LanOverlayView : Control
     readonly NetworkIni ini = new();
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
-    readonly Func<Guid, InstalledMap?> findMap = _ => null;
+    readonly Func<Guid, string, InstalledMap?> findMap = (_, _) => null;
     readonly CommandRegistry commands = new();
     readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
@@ -150,6 +149,13 @@ public sealed partial class LanOverlayView : Control
     LanBrowser? browser;
     int shownVersion = -1;
     bool statusHeld;
+
+    // assetshare (docs/remake/multiplayer.md §4): the host's server of its room; a player's fetch before it joins, for which room, and
+    // how many fetches in a row did not let it in
+    AssetServer? assets;
+    RoomFetch? fetching;
+    (RoomNeeds Needs, string Host, int Port, string? Password) fetchFor;
+    int fetchRounds;
     NetSession? activeSession;
     Action<SessionDescription>? descriptionHandler;
     LanAnnouncement? announcement;
@@ -178,7 +184,7 @@ public sealed partial class LanOverlayView : Control
         NetworkIni ini,
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
-        Func<Guid, InstalledMap?> findMap,
+        Func<Guid, string, InstalledMap?> findMap,
         CommandRegistry commands,
         RoomEntry entry,
         ModSettings? settings,
@@ -209,7 +215,7 @@ public sealed partial class LanOverlayView : Control
         AddChild(joinIpDialog);
         AddChild(passwordDialog);
 
-        BrowseDialog.Check = game => LanAnnouncement.NeedsOf(game) is { } needs ? entry.Join(needs) : null;
+        BrowseDialog.Check = game => game.RoomNeeds is { } needs ? entry.Join(needs) : null;
         BrowseDialog.JoinRequested += JoinListed;
         BrowseDialog.JoinIpRequested += () => joinIpDialog.Open(CoreGameSettings.Values.Get<string>(CoreGameSettings.LanLastAddress));
         joinIpDialog.Submitted += (ip, port) =>
@@ -324,10 +330,10 @@ public sealed partial class LanOverlayView : Control
         else HostRoom(map);
     }
 
-    void JoinListed(LanGameInfo game)
+    void JoinListed(LanRoomInfo game)
     {
         var host = game.HostAddress!.ToString();
-        if (LanAnnouncement.NeedsOf(game) is { } needs) JoinWith(needs, host, game.GamePort, password: null);
+        if (game.RoomNeeds is { } needs) JoinWith(needs, host, game.GamePort, password: null);
         else StartJoin(host, game.GamePort, password: null);
     }
 
@@ -338,17 +344,68 @@ public sealed partial class LanOverlayView : Control
         switch (verdict.Step)
         {
             case RoomStep.Go: StartJoin(host, port, password); break;
-            case RoomStep.Enter: RequestJoin(verdict, host, port, password); break;
+            case RoomStep.Enter: RequestJoin(verdict, needs, host, port, password); break;
+            case RoomStep.Fetch: StartFetch(verdict, needs, host, port, password); break;
             default: Refuse(verdict.Text); break;
         }
     }
 
-    void RequestJoin(RoomVerdict verdict, string host, int port, string? password)
+    void RequestJoin(RoomVerdict verdict, RoomNeeds needs, string host, int port, string? password)
     {
         joinPassword = password;
         BrowseDialog.SetStatus(verdict.Text);
         statusHeld = true;
-        Again(("join", true), ("address", $"{host}:{port}"), ("map", verdict.Map));
+        Again(("join", true), ("address", $"{host}:{port}"), ("map", verdict.Map), ("needs", needs.ToText()));
+    }
+
+    // what is missing comes from the host (docs/remake/multiplayer.md §4) over a connection of its own, then the room is looked at again
+    void StartFetch(RoomVerdict verdict, RoomNeeds needs, string host, int port, string? password)
+    {
+        fetching?.Dispose();
+        fetching = null;
+        if (++fetchRounds > 3)
+        {
+            fetchRounds = 0;
+            Refuse(Text("!core.game.room.fetchloop"));
+            return;
+        }
+        try
+        {
+            var address = IPAddress.Parse(host);
+            fetching = RoomFetch.Connect(new IPEndPoint(address, port), LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct, verdict.Wanted,
+                RoomFetch.DefaultPartFolder);
+        }
+        catch (Exception e) when (e is SocketException or FormatException)
+        {
+            Refuse(Text("!core.game.lan.joinfailed", e.Message));
+            return;
+        }
+        fetchFor = (needs, host, port, password);
+        GD.Print($"core.game.lan: fetching from {host}:{port}: {string.Join(", ", verdict.Wanted)}");
+        Say(new(verdict.Text));
+    }
+
+    void PumpFetch()
+    {
+        if (fetching is not { } fetch) return;
+        fetch.Pump();
+        if (!fetch.Done)
+        {
+            if (fetch.Progress is { Total: > 0 } p) BrowseDialog.SetStatus(Text("!core.game.room.fetching", p.Name, (int)(100 * p.Got / p.Total)));
+            return;
+        }
+        fetching = null;
+        var error = entry.Keep(fetch);
+        fetch.Dispose();
+        GD.Print($"core.game.lan: the fetch ended{(error is null ? "" : ": " + error)}");
+        if (error is not null)
+        {
+            fetchRounds = 0;
+            Refuse(error);
+            return;
+        }
+        var (needs, host, port, password) = fetchFor;
+        JoinWith(needs, host, port, password);
     }
 
     /// <summary>
@@ -358,19 +415,21 @@ public sealed partial class LanOverlayView : Control
     void CheckRoom()
     {
         checkRoom = false;
-        if (activeSession is not { IsHost: false } s || s.Description.Needs is not { } needs || s.Link is not TinCatLink link) return;
+        if (activeSession is not { IsHost: false } s || s.Description.Needs is not { } needs) return;
         var text = needs.ToText();
         if (text == seenNeeds) return;
         seenNeeds = text;
         var verdict = entry.Join(needs);
         if (verdict.Step == RoomStep.Go || joinedAt is not { } at) return;
-        bool enters = verdict.Step == RoomStep.Enter;
-        LeaveRoomToList(verdict.Text, isError: !enters, goesOn: enters, box: !enters);
-        if (enters) RequestJoin(verdict, at.Host, at.Port, at.Password);
+        bool goesOn = verdict.Step is RoomStep.Enter or RoomStep.Fetch;
+        LeaveRoomToList(verdict.Text, isError: !goesOn, goesOn: goesOn, box: !goesOn);
+        if (verdict.Step == RoomStep.Enter) RequestJoin(verdict, needs, at.Host, at.Port, at.Password);
+        else if (verdict.Step == RoomStep.Fetch) StartFetch(verdict, needs, at.Host, at.Port, at.Password);
     }
 
     public override void _Process(double delta)
     {
+        PumpFetch();
         if (browser is not null)
         {
             browser.Pump();
@@ -384,6 +443,7 @@ public sealed partial class LanOverlayView : Control
 
         if (activeSession is null) return;
         activeSession.Pump();
+        assets?.Pump();
         announcement?.Pump();
         while (activeSession is not null && activeSession.TryTakeNotice(out var notice))
         {
@@ -411,11 +471,13 @@ public sealed partial class LanOverlayView : Control
             if (notice.Kind == SessionNoticeKind.Kicked && joinedAt is { } at
                 && (activeSession.RefusedNeeds ?? (notice.Text.Contains(NetSession.MapNotExisting, StringComparison.Ordinal) ? activeSession.Description.Needs : null)) is { } needs)
             {
-                // refused for another mod set or without the map: what differs is said, or the map's mods are loaded and the join goes out again
+                // refused for another mod set or without the map: what differs is said, or what is missing comes from the host, or the
+                // map's mods are loaded, and the join goes out again
                 var verdict = entry.Join(needs);
-                bool enters = verdict.Step == RoomStep.Enter;
-                LeaveRoomToList(verdict.Text.Length > 0 ? verdict.Text : LobbyDialogHelper.NoticeText(notice.Text), isError: !enters, goesOn: enters, box: !enters);
-                if (enters) RequestJoin(verdict, at.Host, at.Port, at.Password);
+                bool goesOn = verdict.Step is RoomStep.Enter or RoomStep.Fetch;
+                LeaveRoomToList(verdict.Text.Length > 0 ? verdict.Text : LobbyDialogHelper.NoticeText(notice.Text), isError: !goesOn, goesOn: goesOn, box: !goesOn);
+                if (verdict.Step == RoomStep.Enter) RequestJoin(verdict, needs, at.Host, at.Port, at.Password);
+                else if (verdict.Step == RoomStep.Fetch) StartFetch(verdict, needs, at.Host, at.Port, at.Password);
                 return;
             }
             bool isError = notice.Kind is SessionNoticeKind.Kicked or SessionNoticeKind.ConnectionLost or SessionNoticeKind.Error;
@@ -452,6 +514,8 @@ public sealed partial class LanOverlayView : Control
             entry.Leave(LanOverlay.Intent, new RoomCarry { Room = room, JoinPassword = joinPassword, Status = listStatus });
         }
         if (!matchLaunched) CloseActiveSession();
+        fetching?.Dispose();
+        fetching = null;
         CloseList();
     }
 
@@ -513,11 +577,11 @@ public sealed partial class LanOverlayView : Control
         reopens = null;
         string name = Callsign;
         bool isPublic = PublicGame;
-        TinCatLink? link = null;
+        UdpLink? link = null;
         try
         {
             link = ListenOnHostPort(isPublic);
-            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password };
+            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector };
             int maxPlayers = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
@@ -526,19 +590,13 @@ public sealed partial class LanOverlayView : Control
             link = null;
             AttachSession(session);
             skipOwnJoin = true;
-            string status;
-            try
-            {
-                announcement = new LanAnnouncement(session, session.Link is TinCatLink t ? t.Port : ini.GamePort, ini);
-                status = Text(isPublic ? "!core.game.lan.hostingpublic" : "!core.game.lan.hosting", PortOf(session));
-            }
-            catch (SocketException e)
-            {
-                // the room stays: players join it by address
-                GD.PrintErr($"core.game.lan: the room cannot be announced on UDP port {ini.BroadcastPort + 1}: {e.Message}");
-                status = Text("!core.game.lan.unseen", PortOf(session), ini.BroadcastPort + 1);
-            }
-            GD.Print($"core.game.lan: hosting '{name}' on TCP port {PortOf(session)} ({(isPublic ? "public" : "local network only")}), map {map.Name}, {maxPlayers} players");
+            // assetshare: who lacks the room's map or a mod of its set gets it from here
+            assets = entry.Serve(session);
+            // a game open to the public: the router forwards the port (UPnP), so players from outside reach it by its address
+            if (isPublic) HostReach.MapPort(session, PortOf(session), "core.game.lan");
+            announcement = new LanAnnouncement(session, ini);
+            string status = Text(isPublic ? "!core.game.lan.hostingpublic" : "!core.game.lan.hosting", PortOf(session));
+            GD.Print($"core.game.lan: hosting '{name}' on UDP port {PortOf(session)} ({(isPublic ? "public" : "local network only")}), map {map.Name}, {maxPlayers} players");
             CloseList();
             OpenRoom(status);
             if (kept is { Password.Length: > 0 }) SetupDialog.ShowPassword(kept.Password);
@@ -551,29 +609,29 @@ public sealed partial class LanOverlayView : Control
         }
     }
 
-    static int PortOf(NetSession session) => session.Link is TinCatLink t ? t.Port : 0;
+    static int PortOf(NetSession session) => session.Link is UdpLink u ? u.Port : 0;
 
     /// <summary>
-    /// The host's TinCat server on the host port (<see cref="HostPort"/>); when that port is taken, on a free one [the remake's
-    /// own: the original fails the start-up; the LAN record carries the port the players connect to, so the room is found all
-    /// the same]. Not <paramref name="isPublic"/>: only the peers of the host's own networks get in (<see cref="LanNetworks"/>).
+    /// The host's UDP link on the host port (<see cref="HostPort"/>); when that port is taken, on a free one (the LAN record
+    /// carries the port the players connect to, so the room is found all the same). Not <paramref name="isPublic"/>: only the
+    /// peers of the host's own networks get in (<see cref="LanNetworks"/>).
     /// </summary>
-    TinCatLink ListenOnHostPort(bool isPublic)
+    UdpLink ListenOnHostPort(bool isPublic)
     {
-        var options = isPublic ? null : new Sadk.Net.Transport.TinCatPeerOptions { AcceptRemote = LocalPeerOnly };
+        Func<IPEndPoint, bool>? accept = isPublic ? null : LocalPeerOnly;
         int port = HostPort;
         try
         {
-            return TinCatLink.Listen(IPAddress.Any, port, options);
+            return UdpLink.Listen(IPAddress.Any, port, acceptRemote: accept);
         }
         catch (SocketException e)
         {
-            GD.Print($"core.game.lan: TCP port {port} is taken ({e.SocketErrorCode}): hosting on a free port");
-            return TinCatLink.Listen(IPAddress.Any, 0, options);
+            GD.Print($"core.game.lan: UDP port {port} is taken ({e.SocketErrorCode}): hosting on a free port");
+            return UdpLink.Listen(IPAddress.Any, 0, acceptRemote: accept);
         }
     }
 
-    // a game that is not public: a peer from outside the host's networks is turned away before its logon
+    // a game that is not public: a peer from outside the host's networks is turned away before it is greeted
     static bool LocalPeerOnly(IPEndPoint remote)
     {
         if (LanNetworks.IsLocal(remote.Address)) return true;
@@ -601,7 +659,7 @@ public sealed partial class LanOverlayView : Control
     public string? CallsignOverride { get; set; }
 
     /// <summary>
-    /// The TCP port a hosted game listens on: the setting (<see cref="CoreGameSettings.HostPort"/>) when it is 1..65535, else
+    /// The UDP port a hosted game listens on: the setting (<see cref="CoreGameSettings.HostPort"/>) when it is 1..65535, else
     /// <c>network.ini</c>'s <c>gamePort</c>.
     /// </summary>
     int HostPort => CoreGameSettings.Values.Get<int>(CoreGameSettings.HostPort) is var p and >= 1 and <= 65535 ? p : ini.GamePort;
@@ -632,14 +690,16 @@ public sealed partial class LanOverlayView : Control
         try
         {
             GD.Print($"core.game.lan: joining {host}:{port} as '{name}'");
-            var link = TinCatLink.ConnectInBackground(host, port, TimeSpan.FromSeconds(10));
+            var address = IPAddress.Parse(host);
+            var link = UdpLink.Connect(new IPEndPoint(address, port), new UdpHello(LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct));
             var opts = new NetSessionOptions
             {
                 Name = name,
                 ProtocolVersion = NetSession.RemakeProtocolVersion,
                 ContentHash = entry.ContentHash,
                 Password = password,
-                FindMap = guid => findMap(guid.Value)?.Name,
+                FindMap = (guid, hash) => findMap(guid.Value, hash)?.Name,
+                Reconnector = ini.Reconnector,
             };
             AttachSession(NetSession.Join(link, commands, opts));
             pendingJoin = (host, port);
@@ -665,6 +725,7 @@ public sealed partial class LanOverlayView : Control
             {
                 pendingJoin = null;
                 checkRoom = true;
+                fetchRounds = 0;
             }
             SetupDialog.Refresh();
         };
@@ -724,6 +785,7 @@ public sealed partial class LanOverlayView : Control
         DetachSession();
         announcement?.Dispose();
         announcement = null;
+        assets = null;
         SetupDialog.BindSession(null);
         activeSession = null;
         GD.Print($"core.game.lan: the match starts on {mapArg}");
@@ -737,6 +799,7 @@ public sealed partial class LanOverlayView : Control
     {
         announcement?.Dispose();
         announcement = null;
+        assets = null;
         DetachSession();
         activeSession?.Dispose();
         activeSession = null;
@@ -760,9 +823,10 @@ public sealed partial class LanOverlayView : Control
 /// <summary>
 /// <c>core.game.lan</c>'s parameters (unattended runs): <c>name</c> a callsign for this opening (not kept; null: the setting's),
 /// <c>host</c> creates a room at once, <c>join</c> joins <c>address</c> (<c>&lt;ip&gt;:&lt;port&gt;</c>) at once. <c>map</c> is the room's map
-/// (a package's path or name): its mods are loaded and its code allowed first.
+/// (a package's path or name): its mods are loaded and its code allowed first; with <c>join</c>, <c>needs</c> is what the room needs
+/// (<see cref="RoomNeeds.ToText"/>), whose host's mods the set takes (docs/remake/mods.md §9.2).
 /// </summary>
-public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false, string? Map = null);
+public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false, string? Map = null, string? Needs = null);
 
 /// <summary>
 /// The open <see cref="LanOverlayView"/>, for the unattended handlers.

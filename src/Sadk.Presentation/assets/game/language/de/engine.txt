@@ -279,6 +279,7 @@
 !engine.map.missing.notinstalled	Die Mod {0} ({1}) ist nicht installiert.
 !engine.map.missing.otherversion	Die Mod {0} wird in einer anderen Version gebraucht: {1}. Installiert ist {2}.
 !engine.map.missing.otherbuild	Die Mod {0} {2} ist in einem anderen Build installiert, als die Karte sie braucht.
+!engine.map.missing.fromhost	Der Gastgeber spielt mit der Mod {0} {1}; sie kommt vom Gastgeber.
 !engine.map.line.missing	Fehlende Mods: {0}
 !engine.map.line.broken	Die Mods der Karte sind nicht lesbar
 !engine.map.line.script	Mit eigenem Skript

@@ -34,6 +34,28 @@ public static class NetEventIds
     public const uint StateHashes = 0x3f001;
 
     /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §5): the host holds a peer for a resync; the peer stops and answers with
+    /// <see cref="ResyncReady"/> (<see cref="IntEvent"/>, the round).
+    /// </summary>
+    public const uint ResyncHold = 0x3f002;
+
+    /// <summary>
+    /// The remake's: a held peer stopped; every package it sent before is with the host (the session's channels keep their order).
+    /// </summary>
+    public const uint ResyncReady = 0x3f003;
+
+    /// <summary>
+    /// The remake's: a peer loaded the host's world and goes on from the host's tick.
+    /// </summary>
+    public const uint ResyncLoaded = 0x3f004;
+
+    /// <summary>
+    /// The remake's: where each player can be reached (<see cref="PeerAddressesEvent"/>), from the host to everyone, so the
+    /// players find a successor when the host is gone (the original's reconnector has its peer list, §3.9).
+    /// </summary>
+    public const uint PeerAddresses = 0x3f005;
+
+    /// <summary>
     /// Whether the id is a session event (handled by the session, <c>HandleEvent</c> S 0040e560), not a game command.
     /// </summary>
     public static bool IsSession(uint type) => type is >= 0x30001 and <= 0x3ffff;
@@ -74,6 +96,17 @@ public static class NetClassTags
     /// The remake's: <see cref="StateHashesEvent"/>.
     /// </summary>
     public const uint RemakeStateHashes = 0x5adc0202;
+
+    /// <summary>
+    /// The remake's <c>EventUserReJoinGame</c> (the original's tag 0x55550202, the GUID and the net tick): with the logic tick
+    /// and the checksum of the net tick (<see cref="RejoinEvent"/>).
+    /// </summary>
+    public const uint RemakeUserReJoinGame = 0x5adc0203;
+
+    /// <summary>
+    /// The remake's: <see cref="PeerAddressesEvent"/>.
+    /// </summary>
+    public const uint RemakePeerAddresses = 0x5adc0204;
 }
 
 /// <summary>
@@ -295,6 +328,71 @@ public sealed class StateHashesEvent(StateHashKind kind, int tick, IReadOnlyList
 }
 
 /// <summary>
+/// 0x3000e (<c>NE_InGame_ClientReconnect</c>, network-session.md §3.9): a player whose host was lost comes back, to the old host or
+/// to the successor. The original's <c>EventUserReJoinGame</c> carries the GUID and the net tick the player froze at; the remake's adds
+/// the logic tick and the checksum of that net tick, so the host tells a player that froze where it did from one that did not
+/// (that one is resynced, where the original kicks it with <c>!COULD NOT RECONNECT</c>).
+/// </summary>
+public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checksum) : NetEvent(NetEventIds.ClientReconnect)
+{
+    public NetGuid Guid = guid;
+    public int NetTick = netTick;
+    public int Tick = tick;
+    public uint Checksum = checksum;
+    public override uint ClassTag => NetClassTags.RemakeUserReJoinGame;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        NetWire.Guid(w, Guid);
+        w.Int32(NetTick);
+        w.Int32(Tick);
+        w.UInt32(Checksum);
+    }
+}
+
+/// <summary>
+/// Where one player can be reached: the way it came in, its address as the host sees it, its own network addresses.
+/// </summary>
+public sealed record PeerAddress(NetGuid Guid, LinkPath Path, System.Net.IPEndPoint? Outside, IReadOnlyList<System.Net.IPEndPoint> Locals);
+
+/// <summary>
+/// The remake's peer list (<see cref="NetEventIds.PeerAddresses"/>): the host's word on where each player can be reached, sent when
+/// the match starts and when a player comes back. The original's reconnector keeps such a list in TinCat (network-session.md §3.9).
+/// </summary>
+public sealed class PeerAddressesEvent(IReadOnlyList<PeerAddress> peers) : NetEvent(NetEventIds.PeerAddresses)
+{
+    public IReadOnlyList<PeerAddress> Peers = peers;
+    public override uint ClassTag => NetClassTags.RemakePeerAddresses;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.VarUInt((ulong)Peers.Count);
+        foreach (var p in Peers)
+        {
+            NetWire.Guid(w, p.Guid);
+            w.Byte((byte)p.Path);
+            WriteEndPoint(w, p.Outside);
+            w.VarUInt((ulong)Math.Min(p.Locals.Count, 8));
+            foreach (var l in p.Locals.Take(8)) WriteEndPoint(w, l);
+        }
+    }
+
+    static void WriteEndPoint(SimBinaryWriter w, System.Net.IPEndPoint? e)
+    {
+        var bytes = e?.Address.MapToIPv4().GetAddressBytes() ?? new byte[4];
+        foreach (var b in bytes) w.Byte(b);
+        w.UInt16((ushort)(e?.Port ?? 0));
+    }
+
+    internal static System.Net.IPEndPoint? ReadEndPoint(SimBinaryReader r)
+    {
+        var bytes = r.Bytes(4);
+        int port = r.UInt16();
+        return port == 0 ? null : new System.Net.IPEndPoint(new System.Net.IPAddress(bytes), port);
+    }
+}
+
+/// <summary>
 /// Why a peer shares its state hashes.
 /// </summary>
 public enum StateHashKind : byte
@@ -407,6 +505,8 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.EventGameInformation => new GameInformationEvent(type, SessionDescription.ReadOriginal(r)),
             NetClassTags.RemakeGameInformation => ReadRemakeGameInformation(type, r),
             NetClassTags.RemakeStateHashes => ReadStateHashes(r),
+            NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.UInt32()),
+            NetClassTags.RemakePeerAddresses => ReadPeerAddresses(r),
             _ => throw new InvalidDataException($"unknown event class 0x{tag:x8} (type 0x{type:x5})"),
         };
         e.Type = type;
@@ -442,6 +542,24 @@ public sealed class NetCodec(CommandRegistry commands)
         var d = SessionDescription.ReadOriginal(r);
         d.ReadRemake(r);
         return new GameInformationEvent(type, d);
+    }
+
+    static PeerAddressesEvent ReadPeerAddresses(SimBinaryReader r)
+    {
+        int count = r.Count(24);
+        var peers = new List<PeerAddress>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var guid = NetWire.Guid(r);
+            var path = (LinkPath)r.Byte();
+            var outside = PeerAddressesEvent.ReadEndPoint(r);
+            int locals = r.Count(6);
+            var list = new List<System.Net.IPEndPoint>(locals);
+            for (int j = 0; j < locals; j++)
+                if (PeerAddressesEvent.ReadEndPoint(r) is { } l) list.Add(l);
+            peers.Add(new PeerAddress(guid, path, outside, list));
+        }
+        return new PeerAddressesEvent(peers);
     }
 
     static StateHashesEvent ReadStateHashes(SimBinaryReader r)

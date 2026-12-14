@@ -203,10 +203,20 @@ public sealed class ModCatalog
     public IReadOnlyList<ModSource> Mods => mods;
     public Diagnostics Problems { get; } = new();
 
+    readonly HashSet<ModSource> picked = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
-    /// The mod of the id, an installed one before one received from a peer; null when there is none.
+    /// The mod of the id: one received from a peer that a room's set picked (<see cref="With"/>), else an installed one before one
+    /// received; null when there is none.
     /// </summary>
-    public ModSource? Find(string id) => mods.Find(m => m.Id == id && m.Origin != ModOrigin.Received) ?? mods.Find(m => m.Id == id);
+    public ModSource? Find(string id) =>
+        mods.Find(m => m.Id == id && picked.Contains(m)) ?? mods.Find(m => m.Id == id && m.Origin != ModOrigin.Received) ?? mods.Find(m => m.Id == id);
+
+    /// <summary>
+    /// Whether the mod loads when its id is enabled: every mod but one received from a peer, which loads only where a room's set picked it
+    /// (docs/remake/mods.md §4: received mods are kept apart, a match picks its own).
+    /// </summary>
+    public bool Loads(ModSource mod) => mod.Origin != ModOrigin.Received || picked.Contains(mod);
 
     /// <summary>
     /// <c>builtIns</c>: the game's own mods; <c>modsFolder</c>: <c>&lt;game folder&gt;/mods</c>; <c>developmentFolders</c>: <c>--mod-dir=</c> values.
@@ -234,14 +244,29 @@ public sealed class ModCatalog
     }
 
     /// <summary>
-    /// This catalog with a map's copies of mods, each in the place of an installed mod of its id.
+    /// This catalog with a map's copies of mods, each in the place of an installed mod of its id; a copy received from a room's host
+    /// (docs/remake/mods.md §9.2) is picked in the place of the player's.
     /// </summary>
     public ModCatalog With(IEnumerable<ModSource> copies)
     {
         var with = new ModCatalog();
         with.mods.AddRange(mods);
+        with.picked.UnionWith(picked);
         foreach (var copy in copies)
         {
+            if (copy.Origin == ModOrigin.Received)
+            {
+                if (with.mods.Find(m => m.Id == copy.Id && m.Origin == ModOrigin.BuiltIn) is { } builtIn)
+                {
+                    with.Problems.Error(copy.Id, $"\"{copy.Id}\" is a built-in mod's id; ignored", copy.Location);
+                    continue;
+                }
+                with.mods.RemoveAll(m => m.Id == copy.Id && m.Origin != ModOrigin.Received);
+                with.picked.RemoveWhere(m => m.Id == copy.Id);
+                with.picked.Add(copy);
+                if (!with.mods.Contains(copy)) with.mods.Add(copy);
+                continue;
+            }
             int i = with.mods.FindIndex(m => m.Id == copy.Id && m.Origin != ModOrigin.Received);
             if (i < 0) with.mods.Add(copy);
             else if (with.mods[i].Origin == ModOrigin.BuiltIn)

@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Convert;
 using Sadk.Engine;
+using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Text;
@@ -168,6 +169,17 @@ public partial class Boot : Node
         {
             Always = Args.GetValueOrDefault("map-code") switch { "allow" => MapAnswer.Allow, "without" => MapAnswer.Without, _ => null },
             Installed = () => new InstalledMods(GameMods.Catalog, GameMods.PlayerSet, GameMods.MapSet),
+            // assetshare (docs/remake/multiplayer.md §4): the maps and mods a room's host sent, kept apart from the player's own
+            Share = new AssetShareHome
+            {
+                ModsFolder = GameMods.ModsFolder,
+                Refresh = () =>
+                {
+                    ReceivedAssets.MountMaps(GameAssets.Vfs);
+                    GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
+                },
+                Loaded = () => GameMods.Current?.Mods.Select(m => m.Source) ?? Enumerable.Empty<ModSource>(),
+            },
         });
         GameMods.Maps = mapEntry.Gate;
         bus.HostOverlay(EngineIds.MapCode, () => new MapCodeOverlay(mapEntry));

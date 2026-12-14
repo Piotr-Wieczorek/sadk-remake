@@ -1,129 +1,154 @@
-# Multiplayer between remakes (milestone 4) [draft]
+# Multiplayer between remakes (milestone 4)
 
 The network of the remake's matches: how peers find and reach each other, how the lockstep travels, how maps and mods come
 along, and how a match survives a desync, a lost player and a lost host. The decisions behind it (the maintainer, 2026-12-10):
 no crossplay with the original; the host opens its own port first (UPnP), then the lobby helps punch through NAT, the relay
-(gamebridge) comes last and only for lobby games; assetshare is part of the game, on LAN too; a lost host hands over to a
-successor. Everything here is **[draft]** until the maintainer confirms it; facts about today's code are tagged.
+comes last and only for lobby games; assetshare is part of the game, on LAN too; a lost host hands over to a successor. The five
+open questions of the draft (§8) were settled with the draft's recommended options when the milestone was built (2026-12-13);
+the maintainer confirms or changes them.
 
-## 1. What there is today [implemented]
+## 1. The parts
 
-| Part | Where | State |
+| Part | Where | What it does |
 |---|---|---|
-| The session layer: the original's `NComm_Manager` (network-session.md §2–§4) | `Sadk.Session/Net/NetSession*.cs` | join with its gates (protocol, content hash with the lockstep build id, password), the room, the match start, the lockstep of §3.7 as the tick driver's `ICommandTransport` (commands run two net ticks after they were queued, in the host's merge order), the per-net-tick checksum and, where it differs, the per-system state hashes that name the systems |
-| The transport under it | `INetLink` (`NetLink.cs`) | a star: the host in the middle relays; three ordered channels (immediate, client tick package, merged tick package); runs over `LoopbackHub` (tests), `TcpLink` (the remake's framing), `TinCatLink` (the original's `tincat3` TCP protocol) |
-| LAN games | `LanGame.cs`, `Sadk.Net/Lan` | the original's LAN announcement record over UDP broadcast; Join with IP |
-| The online lobby | `Sadk.Net/Lobby` | login, the game list, remake rooms, the referee's seed, over the community's lobby server (`sadk-resurrected/lobby`, Python) |
-| Maps from the host | `Sadk.Net/S2Tftp`, `SessionDescription.FetchMapFromHost` | the original's S2TFTP file transfer is ported; the remake does not fetch maps with it yet |
-| A map's mods in a room | `RoomNeeds`, `MapGate`, mods.md §9.2 | the room names the mods it plays with; a player who lacks one is told which; nothing is fetched |
-| Successor election | `Sadk.Net/Transport/TinCatReconnector.cs` | the original's rule (first peer with state 2, else the first in connection order) at the transport; no session uses it |
-
-What is missing: a host behind NAT cannot be joined (TCP, no UPnP, no hole punching), a player who lacks the map or a mod
-cannot join, a desync ends the match, a lost player is gone, a lost host ends the match for everyone. No LAN match between
-two machines has been played yet (known-bugs.md).
+| The session layer: the original's `NComm_Manager` (network-session.md §2–§4) | `Sadk.Session/Net/NetSession*.cs` | the join with its gates (protocol, content hash with the lockstep build id, password), the room, the match start, the lockstep of §3.7 as the tick driver's `ICommandTransport`, the per-net-tick checksum and the per-system state hashes that name the systems that differ; resync, reconnect and the host change (§5) |
+| The transport | `INetLink` (`NetLink.cs`) | a star (the host relays); the session's channels in the order they were sent; `UdpLink` for matches, `TcpLink` and `LoopbackHub` for tests |
+| The UDP link | `UdpNode.cs`, `UdpLink.cs` | LiteNetLib on one socket per game (§2) |
+| LAN games | `LanGame.cs` | the remake's own announcement and list (§2); Join with IP |
+| The connection ladder | `Rendezvous.cs` (`Rendezvous`, `LadderLink`), `PortMapper.cs`, the client's `GodotPortMapper` | UPnP, hole punching and the relay through the lobby's rendezvous (§3) |
+| Assetshare | `AssetShare.cs`, `RoomAssets.cs`, `Sadk.Engine/Assets/ReceivedAssets.cs` | maps and mods from the host (§4) |
+| The online lobby | `Sadk.Net/Lobby` | login, the game list, the referee's seed, over the community's lobby server (`sadk-resurrected/lobby`, Python), whose rendezvous and relay are described in its `docs/rendezvous-protocol.md` |
 
 ## 2. The transport: UDP under the same session
 
-**A UDP link** (`UdpLink : INetLink`) replaces `TinCatLink` as the match transport. The session layer stays as it is: the link
-keeps the star (the host relays), the three channels and their order, so the lockstep, the room and the join run unchanged,
-and the loopback and headless tests keep working.
+**The UDP link** (`UdpLink : INetLink`) carries every match. The session layer is the same over any link: the link keeps the
+star (the host relays), the session's channels and their order, so the lockstep, the room and the join run unchanged over the
+loopback of the tests, TCP (headless `--transport=tcp`) and UDP.
 
-- **Library** [decision 1]: **LiteNetLib** (MIT, pure C#, NuGet): reliable-ordered, sequenced and unreliable channels over one
-  UDP socket, fragmentation of large messages, connection keep-alive and loss detection, a NAT punch helper, and simulated loss
-  and latency for tests. It lives in `Sadk.Session`, which has no Godot, so headless `host`/`join` and the net tests keep working.
-  The alternatives: Godot's ENet (`ENetConnection`) ties the session to Godot and drops headless hosting; WebRTC data channels
-  need the `webrtc-native` GDExtension on desktop and a signalling server, and bring ICE where a simpler ladder (§3) does.
-- **Channels**: the three of today on reliable-ordered channels; a fourth for files (§4), reliable-ordered but its own, so a
-  transfer never holds the lockstep back; pings and the per-tick checksums on an unreliable channel of their own.
-- **Input redundancy** [round 2, after measuring]: every client package repeats the commands of its last few net ticks on the
-  unreliable channel, so a lost datagram is covered by the next one instead of a resend round trip (the maintainer, 2026-12-10:
-  it "enables real time resync"). Reliable-ordered stays the guarantee; redundancy only shortens a stall. Measured first with the
-  library's simulated loss on the loopback.
-- **LAN discovery** [decision 2]: the remake's own announcement over the same UDP socket (an unconnected broadcast with the
-  room's record), in place of the original's TinCat records, since crossplay is gone. Join with IP stays.
-- **TinCatLink** [decision 2]: removed once the UDP link carries LAN and lobby games; the lobby's own protocol
-  (`TinCatLobbyClient`) stays, since the community's lobby server speaks it.
+- **Library** [decision 1]: **LiteNetLib** 2.1 (MIT, pure C#), in `Sadk.Session`, which has no Godot, so headless `host`/`join`
+  and the net tests run it. One socket per game (`UdpNode`, IPv4); the library's reliable-ordered delivery, fragmentation of large
+  messages, keep-alive and loss detection (8 s without a datagram ends a connection).
+- **Lanes**: the immediate, client-package and merged-package channels share one reliable-ordered lane, so their order among each
+  other is the order they were sent in, as over TCP; the file channel (§4, and a resync's world, §5) has a reliable-ordered lane of
+  its own, so a transfer never holds the lockstep back. A third, unreliable lane exists for input redundancy (below).
+- **The greeting**: a client's connection request carries the way it came (LAN, direct, punched, relayed), whether it comes back
+  to a slot, and its own network addresses; the host answers with the client's id and the address it sees the client at. A
+  host takes no new players once the match loads (`CloseSession`), only players who come back.
+- **The node's packet layer** (`NodeLayer`): the lobby's rendezvous speaks plain datagrams beginning `SADKU1 ` on the link's own
+  socket (§3); they pass under the library both ways. The layer also drops a share of what arrives for tests and measurements
+  (`--loss`, the library's own simulation exists only in its debug build), and cuts the socket for a while (`--cut-at`).
+- **Input redundancy** [TODO]: repeating a client package's last commands on the unreliable lane, so a lost datagram is covered
+  by the next one instead of a resend. Not built: with 15 % loss a match stays in sync and only slows (`UdpLockstepTests`); it is
+  added when measured stalls call for it.
+- **LAN games** [decision 2]: the host sends its room's record (`LanRoomInfo`: name, map and GUID, humans, game port, protocol,
+  password, what the room needs) from its game socket to `network.ini`'s `broadcastPort`, to the limited broadcast and to each
+  network's directed broadcast, once a second and when the room changes, until the match loads; the list (`LanBrowser`) takes
+  the sender's address as the host's. The original's TinCat records and `TinCatLink` are gone: the remake plays only with remakes.
+  A LAN game needs the host's UDP game port and UDP `broadcastPort` (6582) open in a firewall.
 
 ## 3. Reaching the host: the connection ladder
 
-A host tries to be reachable, and a joiner tries each way in turn; the first that connects wins. The order (the maintainer,
-2026-12-10):
+A host tries to be reachable, and a joiner tries each way in turn; the first that connects wins.
 
-1. **Direct.** The host maps its game port on the router (**UPnP**) when it opens a lobby game or a LAN game marked public (the
-   options' Multiplayer tab, "Open LAN game to public"), and removes the mapping when hosting ends. Behind an interface
-   (`IPortMapper`) in `Sadk.Session`: the game gives it Godot's `UPNP` (Godot first), headless gives none. A manually forwarded port
-   counts as direct too. A local-network LAN game opens nothing.
-2. **Hole punching** (lobby games only: it needs a rendezvous). Each side asks the lobby server's UDP echo for its outside address
-   (STUN-style), the lobby passes each side's addresses (outside and LAN) to the other through the room, and both send to each
-   other at once from the game socket until one datagram gets through; then the link connects over that path. Works through the
-   common NATs (full cone, restricted, port-restricted); fails between two symmetric NATs.
-3. **Relay** (lobby games only): the lobby server forwards the datagrams between the two sides (a UDP relay keyed by the room and
-   a session token the lobby gives both sides). The remake's own successor of the original's `gamebridge`, which relayed TinCat's
-   TCP: it relays the UDP link instead. Rate-limited, only for logged-in players of one room.
+1. **Direct.** A host of a lobby game, or of a LAN game open to the public (the options' Multiplayer tab), has the router forward
+   its UDP game port (UPnP: `IPortMapper`, the game's `GodotPortMapper` on Godot's `Upnp`, on a worker; a lease of two hours) for
+   as long as its session lives (`NetSession.OnShutdown`). A port forwarded by hand counts as direct too. A LAN game that is not
+   public opens nothing and takes only peers of its own networks. Headless maps no port.
+2. **Hole punching** (lobby games: it needs the lobby's rendezvous, UDP port 7074 on the lobby server). The host registers its
+   socket for its lobby game every five seconds (`HOST`); a joiner asks for its own outside address (`ECHO`) and meets the host
+   (`MEET`); the rendezvous tells both sides each other's outside and own addresses (`PEER`), and both send to each other from the
+   game socket at once (`PUNCH`) while the joiner connects: to the host's own addresses when both sit behind one NAT, else to its
+   outside address. Works through the common NATs; fails between two symmetric NATs.
+3. **Relay** (lobby games): the rendezvous opens a relay socket per pair with a token; both sides bind it (`BIND`) and the
+   joiner connects to the relay's address. Rate-limited per pair, closed when idle, only for logged-in players of the game.
 
-A public LAN game joined by IP has no rendezvous: only direct works there. The room shows which way each player came in, and a
-joiner who reaches the host by no way is told so, with the host's port to forward.
+`LadderLink` is a joiner's link that climbs: what fails on a rung stays inside, and the session hears once that the host was
+reached by no way, with each rung's reason. The meeting at the rendezvous starts beside the direct try, so the punch is ready when
+the direct try gives up (four seconds a rung). The host logs which way each player came in (`UdpPeerInfo.Path`) [TODO: the room's
+screen does not show it yet].
 
-**The lobby server** (`sadk-resurrected/lobby`, Python) gets three parts [decision 5]: the UDP echo, the address exchange for a
-room's players, the relay. Bandwidth: a match's lockstep is a few kilobytes a second per player; a relayed transfer (§4) is more,
-so the relay may refuse files above a size and leave them to a direct path.
+**The lobby server** [decision 5] has the echo, the address exchange and the relay (`sadk-resurrected/lobby`,
+`sadk_lobby/rendezvous.py`, its `docs/rendezvous-protocol.md`); the relay can be turned off (`SADK_RELAY`).
 
 ## 4. Assetshare: maps and mods come along
 
 A player who lacks the room's map or a mod of its match set gets it from the host, on LAN and in the lobby (mods.md §9.2):
 
-1. On join, the host's description names the map (package and content hash) and the match set (id, version, content hash per
-   mod, mods.md §9.1); the joiner compares with what it has (`RoomNeeds` already lists the differences).
-2. What it lacks it requests on the file channel: the map package as it is, a mod as the zip `ModPack.Pack` makes (the map
-   editor's carried mods use the same bytes). Chunked, compressed, resumable (chunks by offset), checked against the content
-   hash when complete.
-3. Received maps go to the user folder's `maps-received/`, mods to `mods-received/` (mods.md §4); a later match finds them there
-   and fetches nothing.
-4. A mod whose manifest says `Transfer="forbidden"` is not sent: the join fails with the mod's name. A mod with code, and a map
-   with a C# script, asks the player first (`MapGate`'s question, map-editor.md §6.3): who declines does not join.
-5. When the joiner's running mod set differs from the match set it switches in the process (mods.md §9.3) and joins again by
-   itself; registry checksum and match-set hash are compared once more.
+1. A player refused at the join (`!MAP NOT EXISTING`, or `!CHECKSUM MISMATCH` with what the room needs) works out what it lacks
+   (`RoomFetch.Wanted`): the map when no package of its GUID has the room's hash, else the host's mods it does not have.
+2. It asks the host on the file channel (`AssetFetcher`, `AssetServer`): the map package as it is, a mod as the zip `ModPack.Pack`
+   makes. Packed with Brotli, in chunks by offset with acknowledgements and a window, resumable from a part file whose hash names
+   the packing, checked by SHA-256 when complete. The host sends only the room's map and the room's mods (`RoomAssets`).
+3. Received maps go to `<user folder>/maps-received/<name>-<hash>.sadkmap`, mounted as `maps/received/`; received mods to
+   `<game folder>/mods/received/<id>-<version>-<hash>/` (mods.md §4). The room's set is the host's: a received copy is the one
+   loaded for the match, and the player's own simulation mods the host does not play with are left out.
+4. A mod whose manifest says `Transfer="forbidden"` is not sent: the player is told the mod's name. A mod with code, and a map with
+   a C# script, asks the player first (`MapGate`'s question, map-editor.md §6.3); who declines does not join.
+5. Then the player joins again by itself (up to three rounds), and the gates compare once more.
 
 ## 5. Keeping a match alive
 
-All three rest on one move: **the host sends its world as save bytes** (`SimHost.Save`) at a net tick boundary over the file
-channel, the peer loads it (`World.Load`) and goes on from that net tick with the commands that follow.
+One move carries the remake's additions: **the host sends its world as a save** at a tick where it holds, with its tick counters,
+its checksum of the net tick and the merged packages still to run there, on the file channel (packed with Brotli; about 0.4 MB
+for a two-player map at the start). The player loads it (`World.Load` with its own seats, `SaveGame.Seats`, so its view and the
+per-machine values are its own) and drives it on from the host's tick (`SimHost.Resume`); it sends its packages from the first one
+the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own checksum, so no package
+arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
+`NetSession.ResyncSaveWanted` asks and load one when `NetSession.ResyncWanted` brings it; the game builds the match view again from
+it, the session carried on.
 
-- **Resync after a desync** [decision 4]: today a differing checksum ends the match with the report of the systems that differ.
-  Then: the host resyncs the peer that differs (the host's state wins), the match pauses for everyone while it loads, and the report
-  goes to the log for the bug. After the third resync in one match the match ends as today, since something keeps diverging.
-- **Reconnect** [decision 3]: a player whose link drops keeps the slot (found again by the player's lasting `NetGuid`,
-  network-session.md §2.2). The match pauses for everyone up to a limit (60 s proposed) with a message; the player's game
-  reconnects by itself through the ladder, gets a resync, and the match goes on. After the limit the slot goes on without its
-  player (no commands; the original's leave rule).
-- **Host migration**: when the host's link drops, every peer holds the whole state and the command log. The successor is
-  chosen the same way on every peer (the first remaining player in slot order; the original's `TinCatReconnector` rule is the
-  model); it becomes host on its own socket, the others reach it through the ladder (direct, hole punch, relay; in a star the clients
-  learn each other's addresses from the host's room data beforehand), and the match resumes from the last net tick every peer
-  confirmed. A peer that ran a later net tick than others (it got the old host's last package) is resynced from the new host. A LAN
-  game without a reachable successor ends as today.
+- **Resync after a desync** [decision 4]: the host finds the players whose checksum differs from its own at the compared net tick,
+  holds, asks them to stop (`ResyncHold`; their answer comes after every package they sent), and sends its world; the host's world
+  wins, the match waits for everyone while they load, the report of the systems that differed goes to the log. The original's
+  letters stay: `!DESYNC DETECTED`, then `!RESYNC DETECTED` when the checksums agree again. After three resyncs in one match
+  (`NetSessionOptions.Resyncs`) the match goes on as the original's does, with the letter and without a resync.
+- **Reconnect** [decision 3]: a player whose connection ends in a running match keeps its slot (found again by its `NetGuid`) for
+  60 s (`ReconnectSeconds`); the match waits for everyone with a letter. The player's game runs the packages it has, then comes
+  back by itself on its own socket (a greeting that comes back to a slot, `RejoinEvent` 0x3000e), gets the host's world, and the
+  match goes on. A player who does not come back in time leaves as by the original's leave rule (0x3000b, 0x2002B).
+- **Host change** (network-session.md §3.9, the original's reconnect machine, ported): a player whose host connection ended runs
+  out the packages that came (state 1), then tries the old host (the remake's: two tries; a host that is still there keeps the
+  slot as above), then the next host by the original's rule, the first player in slot order (the remake leaves a player reached
+  only through the relay to the last). The next host becomes the host on its own socket (`IRejoinLink.BecomeHost`), so the address
+  the others know stays valid; the others learn every player's addresses from the host's peer list at the match start
+  (`PeerAddressesEvent`) and come back to it with `timeClientWaits`, `timesClientRetries` and `timeClientWaitsFailed`
+  (`network.ini [Reconnector]`). The new host waits `timeHostWaitForClients` (30 s) or until everyone is back, removes the missing
+  with 0x2002B and sends 0x3000f; the match goes on. A player that froze where the new host did goes on as in the original; one
+  that froze elsewhere gets the new host's world (the original kicks it with `!COULD NOT RECONNECT`). A player whose next host is
+  not reached either hosts alone (`Reconnector_DropRemotePlayers`). The remake keeps the net tick length and the driver's sub-tick
+  across the change (the original resets them to 4 and 0): every peer froze at the same point, so they agree without it.
+
+Known limits: a resynced player's replay begins at the resync (the host's replay is whole); the next host of a lobby game is
+reached only directly (its address as the old host saw it, or its own network's) [TODO: the rendezvous for a new host needs a new
+lobby game]; the game's room screen does not show a player's way in yet.
 
 ## 6. What stays as it is
 
 The lockstep rules (the original's, network-session.md §3.7), the join gates, the room, the match setup and identity, saves and
-replays (a network match's command log is the same as today's), the lobby's login and game list, the chat. A desync is still found
-the same way (per-net-tick checksum, then the per-system state hashes).
+replays, the lobby's login and game list, the chat. A desync is found the same way (the per-net-tick checksum, then the
+per-system state hashes).
 
 ## 7. Tests
 
-- The session over `LoopbackHub` as today; the UDP link on 127.0.0.1 with the library's simulated loss and latency: a match of
-  thousands of ticks with 5–20 % loss ends with the same checksums as without.
-- Headless `host` and `join` over the UDP link; assetshare between two headless processes with an empty user folder on one side.
-- Resync, reconnect and migration as headless runs that cut a link or force a desync at a tick (`--desync-at` exists).
-- NAT: a harness with Linux network namespaces (two NATs and a "public" side with the lobby server) where root is available;
-  otherwise a live test between two homes. The rig and this machine share one LAN: they test direct and LAN, not NAT.
+- The session over `LoopbackHub`; the UDP link on 127.0.0.1 with the node's simulated loss (`UdpLockstepTests`): a match with 15 %
+  loss ends with the checksums of one without; a real map over 10 % loss stays in sync.
+- The ladder against a rendezvous of the lobby's protocol (`LadderTests`); the lobby's own tests run its Python server
+  (`lobby/tests/test_rendezvous.py`).
+- Assetshare (`AssetShareTests`): over a lossy link, a broken transfer resumed, a mod that arrives as the same mod, a forbidden one.
+- Resync, reconnect and the host change on real maps (`RejoinTests`).
+- Headless pairs and triples: `host` and `join` (`--lan`, `--loss`, `--rendezvous`, `--ladder`, `--desync-at`, `--cut-at`,
+  `--die-at`), each ending with the sides' state hashes compared ("in sync, equal").
+- NAT [TODO]: a harness with Linux network namespaces (two NATs and a public side with the lobby server) where root is available,
+  or a live test between two homes. The rig and this machine share one LAN: they test direct and LAN, not NAT.
 
-## 8. Decisions for the maintainer
+## 8. Decisions
 
-1. **Library**: LiteNetLib (recommended), Godot's ENet, or WebRTC.
-2. **LAN discovery and TinCatLink**: the remake's own LAN announcement and TinCatLink removed once UDP carries everything
-   (recommended), or both kept.
-3. **A lost player**: the match pauses up to 60 s, then goes on without the slot (recommended), or goes on at once.
-4. **A desync**: the host resyncs the peer, at most three times a match (recommended), or the match ends as today.
-5. **The lobby server**: the UDP echo, the address exchange and the relay go into the community's lobby server (it is the
-   maintainer's repository; the relay costs its bandwidth).
+Taken with the draft's recommended option (2026-12-13), for the maintainer to confirm:
+
+1. **Library**: LiteNetLib.
+2. **LAN discovery and TinCatLink**: the remake's own LAN announcement; TinCatLink, the original's LAN records, S2TFTP and the
+   TinCat reconnector removed.
+3. **A lost player**: the match waits up to 60 s, then goes on without the slot.
+4. **A desync**: the host resyncs the player, at most three times a match.
+5. **The lobby server**: the echo, the address exchange and the relay in the community's lobby server (the maintainer's
+   repository; the relay costs its bandwidth, and can be turned off).

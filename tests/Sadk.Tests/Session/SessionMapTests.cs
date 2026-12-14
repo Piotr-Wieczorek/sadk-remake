@@ -25,7 +25,7 @@ public sealed class SessionMapTests
     {
         var hub = new LoopbackHub();
         var host = NetSession.HostRoom(hub.Host(), Commands, new NetSessionOptions { Name = "host", PingSeconds = null }, hostMapName, Steinfjord, maxPlayers: 2);
-        var client = NetSession.Join(hub.Join(), Commands, new NetSessionOptions { Name = "client", PingSeconds = null, FindMap = findMap });
+        var client = NetSession.Join(hub.Join(), Commands, new NetSessionOptions { Name = "client", PingSeconds = null, FindMap = (guid, _) => findMap(guid) });
         return (host, client);
     }
 

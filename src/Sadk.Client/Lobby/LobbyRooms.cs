@@ -40,7 +40,7 @@ public static class LobbyRooms
     /// The session options of a lobby joiner: as the host's (<see cref="HostOptions"/>), with the password typed for the
     /// room and the lookup of the room's map among the installed ones.
     /// </summary>
-    public static NetSessionOptions JoinOptions(string userName, uint permId, int contentHash, string? password, Func<NetGuid, string?> findMap) =>
+    public static NetSessionOptions JoinOptions(string userName, uint permId, int contentHash, string? password, Func<NetGuid, string, string?> findMap) =>
         HostOptions(userName, permId, contentHash) with { Password = password, FindMap = findMap };
 
     /// <summary>

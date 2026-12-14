@@ -98,7 +98,6 @@
 !core.game.lan.nosearch	Das lokale Netzwerk kann nicht durchsucht werden: UDP-Port {0} ist belegt. Tritt einem Spiel über seine IP bei.
 !core.game.lan.nomap	Keine Mehrspielerkarte verfügbar.
 !core.game.lan.hosting	Dein Spiel ist auf Port {0} offen und im lokalen Netzwerk zu sehen.
-!core.game.lan.unseen	Dein Spiel ist auf Port {0} offen, aber im lokalen Netzwerk nicht zu sehen (UDP-Port {1} ist belegt): Mitspieler treten über deine IP bei.
 !core.game.lan.hostfailed	Das Spiel konnte nicht eröffnet werden: {0}
 !core.game.lan.joining	Verbinde mit {0} …
 !core.game.lan.joinfailed	Dem Spiel konnte nicht beigetreten werden: {0}
@@ -123,6 +122,19 @@
 !core.game.room.otherbuild	Der Host spielt einen anderen Build des Spiels.
 !core.game.room.reopens	Der Host öffnet den Raum neu auf einer Karte mit anderen Mods. Tritt ihm noch einmal bei.
 !core.game.room.gone	Der Raum ist nicht mehr offen.
+!core.game.room.fetchmap	Die Karte "{0}" ist auf diesem Rechner nicht in der Version des Gastgebers: Sie kommt vom Gastgeber.
+!core.game.room.fetchmods	Der Gastgeber spielt mit Mods, die auf diesem Rechner fehlen: {0}. Sie kommen vom Gastgeber.
+!core.game.room.fetching	Empfange {0} vom Gastgeber: {1} %
+!core.game.room.fetchfailed	Vom Gastgeber kam nichts: {0}
+!core.game.room.fetchloop	Was der Gastgeber geschickt hat, lässt diesen Rechner nicht in den Raum.
+!core.game.net.resync	Das Spiel wird abgeglichen: ein Spieler lädt das Spiel des Gastgebers.
+!core.game.net.reconnect	Warte auf die Rückkehr eines Spielers.
+!core.game.net.reconnecting	Die Verbindung zum Gastgeber ist abgebrochen. Verbinde neu...
+!core.game.net.dropped	hat die Verbindung verloren. Das Spiel wartet auf den Spieler.
+!core.game.net.back	ist zurück im Spiel.
+!core.game.net.newhost	ist jetzt der Gastgeber des Spiels.
+!core.game.share.notroom	der Gastgeber schickt {0} nicht
+!core.game.share.forbidden	der Autor von {0} möchte nicht, dass sie weitergegeben wird
 !core.game.multiplayer.callsign	Spielername
 !core.game.multiplayer.callsign.tip	Der Name, unter dem du in Netzwerkspielen spielst.
 !core.game.multiplayer.port	Host-Port

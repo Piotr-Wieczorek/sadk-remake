@@ -259,6 +259,12 @@ public enum MissingReason
     /// The installed one has the version and other content than the map names.
     /// </summary>
     OtherBuild,
+
+    /// <summary>
+    /// The room's host plays with it, and the player has it neither installed nor received in the host's version and build: it is
+    /// fetched from the host (docs/remake/multiplayer.md §4).
+    /// </summary>
+    FromHost,
 }
 
 /// <summary>
@@ -276,8 +282,50 @@ public sealed record MissingMod(MapRequirement Need, MissingReason Reason, SemVe
     {
         MissingReason.NotInstalled => "!engine.map.missing.notinstalled",
         MissingReason.OtherVersion => "!engine.map.missing.otherversion",
+        MissingReason.FromHost => "!engine.map.missing.fromhost",
         _ => "!engine.map.missing.otherbuild",
     }, Need.Id, VersionWords.Of(Need.Range), Installed?.ToString() ?? "");
+}
+
+/// <summary>
+/// The mods a room's host plays with (docs/remake/mods.md §9.2, multiplayer.md §4): a player who joins loads them in place of its own
+/// mods of the match set, so the host's set wins; mods that reach no simulation stay as the player has them.
+/// </summary>
+/// <param name="Mods">the host's mods that are not built in, as <c>RoomNeeds</c> lists them: id, version, the first digits of the content
+/// hash</param>
+/// <param name="Whole">the list holds every one of them; a list cut short leaves the player's own mods in the set, since it cannot say
+/// which the host plays without</param>
+public sealed record RoomMods(IReadOnlyList<(string Id, string Version, string Hash)> Mods, bool Whole = true)
+{
+    /// <summary>
+    /// Whether the player's mod stays out of the room's set: one that changes the simulation (<see cref="ModSource.ChangesSimulation"/>)
+    /// and is not among the host's.
+    /// </summary>
+    public bool Leaves(ModSource? mod) =>
+        Whole && mod is { Origin: not ModOrigin.BuiltIn, ChangesSimulation: true } && !Mods.Any(m => m.Id == mod.Id);
+
+    /// <summary>
+    /// The mod of the catalog that is one of the host's: the player's own in that version and build, else one received from a host.
+    /// </summary>
+    public static ModSource? Find(ModCatalog catalog, string id, string version, string hash) =>
+        catalog.Mods.Where(m => m.Id == id && Is(m, version, hash)).OrderBy(m => m.Origin == ModOrigin.Received ? 1 : 0).FirstOrDefault();
+
+    /// <summary>
+    /// Whether a mod is the host's of that version and the first digits of its content hash; the hash of a mod whose client code
+    /// patches the simulation covers that code too (<see cref="ModSource.ContentHashOf"/>), so both are compared.
+    /// </summary>
+    public static bool Is(ModSource mod, string version, string hash)
+    {
+        if (mod.Manifest.Version.ToString() != version) return false;
+        if (hash.Length == 0 || mod.ContentHash.StartsWith(hash, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!mod.Manifest.HasClientCode) return false;
+        try
+        {
+            using var files = mod.OpenFiles();
+            return ModSource.ContentHashOf(mod.Manifest, files, clientCode: true).StartsWith(hash, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
+    }
 }
 
 /// <summary>
@@ -338,22 +386,58 @@ public sealed class MapModSet
     /// <param name="catalog">the player's catalog</param>
     /// <param name="enabled">the ids of the player's set</param>
     /// <param name="withCode">false: the player declined the map's code, so its mods with code are left out</param>
-    public static MapModSet For(MapBrings map, ModCatalog catalog, IReadOnlyList<string> enabled, bool withCode)
+    /// <param name="room">the mods of the room's host the set is for (docs/remake/mods.md §9.2): they come in place of the player's own
+    /// mods of the match set, each from the player's mods or those received from a host in exactly its version and content hash; null
+    /// for the player's own set</param>
+    public static MapModSet For(MapBrings map, ModCatalog catalog, IReadOnlyList<string> enabled, bool withCode, RoomMods? room = null)
     {
-        var ids = enabled.ToList();
+        var ids = enabled.Where(id => room is null || !room.Leaves(catalog.Find(id))).ToList();
+        int playerCount = ids.Count;
         var copies = new List<ModSource>();
         var code = new List<ModSource>();
         var added = new SortedSet<string>(StringComparer.Ordinal);
         var missing = new List<MissingMod>();
         var declined = new List<ModSource>();
+        var hosts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in enabled.Where(id => !ids.Contains(id))) added.Add($"-{id}");
         void Enable(ModSource mod, bool copy)
         {
             if (!ids.Contains(mod.Id)) ids.Add(mod.Id);
             else if (!copy) return;
             added.Add($"{mod.Id} {mod.Manifest.Version} {mod.ContentHash}");
         }
+        foreach (var (id, version, hash) in room?.Mods ?? Array.Empty<(string, string, string)>())
+        {
+            hosts.Add(id);
+            // the map's copy, when it is the host's; else the player's or a received one
+            var carried = map.Mods.FirstOrDefault(m => m.Source.Id == id && RoomMods.Is(m.Source, version, hash))?.Source;
+            var source = carried ?? RoomMods.Find(catalog, id, version, hash);
+            if (source is null)
+            {
+                missing.Add(new(new MapRequirement(id, VersionRange.Parse("=" + version), hash), MissingReason.FromHost,
+                    catalog.Find(id) is { Origin: not ModOrigin.Received } mine ? mine.Manifest.Version : null));
+                continue;
+            }
+            if (source.Origin == ModOrigin.BuiltIn) continue;
+            bool installed = source.Origin is ModOrigin.Player or ModOrigin.Development && ReferenceEquals(catalog.Find(id), source);
+            if (installed)
+            {
+                Enable(source, copy: false);
+                added.Add($"{source.Id} {source.Manifest.Version} {source.ContentHash}");
+                continue;
+            }
+            if (!withCode && source.HasCode)
+            {
+                declined.Add(source);
+                continue;
+            }
+            copies.Add(source);
+            if (source.HasCode) code.Add(source);
+            Enable(source, copy: true);
+        }
         foreach (var m in map.Mods)
         {
+            if (hosts.Contains(m.Source.Id)) continue;
             if (catalog.Find(m.Source.Id) is { Origin: not ModOrigin.Received } own && m.Accepts.Contains(own.Manifest.Version))
             {
                 if (own.Origin != ModOrigin.BuiltIn) Enable(own, copy: false);
@@ -370,6 +454,7 @@ public sealed class MapModSet
         }
         foreach (var r in map.Required)
         {
+            if (hosts.Contains(r.Id)) continue;
             if (catalog.Find(r.Id) is not { Origin: not ModOrigin.Received } own) missing.Add(new(r, MissingReason.NotInstalled, null));
             else if (!r.Range.Contains(own.Manifest.Version)) missing.Add(new(r, MissingReason.OtherVersion, own.Manifest.Version));
             else if (r.ContentHash.Length > 0 && !string.Equals(r.ContentHash, own.ContentHash, StringComparison.OrdinalIgnoreCase))
@@ -378,7 +463,7 @@ public sealed class MapModSet
         }
         var with = copies.Count == 0 ? catalog : catalog.With(copies);
         // what the added mods require comes on with them, when it is installed (the load order reports what is not)
-        for (int i = enabled.Count; i < ids.Count; i++)
+        for (int i = playerCount; i < ids.Count; i++)
             foreach (var d in with.Find(ids[i])?.Manifest.Dependencies.Where(d => d.Kind == DependencyKind.Requires) ?? Enumerable.Empty<ModDependency>())
                 if (with.Find(d.Id) is { Origin: not (ModOrigin.BuiltIn or ModOrigin.Received) } dependency) Enable(dependency, copy: false);
         var set = new MapModSet(with, ids, string.Join("\n", added), code) { Missing = missing, Declined = declined };
@@ -387,6 +472,7 @@ public sealed class MapModSet
             {
                 MissingReason.NotInstalled => $"the map needs the mod \"{m.Need.Id}\" ({m.Need.Range}), which is not installed",
                 MissingReason.OtherVersion => $"the map needs the mod \"{m.Need.Id}\" in version {m.Need.Range}; {m.Installed} is installed",
+                MissingReason.FromHost => $"the room's host plays with the mod \"{m.Need.Id}\" {m.Need.Range}, which is not here in that version and build",
                 _ => $"the map needs another build of the mod \"{m.Need.Id}\" {m.Installed} than the one installed",
             }, map.Path);
         return set;

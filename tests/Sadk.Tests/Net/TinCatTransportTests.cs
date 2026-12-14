@@ -6,9 +6,9 @@ using Sadk.Net.Transport;
 namespace Sadk.Tests.Net;
 
 /// <summary>
-/// Live TCP tests for <see cref="TinCatPeer"/> and <see cref="TinCatReconnector"/>:
+/// Live TCP tests for <see cref="TinCatPeer"/> (the lobby's and the referee's transport):
 /// logon id allocation, routing &amp; relay semantics, loopback delivery, pings, <c>CloseSession</c>,
-/// <c>LOGMEOFF</c>, and host migration election.
+/// <c>LOGMEOFF</c>.
 /// </summary>
 public sealed class TinCatTransportTests
 {
@@ -100,60 +100,4 @@ public sealed class TinCatTransportTests
         Assert.Equal(new byte[] { 77 }, afterClose.First(e => e.Kind == TinCatEventKind.DataReceived).Body);
     }
 
-    [Fact]
-    public void ReconnectorPropagatesPeerListAndElectsLowestClientOnHostLoss()
-    {
-        using var host = TinCatPeer.Listen(IPAddress.Loopback, 0);
-        var hostRec = new TinCatReconnector(host, host.Port);
-
-        using var c1 = TinCatPeer.Connect("127.0.0.1", host.Port, TimeSpan.FromSeconds(5), waitForLogon: true);
-        using var c2 = TinCatPeer.Connect("127.0.0.1", host.Port, TimeSpan.FromSeconds(5), waitForLogon: true);
-        var rec1 = new TinCatReconnector(c1, 6101);
-        var rec2 = new TinCatReconnector(c2, 6102);
-
-        void Pump(TinCatPeer peer, TinCatReconnector rec)
-        {
-            while (peer.TryReceive(out var ev))
-            {
-                if (ev.Kind == TinCatEventKind.LoggedIn) rec.HandleAddedConnection(ev.From);
-                else if (ev.Kind == TinCatEventKind.DataReceived)
-                    rec.HandleReceivedData(ev.From, ev.ModuleId, ev.MessageType, ev.Body!);
-                else if (ev.Kind is TinCatEventKind.ConnectionClosed or TinCatEventKind.ConnectionLost)
-                    rec.HandleRemovedConnection(ev.From);
-            }
-        }
-
-        // Wait until both clients see both peers with their announced ports (6101 and 6102)
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (DateTime.UtcNow < deadline)
-        {
-            Pump(host, hostRec);
-            Pump(c1, rec1);
-            Pump(c2, rec2);
-            if (rec1.Peers.Count == 2 && rec2.Peers.Count == 2 &&
-                rec1.Peers.Any(p => p.Port == 6101) && rec1.Peers.Any(p => p.Port == 6102) &&
-                rec2.Peers.Any(p => p.Port == 6101) && rec2.Peers.Any(p => p.Port == 6102))
-                break;
-            Thread.Sleep(5);
-        }
-
-        Assert.Equal(2, rec1.Peers.Count);
-        Assert.Equal(2, rec2.Peers.Count);
-
-        // Drop host -> client 1 (first joined) becomes server; client 2 reconnects to client 1's ip:6101
-        host.Dispose();
-
-        deadline = DateTime.UtcNow.AddSeconds(5);
-        while (DateTime.UtcNow < deadline && (rec1.State == ReconnectorState.Idle || rec2.State == ReconnectorState.Idle))
-        {
-            Pump(c1, rec1);
-            Pump(c2, rec2);
-            Thread.Sleep(5);
-        }
-
-        Assert.Equal(ReconnectorState.BecameServer, rec1.State);
-        Assert.Equal(ReconnectorState.ReconnectTo, rec2.State);
-        Assert.Equal(IPAddress.Loopback, rec2.TargetAddress);
-        Assert.Equal(6101, rec2.TargetPort);
-    }
 }

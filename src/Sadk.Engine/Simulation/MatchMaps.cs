@@ -99,7 +99,7 @@ public enum SavedMapState
 }
 
 /// <summary>
-/// An installed map package as a network session finds it by its GUID (<see cref="MatchMaps.FindByGuid"/>).
+/// An installed map package as a network session finds it by its GUID (<see cref="MatchMaps.FindByGuid(VirtualFileSystem, Guid)"/>).
 /// </summary>
 /// <param name="Path">the package's logical path, what <see cref="MatchMaps.Load(VirtualFileSystem, Registry.Registry, string)"/> takes</param>
 /// <param name="Name">the map's name (the original's file name without the extension), what the session's map name becomes</param>
@@ -223,10 +223,23 @@ public static class MatchMaps
     /// [inferred: the original compares it like any other; no converted map carries one, the converter leaves the id empty
     /// for a map without a UUID].
     /// </summary>
-    public static InstalledMap? FindByGuid(VirtualFileSystem vfs, Guid guid)
+    public static InstalledMap? FindByGuid(VirtualFileSystem vfs, Guid guid) => AllByGuid(vfs, guid).FirstOrDefault();
+
+    /// <summary>
+    /// <see cref="FindByGuid(VirtualFileSystem, Guid)"/> for a room's map (<c>RoomNeeds.MapHash</c>, docs/remake/multiplayer.md §4): of
+    /// the packages of the GUID, in that order, the first whose content hash (<see cref="HashOf(VirtualFileSystem, string)"/>) begins with
+    /// <paramref name="hash"/>, so a map received from a host is found beside the player's own copy of another version. Null when
+    /// none has it; an empty hash finds as <see cref="FindByGuid(VirtualFileSystem, Guid)"/>.
+    /// </summary>
+    public static InstalledMap? FindByGuid(VirtualFileSystem vfs, Guid guid, string hash) =>
+        hash.Length == 0 ? FindByGuid(vfs, guid)
+        : AllByGuid(vfs, guid).FirstOrDefault(m => HashOf(vfs, m.Path) is { } h && h.StartsWith(hash, StringComparison.OrdinalIgnoreCase));
+
+    // every package of the GUID in the order of FindByGuid: type free, then campaign, then the others; each in the file system's order
+    static List<InstalledMap> AllByGuid(VirtualFileSystem vfs, Guid guid)
     {
-        if (guid == Guid.Empty) return null;
-        InstalledMap? campaign = null, other = null;
+        if (guid == Guid.Empty) return new();
+        List<InstalledMap> free = new(), campaign = new(), other = new();
         foreach (var entry in vfs.Enumerate(AssetKinds.Map))
         {
             try
@@ -238,9 +251,9 @@ public static class MatchMaps
                 var found = new InstalledMap(entry.Path, name);
                 switch ((string?)root.Attribute("type"))
                 {
-                    case "free": return found;
-                    case "campaign": campaign ??= found; break;
-                    default: other ??= found; break;
+                    case "free": free.Add(found); break;
+                    case "campaign": campaign.Add(found); break;
+                    default: other.Add(found); break;
                 }
             }
             catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
@@ -248,7 +261,7 @@ public static class MatchMaps
                 // a broken package is no map of the session; the asset check reports it
             }
         }
-        return campaign ?? other;
+        return free.Concat(campaign).Concat(other).ToList();
     }
 
     /// <summary>

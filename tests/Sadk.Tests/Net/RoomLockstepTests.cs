@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using Core.Game;
@@ -13,7 +12,7 @@ using SimTestTypes;
 namespace Sadk.Tests.Net;
 
 /// <summary>
-/// A room's match between two remakes over TinCat (the room, the setup each peer builds from the session as the original's
+/// A room's match between two remakes over the UDP link (the room, the setup each peer builds from the session as the original's
 /// <c>SetupSession</c> S 004562d0 does, the lockstep with commands in the original's event form and in the remake's), and
 /// the transport's guards against what a peer sends.
 /// </summary>
@@ -33,13 +32,13 @@ public sealed class RoomLockstepTests
     }
 
     [Fact]
-    public void ARoomOverTinCatRunsInLockstepWithCommandsOfBothForms()
+    public void ARoomOverUdpRunsInLockstepWithCommandsOfBothForms()
     {
-        using var hostLink = TinCatLink.Listen(IPAddress.Loopback, 0);
+        using var hostLink = UdpLink.Listen(IPAddress.Loopback, 0);
         var hostOpts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), PingSeconds = null };
         using var host = NetSession.HostRoom(hostLink, TestCatalog.Commands, hostOpts, "test", NetGuid.New(), maxPlayers: 2);
         // the joiner's connection comes about in the background (the game's join does not wait in its frame)
-        using var clientLink = TinCatLink.ConnectInBackground("127.0.0.1", hostLink.Port, TimeSpan.FromSeconds(5));
+        using var clientLink = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port));
         var clientOpts = new NetSessionOptions { Name = "join", Guid = NetGuid.New(), PingSeconds = null };
         using var client = NetSession.Join(clientLink, TestCatalog.Commands, clientOpts);
         var sessions = new[] { host, client };
@@ -146,38 +145,6 @@ public sealed class RoomLockstepTests
     }
 
     [Fact]
-    public void TheReconnectorTakesItsListFromTheHostOnlyAndSurvivesALengthThatOverflows()
-    {
-        using var server = TinCatPeer.Listen(IPAddress.Loopback, 0);
-        using var peer = TinCatPeer.Connect("127.0.0.1", server.Port, TimeSpan.FromSeconds(5), waitForLogon: true);
-        var reconnector = new TinCatReconnector(peer);
-
-        var add = new byte[2 + ReconnectorPeer.WireSize];
-        BinaryPrimitives.WriteUInt16LittleEndian(add, (ushort)ReconnectorSubtype.AddPeer);
-        new ReconnectorPeer(1, 7, 127, 0, 0, 1, 5479).WriteTo(add.AsSpan(2));
-        var clear = new byte[2];
-        BinaryPrimitives.WriteUInt16LittleEndian(clear, (ushort)ReconnectorSubtype.ClearList);
-
-        Assert.True(reconnector.HandleReceivedData(TinCatConstants.ServerId, TinCatConstants.ModuleReconnector, TinCatConstants.ReconnectorMessageType, add));
-        Assert.Single(reconnector.Peers);
-        // another client's clear or entry is ignored
-        Assert.True(reconnector.HandleReceivedData(2, TinCatConstants.ModuleReconnector, TinCatConstants.ReconnectorMessageType, clear));
-        Assert.True(reconnector.HandleReceivedData(2, TinCatConstants.ModuleReconnector, TinCatConstants.ReconnectorMessageType, add));
-        Assert.Single(reconnector.Peers);
-
-        // user data whose length passes the end of the message (10 + len overflows an int): dropped, no exception
-        var data = new byte[12];
-        BinaryPrimitives.WriteUInt16LittleEndian(data, (ushort)ReconnectorSubtype.UserData);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(2), 9);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(6), 0x7FFFFFF8);
-        Assert.True(reconnector.HandleReceivedData(TinCatConstants.ServerId, TinCatConstants.ModuleReconnector, TinCatConstants.ReconnectorMessageType, data));
-        Assert.Null(reconnector.GetUserData(9));
-
-        Assert.True(reconnector.HandleReceivedData(TinCatConstants.ServerId, TinCatConstants.ModuleReconnector, TinCatConstants.ReconnectorMessageType, clear));
-        Assert.Empty(reconnector.Peers);
-    }
-
-    [Fact]
     public void AServerDropsAConnectionThatSendsMoreThanAHandshakeBeforeItsLogonAndKeepsListening()
     {
         using var server = TinCatPeer.Listen(IPAddress.Loopback, 0);
@@ -199,16 +166,13 @@ public sealed class RoomLockstepTests
     }
 
     [Fact]
-    public void ABackgroundConnectToNoServerReportsThatTheConnectionDidNotComeAbout()
+    public void AConnectToNoHostReportsThatTheConnectionDidNotComeAbout()
     {
-        int port;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0))
-        {
-            probe.Start();
-            port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        }
+        // a socket that stays bound and never answers: a port freed again could go to another test's host meanwhile
+        using var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)silent.Client.LocalEndPoint!).Port;
         var started = DateTime.UtcNow;
-        using var link = TinCatLink.ConnectInBackground("127.0.0.1", port, TimeSpan.FromMilliseconds(400));
+        using var link = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, port), options: new UdpNodeOptions { MaxConnectAttempts = 3, ReconnectDelayMs = 100 });
         // the call itself does not wait for the connection
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromMilliseconds(300));
         var deadline = DateTime.UtcNow.AddSeconds(5);

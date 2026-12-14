@@ -98,7 +98,6 @@
 !core.game.lan.nosearch	The local network cannot be searched: UDP port {0} is in use. Join a game with its IP.
 !core.game.lan.nomap	No multiplayer map is available.
 !core.game.lan.hosting	Your game is open on port {0} and shown on the local network.
-!core.game.lan.unseen	Your game is open on port {0}, but the local network cannot see it (UDP port {1} is in use): players join with your IP.
 !core.game.lan.hostfailed	The game could not be opened: {0}
 !core.game.lan.joining	Connecting to {0} …
 !core.game.lan.joinfailed	The game could not be joined: {0}
@@ -123,6 +122,19 @@
 !core.game.room.otherbuild	The host plays another build of the game.
 !core.game.room.reopens	The host opens the room again on a map with other mods. Join it again.
 !core.game.room.gone	The room is not open any more.
+!core.game.room.fetchmap	The map "{0}" is not on this computer in the host's version: it comes from the host.
+!core.game.room.fetchmods	The host plays with mods that are not on this computer: {0}. They come from the host.
+!core.game.room.fetching	Receiving {0} from the host: {1} %
+!core.game.room.fetchfailed	Nothing came from the host: {0}
+!core.game.room.fetchloop	What the host sent does not let this computer join the room.
+!core.game.net.resync	The match resynchronizes: a player loads the host's game.
+!core.game.net.reconnect	Waiting for a player to come back.
+!core.game.net.reconnecting	The connection to the host was lost. Coming back...
+!core.game.net.dropped	lost the connection. The match waits for the player.
+!core.game.net.back	is back in the match.
+!core.game.net.newhost	now hosts the match.
+!core.game.share.notroom	the host does not send {0}
+!core.game.share.forbidden	the author of {0} does not want it passed on
 !core.game.multiplayer.callsign	Callsign
 !core.game.multiplayer.callsign.tip	The name you play under in network games.
 !core.game.multiplayer.port	Host port

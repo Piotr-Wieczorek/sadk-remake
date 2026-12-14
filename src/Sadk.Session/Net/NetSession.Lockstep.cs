@@ -114,9 +114,15 @@ public sealed partial class NetSession
                 Stalled(state < NetSessionState.GameRunning ? "!Waiting for start" : "the session ended", Array.Empty<int>(), tick.NetTick);
                 return false;
             }
+            // the remake's holds (docs/remake/multiplayer.md §5) and the reconnect's states 2, 3 and 4 (§3.9: no tick until 0x3000f)
+            if (Hold(tick) is { } hold)
+            {
+                Stalled(hold.Reason, hold.Slots, tick.NetTick);
+                return false;
+            }
             if (!tick.NextTickClosesNetTick) { Advancing(); return true; }
             int n = tick.NetTick;
-            if (IsHost && baseTick + 1 <= n)
+            if (IsHost && baseTick + 1 <= n && reconnectState != ReconnectState.ExecutingOldPackages)
             {
                 var package = collected.Find(n - 1);
                 if (package is null)
@@ -138,13 +144,29 @@ public sealed partial class NetSession
             }
             if (baseTick + 2 <= n && toExecute.Find(n - 2) is not { BlockCount: >= 1 })
             {
-                // GetHangReason S 0040d260
+                // GetHangReason S 0040d260; in state 1 the packages ran out: state 4 next
                 Stalled(n - baseTick < 5 ? "!Waiting for start" : "!Waiting on packets", Array.Empty<int>(), n);
+                if (reconnectState == ReconnectState.ExecutingOldPackages) Freeze(tick);
                 return false;
             }
             Advancing();
             return true;
         }
+    }
+
+    // why the session holds the match beside the lockstep's own gate
+    (string Reason, IReadOnlyList<int> Slots)? Hold(NetTickState tick)
+    {
+        if (resyncHold)
+        {
+            resyncHeldAt ??= tick;
+            return (ResyncHangKey, resyncing.Values.Select(p => p.Slot).ToArray());
+        }
+        if (resyncWait >= 0 || pendingLoad is not null) return (ResyncHangKey, Array.Empty<int>());
+        if (reconnectState is ReconnectState.HostWaitingOnClients or ReconnectState.ClientWaiting or ReconnectState.StartLocalServer)
+            return (ReconnectHangKey, Array.Empty<int>());
+        if (IsHost && droppedSince.Count > 0) return (ReconnectHangKey, droppedSince.Keys.ToArray());
+        return null;
     }
 
     void Stalled(string reason, IReadOnlyList<int> slots, int n)
@@ -210,8 +232,13 @@ public sealed partial class NetSession
                 }
                 collected.FindOrCreate(closed).AppendBlock(outgoing.ToBytes(), NetIds.Host);
             }
-            else link.Send(NetIds.Host, NetChannel.ClientPackage, outgoing.ToBytes());
+            // a player held for a resync or whose host is gone sends nothing (§3.9: nothing sent in state 1); after a resync, its
+            // packages from the first one the host lacks
+            else if (resyncWait < 0 && reconnectState == ReconnectState.None && outgoing.Tick >= sendFrom)
+                link.Send(NetIds.Host, NetChannel.ClientPackage, outgoing.ToBytes());
             netTick = tick.NetTick;
+            ownChecksums[netTick] = checksum;
+            ownChecksums.Remove(netTick - 8);
             SendEventUserChecksum(netTick, checksum);
             if (netTick - 5 > 0)
             {
@@ -236,6 +263,8 @@ public sealed partial class NetSession
             // the remake's addition (§9): the peers detect at the same boundary, so their state hashes compare here
             if (share && StateHashes is { } hashes && !localHashes.ContainsKey((StateHashKind.Desync, netTick)))
                 ShareHashes(StateHashKind.Desync, netTick, hashes());
+            // the remake's (docs/remake/multiplayer.md §5): the host's world goes to the players whose checksum differs
+            if (IsHost && !inSync) StartDesyncResync();
         }
     }
 
@@ -257,6 +286,8 @@ public sealed partial class NetSession
             {
                 if (hangReason is not null) return hangReason;
                 if (worldReady && state == NetSessionState.GameStarting) return "!Waiting for start";
+                if (reconnectState is not (ReconnectState.None or ReconnectState.ExecutingOldPackages)) return ReconnectHangKey;
+                if (resyncWait >= 0 || pendingLoad is not null) return ResyncHangKey;
                 return null;
             }
         }
@@ -290,12 +321,15 @@ public sealed partial class NetSession
     /// </summary>
     void AddClientPackage(uint from, byte[] data)
     {
-        if (description.FindSlotByNetId(from) < 0)
+        int slot = description.FindSlotByNetId(from);
+        if (slot < 0)
         {
             Notice(SessionNoticeKind.Error, $"Trying to add packages from user not in game ({from:x8})");
             return;
         }
-        collected.AddReceived(data, from);
+        // the newest package of each slot: a resync's player sends from the one after it (docs/remake/multiplayer.md §5)
+        if (collected.AddReceived(data, from) && TickPackage.IsPackage(data, out int tick))
+            lastBlock[slot] = Math.Max(tick, lastBlock.GetValueOrDefault(slot, int.MinValue));
     }
 
     /// <summary>
@@ -323,7 +357,8 @@ public sealed partial class NetSession
             link.Ping();
             AdaptNetTickLength();
         }
-        if (options.StallTimeoutSeconds is { } timeout && stallSince >= 0 && now - stallSince > timeout && stall is { } s)
+        // a player who comes back and a new host's wait have their own times
+        if (options.StallTimeoutSeconds is { } timeout && stallSince >= 0 && now - stallSince > timeout && stall is { } s && s.Reason != ReconnectHangKey)
         {
             stallSince = -1;
             if (IsHost)
@@ -339,6 +374,7 @@ public sealed partial class NetSession
             else
             {
                 Notice(SessionNoticeKind.StallTimeout, $"the host sent nothing for {timeout} s");
+                if (BeginReconnect($"the host sent nothing for {timeout} s")) return;
                 hangReason = "the host does not answer";
                 state = NetSessionState.None;
                 errorLatch = true;

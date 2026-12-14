@@ -12,6 +12,12 @@
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../Sadk.Net/Sadk.Net.csproj" />
   </ItemGroup>
+  <!-- the match transport (docs/remake/multiplayer.md §2): reliable-ordered, sequenced and unreliable channels over one UDP
+       socket, fragmentation, keep-alive and loss detection, NAT punching, simulated loss and latency for tests; pure C#
+       (MIT), so headless hosting and the net tests run without Godot -->
+  <ItemGroup>
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
+  </ItemGroup>
   <!-- the lockstep build id (LockstepBuild.Id) -->
   <Import Project="LockstepBuild.targets" />
 </Project>

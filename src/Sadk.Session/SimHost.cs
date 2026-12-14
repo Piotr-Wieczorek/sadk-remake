@@ -165,7 +165,21 @@ public sealed partial class SimHost : ISimHost
     long fenceDraws;
     ulong fenceIds;
 
-    public SimHost(World world, ICommandTransport transport, SimHostOptions options)
+    public SimHost(World world, ICommandTransport transport, SimHostOptions options) : this(world, transport, options, null) { }
+
+    /// <summary>
+    /// A driver for a world loaded from the host's save in a running network match (a resync, docs/remake/multiplayer.md §5): it goes
+    /// on from the host's net tick and sub-tick (<paramref name="at"/>, where the host's world stood when it saved), the transport is
+    /// running and is not started again, and the log begins at the loaded tick (a resynced player's replay is not whole; the host's
+    /// is).
+    /// </summary>
+    public static SimHost Resume(World world, ICommandTransport transport, SimHostOptions options, NetTickState at)
+    {
+        if (world.Tick != at.Tick) throw new ArgumentException($"the world stands at tick {world.Tick}, the host's at {at.Tick}", nameof(at));
+        return new SimHost(world, transport, options, at);
+    }
+
+    SimHost(World world, ICommandTransport transport, SimHostOptions options, NetTickState? resume)
     {
         if (!(options.TickInterval > 0)) throw new ArgumentOutOfRangeException(nameof(options), options.TickInterval, "the tick interval must be above 0");
         if (world.Tick != world.BuiltTick) throw new ArgumentException("the world has run ticks already; a loaded world comes with the save format", nameof(world));
@@ -180,6 +194,13 @@ public sealed partial class SimHost : ISimHost
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
         if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);
+        if (resume is { } at)
+        {
+            netTick = at.NetTick;
+            subTick = at.SubTick;
+            Fence();
+            return;
+        }
         // the match start: the checksum of the world as built opens net tick 0 (StartGame 0x30005,
         // SendEventUserChecksum(0), logic-core.md §3.2)
         uint start = checksum(world);

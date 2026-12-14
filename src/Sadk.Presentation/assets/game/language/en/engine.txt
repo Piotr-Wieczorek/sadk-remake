@@ -279,6 +279,7 @@
 !engine.map.missing.notinstalled	The mod {0} ({1}) is not installed.
 !engine.map.missing.otherversion	The mod {0} is needed in another version: {1}. Version {2} is installed.
 !engine.map.missing.otherbuild	The mod {0} {2} is installed in another build than the one the map needs.
+!engine.map.missing.fromhost	The room's host plays with the mod {0} {1}; it comes from the host.
 !engine.map.line.missing	Missing mods: {0}
 !engine.map.line.broken	The map's mods cannot be read
 !engine.map.line.script	With its own script

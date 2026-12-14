@@ -36,7 +36,7 @@ public sealed class SessionLetterTests
         var hub = new LoopbackHub();
         var guid = new NetGuid(new Guid("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
         using var host = NetSession.HostRoom(hub.Host(), Commands, new NetSessionOptions { Name = "host", PingSeconds = null }, "MP_x", guid, maxPlayers: 2);
-        using var client = NetSession.Join(hub.Join(), Commands, new NetSessionOptions { Name = "Ada", PingSeconds = null, FindMap = _ => null });
+        using var client = NetSession.Join(hub.Join(), Commands, new NetSessionOptions { Name = "Ada", PingSeconds = null, FindMap = (_, _) => null });
         PumpUntil(() => client.Failure is not null, host, client);
 
         var store = new MessageStore();

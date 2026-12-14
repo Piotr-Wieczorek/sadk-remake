@@ -182,7 +182,25 @@ public sealed class SaveGame
     /// map part's <c>MapInfo</c> (the slots as <c>StartPendingMap</c> S 005d9fd0 sets them up), always with the map type
     /// <see cref="MapTypes.Save"/> (no new players, no <c>onStarted</c>; save-format.md §3.8).
     /// </summary>
-    public MatchSetup LoadSetup => (Setup ?? FromMapInfo(Map)) with { MapType = MapTypes.Save };
+    public MatchSetup LoadSetup => WithSeats((Setup ?? FromMapInfo(Map)) with { MapType = MapTypes.Save });
+
+    /// <summary>
+    /// Whose seat each human slot is on this machine, null for the save's own: a network match's save loaded on another player's
+    /// machine (a resync, docs/remake/multiplayer.md §5) takes that player's local and remote humans, as its world as built had them;
+    /// the kinds of a slot that is no human stay the save's. The checksums do not tell local from remote humans
+    /// (<see cref="SlotKinds.Shared"/>), so the worlds go on in step.
+    /// </summary>
+    public IReadOnlyList<SlotKind>? Seats { get; set; }
+
+    /// <summary>
+    /// The kind a loaded player of the slot takes: <see cref="Seats"/>'s for a human of both, else the saved one.
+    /// </summary>
+    public SlotKind SeatOf(int slot, SlotKind saved) =>
+        Seats is { } seats && slot >= 0 && slot < seats.Count && saved.Shared() == SlotKind.LocalHuman && seats[slot].Shared() == SlotKind.LocalHuman
+            ? seats[slot] : saved;
+
+    MatchSetup WithSeats(MatchSetup setup) =>
+        Seats is null ? setup : setup with { Slots = setup.Slots.Select((s, i) => s with { Kind = SeatOf(i, s.Kind) }).ToArray() };
 
     static MatchSetup FromMapInfo(S2mMap map) => new()
     {

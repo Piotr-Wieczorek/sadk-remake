@@ -234,7 +234,7 @@ public sealed class TcpLockstepTests
     [Fact]
     public void TcpLinkHandlesAbruptDisconnectAndInducedDesync()
     {
-        static NetSessionOptions NoPing(string name) => new() { Name = name, PingSeconds = null };
+        static NetSessionOptions NoPing(string name) => new() { Name = name, PingSeconds = null, ReconnectSeconds = 0, Resyncs = 0 };
 
         // Case 1: client drops TCP socket mid-match -> host receives PlayerLeft and finishes in sync
         {

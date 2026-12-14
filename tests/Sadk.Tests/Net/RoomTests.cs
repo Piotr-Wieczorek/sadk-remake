@@ -53,9 +53,9 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void TheRoomOverTinCatEditsSlotsSwapsColoursReadiesAndStartsTheLoading()
+    public void TheRoomOverUdpEditsSlotsSwapsColoursReadiesAndStartsTheLoading()
     {
-        using var hostLink = TinCatLink.Listen(IPAddress.Loopback, 0);
+        using var hostLink = UdpLink.Listen(IPAddress.Loopback, 0);
         var hostOpts = new NetSessionOptions { Name = "Host", Guid = NetGuid.New(), Tribe = 0 };
         using var host = NetSession.HostRoom(hostLink, EmptyCommands, hostOpts, "MP_4P_icicles", NetGuid.Empty, maxPlayers: 4);
 
@@ -64,7 +64,7 @@ public sealed class RoomTests
         Assert.True(host.SetSlotAiLevel(2, 2));
         Assert.True(host.SetSlotSetup(3, SlotKindNet.Closed, tribe: -1, team: -1, colour: -1, playerIndex: -1));
 
-        using var clientLink = TinCatLink.Connect("127.0.0.1", hostLink.Port, TimeSpan.FromSeconds(5));
+        using var clientLink = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port));
         var clientOpts = new NetSessionOptions { Name = "Joiner", Guid = NetGuid.New(), Tribe = 1 };
         using var client = NetSession.Join(clientLink, EmptyCommands, clientOpts);
 
@@ -116,7 +116,7 @@ public sealed class RoomTests
         Assert.True(client.SendPlayerReady(true));
         PumpUntil(() => host.Description.AreAllSlotsReady() && client.Description.GameId == 1234, host, client);
 
-        // StartLoading resolves random playerIndex/team and closes the TinCat session to late joiners
+        // StartLoading resolves random playerIndex/team and closes the room to late joiners
         Assert.True(host.StartLoading());
         PumpUntil(() => client.LoadingRequested && host.LoadingRequested, host, client);
 
@@ -125,7 +125,11 @@ public sealed class RoomTests
         Assert.Equal(0x5EED1234u, client.Description.GameSeed);
 
         // Late joiner cannot connect once CloseSession stopped accepting new connections
-        Assert.ThrowsAny<Exception>(() => TinCatLink.Connect("127.0.0.1", hostLink.Port, TimeSpan.FromSeconds(2)));
+        using var late = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port));
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        NetLinkEvent report = default;
+        while (DateTime.UtcNow < deadline && !late.TryReceive(out report)) Thread.Sleep(5);
+        Assert.Equal(NetLinkEventKind.Disconnected, report.Kind);
     }
 
     [Fact]
@@ -155,7 +159,7 @@ public sealed class RoomTests
 
         // a remake joins with the same content hash and takes the host's match settings
         using var client = NetSession.Join(hub.Join(), EmptyCommands,
-            LobbyRooms.JoinOptions("Guest", 8, contentHash, password: null, findMap: _ => "MP_2P_steinfjord"));
+            LobbyRooms.JoinOptions("Guest", 8, contentHash, password: null, findMap: (_, _) => "MP_2P_steinfjord"));
         PumpUntil(() => client.LocalSlot == 1 && host.Description.Slots[1].IsFilled, host, client);
         Assert.Null(client.Failure);
         Assert.Equal(settings, client.MatchSettings.ToArray());
@@ -164,7 +168,7 @@ public sealed class RoomTests
 
         // a set with another content hash is refused at the second gate
         using var other = NetSession.Join(hub.Join(), EmptyCommands,
-            LobbyRooms.JoinOptions("Other", 9, contentHash + 1, password: null, findMap: _ => "MP_2P_steinfjord"));
+            LobbyRooms.JoinOptions("Other", 9, contentHash + 1, password: null, findMap: (_, _) => "MP_2P_steinfjord"));
         PumpUntil(() => other.Failure is not null, host, client, other);
         Assert.Equal("!CHECKSUM MISMATCH", other.Failure);
     }

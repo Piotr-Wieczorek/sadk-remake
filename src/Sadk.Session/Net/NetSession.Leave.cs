@@ -22,6 +22,8 @@ public sealed partial class NetSession
                 leaveRequested = leaveCompleted = true;
                 return;
             }
+            // a reconnect in progress is cancelled (S 00409240)
+            reconnectState = ReconnectState.None;
             SendEvent(new UserLeaveEvent(options.Guid), NetIds.Host);
             leaveRequested = true;
             leaveCompleted = false;
@@ -40,6 +42,8 @@ public sealed partial class NetSession
         if (index < 0 && slot >= 0) index = description.SlotPlayerIndex(slot);
         if (InGame)
         {
+            // its connection ends soon: a leave, not a drop the match waits for
+            leaving.Add(leave.Guid);
             AddOutgoing(new UserLeftEvent(index, leave.SenderId, leave.Guid));
             return;
         }
@@ -132,19 +136,31 @@ public sealed partial class NetSession
 
     /// <summary>
     /// A connection ended (<c>cb_ConnectionLost</c> S 0041bb20 and its siblings → <c>UIS_Remove</c> S 0041d4c0): on the host a
-    /// vanished client leaves as by 0x3000b; on a client the host is gone ([TODO] S 00408f60: no reconnect or host migration),
-    /// so the session ends.
+    /// vanished client leaves as by 0x3000b, in a running match after the wait for its return (the remake's); on a client in a
+    /// running match the reconnect begins (<c>BeginReconnect</c> S 00408f60, network-session.md §3.9), else the session ends.
     /// </summary>
     void ConnectionEnded(uint user, string reason)
     {
         if (IsHost)
         {
             int slot = description.FindSlotByNetId(user);
-            if (slot >= 0) HandlePlayerLeft(description.Slots[slot].Owner, user, -1);
+            if (slot >= 0)
+            {
+                resyncing.Remove(user);
+                if (resyncHold && resyncing.Count == 0) resyncHold = false;
+                // the remake's: in a running match the slot waits for the player (docs/remake/multiplayer.md §5)
+                if (!DropForNow(slot)) HandlePlayerLeft(description.Slots[slot].Owner, user, -1);
+            }
             return;
         }
         if (leaveRequested) { leaveCompleted = true; return; }
         if (state == NetSessionState.None) return;
+        if (reconnectState != ReconnectState.None)
+        {
+            ReconnectLinkEvent(false, reason);
+            return;
+        }
+        if (BeginReconnect(reason)) return;
         Notice(SessionNoticeKind.ConnectionLost, $"the connection to the host ended: {reason}");
         hangReason ??= $"the connection to the host ended: {reason}";
         state = NetSessionState.None;

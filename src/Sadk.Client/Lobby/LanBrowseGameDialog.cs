@@ -1,7 +1,6 @@
 using System.Xml.Linq;
 using Godot;
 using Sadk.Engine.Text;
-using Sadk.Net.Lan;
 using Sadk.Session.Net;
 
 namespace Core.Game.Rendering.Lobby;
@@ -9,9 +8,9 @@ namespace Core.Game.Rendering.Lobby;
 /// <summary>
 /// The LAN game list built from core.game's <c>game/ui/layout/lanBrowseGameDialog.xml</c> (a remake layout after the online game
 /// list, <see cref="LobbyBrowseGameDialog"/>: the original has the LAN discovery but no screen for it, lan-and-transport.md §3.2).
-/// A row is a LAN record (<see cref="LanGameInfo"/>, §2.3): <c>GameName</c>, <c>PlayerCount</c> (connected humans of
-/// <c>maxPlayers</c>), <c>MapName</c>, <c>HostAddress</c> (address and game port); a row is the same game while host address and
-/// port stay (S 0041c070). Close (Esc), Join (Enter, a double click on a row: the selected game), Join with IP (an address
+/// A row is a host's record (<see cref="LanRoomInfo"/>, docs/remake/multiplayer.md §2): <c>GameName</c>, <c>PlayerCount</c>
+/// (connected humans of <c>maxPlayers</c>), <c>MapName</c>, <c>HostAddress</c> (address and game port); a row is the same game
+/// while host address and port stay. Close (Esc), Join (Enter, a double click on a row: the selected game), Join with IP (an address
 /// typed into <see cref="LanJoinIpDialog"/>), Create and Refresh list.
 /// </summary>
 public sealed partial class LanBrowseGameDialog : Control
@@ -21,7 +20,7 @@ public sealed partial class LanBrowseGameDialog : Control
     /// </summary>
     public const string LayoutFile = "game/ui/layout/lanBrowseGameDialog.xml";
 
-    readonly List<LanGameInfo> displayed = new();
+    readonly List<LanRoomInfo> displayed = new();
     UiList? gameList;
     UiButton? closeButton, refreshButton, joinButton, joinIpButton, createButton;
     Label? statusLabel;
@@ -73,12 +72,12 @@ public sealed partial class LanBrowseGameDialog : Control
     /// <summary>
     /// Join: the selected game, which has an address.
     /// </summary>
-    public event Action<LanGameInfo>? JoinRequested;
+    public event Action<LanRoomInfo>? JoinRequested;
 
     /// <summary>
     /// What a listed game asks of this player; null for one that says nothing.
     /// </summary>
-    public Func<LanGameInfo, RoomVerdict?>? Check { get; set; }
+    public Func<LanRoomInfo, RoomVerdict?>? Check { get; set; }
 
     /// <summary>
     /// Join with IP: the player types the host's address.
@@ -103,18 +102,18 @@ public sealed partial class LanBrowseGameDialog : Control
     /// <summary>
     /// The games shown.
     /// </summary>
-    public IReadOnlyList<LanGameInfo> Games => displayed;
+    public IReadOnlyList<LanRoomInfo> Games => displayed;
 
     /// <summary>
     /// The selected game, or null.
     /// </summary>
-    public LanGameInfo? SelectedGame =>
+    public LanRoomInfo? SelectedGame =>
         selected is { } s ? displayed.FirstOrDefault(g => Equals(g.HostAddress, s.Address) && g.GamePort == s.Port) : null;
 
     /// <summary>
     /// The rows made anew from <paramref name="games"/>; the selected game stays selected while it is listed.
     /// </summary>
-    public void SyncGames(IReadOnlyList<LanGameInfo> games)
+    public void SyncGames(IReadOnlyList<LanRoomInfo> games)
     {
         // every refresh cycle reports each answering host as updated: the rows stay when nothing in them changed
         if (games.SequenceEqual(displayed)) return;
@@ -190,7 +189,7 @@ public sealed partial class LanBrowseGameDialog : Control
 
     void UpdateButtons() => LobbyDialogHelper.SetButtonEnabled(joinButton, SelectedGame is not null);
 
-    static void FillRow(UiButton row, LanGameInfo g)
+    static void FillRow(UiButton row, LanRoomInfo g)
     {
         SetRowLabel(row, "GameName", g.GameName, localize: false);
         SetRowLabel(row, "PlayerCount", $"{g.ConnectedHumans}/{g.MaxPlayers}", localize: false);

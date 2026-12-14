@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Sadk.Engine.Simulation;
-using Sadk.Net.Lan;
 using Sadk.Session.Net;
 using Xunit;
 
@@ -9,8 +8,8 @@ namespace Sadk.Tests.Net;
 
 /// <summary>
 /// The LAN game over the session (<see cref="LanAnnouncement"/>, <see cref="LanBrowser"/>, <see cref="NetworkIni"/>,
-/// <see cref="LanAddress"/>; lan-and-transport.md §3.2, §3.3, §6.1): the host's record follows its room, a client finds it on
-/// the loopback, joins it at the record's port, and the announcement stops when the match starts loading.
+/// <see cref="LanAddress"/>; docs/remake/multiplayer.md §2): the host's record follows its room, a client finds it on the
+/// loopback, joins it at the record's port, and the announcement stops when the match starts loading.
 /// </summary>
 public sealed class LanGameTests
 {
@@ -58,7 +57,7 @@ public sealed class LanGameTests
         foreach (var wrong in new[] { "", "192.168.1.20", "192.168.1.20:", ":5479", "game-pc:5479", "10.1:5479", "0x0a.0.0.1:5479",
                                       "256.0.0.1:5479", "10.0.0.1:0", "10.0.0.1:70000", "10.0.0.1:54 79", "::1:5479", "10.0.0.1:+80" })
             Assert.False(LanAddress.TryParse(wrong, out _, out _), wrong);
-        Assert.Equal("10.0.0.5:5479", LanAddress.Format(new LanGameInfo { HostAddress = IPAddress.Parse("10.0.0.5"), GamePort = 5479 }));
+        Assert.Equal("10.0.0.5:5479", LanAddress.Format(new LanRoomInfo { HostAddress = IPAddress.Parse("10.0.0.5"), GamePort = 5479 }));
     }
 
     [Fact]
@@ -77,14 +76,14 @@ public sealed class LanGameTests
     [Fact]
     public void AHostThatIsNotPublicTurnsAPeerAwayBeforeItsLogon()
     {
-        // the filter decides; a refused peer's connection ends without a logon, an accepted one logs on
-        using var refusing = TinCatLink.Listen(IPAddress.Loopback, 0, new Sadk.Net.Transport.TinCatPeerOptions { AcceptRemote = _ => false });
-        using var refused = TinCatLink.ConnectInBackground("127.0.0.1", refusing.Port, TimeSpan.FromSeconds(3));
+        // the filter decides; a refused peer's connection ends without a greeting, an accepted one is greeted
+        using var refusing = UdpLink.Listen(IPAddress.Loopback, 0, acceptRemote: _ => false);
+        using var refused = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, refusing.Port));
         Until(() => Drain(refused).Contains(NetLinkEventKind.Disconnected), () => { Drain(refusing); });
         Assert.DoesNotContain(refusing.Users, u => u != NetIds.Host);
 
-        using var accepting = TinCatLink.Listen(IPAddress.Loopback, 0, new Sadk.Net.Transport.TinCatPeerOptions { AcceptRemote = ep => LanNetworks.IsLocal(ep.Address) });
-        using var accepted = TinCatLink.ConnectInBackground("127.0.0.1", accepting.Port, TimeSpan.FromSeconds(3));
+        using var accepting = UdpLink.Listen(IPAddress.Loopback, 0, acceptRemote: ep => LanNetworks.IsLocal(ep.Address));
+        using var accepted = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, accepting.Port));
         Until(() => Drain(accepted).Contains(NetLinkEventKind.Connected), () => { Drain(accepting); });
     }
 
@@ -115,32 +114,37 @@ public sealed class LanGameTests
     [Fact]
     public void AHostsRoomIsFoundJoinedAndItsRecordFollowsTheRoom()
     {
-        var ini = new NetworkIni { BroadcastTimeoutMs = 2000 };
-        using var hostLink = TinCatLink.Listen(IPAddress.Loopback, 0);
-        using var host = NetSession.HostRoom(hostLink, EmptyCommands, new NetSessionOptions { Name = "Host", Guid = NetGuid.New() },
-            "MP_4P_icicles", NetGuid.Empty, maxPlayers: 4);
-        using var announcement = new LanAnnouncement(host, hostLink.Port, ini, IPAddress.Loopback, listenPort: 0);
-        Assert.Equal(new LanGameInfo { GameName = "Host", MapName = "MP_4P_icicles", ConnectedHumans = 1, MaxPlayers = 4, GamePort = hostLink.Port }, announcement.Info);
+        var ini = new NetworkIni();
+        using var hostLink = UdpLink.Listen(IPAddress.Loopback, 0);
+        var guid = NetGuid.New();
+        using var host = NetSession.HostRoom(hostLink, EmptyCommands, new NetSessionOptions { Name = "Host", Guid = NetGuid.New(), Password = "pw" },
+            "MP_4P_icicles", guid, maxPlayers: 4);
+        using var browser = new LanBrowser(ini, IPAddress.Loopback, listenPort: 0);
+        using var announcement = new LanAnnouncement(host, ini, browser.ListenPort, new[] { IPAddress.Loopback });
+        Assert.Equal(new LanRoomInfo { GameName = "Host", MapName = "MP_4P_icicles", MapGuid = guid, ConnectedHumans = 1, MaxPlayers = 4, GamePort = hostLink.Port, HasPassword = true }, announcement.Info);
 
-        using var browser = new LanBrowser(ini, IPAddress.Loopback, listenPort: 0, queryAddress: IPAddress.Loopback, queryPort: announcement.ListenPort);
         Until(() => browser.Games.Count == 1, () => { host.Pump(); announcement.Pump(); browser.Pump(); });
         var found = browser.Games[0];
-        Assert.Equal(("Host", "MP_4P_icicles", 1, 4, hostLink.Port), (found.GameName, found.MapName, found.ConnectedHumans, found.MaxPlayers, found.GamePort));
-        Assert.Equal(IPAddress.Loopback, found.HostAddress);
+        Assert.Equal(announcement.Info with { HostAddress = IPAddress.Loopback }, found);
 
         // the join goes to the record's address and port, on the remake's wire
         Assert.True(LanAddress.TryParse(LanAddress.Format(found), out var address, out var port));
-        using var clientLink = TinCatLink.ConnectInBackground(address.ToString(), port, TimeSpan.FromSeconds(5));
-        using var client = NetSession.Join(clientLink, EmptyCommands, new NetSessionOptions { Name = "Guest", Guid = NetGuid.New() });
+        using var clientLink = UdpLink.Connect(new IPEndPoint(address, port));
+        using var client = NetSession.Join(clientLink, EmptyCommands, new NetSessionOptions { Name = "Guest", Guid = NetGuid.New(), Password = "pw" });
         void PumpAll() { host.Pump(); client.Pump(); announcement.Pump(); browser.Pump(); }
         Until(() => client.LocalSlot == 1 && announcement.Info.ConnectedHumans == 2, PumpAll);
 
-        // BC_Update: the next answer carries the room as it is now
-        int seen = browser.Version;
+        // the next record carries the room as it is now; an emptied list fills again
+        Until(() => browser.Games.Single().ConnectedHumans == 2, PumpAll);
         browser.Refresh();
-        Until(() => browser.Version > seen && browser.Games.Single().ConnectedHumans == 2, PumpAll);
+        Assert.Empty(browser.Games);
+        Until(() => browser.Games.Count == 1, PumpAll);
 
-        // BC_Stop at the start of the match: the room's announcement ends, the session goes on (the two open slots closed first)
+        // a datagram of another program, or a record of another protocol, is no game
+        Assert.Null(LanRoomInfo.Parse(new byte[] { 1, 2, 3 }));
+        Assert.Null(LanRoomInfo.Parse(found.ToBytes().AsSpan(0, 20)));
+
+        // at the start of the match: the room's announcement ends, the session goes on (the two open slots closed first)
         Assert.True(host.SetSlotSetup(2, SlotKindNet.Closed, tribe: -1, team: -1, colour: -1, playerIndex: -1));
         Assert.True(host.SetSlotSetup(3, SlotKindNet.Closed, tribe: -1, team: -1, colour: -1, playerIndex: -1));
         Assert.True(host.SendPlayerReady(true));

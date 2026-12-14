@@ -1,187 +1,322 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using Sadk.Net.Lan;
+using System.Text;
 
 namespace Sadk.Session.Net;
 
 /// <summary>
-/// A host's LAN announcement of its room: the transport's <c>BC_*</c> methods as the original's LAN host (role 2) would run
-/// them over a <see cref="NetSession"/> (lan-and-transport.md §3.1–§3.3). Nothing in the original starts them (no screen offers
-/// a LAN game); the remake's LAN games between remakes do, with the original's announcement record and transport:
-/// <list type="bullet">
-/// <item><description><c>BC_Start</c> S 0041aa90 (host): the own record (<see cref="InfoOf"/>) and the UDP socket on
-/// <c>broadcastPort + 1</c>, which answers each query unicast (<see cref="TinCatLanAnnouncer"/>, <c>TinCatBCast_ServerPoll</c>
-/// T 1000c1c0); the host never announces unasked.</description></item>
-/// <item><description><c>BC_Update</c> S 0041adb0: the record rebuilt whenever the host broadcasts the session's game
-/// information (<c>BroadcastGameInfo</c> S 004090e0 calls it for role 2), i.e. on <see cref="NetSession.DescriptionChanged"/>.
-/// The original also closes and reopens the socket at every update; the remake keeps it open (no difference on the wire but
-/// the moment without a socket).</description></item>
-/// <item><description><c>BC_Stop</c> S 0041b580: the socket closed when the match starts loading (<c>BeginGameStarting</c>
-/// S 0040b170 for role 2), or with the announcement.</description></item>
-/// </list>
-/// Threads: the caller's (the one that pumps the session).
+/// A host's record on the LAN (docs/remake/multiplayer.md §2, the remake's own; the original's TinCat records are not spoken
+/// since the remake plays only with remakes): the room's name, its map with the map's GUID, the humans in it and its player
+/// count, the game port, the protocol, whether a password is asked, and what the room needs of a player
+/// (<see cref="RoomNeeds"/> as text). <see cref="HostAddress"/> is the address the record came from, not part of the record.
 /// </summary>
-public sealed class LanAnnouncement : IDisposable
+public sealed record LanRoomInfo
 {
-    readonly NetSession session;
-    readonly int gamePort;
-    TinCatLanAnnouncer? announcer;
+    /// <summary>The record's first bytes.</summary>
+    public static ReadOnlySpan<byte> Magic => "SADKLAN"u8;
+
+    /// <summary>The record's layout version.</summary>
+    public const byte Version = 1;
+
+    public string GameName { get; init; } = "";
+    public string MapName { get; init; } = "";
+    public NetGuid MapGuid { get; init; }
+    public int ConnectedHumans { get; init; }
+    public int MaxPlayers { get; init; }
+    public int GamePort { get; init; }
+    public int ProtocolVersion { get; init; } = NetSession.RemakeProtocolVersion;
+    public bool HasPassword { get; init; }
 
     /// <summary>
-    /// Starts the announcement of <paramref name="session"/>'s room (<c>BC_Start</c>, host), whose players connect to
-    /// <paramref name="gamePort"/>; the UDP socket binds <paramref name="listenPort"/> (null: <c>broadcastPort + 1</c> of
-    /// <paramref name="ini"/>; 0: a free port, for tests). Throws <see cref="SocketException"/> when the port cannot be bound.
+    /// What the room needs of a player (<see cref="RoomNeeds.ToText"/>), empty for a host that does not say.
     /// </summary>
-    public LanAnnouncement(NetSession session, int gamePort, NetworkIni ini, IPAddress? bindAddress = null, int? listenPort = null)
+    public string Needs { get; init; } = "";
+
+    /// <summary>
+    /// The address the record came from (the host's), null in a record not received.
+    /// </summary>
+    public IPAddress? HostAddress { get; init; }
+
+    /// <summary>
+    /// The record of a room: the session's description and the port its players connect to.
+    /// </summary>
+    public static LanRoomInfo Of(SessionDescription d, int gamePort) => new()
     {
-        if (!session.IsHost) throw new ArgumentException("only a host announces its room", nameof(session));
-        this.session = session;
-        this.gamePort = gamePort;
-        Info = InfoOf(session.Description, gamePort);
-        announcer = new TinCatLanAnnouncer(Info, bindAddress, listenPort ?? ini.BroadcastPort + 1);
-        ListenPort = announcer.ListenPort;
-        session.DescriptionChanged += OnDescriptionChanged;
-    }
-
-    /// <summary>
-    /// The record the host answers with now.
-    /// </summary>
-    public LanGameInfo Info { get; private set; }
-
-    /// <summary>
-    /// The UDP port the announcement answers on.
-    /// </summary>
-    public int ListenPort { get; }
-
-    /// <summary>
-    /// Whether the socket is open (until the match starts loading or the announcement is disposed).
-    /// </summary>
-    public bool Active => announcer is not null;
-
-    /// <summary>
-    /// The host's own record (<c>BC_Start</c> S 0041aa90, <c>BC_Update</c> S 0041adb0; lan-and-transport.md §2.3): server id −1,
-    /// the session's game and map names, the connected humans (<c>CountConnectedHumans</c> S 004133c0: human slots whose player id
-    /// is not <c>0xEFFFFFEE</c>, over the six slots), the session's <c>maxPlayers</c> (<c>GetMaxPlayers</c> S 00412fc0), the address
-    /// −1 (no address: each octet −1), the game port, and in the trailing string, which the original leaves empty, what the room needs of
-    /// a player (<see cref="NeedsOf"/>).
-    /// </summary>
-    public static LanGameInfo InfoOf(SessionDescription d, int gamePort) => new()
-    {
-        ServerId = -1,
         GameName = d.GameName,
         MapName = d.MapName,
+        MapGuid = d.MapGuid,
         ConnectedHumans = d.Slots.Count(s => s.Kind == SlotKindNet.Human && s.PlayerId != NetIds.None),
         MaxPlayers = d.MaxPlayers,
-        HostAddress = null,
         GamePort = gamePort,
-        // the original's trailing string, empty there: what the remake's room needs (RoomNeeds)
-        Trailing = d.Needs?.ToText(RoomNeeds.EntryLength) ?? "",
+        HasPassword = d.PasswordMd5.Any(b => b != 0),
+        Needs = d.Needs?.ToText(RoomNeeds.EntryLength) ?? "",
     };
 
     /// <summary>
-    /// What a listed game needs of a player; null for a host that does not say.
+    /// What the room needs of a player; null for a host that does not say.
     /// </summary>
-    public static RoomNeeds? NeedsOf(LanGameInfo game) => RoomNeeds.Parse(game.Trailing, game.MapName);
+    public RoomNeeds? RoomNeeds => Net.RoomNeeds.Parse(Needs, MapName);
 
     /// <summary>
-    /// Once per frame: the queries answered (<c>TinCatBCast_ServerPoll</c>, once per <c>TinCat_CTRL::Process</c>); the socket
-    /// closed once the session started the match (<c>BC_Stop</c> from <c>BeginGameStarting</c>).
+    /// The record's bytes: the magic, the version, the protocol, the texts as UTF-8 with a 16-bit length, the GUID, the counts,
+    /// the port, the password flag.
+    /// </summary>
+    public byte[] ToBytes()
+    {
+        var b = new List<byte>(128);
+        b.AddRange(Magic);
+        b.Add(Version);
+        Int(b, ProtocolVersion);
+        Text(b, GameName);
+        Text(b, MapName);
+        b.AddRange(MapGuid.Value.ToByteArray());
+        b.Add((byte)Math.Clamp(ConnectedHumans, 0, 255));
+        b.Add((byte)Math.Clamp(MaxPlayers, 0, 255));
+        b.Add((byte)GamePort);
+        b.Add((byte)(GamePort >> 8));
+        b.Add(HasPassword ? (byte)1 : (byte)0);
+        Text(b, Needs);
+        return b.ToArray();
+    }
+
+    static void Int(List<byte> b, int v)
+    {
+        Span<byte> s = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(s, v);
+        b.AddRange(s.ToArray());
+    }
+
+    static void Text(List<byte> b, string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        int n = Math.Min(bytes.Length, ushort.MaxValue);
+        b.Add((byte)n);
+        b.Add((byte)(n >> 8));
+        b.AddRange(bytes.AsSpan(0, n).ToArray());
+    }
+
+    /// <summary>
+    /// A record from a datagram, null for anything else (another program's datagram, a later layout, a cut one).
+    /// </summary>
+    public static LanRoomInfo? Parse(ReadOnlySpan<byte> data, IPAddress? from = null)
+    {
+        try
+        {
+            if (!data.StartsWith(Magic) || data.Length < Magic.Length + 1 || data[Magic.Length] != Version) return null;
+            int at = Magic.Length + 1;
+            int protocol = BinaryPrimitives.ReadInt32LittleEndian(data[at..]);
+            at += 4;
+            string name = ReadText(data, ref at), map = ReadText(data, ref at);
+            var guid = new NetGuid(new Guid(data.Slice(at, 16)));
+            at += 16;
+            int humans = data[at++], max = data[at++];
+            int port = data[at] | data[at + 1] << 8;
+            at += 2;
+            bool password = data[at++] != 0;
+            string needs = ReadText(data, ref at);
+            return new LanRoomInfo
+            {
+                ProtocolVersion = protocol, GameName = name, MapName = map, MapGuid = guid, ConnectedHumans = humans,
+                MaxPlayers = max, GamePort = port, HasPassword = password, Needs = needs, HostAddress = from,
+            };
+        }
+        catch (ArgumentOutOfRangeException) { return null; }
+        catch (IndexOutOfRangeException) { return null; }
+    }
+
+    static string ReadText(ReadOnlySpan<byte> data, ref int at)
+    {
+        int n = data[at] | data[at + 1] << 8;
+        var s = Encoding.UTF8.GetString(data.Slice(at + 2, n));
+        at += 2 + n;
+        return s;
+    }
+}
+
+/// <summary>
+/// A host's announcement of its room on the LAN (docs/remake/multiplayer.md §2): the room's record
+/// (<see cref="LanRoomInfo"/>) sent from the game's own socket to the LAN list's port, to the limited broadcast and to the
+/// directed broadcast of each network the machine is in, once a second and at once when the room changes
+/// (<see cref="NetSession.DescriptionChanged"/>), until the match starts loading. A list takes the address the record came
+/// from as the host's. Threads: the caller's (the one that pumps the session).
+/// </summary>
+public sealed class LanAnnouncement : IDisposable
+{
+    /// <summary>
+    /// Seconds between two announcements (the remake's own design value).
+    /// </summary>
+    public static double IntervalSeconds { get; set; } = 1.0;
+
+    readonly NetSession session;
+    readonly UdpNode node;
+    readonly int gamePort, listPort;
+    readonly IReadOnlyList<IPAddress> targets;
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    double last = double.NegativeInfinity;
+    bool active = true, changed = true;
+
+    /// <summary>
+    /// Starts the announcement of <paramref name="session"/>'s room, whose link is a <see cref="UdpLink"/>: its socket sends
+    /// the record to the LAN list's port (null: <c>broadcastPort</c> of <paramref name="ini"/>) at the broadcast addresses
+    /// (<paramref name="targets"/> instead, for tests: 127.0.0.1).
+    /// </summary>
+    public LanAnnouncement(NetSession session, NetworkIni ini, int? listPort = null, IReadOnlyList<IPAddress>? targets = null)
+    {
+        if (!session.IsHost) throw new ArgumentException("only a host announces its room", nameof(session));
+        if (session.Link is not UdpLink link) throw new ArgumentException("a LAN room runs over the UDP link", nameof(session));
+        this.session = session;
+        node = link.Node;
+        gamePort = link.Port;
+        this.listPort = listPort ?? ini.BroadcastPort;
+        this.targets = targets ?? LanBrowser.DirectedBroadcasts();
+        broadcast = targets is null;
+        Info = LanRoomInfo.Of(session.Description, gamePort);
+        session.DescriptionChanged += OnDescriptionChanged;
+    }
+
+    readonly bool broadcast;
+
+    /// <summary>
+    /// The record sent now.
+    /// </summary>
+    public LanRoomInfo Info { get; private set; }
+
+    /// <summary>
+    /// The port the LAN list listens on.
+    /// </summary>
+    public int ListPort => listPort;
+
+    /// <summary>
+    /// Whether the room is still announced (until the match starts loading or the announcement is disposed).
+    /// </summary>
+    public bool Active => active;
+
+    /// <summary>
+    /// Once per frame: the record sent when it changed or a second passed; the announcement ends once the session started the
+    /// match.
     /// </summary>
     public void Pump()
     {
-        if (announcer is null) return;
+        if (!active) return;
         if (session.State >= NetSessionState.GameStarting || session.LoadingRequested)
         {
             Stop();
             return;
         }
-        announcer.Poll();
+        double now = clock.Elapsed.TotalSeconds;
+        if (!changed && now - last < IntervalSeconds) return;
+        changed = false;
+        last = now;
+        var bytes = Info.ToBytes();
+        if (broadcast) node.Broadcast(listPort, bytes);
+        foreach (var t in targets) node.SendUnconnected(new IPEndPoint(t, listPort), bytes);
     }
 
     void OnDescriptionChanged(SessionDescription d)
     {
-        if (announcer is null) return;
-        Info = InfoOf(d, gamePort);
-        announcer.Update(Info);
+        Info = LanRoomInfo.Of(d, gamePort);
+        changed = true;
     }
 
     /// <summary>
-    /// <c>BC_Stop</c> S 0041b580: the socket closed; the session goes on.
+    /// The announcement ends; the session goes on.
     /// </summary>
     public void Stop()
     {
+        active = false;
         session.DescriptionChanged -= OnDescriptionChanged;
-        announcer?.Dispose();
-        announcer = null;
     }
 
     public void Dispose() => Stop();
 }
 
 /// <summary>
-/// A client's list of the LAN's games: the transport's <c>BC_Start</c> S 0041aa90 (client: the socket on <c>broadcastPort</c>
-/// and the first request) and <c>BC_Update</c> S 0041adb0 (client: the next request once <c>broadcastTimeout</c> passed) over
-/// <see cref="TinCatLanBrowser"/> (lan-and-transport.md §3.2, §3.3). A refresh cycle lasts <c>broadcastTimeout</c> ms; a host
-/// that did not answer during it is dropped at its end; a new cycle starts when one ends [the remake's own: no caller of the
-/// original reaches the client branch of <c>BC_Update</c>, whose own timing would leave a gap between the cycles in which no
-/// reply is read]. Beside the original's limited broadcast the query goes to the directed broadcast of each network the
-/// machine is in (<see cref="DirectedBroadcasts"/>) [the remake's own]. Threads: the caller's.
+/// The LAN list: a UDP socket on the list's port (<c>network.ini</c>'s <c>broadcastPort</c>, shared with other games on the
+/// machine) that takes the hosts' records (<see cref="LanAnnouncement"/>). A game stays listed while its host announces it;
+/// one not heard of for <see cref="ForgetSeconds"/> is dropped. Only rooms of the remake's protocol are listed. Threads: the
+/// records arrive on the socket's thread; <see cref="Pump"/> takes them on the caller's.
 /// </summary>
 public sealed class LanBrowser : IDisposable
 {
-    readonly TinCatLanBrowser browser;
+    readonly UdpNode node;
+    readonly object sync = new();
+    readonly List<(LanRoomInfo Info, double Seen)> games = new();
+    readonly Queue<LanRoomInfo> arrived = new();
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     int version;
 
     /// <summary>
-    /// Opens the list and sends the first request. The UDP socket binds <paramref name="listenPort"/> (null:
-    /// <c>broadcastPort</c> of <paramref name="ini"/>; 0: a free port, for tests) and queries <paramref name="queryAddress"/>
-    /// (null: 255.255.255.255 and the directed broadcasts) on <paramref name="queryPort"/> (null: <c>broadcastPort + 1</c>).
-    /// Throws <see cref="SocketException"/> when the port cannot be bound.
+    /// Seconds without a record after which a game is dropped (three announcements missed).
     /// </summary>
-    public LanBrowser(NetworkIni ini, IPAddress? bindAddress = null, int? listenPort = null, IPAddress? queryAddress = null, int? queryPort = null)
+    public static double ForgetSeconds { get; set; } = 3.0;
+
+    /// <summary>
+    /// Opens the list on <paramref name="listenPort"/> (null: <c>broadcastPort</c> of <paramref name="ini"/>; 0: a free port,
+    /// for tests). Throws <see cref="SocketException"/> when the port cannot be bound.
+    /// </summary>
+    public LanBrowser(NetworkIni ini, IPAddress? bindAddress = null, int? listenPort = null)
     {
-        browser = new TinCatLanBrowser(
-            bindAddress,
-            listenPort ?? ini.BroadcastPort,
-            queryAddress,
-            queryPort ?? ini.BroadcastPort + 1,
-            ini.BroadcastTimeoutMs,
-            extraQueryAddresses: queryAddress is null ? DirectedBroadcasts() : null);
-        browser.ServerAdded += _ => version++;
-        browser.ServerUpdated += _ => version++;
-        browser.ServerRemoved += _ => version++;
-        browser.RequestList();
+        node = UdpNode.Open(bindAddress ?? IPAddress.Any, listenPort ?? ini.BroadcastPort, new UdpNodeOptions { ReuseAddress = true });
+        node.Unconnected += OnDatagram;
+    }
+
+    void OnDatagram(IPEndPoint from, byte[] data, UnconnectedKind kind)
+    {
+        if (LanRoomInfo.Parse(data, from.Address) is not { } info || info.ProtocolVersion != NetSession.RemakeProtocolVersion) return;
+        lock (sync) arrived.Enqueue(info);
     }
 
     /// <summary>
     /// The games known now, in the order they were found.
     /// </summary>
-    public IReadOnlyList<LanGameInfo> Games => browser.Games;
+    public IReadOnlyList<LanRoomInfo> Games { get { lock (sync) return games.Select(g => g.Info).ToArray(); } }
 
     /// <summary>
-    /// Counts the changes of <see cref="Games"/>: a game found, updated or dropped.
+    /// Counts the changes of <see cref="Games"/>: a game found, changed or dropped.
     /// </summary>
-    public int Version => version;
+    public int Version { get { lock (sync) return version; } }
 
     /// <summary>
     /// The UDP port the list listens on.
     /// </summary>
-    public int ListenPort => browser.ListenPort;
+    public int ListenPort => node.Port;
 
     /// <summary>
-    /// Once per frame: the replies read, a finished cycle swept, the next started.
+    /// Once per frame: the records that arrived taken in, the games no longer announced dropped.
     /// </summary>
     public void Pump()
     {
-        browser.Poll();
-        if (!browser.RequestInProgress) browser.RequestList();
+        double now = clock.Elapsed.TotalSeconds;
+        lock (sync)
+        {
+            while (arrived.TryDequeue(out var info))
+            {
+                int i = games.FindIndex(g => Equals(g.Info.HostAddress, info.HostAddress) && g.Info.GamePort == info.GamePort);
+                if (i < 0) { games.Add((info, now)); version++; }
+                else
+                {
+                    if (games[i].Info != info) version++;
+                    games[i] = (info, now);
+                }
+            }
+            if (games.RemoveAll(g => now - g.Seen > ForgetSeconds) > 0) version++;
+        }
     }
 
     /// <summary>
-    /// The query sent again at once (<see cref="TinCatLanBrowser.Requery"/>): a host that opened during the cycle answers now.
+    /// The list emptied: every host that still announces its room is back within a second.
     /// </summary>
-    public void Refresh() => browser.Requery();
+    public void Refresh()
+    {
+        lock (sync)
+        {
+            if (games.Count == 0) return;
+            games.Clear();
+            version++;
+        }
+    }
 
     /// <summary>
     /// The directed broadcast address of every IPv4 network of an interface that is up (not loopback): the address with every
@@ -211,12 +346,12 @@ public sealed class LanBrowser : IDisposable
         return new IPAddress(b);
     }
 
-    public void Dispose() => browser.Dispose();
+    public void Dispose() => node.Dispose();
 }
 
 /// <summary>
 /// The address a player types to join a game with its IP (the LAN list's "Join with IP"): <c>&lt;ip&gt;:&lt;port&gt;</c>, an IPv4
-/// address in dotted form (TinCat's transport is IPv4 only, lan-and-transport.md §3.3, §3.4) and the host's TCP port.
+/// address in dotted form (the remake's network is IPv4 only) and the host's UDP game port.
 /// </summary>
 public static class LanAddress
 {
@@ -247,13 +382,13 @@ public static class LanAddress
     /// <summary>
     /// <paramref name="info"/>'s address in the same form: <c>&lt;ip&gt;:&lt;port&gt;</c>.
     /// </summary>
-    public static string Format(LanGameInfo info) => $"{info.HostAddress}:{info.GamePort}";
+    public static string Format(LanRoomInfo info) => $"{info.HostAddress}:{info.GamePort}";
 }
 
 /// <summary>
 /// The networks this computer is in: the IPv4 address and mask of every interface that is up (loopback aside). A peer is of the
 /// local network when its address lies in one of them, or is a loopback address. A LAN host that is not public takes only such
-/// peers (<c>core.game.multiplayer.public</c> off) [the remake's own: the original's TinCat server accepts any connection].
+/// peers (<c>core.game.multiplayer.public</c> off).
 /// </summary>
 public static class LanNetworks
 {

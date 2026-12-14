@@ -39,10 +39,14 @@ public sealed class LockstepTests
         return new MatchSetup { Players = Enumerable.Range(0, humans).ToArray(), Slots = slots };
     }
 
+    // the original's rules: a player whose connection ends leaves at once, a desync is reported and not mended (the remake's own are
+    // in RejoinTests)
     static NetSessionOptions Options(string name, ManualClock? clock = null) => new()
     {
         Name = name,
         PingSeconds = null,
+        ReconnectSeconds = 0,
+        Resyncs = 0,
         Clock = clock is null ? null : clock.Read,
     };
 

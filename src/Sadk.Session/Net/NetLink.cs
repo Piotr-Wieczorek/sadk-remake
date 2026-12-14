@@ -22,8 +22,10 @@ public static class NetIds
 }
 
 /// <summary>
-/// The three logical channels of the session (network-session.md §3.2, §9): the original's TinCat data message types. Each
-/// keeps its own order; a link never mixes their streams.
+/// The logical channels of a link. The first three are the session's (network-session.md §3.2, §9; the original's TinCat
+/// data message types): each keeps its order, and a link keeps the one order of the three among each other, as a stream did.
+/// The remake adds <see cref="File"/> and <see cref="Redundant"/> (docs/remake/multiplayer.md §2), which go beside them in
+/// an order of their own.
 /// </summary>
 public enum NetChannel : ushort
 {
@@ -41,6 +43,17 @@ public enum NetChannel : ushort
     /// Message 1002: the host's merged tick package, to every client.
     /// </summary>
     MergedPackage = 1002,
+
+    /// <summary>
+    /// The remake's: files and world transfers (assetshare, a resync's save), reliable and ordered among themselves but apart
+    /// from the session's channels, so a transfer never holds the lockstep back (docs/remake/multiplayer.md §2, §4, §5).
+    /// </summary>
+    File = 1003,
+
+    /// <summary>
+    /// The remake's: copies that may be lost (input redundancy, §2): never needed, only faster than a resend.
+    /// </summary>
+    Redundant = 1004,
 }
 
 /// <summary>
@@ -75,8 +88,8 @@ public readonly record struct NetLinkEvent(NetLinkEventKind Kind, uint From, Net
 /// The network under the session (the original's <c>INetworkHandler</c>, network-session.md §3.1): a star, the host in the
 /// middle, the clients connected to it. It moves byte messages on the three channels of <see cref="NetChannel"/> and
 /// reports connections; it knows nothing of events, packages or slots, so the session runs unchanged over another link
-/// (the in-process <see cref="LoopbackHub"/>, plain sockets <see cref="TcpLink"/>, the original's TinCat framing
-/// <see cref="TinCatLink"/>).
+/// (the in-process <see cref="LoopbackHub"/>, the match transport over UDP <see cref="UdpLink"/>, plain TCP sockets
+/// <see cref="TcpLink"/> for tests and tools).
 /// <para>
 /// Every member may be called from any thread: the session sends from the simulation thread at a net tick boundary and from
 /// the main thread in its frame. Received messages and connection changes queue up until <see cref="TryReceive"/> takes them
@@ -136,4 +149,39 @@ public interface INetLink : IDisposable
     /// <c>BroadcastStartLoading</c> S 0040fe50). A link without logins of its own does nothing.
     /// </summary>
     void CloseSession() { }
+}
+
+/// <summary>
+/// A client's link that comes back to a host, or becomes the host, on its own socket (docs/remake/multiplayer.md §5; the original's
+/// transport restarts as a client or as the host, network-session.md §3.9): a hole punched toward this socket and the address the
+/// other players know stay its own.
+/// </summary>
+public interface IRejoinLink : INetLink
+{
+    /// <summary>
+    /// The host the link reached last, null before it reached one.
+    /// </summary>
+    System.Net.IPEndPoint? HostEndPoint { get; }
+
+    /// <summary>
+    /// The way the link reached that host.
+    /// </summary>
+    LinkPath HostPath { get; }
+
+    /// <summary>
+    /// This peer's address as its host saw it, null before.
+    /// </summary>
+    System.Net.IPEndPoint? OutsideEndPoint { get; }
+
+    /// <summary>
+    /// Starts a connection to <paramref name="host"/> that comes back to a slot (a closed room takes it); a connection standing or on
+    /// its way is dropped first. The outcome is the link's <see cref="NetLinkEventKind.Connected"/> or
+    /// <see cref="NetLinkEventKind.Disconnected"/>.
+    /// </summary>
+    void Rejoin(System.Net.IPEndPoint host, LinkPath path);
+
+    /// <summary>
+    /// The socket becomes a host's: the returned link listens on it, and this one ends without closing it.
+    /// </summary>
+    INetLink BecomeHost();
 }

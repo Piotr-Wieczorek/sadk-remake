@@ -88,7 +88,8 @@ public sealed partial class Player
         ColorIndex = r.Int32();
         int kind = r.Int32();
         if (kind is < 0 or > 3) throw r.Fail($"a player of kind {kind}");
-        Kind = (SlotKind)kind;
+        // a network match's save on another player's machine: that player's seats (SaveGame.Seats)
+        Kind = load.Save.SeatOf(Index, (SlotKind)kind);
         TribeId = r.Int32();
         if (Active && TribeId != -1)
         {

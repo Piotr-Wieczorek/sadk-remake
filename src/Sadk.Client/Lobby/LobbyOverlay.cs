@@ -59,7 +59,9 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
     }
 
     public MapUse? MapOf(Sadk.Engine.Intents.Intent args) =>
-        IntentParams.Create<LobbyParams>(args) is { Room.Length: > 0, Map: { Length: > 0 } map } ? RoomEntry.UseOf(map) : null;
+        IntentParams.Create<LobbyParams>(args) is { Room.Length: > 0, Map: { Length: > 0 } map } p
+            ? RoomEntry.UseOf(map, p.Room == "join" ? RoomNeeds.Parse(p.Needs, map) : null)
+            : null;
 
     protected override void Reopen(LobbyParams p) => view?.EnterRoom(p);
 
@@ -86,7 +88,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
             config,
             maps,
             name => LoadMapAndPreview(rc, maps, name),
-            guid => MatchMaps.FindByGuid(rc.Vfs, guid),
+            (guid, hash) => MatchMaps.FindByGuid(rc.Vfs, guid, hash),
             commands,
             entry,
             carry,
@@ -171,7 +173,7 @@ public sealed partial class LobbyOverlayView : Control
     LobbyServerConfig config = new("", LobbyServerConfig.DefaultPort);
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
-    readonly Func<Guid, InstalledMap?> findMap = _ => null;
+    readonly Func<Guid, string, InstalledMap?> findMap = (_, _) => null;
     readonly CommandRegistry commands = new();
     readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
@@ -197,6 +199,17 @@ public sealed partial class LobbyOverlayView : Control
     FreeGameMap? hostNext;
     (LobbyGameInfo Game, string? Password)? joinedAt;
     string seenNeeds = "";
+
+    // assetshare (docs/remake/multiplayer.md §4): the host's server of its room; a player's fetch before it joins, for which room, and
+    // how many fetches in a row did not let it in
+    AssetServer? assets;
+    RoomFetch? fetching;
+    (RoomNeeds Needs, LobbyGameInfo Game, string? Password) fetchFor;
+
+    // the connection ladder (docs/remake/multiplayer.md §3): the host's socket and its registration at the lobby's rendezvous
+    UdpLink? hostLink;
+    Rendezvous? hostRendezvous;
+    int fetchRounds;
     bool checkRoom;
 
     public LobbyOverlayView() => lobby = new();
@@ -212,7 +225,7 @@ public sealed partial class LobbyOverlayView : Control
         LobbyServerConfig config,
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
-        Func<Guid, InstalledMap?> findMap,
+        Func<Guid, string, InstalledMap?> findMap,
         CommandRegistry commands,
         RoomEntry entry,
         RoomCarry? carry,
@@ -377,11 +390,110 @@ public sealed partial class LobbyOverlayView : Control
         else hostNext = map;
     }
 
-    void RequestJoin(RoomVerdict verdict, LobbyGameInfo game, string? password)
+    // the host's rendezvous (docs/remake/multiplayer.md §3): registered for the room's lobby game once the lobby gave it an id; a joiner
+    // that does not reach the host directly meets it there, and the host punches toward it and binds the pair's relay
+    void PumpRendezvous()
+    {
+        if (hostRendezvous is null && hostLink is not null && activeSession is { IsHost: true }
+            && lobby.HostedGameId is not (TinCatLobbyClient.NoHostedGameId or TinCatLobbyClient.PendingHostedGameId) && RendezvousServer() is { } server)
+        {
+            hostRendezvous = new Rendezvous(hostLink.Node, server);
+            hostRendezvous.Register((int)lobby.HostedGameId, Rendezvous.OwnAddresses(hostLink.Port));
+            GD.Print($"core.game.lobby: the room registered at the lobby's rendezvous {server} as game {lobby.HostedGameId}");
+        }
+        if (hostRendezvous is null) return;
+        hostRendezvous.Pump();
+        while (hostRendezvous.TryTakePeer(out var peer))
+            GD.Print($"core.game.lobby: {peer.Outside} meets the room through the rendezvous{(peer.Relay is { } r ? $" (relay {r})" : "")}: punching toward it");
+    }
+
+    // the lobby's rendezvous: the lobby server's host on the rendezvous port; null when the name does not resolve
+    IPEndPoint? RendezvousServer()
+    {
+        try { return config.Host.Length > 0 ? new IPEndPoint(NetAddress.Resolve(config.Host), Rendezvous.DefaultPort) : null; }
+        catch (System.Net.Sockets.SocketException) { return null; }
+    }
+
+    // a lobby room's socket: the host port of the options (core.game.multiplayer.port), a free one when it is taken
+    static UdpLink ListenOnHostPort()
+    {
+        int port = CoreGameSettings.Values.Get<int>(CoreGameSettings.HostPort) is var p and >= 1 and <= 65535 ? p : new NetworkIni().GamePort;
+        try { return UdpLink.Listen(IPAddress.Any, port); }
+        catch (System.Net.Sockets.SocketException e)
+        {
+            GD.Print($"core.game.lobby: UDP port {port} is taken ({e.SocketErrorCode}): hosting on a free port");
+            return UdpLink.Listen(IPAddress.Any, 0);
+        }
+    }
+
+    void RequestJoin(RoomVerdict verdict, RoomNeeds needs, LobbyGameInfo game, string? password)
     {
         joinPassword = password;
         BrowseDialog.SetStatus(verdict.Text);
-        Again(("room", "join"), ("game", (int)game.ServerId), ("map", verdict.Map));
+        Again(("room", "join"), ("game", (int)game.ServerId), ("map", verdict.Map), ("needs", needs.ToText()));
+    }
+
+    // what is missing comes from the room's host (docs/remake/multiplayer.md §4) over a connection of its own, then the room is looked at
+    // again
+    void StartFetch(RoomVerdict verdict, RoomNeeds needs, LobbyGameInfo game, string? password)
+    {
+        fetching?.Dispose();
+        fetching = null;
+        if (++fetchRounds > 3)
+        {
+            fetchRounds = 0;
+            Refuse(Locale.Fetch("!core.game.room.fetchloop"));
+            return;
+        }
+        try
+        {
+            fetching = new RoomFetch(LadderLink.Connect(new IPEndPoint(NetAddress.Resolve(game.Ip), (int)game.Port), RendezvousServer(), (int)game.ServerId),
+                verdict.Wanted, RoomFetch.DefaultPartFolder);
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or FormatException)
+        {
+            Refuse($"Join failed: {e.Message}");
+            return;
+        }
+        fetchFor = (needs, game, password);
+        GD.Print($"core.game.lobby: fetching from '{game.Name}' ({game.Ip}:{game.Port}): {string.Join(", ", verdict.Wanted)}");
+        BrowseDialog.SetStatus(verdict.Text);
+    }
+
+    void PumpFetch()
+    {
+        if (fetching is not { } fetch) return;
+        fetch.Pump();
+        if (!fetch.Done)
+        {
+            if (fetch.Progress is { Total: > 0 } p) BrowseDialog.SetStatus(Locale.Format("!core.game.room.fetching", p.Name, (int)(100 * p.Got / p.Total)));
+            return;
+        }
+        fetching = null;
+        var error = entry.Keep(fetch);
+        fetch.Dispose();
+        GD.Print($"core.game.lobby: the fetch ended{(error is null ? "" : ": " + error)}");
+        if (error is not null)
+        {
+            fetchRounds = 0;
+            Refuse(error);
+            return;
+        }
+        var (needs, game, password) = fetchFor;
+        JoinWith(needs, game, password);
+    }
+
+    // joins when this computer has what the room needs, fetches what is missing, loads the map's mods first, or says what is missing
+    void JoinWith(RoomNeeds needs, LobbyGameInfo game, string? password)
+    {
+        var verdict = entry.Join(needs);
+        switch (verdict.Step)
+        {
+            case RoomStep.Go: StartJoin(game, password); break;
+            case RoomStep.Enter: RequestJoin(verdict, needs, game, password); break;
+            case RoomStep.Fetch: StartFetch(verdict, needs, game, password); break;
+            default: Refuse(verdict.Text); break;
+        }
     }
 
     /// <summary>
@@ -396,21 +508,25 @@ public sealed partial class LobbyOverlayView : Control
         if (text == seenNeeds) return;
         seenNeeds = text;
         var verdict = entry.Join(needs);
-        if (verdict.Step != RoomStep.Go) LeaveFor(verdict, at.Game, at.Password);
+        if (verdict.Step != RoomStep.Go) LeaveFor(verdict, needs, at.Game, at.Password);
     }
 
-    // out of the room, or turned away from it: the reason is said, or the map's mods are loaded and the join goes out again
-    void LeaveFor(RoomVerdict verdict, LobbyGameInfo game, string? password)
+    // out of the room, or turned away from it: the reason is said, or what is missing comes from the host, or the map's mods are loaded,
+    // and the join goes out again
+    void LeaveFor(RoomVerdict verdict, RoomNeeds needs, LobbyGameInfo game, string? password)
     {
-        bool enters = verdict.Step == RoomStep.Enter;
-        LeaveRoomToBrowser(verdict.Text, isError: !enters, goesOn: enters, box: !enters);
-        if (enters) RequestJoin(verdict, game, password);
+        bool goesOn = verdict.Step is RoomStep.Enter or RoomStep.Fetch;
+        LeaveRoomToBrowser(verdict.Text, isError: !goesOn, goesOn: goesOn, box: !goesOn);
+        if (verdict.Step == RoomStep.Enter) RequestJoin(verdict, needs, game, password);
+        else if (verdict.Step == RoomStep.Fetch) StartFetch(verdict, needs, game, password);
     }
 
     public override void _Process(double delta)
     {
         lobby.Pump();
         referee?.Pump();
+        PumpFetch();
+        PumpRendezvous();
         if (hostNext is { } map && lobby.HostedGameId == TinCatLobbyClient.NoHostedGameId)
         {
             hostNext = null;
@@ -420,8 +536,10 @@ public sealed partial class LobbyOverlayView : Control
         if (activeSession is not null)
         {
             activeSession.Pump();
+            assets?.Pump();
             while (activeSession.TryTakeNotice(out var notice))
             {
+                if (notice.Kind == SessionNoticeKind.Joined && hostLink is not null) GD.Print($"core.game.lobby: the room's players came in as {HostReach.Paths(hostLink)}");
                 if (notice.Kind == SessionNoticeKind.Kicked && notice.Text.Contains(RoomEntry.Reopens, StringComparison.Ordinal))
                 {
                     LeaveRoomToBrowser(Locale.Fetch(RoomEntry.Reopens), isError: false, box: true);
@@ -431,7 +549,7 @@ public sealed partial class LobbyOverlayView : Control
                     && (activeSession.RefusedNeeds ?? (notice.Text.Contains(NetSession.MapNotExisting, StringComparison.Ordinal) ? activeSession.Description.Needs : null)) is { } needs)
                 {
                     var verdict = entry.Join(needs);
-                    LeaveFor(verdict.Text.Length > 0 ? verdict : verdict with { Text = LobbyDialogHelper.NoticeText(notice.Text) }, at.Game, at.Password);
+                    LeaveFor(verdict.Text.Length > 0 ? verdict : verdict with { Text = LobbyDialogHelper.NoticeText(notice.Text) }, needs, at.Game, at.Password);
                     return;
                 }
                 bool isErr = notice.Kind is SessionNoticeKind.Kicked or SessionNoticeKind.ConnectionLost or SessionNoticeKind.Error;
@@ -460,6 +578,8 @@ public sealed partial class LobbyOverlayView : Control
     /// </summary>
     public void Shutdown()
     {
+        fetching?.Dispose();
+        fetching = null;
         if (switching && !matchLaunched && lobby.State == LobbyClientState.LoggedIn)
         {
             switching = false;
@@ -543,10 +663,7 @@ public sealed partial class LobbyOverlayView : Control
     void OnJoinRequested(LobbyGameInfo game, string? password)
     {
         if (LobbyRooms.NeedsOf(game) is not { } needs) { StartJoin(game, password); return; }
-        var verdict = entry.Join(needs);
-        if (verdict.Step == RoomStep.Go) StartJoin(game, password);
-        else if (verdict.Step == RoomStep.Enter) RequestJoin(verdict, game, password);
-        else Refuse(verdict.Text);
+        JoinWith(needs, game, password);
     }
 
     void StartJoin(LobbyGameInfo game, string? password)
@@ -560,8 +677,9 @@ public sealed partial class LobbyOverlayView : Control
         try
         {
             GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{entry.ContentHash:x8}");
-            var link = TinCatLink.ConnectInBackground(game.Ip, (int)game.Port, TimeSpan.FromSeconds(10));
-            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, guid => findMap(guid.Value)?.Name);
+            // the connection ladder (docs/remake/multiplayer.md §3): the listed address, then punched through the lobby's rendezvous, then its relay
+            var link = LadderLink.Connect(new IPEndPoint(NetAddress.Resolve(game.Ip), (int)game.Port), RendezvousServer(), (int)game.ServerId);
+            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, (guid, hash) => findMap(guid.Value, hash)?.Name);
             AttachSession(NetSession.Join(link, commands, opts));
             joinedAt = (game, password);
             OpenRoomView($"Connecting to '{game.Name}' ({game.Ip}:{game.Port})...");
@@ -585,7 +703,7 @@ public sealed partial class LobbyOverlayView : Control
         reopens = null;
         try
         {
-            var link = TinCatLink.Listen(IPAddress.Any, 0);
+            var link = ListenOnHostPort();
             var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password };
             GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
             int maxP = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
@@ -594,6 +712,11 @@ public sealed partial class LobbyOverlayView : Control
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
                 matchSettings: settings is not null ? MatchSettings.From(settings).Record : null, needs: entry.NeedsOf(map.Path, map.Name, guid));
             AttachSession(session);
+            // assetshare: who lacks the room's map or a mod of its set gets it from here
+            assets = entry.Serve(session);
+            // the connection ladder's first rung: the router forwards the port; the rendezvous follows once the lobby gave the game its id
+            hostLink = link;
+            HostReach.MapPort(session, link.Port, "core.game.lobby");
 
             string gameName = $"{lobby.Username}{Locale.Localize("!LOBBY_GAME")}";
             lobby.CreateGameServer(
@@ -625,7 +748,11 @@ public sealed partial class LobbyOverlayView : Control
             if (!IsInstanceValid(this) || !IsInstanceValid(SetupDialog)) return;
             SetupDialog.Refresh();
             if (session.IsHost) PushHostRoomUpdate();
-            else checkRoom = true;
+            else
+            {
+                checkRoom = true;
+                fetchRounds = 0;
+            }
         };
         session.DescriptionChanged += descriptionHandler;
     }
@@ -839,9 +966,9 @@ public sealed partial class LobbyOverlayView : Control
     /// map name, the remake starts no match without one and the room ends [inferred: the original's load of an empty name
     /// fails; the 0x30003 lookup has kicked a client without the map before this point].
     /// </summary>
-    internal static string? SessionMapPath(SessionDescription d, Func<Guid, InstalledMap?> findMap, string log)
+    internal static string? SessionMapPath(SessionDescription d, Func<Guid, string, InstalledMap?> findMap, string log)
     {
-        if (findMap(d.MapGuid.Value) is not { } found)
+        if (findMap(d.MapGuid.Value, d.Needs?.MapHash ?? "") is not { } found)
         {
             GD.PrintErr($"{log}: Map not found: '{d.MapName}'");
             return null;
@@ -866,6 +993,10 @@ public sealed partial class LobbyOverlayView : Control
         SetupDialog.BindSession(null);
         activeSession = null;
         referee = null;
+        assets = null;
+        hostRendezvous?.Dispose();
+        hostRendezvous = null;
+        hostLink = null;
 
         networkMatch.Stage(session, refClient);
         CloseRequested?.Invoke();
@@ -874,6 +1005,10 @@ public sealed partial class LobbyOverlayView : Control
 
     void CloseActiveSession()
     {
+        assets = null;
+        hostRendezvous?.Dispose();
+        hostRendezvous = null;
+        hostLink = null;
         matchLaunchPending = false;
         hostNext = null;
         joinedAt = null;
@@ -909,7 +1044,8 @@ public sealed partial class LobbyOverlayView : Control
 
 /// <summary>
 /// Intent parameters for <c>core.game.lobby</c>. <c>room</c> (<c>host</c> or <c>join</c>) with <c>map</c> is the overlay's own way into a room
-/// whose map's mods are loaded first; <c>game</c> is the joined room's id in the lobby.
+/// whose map's mods are loaded first; <c>game</c> is the joined room's id in the lobby, <c>needs</c> what it needs
+/// (<see cref="RoomNeeds.ToText"/>), whose host's mods the set takes (docs/remake/mods.md §9.2).
 /// </summary>
 public sealed record LobbyParams(
     string? Host = null,
@@ -920,7 +1056,8 @@ public sealed record LobbyParams(
     bool AutoConnect = false,
     string? Room = null,
     string? Map = null,
-    int Game = 0);
+    int Game = 0,
+    string? Needs = null);
 
 /// <summary>Holds the active <see cref="LobbyOverlayView"/> for unattended intent handlers.</summary>
 public sealed class LobbyScreen
