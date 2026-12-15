@@ -10,7 +10,7 @@ with the original game.
 
 ## Status
 
-Version 0.3.0, a development build. Playable:
+Version 0.3.1, a development build. Playable:
 
 - **free games** against computer players on the original's maps;
 - **the campaign**, all eleven missions, with briefings, cinematics and the tutorial panel;

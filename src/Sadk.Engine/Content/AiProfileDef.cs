@@ -93,6 +93,29 @@ public class AiProfileDef : Def
     /// </summary>
     [OmitWhenEmpty]
     public UseList Tasks { get; } = new();
+
+    int level;
+    string levelText = "";
+
+    /// <summary>
+    /// The computer level the match setups offer this profile as, when <see cref="LevelText"/> names it: the number a player
+    /// slot stores (<c>MatchSlot.AiLevel</c>, a map's computer level per slot) and the menus' order (<see cref="AiLevels"/>).
+    /// core.game's data gives the original's three their levels 0..2 (<c>defs/ai-levels.xml</c>); a mod's profile takes the
+    /// next free one (<c>&lt;AiProfile key="master.master" parent="ai_strong" Level="3" LevelText="!CPU Master"/&gt;</c>).
+    /// A remake addition: the original chooses the profile by a fixed rule (<c>Game_CreatePlayersFromDescriptor</c>
+    /// S 005abb60).
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    [OmitWhenEmpty]
+    public int Level { get => level; set => Set(ref level, value); }
+
+    /// <summary>
+    /// The text key (or text) the setup screens show for <see cref="Level"/> (<c>!CPU Hard</c>); empty, the default: the
+    /// profile is no level, a map script's or a mod's code alone starts it. A remake addition.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    [OmitWhenEmpty]
+    public string LevelText { get => levelText; set => Set(ref levelText, value); }
 }
 
 /// <summary>

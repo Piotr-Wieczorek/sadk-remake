@@ -1311,6 +1311,37 @@ what is delivered, a sacrifice aimed at enemies against a random one. A sacrific
 (`TribeDef.OfferedSacrifices`) is in their choice too. A task of your own reuses the steps of
 `ai.SacrificeManager` (`TryOrder(id, building)` orders as they do, `State.CanUse`, `State.Score`, `StartReady()`).
 
+**Computer levels** (since 0.3.1) are AI profiles too. A profile whose `LevelText` names it is offered as level `Level`
+wherever a computer player is chosen (the free game's rows, a multiplayer room, the map editor's start positions), in the
+order of the levels; a player slot stores the level's number and plays its profile (`Sadk.Engine.Content.AiLevels`).
+core.game's data gives the original's three their levels (`ai_weak` 0 `!CPU Easy`, `ai_normal` 1 `!CPU Medium`,
+`ai_strong` 2 `!CPU Hard`), so a new level is data alone: a profile with the next free level, its text, and its players'
+names and avatars as the original's levels have them (the text keys `<tribe>_AI_<level>_<slot>` for slots 0 to 7, the
+avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
+
+```xml
+<Defs>
+  <!-- a copy of ai_strong (defined before any mod's updates, so without the levels core.game gives in its updates) -->
+  <AiProfile key="master.master" parent="ai_strong" Name="Master" Level="3" LevelText="!CPU Master" MilitaryMode="Aggressive">
+    <AttackLimiter Delay="600" DelayRandom="600" AttackCount="5" AttackCountRandom="3"/>
+    <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
+  </AiProfile>
+</Defs>
+```
+
+Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level. A level
+that a save or a map names and no loaded mod offers plays the lowest level's profile, as the original plays its weakest for
+any level it does not know. Code that gives something to every level from Hard up asks `AiLevels.Of(ctx.Registry)` in its data
+stage's `Updates`, where every mod's profiles are defined, rather than a profile's name:
+
+```csharp
+public void Updates(DataStageContext ctx)
+{
+    foreach (var level in AiLevels.Of(ctx.Registry))
+        if (level.Level >= 2) level.Definition.Tasks.Add(new SlotUse("aiimprovements.noBackoff"));
+}
+```
+
 ### Map-script functions and statistics categories
 
 A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
@@ -2499,16 +2530,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
-- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
-  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`, `AnimalDef`, `BaseKinds`,
-  `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`,
-  `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`,
-  `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
-  `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
-  `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`,
-  `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,
-  `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
-  `TribeDef`, `UseList`, `WorkBehaviourNames`
+- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiLevel` (since 0.3),
+  `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`,
+  `AnimalDef`, `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`,
+  `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`,
+  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`,
+  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
+  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`,
+  `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`,
+  `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`,
+  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,

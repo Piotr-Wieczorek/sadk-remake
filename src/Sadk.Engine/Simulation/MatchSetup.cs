@@ -27,8 +27,8 @@ public static class SlotKinds
 
 /// <summary>
 /// One player slot of the setup, as the original's descriptor carries it (<c>MapInfo +0x48..+0xe8</c>, players-victory.md
-/// §2.4): kind, tribe (the tribe entry's original id, −1 none), colour index 0..7, team (−1 none), computer level 0..2 and
-/// name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).
+/// §2.4): kind, tribe (the tribe entry's original id, −1 none), colour index 0..7, team (−1 none), computer level (the
+/// original's 0..2; one of <see cref="Content.AiLevels"/>, mods' levels included) and name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).
 /// </summary>
 public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, int Colour = 0, int Team = -1, int AiLevel = 0,
     string Name = "<invalid>");

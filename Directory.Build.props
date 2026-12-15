@@ -16,7 +16,7 @@
        the minor, an addition the patch (docs/development.md "Versions"). It is not the assemblies' own version: mods built
        against the engine reference that, and it stays. -->
   <PropertyGroup>
-    <SadkVersion>0.3.0</SadkVersion>
+    <SadkVersion>0.3.1</SadkVersion>
   </PropertyGroup>
   <!-- The authors, as the README's Authors and the game's credits name them; every assembly carries them. -->
   <PropertyGroup>

@@ -84,8 +84,9 @@ public sealed class StartsMode : EditorMode
         foreach (var k in Enum.GetValues<SlotKind>()) kind.AddItem(Locale.Fetch($"!core.mapeditor.starts.kind.{(int)k}"), (int)k);
         kind.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.kind", (e, s) => e.SetPlayerKind(s, (SlotKind)kind.GetItemId((int)i))); };
         level = Row(box, "!core.mapeditor.starts.ai");
-        for (int k = 0; k < MapEditing.AiLevels; k++) level.AddItem(Locale.Fetch($"!core.mapeditor.starts.ai.{k}"), k);
-        level.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.ai", (e, s) => e.SetPlayerAiLevel(s, (int)i)); };
+        // the match setups' computer levels (AiLevels: the original's three, then the mods'), each by its number
+        foreach (var l in Context.Edit.ComputerLevels) level.AddItem(Locale.Fetch(l.Text), l.Level);
+        level.ItemSelected += i => { if (!filling) ChangeSlot("!core.mapeditor.starts.ai", (e, s) => e.SetPlayerAiLevel(s, level.GetItemId((int)i))); };
         tribe = Row(box, "!core.mapeditor.starts.tribe");
         tribes.Clear();
         tribes.Add(-1);
@@ -233,7 +234,7 @@ public sealed class StartsMode : EditorMode
             number.Select(selected);
             colour.Select(slot.Colour is var c and >= 0 and < StartMarks.Colours ? c : -1);
             kind.Select(kind.GetItemIndex((int)slot.Kind));
-            level.Select(slot.AiLevel is var l and >= 0 and < MapEditing.AiLevels ? l : -1);
+            level.Select(level.GetItemIndex(slot.AiLevel));
             tribe.Select(tribes.IndexOf(slot.Tribe));
         }
         else foreach (var list in new[] { kind, level, tribe }) list.Select(-1);

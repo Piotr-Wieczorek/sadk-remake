@@ -22,9 +22,6 @@
 !core.mapeditor.starts.kind.3	Remote human
 !core.mapeditor.starts.ai	AI difficulty
 !core.mapeditor.starts.ai.tip	The computer's level: on a campaign map, and the default of the row in a free game
-!core.mapeditor.starts.ai.0	Easy
-!core.mapeditor.starts.ai.1	Medium
-!core.mapeditor.starts.ai.2	Hard
 !core.mapeditor.starts.tribe	Tribe
 !core.mapeditor.starts.tribe.tip	The player's tribe: on a campaign map, and a computer's default in a free game (none: the free game's choice)
 !core.mapeditor.starts.tribe.none	None

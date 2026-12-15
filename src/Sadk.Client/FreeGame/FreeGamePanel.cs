@@ -38,11 +38,6 @@ public sealed partial class FreeGamePanel : Control
     public static IReadOnlyList<string> RowNames { get; } = new[] { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
 
     /// <summary>
-    /// The type combo's entries of rows 1..5, added by code (S 005e8820): closed, then the three computer levels.
-    /// </summary>
-    public static IReadOnlyList<string> TypeEntries { get; } = new[] { "!Closed", "!CPU Easy", "!CPU Medium", "!CPU Hard" };
-
-    /// <summary>
     /// Row 0's one entry when the profile has no player name (S 005e8820).
     /// </summary>
     public const string PlayerEntry = "!Player";
@@ -281,7 +276,7 @@ public sealed partial class FreeGamePanel : Control
         {
             row.Type.Clear();
             if (r == 0) row.Type.Add(PlayerEntry);
-            else foreach (var t in TypeEntries) row.Type.Add(t);
+            else foreach (var t in setup.TypeEntries) row.Type.Add(t);
             row.Type.Selected = 0;
             row.Type.ItemSelected += i => Change(() => setup.SetType(r, i));
         }

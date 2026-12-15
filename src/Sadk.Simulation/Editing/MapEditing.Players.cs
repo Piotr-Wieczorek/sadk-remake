@@ -106,11 +106,19 @@ public sealed partial class MapEditing
     }
 
     /// <summary>
-    /// The computer levels a slot can have (MapInfo's computer level per slot, map-format.md §4.2): 0 easy, 1 medium, 2 hard, the
-    /// free game's <c>!CPU Easy</c> .. <c>!CPU Hard</c> (<c>FreeGamePanel</c>, S 005e8200) and the AI profiles 1..3 a computer
-    /// player is activated with (<c>Game_CreatePlayersFromDescriptor</c> S 005abb60).
+    /// The original's three computer levels (0 easy, 1 medium, 2 hard: <c>Game_CreatePlayersFromDescriptor</c> S 005abb60). The
+    /// levels a slot can have are data since 0.3.1: <see cref="ComputerLevels"/>.
     /// </summary>
+    [Obsolete("the levels are data: MapEditing.ComputerLevels (Sadk.Engine.Content.AiLevels.Of(registry)); removed in 0.4", DiagnosticId = "SADK0003")]
     public const int AiLevels = 3;
+
+    /// <summary>
+    /// The computer levels a slot can have (MapInfo's computer level per slot, map-format.md §4.2): the levels the match setups
+    /// offer (<see cref="Sadk.Engine.Content.AiLevels"/>), the original's three (0 easy, 1 medium, 2 hard) and those of the mods.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IReadOnlyList<AiLevel> ComputerLevels =>
+        World.Registry is { } registry ? Sadk.Engine.Content.AiLevels.Of(registry) : [];
 
     /// <summary>
     /// A player slot's kind (MapInfo's controller per slot, map-format.md §4.2): which players a campaign map
@@ -123,13 +131,13 @@ public sealed partial class MapEditing
         Enum.IsDefined(kind) && ChangeSlot(slot, s => s with { Kind = kind });
 
     /// <summary>
-    /// A player slot's computer level, 0 .. <see cref="AiLevels"/> − 1 (MapInfo's per slot, map-format.md §4.2): the level of a
+    /// A player slot's computer level, one of <see cref="ComputerLevels"/> (MapInfo's per slot, map-format.md §4.2): the level of a
     /// computer on the map, the free game's default for the row (<c>SetMap</c> S 005e8410 keeps it). The remake's own editor
     /// control (map-editor.md §4.3). False when nothing changes or the level is none of them.
     /// </summary>
     [ModApi(Since = "0.3")]
     public bool SetPlayerAiLevel(int slot, int level) =>
-        level is >= 0 and < AiLevels && ChangeSlot(slot, s => s with { AiLevel = level });
+        ComputerLevels.Any(l => l.Level == level) && ChangeSlot(slot, s => s with { AiLevel = level });
 
     /// <summary>
     /// A player slot's tribe (MapInfo's per slot, map-format.md §4.2): a tribe's id, or −1 for none. A campaign map's players have

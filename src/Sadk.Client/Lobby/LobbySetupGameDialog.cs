@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Sadk.Formats.Map;
+using Sadk.Engine.Content;
 using Sadk.Engine.Text;
 using Sadk.Session.Net;
 using Core.Game.Map;
@@ -219,6 +220,12 @@ public sealed partial class LobbySetupGameDialog : Control
     /// </summary>
     public Sadk.Engine.Registry.Registry? Registry { get; set; }
 
+    /// <summary>
+    /// The computer levels a slot may have (<see cref="AiLevels"/>): the mod set's, none without a registry. A level in a room
+    /// that the mod set does not offer is shown as <c>!CPU</c>.
+    /// </summary>
+    IReadOnlyList<AiLevel> Levels() => Registry is { } registry ? AiLevels.Of(registry) : [];
+
     public void BindSession(NetSession? netSession)
     {
         session = netSession;
@@ -401,9 +408,11 @@ public sealed partial class LobbySetupGameDialog : Control
                     row.Type.Add(slot.Name);
                     row.TypeChoices.Add((SlotKindNet.Human, 0));
                 }
-                row.Type.Add("!CPU Easy"); row.TypeChoices.Add((SlotKindNet.Ai, 0));
-                row.Type.Add("!CPU Medium"); row.TypeChoices.Add((SlotKindNet.Ai, 1));
-                row.Type.Add("!CPU Hard"); row.TypeChoices.Add((SlotKindNet.Ai, 2));
+                // the computer levels of the mod set (AiLevels: the original's !CPU Easy .. !CPU Hard, then the mods')
+                foreach (var level in Levels())
+                {
+                    row.Type.Add(level.Text); row.TypeChoices.Add((SlotKindNet.Ai, (sbyte)level.Level));
+                }
                 row.Type.Add("!LOBBY_SLOT_CLOSED"); row.TypeChoices.Add((SlotKindNet.Closed, 0));
                 row.Type.Add("!LOBBY_SLOT_OPEN"); row.TypeChoices.Add((SlotKindNet.Open, 0));
 
@@ -422,7 +431,7 @@ public sealed partial class LobbySetupGameDialog : Control
                     SlotKindNet.Human => slot.Name,
                     SlotKindNet.Open => "!LOBBY_SLOT_OPEN",
                     SlotKindNet.Closed => "!LOBBY_SLOT_CLOSED",
-                    SlotKindNet.Ai => slot.AiLevel switch { 0 => "!CPU Easy", 1 => "!CPU Medium", _ => "!CPU Hard" },
+                    SlotKindNet.Ai => Levels().FirstOrDefault(l => l.Level == slot.AiLevel)?.Text ?? "!CPU",
                     _ => "!LOBBY_SLOT_DISABLED",
                 };
                 row.Type.Add(label);

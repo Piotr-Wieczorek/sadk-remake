@@ -1,0 +1,9 @@
+<!-- The computer levels the match setups offer (Sadk.Engine.Content.AiLevels, AiProfileDef.Level and LevelText): the
+     original's rule as data, so a mod adds, renames, reorders or withdraws a level. Game_CreatePlayersFromDescriptor
+     S 005abb60 activates a computer of level 0, 1, 2 with the profile 1, 2, 3 (ai.lua's ai_weak, ai_normal, ai_strong); the
+     free game's type combo (S 005e8820) shows them as !CPU Easy, !CPU Medium, !CPU Hard. -->
+<Defs>
+  <Update kind="aiProfile" key="ai_weak" Level="0" LevelText="!CPU Easy"/>
+  <Update kind="aiProfile" key="ai_normal" Level="1" LevelText="!CPU Medium"/>
+  <Update kind="aiProfile" key="ai_strong" Level="2" LevelText="!CPU Hard"/>
+</Defs>

@@ -64,7 +64,19 @@ public sealed class FreeGameSetup
         this.registry = registry;
         Tribes = TribeNames.Concat(registry.Entries(BaseKinds.Tribe).Select(t => (t.Definition as TribeDef)?.Name)
             .OfType<string>().Where(n => n.Length > 0 && !TribeNames.Contains(n)).Distinct()).ToArray();
+        Levels = AiLevels.Of(registry);
     }
+
+    /// <summary>
+    /// The computer levels the type combos offer after <c>!Closed</c> (S 005e8820 adds the original's three by code): the
+    /// registry's, the original's three and those of the mods (<see cref="AiLevels"/>).
+    /// </summary>
+    public IReadOnlyList<AiLevel> Levels { get; }
+
+    /// <summary>
+    /// The type combo's entries of rows 1..5 (S 005e8820): <c>!Closed</c>, then the computer levels' texts (<see cref="Levels"/>).
+    /// </summary>
+    public IReadOnlyList<string> TypeEntries => ["!Closed", .. Levels.Select(l => l.Text)];
 
     /// <summary>
     /// The tribe combo's entries by index, as the tribe property names they look up: the original's
@@ -195,8 +207,9 @@ public sealed class FreeGameSetup
     }
 
     /// <summary>
-    /// The row's type combo entry (<c>PlayerRow_Refresh</c> S 005e7830): 0 closed, 1 + level for a computer, the last entry
-    /// otherwise (a human keeps it; row 0 has the one entry, the player).
+    /// The row's type combo entry (<c>PlayerRow_Refresh</c> S 005e7830): 0 closed, 1 + the level's place in <see cref="Levels"/>
+    /// for a computer (the original's 1 + level), the last entry otherwise (a human, or a level no loaded mod offers, keeps it;
+    /// row 0 has the one entry, the player).
     /// </summary>
     public int TypeEntry(int row) => typeEntry[row];
 
@@ -220,14 +233,15 @@ public sealed class FreeGameSetup
     public bool Active(int row) => InRange(row) && (slots[row].Kind == SlotKind.Computer || row == 0);
 
     /// <summary>
-    /// <c>PlayerType</c> of rows 1..5 (S 005e8200): entry 0 closes the slot, 1..3 make it a computer of level 0..2; the row's
-    /// start position goes back to its index. Row 0's one entry does nothing.
+    /// <c>PlayerType</c> of rows 1..5 (S 005e8200): entry 0 closes the slot, entry 1 + i makes it a computer of the level
+    /// <see cref="Levels"/>[i] (the original's 1..3: level 0..2); the row's start position goes back to its index. Row 0's one
+    /// entry does nothing, nor does an entry past the levels.
     /// </summary>
     public void SetType(int row, int entry)
     {
-        if (row <= 0 || row >= Rows) return;
+        if (row <= 0 || row >= Rows || entry < 0 || entry > Levels.Count) return;
         var s = slots[row];
-        s = entry == 0 ? s with { Kind = SlotKind.Closed } : s with { Kind = SlotKind.Computer, AiLevel = entry - 1 };
+        s = entry == 0 ? s with { Kind = SlotKind.Closed } : s with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level };
         slots[row] = s;
         start[row] = row;
         Refresh(row);
@@ -359,11 +373,18 @@ public sealed class FreeGameSetup
 
     int TribeCount => Tribes.Count + MapTribes.Count;
 
+    int LevelEntry(int level)
+    {
+        for (int i = 0; i < Levels.Count; i++)
+            if (Levels[i].Level == level) return i;
+        return -1;
+    }
+
     void Refresh(int row)
     {
         var s = slots[row];
         if (s.Kind == SlotKind.Closed) typeEntry[row] = 0;
-        else if (s.Kind == SlotKind.Computer && s.AiLevel is >= 0 and <= 2) typeEntry[row] = 1 + s.AiLevel;
+        else if (s.Kind == SlotKind.Computer && LevelEntry(s.AiLevel) is >= 0 and var at) typeEntry[row] = 1 + at;
         for (int t = 0; t < TribeCount; t++)
             if (TribeOf(t) == s.Tribe) { tribeEntry[row] = t; break; }
     }
