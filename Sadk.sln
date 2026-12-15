@@ -83,6 +83,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlchemyMod", "src\Mods\Alch
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BalancePatch", "src\Mods\BalancePatch\BalancePatch.csproj", "{AD8AF840-1D00-4FB4-BCEC-88CE857A8E57}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AiImprovements", "src\Mods\AiImprovements\AiImprovements.csproj", "{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FleetMod", "src\Mods\Fleet\FleetMod.csproj", "{B12B246C-CC51-4AE7-8408-71752E94AB0A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GarrisonSlotsMod", "src\Mods\GarrisonSlots\GarrisonSlotsMod.csproj", "{2ABE4BE7-D7D9-4BAE-B5FB-8497E2D6EB5E}"
@@ -147,6 +149,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|x64.Build.0 = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Debug|x86.Build.0 = Debug|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|x64.ActiveCfg = Release|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|x64.Build.0 = Release|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|x86.ActiveCfg = Release|Any CPU
+		{8B4F2C10-7A3E-4D91-9C25-1E6F8A0B4D32}.Release|x86.Build.0 = Release|Any CPU
 		{4E18DCAB-2B73-4807-9B33-2E803BCA7893}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{4E18DCAB-2B73-4807-9B33-2E803BCA7893}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4E18DCAB-2B73-4807-9B33-2E803BCA7893}.Debug|x64.ActiveCfg = Debug|Any CPU

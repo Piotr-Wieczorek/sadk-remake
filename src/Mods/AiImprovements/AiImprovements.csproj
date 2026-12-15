@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModId>ai-improvements</ModId>
+    <RootNamespace>AiImprovements</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <!-- core.game's simulation, which the game loads itself -->
+    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Mod id="ai-improvements" version="0.2.0">
+  <Title>AI Improvements</Title>
+  <Description>Makes the Strong computer player much tougher and the Weak one stubborn. Base files are untouched.</Description>
+  <Engine min="0.3" max="0.*"/>
+  <Dependencies>
+    <Requires id="core.game" version="^0.3"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/AiImprovements.dll</Simulation>
+  </Assemblies>
+  <Transfer>allowed</Transfer>
+</Mod>
