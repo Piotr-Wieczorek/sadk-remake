@@ -134,7 +134,7 @@ jobs:
 
           notes="$RUNNER_TEMP/notes.md"
           {
-            git log -1 --format=%B "$GITHUB_SHA" | grep -v '^Co-Authored-By:'
+            git log -1 --format=%B "$GITHUB_SHA" | grep -v -E '^(Co-Authored-By|Claude-Session):'
             cat <<'EOF'
 
           ---
@@ -143,6 +143,7 @@ jobs:
           Linux: `SAdK_Remake.x86_64`. macOS (not yet tried on a Mac; the app is ad-hoc signed, not notarized): run
           `xattr -dr com.apple.quarantine "SAdK Remake"` once on the unpacked folder, then open `SAdK Remake.app` inside it.
           From then on the game updates itself: it asks in the main menu when a newer release is out (Options, Game, Updates).
+          The remake is under the MIT licence (`LICENSE.txt`); what it includes by others is listed with its licences in `licenses/`.
           EOF
           } > "$notes"
 

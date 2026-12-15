@@ -6,11 +6,11 @@
 # Into <output folder>/windows/, /linux/ or /macos/: what Godot's export makes, the executable, its .pck, the data_ folder with the
 # game's assemblies (Roslyn among them, about 10.2 MB, which compiles source mods; docs/remake/mods.md §7.5), and what the
 # game project's export plugin puts beside them on every export, from this script or from the editor's Export dialog
-# (src/Sadk.Game/addons/sadk_export, GameFolders): engine/, base/, mods/ (built and source mods) and sdk/; then checks the
-# SDK as an editor sees it (tools/check-sdk.sh). On macOS the executable, its .pck and the data_ folders (one per
-# architecture: the app is universal) are the app bundle SAdK Remake.app, ad-hoc signed by Godot's export, and the game folders
-# lie beside it as on the other systems (Boot.GameFolder); its SDK is checked only on a Mac (Mod.props finds the assemblies
-# inside the bundle there).
+# (src/Sadk.Game/addons/sadk_export, GameFolders): engine/, base/, mods/ (built and source mods), sdk/, LICENSE.txt and
+# licenses/; then checks the SDK as an editor sees it (tools/check-sdk.sh). On macOS the executable, its .pck and the
+# data_ folders (one per architecture: the app is universal) are the app bundle SAdK Remake.app, ad-hoc signed by Godot's
+# export, and the game folders lie beside it as on the other systems (Boot.GameFolder); its SDK is checked only on a Mac
+# (Mod.props finds the assemblies inside the bundle there).
 # Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
@@ -31,7 +31,7 @@ scratch=${SCRATCH:-${XDG_CACHE_HOME:-$HOME/.cache}/sadk-remake/export-scratch}
 rm -rf "$scratch"
 mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
-cp "$repo/Directory.Build.props" "$scratch/"
+cp "$repo/Directory.Build.props" "$repo/LICENSE" "$repo/THIRD-PARTY-NOTICES.md" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux --exclude=release-macos \
     --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
     --exclude=settings.xml \
