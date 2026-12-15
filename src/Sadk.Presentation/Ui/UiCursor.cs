@@ -57,6 +57,10 @@ public sealed partial class UiCursor : Node
     readonly List<Entry> entries = new();
     int current = -1;
     Image? applied;
+    float appliedScale = 1;
+    // the pictures at UiScale.CursorScale, made once per picture while the scale stays
+    readonly Dictionary<Image, Image> scaled = new(ReferenceEqualityComparer.Instance);
+    float scaledAt = 1;
 
     /// <summary>
     /// The selected cursor's index, −1 before the first selection.
@@ -74,11 +78,13 @@ public sealed partial class UiCursor : Node
     {
         UiCursors.Current = this;
         InterfaceSettings.Current.Changed += Apply;
+        UiScale.Changed += Apply;
     }
 
     public override void _ExitTree()
     {
         InterfaceSettings.Current.Changed -= Apply;
+        UiScale.Changed -= Apply;
         if (UiCursors.Current == this) UiCursors.Current = null;
         Input.SetCustomMouseCursor(null);
     }
@@ -108,6 +114,7 @@ public sealed partial class UiCursor : Node
     public void Release()
     {
         entries.Clear();
+        scaled.Clear();
         applied = null;
         Input.SetCustomMouseCursor(null);
     }
@@ -148,8 +155,26 @@ public sealed partial class UiCursor : Node
             picture = e.Frames[Math.Clamp(e.Frame, 0, e.Frames.Count - 1)];
             hotSpot = new Vector2(e.Def.HotSpotX, e.Def.HotSpotY);
         }
-        if (ReferenceEquals(picture, applied)) return;
+        float scale = UiScale.CursorScale;
+        if (ReferenceEquals(picture, applied) && scale == appliedScale) return;
         applied = picture;
+        appliedScale = scale;
+        // the remake's: the picture as large as the interface (Windows' display scaling, a chosen interface size); Godot draws a
+        // custom cursor at its pixels, at most 256 × 256
+        if (picture is not null && !Mathf.IsEqualApprox(scale, 1))
+        {
+            if (scale != scaledAt) { scaled.Clear(); scaledAt = scale; }
+            int w = Math.Clamp((int)MathF.Round(picture.GetWidth() * scale), 1, 256);
+            int h = Math.Clamp((int)MathF.Round(picture.GetHeight() * scale), 1, 256);
+            if (!scaled.TryGetValue(picture, out var large))
+            {
+                large = (Image)picture.Duplicate();
+                large.Resize(w, h, Image.Interpolation.Bilinear);
+                scaled[picture] = large;
+            }
+            hotSpot = new Vector2(hotSpot.X * w / picture.GetWidth(), hotSpot.Y * h / picture.GetHeight());
+            picture = large;
+        }
         // the original's hardware cursor is one picture everywhere, also over a text field
         Input.SetCustomMouseCursor(picture, Input.CursorShape.Arrow, hotSpot);
         Input.SetCustomMouseCursor(picture, Input.CursorShape.Ibeam, hotSpot);
