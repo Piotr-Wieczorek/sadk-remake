@@ -153,6 +153,8 @@ public sealed class IntentTable
         new IntentDeclaration { Id = EngineIds.MapCode, Kind = IntentKind.Overlay, Owner = Engine, Source = Engine, Modal = true },
         new IntentDeclaration { Id = EngineIds.Message, Kind = IntentKind.Overlay, Owner = Engine, Source = Engine, Modal = true,
                                 Params = new[] { new ParamDeclaration("title", "string", false, null), new ParamDeclaration("text", "string", true, null) } },
+        new IntentDeclaration { Id = EngineIds.Update, Kind = IntentKind.Overlay, Owner = Engine, Source = Engine, Modal = true,
+                                Params = new[] { new ParamDeclaration("tag", "string", false, null) } },
     };
 
     public static IntentTable Build(IReadOnlyList<IntentSource> mods, Action<XDocument>? patch = null)

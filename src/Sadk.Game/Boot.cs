@@ -88,6 +88,8 @@ public partial class Boot : Node
             var kv = a.TrimStart('-').Split('=', 2);
             Args[kv[0]] = kv.Length > 1 ? kv[1] : "";
         }
+        // a release unpacked by the old game to install itself over its game folder, then end (GameUpdater)
+        if (GameUpdater.ApplyIfAsked(Args)) { GetTree().Quit(); return; }
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
@@ -109,6 +111,7 @@ public partial class Boot : Node
         settings.Bind(InterfaceSettings.Current);
         settings.Bind(AudioSettings.Current);
         settings.Bind(NetworkSettings.Current);
+        settings.Bind(UpdateSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
         WindowSettings.Current.Changed += () =>
@@ -122,6 +125,8 @@ public partial class Boot : Node
         AudioSettings.Current.Changed += SettingsChanged;
         // the network options are read where they are used, and kept
         NetworkSettings.Current.Changed += SettingsChanged;
+        // a release's updates: read at the start, the skipped release kept (GameUpdater)
+        UpdateSettings.Current.Changed += SettingsChanged;
         // a new interface font: the UI theme made again, every screen follows
         var font = InterfaceSettings.Current.Font;
         InterfaceSettings.Current.Changed += () =>
@@ -197,6 +202,7 @@ public partial class Boot : Node
         GameMods.Maps = mapEntry.Gate;
         bus.HostOverlay(EngineIds.MapCode, () => new MapCodeOverlay(mapEntry));
         bus.HostOverlay(EngineIds.Message, () => new MessageOverlay());
+        bus.HostOverlay(EngineIds.Update, () => new UpdateOverlay());
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
             GetTree().CreateTimer(seconds, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += async () =>
             {
@@ -263,6 +269,8 @@ public partial class Boot : Node
     {
         if (!double.IsNaN(saveAt)) SaveSettings();
         mapEntry?.Settle();
+        // a release downloaded without asking installs itself once this game has ended
+        GameUpdater.BeforeQuit();
     }
 
     /// <summary>
@@ -439,6 +447,8 @@ public partial class Boot : Node
         var bus = GameMods.Intents;
         bus.Emit(new Intent(EngineIds.Start, null, IntentTable.Engine));
         await Settle(bus);
+        // a release looks for a newer one once the main menu is there; a run nobody watches never does
+        if (!Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot")) GameUpdater.Start(bus);
         if (Args.TryGetValue("emit", out var emits))
         {
             foreach (var e in emits.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

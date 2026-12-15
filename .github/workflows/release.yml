@@ -109,11 +109,17 @@ jobs:
           version=$(sed -n 's:.*<SadkVersion>\(.*\)</SadkVersion>.*:\1:p' Directory.Build.props)
           short=${GITHUB_SHA::8}
           name="sadk-remake-$version-$short"
+          tag="v$version-$short"
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           out="$RUNNER_TEMP/export"
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
-          # each archive holds one folder, "SAdK Remake": the game folder
+          # each archive holds one folder, "SAdK Remake": the game folder, with build.json, which release it is and where newer
+          # ones are (Sadk.Engine.Updates.GameBuild: the game updates itself from them)
           pack() {
+            jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$tag" --arg commit "$GITHUB_SHA" --arg built "$built" \
+              --arg asset "${2#"$name-"}" '{repository: $repository, tag: $tag, commit: $commit, built: $built, asset: $asset}' \
+              > "$out/$1/build.json"
             mv "$out/$1" "$out/SAdK Remake"
             case "$2" in
               *.zip) (cd "$out" && zip -qry "$dist/$2" "SAdK Remake") ;;
@@ -136,10 +142,10 @@ jobs:
           folder of the original game (*Die Siedler: Aufbruch der Kulturen*) and converts it once. Windows: `SAdK Remake.exe`;
           Linux: `SAdK_Remake.x86_64`. macOS (not yet tried on a Mac; the app is ad-hoc signed, not notarized): run
           `xattr -dr com.apple.quarantine "SAdK Remake"` once on the unpacked folder, then open `SAdK Remake.app` inside it.
+          From then on the game updates itself: it asks in the main menu when a newer release is out (Options, Game, Updates).
           EOF
           } > "$notes"
 
-          tag="v$version-$short"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "$dist"/* --clobber
           else

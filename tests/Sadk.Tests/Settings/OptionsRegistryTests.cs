@@ -39,7 +39,7 @@ public sealed class OptionsRegistryTests
         Assert.Equal(r.Tabs.Select(t => t.Id), r.Shown().Select(t => t.Id));
         Assert.Equal(new[] { "video", "effects", "performance" }, r.SectionsOf("display").Select(s => s.Id));
         Assert.Equal(new[] { "landscape", "objects", "shadows", "water" }, r.SectionsOf("graphics").Select(s => s.Id));
-        Assert.Equal(new[] { "interface" }, r.SectionsOf("game").Select(s => s.Id));
+        Assert.Equal(new[] { "interface", "updates" }, r.SectionsOf("game").Select(s => s.Id));
         // the original's VIDEO group: the window, then the preset, then the picture settings it sets
         var video = r.Sections.Single(s => s.Id == "video").Items;
         Assert.Equal(EngineOptions.WindowSize, video[0]);
@@ -118,7 +118,7 @@ public sealed class OptionsRegistryTests
         Assert.Equal(new[] { "landscape", "objects", "shadows", "water", "look" }, r.SectionsOf("graphics").Select(s => s.Id));
         Assert.DoesNotContain(r.Sections, s => s.Items.Contains("m.stored"));
         // a section of match settings is shown: outside a match it sets a new match's value, in one it sends the match's command
-        Assert.Equal(new[] { "interface", "rules" }, r.SectionsOf("game").Select(s => s.Id));
+        Assert.Equal(new[] { "interface", "updates", "rules" }, r.SectionsOf("game").Select(s => s.Id));
         Assert.Contains(r.Sections, s => s.Id == "rules" && s.Items.Contains("m.speed"));
         Assert.True(mods.Has("m.stored"));
     }
@@ -143,11 +143,14 @@ public sealed class OptionsRegistryTests
         var r = Build(new ModSettings());
         var items = r.Sections.SelectMany(s => s.Items).ToList();
         Assert.Equal(items.Count, items.Distinct().Count());
-        foreach (var t in new[] { typeof(RenderSettings), typeof(AudioSettings), typeof(InterfaceSettings) })
+        foreach (var t in new[] { typeof(RenderSettings), typeof(AudioSettings), typeof(InterfaceSettings), typeof(UpdateSettings) })
             foreach (var s in SettingsSchema.Of(t).Settings)
             {
                 var item = $"{t.Name}.{s.Name}";
-                if (t == typeof(RenderSettings) && EngineOptions.NotShownRender.Contains(s.Name)) Assert.DoesNotContain(item, items);
+                // the skipped release is the update box's, not an option
+                if (t == typeof(RenderSettings) && EngineOptions.NotShownRender.Contains(s.Name)
+                    || t == typeof(UpdateSettings) && s.Name == nameof(UpdateSettings.Skipped))
+                    Assert.DoesNotContain(item, items);
                 else Assert.Contains(item, items);
             }
         Assert.Equal((typeof(RenderSettings), "Shadows"), EngineOptions.SettingOf("RenderSettings.Shadows") is var (type, s2) ? (type, s2.Name) : default);

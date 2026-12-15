@@ -35,7 +35,8 @@ You need the original game installed, Godot 4.7.2 (.NET build) and the .NET 10 S
 - **Without Godot:** `src/Sadk.Headless` converts and checks an installation, runs matches and replays, and validates
   mods ([docs/development.md](docs/development.md) "Game").
 - **A release:** a push to `master` with a commit whose message carries the word `BUILD` builds Windows, Linux and macOS on
-  GitHub Actions and publishes them as a release ([docs/development.md](docs/development.md) "Releases"). By hand:
+  GitHub Actions and publishes them as a release ([docs/development.md](docs/development.md) "Releases"); a release
+  updates itself from the later ones (it asks in the main menu; Options, Game, Updates). By hand:
   `tools/export-game.sh <folder> windows|linux|macos`, or the Godot editor's Export dialog (Project, Export): every export
   puts `engine/`, `base/`, `mods/` and `sdk/` beside the executable (on macOS beside the app bundle).
 

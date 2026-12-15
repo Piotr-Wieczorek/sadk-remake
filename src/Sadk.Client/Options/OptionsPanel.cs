@@ -371,7 +371,7 @@ public sealed partial class OptionsPanel : Control
     void BindRemake()
     {
         // every engine setting a remake control shows (a control the plan did not make is not found)
-        foreach (var section in new SettingsSection[] { targets.Window, targets.Render, targets.Audio, targets.Interface, targets.Network })
+        foreach (var section in new SettingsSection[] { targets.Window, targets.Render, targets.Audio, targets.Interface, targets.Network, targets.Update })
         {
             var prefix = OptionsLayout.ControlPrefixes[section.GetType()];
             foreach (var s in SettingsSchema.Of(section.GetType()).Settings)
@@ -643,7 +643,7 @@ public sealed partial class OptionsPanel : Control
     }
 
     IEnumerable<SettingsSection> Sections => new SettingsSection[]
-        { targets.Render, targets.Window, targets.Audio, targets.Network, targets.Interface, InputSettings.Current };
+        { targets.Render, targets.Window, targets.Audio, targets.Network, targets.Interface, targets.Update, InputSettings.Current };
 
     void Reload()
     {

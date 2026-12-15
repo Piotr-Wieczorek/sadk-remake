@@ -884,7 +884,8 @@ the mod's `ModContext`, `IntentEmitter`, `VirtualFileSystem`, `AssetCache`, entr
   `engine.start` (event, emitted after the mods load and by the mods screen's "Back"), `engine.quit { code }`,
   `engine.close { overlay }`, `engine.mods`, `engine.shell { reason }`, `engine.language { code }` (switches the
   text language, [assets.md](assets.md) §8), `engine.message { title?, text }` (a message box over any mode), `engine.mapcode` (the
-  question before a map's code runs, opened by the engine), `engine.options { tab? }` (the Options screen, a modal overlay the game
+  question before a map's code runs, opened by the engine), `engine.update { tag? }` (the question whether to install a newer
+  release, opened by the engine in the main menu; docs/development.md "Releases"), `engine.options { tab? }` (the Options screen, a modal overlay the game
   hosts; core.mainmenu's "!SETTINGS" entry and the map view open it, [renderer.md](renderer.md) §19).
 - **Dependencies.** A mod whose listener or route emits another mod's intent names that mod among its dependencies
   (`tools.assetbrowser` requires `core.mainmenu`), else a warning; the version range is the contract's version. Mods

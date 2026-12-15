@@ -77,6 +77,7 @@ public static class EngineOptions
     public static IReadOnlyList<Type> Sections { get; } = new[]
     {
         typeof(RenderSettings), typeof(WindowSettings), typeof(AudioSettings), typeof(InterfaceSettings), typeof(NetworkSettings),
+        typeof(UpdateSettings),
     };
 
     /// <summary>
@@ -88,6 +89,7 @@ public static class EngineOptions
         : section == typeof(AudioSettings) ? AudioSettings.Current
         : section == typeof(InterfaceSettings) ? InterfaceSettings.Current
         : section == typeof(NetworkSettings) ? NetworkSettings.Current
+        : section == typeof(UpdateSettings) ? UpdateSettings.Current
         : throw new ArgumentException($"{section.Name} is no engine section of the options");
 
     /// <summary>
@@ -190,6 +192,8 @@ public static class EngineOptions
         {
             Language, Item<InterfaceSettings>(nameof(InterfaceSettings.Font)), Item<InterfaceSettings>(nameof(InterfaceSettings.OriginalCursor)),
         });
+        // a release's updates (UpdateSettings.Skipped is the dialog's, not an option)
+        r.AddSection(GameTab, "updates", "!engine.options.group.updates", new[] { Item<UpdateSettings>(nameof(UpdateSettings.Mode)) });
         if (mods is not null) r.AddMods(mods);
         foreach (var (id, owner, title, list) in KeyGroups(mods, actions))
         {

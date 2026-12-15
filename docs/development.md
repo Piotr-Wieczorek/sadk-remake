@@ -132,6 +132,22 @@ app bundle (`SAdK Remake.app`, ad-hoc signed by Godot's export, not notarized) w
 on a Mac. `.github/workflows/claude.yml` runs Claude Code on every issue opened by someone with write access and on
 "@claude" in comments; the rules of those runs are `.github/claude-ci.md`.
 
+**Updates.** The workflow writes `build.json` into each game folder: the repository, the release's tag, the commit, when it
+was packed and the end of the platform's archive name (`Sadk.Engine.Updates.GameBuild`). Only a game with it updates itself;
+a game run from the editor or exported by hand does not. Once the main menu is entered (not in a run with `--quit`, `--script`,
+`--emit` or `--shot`), the game asks GitHub for the repository's latest release (`GameRelease`); a release with another tag,
+published after this one was packed, is newer. The setting `<Update mode>` (the options' game tab, `UpdateSettings`)
+decides: `Ask` (the default) opens `engine.update` in the main menu (Update and restart, Later, Skip this version, which
+`<Update skipped>` keeps, Release notes), `Automatic` downloads it at once and installs it when the game ends, `Off` never
+asks. A running game cannot replace its own files (Windows keeps them open), so the new release installs itself
+(`Sadk.Game.GameUpdater`): it is downloaded into the game folder's `.update/` (its size and GitHub's SHA-256 checked),
+unpacked there, and its executable is started headless with `--apply-update=<game folder> --wait-pid=<pid>` (and `--restart`);
+the old game quits. That run waits for it to end, installs its folder over the game folder (`GameInstall.Install`: the
+executable or app bundle, the `.pck`, every `data_` folder, `engine/`, `base/`, `sdk/`, `build.json`, each mod the release
+ships and the retired ones are replaced; `settings.xml`, `profiles/` and every other mod stay; a failed copy puts the old
+files back), starts the game again and ends. The next start removes `.update/` and says why an install failed. A game
+folder that is not writable cannot update itself: the box says so and offers the release page.
+
 ## Game
 
 Needs **Godot 4.7.2 (.NET build)** and the **.NET 10 SDK or newer**. On Windows: open Godot, *Import*, choose

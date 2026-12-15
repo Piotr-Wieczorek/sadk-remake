@@ -236,7 +236,7 @@ public static class OptionsLayout
     public static IReadOnlyDictionary<Type, string> ControlPrefixes { get; } = new Dictionary<Type, string>
     {
         [typeof(RenderSettings)] = "gfx", [typeof(WindowSettings)] = "win", [typeof(AudioSettings)] = "aud", [typeof(InterfaceSettings)] = "ifc",
-        [typeof(NetworkSettings)] = "net",
+        [typeof(NetworkSettings)] = "net", [typeof(UpdateSettings)] = "upd",
     };
 
     /// <summary>

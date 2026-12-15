@@ -58,4 +58,10 @@ public static class EngineIds
     /// A message box over any mode (<c>title</c>, <c>text</c>: each a text key or a text).
     /// </summary>
     public const string Message = "engine.message";
+
+    /// <summary>
+    /// The question whether to install a newer release (<c>tag</c>: its tag; docs/development.md "Releases"), opened by the
+    /// engine in the main menu when the game is a release and a newer one is out.
+    /// </summary>
+    public const string Update = "engine.update";
 }

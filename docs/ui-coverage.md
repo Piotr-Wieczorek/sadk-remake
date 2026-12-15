@@ -345,7 +345,7 @@ and their addresses. Gaps that run through many elements:
   anti-aliasing, filtering), `barEffects`, `barPerformance`; on the graphics tab `barLandscape`, `barObjects`,
   `barShadows`, `barWater`; the ambience and voice sliders and the mute switch in `audioBase`; on the keys tab core.game's
   camera style and zoom in `barInput`, then `barKeys..` (key bindings, `Options/KeyBindingBox.cs` in the combo boxes' frame,
-  a group for the engine's camera keys and one per mod); on the game tab `barInterface` (language, font, cursor),
+  a group for the engine's camera keys and one per mod); on the game tab `barInterface` (language, font, cursor), `barUpdates` (a release's updates),
   core.mainmenu's `barMenu`, core.game's pause band and match settings in `barGame`; a tab button beyond the template's eight further
   along its row; a page's scroll bar (template `ChatScrollbar`) when its groups do not fit (placements on the original's row grid, the
   columns 150 apart on the 940 page instead of 160, the remake's own).
