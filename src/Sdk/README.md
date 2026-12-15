@@ -104,6 +104,7 @@ Properties you may set before the import:
 |---|---|---|
 | `ModId` | (required) | your mod's id, as in `mod.xml` |
 | `GameFolder` | the folder above `sdk` | the game this project builds against |
+| `SadkGameData` | `data_Sadk.Game_*` in `GameFolder` (on macOS inside `SAdK Remake.app`) | where that game's assemblies are |
 | `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
 | `CopyModToGame` | `true` | `false` to build without copying |
 | `ModRoot` | the project's folder | the folder with `mod.xml`, `intents.xml`, `assets\` and `patches\`, for a mod of several projects (below) |

@@ -11,6 +11,10 @@ extends EditorExportPlugin
 ## - sdk/: README.md, definitions.md, Mod.props, the example mod and Godot's source generator, which the game also runs over
 ##   source mods' client parts (docs/remake/mods.md §7.1); and the documentation of the packages the SDK references from data_
 ##   (Godot, Harmony), next to their dlls.
+## On macOS the export is the app bundle (SAdK Remake.app: the executable, its .pck and a data_ folder per architecture) and
+## the game folders lie beside it, where Boot.GameFolder looks for them; the bundle is signed when Godot wrote it, so nothing
+## is added inside it (the packages' documentation is left out there), and an export to a .zip or .dmg, which would hold the
+## bundle alone, is refused.
 ## The game's own folders and mods are replaced; settings.xml, profiles/ and mods the player added stay. A problem is an error
 ## of the export (tools/export-game.sh stops on it).
 ## GDScript, not C#: an editor plugin in C# loads only once the game's assembly is built, and an export from a fresh checkout
@@ -30,14 +34,16 @@ const SOURCE_MODS: Array[String] = [
 const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer"]
 
 var _path := ""
+var _macos := false
 
 
 func _get_name() -> String:
 	return "SAdK game folders"
 
 
-func _export_begin(_features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
 	_path = path
+	_macos = features.has("macos")
 
 
 func _export_end() -> void:
@@ -50,12 +56,16 @@ func _export_end() -> void:
 	elif not exe.is_absolute_path():
 		exe = project.path_join(exe)
 	_path = ""
-	for problem in fill(project, exe.get_base_dir().simplify_path()):
+	if _macos and exe.get_extension() != "app":
+		push_error("export: %s: export the macOS game to a .app, the game folders lie beside it" % exe.get_file())
+		return
+	for problem in fill(project, exe.get_base_dir().simplify_path(), _macos):
 		push_error("export: " + problem)
 
 
 ## Fills the export folder target from the game project (src/Sadk.Game) and the repository around it; returns the problems.
-func fill(project: String, target: String) -> PackedStringArray:
+## bundle: the export is a macOS app bundle in target (its data_ folders inside it, left as they are).
+func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var repo := project.path_join("../..").simplify_path()
 	var built := project.path_join("mods")
@@ -119,7 +129,11 @@ func fill(project: String, target: String) -> PackedStringArray:
 		problems.append("%s is missing: the SDK has no source generator" % generator)
 	print("export: sdk/")
 
-	# the packages' documentation beside their dlls in data_ (Godot writes that folder before the export plugins end)
+	# the packages' documentation beside their dlls in data_ (Godot writes that folder before the export plugins end); not
+	# in a macOS bundle, which a file added after its signature would break
+	if bundle:
+		print("export: the packages' documentation is left out (inside the signed app bundle)")
+		return problems
 	var data := ""
 	for dir in _list(target, true):
 		if dir.begins_with("data_"):

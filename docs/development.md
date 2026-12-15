@@ -28,7 +28,8 @@ and why: [design-principles.md](design-principles.md).
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
 | `tools/KexCheck/` | The viewer's whole-install model check (its checks also run inside the conversion; the maps' full parse is `Sadk.Headless verify`'s). |
-| `tools/export-game.sh` | Exports the game for Windows and/or Linux from a scratch copy of the sources, then runs `tools/check-sdk.sh`. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods) and `sdk/`. An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
+| `tools/export-game.sh` | Exports the game for Windows, Linux and/or macOS from a scratch copy of the sources, then runs `tools/check-sdk.sh` (for macOS only on a Mac). On macOS the executable, its `.pck` and the assemblies are the app bundle `SAdK Remake.app`, and the game folders lie beside it. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods) and `sdk/`. An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
+| `.github/workflows/` | `release.yml`: a GitHub release for Windows, Linux and macOS from a push to `master` with a commit marked `BUILD` ("Releases" below); `claude.yml`: Claude Code on new issues and on "@claude" (its rules: `.github/claude-ci.md`). |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
 ## Code
@@ -119,6 +120,17 @@ and Linux, with or without `.git`, carriage returns are left out, and a change t
 value is a private constant, outside Sadk.Session's reference assembly, so a new id recompiles only Sadk.Session. It is
 not written to saves, replays or the match identity. `Repository/LockstepBuildTests` recomputes it from the sources: a
 test run on a build older than its sources fails there.
+
+**Releases.** A push to `master` that holds a commit whose message carries the word `BUILD` (in capitals, as a word of its
+own: `BUILD`, `[BUILD]`; not `build` or `REBUILD`) makes a GitHub release (`.github/workflows/release.yml`): one Linux
+runner exports Windows, Linux and macOS with `tools/export-game.sh` and publishes the three archives, each holding the game
+folder `SAdK Remake`, as the release `v<SadkVersion>-<commit>` with the commit's message as its notes. The runner caches the
+Godot editor with the three export templates and the NuGet packages between runs. It runs no tests and no SDK check, so the
+full suite and `tools/check-sdk.sh` run on the maintainer's machine before a commit is marked. The macOS game is a universal
+app bundle (`SAdK Remake.app`, ad-hoc signed by Godot's export, not notarized) with the game folders beside it, where
+`Boot.GameFolder` looks; its SDK finds the assemblies inside the bundle (`SadkGameData` in `Mod.props`) and is checked only
+on a Mac. `.github/workflows/claude.yml` runs Claude Code on every issue opened by someone with write access and on
+"@claude" in comments; the rules of those runs are `.github/claude-ci.md`.
 
 ## Game
 

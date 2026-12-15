@@ -50,11 +50,24 @@ public partial class Boot : Node
     public static string ConversionFolder { get; private set; } = "";
 
     /// <summary>
-    /// The game's own folder: next to the executable in an exported game, the project folder when run from the editor.
+    /// The game's own folder: next to the executable in an exported game (on macOS the folder that holds the app bundle,
+    /// whose executable is <c>SAdK Remake.app/Contents/MacOS/SAdK Remake</c>: the export puts the game folders beside
+    /// the bundle, tools/export-game.sh), the project folder when run from the editor.
     /// </summary>
     public static string GameFolder => OS.HasFeature("template")
-        ? Path.GetDirectoryName(OS.GetExecutablePath())!
+        ? ExportedGameFolder(OS.GetExecutablePath(), OS.HasFeature("macos"))
         : ProjectSettings.GlobalizePath("res://");
+
+    static string ExportedGameFolder(string executable, bool macOS)
+    {
+        var folder = Path.GetDirectoryName(executable)!;
+        if (!macOS || Path.GetFileName(folder) != "MacOS") return folder;
+        var contents = Path.GetDirectoryName(folder);
+        var bundle = contents is null || Path.GetFileName(contents) != "Contents" ? null : Path.GetDirectoryName(contents);
+        return bundle is not null && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(bundle)!
+            : folder;
+    }
 
     Control? screen;
     // the modes' layer's root, which carries the UI theme to the screens (Sadk.Presentation.Ui.UiTheme)

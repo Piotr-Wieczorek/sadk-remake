@@ -57,11 +57,12 @@ files: decrypted, the `.dds` files hold 756 MiB. 55 file names occur more than o
 | `<user data>/saves/`, `profiles/`, `settings.xml` | the game | saves, mod profiles, settings |
 
 `<user data>` is Godot's `user://` of the remake, a custom user folder named `sadk-remake` (`%APPDATA%\sadk-remake`
-on Windows, `~/.local/share/sadk-remake` on Linux); the headless runner computes the same folder. **The conversion
+on Windows, `~/.local/share/sadk-remake` on Linux, `~/Library/Application Support/sadk-remake` on macOS); the headless runner computes the same folder. **The conversion
 folder** is the player's choice at the first start (maintainer, 2026-10-15): the game suggests
 `%LOCALAPPDATA%\sadk-remake\converted` on Windows (not the roaming folder, for 1.3 GB) and `<user data>/converted`
 elsewhere, shows the free space, and keeps the choice with the installation's path in `settings.xml` next to the
-executable (the project folder when run from the editor; the user folder when the game folder is not writable).
+executable (on macOS beside the app bundle `SAdK Remake.app`; the project folder when run from the editor; the user folder
+when the game folder is not writable).
 Every setting is written, so the file lists all that can be set; a value that does not parse or lies out of range is
 reported at start and replaced by its default, and elements the game does not know are kept when it saves.
 Deleting `settings.xml` makes the next start ask again; `--conversion=<folder>` sets it for unattended runs. The `<install id>`
