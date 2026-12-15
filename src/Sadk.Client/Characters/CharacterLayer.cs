@@ -150,7 +150,8 @@ public readonly record struct CharacterCounters(double InterpolationMs, double N
 public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlaces
 {
     /// <summary>
-    /// The global with the player colour table (an 8 × 1 texture, renderer.md §7.3), declared by core.game.
+    /// The global with the player colour table (a texture one texel high, one per colour index of the palette, renderer.md
+    /// §7.3), declared by core.game.
     /// </summary>
     public const string PlayerColoursGlobal = "sadk_player_colors";
 
@@ -324,8 +325,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         notifiers = new NotifierSet<CharacterRecord>(RenderLayers.Characters, r.Environment.Sun,
             c => (WorldBox(c), c.Current.Position.Y), Apply);
         RenderGlobals.Set("sadk_anim_own_phase", r.Settings.CharacterOwnPhase);
-        var colours = Image.CreateEmpty(8, 1, false, Image.Format.Rgbaf);
-        for (int i = 0; i < 8; i++)
+        // one texel per colour index of the palette (at least one, so the texture exists)
+        int count = library.PlayerColours.Length;
+        var colours = Image.CreateEmpty(Math.Max(1, count), 1, false, Image.Format.Rgbaf);
+        colours.Fill(Colors.White);
+        for (int i = 0; i < count; i++)
         {
             var c = library.PlayerColours[i];
             colours.SetPixel(i, 0, new Color(c[0], c[1], c[2]));

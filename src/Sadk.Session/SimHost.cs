@@ -89,6 +89,14 @@ public sealed record SimHostOptions
     public int LocalPlayer { get; init; }
 
     /// <summary>
+    /// The machine watches <see cref="LocalPlayer"/> rather than plays it (no local human in the match: the free game's first row
+    /// given to a computer, a match of computers alone): <see cref="SimHost.Submit"/> sends only the commands a watcher may send
+    /// (<see cref="GameCommandAttribute.Watcher"/>: the game speed, a cinematic's end, the debug commands) and drops every other.
+    /// The remake's own.
+    /// </summary>
+    public bool Watching { get; init; }
+
+    /// <summary>
     /// The checksum taken at every net tick boundary (sim-boundary.md §4.1); null: <see cref="World.ComputeChecksum"/>.
     /// A compatibility checksum in the original's order and field rules (logic-core.md §3.6) plugs in here.
     /// </summary>
@@ -254,7 +262,8 @@ public sealed partial class SimHost : ISimHost
     public SubmitResult Submit(IGameCommand command, bool force = false)
     {
         TakeWorld();
-        world.Catalog.Commands.Of(command);
+        var type = world.Catalog.Commands.Of(command);
+        if (options.Watching && !type.Watcher) return SubmitResult.Dropped($"{type.Id}: this machine watches player {options.LocalPlayer}, it does not play it");
         if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
         var result = transport.Submit(options.LocalPlayer, command);
         // offline: at once, between two ticks (not while a tick or gap runs: then it waits for the next gap)

@@ -15,7 +15,7 @@ namespace Core.Game.Settlers;
 /// would run it.
 /// </para>
 /// </summary>
-[GameCommand("core.game.debug.spawnsettlers")]
+[GameCommand("core.game.debug.spawnsettlers", Watcher = true)]
 public sealed record DebugSpawnSettlers(int Player, int Good, int X, int Y, int Count, int TargetX = -1, int TargetY = -1, bool LeaveBuilding = false)
     : IGameCommand
 {

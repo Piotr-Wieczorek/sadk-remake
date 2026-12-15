@@ -119,7 +119,7 @@ public sealed partial class StatisticsPanel : Control
     readonly ISimHost host = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
-    readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
+    readonly IReadOnlyList<Color> uiColours = UiPlayerColours.ImageDefaults;
     readonly UiBuilder ui = null!;
     UiTabs? tabs;
 
@@ -139,7 +139,8 @@ public sealed partial class StatisticsPanel : Control
         this.host = host;
         this.local = local;
         this.colours = colours;
-        uiColours = UiPlayerColours.Read(icons.Document);
+        // the interface colours by colour index: the palette's, the original's eight of iconconfig.xml without one
+        uiColours = colours.Palette?.Interface ?? UiPlayerColours.Read(icons.Document);
         goodColours = GoodColours.Read(icons.Document);
         goodIcons = icons.Goods;
         buildingIcons = icons.Buildings;

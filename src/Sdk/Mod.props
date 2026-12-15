@@ -28,6 +28,10 @@
          mods/ folder is build output), which `dotnet run` starts through the Godot editor -->
     <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
+    <!-- where the exported game's assemblies are: the data_ folder beside the executable; on macOS inside the app bundle,
+         which holds one per architecture with the same assemblies (the arm64 one is referenced) -->
+    <SadkGameData Condition="'$(SadkGameData)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(GameFolder)/SAdK Remake.app/Contents/Resources/data_Sadk.Game_macos_arm64</SadkGameData>
+    <SadkGameData Condition="'$(SadkGameData)' == ''">$(GameFolder)/data_Sadk.Game_*</SadkGameData>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
     <!-- where mod.xml, intents.xml, assets/, patches/ and defs/ are: the project's folder, or ModRoot for a mod of several
          projects under one mod.xml (a simulation and a client assembly) -->
@@ -47,6 +51,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <GameExecutable Condition="'$(GameExecutable)' == '' and '$(OS)' == 'Windows_NT'">$(GameFolder)/SAdK Remake.exe</GameExecutable>
+    <GameExecutable Condition="'$(GameExecutable)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(GameFolder)/SAdK Remake.app/Contents/MacOS/SAdK Remake</GameExecutable>
     <GameExecutable Condition="'$(GameExecutable)' == '' and '$(OS)' != 'Windows_NT'">$(GameFolder)/SAdK_Remake.x86_64</GameExecutable>
     <RunCommand>$(GameExecutable)</RunCommand>
     <RunArguments>$(_SadkRunPrefix)$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
@@ -66,20 +71,20 @@
        simulation Sadk.Simulation, its renderer Sadk.Client, core.mainmenu's Sadk.MainMenu), so a mod that names core.game
        in mod.xml uses its types without referencing anything more -->
   <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Session.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Net.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Simulation.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/0Harmony.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Engine.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Session.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Net.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Simulation.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Formats.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Lua.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/0Harmony.dll" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' == ''">
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Client.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.MainMenu.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.MapEditor.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/GodotSharp.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Presentation.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.Client.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.MainMenu.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/Sadk.MapEditor.dll" Private="false" />
+    <Reference Include="$(SadkGameData)/GodotSharp.dll" Private="false" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Godot.SourceGenerators.dll" />
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
   </ItemGroup>
@@ -106,9 +111,11 @@
        instead (src/Sdk/Directory.Build.targets). -->
   <Target Name="ReferenceModDependencies" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SadkSourceRepository)' == ''">
     <ItemGroup>
-      <_GameEngine Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" />
+      <_GameEngine Include="$(SadkGameData)/Sadk.Engine.dll" />
+      <!-- (a path without a wildcard, macOS's, is an item whether or not the file is there) -->
+      <_GameEngineFound Include="@(_GameEngine)" Condition="Exists('%(_GameEngine.FullPath)')" />
     </ItemGroup>
-    <Error Condition="'@(_GameEngine)' == ''" Text="no game in $(GameFolder) (no data_Sadk.Game_*/Sadk.Engine.dll): set GameFolder to the exported game's folder" />
+    <Error Condition="'@(_GameEngineFound)' == ''" Text="no game in $(GameFolder) (no $(SadkGameData)/Sadk.Engine.dll): set GameFolder to the exported game's folder" />
     <Error Condition="!Exists('$(ModRoot)mod.xml')" Text="no mod.xml in $(ModRoot): the mod's project needs it next to it, or ModRoot naming its folder" />
     <XmlPeek XmlInputPath="$(ModRoot)mod.xml" Query="/Mod/Dependencies/*[self::Requires or self::Optional]/@id">
       <Output TaskParameter="Result" ItemName="_ModDependency" />

@@ -28,7 +28,8 @@ and why: [design-principles.md](design-principles.md).
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
 | `tools/KexCheck/` | The viewer's whole-install model check (its checks also run inside the conversion; the maps' full parse is `Sadk.Headless verify`'s). |
-| `tools/export-game.sh` | Exports the game for Windows and/or Linux from a scratch copy of the sources, then runs `tools/check-sdk.sh`. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods) and `sdk/`. An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
+| `tools/export-game.sh` | Exports the game for Windows, Linux and/or macOS from a scratch copy of the sources, then runs `tools/check-sdk.sh` (for macOS only on a Mac). On macOS the executable, its `.pck` and the assemblies are the app bundle `SAdK Remake.app`, and the game folders lie beside it. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods), `sdk/`, the remake's licence `LICENSE.txt` and `licenses/` (`THIRD-PARTY-NOTICES.md`, MoonSharp's licence, and Godot's with its components', written from the exporting Godot). An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
+| `.github/workflows/` | `release.yml`: a GitHub release for Windows, Linux and macOS from a push to `master` with a commit marked `BUILD` ("Releases" below); `claude.yml`: Claude Code on new issues and on "@claude" (its rules: `.github/claude-ci.md`). |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
 ## Code
@@ -119,6 +120,33 @@ and Linux, with or without `.git`, carriage returns are left out, and a change t
 value is a private constant, outside Sadk.Session's reference assembly, so a new id recompiles only Sadk.Session. It is
 not written to saves, replays or the match identity. `Repository/LockstepBuildTests` recomputes it from the sources: a
 test run on a build older than its sources fails there.
+
+**Releases.** A push to `master` that holds a commit whose message carries the word `BUILD` (in capitals, as a word of its
+own: `BUILD`, `[BUILD]`; not `build` or `REBUILD`) makes a GitHub release (`.github/workflows/release.yml`): one Linux
+runner exports Windows, Linux and macOS with `tools/export-game.sh` and publishes the three archives, each holding the game
+folder `SAdK Remake`, as the release `v<SadkVersion>-<commit>` with the commit's message as its notes. The runner caches the
+Godot editor with the three export templates and the NuGet packages between runs. It runs no tests and no SDK check, so the
+full suite and `tools/check-sdk.sh` run on the maintainer's machine before a commit is marked. The macOS game is a universal
+app bundle (`SAdK Remake.app`, ad-hoc signed by Godot's export, not notarized) with the game folders beside it, where
+`Boot.GameFolder` looks; its SDK finds the assemblies inside the bundle (`SadkGameData` in `Mod.props`) and is checked only
+on a Mac. `.github/workflows/claude.yml` runs Claude Code on every issue opened by someone with write access and on
+"@claude" in comments; the rules of those runs are `.github/claude-ci.md`.
+
+**Updates.** The workflow writes `build.json` into each game folder: the repository, the release's tag, the commit, when it
+was packed and the end of the platform's archive name (`Sadk.Engine.Updates.GameBuild`). Only a game with it updates itself;
+a game run from the editor or exported by hand does not. Once the main menu is entered (not in a run with `--quit`, `--script`,
+`--emit` or `--shot`), the game asks GitHub for the repository's latest release (`GameRelease`); a release with another tag,
+published after this one was packed, is newer. The setting `<Update mode>` (the options' game tab, `UpdateSettings`)
+decides: `Ask` (the default) opens `engine.update` in the main menu (Update and restart, Later, Skip this version, which
+`<Update skipped>` keeps, Release notes), `Automatic` downloads it at once and installs it when the game ends, `Off` never
+asks. A running game cannot replace its own files (Windows keeps them open), so the new release installs itself
+(`Sadk.Game.GameUpdater`): it is downloaded into the game folder's `.update/` (its size and GitHub's SHA-256 checked),
+unpacked there, and its executable is started headless with `--apply-update=<game folder> --wait-pid=<pid>` (and `--restart`);
+the old game quits. That run waits for it to end, installs its folder over the game folder (`GameInstall.Install`: the
+executable or app bundle, the `.pck`, every `data_` folder, `engine/`, `base/`, `sdk/`, `build.json`, each mod the release
+ships and the retired ones are replaced; `settings.xml`, `profiles/` and every other mod stay; a failed copy puts the old
+files back), starts the game again and ends. The next start removes `.update/` and says why an install failed. A game
+folder that is not writable cannot update itself: the box says so and offers the release page.
 
 ## Game
 
@@ -303,7 +331,11 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
 the original's stages (the log's `core.game.match: loaded in N ms, F frames` line; `--verbose` logs every report as
 `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
-leaves once the statistics close) return to the main menu.
+leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
+levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
+row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send
+(`GameCommandAttribute.Watcher`: the game speed, a cinematic's end, the debug commands). A match without a local human
+watches the slot `watch` names, else its first player.
 Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
 `.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
 

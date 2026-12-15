@@ -634,10 +634,10 @@ tests `MirrorTests`]
 - **Make the map fair**: one part of the map is the original, and copies of it, mirrored or turned, replace the rest. The
   symmetry is chosen in three rows (the maintainer's tester, 2026-12-11, after maps such as "Vier feine Feen", whose two
   halves are turned onto each other across a line 60° from upright, and the draft the maintainer approved the same day):
-  **Players** 2, 3, 4 or 6 (the parts), **Copies** mirrored or turned, and **Lines**, a picture button for each angle the two
+  **Players** 2, 3, 4, 5 or 6 (the parts), **Copies** mirrored or turned, and **Lines**, a picture button for each angle the two
   offer, the first line's angle from upright counter-clockwise (its top to the left) [implemented: `MirrorSymmetry`]. About a
   cell the hex grid has twelve exact moves, six turns by multiples of 60° and six mirrors across lines 30° apart, so its exact
-  symmetries are few, and the tool offers them all:
+  symmetries are few, and the tool offers them all, and two that are not exact (four parts turned by 90°, five by 72°):
 
   | Players | Mirrored | Turned |
   |---|---|---|
@@ -646,6 +646,7 @@ tests `MirrorTests`]
   | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the
   half turn | by 90°, the first cut upright, 30° or 60° from upright (the maintainer's tester, 2026-12-12): not exact, the grid
   has no quarter turn (below) |
+  | 5 | none (five mirrors make ten parts) | by 72°, the first cut upright, 30°, 60° or level (the maintainer's tester, 2026-12-15: "doesn't have to be a line"; the maintainer: "approximate is enough"): not exact, the grid has no turn by 72° (below) |
   | 6 | across three lines 60° apart, the first upright or 30° from upright | by 60°, the first cut upright or 30° from upright |
 
   A large picture of the open map in its proportions shows the chosen symmetry: its parts as the map view colours them, an F in
@@ -743,6 +744,7 @@ whose player has no tribe or no such building, is left out and listed.
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
 | Four parts turned, cut 30° or 60° from upright | the same turn about the same centre, the parts cut along the tilted lines in the scaled plane, in which a quarter turn takes one cut onto the next: every part lands on its neighbour, and on a map that is not square in the plane the lines stand a few degrees off their names |
+| Five parts turned | the quarter turn's centre; the parts the wedges between the rays every 72° from the first cut, in the plane itself (columns, rows times √3/2), so a copy keeps the original's shapes and distances; each copied vertex and cell takes the nearest one to its place turned back. A rectangle is no image of itself under the turn: a copy's cells whose source falls outside the map (beyond the circle the map holds round the centre) stay as they are [implemented: `MirrorPlan`; tests `MirrorTests.AFiveFoldTurnLandsPartOnPart`, `FivePartsTurnedAreCopiedAndUndone`] |
 | Every other symmetry | about a cell's middle (at first the cell nearest the map's middle), by the grid's own moves, with `a`, `b` the half columns from it: the turn by 60° counter-clockwise `(a, b) → ((a − 3b) / 2, (a + b) / 2)`, the mirror across the upright line `(a, b) → (−a, b)`, the mirror across the line `φ` from upright the upright one followed by the turn by `2φ`. So 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`. Every move lands every vertex and cell on a vertex and a cell, neighbours on neighbours [PROVEN: `MirrorTests`, every symmetry and every original part on maps of 40 × 31 and 118 × 118]. A rectangle is no image of itself across a tilted line or under a turn by 120° or 60°, so its corners beyond the reach (on a square map about a sixth of the cells for a tilted line) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
@@ -1377,8 +1379,10 @@ over the cells connected to it.
   cell where a headquarters cannot stand is still taken, as in the original; the status bar says so and Check map lists
   it.
 - Left click on an existing start position chooses it; the tool panel then sets that player's number (two start
-  positions trade numbers) and MapInfo's player slot (map-format.md §4.2): its **colour**, its **player** (closed,
-  computer, human, remote human), its **AI difficulty** (easy, medium, hard; a computer's) and its **tribe** (none, or
+  positions trade numbers) and MapInfo's player slot (map-format.md §4.2): its **colour** (one of the players' palette, the
+  original's eight and core.game's four after them, renderer.md §7.3; the Original format takes only the first eight, Check
+  map), its **player** (closed, computer, human, remote human), its **AI difficulty** (the computer levels, the original's
+  easy, medium and hard and a mod's; a computer's) and its **tribe** (none, or
   a tribe of the registry; a player's) (the maintainer's tester, 2026-12-11) [implemented: `MapEditing.SetPlayerColour`,
   `SetPlayerKind`, `SetPlayerAiLevel`, `SetPlayerTribe`]. All are the original's fields and saved in both formats. A
   campaign map creates its players from them (`Game_CreatePlayersFromDescriptor` S 005abb60); a free game makes
@@ -1490,7 +1494,13 @@ mode 15).
   costs 1; +2 where a waterway may be built (the game's shallow-water rule with the data's depth, 4000: DnG's
   −4000 measured from the map's water level) or next to land, +1 more next to land; +2 within two cells of the map's edge;
   +12 on or next to another harbour's exit; +1 for each change of direction. So routes keep to deep open water, away from
-  coasts and other harbours, and run straight. It replaces, for the editor, the original route tool's search
+  coasts and other harbours, with few bends. **Straight lines** (the maintainer's tester, 2026-12-14) [implemented:
+  `RouteSearch.Straighten`, `HexGrid.Line`]: a line at an angle between two of the grid's six directions is a zig-zag, which
+  the turn cost makes dearer than two straight legs of as many cells, so the search alone lays an L along the grid's axes
+  (DnG's does too). After the search each stretch of the way is replaced by the straight line of cells between its ends, the
+  longest first, where the line enters only cells a route may enter, crosses neither itself nor the route before it, and costs
+  no more without turns than the stretch: across open water a route runs straight at any angle, a way round shallow water or
+  a coast stays round it. It replaces, for the editor, the original route tool's search
   (`DebugShipRouteTool::AddPoint` S 0078d960 over the navy's route search, `GetStepCost` S 005bb9d0 / S 005bba90:
   1 per cell, 2 next to land or the edge, 12 on a dock, its path read back at random), which hugs coasts; ships in a match
   still search with the original's costs.

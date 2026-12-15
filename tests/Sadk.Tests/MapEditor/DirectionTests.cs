@@ -269,7 +269,9 @@ public sealed class DirectionTests : IDisposable
                         // a quarter turn stretches the part where the map's halves differ: the axes turn by 90°, what lies between a little more or less
                         bool exact = plan.Symmetry.Exact;
                         if (turned || parts == 2) Assert.Equal(!turned, turn.Mirrored);
-                        Assert.Equal(0, turn.Degrees % 30);
+                        // the grid's moves turn by multiples of 30°; five parts by multiples of 72°, within the resampling
+                        if (parts == 5) Assert.InRange(turn.Degrees - (int)Math.Round(turn.Degrees / 72.0) * 72, -2, 2);
+                        else Assert.Equal(0, turn.Degrees % 30);
                         Check($"{plan.Symmetry} part {copy.Part}", turn, v =>
                         {
                             var (px, py) = plan.TargetOf(copy.Part, v.X + 0.5 * (v.Y & 1), v.Y);
@@ -278,7 +280,7 @@ public sealed class DirectionTests : IDisposable
                         checkedSymmetries++;
                     }
                 }
-        Assert.Equal(58, checkedSymmetries);
+        Assert.Equal(58 + 4 * 4, checkedSymmetries);
         var over = new PartTurn { From = new(20, 20), To = new(31, 33), FlipX = true, FlipY = true }.Make(115, 115, 461, 461, []);
         Assert.Equal(new DirectionTurn(false, 180), DirectionTurn.Of(over));
     }

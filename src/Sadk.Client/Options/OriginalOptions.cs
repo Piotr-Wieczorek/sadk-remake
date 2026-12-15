@@ -20,6 +20,11 @@ public sealed class OptionTargets
     public InterfaceSettings Interface { get; init; } = InterfaceSettings.Current;
 
     /// <summary>
+    /// A release's updates (the remake's, no control of the original's).
+    /// </summary>
+    public UpdateSettings Update { get; init; } = UpdateSettings.Current;
+
+    /// <summary>
     /// core.game's user settings (<see cref="CoreGameSettings"/>).
     /// </summary>
     public ModSettings User { get; init; } = CoreGameSettings.Values;

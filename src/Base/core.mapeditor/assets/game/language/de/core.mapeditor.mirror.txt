@@ -44,6 +44,7 @@
 !core.mapeditor.mirror.name.turned3	Drei Teile, um 120° gedreht, der erste Schnitt {0}
 !core.mapeditor.mirror.name.mirrored4	Vier Teile, gespiegelt an den Linien {0} und {1}
 !core.mapeditor.mirror.name.turned4	Vier Teile, um 90° gedreht, geschnitten an den Linien {0} und {1}: nicht genau, das Raster kennt keine Vierteldrehung
+!core.mapeditor.mirror.name.turned5	Fünf Teile, um 72° gedreht, der erste Schnitt {0}: nicht genau, das Raster kennt keine Drehung um 72°
 !core.mapeditor.mirror.name.mirrored6	Sechs Teile, gespiegelt an drei Linien, die erste {0}
 !core.mapeditor.mirror.name.turned6	Sechs Teile, um 60° gedreht, der erste Schnitt {0}
 !core.mapeditor.mirror.spots.kept	Bauplätze: in beiden Hälften gleich, denn die Linie folgt dem Weg eines Gebäudes zu seiner Flagge.
@@ -72,7 +73,7 @@
 !core.mapeditor.mirror.kind.exact	Genau auf dieser Karte ({0} × {1}): jede Zelle hat einen Partner.
 !core.mapeditor.mirror.kind.borderleftout	Auf dieser Karte ({0} × {1}) landet jede Zelle auf einer Zelle, aber {2} Randzellen haben keinen Partner und bleiben, wie sie sind.
 !core.mapeditor.mirror.kind.halfcelloff	Auf dieser Karte ({0} × {1}) landet jede Zelle auf einer Zelle, aber die Kopie liegt eine halbe Zelle neben dem wahren Spiegelbild; {2} Zellen haben keinen Partner.
-!core.mapeditor.mirror.kind.resampled	Nie genau: eine Vierteldrehung passt nicht auf das Raster, die Kopien neben dem Original nehmen die nächste Zelle (Karte {0} × {1}).
+!core.mapeditor.mirror.kind.resampled	Nie genau: das Raster kennt keine Drehung um {3}°, also nimmt eine Kopie, die eine solche Drehung macht, die nächste Zelle (Karte {0} × {1}); die Ecken, die eine gedrehte Kopie nicht erreicht, bleiben, wie sie sind.
 !core.mapeditor.mirror.recommended.this	Empfohlen für diese Karte: genau, wo es geht.
 !core.mapeditor.mirror.recommended.other	Empfohlen für diese Karte: {0}.
 !core.mapeditor.mirror.copies	Teile (ein Klick auf der Karte schaltet eine Kopie)

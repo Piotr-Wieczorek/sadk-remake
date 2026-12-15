@@ -333,6 +333,26 @@
 !engine.options.keys.press	Taste drücken
 !engine.network	Netzwerk
 !engine.network.connection	Verbindung
+// a release's updates (UpdateSettings, the engine.update box)
+!engine.update	Aktualisierungen
+!engine.update.mode	Aktualisierungen
+!engine.update.mode.tip	Was das Spiel tut, wenn auf GitHub eine neuere Version erschienen ist: im Hauptmenü fragen, ob es sich aktualisieren soll, sie herunterladen und beim Beenden einspielen, oder nie nachsehen. Nur eine heruntergeladene Version sieht nach, ein selbst gebautes Spiel nicht.
+!engine.update.UpdateMode.Ask	Fragen
+!engine.update.UpdateMode.Automatic	Beim Beenden einspielen
+!engine.update.UpdateMode.Off	Aus
+!engine.options.group.updates	Aktualisierungen
+!engine.update.title	Eine neue Version
+!engine.update.offer	SAdK Remake {0} ist erschienen; dieses Spiel ist {1}.\n\n{2}\n\nDie Aktualisierung behält deine Einstellungen, Profile und eigenen Mods.
+!engine.update.install	Aktualisieren und neu starten
+!engine.update.later	Später
+!engine.update.skip	Diese Version überspringen
+!engine.update.notes	Versionshinweise
+!engine.update.downloading	Lade {0}: {1} von {2} MB
+!engine.update.unpacking	Entpacke {0}
+!engine.update.restarting	Spiele {0} ein; das Spiel startet neu.
+!engine.update.failed	Die Aktualisierung ist fehlgeschlagen: {0}
+!engine.update.notwritable	Der Spielordner {0} ist nicht beschreibbar, darum kann sich das Spiel nicht selbst aktualisieren. Lade die neue Version von ihrer Seite herunter.
+!engine.update.installfailed	Die Aktualisierung auf {0} ließ sich nicht einspielen, dies ist noch das alte Spiel:\n\n{1}
 !engine.graphics.Terrain.groundDetail	Bodendetails
 !engine.graphics.Reflections.detail	Spiegeldetails
 !engine.graphics.Reflections.quality	Spiegelqualität

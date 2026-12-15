@@ -104,6 +104,7 @@ Properties you may set before the import:
 |---|---|---|
 | `ModId` | (required) | your mod's id, as in `mod.xml` |
 | `GameFolder` | the folder above `sdk` | the game this project builds against |
+| `SadkGameData` | `data_Sadk.Game_*` in `GameFolder` (on macOS inside `SAdK Remake.app`) | where that game's assemblies are |
 | `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
 | `CopyModToGame` | `true` | `false` to build without copying |
 | `ModRoot` | the project's folder | the folder with `mod.xml`, `intents.xml`, `assets\` and `patches\`, for a mod of several projects (below) |
@@ -1311,6 +1312,37 @@ what is delivered, a sacrifice aimed at enemies against a random one. A sacrific
 (`TribeDef.OfferedSacrifices`) is in their choice too. A task of your own reuses the steps of
 `ai.SacrificeManager` (`TryOrder(id, building)` orders as they do, `State.CanUse`, `State.Score`, `StartReady()`).
 
+**Computer levels** (since 0.3.1) are AI profiles too. A profile whose `LevelText` names it is offered as level `Level`
+wherever a computer player is chosen (the free game's rows, a multiplayer room, the map editor's start positions), in the
+order of the levels; a player slot stores the level's number and plays its profile (`Sadk.Engine.Content.AiLevels`).
+core.game's data gives the original's three their levels (`ai_weak` 0 `!CPU Easy`, `ai_normal` 1 `!CPU Medium`,
+`ai_strong` 2 `!CPU Hard`), so a new level is data alone: a profile with the next free level, its text, and its players'
+names and avatars as the original's levels have them (the text keys `<tribe>_AI_<level>_<slot>` for slots 0 to 7, the
+avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
+
+```xml
+<Defs>
+  <!-- a copy of ai_strong (defined before any mod's updates, so without the levels core.game gives in its updates) -->
+  <AiProfile key="master.master" parent="ai_strong" Name="Master" Level="3" LevelText="!CPU Master" MilitaryMode="Aggressive">
+    <AttackLimiter Delay="600" DelayRandom="600" AttackCount="5" AttackCountRandom="3"/>
+    <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
+  </AiProfile>
+</Defs>
+```
+
+Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level. A level
+that a save or a map names and no loaded mod offers plays the lowest level's profile, as the original plays its weakest for
+any level it does not know. Code that gives something to every level from Hard up asks `AiLevels.Of(ctx.Registry)` in its data
+stage's `Updates`, where every mod's profiles are defined, rather than a profile's name:
+
+```csharp
+public void Updates(DataStageContext ctx)
+{
+    foreach (var level in AiLevels.Of(ctx.Registry))
+        if (level.Level >= 2) level.Definition.Tasks.Add(new SlotUse("aiimprovements.noBackoff"));
+}
+```
+
 ### Map-script functions and statistics categories
 
 A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
@@ -2036,6 +2068,23 @@ chosen it reads slightly differently at mid distance. Additive effects (glows, s
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
 
+### Player colours (since 0.3.1)
+
+A player's colour index picks a colour in the world (flags, borders, clothes) and one in the interface (names, curves). The
+original's eight come from the installation; core.game's `visuals/player-colours.xml` adds yellow, pink, light green and
+brown after them, so twelve players can each have their own. Your mod's file of the same path changes or adds colours by
+index (an index below 8 replaces the original's):
+
+```xml
+<PlayerColours>
+  <Colour id="12" world="0.1 0.3 0.2" interface="0.3 0.8 0.5"/>
+</PlayerColours>
+```
+
+Every colour button runs through the whole palette. In code, `Core.Game.Rendering.PlayerPalette.Of(renderContext)` gives
+`World`, `Interface`, `Count`, `Of(index)` and `InterfaceOf(index)`. A map saved in the Original format may use only the
+first eight (Check map says so).
+
 ### Harmony patches
 
 Every patch your mod makes through Harmony is reported: one line per patch in the log, and so in `Sadk.Headless
@@ -2261,7 +2310,9 @@ replacements and a virtual on its layer class for wrappers (above, "Game rules")
 DiagnosticId = "SADK0001")]`: your build warns with that id and the message names the replacement. In 0.3: SADK0001
 `ModContext.OriginalBuildChecksum`; SADK0002 the rule bases core.game renamed when it fixed the original's bugs
 (`OriginalPatternFlush`, `OriginalPlaceBuilding`, `OriginalSoldierUpgrade`, `OriginalStreetSplit`,
-`OriginalStreetUpgrade`: derive from their `CoreGame…` names, which behave as the old names do now). Move to the
+`OriginalStreetUpgrade`: derive from their `CoreGame…` names, which behave as the old names do now); since 0.3.1 SADK0003
+`MapEditing.AiLevels` (the levels are data: `MapEditing.ComputerLevels`, `AiLevels.Of(registry)`) and SADK0004
+`StartMarks.Colours` (the colours are the palette's: `PlayerPalette.Of(render context).Count`). Move to the
 replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0001</NoWarn>`) only while you do. The next
 release removes the member, which is a break, so it raises the minor.
 
@@ -2349,7 +2400,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
   `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
   `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `WeatherMix` (since 0.3)
+  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
@@ -2499,16 +2550,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
-- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
-  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`, `AnimalDef`, `BaseKinds`,
-  `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`,
-  `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`,
-  `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
-  `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
-  `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`,
-  `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`,
-  `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
-  `TribeDef`, `UseList`, `WorkBehaviourNames`
+- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiLevel` (since 0.3),
+  `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`,
+  `AnimalDef`, `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`,
+  `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`,
+  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`,
+  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
+  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`,
+  `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`,
+  `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`,
+  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,

@@ -96,7 +96,7 @@ public static class MatchInstallers
     {
         var host = c.Host;
         var panel = new Panels.IngameSettingsPanel(c.PanelUi, c.Render.Document(Panels.IngameSettingsPanel.LayoutFile), host, c.Local,
-            cmd => host.Submit(cmd).Queued, c.Icons, c.Match, c.Intents, c.HotkeyClick);
+            cmd => host.Submit(cmd).Queued, c.Icons, c.Match, c.Intents, c.HotkeyClick, c.Colours.Palette);
         c.Ui.AddChild(panel);
         return c.Handlers.BindSettings(panel);
     }

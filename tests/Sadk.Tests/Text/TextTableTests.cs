@@ -122,7 +122,8 @@ public sealed partial class TextTableTests
     static HashSet<string> SettingKeys()
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings), typeof(AudioSettings), typeof(NetworkSettings) })
+        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings), typeof(AudioSettings), typeof(NetworkSettings),
+                                  typeof(UpdateSettings) })
         {
             var schema = SettingsSchema.Of(t);
             foreach (var s in schema.Settings)
@@ -183,7 +184,7 @@ public sealed partial class TextTableTests
         var (literals, _) = Used(root);
         // a settings section's text prefix starts its keys and is no key itself
         literals.ExceptWith(new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InputSettings), typeof(InterfaceSettings), typeof(AudioSettings),
-                                    typeof(NetworkSettings) }
+                                    typeof(NetworkSettings), typeof(UpdateSettings) }
             .Select(t => t.GetCustomAttributes(typeof(SettingsSectionAttribute), false).Cast<SettingsSectionAttribute>().Single().TextPrefix));
         // keys built from values: one per value
         var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}");

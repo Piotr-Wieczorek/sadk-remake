@@ -165,7 +165,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
-    bool Thread = true, bool Guard = false, int Seed = 0);
+    bool Thread = true, bool Guard = false, int Seed = 0, int Watch = -1);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -349,7 +349,7 @@ public sealed partial class MatchView : Node3D
         IWorldView shown = world;
 #pragma warning restore CA1859
         var setup = world.Setup;
-        seat = MatchSeat.Of(setup);
+        seat = MatchSeat.Of(setup, p.Watch);
         int local = seat.Slot;
         ICommandTransport transport;
         IChatTransport? netChat = null;
@@ -372,7 +372,7 @@ public sealed partial class MatchView : Node3D
                     summary.Add($"replay {replay}: {e.Message}");
                 }
         }
-        var options = SimHostOptions.For(ctx, local);
+        var options = SimHostOptions.For(ctx, local) with { Watching = !seat.Plays };
         if (p.Guard) options = options with { Fences = true };
         // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
         var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
@@ -390,7 +390,7 @@ public sealed partial class MatchView : Node3D
         installs.Add(match.View.Bind(this));
         Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
-        var colours = new PlayerColours(PlayerPalette(rc));
+        var colours = new PlayerColours(global::Core.Game.Rendering.PlayerPalette.Of(rc));
         foreach (var pl in ActivePlayers(world)) colours.Set(pl.Index, pl.ColorIndex);
         feeds.Objects.Colours = colours;
         feeds.Objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
@@ -932,20 +932,10 @@ public sealed partial class MatchView : Node3D
     internal static MapPos? StartOf(IWorldView world, int slot) => world.View<IMapInfoView>()?.StartOf(slot);
 
     /// <summary>
-    /// The player colours of <c>menu.cfg</c> by colour index (<c>g_PlayerColors</c> S 0087ead8; the military flags' cloth).
+    /// The players' colours in the world by colour index (<see cref="global::Core.Game.Rendering.PlayerPalette"/>: <c>g_PlayerColors</c>
+    /// S 0087ead8 as <c>menu.cfg</c> sets it, then core.game's; the military flags' cloth).
     /// </summary>
-    public static Func<int, Color> PlayerPalette(RenderContext rc)
-    {
-        string text = "";
-        if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e)
-        {
-            using var s = rc.Vfs.Open(e);
-            using var r = new StreamReader(s, System.Text.Encoding.Latin1);
-            text = r.ReadToEnd();
-        }
-        var colours = SettlerColours.PlayerColours(text);
-        return i => i >= 0 && i < colours.Length ? new Color(colours[i][0], colours[i][1], colours[i][2]) : Colors.White;
-    }
+    public static Func<int, Color> PlayerPalette(RenderContext rc) => global::Core.Game.Rendering.PlayerPalette.Of(rc).Of;
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
     void Summarise(LoadedMap loaded, World world)

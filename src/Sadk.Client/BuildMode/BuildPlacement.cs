@@ -71,7 +71,8 @@ public sealed class BuildPlacement
             // the soldier overlays stand on their characters' tops (OverlaySettler::UpdatePositionFromSettler S 0064ba40)
             var characters = renderer.Services.Get<Characters.ICharacterPlaces>();
             infoOverlays = new InfoMaps.InfoOverlayPanel(new UiBuilder(templates, rc.Texture), templates, iconConfig,
-                () => host.World, shown.Geometry, local, id => characters is not null && characters.TryTop(id.Value, out var top) ? (Vector3?)top : null);
+                () => host.World, shown.Geometry, local, id => characters is not null && characters.TryTop(id.Value, out var top) ? (Vector3?)top : null,
+                PlayerPalette.Of(rc));
             worldUi.AddChild(infoOverlays);
             infoOverlays.Sync();
         }

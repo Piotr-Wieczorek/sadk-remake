@@ -35,6 +35,7 @@
 !core.mapeditor.check.original.sameguid	The map has the identity of the map {0}: the original would take one for the other. Save it under another name to give it its own.
 !core.mapeditor.check.original.nogoods	No starting goods for the tribe {0}: the original reads the map info as written (version 15) and gives its players an empty store.
 !core.mapeditor.check.original.nosacrifices	No sacrifices for the tribe {0}: the original reads the map info as written (version 15) and gives its temple none.
+!core.mapeditor.check.original.colour	Player {0} has colour {1}: the original has only {2} player colours and would read this one past its table (Start positions, Colour).
 !core.mapeditor.check.original.idcounter	The id counter ({0}) is not above every object's id (the highest is {1}): the first objects of a match would replace the map's.
 !core.mapeditor.check.original.cellflags	{0} cells' building, mining or ship ground differs from their textures (Tools, Check map refreshes them).
 !core.mapeditor.check.original.unknown	A {0} of id {1} that the base game does not have ({2}×).

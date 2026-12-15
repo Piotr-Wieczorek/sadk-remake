@@ -111,7 +111,7 @@ public sealed class FreeGameTests
         Assert.Equal((SlotKind.Computer, 2, 3, 3), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.StartOf(3), setup.TypeEntry(3)));
         setup.SetType(3, 0);
         Assert.Equal((SlotKind.Closed, 2, 0), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.TypeEntry(3)));
-        setup.SetType(0, 0);                                           // row 0's one entry does nothing
+        setup.SetType(0, 0);                                           // row 0's first entry: the player
         Assert.Equal(SlotKind.LocalHuman, setup.Slot(0).Kind);
         // tribe: the entry's property name
         setup.SetTribe(1, 2);
@@ -241,5 +241,53 @@ public sealed class FreeGameTests
         var (mx, my) = FreeGameSetup.MarkerAt(new MapPos(x, y), w, h, 120, 120);
         Assert.Equal(px, mx, 3);
         Assert.Equal(py, my, 3);
+    }
+
+    /// <summary>
+    /// The remake's own: row 0's type offers the computer levels after the player; a computer plays the row, the match is
+    /// watched as row 0's slot (its start position) with the map revealed whatever the fog option says, the option kept for
+    /// when the player takes the row back; another map keeps the choice.
+    /// </summary>
+    [Fact]
+    public void ARowZeroComputerIsWatchedWithTheMapRevealed()
+    {
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_4P_icicles");
+        Assert.Equal(["!CPU Easy", "!CPU Medium", "!CPU Hard"], setup.WatchEntries);
+        Assert.False(setup.Watching);
+        setup.FogOfWar = 0;
+        setup.CycleStart(0);
+        setup.CycleStart(0);
+        setup.SetType(2, 0);                                           // row 2 closed: its start position is row 0's now
+        setup.SetType(0, 3);
+        Assert.Equal((SlotKind.Computer, 2, 3, true, true, 2), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0), setup.Watching, setup.RevealsMap, setup.StartOf(0)));
+        Assert.Equal(0, setup.FogOfWar);
+        var intent = setup.ToIntent("core.mainmenu.main", activeOnly: true);
+        Assert.Equal((2, true), (intent.Int("watch", -1), intent.Params["reveal"] is true));
+        Assert.Equal((SlotKind.Computer, 2), (setup.Slots(activeOnly: true)[2].Kind, setup.Slots(activeOnly: true)[2].AiLevel));
+        Assert.DoesNotContain(setup.Slots(activeOnly: true), s => s.Kind == SlotKind.LocalHuman);
+        Assert.True(setup.CanStart);
+
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        setup.SetMap(map.Ref.Path, map.Map);
+        Assert.Equal((SlotKind.Computer, 2, 3), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0)));
+
+        setup.SetType(0, 0);
+        Assert.Equal((SlotKind.LocalHuman, 0, false, false), (setup.Slot(0).Kind, setup.TypeEntry(0), setup.Watching, setup.RevealsMap));
+        Assert.Equal(-1, setup.ToIntent("core.mainmenu.main").Int("watch", -1));
+    }
+
+    /// <summary>
+    /// The seat (<see cref="Core.Game.Rendering.MatchSeat"/>): the first local human plays; without one the slot the start names is
+    /// watched when it has a player, else the first slot with one.
+    /// </summary>
+    [Fact]
+    public void TheSeatIsTheHumanOrTheWatchedSlot()
+    {
+        MatchSetup Of(params SlotKind[] kinds) => new() { Slots = kinds.Select(k => new MatchSlot(k)).ToArray() };
+        Assert.Equal(new Core.Game.Rendering.MatchSeat(1, true), Core.Game.Rendering.MatchSeat.Of(Of(SlotKind.Computer, SlotKind.LocalHuman), 0));
+        Assert.Equal(new Core.Game.Rendering.MatchSeat(2, false), Core.Game.Rendering.MatchSeat.Of(Of(SlotKind.Computer, SlotKind.Closed, SlotKind.Computer), 2));
+        Assert.Equal(new Core.Game.Rendering.MatchSeat(0, false), Core.Game.Rendering.MatchSeat.Of(Of(SlotKind.Computer, SlotKind.Closed, SlotKind.Computer), 1));
+        Assert.Equal(new Core.Game.Rendering.MatchSeat(2, false), Core.Game.Rendering.MatchSeat.Of(Of(SlotKind.Closed, SlotKind.Closed, SlotKind.Computer)));
     }
 }

@@ -237,4 +237,46 @@ public sealed class HexGridTests
         foreach (int small in new[] { 1, 2, 8, 0x10 })
             Assert.Equal(new[] { anchor }, Core.Game.Map.Footprint.Cells(anchor, small));
     }
+
+    /// <summary>
+    /// The line of cells (<see cref="HexGrid.Line(MapPos, MapPos)"/>): from end to end, as many cells as the distance plus one,
+    /// each the next one's neighbour, every cell of it in the order of its distance from the start; along one of the six
+    /// directions it is the steps in that direction, and between two directions it uses those two alone, as evenly as the grid allows.
+    /// </summary>
+    [Fact]
+    public void ALineOfCellsRunsStepByStepAndStaysStraight()
+    {
+        var rng = new Random(7);
+        for (int n = 0; n < 2000; n++)
+        {
+            var a = new MapPos(rng.Next(0, 60), rng.Next(0, 60));
+            var b = new MapPos(rng.Next(0, 60), rng.Next(0, 60));
+            var line = HexGrid.Line(a, b);
+            Assert.Equal(HexGrid.Distance(a, b) + 1, line.Count);
+            Assert.Equal(a, line[0]);
+            Assert.Equal(b, line[^1]);
+            for (int i = 1; i < line.Count; i++)
+            {
+                Assert.Equal(1, HexGrid.Distance(line[i - 1], line[i]));
+                Assert.Equal(i, HexGrid.Distance(a, line[i]));
+            }
+            // at most two directions, and they are neighbours of each other
+            var dirs = Enumerable.Range(1, line.Count - 1)
+                .Select(i => Enumerable.Range(0, 6).First(d => HexGrid.Step(line[i - 1], d) == line[i])).Distinct().ToList();
+            Assert.True(dirs.Count <= 2, $"{a} → {b}: directions {string.Join(",", dirs)}");
+            if (dirs.Count == 2) Assert.True((dirs[0] - dirs[1] + 6) % 6 is 1 or 5, $"{a} → {b}: directions {dirs[0]}, {dirs[1]}");
+        }
+        foreach (int dir in Enumerable.Range(0, 6))
+        {
+            var from = new MapPos(20, 21);
+            Assert.Equal(Enumerable.Range(0, 9).Select(k => HexGrid.Step(from, dir, k)), HexGrid.Line(from, HexGrid.Step(from, dir, 8)));
+        }
+        // between two directions the steps alternate as evenly as they can: 2 of one per 1 of the other here, never 3 in a row
+        var zig = HexGrid.Line(new MapPos(10, 10), HexGrid.Step(HexGrid.Step(new MapPos(10, 10), 0, 8), 1, 4));
+        var steps = string.Concat(Enumerable.Range(1, zig.Count - 1).Select(i => Enumerable.Range(0, 6).First(d => HexGrid.Step(zig[i - 1], d) == zig[i])));
+        Assert.Equal(8, steps.Count(c => c == '0'));
+        Assert.Equal(4, steps.Count(c => c == '1'));
+        Assert.DoesNotContain("000", steps);
+        Assert.DoesNotContain("11", steps);
+    }
 }

@@ -41,13 +41,14 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         var rc = new RenderContext(ctx);
         var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
-        var setup = new FreeGameSetup(rc.Registry);
+        var setup = new FreeGameSetup(rc.Registry) { Colours = PlayerPalette.Of(rc).Count };
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
             MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc),
             ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path));
         panel.StartRequested += () =>
         {
-            var intent = setup.ToIntent(p.Back);
+            // the original's bug fixed (StartFreeGame S 005e7350 writes closed rows too): only the rows that play are laid out
+            var intent = setup.ToIntent(p.Back, activeOnly: true);
             if (p.Start is { Length: > 0 } start && start != intent.Key) intent = new Intent(start, intent.Params);
             GD.Print($"core.game.freegame: start {intent}");
             Intents.Emit(intent);

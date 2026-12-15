@@ -333,6 +333,26 @@
 !engine.options.keys.press	Press a key
 !engine.network	Network
 !engine.network.connection	Connection
+// a release's updates (UpdateSettings, the engine.update box)
+!engine.update	Updates
+!engine.update.mode	Updates
+!engine.update.mode.tip	What the game does when a newer release is out on GitHub: ask in the main menu whether to update, download it and install it when the game ends, or never look. Only a downloaded release looks; a game built by hand does not.
+!engine.update.UpdateMode.Ask	Ask
+!engine.update.UpdateMode.Automatic	Install when the game ends
+!engine.update.UpdateMode.Off	Off
+!engine.options.group.updates	Updates
+!engine.update.title	A new version
+!engine.update.offer	SAdK Remake {0} is out; this game is {1}.\n\n{2}\n\nThe update keeps your settings, profiles and your own mods.
+!engine.update.install	Update and restart
+!engine.update.later	Later
+!engine.update.skip	Skip this version
+!engine.update.notes	Release notes
+!engine.update.downloading	Downloading {0}: {1} of {2} MB
+!engine.update.unpacking	Unpacking {0}
+!engine.update.restarting	Installing {0}; the game starts again.
+!engine.update.failed	The update failed: {0}
+!engine.update.notwritable	The game folder {0} is not writable, so the game cannot update itself. Download the new version from its release page.
+!engine.update.installfailed	The update to {0} could not be installed, so this is still the old game:\n\n{1}
 !engine.graphics.Terrain.groundDetail	Ground detail
 !engine.graphics.Reflections.detail	Reflection detail
 !engine.graphics.Reflections.quality	Mirror quality

@@ -64,7 +64,7 @@ public sealed partial class InfoOverlayPanel : Control
     readonly BuildingOverlayLayout layout = null!;
     readonly UiElement soldierTemplate = null!, fightTemplate = null!;
     readonly (float Small, float Medium, float Large) fightLift;
-    readonly Color[] playerColours = InfoMapRules.ImagePlayerColours;
+    readonly IReadOnlyList<Color> playerColours = InfoMapRules.ImagePlayerColours;
     readonly Func<IWorldView> world = null!;
     readonly MapGeometry geometry = null!;
     readonly Func<EntityId, Vector3?>? characterTop;
@@ -101,8 +101,10 @@ public sealed partial class InfoOverlayPanel : Control
     /// <param name="local">the local player</param>
     /// <param name="characterTop">the top of an entity's character this frame, null when it is not drawn
     /// (<see cref="Characters.CharacterLayer.TryTop"/>); without it soldier overlays never show</param>
+    /// <param name="palette">the players' colours, whose interface colours tint the soldiers' overlays (null: the original's eight of
+    /// <c>iconconfig.xml</c>)</param>
     public InfoOverlayPanel(UiBuilder ui, XDocument? templates, Panels.IconConfig icons, Func<IWorldView> world, MapGeometry geometry, int local,
-                            Func<EntityId, Vector3?>? characterTop = null)
+                            Func<EntityId, Vector3?>? characterTop = null, PlayerPalette? palette = null)
     {
         this.ui = ui;
         this.world = world;
@@ -117,7 +119,7 @@ public sealed partial class InfoOverlayPanel : Control
         // the constructor's lift (S 0063e110: large 0.09, medium 0.06, small 0.04), then the template's (LoadFromXml S 0063e450)
         var d = InfoMapRules.DefaultLift;
         fightLift = (fightTemplate.Float("offsetSmall", d.Small), fightTemplate.Float("offsetMedium", d.Medium), fightTemplate.Float("offsetLarge", d.Large));
-        playerColours = InfoMapRules.PlayerColours(icons.Document?.Root?.Element(PlayerColors));
+        playerColours = palette?.Interface ?? InfoMapRules.PlayerColours(icons.Document?.Root?.Element(PlayerColors));
         Name = "OverlayPanel";
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -350,7 +352,7 @@ public sealed partial class InfoOverlayPanel : Control
         int health = (s.Type?.Definition as GoodDef)?.Soldier?.Health ?? 0;
         int colour = w.View<IPlayersView>()?.PlayerOf(s.Owner).ColorIndex ?? s.Owner;
         // the original indexes its table without a check; an index outside it keeps the dot's colour [the remake's own guard]
-        view.Apply(InfoMapRules.HealthRatio(s.LifePoints, health), colour >= 0 && colour < playerColours.Length ? playerColours[colour] : null);
+        view.Apply(InfoMapRules.HealthRatio(s.LifePoints, health), colour >= 0 && colour < playerColours.Count ? playerColours[colour] : null);
     }
 
     // OverlayFight::UpdateDisplay S 0063e190: the target's name, the swords, the clock

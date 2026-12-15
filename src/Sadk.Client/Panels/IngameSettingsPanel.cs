@@ -68,7 +68,7 @@ public sealed partial class IngameSettingsPanel : Control
     readonly (bool Visible, Texture2D? Picture, string Tip, MouseFilterEnum Filter, float Weight)[] pairLayout =
         new (bool, Texture2D?, string, MouseFilterEnum, float)[SettingsRules.EntryPairs];
     readonly DiplomacyRow[] rows = Enumerable.Range(0, DiplomacyRules.Rows).Select(_ => new DiplomacyRow()).ToArray();
-    readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
+    readonly IReadOnlyList<Color> uiColours = UiPlayerColours.ImageDefaults;
     UiSlider? near, medium, far, defense;
     UiTabs? tabs;
     UiButton? drag;
@@ -106,8 +106,10 @@ public sealed partial class IngameSettingsPanel : Control
     /// <param name="match">the match (its keys while the session hangs)</param>
     /// <param name="intents">where the hotkey goes</param>
     /// <param name="hotkeyClick">clicks a HUD button of the frame for its hotkey while it is shown (<c>btSettings</c>)</param>
+    /// <param name="palette">the players' colours, whose interface colours name the players (null: the original's eight of
+    /// <c>iconconfig.xml</c>)</param>
     public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, IconConfig icons,
-                               CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick)
+                               CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick, PlayerPalette? palette = null)
     {
         this.ui = ui;
         this.host = host;
@@ -118,7 +120,7 @@ public sealed partial class IngameSettingsPanel : Control
         this.match = match;
         this.intents = intents;
         this.hotkeyClick = hotkeyClick;
-        uiColours = UiPlayerColours.Read(icons.Document);
+        uiColours = palette?.Interface ?? UiPlayerColours.Read(icons.Document);
         Name = "IngameSettings";
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
@@ -476,7 +478,7 @@ public sealed partial class IngameSettingsPanel : Control
                 // the name is set untranslated (Text::SetText(…, false)); a key is translated first (Player_GetDisplayName)
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
                 name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
-                var c = p.ColorIndex is >= 0 and < 8 ? uiColours[p.ColorIndex] : Colors.White;
+                var c = p.ColorIndex >= 0 && p.ColorIndex < uiColours.Count ? uiColours[p.ColorIndex] : Colors.White;
                 name.SelfModulate = new Color(c.R, c.G, c.B, name.SelfModulate.A);
             }
             if (row.State?.Label is { } state)

@@ -199,7 +199,11 @@ public sealed class CharacterTests
         Assert.Equal(new[] { 5f, 63f, 62f, 1.25f }, new[] { c.R, c.G, c.B, c.A }.Select(v => (float)(Half)v));
         var none = CharacterInstance.Colour(-1, null, 1);
         Assert.Equal(new[] { -1f, -1f, -1f, 1f }, new[] { none.R, none.G, none.B, none.A });
-        Assert.Equal(-1f, CharacterInstance.Colour(8, null, 1).R);
+        // a colour index past the original's eight passes (the remake's palette has twelve); the shader shows one past the
+        // palette's texture white
+        Assert.Equal(8f, CharacterInstance.Colour(8, null, 1).R);
+        Assert.Equal(11f, (float)(Half)CharacterInstance.Colour(11, null, 1).R);
+        Assert.Equal(-1f, CharacterInstance.Colour(-3, null, 1).R);
     }
 
     // ── levels of detail (animation-models.md §3.14) ──────────────────────────────────────────────────────────────────

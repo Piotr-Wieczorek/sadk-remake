@@ -1,0 +1,154 @@
+# The game for Windows, Linux and macOS as a GitHub release, built when a push to master holds a commit whose message
+# carries the word BUILD: in capitals and as a word of its own ("BUILD", "[BUILD]"; not "build", "Builds" or "REBUILD").
+# One Linux runner exports all three with tools/export-game.sh, which compiles the C# once; the Godot editor with the three
+# export templates and the NuGet packages are cached between runs. Nothing else runs here: no tests, no SDK check (they run
+# on the maintainer's machine before a commit is marked; docs/development.md "Releases").
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+  # the downloads' SHA-512 sums, from the Godot release's SHA512-SUMS.txt
+  GODOT_EDITOR_SHA512: 1855960b27ee3ef5e66e5e228cced69d55637b24334a7411162687dcd077d8f9f645348cdb8eae984bec8135d49ed855a1e3a16476786b8bce60774fd8402d13
+  GODOT_TEMPLATES_SHA512: bb5c41d72370ed743660361f6228006f808ab04ca33abdc545d740b044f3fe057f32ae8cb7873a1bc86ddcd82ae683b9f6dfdfe4179852f2c0f1acde2ff6bd5a
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  marked:
+    # a first look, so that most pushes start no runner (contains() ignores case: the step decides)
+    if: contains(join(github.event.commits.*.message, ' '), 'BUILD')
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        name: Marked BUILD?
+        run: |
+          jq -r '.commits[].message' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/messages"
+          if grep -qw BUILD "$RUNNER_TEMP/messages"; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No commit of this push is marked BUILD (in capitals, as a word of its own)."
+          fi
+
+  release:
+    needs: marked
+    if: needs.marked.outputs.build == 'true'
+    # one release at a time; of those waiting only the newest runs, and its commit holds the others'
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Build.props', 'src/**/*.csproj', 'src/**/*.props', 'src/**/*.targets', 'tests/TestMods/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Cache Godot
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable.mono
+          key: godot-${{ env.GODOT_VERSION }}-mono-linux-windows-macos
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          editor="Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz"
+          dl="$RUNNER_TEMP/godot-download"
+          mkdir -p "$dl"
+          curl -fsSL --retry 3 -o "$dl/$editor" "$base/$editor"
+          curl -fsSL --retry 3 -o "$dl/$templates" "$base/$templates"
+          echo "$GODOT_EDITOR_SHA512  $dl/$editor" | sha512sum -c -
+          echo "$GODOT_TEMPLATES_SHA512  $dl/$templates" | sha512sum -c -
+          mkdir -p ~/godot
+          unzip -q "$dl/$editor" -d ~/godot
+          # only what the three presets use: the archive holds every platform's templates (1.2 GB)
+          into="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$into"
+          unzip -q -j "$dl/$templates" -d "$into" templates/version.txt templates/icudt_godot.dat \
+            templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
+            templates/macos.zip
+          rm -rf "$dl"
+
+      - name: Export
+        env:
+          SKIP_SDK_CHECK: "1"
+          SCRATCH: ${{ runner.temp }}/export-scratch
+        run: |
+          export GODOT="$HOME/godot/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64"
+          tools/export-game.sh "$RUNNER_TEMP/export" windows linux macos
+
+      - name: Package and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<SadkVersion>\(.*\)</SadkVersion>.*:\1:p' Directory.Build.props)
+          short=${GITHUB_SHA::8}
+          name="sadk-remake-$version-$short"
+          tag="v$version-$short"
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          out="$RUNNER_TEMP/export"
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist"
+          # each archive holds one folder, "SAdK Remake": the game folder, with build.json, which release it is and where newer
+          # ones are (Sadk.Engine.Updates.GameBuild: the game updates itself from them)
+          pack() {
+            jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$tag" --arg commit "$GITHUB_SHA" --arg built "$built" \
+              --arg asset "${2#"$name-"}" '{repository: $repository, tag: $tag, commit: $commit, built: $built, asset: $asset}' \
+              > "$out/$1/build.json"
+            mv "$out/$1" "$out/SAdK Remake"
+            case "$2" in
+              *.zip) (cd "$out" && zip -qry "$dist/$2" "SAdK Remake") ;;
+              *.tar.gz) tar -czf "$dist/$2" -C "$out" "SAdK Remake" ;;
+            esac
+            mv "$out/SAdK Remake" "$out/$1"
+          }
+          pack windows "$name-windows-x86_64.zip"
+          pack linux "$name-linux-x86_64.tar.gz"
+          pack macos "$name-macos-universal.zip"
+          ls -l "$dist"
+
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            git log -1 --format=%B "$GITHUB_SHA" | grep -v -E '^(Co-Authored-By|Claude-Session):'
+            cat <<'EOF'
+
+          ---
+          Unpack the archive anywhere: its folder `SAdK Remake` is the game, keep what is in it together. The first start asks for the
+          folder of the original game (*Die Siedler: Aufbruch der Kulturen*) and converts it once. Windows: `SAdK Remake.exe`;
+          Linux: `SAdK_Remake.x86_64`. macOS (not yet tried on a Mac; the app is ad-hoc signed, not notarized): run
+          `xattr -dr com.apple.quarantine "SAdK Remake"` once on the unpacked folder, then open `SAdK Remake.app` inside it.
+          From then on the game updates itself: it asks in the main menu when a newer release is out (Options, Game, Updates).
+          The remake is under the MIT licence (`LICENSE.txt`); what it includes by others is listed with its licences in `licenses/`.
+          EOF
+          } > "$notes"
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$dist"/* --clobber
+          else
+            gh release create "$tag" "$dist"/* --target "$GITHUB_SHA" --title "SAdK Remake $version ($short)" --notes-file "$notes"
+          fi

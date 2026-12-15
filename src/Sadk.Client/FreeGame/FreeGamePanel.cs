@@ -38,12 +38,7 @@ public sealed partial class FreeGamePanel : Control
     public static IReadOnlyList<string> RowNames { get; } = new[] { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
 
     /// <summary>
-    /// The type combo's entries of rows 1..5, added by code (S 005e8820): closed, then the three computer levels.
-    /// </summary>
-    public static IReadOnlyList<string> TypeEntries { get; } = new[] { "!Closed", "!CPU Easy", "!CPU Medium", "!CPU Hard" };
-
-    /// <summary>
-    /// Row 0's one entry when the profile has no player name (S 005e8820).
+    /// Row 0's first entry, the player, when the profile has no player name (S 005e8820; the original's only one).
     /// </summary>
     public const string PlayerEntry = "!Player";
 
@@ -280,8 +275,13 @@ public sealed partial class FreeGamePanel : Control
         if (row.Type is not null)
         {
             row.Type.Clear();
-            if (r == 0) row.Type.Add(PlayerEntry);
-            else foreach (var t in TypeEntries) row.Type.Add(t);
+            if (r == 0)
+            {
+                // the player, then the computer levels: a computer plays the row and the match is watched (the remake's own)
+                row.Type.Add(PlayerEntry);
+                foreach (var t in setup.WatchEntries) row.Type.Add(t);
+            }
+            else foreach (var t in setup.TypeEntries) row.Type.Add(t);
             row.Type.Selected = 0;
             row.Type.ItemSelected += i => Change(() => setup.SetType(r, i));
         }
@@ -393,8 +393,17 @@ public sealed partial class FreeGamePanel : Control
         for (int r = 0; r < rows.Length; r++) RefreshRow(r);
         if (resources is not null) resources.Selected = setup.StartResources;
         if (win is not null) win.Selected = WinEntry();
-        if (fog is not null) fog.Selected = setup.FogOfWar;
-        if (god is not null) god.Selected = setup.GodMode;
+        // a watched match shows the whole map and has no player to make a god (the remake's own)
+        if (fog is not null)
+        {
+            fog.Selected = setup.RevealsMap ? 1 : 0;
+            fog.Enabled = !setup.Watching;
+        }
+        if (god is not null)
+        {
+            god.Selected = setup.GodMode;
+            god.Enabled = !setup.Watching;
+        }
         PlaceMarkers();
         if (ready is not null)
         {
@@ -410,7 +419,7 @@ public sealed partial class FreeGamePanel : Control
         bool inRange = setup.InRange(r), active = setup.Active(r);
         if (row.Type is not null)
         {
-            row.Type.Selected = r == 0 ? 0 : setup.TypeEntry(r);
+            row.Type.Selected = setup.TypeEntry(r);
             row.Type.Enabled = inRange;
         }
         if (row.Tribe is not null)

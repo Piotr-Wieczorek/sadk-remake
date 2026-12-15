@@ -11,7 +11,8 @@
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/sadk/skin.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
-// the player colour table (g_PlayerColors as scripts/menu.cfg sets it; 8 × 1, set by core.game's character layer)
+// the player colour table (g_PlayerColors as scripts/menu.cfg sets it, then core.game's colours, PlayerPalette; one texel per
+// colour index, set by core.game's character layer)
 global uniform sampler2D sadk_player_colors : filter_nearest, repeat_disable;
 varying vec3 world_pos;
 
@@ -19,7 +20,7 @@ varying vec3 world_pos;
 // (Render_GetPlayerColorOrWhite S 006d8d00).
 vec3 character_owner_colour(float owner) {
 	int i = int(round(owner));
-	return i < 0 || i > 7 ? vec3(1.0) : texelFetch(sadk_player_colors, ivec2(i, 0), 0).rgb;
+	return i < 0 || i >= textureSize(sadk_player_colors, 0).x ? vec3(1.0) : texelFetch(sadk_player_colors, ivec2(i, 0), 0).rgb;
 }
 
 // The instance time of COLOR.g, COLOR.b (CharacterInstance: 2 × g + b, on the presentation clock as sadk_time; a character

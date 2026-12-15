@@ -256,6 +256,47 @@ public static class HexGrid
     }
 
     /// <summary>
+    /// The straight line of cells from <paramref name="a"/> to <paramref name="b"/> (the remake's own; the editor's routes):
+    /// <see cref="Distance(MapPos, MapPos)"/> + 1 cells, each the next one's neighbour, the cells whose centres lie nearest to
+    /// the points at equal steps along the line between the two centres. The grid's rows are offset by half a cell on odd rows
+    /// (<see cref="Step(MapPos, int, int)"/>), so the line is taken in cube coordinates (<c>q = x − (y − (y &amp; 1)) / 2</c>,
+    /// <c>r = y</c>), where a straight line on the map stays straight; a point exactly between two cells goes to the same side
+    /// all along (a fixed nudge of the ends), so the line from b to a is the reverse of the one from a to b only where no point
+    /// falls on such a tie.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public static List<MapPos> Line(MapPos a, MapPos b)
+    {
+        var cells = new List<MapPos>();
+        Line(a, b, cells);
+        return cells;
+    }
+
+    /// <summary>
+    /// <see cref="Line(MapPos, MapPos)"/> into <paramref name="cells"/>, which it clears first (no allocation per line).
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public static void Line(MapPos a, MapPos b, List<MapPos> cells)
+    {
+        cells.Clear();
+        int n = Distance(a, b);
+        // cube coordinates of both ends, nudged so that no point lies exactly on a boundary between cells
+        double aq = a.X - (a.Y - (a.Y & 1)) / 2 + 1e-6, ar = a.Y + 2e-6;
+        double bq = b.X - (b.Y - (b.Y & 1)) / 2 + 1e-6, br = b.Y + 2e-6;
+        for (int i = 0; i <= n; i++)
+        {
+            double t = n == 0 ? 0 : (double)i / n;
+            double q = aq + (bq - aq) * t, r = ar + (br - ar) * t, s = -q - r;
+            double rq = Math.Round(q), rr = Math.Round(r), rs = Math.Round(s);
+            double dq = Math.Abs(rq - q), dr = Math.Abs(rr - r), ds = Math.Abs(rs - s);
+            if (dq > dr && dq > ds) rq = -rr - rs;
+            else if (dr > ds) rr = -rq - rs;
+            int y = (int)rr;
+            cells.Add(new MapPos((int)rq + (y - (y & 1)) / 2, y));
+        }
+    }
+
+    /// <summary>
     /// The neighbours in direction order 0..5, the order of the A* scan and of the shore and border tests
     /// (S 00676700, map-resources.md §3.1).
     /// </summary>

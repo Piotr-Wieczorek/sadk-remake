@@ -110,6 +110,7 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
             Intents,
             bodySize);
         view.SetupDialog.Registry = rc.Registry;
+        view.SetupDialog.Palette = PlayerPalette.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
 

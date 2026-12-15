@@ -13,7 +13,7 @@ namespace Core.Game.MapScript;
 /// on. Refused while no cinematic runs. The original has no such command: offline the screen calls both directly; in a
 /// network match no cinematic runs in the original (the scripts have no <c>logic</c> there).
 /// </summary>
-[GameCommand("core.game.cinematicfinished")]
+[GameCommand("core.game.cinematicfinished", Watcher = true)]
 public sealed record CinematicFinished : IGameCommand
 {
     public CommandResult Validate(CommandContext ctx) =>

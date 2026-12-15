@@ -10,7 +10,14 @@ extends EditorExportPlugin
 ##   code does not load: "cannot load its code: bin/<Mod>.dll not found in the mod", the maintainer's tester, 2026-12-11);
 ## - sdk/: README.md, definitions.md, Mod.props, the example mod and Godot's source generator, which the game also runs over
 ##   source mods' client parts (docs/remake/mods.md §7.1); and the documentation of the packages the SDK references from data_
-##   (Godot, Harmony), next to their dlls.
+##   (Godot, Harmony), next to their dlls;
+## - LICENSE.txt, the remake's licence, and licenses/: THIRD-PARTY-NOTICES.md (what the game includes by others, under which
+##   licence), MoonSharp.txt (the Lua runtime's, src/Sadk.Lua/LICENSE) and Godot.txt (the engine's licence, its components'
+##   copyrights and their licence texts, as this Godot names them).
+## On macOS the export is the app bundle (SAdK Remake.app: the executable, its .pck and a data_ folder per architecture) and
+## the game folders lie beside it, where Boot.GameFolder looks for them; the bundle is signed when Godot wrote it, so nothing
+## is added inside it (the packages' documentation is left out there), and an export to a .zip or .dmg, which would hold the
+## bundle alone, is refused.
 ## The game's own folders and mods are replaced; settings.xml, profiles/ and mods the player added stay. A problem is an error
 ## of the export (tools/export-game.sh stops on it).
 ## GDScript, not C#: an editor plugin in C# loads only once the game's assembly is built, and an export from a fresh checkout
@@ -30,14 +37,16 @@ const SOURCE_MODS: Array[String] = [
 const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer"]
 
 var _path := ""
+var _macos := false
 
 
 func _get_name() -> String:
 	return "SAdK game folders"
 
 
-func _export_begin(_features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
 	_path = path
+	_macos = features.has("macos")
 
 
 func _export_end() -> void:
@@ -50,19 +59,23 @@ func _export_end() -> void:
 	elif not exe.is_absolute_path():
 		exe = project.path_join(exe)
 	_path = ""
-	for problem in fill(project, exe.get_base_dir().simplify_path()):
+	if _macos and exe.get_extension() != "app":
+		push_error("export: %s: export the macOS game to a .app, the game folders lie beside it" % exe.get_file())
+		return
+	for problem in fill(project, exe.get_base_dir().simplify_path(), _macos):
 		push_error("export: " + problem)
 
 
 ## Fills the export folder target from the game project (src/Sadk.Game) and the repository around it; returns the problems.
-func fill(project: String, target: String) -> PackedStringArray:
+## bundle: the export is a macOS app bundle in target (its data_ folders inside it, left as they are).
+func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var repo := project.path_join("../..").simplify_path()
 	var built := project.path_join("mods")
 	var mods := target.path_join("mods")
 
 	# the game's own copies go first: an export updated in place keeps nothing of the last one's
-	for dir in ["engine", "base", "sdk"]:
+	for dir in ["engine", "base", "sdk", "licenses"]:
 		_delete(target.path_join(dir))
 	for id in RETIRED_MODS:
 		_delete(mods.path_join(id))
@@ -119,7 +132,21 @@ func fill(project: String, target: String) -> PackedStringArray:
 		problems.append("%s is missing: the SDK has no source generator" % generator)
 	print("export: sdk/")
 
-	# the packages' documentation beside their dlls in data_ (Godot writes that folder before the export plugins end)
+	DirAccess.make_dir_recursive_absolute(target.path_join("licenses"))
+	for pair in [["LICENSE", "LICENSE.txt"], ["THIRD-PARTY-NOTICES.md", "licenses/THIRD-PARTY-NOTICES.md"],
+			["src/Sadk.Lua/LICENSE", "licenses/MoonSharp.txt"]]:
+		if DirAccess.copy_absolute(repo.path_join(pair[0]), target.path_join(pair[1])) != OK:
+			problems.append("%s could not be copied" % pair[1])
+	var godot := FileAccess.open(target.path_join("licenses/Godot.txt"), FileAccess.WRITE)
+	godot.store_string(_godot_licences())
+	godot.close()
+	print("export: LICENSE.txt, licenses/")
+
+	# the packages' documentation beside their dlls in data_ (Godot writes that folder before the export plugins end); not
+	# in a macOS bundle, which a file added after its signature would break
+	if bundle:
+		print("export: the packages' documentation is left out (inside the signed app bundle)")
+		return problems
 	var data := ""
 	for dir in _list(target, true):
 		if dir.begins_with("data_"):
@@ -138,6 +165,24 @@ func fill(project: String, target: String) -> PackedStringArray:
 					DirAccess.copy_absolute(dll.get_basename() + ".xml", data.path_join("0Harmony.xml"))
 	print("export: %s/ documentation" % data.get_file())
 	return problems
+
+
+## Godot's licence as the engine gives it: its own text, then every component it includes with its copyrights and licence,
+## then the texts of those licences.
+func _godot_licences() -> String:
+	var out := "Godot Engine %s\n\n%s\n" % [Engine.get_version_info()["string"], Engine.get_license_text()]
+	out += "\nThird-party components of the engine\n====================================\n"
+	for component in Engine.get_copyright_info():
+		out += "\n%s\n" % component["name"]
+		for part in component["parts"]:
+			for line in part["copyright"]:
+				out += "  Copyright (c) %s\n" % line
+			out += "  License: %s\n" % part["license"]
+	out += "\nLicence texts\n=============\n"
+	var texts := Engine.get_license_info()
+	for name in texts:
+		out += "\n%s\n\n%s\n" % [name, texts[name]]
+	return out
 
 
 ## A mod project as a source mod in mods (src/Sdk/README.md "Source mods"): mod.xml with its built simulation assembly

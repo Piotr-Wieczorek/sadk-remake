@@ -30,7 +30,7 @@ public sealed class OptionsPanelTests
         return new OptionTargets
         {
             Render = new RenderSettings(), Window = new WindowSettings(), Audio = new AudioSettings(), Network = new NetworkSettings(),
-            Interface = new InterfaceSettings(), User = user, LobbyExists = lobby, DisplaySize = (1600, 900),
+            Interface = new InterfaceSettings(), Update = new UpdateSettings(), User = user, LobbyExists = lobby, DisplaySize = (1600, 900),
         };
     }
 
@@ -378,6 +378,7 @@ public sealed class OptionsPanelTests
             SettingsSchema.Of<T>().Settings.Select(s => s.Name).Except(except).Select(n => $"{typeof(T).Name}.{n}");
         var expected = Of<RenderSettings>(EngineOptions.NotShownRender.ToArray())
             .Concat(Of<WindowSettings>()).Concat(Of<AudioSettings>()).Concat(Of<InterfaceSettings>())
+            .Concat(Of<UpdateSettings>(nameof(UpdateSettings.Skipped)))
             .Append(EngineOptions.Language).Append(EngineOptions.Preset)
             .Concat(Actions.Select(a => "input:" + a))
             .Concat(Mods().Declarations.Select(d => d.Name).Except(CoreGameSettings.NotShown))
@@ -456,7 +457,7 @@ public sealed class OptionsPanelTests
         Assert.Equal(new[] { "barLandscape", "barObjects", "barShadows", "barWater" }, bars["graphics"]);
         Assert.Equal(new[] { "barAudio" }, bars["audio"]);
         Assert.Equal(new[] { "barInput", "barKeys", "barKeys_core_game" }, bars["keys"]);
-        Assert.Equal(new[] { "barInterface", "barGame", "barExample" }, bars["game"]);
+        Assert.Equal(new[] { "barInterface", "barUpdates", "barGame", "barExample" }, bars["game"]);
         Assert.Equal("!VIDEO", plan.Tabs[0].Bars[0].Element("desc")!.Element("text")!.Attribute("content")!.Value);
         Assert.Contains(plan.Tabs[0].Bars[0].Descendants(), e => e.Name.LocalName == "cVideoMode");
         // the original's input controls in their original order, core.game's own after them
@@ -464,7 +465,7 @@ public sealed class OptionsPanelTests
         var input = keys.Bars[0].Element("inputBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "sScrollSpeed", "cInvertScrolling", "cBorderScrolling", "cSmartCursor", "cFreeCamera", "modcore_game_camera_style", "modcore_game_camera_zoom" }, input);
         // the example mod's startup switch under the note
-        var example = plan.Tabs.Single(t => t.Name == "game").Bars[2].Element("exampleBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
+        var example = plan.Tabs.Single(t => t.Name == "game").Bars.Single(b => b.Name.LocalName == "barExample").Element("exampleBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
         Assert.Equal(new[] { "noteStartup0", "modexample_switch" }, example);
         // core.game's network settings on a tab of their own: the callsign and the host port as edit fields, the public switch
         var multiplayer = plan.Tabs.Single(t => t.Name == "multiplayer").Bars.Single().Descendants()

@@ -17,16 +17,9 @@
 //   - light(): vec4 o = sadk_blend_light(light (linear), texture colour (linear), alpha, fog, v_blend_dst);
 //     DIFFUSE_LIGHT = o.rgb; ALPHA = o.a
 // and hands the texture colour, alpha and fog from fragment() to light() through varyings.
+// (gamma_add.gdshaderinc is the same for the additive state.)
+#include "vfs://shaders/sadk/srgb.gdshaderinc"
 varying vec3 v_blend_dst;
-
-// sRGB encoding and decoding, as Godot's output transform applies them (linear_to_srgb / srgb_to_linear)
-vec3 sadk_srgb_encode(vec3 c) {
-	c = clamp(c, vec3(0.0), vec3(1.0));
-	return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThan(c, vec3(0.0031308)));
-}
-vec3 sadk_srgb_decode(vec3 c) {
-	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
-}
 
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 render_mode blend_mix;

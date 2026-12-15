@@ -161,7 +161,8 @@ public sealed class CharacterLibrary
     public PaletteAtlas Atlas { get; }
 
     /// <summary>
-    /// The player colour table (<c>g_PlayerColors</c> as <c>scripts/menu.cfg</c> sets it).
+    /// The player colour table in the world, by colour index (<see cref="PlayerPalette"/>: <c>g_PlayerColors</c> as
+    /// <c>scripts/menu.cfg</c> sets it, then core.game's colours).
     /// </summary>
     public float[][] PlayerColours { get; }
 
@@ -194,10 +195,8 @@ public sealed class CharacterLibrary
         foreach (var p in Settings.Problems) Report(p);
         shaderMap = ShaderMap.Of(rc);
         Atlas = new PaletteAtlas();
-        string? menu = null;
-        if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e) menu = System.Text.Encoding.Latin1.GetString(rc.Vfs.ReadAllBytes(e));
-        else Report("game/scripts/menu.cfg: missing; the player colours keep the program image's values");
-        PlayerColours = SettlerColours.PlayerColours(menu);
+        if (rc.Vfs.Find("game/scripts/menu.cfg") is null) Report("game/scripts/menu.cfg: missing; the player colours keep the program image's values");
+        PlayerColours = PlayerPalette.Of(rc).World.Select(c => new[] { c.R, c.G, c.B }).ToArray();
     }
 
     /// <summary>

@@ -33,7 +33,7 @@ public static class CharacterInstance
     /// </summary>
     public static Color Colour(int owner, (int X, int Y)? palette, float speed, double? time = null)
     {
-        float o = owner is >= 0 and <= 7 ? owner : -1;
+        float o = owner >= 0 ? owner : -1;
         if (palette is null && time is { } t)
         {
             var (hi, lo) = Split(t);

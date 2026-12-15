@@ -143,7 +143,7 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
 /// mode (<see cref="GodModeSystem"/>) of a player on or off; <c>Player</c> −1 is the sender. Refused in a network match
 /// (<see cref="MatchSetup.Network"/>), as every debug command is, and for a player that is not active.
 /// </summary>
-[GameCommand("core.game.debug.godmode")]
+[GameCommand("core.game.debug.godmode", Watcher = true)]
 public sealed record DebugGodMode(int Player = -1, bool On = true) : IGameCommand
 {
     public CommandResult Validate(CommandContext ctx)

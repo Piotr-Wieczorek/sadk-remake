@@ -353,7 +353,9 @@ triangles the map has, and *Copies turned by* names the turns.
 
 **Mirror** has two ways of working, chosen under **What to do**:
 
-* **Make the map fair** copies one part onto the others. Choose a **symmetry** from the shortcuts (left | right, top | bottom, half turn, quarters, a tilted line, tilted quarters). The line
+* **Make the map fair** copies one part onto the others. Choose a **symmetry** from the shortcuts (left | right, top | bottom, half turn, quarters, a tilted line, tilted quarters),
+  or by its rows: the number of **players** (2 to 6), whether the copies are **mirrored or turned**, and the angle of the **lines**. Five players are
+  turned by 72°, which the grid cannot do exactly: each copied place takes the nearest cell, and the corners a turned copy cannot reach stay as they are. The line
   has to lie on the grid of cells: the dialog offers the ways that fit and recommends the one that is exact on your map. The **Players** table says
   which player number each copied start position gets. Choose what the copy applies to: start positions, harbours and ship routes, and the environment zones.
   **Smooth the seam** evens the heights over so many cells on either side of the border between the original and its copies, so that no step shows.

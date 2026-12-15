@@ -1,5 +1,6 @@
 using Core.Game.AI;
 using Core.Game.AI.Save;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
@@ -123,7 +124,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
             var p = Players[i];
             if (!p.Active || p.Kind != SlotKind.Computer || players[i].Active || i >= starts.Count) continue;
             int raw = i < setup.Slots.Count ? setup.Slots[i].AiLevel : 0;
-            ActivateComputer(p, starts[i], raw switch { 1 => 2, 2 => 3, _ => 1 });
+            ActivateComputer(p, starts[i], World.Registry is { } registry ? AiLevels.ProfileId(registry, raw) : 1);
         }
     }
 }

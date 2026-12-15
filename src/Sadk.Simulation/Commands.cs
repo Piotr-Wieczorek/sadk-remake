@@ -16,7 +16,7 @@ namespace Core.Game;
 /// clock, the command is refused instead (game-commands.md §9).
 /// </para>
 /// </remarks>
-[GameCommand("core.game.speed", Original = 0x20023)]
+[GameCommand("core.game.speed", Original = 0x20023, Watcher = true)]
 public sealed record SetGameSpeed(int Speed) : IGameCommand
 {
     public CommandResult Validate(CommandContext ctx) => Speed >= 1 ? CommandResult.Ok : CommandResult.Refused("speed-below-1");
