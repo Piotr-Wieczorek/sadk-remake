@@ -417,6 +417,10 @@ public sealed partial class MatchView : Node3D
             if (renderer.Layer<Characters.CharacterLayer>() is { } characterLayer)
                 foreach (var _ in characterLayer.Prepare(tribes, world.Registry))
                     if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.Characters.Key, 0f);
+            // and every good's and tool's visual, so none is built when it first shows
+            if (renderer.Layer<Goods.ItemLayer>() is { } itemLayer)
+                foreach (var _ in itemLayer.Prepare())
+                    if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.Characters.Key, 0f);
         }
         // what the parts installed from here on share
         var c = new MatchContext

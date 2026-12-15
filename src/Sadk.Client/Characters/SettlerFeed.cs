@@ -185,10 +185,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     if (buildings.Remove(r.Id.Value)) KeysChanged(w => workplaces.TryGetValue(w, out long b) && b == r.Id.Value, tick);
                     break;
                 case EntityAdded a when a.Kind == EntityKind.Settler:
-                    Add(a, tick);
+                    using (FrameProfile.Time("settlers.add")) Add(a, tick);
                     break;
                 case SettlerLookChanged l:
-                    Relook(l, tick);
+                    using (FrameProfile.Time("settlers.relook")) Relook(l, tick);
                     break;
                 case StreetAdded sa:
                     Evasion.StreetAdded(sa);

@@ -238,11 +238,13 @@ public sealed class WorldFeeds : IDisposable
     public void Sample(IWorldView world)
     {
         if (renderer is null || map is null) return;
-        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(world, layer, map);
-        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(world, characters, map.Geometry);
-        goods?.Sample(world);
-        Buildings.Sample(world);
-        buoyFires?.Sample(world);
+        using (FrameProfile.Time("sample.growth"))
+            if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(world, layer, map);
+        using (FrameProfile.Time("sample.animals"))
+            if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(world, characters, map.Geometry);
+        using (FrameProfile.Time("sample.goods")) goods?.Sample(world);
+        using (FrameProfile.Time("sample.buildings")) Buildings.Sample(world);
+        using (FrameProfile.Time("sample.buoys")) buoyFires?.Sample(world);
     }
 
     /// <summary>

@@ -1219,7 +1219,14 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
   2–4 ms ([sim-boundary.md](sim-boundary.md) §4.3), off the frame since the simulation thread. The characters had the
   same hitch (a settler type's skeleton baked with all its clips when the first one appeared, half a second on a slow
   machine): the load now prepares every settler, pack ox and ship type of the match's tribes and every animal type
-  (`CharacterLayer.Prepare`, sadk-remake d6b6cb3) under "Loading characters".
+  (`CharacterLayer.Prepare`, sadk-remake d6b6cb3) under "Loading characters": with the settlers' colours, and every settler
+  type the character settings draw for a tribe (the carriers, builders and workers, which the tribe's goods and jobs do not
+  list), and every good's and tool's visual (`ItemLayer.Prepare`). Measured on MP_6P_ship_ahoi (Faithful, integrated
+  graphics, 2026-12-15) before: the first carrier 85 ms (its files, the colours' ramp tables read back from the graphics
+  processor), the first builder 37–63 ms (its tool's model and the item shader's compile), the first goods 40–65 ms
+  (their surfaces read back from video memory, `MeshGetSurface`), and every few seconds 23–70 ms while an animal left a
+  region as the last of its look (its batch's drawing instance freed); after: none of these, and the match loads in 4.0–5.0 s
+  instead of 3.7–3.9 s.
 - **Garbage**: while orbiting at Low the rebuilds allocate about 257 MB/s (3 MB/s with a still camera), about 46
   collections a second with the longest pause per window around 5.5 ms (p50) and up to 25 ms; the remaining terrain
   spikes coincide with them. Exact-size arrays passed as spans halve the allocation but made the worst frame about

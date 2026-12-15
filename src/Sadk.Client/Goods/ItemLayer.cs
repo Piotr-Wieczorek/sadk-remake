@@ -165,6 +165,21 @@ public sealed partial class ItemLayer : IMapLayer
     public IEnumerable<ItemRecord> Records => records.Values;
     public ItemSettings? Settings => settings;
 
+    /// <summary>
+    /// The visual of every item type (the goods and the settlers' tools), built now, while the match loads: its model, texture
+    /// and material, whose shader is compiled with the first. Without it a type is built when it first shows, in the middle
+    /// of a frame (40 ms for the first tool on integrated graphics). Yields each type's name; nothing without a shown map.
+    /// </summary>
+    public IEnumerable<string> Prepare()
+    {
+        if (settings is null || visuals is null) yield break;
+        foreach (var type in settings.Types)
+        {
+            visuals.Get(type);
+            yield return type.Name;
+        }
+    }
+
     public ItemRecord? Get(long id) => records.GetValueOrDefault(id);
 
     /// <summary>

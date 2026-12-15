@@ -132,7 +132,7 @@ public sealed class ItemVisuals
                 int s = surface++;
                 if (p.Material is null) continue;                          // helper meshes, never drawn
                 if (!mesh.IsValid) mesh = RenderingServer.MeshCreate();
-                RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), s));
+                model.AddSurfaceTo(mesh, m.Name, s);
                 RenderingServer.MeshSurfaceSetMaterial(mesh, surfaces, mat.GetRid());
                 bounds = surfaces == 0 ? arrayMesh.GetAabb() : bounds.Merge(arrayMesh.GetAabb());
                 surfaces++;

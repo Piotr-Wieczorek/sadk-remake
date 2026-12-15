@@ -269,7 +269,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
                 mat.SetShaderParameter("receive_shadow", true);
                 set.Materials.Add(mat);
                 if (!set.Mesh.IsValid) set.Mesh = RenderingServer.MeshCreate();
-                RenderingServer.MeshAddSurface(set.Mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), si));
+                model.AddSurfaceTo(set.Mesh, m.Name, si);
                 RenderingServer.MeshSurfaceSetMaterial(set.Mesh, surfaces++, mat.GetRid());
                 set.Bounds = first ? arrayMesh.GetAabb() : set.Bounds.Merge(arrayMesh.GetAabb());
                 first = false;

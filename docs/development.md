@@ -76,6 +76,15 @@ of video memory a minute of panning, zoomed out over MP_6P_ship_ahoi, all of it 
 collection. A Godot collection a builder fills and hands to Godot (the arrays of a surface) is disposed after the call
 (`using var`). Only what the layer made and shares with no one is disposed: a library's shared mesh is not.
 
+Nothing on a frame's path reads data back from the graphics processor or frees a drawing instance. `RenderingServer.MeshGetSurface`
+and `Texture2D.GetImage` copy from video memory and wait for the graphics processor to finish its frame (up to 65 ms on
+integrated graphics); a surface is added from the model's CPU data instead (`ModelAsset.AddSurfaceTo`), a picture read
+while the match loads. `RenderingServer.FreeRid` of a drawing instance waited about 30 ms the same way (an emptied
+character batch is kept for reuse instead, `CharacterLayer.LeaveBatch`). And nothing a match can show is loaded when it
+first shows: the match's load prepares the buildings, characters, settler colours, goods and tools
+(`BuildingLayer.Prepare`, `CharacterLayer.Prepare`, `ItemLayer.Prepare`); a type built mid-frame read its files and
+compiled its shader there (40 to 85 ms). The `SLOW FRAME` line's parts (`--stats`) name such a hitch.
+
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,

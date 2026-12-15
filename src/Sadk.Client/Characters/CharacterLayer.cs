@@ -409,9 +409,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     /// <summary>
     /// The visuals of every character a match of <paramref name="tribes"/> can show, built now (renderer.md §10.5, as
-    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): each tribe's settlers (its goods and jobs that are
-    /// settlers, named as <see cref="SettlerFeed.SpecOf"/> names them, the pack ox among them) and its ship, and every animal
-    /// type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
+    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): the settlers' colours, each tribe's settlers (its
+    /// goods and jobs that are settlers, the pack ox among them, and every other good with a settler type that the character
+    /// settings draw for the tribe: carriers, builders, workers; named as <see cref="SettlerFeed.SpecOf"/> names them) and its
+    /// ship, and every animal type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
     /// time one appears, reading its files and baking its clips in the middle of a frame (half a second for one settler type
     /// on a slow machine). The original reads its character definitions under "Loading characters"
     /// (<c>CCharacterMgr::LoadCharacterDefs</c> S 00694c00); preparing the visuals there is the remake's. Yields each type's
@@ -420,6 +421,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public IEnumerable<string> Prepare(IEnumerable<RegistryEntry> tribes, Sadk.Engine.Registry.Registry? registry)
     {
         if (map is null || library is null) yield break;
+        // the settlers' colours with their ramp tables, which the first settler's palette would otherwise read mid-frame
+        _ = library.Colours;
+        yield return "settler colours";
         var done = new HashSet<(string, string)>();
         foreach (var t in tribes)
         {
@@ -432,6 +436,18 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
                 library.Get(spec.Family, spec.Type);
                 yield return $"{spec.Family} {spec.Type}";
             }
+            // every other settler the tribe draws (the carriers, builders and every building's worker are in neither list):
+            // each good with a settler type that settler_config.xml has a character for under the tribe's name
+            if (registry is not null && registry.TryGetKind(BaseKinds.Good, out _))
+                foreach (var e in registry.Entries(BaseKinds.Good))
+                {
+                    if (e.Definition is not GoodDef { SettlerType: not SettlerType.None } good) continue;
+                    var spec = SettlerFeed.SpecOf(good, t, 0);
+                    if (spec.Family == CharacterFamily.Settler && library.Settings.Settler(spec.Type) is null) continue;
+                    if (!done.Add((spec.Family, spec.Type))) continue;
+                    library.Get(spec.Family, spec.Type);
+                    yield return $"{spec.Family} {spec.Type}";
+                }
             if (done.Add((CharacterFamily.Ship, tribe.Name)))
             {
                 library.Get(CharacterFamily.Ship, tribe.Name);
@@ -983,15 +999,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         r.Batch = b;
     }
 
-    // the record leaves its batch's members; a batch without members goes
+    // the record leaves its batch's members; a batch left without members stays, drawing nothing, for the next character of
+    // its look, level and region: freeing its drawing instance waited for the rendering server, 30 ms on integrated graphics
+    // each time an animal or a settler left a region as the last of its look (the batches go with Clear)
     void LeaveBatch(CharacterRecord r)
     {
         if (r.Batch is not { } b) return;
         r.Batch = null;
         b.Leave();
-        if (b.Members > 0) return;
-        b.Free();
-        batches.Remove((b.Look, b.Level, b.Region));
     }
 
     void Slot(CharacterRecord r)
