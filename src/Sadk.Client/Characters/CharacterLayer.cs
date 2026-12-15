@@ -823,10 +823,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public event Action? Framed;
 
     // CharacterMovement::Update S 006c57b0, its effect part, for the drawn figures: on an explored cell (+0x04) with the speed
-    // flag, the SettlerSpeed effect at the frame's position (+0x58) turned with the figure (+0x64) emits while the step runs
-    // (progress >= 0) and pauses while it stands (SetEmitterLooping); without the flag or explored cell it is stopped at once
-    // (Stop(true)) and started again when wanted (StartByName, active, emitting). A figure out of view stops it too
-    // [inferred: the original updates only the figures it draws]
+    // flag the effect runs (StepSpeedEffect); without the flag or explored cell it is stopped at once (Stop(true)) and started
+    // again when wanted (StartByName, active, emitting). A figure out of view stops it too [inferred: the original updates only
+    // the figures it draws]
     void UpdateSpeedEffect()
     {
         if (speedy.Count == 0) return;
@@ -837,22 +836,38 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         {
             if (r.Drawn && r.Explored && r.SpeedFlag)
             {
-                if (!r.Moving)
-                {
-                    r.SpeedFx?.SetEmitting(false, now);
-                    continue;
-                }
                 var at = new Transform3D(EffectEmitter.RotationOf(r.Transform.Basis), r.FramePosition);
-                if (r.SpeedFx is null) r.SpeedFx = particles?.Start("SettlerSpeed", null, at);
-                else
-                {
-                    r.SpeedFx.TurnTo(at);
-                    r.SpeedFx.SetEmitting(true, now);
-                }
+                r.SpeedFx = StepSpeedEffect(particles, r.SpeedFx, r.Moving, at, now);
                 continue;
             }
             StopSpeedEffect(r);
         }
+    }
+
+    /// <summary>
+    /// One frame of a figure's <c>SettlerSpeed</c> effect while it is wanted (drawn, on an explored cell, with the speed flag;
+    /// <c>CharacterMovement::Update</c> S 006c57b0, its effect part): at the frame's position (<c>+0x58</c>) turned with the
+    /// figure (<c>+0x64</c>) it emits while the step runs (progress &gt;= 0) and pauses while the figure stands
+    /// (<c>SetEmitterLooping</c>). Returns the handle to keep.
+    /// <para>
+    /// The figure holds its effect while it stands (the particle layer parks a held emitter, it never frees it); a handle that
+    /// is no longer <see cref="IEffectHandle.Alive"/> all the same (the shown map cleared, or a mod's particle service that
+    /// frees its own way) is dropped and the effect started anew, never touched: a freed node throws
+    /// <c>ObjectDisposedException</c>, which would cost every frame the figure walks the rest of its work.
+    /// </para>
+    /// </summary>
+    public static IEffectHandle? StepSpeedEffect(IParticles? particles, IEffectHandle? fx, bool moving, Transform3D at, double now)
+    {
+        if (fx is { Alive: false }) fx = null;
+        if (!moving)
+        {
+            fx?.SetEmitting(false, now);
+            return fx;
+        }
+        if (fx is null) return particles?.Start("SettlerSpeed", null, at);
+        fx.TurnTo(at);
+        fx.SetEmitting(true, now);
+        return fx;
     }
 
     readonly List<CharacterRecord> speedScratch = new();

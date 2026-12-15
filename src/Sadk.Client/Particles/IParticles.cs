@@ -15,7 +15,8 @@ public interface IParticles
     /// <summary>
     /// Starts an effect by name (<c>Particles::StartByName</c> S 00696620) at a position in its owner's space (in world space
     /// without an owner), started at <paramref name="startedAt"/> (now when null). Null when it is not started: no map, the
-    /// particles off, an unknown effect, or the budget spent.
+    /// particles off, an unknown effect, or the budget spent. The caller holds the effect until it lets it go with
+    /// <see cref="Stop"/> (<see cref="IEffectHandle"/>); a fire-and-forget effect is a <see cref="OneShot"/>.
     /// </summary>
     IEffectHandle? Start(string effect, Node3D? owner, Vector3 position, double? startedAt = null);
 

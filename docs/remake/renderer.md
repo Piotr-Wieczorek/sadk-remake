@@ -1844,7 +1844,10 @@ per-frame work on the GPU. The viewer keeps a CPU emitter of its own (`src/Sadk.
 an `ArrayMesh` per emitter per frame); the game does not use it.
 
 - **Owners**: an emitter is a handle owned by a render object (building fires, buffs, clip events, effect movies,
-  projectiles) or fire-and-forget (strikes, impacts, demolition dust); an owner's removal stops or frees its emitters.
+  projectiles, a settler's speed, a carrier's wake) or fire-and-forget (strikes, impacts, demolition dust); an owner's
+  removal stops or frees its emitters. The layer frees only an emitter its owner let go (PA §3.8: `CullAndSortEmitters`
+  deletes only `autoDelete` 0/1, `Particles::Stop` lets go): one the owner holds stays, paused or run out, so a held
+  handle is always valid.
 
 ### 16.1 As built [implemented, sadk-remake fd8bd29]
 
@@ -1852,6 +1855,11 @@ an `ArrayMesh` per emitter per frame); the game does not use it.
   frees them when done; one `GpuParticles3D` per emitter of an effect (`EffectEmitter`), set up once from its `.pfx`
   by `EmitterSetup` (pool, drawn share, pass, builder switches, the box every particle stays in, a one-shot's
   length); `EmitterBudget` keeps the caps per effect and in all.
+- **Life** (`EmitterLife`): an emitter is attached to its owner from the start until `Stop` lets it go (immediate:
+  any effect; otherwise one with `maxLoops > 0`; `OneShot` and a movie's keyframe let go at once). Once nothing of it
+  shows (`EndsAt`), a let-go emitter is freed and a held one is parked: hidden, so Godot neither processes nor draws it,
+  and outside the budget, until its owner makes it emit again and the budget has room. The original keeps updating a
+  held emitter in view to the same picture, and never deletes a let-go one that shows no particle again [inferred].
 - **Process shader**: `pfx_process.gdshader` computes each particle from the time since the start, without
   accumulation: the original's stagger, life time, draws per cycle, `maxLoops`, emit window and curved velocity
   (`Restart`, `Particle::Update` and `ApplyCurves`, PA §3.4 to §3.7).

@@ -111,14 +111,15 @@ public sealed class EmitterBudget
     public int Of(string effect) => perEffect.GetValueOrDefault(effect);
 
     /// <summary>
-    /// Takes room for an emitter of <paramref name="amount"/> particles; false (counted) when the effect or the total is
-    /// full.
+    /// Takes room for an emitter of <paramref name="amount"/> particles; false when the effect or the total is full, counted
+    /// in <see cref="Refused"/> unless <paramref name="counted"/> is false (a parked emitter that waits for room to show
+    /// again asks every frame).
     /// </summary>
-    public bool TryTake(string effect, int amount)
+    public bool TryTake(string effect, int amount, bool counted = true)
     {
         if (Of(effect) >= EmittersPerEffect || (long)ParticlesInUse + amount > Particles)
         {
-            Refused++;
+            if (counted) Refused++;
             return false;
         }
         perEffect[effect] = Of(effect) + 1;
