@@ -168,9 +168,10 @@ public sealed class ShapingNavyTests
 
     /// <summary>
     /// The route search follows the DnG map converter's costs (<see cref="RouteSearch"/>): each route of the map taken away and
-    /// found again between its two exits is a valid route that never enters an exit that has a route, its cost counted cell by cell
-    /// (<see cref="RouteSearch.StepCost"/> plus a turn wherever the direction changes) is the cost the search names, and it costs
-    /// no more than the map's own route did by the same costs wherever that route is one the search may take.
+    /// found again between its two exits is a valid route that never enters an exit that has a route; the way the search found
+    /// (without the straightening) costs, counted cell by cell (<see cref="RouteSearch.StepCost"/> plus a turn wherever the
+    /// direction changes), what the search names, which is no more than the map's own route did by the same costs wherever that
+    /// route is one the search may take; the straightened route's cells cost no more than that way's without the turns.
     /// </summary>
     [Fact]
     public void RoutesAreFoundAtTheLeastCostOfTheDnGCostSystem()
@@ -197,7 +198,11 @@ public sealed class ShapingNavyTests
             var routed = navy.Harbours.SelectMany(h => h.Exits).Where(e => e.Route.IsValid).Select(e => e.Cell).ToHashSet();
             Assert.All(path.Skip(1).SkipLast(1), c => Assert.DoesNotContain(c, routed));
             var search = new RouteSearch(world, costs, [old[0], old[^1]]);
-            Assert.Equal(found.Cost, Cost(search, costs, path));
+            var way = new RouteSearch(world, costs, [old[0], old[^1]]) { Straighten = false }.Find(old[0], old[^1]);
+            Assert.NotNull(way);
+            Assert.Equal(found.Cost, way!.Cost);
+            Assert.Equal(found.Cost, Cost(search, costs, way.Cells));
+            Assert.True(CellCost(search, path) <= CellCost(search, way.Cells), $"route {old[0]} → {old[^1]}: straightened {CellCost(search, path)} > {CellCost(search, way.Cells)}");
             if (old.Skip(1).SkipLast(1).All(c => search.Enterable(c)))
             {
                 Assert.True(found.Cost <= Cost(search, costs, old), $"route {old[0]} → {old[^1]}: {found.Cost} > {Cost(search, costs, old)}");
@@ -240,6 +245,54 @@ public sealed class ShapingNavyTests
         var taken = navy.Routes[0].Path[0];
         Assert.False(search.Enterable(taken));
     }
+
+    /// <summary>
+    /// Across open water a route is the straight line between its ends (<see cref="RouteSearch.Straighten"/>; the maintainer's
+    /// tester, 2026-12-14), where the search alone bends it into two straight legs along the grid's axes, as many cells long:
+    /// on Ship Ahoi, two cells of open water at an angle between two directions, whose line and every cell around it are open
+    /// water (each costs the base alone). A cell of the line blocked, the route goes round it and stays a valid way.
+    /// </summary>
+    [Fact]
+    public void ARouteAcrossOpenWaterIsAStraightLine()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open(ShipAhoi);
+        var map = world.System<MapSystem>();
+        var probe = new RouteSearch(world, RouteCosts.Default, []);
+        bool OpenWater(MapPos c) => map.InMap(c) && probe.Enterable(c) && probe.StepCost(c) == RouteCosts.Default.Base;
+        // 6 steps in direction 0 and 3 in direction 5: an angle between the two
+        (MapPos A, MapPos B)? pair = null;
+        for (int y = 0; y < map.Height && pair is null; y++)
+            for (int x = 0; x < map.Width && pair is null; x++)
+            {
+                var a = new MapPos(x, y);
+                var b = HexGrid.Step(HexGrid.Step(a, 0, 6), 5, 3);
+                if (HexGrid.Line(a, b).All(c => OpenWater(c) && HexGrid.Neighbours(c).All(OpenWater))) pair = (a, b);
+            }
+        Assert.NotNull(pair);
+        var (from, to) = pair!.Value;
+        var line = HexGrid.Line(from, to);
+
+        var search = new RouteSearch(world, RouteCosts.Default, [from, to]);
+        var straight = search.Find(from, to)!;
+        Assert.Equal(line, straight.Cells);
+        var plain = new RouteSearch(world, RouteCosts.Default, [from, to]) { Straighten = false }.Find(from, to)!;
+        Assert.NotEqual(line, plain.Cells);
+        Assert.Equal(line.Count, plain.Cells.Count);
+        Assert.Equal(plain.Cost, straight.Cost);
+        Assert.Equal(Enumerable.Range(0, 6).First(d => HexGrid.Step(line[^2], d) == line[^1]), straight.Heading);
+
+        var wall = new HashSet<MapPos> { line[line.Count / 2] };
+        var round = search.Find(from, to, -1, wall)!.Cells;
+        Assert.DoesNotContain(line[line.Count / 2], round);
+        Assert.Equal((from, to), (round[0], round[^1]));
+        Assert.Equal(round.Count, round.Distinct().Count());
+        for (int i = 1; i < round.Count; i++) Assert.Equal(1, HexGrid.Distance(round[i - 1], round[i]));
+        Assert.All(round.Skip(1).SkipLast(1), c => Assert.True(search.Enterable(c, wall)));
+    }
+
+    // a path's cells by the search's costs, without the turns: every cell after the first
+    static int CellCost(RouteSearch search, IReadOnlyList<MapPos> path) => path.Skip(1).Sum(search.StepCost);
 
     // a path's cost by the search's costs: every cell after the first, and a turn wherever the direction changes
     static int Cost(RouteSearch search, RouteCosts costs, IReadOnlyList<MapPos> path)

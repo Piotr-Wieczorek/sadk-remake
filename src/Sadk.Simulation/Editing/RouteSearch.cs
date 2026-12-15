@@ -57,8 +57,9 @@ public sealed class RouteCosts
 }
 
 /// <summary>
-/// One leg of a route the search found: its cells from start to end, what they cost and the direction of the last step
-/// (−1 for a leg of one cell).
+/// One leg of a route the search found: its cells from start to end, what the cheapest way the search found costs (its cells
+/// and its turns, <see cref="RouteCosts"/>; the straightened cells, <see cref="RouteSearch.Straighten"/>, cost no more without
+/// the turns) and the direction of the last step (−1 for a leg of one cell).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record RouteLeg(List<MapPos> Cells, int Cost, int Heading);
@@ -87,6 +88,15 @@ public sealed record RouteLeg(List<MapPos> Cells, int Cost, int Heading);
 /// original's costs (<see cref="ShipStepCost"/>). DnG also routes all of a map's connections together, so that they share no
 /// cell at the least total cost; the editor makes one route at a time. [TODO] a "connect all harbours" entry that routes them
 /// together as DnG does.
+/// <para>
+/// <b>Straight lines</b> (<see cref="Straighten"/>; the maintainer's tester, 2026-12-14): on the hex grid a line at an angle
+/// between two of the six directions is a zig-zag, which the turn cost makes dearer than two straight legs of as many cells,
+/// so the search alone bends a route into an L along a hex axis (as DnG's does). After the search each stretch of the way is
+/// replaced by the straight line of cells between its ends (<see cref="HexGrid.Line(MapPos, MapPos)"/>), the longest first,
+/// where the line enters only cells the route may enter, crosses neither itself nor the route before it, and costs no more
+/// without turns than the stretch it replaces: open water gets straight lines at any angle, a way around shallow water or a
+/// coast stays around it.
+/// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class RouteSearch
@@ -111,6 +121,12 @@ public sealed class RouteSearch
     /// <param name="costs">the costs</param>
     /// <param name="ends">the route's own two ends (harbour exits that cost nothing extra)</param>
     /// <param name="own">the cells of the route being reshaped, which do not stop it, or null</param>
+    /// <summary>
+    /// Whether <see cref="Find"/> straightens the way it found (see the class; default true). False gives the search's way
+    /// itself, as DnG's converter lays it.
+    /// </summary>
+    public bool Straighten { get; init; } = true;
+
     public RouteSearch(World world, RouteCosts costs, IEnumerable<MapPos> ends, IReadOnlySet<MapPos>? own = null)
     {
         map = world.System<MapSystem>();
@@ -224,6 +240,74 @@ public sealed class RouteSearch
         var cells = new List<MapPos>();
         for (int s = end; s >= 0; s = parent[s]) cells.Add(CellOf(s));
         cells.Reverse();
-        return new RouteLeg(cells, g[end], end % 7 - 1);
+        if (!Straighten || cells.Count < 3) return new RouteLeg(cells, g[end], end % 7 - 1);
+        var straight = Straightened(cells, target, blocked);
+        return new RouteLeg(straight, g[end], DirectionOf(straight[^2], straight[^1]));
+    }
+
+    /// <summary>
+    /// The way with its stretches replaced by straight lines (see the class): from each cell, the farthest later cell of the way
+    /// whose line may replace the stretch between them, else the next cell. The way itself when a cell would come twice.
+    /// </summary>
+    List<MapPos> Straightened(List<MapPos> way, MapPos target, IReadOnlySet<MapPos>? blocked)
+    {
+        // the turn-free cost of the way's cells (i, j]: sum[j] − sum[i]
+        var sum = new int[way.Count];
+        for (int k = 1; k < way.Count; k++) sum[k] = sum[k - 1] + StepCost(way[k]);
+        var result = new List<MapPos> { way[0] };
+        var used = new HashSet<MapPos> { way[0] };
+        var line = new List<MapPos>();
+        int i = 0;
+        while (i < way.Count - 1)
+        {
+            int next = i + 1;
+            for (int j = way.Count - 1; j > i + 1; j--)
+            {
+                // every cell costs at least the base: a line that long cannot be as cheap
+                if (HexGrid.Distance(way[i], way[j]) * costs.Base > sum[j] - sum[i]) continue;
+                HexGrid.Line(way[i], way[j], line);
+                if (LineMayReplace(line, sum[j] - sum[i], target, blocked, used))
+                {
+                    next = j;
+                    break;
+                }
+            }
+            if (next == i + 1)
+            {
+                if (!used.Add(way[next])) return way;
+                result.Add(way[next]);
+            }
+            else
+                for (int k = 1; k < line.Count; k++)
+                {
+                    used.Add(line[k]);
+                    result.Add(line[k]);
+                }
+            i = next;
+        }
+        return result;
+    }
+
+    // a line from a cell of the way to a later one: every cell after the first new to the route and one it may enter (the
+    // target only as the last), its cells costing no more than the stretch of the way it replaces
+    bool LineMayReplace(List<MapPos> line, int stretchCost, MapPos target, IReadOnlySet<MapPos>? blocked, HashSet<MapPos> used)
+    {
+        int cost = 0;
+        for (int k = 1; k < line.Count; k++)
+        {
+            var c = line[k];
+            if (used.Contains(c)) return false;
+            if (k < line.Count - 1 && (c == target || !Enterable(c, blocked))) return false;
+            cost += StepCost(c);
+            if (cost > stretchCost) return false;
+        }
+        return true;
+    }
+
+    static int DirectionOf(MapPos from, MapPos to)
+    {
+        for (int dir = 0; dir < 6; dir++)
+            if (HexGrid.Step(from, dir) == to) return dir;
+        return -1;
     }
 }

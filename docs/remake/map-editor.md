@@ -1490,7 +1490,13 @@ mode 15).
   costs 1; +2 where a waterway may be built (the game's shallow-water rule with the data's depth, 4000: DnG's
   −4000 measured from the map's water level) or next to land, +1 more next to land; +2 within two cells of the map's edge;
   +12 on or next to another harbour's exit; +1 for each change of direction. So routes keep to deep open water, away from
-  coasts and other harbours, and run straight. It replaces, for the editor, the original route tool's search
+  coasts and other harbours, with few bends. **Straight lines** (the maintainer's tester, 2026-12-14) [implemented:
+  `RouteSearch.Straighten`, `HexGrid.Line`]: a line at an angle between two of the grid's six directions is a zig-zag, which
+  the turn cost makes dearer than two straight legs of as many cells, so the search alone lays an L along the grid's axes
+  (DnG's does too). After the search each stretch of the way is replaced by the straight line of cells between its ends, the
+  longest first, where the line enters only cells a route may enter, crosses neither itself nor the route before it, and costs
+  no more without turns than the stretch: across open water a route runs straight at any angle, a way round shallow water or
+  a coast stays round it. It replaces, for the editor, the original route tool's search
   (`DebugShipRouteTool::AddPoint` S 0078d960 over the navy's route search, `GetStepCost` S 005bb9d0 / S 005bba90:
   1 per cell, 2 next to land or the edge, 12 on a dock, its path read back at random), which hugs coasts; ships in a match
   still search with the original's costs.
