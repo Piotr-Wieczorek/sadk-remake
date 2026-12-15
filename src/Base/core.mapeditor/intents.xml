@@ -6,7 +6,8 @@
      An entry without emit is shown disabled: a part of the draft that is not built yet; so is an entry that opens a dialog
      (emit="core.mapeditor.dialog", params="id=<dialog>") while no dialog of that id is registered (MapEditorParts.Dialogs). An
      entry with check shows the state of an overlay (check="overlay:<id>") or of a screen region (check="region:<id>") as a check
-     box. remakeOnly: offered by the Remake format only (§6.4). The icon bar's entries with mode stay pressed while that mode is active. -->
+     box, or as a radio entry whether one of the editor's settings (check="setting:<name>=<value>") or of the game's interface
+     settings (check="interface:<attribute>=<value>", the attribute of <Interface> in settings.xml) has a value. remakeOnly: offered by the Remake format only (§6.4). The icon bar's entries with mode stay pressed while that mode is active. -->
 <Intents>
   <Listeners>
     <!-- the main menu's "Mods & tools" panel -->
@@ -356,6 +357,96 @@
       <Set name="params" value="look=plain"/>
       <Set name="order" value="20"/>
       <Set name="check" value="setting:core.mapeditor.look=plain"/>
+    </On>
+    <!-- View, Interface size: the game's setting Interface size (the options' Interface tab: 0 = Auto, else percent), with the
+         game's own texts; the whole window follows at once. A submenu of radio entries -->
+    <On id="core.mapeditor.item.view.interfacesize" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize"/>
+      <Set name="menu" value="view"/>
+      <Set name="text" value="!engine.interface.size"/>
+      <Set name="submenu" value="view.interfacesize"/>
+      <Set name="order" value="160"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.0" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.0"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.0"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=0"/>
+      <Set name="order" value="10"/>
+      <Set name="check" value="interface:size=0"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.75" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.75"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.75"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=75"/>
+      <Set name="order" value="20"/>
+      <Set name="check" value="interface:size=75"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.100" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.100"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.100"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=100"/>
+      <Set name="order" value="30"/>
+      <Set name="check" value="interface:size=100"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.125" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.125"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.125"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=125"/>
+      <Set name="order" value="40"/>
+      <Set name="check" value="interface:size=125"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.150" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.150"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.150"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=150"/>
+      <Set name="order" value="50"/>
+      <Set name="check" value="interface:size=150"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.175" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.175"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.175"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=175"/>
+      <Set name="order" value="60"/>
+      <Set name="check" value="interface:size=175"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.200" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.200"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.200"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=200"/>
+      <Set name="order" value="70"/>
+      <Set name="check" value="interface:size=200"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.250" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.250"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.250"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=250"/>
+      <Set name="order" value="80"/>
+      <Set name="check" value="interface:size=250"/>
+    </On>
+    <On id="core.mapeditor.item.view.interfacesize.300" event="engine.start" emit="core.mapeditor.addmenuitem">
+      <Set name="id" value="core.mapeditor.view.interfacesize.300"/>
+      <Set name="menu" value="view.interfacesize"/>
+      <Set name="text" value="!engine.interface.size.300"/>
+      <Set name="emit" value="core.mapeditor.interfacesize"/>
+      <Set name="params" value="size=300"/>
+      <Set name="order" value="90"/>
+      <Set name="check" value="interface:size=300"/>
     </On>
     <On id="core.mapeditor.item.view.statusbar" event="engine.start" emit="core.mapeditor.addmenuitem">
       <Set name="id" value="core.mapeditor.view.statusbar"/>
