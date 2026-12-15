@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The players' colours beyond the original's eight (docs/remake/renderer.md §7.3, "Player colours"), a presentation
+     document: a mod replaces an entry by its id or patches it, and adds colours after the last.
+     The original has eight colour indices, each with two colours: in the world (flags, territory borders, the settlers'
+     clothes: g_PlayerColors S 0087ead8 as scripts/menu.cfg sets it) and in the interface (names, statistics curves, the
+     soldiers' overlays: the table S 0087f8c8 as ui/layout/iconconfig.xml <PlayerColors> sets it). They come from the
+     player's installation; the entries here follow them.
+     <Colour id world interface>: id the colour index (an index below 8 replaces the original's colour), world and interface
+     "r g b" or "r g b a" (each above 1 divided by 255) or "#RRGGBB"; interface left out: the world colour. The palette runs
+     from 0 to the highest index; an index no one gives is white.
+     core.game adds four, so twelve players can each have their own (the maintainer's tester, 2026-12-15: dark blue, yellow, red,
+     pink, grey, dark green, orange, cyan, black, violet, light green, brown; the original's eight give dark blue, red, dark
+     green, orange, grey, dark grey, violet and cyan), set apart from the original's in hue or lightness. -->
+<PlayerColours>
+  <!-- yellow -->
+  <Colour id="8" world="0.85 0.75 0.10" interface="1 1 0.45"/>
+  <!-- pink -->
+  <Colour id="9" world="0.90 0.45 0.65" interface="1 0.6 0.8"/>
+  <!-- light green -->
+  <Colour id="10" world="0.50 0.85 0.20" interface="0.65 1 0.45"/>
+  <!-- brown -->
+  <Colour id="11" world="0.42 0.24 0.08" interface="0.8 0.5 0.25"/>
+</PlayerColours>

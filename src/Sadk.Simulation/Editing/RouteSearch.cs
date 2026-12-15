@@ -117,16 +117,16 @@ public sealed class RouteSearch
     int[] done = [];
     int stamp;
 
-    /// <param name="world">the editor's world</param>
-    /// <param name="costs">the costs</param>
-    /// <param name="ends">the route's own two ends (harbour exits that cost nothing extra)</param>
-    /// <param name="own">the cells of the route being reshaped, which do not stop it, or null</param>
     /// <summary>
     /// Whether <see cref="Find"/> straightens the way it found (see the class; default true). False gives the search's way
     /// itself, as DnG's converter lays it.
     /// </summary>
     public bool Straighten { get; init; } = true;
 
+    /// <param name="world">the editor's world</param>
+    /// <param name="costs">the costs</param>
+    /// <param name="ends">the route's own two ends (harbour exits that cost nothing extra)</param>
+    /// <param name="own">the cells of the route being reshaped, which do not stop it, or null</param>
     public RouteSearch(World world, RouteCosts costs, IEnumerable<MapPos> ends, IReadOnlySet<MapPos>? own = null)
     {
         map = world.System<MapSystem>();

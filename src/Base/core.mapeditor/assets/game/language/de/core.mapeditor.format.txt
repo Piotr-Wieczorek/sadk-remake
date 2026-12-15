@@ -35,6 +35,7 @@
 !core.mapeditor.check.original.sameguid	Die Karte hat die Kennung der Karte {0}: das Original hielte die eine für die andere. Speichere sie unter anderem Namen, damit sie eine eigene bekommt.
 !core.mapeditor.check.original.nogoods	Keine Startwaren für das Volk {0}: das Original liest die Karteninfo, wie sie geschrieben ist (Version 15), und gibt seinen Spielern ein leeres Lager.
 !core.mapeditor.check.original.nosacrifices	Keine Opfer für das Volk {0}: das Original liest die Karteninfo, wie sie geschrieben ist (Version 15), und gibt seinem Tempel keine.
+!core.mapeditor.check.original.colour	Spieler {0} hat die Farbe {1}: das Original hat nur {2} Spielerfarben und läse diese hinter seiner Tabelle (Startpositionen, Farbe).
 !core.mapeditor.check.original.idcounter	Der Kennungszähler ({0}) liegt nicht über allen Kennungen der Objekte (die höchste ist {1}): die ersten Objekte einer Partie ersetzten die der Karte.
 !core.mapeditor.check.original.cellflags	Bei {0} Feldern passt Bau-, Berg- oder Schiffsgrund nicht zu ihren Texturen (Werkzeuge, Karte prüfen frischt sie auf).
 !core.mapeditor.check.original.unknown	Ein {0} mit der Kennung {1}, die das Grundspiel nicht hat ({2}×).

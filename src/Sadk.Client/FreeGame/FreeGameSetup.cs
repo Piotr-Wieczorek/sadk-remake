@@ -25,9 +25,10 @@ public sealed class FreeGameSetup
     public const int Rows = 6;
 
     /// <summary>
-    /// The colours <c>PlayerColor</c> cycles through (<c>colour = (colour + 1) mod 8</c>, S 005e8050).
+    /// The colours <c>PlayerColor</c> cycles through: the palette's (<see cref="Core.Game.Rendering.PlayerPalette.Count"/>, which
+    /// the panel sets; the original's eight at first, <c>colour = (colour + 1) mod 8</c>, S 005e8050).
     /// </summary>
-    public const int Colours = 8;
+    public int Colours { get; init; } = Core.Game.Rendering.PlayerPalette.OriginalCount;
 
     /// <summary>
     /// The highest team <c>PlayerTeam</c> reaches before it wraps to −1 (no team): <c>team + 1</c>, 6 becomes −1 (S 005e8050).
@@ -297,7 +298,7 @@ public sealed class FreeGameSetup
     }
 
     /// <summary>
-    /// <c>PlayerColor</c>: <c>(colour + 1) mod 8</c>.
+    /// <c>PlayerColor</c>: <c>(colour + 1) mod</c> the palette's colours (the original's <c>mod 8</c>).
     /// </summary>
     public void CycleColour(int row) => slots[row] = slots[row] with { Colour = (slots[row].Colour + 1) % Colours };
 

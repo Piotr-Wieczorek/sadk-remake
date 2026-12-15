@@ -41,7 +41,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         var rc = new RenderContext(ctx);
         var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
-        var setup = new FreeGameSetup(rc.Registry);
+        var setup = new FreeGameSetup(rc.Registry) { Colours = PlayerPalette.Of(rc).Count };
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
             MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc),
             ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path));

@@ -13,9 +13,10 @@ namespace Core.MapEditor.Shaping;
 public static class StartMarks
 {
     /// <summary>
-    /// The number of player colours (<c>g_PlayerColors</c> S 0087ead8: eight entries in the program image, <c>menu.cfg</c> sets
-    /// them).
+    /// The original's number of player colours (<c>g_PlayerColors</c> S 0087ead8: eight entries in the program image,
+    /// <c>menu.cfg</c> sets them). The colours are the palette's since 0.3.1: <see cref="Core.Game.Rendering.PlayerPalette.Count"/>.
     /// </summary>
+    [Obsolete("the colours are the palette's: Core.Game.Rendering.PlayerPalette.Of(render context).Count; removed in 0.4", DiagnosticId = "SADK0004")]
     public const int Colours = 8;
 
     /// <summary>

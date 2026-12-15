@@ -98,6 +98,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
             bodySize);
 
         view.SetupDialog.Registry = rc.Registry;
+        view.SetupDialog.Palette = PlayerPalette.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
 

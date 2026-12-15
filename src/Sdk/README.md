@@ -2068,6 +2068,23 @@ chosen it reads slightly differently at mid distance. Additive effects (glows, s
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
 
+### Player colours (since 0.3.1)
+
+A player's colour index picks a colour in the world (flags, borders, clothes) and one in the interface (names, curves). The
+original's eight come from the installation; core.game's `visuals/player-colours.xml` adds yellow, pink, light green and
+brown after them, so twelve players can each have their own. Your mod's file of the same path changes or adds colours by
+index (an index below 8 replaces the original's):
+
+```xml
+<PlayerColours>
+  <Colour id="12" world="0.1 0.3 0.2" interface="0.3 0.8 0.5"/>
+</PlayerColours>
+```
+
+Every colour button runs through the whole palette. In code, `Core.Game.Rendering.PlayerPalette.Of(renderContext)` gives
+`World`, `Interface`, `Count`, `Of(index)` and `InterfaceOf(index)`. A map saved in the Original format may use only the
+first eight (Check map says so).
+
 ### Harmony patches
 
 Every patch your mod makes through Harmony is reported: one line per patch in the log, and so in `Sadk.Headless
@@ -2293,7 +2310,9 @@ replacements and a virtual on its layer class for wrappers (above, "Game rules")
 DiagnosticId = "SADK0001")]`: your build warns with that id and the message names the replacement. In 0.3: SADK0001
 `ModContext.OriginalBuildChecksum`; SADK0002 the rule bases core.game renamed when it fixed the original's bugs
 (`OriginalPatternFlush`, `OriginalPlaceBuilding`, `OriginalSoldierUpgrade`, `OriginalStreetSplit`,
-`OriginalStreetUpgrade`: derive from their `CoreGame…` names, which behave as the old names do now). Move to the
+`OriginalStreetUpgrade`: derive from their `CoreGame…` names, which behave as the old names do now); since 0.3.1 SADK0003
+`MapEditing.AiLevels` (the levels are data: `MapEditing.ComputerLevels`, `AiLevels.Of(registry)`) and SADK0004
+`StartMarks.Colours` (the colours are the palette's: `PlayerPalette.Of(render context).Count`). Move to the
 replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0001</NoWarn>`) only while you do. The next
 release removes the member, which is a break, so it raises the minor.
 
@@ -2381,7 +2400,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
   `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
   `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `WeatherMix` (since 0.3)
+  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`

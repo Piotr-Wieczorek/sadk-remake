@@ -17,6 +17,14 @@ public sealed class PlayerColours
     /// <param name="palette">the colour of a colour index</param>
     public PlayerColours(Func<int, Color> palette) => this.palette = palette;
 
+    /// <param name="palette">the players' colours (<see cref="PlayerPalette"/>), in the world</param>
+    public PlayerColours(PlayerPalette palette) : this(palette.Of) => Palette = palette;
+
+    /// <summary>
+    /// The palette the colours come from, when made from one: the interface's colours (names, curves) are its too.
+    /// </summary>
+    public PlayerPalette? Palette { get; }
+
     /// <summary>
     /// Raised when a player's colour index changed.
     /// </summary>

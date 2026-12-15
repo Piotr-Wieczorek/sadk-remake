@@ -221,6 +221,12 @@ public sealed partial class LobbySetupGameDialog : Control
     public Sadk.Engine.Registry.Registry? Registry { get; set; }
 
     /// <summary>
+    /// The players' colours (<see cref="PlayerPalette"/>): the colour button cycles through them, and a colour past the room's
+    /// eight swatches shows its interface colour. Without it the room has the original's eight.
+    /// </summary>
+    public PlayerPalette? Palette { get; set; }
+
+    /// <summary>
     /// The computer levels a slot may have (<see cref="AiLevels"/>): the mod set's, none without a registry. A level in a room
     /// that the mod set does not offer is shown as <c>!CPU</c>.
     /// </summary>
@@ -569,7 +575,8 @@ public sealed partial class LobbySetupGameDialog : Control
     void CycleColour(int slotIndex)
     {
         if (session is null) return;
-        int next = (session.Description.Slots[slotIndex].Colour + 1) % 8;
+        // the original's (colour + 1) mod 8, through the palette's colours
+        int next = (session.Description.Slots[slotIndex].Colour + 1) % (Palette?.Count ?? PlayerPalette.OriginalCount);
         ApplySlotValues(slotIndex, colour: (sbyte)next);
     }
 
@@ -739,8 +746,9 @@ public sealed partial class LobbySetupGameDialog : Control
     static Label? LabelOf(Control root, string name) =>
         root.FindChild(name, true, false) is UiNode n ? n.Label : null;
 
-    static Color Swatch(int colour) =>
-        colour >= 0 && colour < RoomColours.Length ? RoomColours[colour] : Colors.White;
+    // the room's swatch of a colour: the original's table (S 0087a958) for its eight, the palette's interface colour after them
+    Color Swatch(int colour) =>
+        colour >= 0 && colour < RoomColours.Length ? RoomColours[colour] : Palette?.InterfaceOf(colour) ?? Colors.White;
 
     public override void _UnhandledKeyInput(InputEvent e)
     {

@@ -149,8 +149,8 @@ public sealed partial class EditorView : Node3D
         // from the build's events and every edit's after it; a session taken up again hands the new feeds what its world
         // announced before (Replay)
         var world = session.World;
-        var palette = MatchView.PlayerPalette(rc);
-        feeds = new WorldFeeds(palette);
+        var palette = PlayerPalette.Of(rc);
+        feeds = new WorldFeeds(palette.Of);
         var colours = new PlayerColours(palette);
         feeds.Objects.Colours = colours;
         feeds.Objects.ServesHarbour = id => world.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;

@@ -523,9 +523,20 @@ map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 | map | `sadk_map_rect`, `sadk_water_level` (from the geometry; the viewer's shaders default to −0.1), `sadk_height_scale` |
 | fog of war | `sadk_fow_overlay`, `sadk_fow_cells`, `sadk_fow_blocks`, `sadk_fow_noise`, `sadk_fow_enabled` |
 | mirror | `sadk_mirror_tex`, `sadk_mirror_vp`, `sadk_mirror_enabled`, `sadk_mirror_min_depth` |
-| players | `sadk_player_colors` (an 8 × 1 texture of the player colour table from `menu.cfg`) |
+| players | `sadk_player_colors` (a texture one texel high, one per colour index of the players' palette, below) |
 | animation | `sadk_anim_speed` (`graphics.xml <Animations globalSpeed>`, 1.8) |
 | switches | `sadk_pixel_light`, `sadk_original_sky`, `sadk_reflect_objects`, ... (§19) |
+
+**Player colours** [implemented: `PlayerPalette`, tests `PlayerPaletteTests`]: a player's colour index picks two colours, one
+in the world (flags, territory borders, the settlers' clothes: the original's `g_PlayerColors` S 0087ead8 as `menu.cfg` sets
+it) and one in the interface (names, statistics curves, the soldiers' overlays: S 0087f8c8 as `iconconfig.xml
+<PlayerColors>` sets it). The original has eight. The remake's palette is those eight, then the entries of core.game's
+presentation document `visuals/player-colours.xml` (`<Colour id world interface>`, id the colour index; a mod replaces an
+entry by its id or adds after the last): core.game adds yellow, pink, light green and brown, so twelve players can each have
+their own (the maintainer's tester, 2026-12-15). Every colour choice (the free game's and the room's colour buttons, the map
+editor's start positions) runs through the whole palette; an index outside it is white, as the original's fallback
+(`Render_GetPlayerColorOrWhite` S 006d8d00). The simulation stores the index as it is; a map in the Original format may use
+only the first eight (Check map, `OriginalChecks.Colours`).
 
 Shaders read `sadk_time` instead of Godot's `TIME`, so animation in shaders stops with the game and runs at its
 speed. Whether the original's shader timer (`TIMER.y`) is real or simulation time is open (WO §10 Q7); faithful mode

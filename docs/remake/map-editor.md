@@ -1377,8 +1377,10 @@ over the cells connected to it.
   cell where a headquarters cannot stand is still taken, as in the original; the status bar says so and Check map lists
   it.
 - Left click on an existing start position chooses it; the tool panel then sets that player's number (two start
-  positions trade numbers) and MapInfo's player slot (map-format.md §4.2): its **colour**, its **player** (closed,
-  computer, human, remote human), its **AI difficulty** (easy, medium, hard; a computer's) and its **tribe** (none, or
+  positions trade numbers) and MapInfo's player slot (map-format.md §4.2): its **colour** (one of the players' palette, the
+  original's eight and core.game's four after them, renderer.md §7.3; the Original format takes only the first eight, Check
+  map), its **player** (closed, computer, human, remote human), its **AI difficulty** (the computer levels, the original's
+  easy, medium and hard and a mod's; a computer's) and its **tribe** (none, or
   a tribe of the registry; a player's) (the maintainer's tester, 2026-12-11) [implemented: `MapEditing.SetPlayerColour`,
   `SetPlayerKind`, `SetPlayerAiLevel`, `SetPlayerTribe`]. All are the original's fields and saved in both formats. A
   campaign map creates its players from them (`Game_CreatePlayersFromDescriptor` S 005abb60); a free game makes

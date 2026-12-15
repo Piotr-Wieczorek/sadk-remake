@@ -259,8 +259,8 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// Check map's original rules over every shipped free-game map, as the editor saves it: no error (the shipped maps are what
-    /// the original loads); the rules run only in the Original format; a map with a mod's texture, a stale id counter and a
-    /// dotted name gets its errors.
+    /// the original loads); the rules run only in the Original format; a map with a mod's texture, a stale id counter, a dotted
+    /// name and a colour past the original's eight gets its errors.
     /// </summary>
     [Fact]
     public void TheShippedMapsPassTheOriginalRules()
@@ -288,10 +288,13 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
         t.History.Add(t.Edit.End());
         var m = EditorWorlds.ExportMap(t.World, t.Opened);
         m.UidCounter = 1;
+        // a colour of the remake's palette past the original's eight (PlayerPalette): player 2 in yellow
+        m.Info.Players[1].Colour = 8;
         var bad = OriginalChecks.Run(new MapCheckInput(t.World, m, registry) { Format = MapFormat.Original, Name = "my.map", Catalog = catalog }).ToList();
         foreach (var p in bad) output.WriteLine($"bad: {p.Level} {p.Text}");
         Assert.Contains(bad, p => p.Level == ProblemLevel.Error && p.Text.Contains("modentry"));
         Assert.Contains(bad, p => p.Level == ProblemLevel.Error && p.Text.Contains("namedot"));
         Assert.Contains(bad, p => p.Level == ProblemLevel.Error && p.Text.Contains("idcounter"));
+        Assert.Contains(bad, p => p.Level == ProblemLevel.Error && p.Text.Contains("original.colour"));
     }
 }

@@ -32,6 +32,8 @@ public sealed class StartsMode : EditorMode
     public const string Id = "core.mapeditor.starts";
 
     readonly Func<int, Color> palette;
+    // the palette's number of colours: the colour list offers them all
+    readonly int colours;
     Node3D? marks;
     int selected = -1;
     bool dirty = true;
@@ -43,7 +45,9 @@ public sealed class StartsMode : EditorMode
 
     public StartsMode(EditorContext context) : base(context)
     {
-        palette = MatchView.PlayerPalette(context.Render);
+        var players = PlayerPalette.Of(context.Render);
+        palette = players.Of;
+        colours = players.Count;
         Context.Session.History.Changed += Changed;
     }
 
@@ -76,7 +80,7 @@ public sealed class StartsMode : EditorMode
         var colourRow = new HBoxContainer();
         colourRow.AddChild(new Label { Text = "!core.mapeditor.starts.colour", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         colour = new OptionButton();
-        for (int k = 0; k < StartMarks.Colours; k++) colour.AddIconItem(Swatch(palette(k)), $"{k + 1}", k);
+        for (int k = 0; k < colours; k++) colour.AddIconItem(Swatch(palette(k)), $"{k + 1}", k);
         colour.ItemSelected += i => { if (!filling) Recolour((int)i); };
         colourRow.AddChild(colour);
         box.AddChild(colourRow);
@@ -232,7 +236,7 @@ public sealed class StartsMode : EditorMode
         if (slot is not null)
         {
             number.Select(selected);
-            colour.Select(slot.Colour is var c and >= 0 and < StartMarks.Colours ? c : -1);
+            colour.Select(slot.Colour is var c and >= 0 && c < colours ? c : -1);
             kind.Select(kind.GetItemIndex((int)slot.Kind));
             level.Select(level.GetItemIndex(slot.AiLevel));
             tribe.Select(tribes.IndexOf(slot.Tribe));

@@ -83,6 +83,9 @@ public sealed record OriginalRules
 /// <item><description><b>The map info</b> (X17): version 15 (what <c>S2mWriter</c> writes) with the starting goods and the sacrifices
 /// of every tribe written out: the original fills them in at load only for older versions (<c>MapInfo::Reset</c> S 0052b8d0), so a
 /// tribe without them starts with an empty store and an empty temple.</description></item>
+/// <item><description><b>The colours</b>: every player's colour index one of the original's eight (<c>g_PlayerColors</c> S 0087ead8
+/// has eight entries; the remake's palette has more, <see cref="Core.Game.Rendering.PlayerPalette"/>, and a colour past them would
+/// be read past the table's end).</description></item>
 /// <item><description><b>The id counter</b> (X5): above every stored object's id, else the first objects of a match replace the
 /// map's.</description></item>
 /// <item><description><b>The cells' flags</b> (X9): the bits a texture sets (0x200 building ground, 0x10 mining ground, 0x20000 ship
@@ -115,7 +118,7 @@ public static class OriginalChecks
     /// Every rule over the map.
     /// </summary>
     public static IEnumerable<MapProblem> Run(MapCheckInput input) =>
-        Name(input).Concat(Identity(input)).Concat(MapInfo(input)).Concat(IdCounter(input)).Concat(CellFlags(input))
+        Name(input).Concat(Identity(input)).Concat(MapInfo(input)).Concat(Colours(input)).Concat(IdCounter(input)).Concat(CellFlags(input))
             .Concat(Entries(input)).Concat(Placement(input)).Concat(SaltAndGold(input));
 
     /// <summary>
@@ -161,6 +164,18 @@ public static class OriginalChecks
             if (!info.Sacrifices.TryGetValue(tribe.Id, out var sacrifices) || sacrifices.Count == 0)
                 yield return new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.original.nosacrifices", name), null);
         }
+    }
+
+    /// <summary>
+    /// The colours: every player of a start position has one of the original's eight colour indices.
+    /// </summary>
+    public static IEnumerable<MapProblem> Colours(MapCheckInput input)
+    {
+        var m = input.Map;
+        for (int k = 0; k < Math.Min(m.Info.Players.Length, m.Info.StartPositions.Count); k++)
+            if (m.Info.Players[k].Colour is var colour && (colour < 0 || colour >= Core.Game.Rendering.PlayerPalette.OriginalCount))
+                yield return new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.original.colour", k + 1, colour + 1,
+                    Core.Game.Rendering.PlayerPalette.OriginalCount), null);
     }
 
     /// <summary>
