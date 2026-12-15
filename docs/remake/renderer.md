@@ -73,7 +73,8 @@ The world renderer base is the engine's (`Sadk.Presentation.Rendering`); the map
 frame it runs in steps 3 and 4 of the presentation frame
 ([sim-boundary.md](sim-boundary.md) §4.2): apply each tick record's events and motion samples, then interpolate,
 animate and draw. It runs on the main thread; CPU-heavy preparation (terrain region meshes, ground decals, street
-meshes, particle simulation) runs on worker threads, with the results handed to the main thread.
+meshes, the ground occlusion) runs on worker threads, with the results handed to the main thread, and the particles are
+computed on the GPU (§16).
 
 Inputs:
 
@@ -1818,27 +1819,19 @@ Per player the border points (land: `limes`, water: `buoy`), instanced; rebuilt 
   rows and the inventory, buildings and tech tabs; the chat, the selection preview, back and forward cycling, info-map buttons 2 and 3; whether the original hides `btOptions`
   or `btQuests` in code (ingame-ui §10 Q15).
 
-## 16. Particles [draft]
+## 16. Particles
 
-- The emitter simulation is the viewer's (`Particles/ParticleEmitter.cs`): the original's spawn and reset draws,
-  closed-form update, curves, far-to-near sorting (PA §3). It runs on worker threads, per frame, for emitters in view.
-- **Owners**: emitters are handles owned by render objects (building fires, buoy fires, gate fires, buffs, ship
-  wakes) or fire-and-forget (strikes, impacts, `SpawnTriggered`, `gfx.createParticel`, resource hints); an owner's
-  removal stops or deletes its emitters.
-- **Drawing**: one MultiMesh per pass (flat, spherical, volume, additive) with one instance per particle, written in
-  sorted order each frame; the quad is expanded in the vertex shader from the camera's axes (so the mirror camera
-  gets facing quads too); the atlas cell and its size come from the atlas texture, not the 512 × 512 constant of the
-  viewer. The viewer rebuilds an `ArrayMesh` per emitter per frame.
-- Faithful details: the fixed seed 0x53a0 and the reseed rule; resource hints resolve their goods by name in signed
-  id order (only gemstones sparkle on the shipped maps); the particle pass draws once (the original draws it twice
-  when post-processing is on).
+The original's particle state is a closed function of the time since the emitter's start (PA §3.4 to §3.7), so the
+remake draws Godot GPU particles: a process shader computes every particle each frame from that time alone. No particle
+state is stored or integrated, there is no per-particle work on any CPU thread, and an emitter out of view costs nothing
+and is right again when it comes into view. The price is the original's draw sequence: the shader draws from a hash,
+one stream per emitter, instead of the original's seeded sequence and its reseed by the start position, which PA §8
+already gives up (two original clients show different particles). This is the Godot-first and CPU/GPU-balance rule:
+per-frame work on the GPU. The viewer keeps a CPU emitter of its own (`src/Sadk.Viewer/Particles/ParticleEmitter.cs`,
+an `ArrayMesh` per emitter per frame); the game does not use it.
 
-The CPU emitter writing MultiMeshes above was not built: the remake draws Godot GPU particles (§16.1). The
-original's particle state is a closed function of the time since the emitter's start (PA §3.4 to §3.7), so the
-GPU can compute every particle each frame from that time alone: no particle state is stored or integrated, there
-is no per-particle CPU work, and an emitter out of view costs nothing and is right again when it comes into view.
-The price is the original's draw sequence, which PA §8 already gives up (two original clients show different
-particles). This is the Godot-first and CPU/GPU-balance rule: per-frame work on the GPU.
+- **Owners**: an emitter is a handle owned by a render object (building fires, buffs, clip events, effect movies,
+  projectiles) or fire-and-forget (strikes, impacts, demolition dust); an owner's removal stops or frees its emitters.
 
 ### 16.1 As built [implemented, sadk-remake fd8bd29]
 
