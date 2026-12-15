@@ -114,6 +114,8 @@ public partial class Boot : Node
         settings.Bind(UpdateSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
+        // the interface's size before the first screen is laid out (Interface size, Auto: the screen's scale)
+        UiScale.Attach(GetTree().Root);
         WindowSettings.Current.Changed += () =>
         {
             WindowSettings.Current.Apply();

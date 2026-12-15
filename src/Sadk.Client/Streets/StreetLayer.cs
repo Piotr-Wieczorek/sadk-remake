@@ -632,7 +632,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             r.Buoys = new MultiMeshInstance3D { Name = $"Buoys {r.Spawn.Id}", MaterialOverride = buoyMaterial, CastShadow = BuoyCast };
             Root.AddChild(r.Buoys);
         }
-        r.Buoys.Multimesh = multi;
+        OwnedMeshes.Replace(r.Buoys, multi);
     }
 
     void RebuildCrossing(MapPos cell, FlagNode node)
@@ -740,7 +740,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     {
         if (material is null || data.IsEmpty)
         {
-            node?.QueueFree();
+            if (node is not null) OwnedMeshes.Free(node);
             return null;
         }
         var mesh = MeshOf(data, material);
@@ -749,7 +749,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             node = new MeshInstance3D { Name = name, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             Root!.AddChild(node);
         }
-        node.Mesh = mesh;
+        // the street's mesh of its last lay freed at once (OwnedMeshes)
+        OwnedMeshes.Replace(node, mesh);
         return node;
     }
 
@@ -772,7 +773,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// </summary>
     public static ArrayMesh MeshOf(StreetMeshData data, Material material)
     {
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Positions.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();

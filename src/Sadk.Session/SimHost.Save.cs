@@ -28,19 +28,23 @@ public sealed partial class SimHost
     /// The driver's timing as the original's logic system keeps it (<c>NLogic::System</c> +0x74, +0x78, +0x7c), in float32 as
     /// the save stores it. <c>nextTickTime</c> is simulation state: the catapult reads it (<c>GameSystem+0x78</c>,
     /// <c>MilitarySystem.NextTickTime</c>) as the world's start value plus the f32 tick interval added once per tick in
-    /// float32, as the original's loop adds it after each tick (logic-core.md §3.1); the save stores that sum, not the
-    /// driver's double, so a loaded world's catapults read the same times. The frame delta and the accumulated time only
-    /// decide when the next tick fires in real time.
+    /// float32, as the original's loop adds it after each tick (logic-core.md §3.1); the driver keeps that sum, so a loaded
+    /// world's catapults read the same times. The frame delta and the accumulated time only decide when the next tick fires
+    /// in real time.
+    /// <para>
+    /// The accumulated time is saved below the next tick time, as the original's loop always leaves it between two ticks
+    /// (S 00527070 returns once <c>accumulatedTime &lt; nextTickTime</c>): the driver's double can lie within half a float32
+    /// step below the next tick time and would round onto it, and the load rule (<c>World.LoadLogic</c>, the accumulated
+    /// time set to the next tick time − 0.01) would then change the loaded world's clock, so a re-save would differ.
+    /// </para>
     /// </summary>
     public LogicClock CurrentLogicClock
     {
         get
         {
-            // the driver's own interval (the game's: cfg GameSpeed, as World.CurrentClock adds it), so the next tick time and the
-            // accumulated time it saves come from one clock
-            float next = world.StartClock.NextTickTime, interval = (float)options.TickInterval;
-            for (int t = world.BuiltTick; t < world.Tick; t++) next += interval;
-            return new((float)simDelta, next, (float)now);
+            float accumulated = (float)now;
+            if (!(accumulated < nextTickTime)) accumulated = MathF.BitDecrement(nextTickTime);
+            return new((float)simDelta, nextTickTime, accumulated);
         }
     }
 }

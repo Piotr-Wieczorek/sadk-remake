@@ -37,6 +37,14 @@ public static class BaseKinds
     public const string SignTableKey = "signs";
 
     /// <summary>
+    /// A configuration record of <paramref name="registry"/> (kind <see cref="Config"/>, e.g. <see cref="GameConfigKey"/>) as
+    /// <typeparamref name="T"/>; null without a registry, without the entry or when the entry is of another type. Callers
+    /// choose their fallback (the record's constructor defaults, usually). <c>World.Config</c> reads its registry with it.
+    /// </summary>
+    public static T? ConfigOf<T>(Registry.Registry? registry, string key) where T : Def =>
+        registry is { } r && r.TryGet(Config, key, out var e) && e.Definition is T c ? c : null;
+
+    /// <summary>
     /// Registers the kinds. Every record table of the original is a <c>std::map&lt;int, T&gt;</c> ordered by signed id
     /// (properties-data.md §2.1), so each keeps the signed-id order at the freeze.
     /// </summary>

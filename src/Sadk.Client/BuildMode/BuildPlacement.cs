@@ -381,7 +381,8 @@ public sealed class BuildPlacement
             marker.Visible = false;
             return;
         }
-        marker.Mesh = CellMarker.Hexagons(map.Geometry, new[] { c });
+        // a new marker for every cell the cursor reaches: the last one freed at once (OwnedMeshes)
+        OwnedMeshes.Replace(marker, CellMarker.Hexagons(map.Geometry, new[] { c }));
         marker.Visible = true;
     }
 

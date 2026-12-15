@@ -1548,3 +1548,78 @@ definition, an implementation registered by name, the base game's code moved as 
   carriers bring the good because the input stock asks for it (the recipe and the stock limit), never the step. First
   use: a Salt Works built where no shore is in reach takes water as an input good and works from its stock.
 
+
+## 15. Moddable by construction [draft, 2026-12-15: for the maintainer's talk]
+
+**The problem.** The mod surface grows by demand. §14 and [mod-surface.md](mod-surface.md) open a choice when a mod
+needs it (the promotion order, navalcombatfix, the tester's AI mods), each as a small design of its own: a contract, its
+layer class, a registration, the SDK guide, tests, a version bump. What comes out is an uneven map: core.game's
+simulation cites about 2,800 distinct addresses of the original (functions and data); the engine and core.game declare
+45 named contracts (rules and pieces); and 652 methods of core.game's simulation are `internal`, against
+`../design-principles.md` §4.7 ("Everything is public"). Example (2026-12-15): the computer players' free tool
+(`LockSmith.Update`, `NAI::LockSmith::Update` S 0058d130) is ported completely, but it runs inside the base task
+`ai.economy` together with food and goods arrangement and production control, whose `Update` methods are `internal`. A
+mod can wrap the task, but it cannot leave the free tool out without losing the other three; only Harmony reaches it.
+Whether a rule is moddable depends on whether someone asked for it.
+
+**The goal.** Invert the default: every ported rule is reachable by a mod unless it is closed on purpose, with the reason
+written down. The surfaces of mod-surface.md §2 (data, rules, pieces, events, operations) stay the fine-grained, stable
+layer above that floor.
+
+**The proposal**, in four parts:
+
+1. **The unit: one ported function of the original, one piece.** Each ported function becomes a stackable piece, named
+   by what it does and recorded with the original's function and address (`ai.lockSmith`: `NAI::LockSmith::Update`
+   S 0058d130). The original's binary never changes, so its function list is a fixed namespace: a port that is
+   refactored inside keeps its piece's name and meaning. Base tasks and systems that bundle several of the original's
+   functions (`ai.economy`) are split along the original's calls.
+2. **Generated, not written.** A Roslyn source generator in the engine makes a marked method of a system a stackable
+   piece: `[Port("ai.lockSmith", "S 0058d130")]`. A mod replaces it, runs before or after it, and calls `base` (the
+   layer below, the port at the bottom). The generator writes the contract interface, the layer class with mod-surface.md
+   P2's forwarding rule, the registration and the dispatch, and carries the port's doc comment over. Where no mod stacks
+   the piece, the call site calls the port directly behind one null test [inferred: a static field read and a branch
+   per call; to be measured on the regression capture's matches]. Opening a function costs one attribute.
+3. **Open by default, closed by reason.** An analyzer in the build, an error as CS1570 is today, reports every method in
+   core.game's simulation that cites an `S` address and is neither a `[Port]` piece nor public, nor marked
+   `[decision: closed — <reason>]` (mod-surface.md P12's tag). The 652 `internal` methods either become public (§4.7) or
+   name why they stay closed: an invariant a mod could break (a list in the middle of an update, a cache, the load path)
+   or a hot path (below).
+4. **Coverage measured against the original.** The accessibility audit (`Sadk.Headless audit`) gains a report per area
+   of sadk-resurrected `docs/sim/`: the ported functions cited, and of them reachable (a `[Port]` piece, or a rule,
+   named piece or event at their decision), closed with a reason, and unreachable. The map becomes a table that shows
+   the gaps before a modder finds them; P12's decision points are its finer column.
+
+**How it fits with what exists.**
+- mod-surface.md §2 stays the guide for stable surfaces: a choice with a clean query still becomes a rule, a moment an
+  event, a transition an operation. The `[Port]` piece is the floor below them: access at a function's grain where
+  nothing finer exists yet. The pieces mods stack most show where a finer surface pays off.
+- Stacking, the match identity's record of stacks (P17), saves, the join hash and the checksum work as for named pieces
+  today: a stacked `[Port]` piece is a named implementation in the identity, an unstacked one writes nothing, so the
+  base game's bytes stay the same.
+- Stability: a generated surface is large. `[Port]` pieces would be reachable but unmarked by default ("may change
+  between versions"); the ones mods use get `[ModApi]` and P4's baseline, as marked members do today. P6's reference
+  check names a mod that uses one that changed.
+- Harmony stays the last resort: for the remake's own code that is no port, and for what a function's grain cannot
+  reach. P7 to P10 keep it visible.
+
+**Costs and risks.**
+- Lockstep: a piece runs inside the tick on the world's random stream, under the rules that hold for pieces now (P15: no
+  match state in a piece; P16: an operation emits its event).
+- Speed: hot loops (path search steps, the settlers' per-tick update, the territory fill) call ported functions per
+  item. Each needs a measurement; some may stay closed for speed, with that reason
+  (`[decision: closed — hot path, <n> calls per tick]`).
+- Grain: a long function of the original (an update of several hundred lines) is one piece. A mod that wants one choice
+  inside it still waits for the finer surface (P12). The floor is coarse, not fine.
+- Splitting a bundled task keeps the order of the original's calls, so saves and checksums should not change
+  [inferred]; each split is proven on the regression capture.
+- The sweep: the generator makes a function cheap to open; the review of each one (its invariants, whether it is a hot
+  path) is the work. Ordered by demand: the computer players, the village, the military first.
+
+**For the talk.**
+1. The default: open unless closed (the analyzer an error), or open when marked (the generator as a tool, the coverage a
+   report only)?
+2. Names: by what a piece does (`ai.lockSmith`) or by the original's function (`NAI::LockSmith::Update`)?
+3. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
+   panels and widgets?
+4. A pilot: the computer players' tick (`Player::Update` S 00582af0), its eleven base tasks split into the original's
+   functions with the free tool among them, as the first generated pieces, with the overhead measured?

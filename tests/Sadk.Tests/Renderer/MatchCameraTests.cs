@@ -59,6 +59,39 @@ public sealed class MatchCameraTests
     }
 
     [Fact]
+    public void TheWindowsEdgeScrollsWithinOneCursorStep()
+    {
+        // UpdateStandardMode S 00786e70: the cursor within a pixel of the window's edge strafes as the arrow does; on a Retina
+        // screen at an interface size of 100 % the cursor moves by two of the window's pixels, so its last position at the
+        // right edge is two short of the window's width (CameraInput.CursorStep 2)
+        var g = Map();
+        var screen = new Vector2(1024, 768);
+        CameraRules Settled()
+        {
+            var c = new CameraRules(new MapCameraTerrain(g));
+            c.FocusOn(Original(g, 16, 18));
+            for (int i = 0; i < 100; i++) c.Update(new CameraInput { Dt = 0.04f, ScrollSpeed = 0.25f, Screen = screen });
+            return c;
+        }
+        CameraInput At(float x, float step) => new()
+        {
+            Dt = 0.04f, ScrollSpeed = 0.25f, Screen = screen, BorderScrolling = true, Foreground = true, MouseKnown = true,
+            Mouse = new Vector2(x, 384), CursorStep = step,
+        };
+        var start = Settled().Focus;
+
+        var lastPixel = Settled();
+        lastPixel.Update(At(1023, 0));
+        Assert.Equal(start.X + 3.125f, lastPixel.Focus.X, 3);
+        var twoShort = Settled();
+        twoShort.Update(At(1022, 0));
+        Assert.Equal(start.X, twoShort.Focus.X, 3);
+        var retina = Settled();
+        retina.Update(At(1022, 2));
+        Assert.Equal(start.X + 3.125f, retina.Focus.X, 3);
+    }
+
+    [Fact]
     public void TheFocusAndTheEyeStandOnTheMapsGround()
     {
         // UpdateStandardView S 00785c10: the focus 5 above the ground's average (Camera_SampleTerrainHeight S 007852b0), the eye at

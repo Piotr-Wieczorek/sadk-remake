@@ -194,6 +194,17 @@
 !engine.window.VSync.Adaptive	Adaptiv
 !engine.window.VSync.Mailbox	Mailbox
 !engine.interface	Oberfläche
+!engine.interface.size	Oberflächengröße
+!engine.interface.size.tip	Wie groß die Menüs, die Oberfläche im Spiel und ihre Texte gezeichnet werden. Automatisch folgt dem Bildschirm: doppelte Größe des Originals auf einem Retina-Bildschirm, die Anzeigeskalierung von Windows unter Windows. Die 3D-Ansicht behält die volle Auflösung des Fensters.
+!engine.interface.size.0	Automatisch
+!engine.interface.size.75	75 %
+!engine.interface.size.100	100 %
+!engine.interface.size.125	125 %
+!engine.interface.size.150	150 %
+!engine.interface.size.175	175 %
+!engine.interface.size.200	200 %
+!engine.interface.size.250	250 %
+!engine.interface.size.300	300 %
 !engine.interface.font	Schrift
 !engine.interface.font.tip	Die Schriften der Texte. Die Vektorschriften (Instrument Serif für die Garamond des Originals, Liberation Sans für seine Arial, Liberation Mono für seine kleine Pixelschrift) bleiben in jeder Größe und Fenstergröße scharf und sind im Aussehen der Schriften des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
 !engine.interface.InterfaceFont.Vector	Vektorschriften im Stil des Originals
@@ -243,6 +254,7 @@
 !engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
 !engine.modsleftout	Eingeschaltete Mods sind nicht installiert und bleiben weg:\n\n{0}\n\nDas Spiel startet mit den übrigen; „Übernehmen“ unter „Mods“ nimmt sie aus dem Profil.
 !engine.startfailed	Das Spiel konnte nicht starten:\n\n{0}\n\nDie Einzelheiten stehen im Protokoll: {1}
+!engine.shell.title	SAdK Remake
 !engine.shell.nomode	Kein Mod hat einen Modus geöffnet.
 !engine.shell.mods	Mods
 !engine.mods.back	← Zurück

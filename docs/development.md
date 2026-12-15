@@ -28,7 +28,7 @@ and why: [design-principles.md](design-principles.md).
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
 | `tools/KexCheck/` | The viewer's whole-install model check (its checks also run inside the conversion; the maps' full parse is `Sadk.Headless verify`'s). |
-| `tools/export-game.sh` | Exports the game for Windows, Linux and/or macOS from a scratch copy of the sources, then runs `tools/check-sdk.sh` (for macOS only on a Mac). On macOS the executable, its `.pck` and the assemblies are the app bundle `SAdK Remake.app`, and the game folders lie beside it. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods), `sdk/`, the remake's licence `LICENSE.txt` and `licenses/` (`THIRD-PARTY-NOTICES.md`, MoonSharp's licence, and Godot's with its components', written from the exporting Godot). An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
+| `tools/export-game.sh` | Exports the game for Windows, Linux and/or macOS from a scratch copy of the sources, then runs `tools/check-sdk.sh` (for macOS only on a Mac). On macOS the executable, its `.pck` and the assemblies are the app bundle `SAdK Remake.app`, and the game folders lie beside it. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods), `sdk/`, the remake's licence `LICENSE.txt` and `licenses/` (`THIRD-PARTY-NOTICES.md`, MoonSharp's licence, and Godot's with its components', written from the exporting Godot), and on macOS `READ ME FIRST - macOS.txt` (`src/Sadk.Game/addons/sadk_export/macos-read-me-first.txt`). An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
 | `.github/workflows/` | `release.yml`: a GitHub release for Windows, Linux and macOS from a push to `master` with a commit marked `BUILD` ("Releases" below); `claude.yml`: Claude Code on new issues and on "@claude" (its rules: `.github/claude-ci.md`). |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
@@ -66,6 +66,15 @@ A mesh surface is added through `MeshSurfaces.Add` (Sadk.Presentation), not `Arr
 binding hands the native call only the collections' native values, so the surface's array and the empty blend-shape list
 and LOD dictionary it makes for `null` can be collected during the call and destroyed while Godot copies them (rare, on
 worker threads under load: `Condition "!success" is true` at `array.cpp` `_ref`); the helper keeps them alive.
+
+A mesh or multimesh a layer makes in code and later replaces is freed when it is replaced, through `OwnedMeshes.Replace` /
+`OwnedMeshes.Free` (Sadk.Presentation), not by assigning the node's `Mesh` and dropping the old one: the old resource (its
+buffers in video memory and Godot's copy of its arrays) lives until the collector finalizes its wrapper, and a wrapper that
+lived long enough to be promoted is finalized only by a full collection, which the small managed heap seldom runs. The
+terrain's region meshes, rebuilt whenever the camera moves the levels, piled up so: about 100 MB of Godot memory and 110 MB
+of video memory a minute of panning, zoomed out over MP_6P_ship_ahoi, all of it released at once by the next full
+collection. A Godot collection a builder fills and hands to Godot (the arrays of a surface) is disposed after the call
+(`using var`). Only what the layer made and shares with no one is disposed: a library's shared mesh is not.
 
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
@@ -127,9 +136,17 @@ runner exports Windows, Linux and macOS with `tools/export-game.sh` and publishe
 folder `SAdK Remake`, as the release `v<SadkVersion>-<commit>` with the commit's message as its notes. The runner caches the
 Godot editor with the three export templates and the NuGet packages between runs. It runs no tests and no SDK check, so the
 full suite and `tools/check-sdk.sh` run on the maintainer's machine before a commit is marked. The macOS game is a universal
-app bundle (`SAdK Remake.app`, ad-hoc signed by Godot's export, not notarized) with the game folders beside it, where
-`Boot.GameFolder` looks; its SDK finds the assemblies inside the bundle (`SadkGameData` in `Mod.props`) and is checked only
-on a Mac. `.github/workflows/claude.yml` runs Claude Code on every issue opened by someone with write access and on
+app bundle (`SAdK Remake.app`, not notarized) with the game folders beside it, where `Boot.GameFolder` looks; its SDK finds
+the assemblies inside the bundle (`SadkGameData` in `Mod.props`) and is checked only on a Mac. `tools/export-game.sh` signs
+the bundle with rcodesign (apple-codesign 0.29: `$RCODESIGN`, on the `PATH` or `~/tools/rcodesign/rcodesign`; the workflow
+downloads it with a pinned checksum), ad hoc and as Apple's `codesign --force --deep --sign -` does: the executable without
+hardened runtime and entitlements, the .NET libraries in `Resources/data_*` with Microsoft's signatures, sealed as
+resources. Godot's own signature is off in the preset: macOS 27 killed the bundle as Godot's built-in signer signs it at
+launch, with and without the download mark, and started it once Apple's `codesign` had signed it again (2026-12-15, one
+Mac; Godot's signature files both its code directories under slot 0 and keeps hardened runtime and entitlements, which
+difference macOS refuses is not known). An export from the Godot editor's Export dialog is therefore unsigned until it is
+signed so. A player takes the download mark off the game folder once (`xattr -dr com.apple.quarantine`, as
+`READ ME FIRST - macOS.txt` beside the app says), since the app is not notarized. `.github/workflows/claude.yml` runs Claude Code on every issue opened by someone with write access and on
 "@claude" in comments; the rules of those runs are `.github/claude-ci.md`.
 
 **Updates.** The workflow writes `build.json` into each game folder: the repository, the release's tag, the commit, when it
@@ -141,7 +158,8 @@ decides: `Ask` (the default) opens `engine.update` in the main menu (Update and 
 `<Update skipped>` keeps, Release notes), `Automatic` downloads it at once and installs it when the game ends, `Off` never
 asks. A running game cannot replace its own files (Windows keeps them open), so the new release installs itself
 (`Sadk.Game.GameUpdater`): it is downloaded into the game folder's `.update/` (its size and GitHub's SHA-256 checked),
-unpacked there, and its executable is started headless with `--apply-update=<game folder> --wait-pid=<pid>` (and `--restart`);
+unpacked there (on macOS with the download mark taken off, `GameInstall.ClearQuarantine`, though the game's own download
+carries none), and its executable is started headless with `--apply-update=<game folder> --wait-pid=<pid>` (and `--restart`);
 the old game quits. That run waits for it to end, installs its folder over the game folder (`GameInstall.Install`: the
 executable or app bundle, the `.pck`, every `data_` folder, `engine/`, `base/`, `sdk/`, `build.json`, each mod the release
 ships and the retired ones are replaced; `settings.xml`, `profiles/` and every other mod stay; a failed copy puts the old
@@ -264,7 +282,9 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
 (before the `--`) runs the audio without a sound device, as on the build machine.
 `core.game.match?stats=true` logs a `STATS` line every two seconds (the frame rate, the longest frame and process step,
-the terrain's main-thread share, the collector, the render times; `MapViewStats`) and profiles the tick driver
+the terrain's main-thread share, the collector, the render times; the memory: `rss` the process's resident set, `godot`
+Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
+loaded by path, `vram` the video memory, so a growth shows whose it is; `MapViewStats`) and profiles the tick driver
 (`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
 logged as `SLOW FRAME <ms> ticks=<n>` with its parts of 1 ms and more, the longest first: `advance`, each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler

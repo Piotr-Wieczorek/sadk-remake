@@ -251,7 +251,7 @@ public sealed class AssetServer
         }
     }
 
-    IEnumerable<(uint, byte[])> Drain()
+    List<(uint, byte[])> Drain()
     {
         var list = new List<(uint, byte[])>();
         while (files.TryTake(out var from, out var data)) list.Add((from, data));

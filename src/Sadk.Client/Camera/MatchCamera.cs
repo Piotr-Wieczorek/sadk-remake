@@ -370,6 +370,7 @@ public sealed partial class MatchCamera : Node
             Middle = held.Contains(Drag), RightButton = held.Contains(Look),
             ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling && !NoBorderScrolling,
             InvertScrolling = CoreGameSettings.InvertScrolling, InvertLook = CoreGameSettings.InvertLook,
+            CursorStep = UiScale.CursorStep,
         };
         Rules.SetZoomMode(CoreGameSettings.Zoom == MatchCameraZoom.Unlocked);
         var cursor = Rules.Update(input);

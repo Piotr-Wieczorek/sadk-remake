@@ -91,6 +91,9 @@ public sealed class NumberFormatTests
             using var r = new LuaTestState(LuaProfile.Remake1);
             Assert.Equal("I-i", r.Eval("return string.upper('i') .. '-' .. string.lower('I')"));
             Assert.Equal("1.50", r.Eval("return string.format('%.2f', 1.5)"));
+            // the unsigned formats print a negative number as its 64-bit two's complement, not 0
+            Assert.Equal("ff|ffffffffffffffff|FFFFFFFFFFFFFFFE|1777777777777777777777|18446744073709551615", r.Eval(
+                "return string.format('%x|%x|%X|%o|%u', 255, -1, -2, -1, -1)"));
             Assert.Equal("B,a,b", r.Eval("local t = {'b', 'a', 'B'} table.sort(t) return table.concat(t, ',')"));
         }
         finally

@@ -1,7 +1,8 @@
 # The game for Windows, Linux and macOS as a GitHub release, built when a push to master holds a commit whose message
 # carries the word BUILD: in capitals and as a word of its own ("BUILD", "[BUILD]"; not "build", "Builds" or "REBUILD").
-# One Linux runner exports all three with tools/export-game.sh, which compiles the C# once; the Godot editor with the three
-# export templates and the NuGet packages are cached between runs. Nothing else runs here: no tests, no SDK check (they run
+# One Linux runner exports all three with tools/export-game.sh, which compiles the C# once and signs the macOS app with
+# rcodesign (Apple's signature format, ad hoc; the version and checksum below); the Godot editor with the three export
+# templates and the NuGet packages are cached between runs. Nothing else runs here: no tests, no SDK check (they run
 # on the maintainer's machine before a commit is marked; docs/development.md "Releases").
 name: Release
 
@@ -17,6 +18,10 @@ env:
   # the downloads' SHA-512 sums, from the Godot release's SHA512-SUMS.txt
   GODOT_EDITOR_SHA512: 1855960b27ee3ef5e66e5e228cced69d55637b24334a7411162687dcd077d8f9f645348cdb8eae984bec8135d49ed855a1e3a16476786b8bce60774fd8402d13
   GODOT_TEMPLATES_SHA512: bb5c41d72370ed743660361f6228006f808ab04ca33abdc545d740b044f3fe057f32ae8cb7873a1bc86ddcd82ae683b9f6dfdfe4179852f2c0f1acde2ff6bd5a
+  # rcodesign, which signs the macOS app (tools/export-game.sh), and its download's SHA-256 from the release's SHA256SUMS (not
+  # named RCODESIGN_*: rcodesign reads every such variable as a setting of its own and stops at one it does not know)
+  APPLE_CODESIGN_VERSION: 0.29.0
+  APPLE_CODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
@@ -94,6 +99,15 @@ jobs:
             templates/macos.zip
           rm -rf "$dl"
 
+      - name: Download rcodesign
+        run: |
+          name="apple-codesign-${APPLE_CODESIGN_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.tar.gz" \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${APPLE_CODESIGN_VERSION}/$name.tar.gz"
+          echo "$APPLE_CODESIGN_SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "RCODESIGN=$RUNNER_TEMP/$name/rcodesign" >> "$GITHUB_ENV"
+
       - name: Export
         env:
           SKIP_SDK_CHECK: "1"
@@ -140,8 +154,9 @@ jobs:
           ---
           Unpack the archive anywhere: its folder `SAdK Remake` is the game, keep what is in it together. The first start asks for the
           folder of the original game (*Die Siedler: Aufbruch der Kulturen*) and converts it once. Windows: `SAdK Remake.exe`;
-          Linux: `SAdK_Remake.x86_64`. macOS (not yet tried on a Mac; the app is ad-hoc signed, not notarized): run
-          `xattr -dr com.apple.quarantine "SAdK Remake"` once on the unpacked folder, then open `SAdK Remake.app` inside it.
+          Linux: `SAdK_Remake.x86_64`. macOS: the app is signed but not notarized, so macOS refuses it until the download
+          mark is taken off the folder once, as `READ ME FIRST - macOS.txt` in it says: in Terminal,
+          `xattr -dr com.apple.quarantine "SAdK Remake"` on the unpacked folder; then open `SAdK Remake.app` inside it.
           From then on the game updates itself: it asks in the main menu when a newer release is out (Options, Game, Updates).
           The remake is under the MIT licence (`LICENSE.txt`); what it includes by others is listed with its licences in `licenses/`.
           EOF

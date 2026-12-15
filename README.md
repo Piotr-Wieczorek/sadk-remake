@@ -8,14 +8,38 @@ It ports the original's rules from the game's code, and it is meant to be **bett
 bugs are fixed instead of kept, and the game is **open to mods** wherever it can be. Remakes play with each other, not
 with the original game.
 
-## Play
+## Installation
 
 Download the archive for your system from [Releases](https://github.com/S2-modders/sadk-remake/releases) and unpack it
-anywhere; its folder `SAdK Remake` is the game. You need the original game installed: the first start asks for its folder
-and converts it once. Windows: `SAdK Remake.exe`; Linux: `SAdK_Remake.x86_64`; macOS (not yet tried on a Mac; ad-hoc
-signed, not notarized): run `xattr -dr com.apple.quarantine "SAdK Remake"` on the unpacked folder once, then open
-`SAdK Remake.app`. From then on the game updates itself: it asks in the main menu when a newer release is out (Options,
-Game, Updates).
+anywhere: its folder `SAdK Remake` is the game, so keep what is in it together. You need the original game: the first start
+asks for the folder of an installation of *Die Siedler: Aufbruch der Kulturen* and converts it once.
+
+### Windows
+
+Start `SAdK Remake.exe`. The game is not signed, so Windows may say it protected your PC: click "More info", then "Run
+anyway".
+
+### Linux
+
+Start `SAdK_Remake.x86_64`.
+
+### macOS
+
+The game is a universal app (Apple silicon and Intel), signed but not notarized by Apple, so macOS refuses to open it after
+a download ("SAdK Remake.app" cannot be opened). Take the download mark off the game's files once, in Terminal
+(`READ ME FIRST - macOS.txt` in the folder says the same):
+
+1. Open Terminal: press Cmd+Space, type `Terminal`, press Enter.
+2. Type `xattr -dr com.apple.quarantine ` with a space at the end, drag the folder `SAdK Remake` from the Finder into the
+   Terminal window, and press Enter.
+3. Open `SAdK Remake.app` in that folder.
+
+The command changes nothing but that mark. It is needed again only after the game is downloaded again with a browser.
+
+### Updates
+
+The game updates itself from the releases here: when a newer one is out, it asks in the main menu. Options, Game, Updates
+decides: Ask (the default), Install when the game ends, or Off. Your settings, profiles and own mods stay.
 
 ## Status
 
@@ -36,7 +60,7 @@ Version 0.3.1, a development build. Playable:
 
 Being worked on: the gaps of the free game and the in-game UI ([docs/known-bugs.md](docs/known-bugs.md),
 [docs/ui-coverage.md](docs/ui-coverage.md)) and the simulation's speed. Not yet tried: multiplayer between two machines
-through real routers, and the macOS game on a Mac.
+through real routers, and on a Mac more than the game's start.
 
 ## Build and run
 
@@ -50,11 +74,11 @@ You need the original game installed, Godot 4.7.2 (.NET build) and the .NET 10 S
 - **Without Godot:** `src/Sadk.Headless` converts and checks an installation, runs matches and replays, and validates
   mods ([docs/development.md](docs/development.md) "Game").
 - **A release:** a push to `master` with a commit whose message carries the word `BUILD` builds Windows, Linux and macOS on
-  GitHub Actions and publishes them as a release ([docs/development.md](docs/development.md) "Releases"); a release
+  GitHub Actions (the macOS app signed with rcodesign) and publishes them as a release ([docs/development.md](docs/development.md) "Releases"); a release
   updates itself from the later ones (it asks in the main menu; Options, Game, Updates). By hand:
   `tools/export-game.sh <folder> windows|linux|macos`, or the Godot editor's Export dialog (Project, Export): every export
   puts `engine/`, `base/`, `mods/`, `sdk/`, `LICENSE.txt` and `licenses/` beside the executable (on macOS beside the app
-  bundle).
+  bundle, with `READ ME FIRST - macOS.txt`).
 
 [docs/development.md](docs/development.md) has the rest: run options, debugging, tests, building on Linux.
 

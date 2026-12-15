@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 
 namespace Sadk.Engine.Updates;
 
@@ -33,8 +34,15 @@ public static class GameInstall
     static readonly string[] PlayerEntries = { "settings.xml", "profiles", "mods", StagingFolder };
 
     /// <summary>
+    /// The extended attribute macOS puts on what a browser, or an app that asks for it, downloads ("downloaded from the
+    /// internet"); on an app Apple has not notarized it makes macOS refuse to start the app.
+    /// </summary>
+    public const string QuarantineAttribute = "com.apple.quarantine";
+
+    /// <summary>
     /// Unpacks a release's archive (<c>.zip</c> or <c>.tar.gz</c>, the files' Unix modes kept) into a new folder and returns
-    /// the game folder in it: the archive's one top-level folder.
+    /// the game folder in it: the archive's one top-level folder. On macOS the download mark is taken off what it unpacked
+    /// (<see cref="ClearQuarantine(string)"/>) before the new build's executable runs to install it.
     /// </summary>
     public static string Unpack(string archive, string into)
     {
@@ -52,8 +60,38 @@ public static class GameInstall
         var folders = Directory.GetDirectories(into);
         if (folders.Length != 1 || Directory.GetFiles(into).Length != 0)
             throw new InvalidDataException($"{Path.GetFileName(archive)} does not hold one game folder");
+        ClearQuarantine(into);
         return folders[0];
     }
+
+    /// <summary>
+    /// Takes macOS's download mark (<see cref="QuarantineAttribute"/>) off a folder and everything in it, as
+    /// <c>xattr -dr com.apple.quarantine</c> does; nothing on other systems. The game's own download carries no mark (its
+    /// <c>Info.plist</c> does not ask macOS for one), so this is a safeguard: a marked update would install a game that macOS
+    /// then refuses to start, while the first download's mark is the player's to take off (<c>READ ME FIRST - macOS.txt</c>).
+    /// </summary>
+    public static void ClearQuarantine(string folder)
+    {
+        if (OperatingSystem.IsMacOS()) ClearQuarantine(folder, path => removexattr(path, QuarantineAttribute, XattrNoFollow));
+    }
+
+    /// <summary>
+    /// Calls <paramref name="remove"/> for a folder and every file and folder in it, hidden ones included (the walk of
+    /// <see cref="ClearQuarantine(string)"/>).
+    /// </summary>
+    public static void ClearQuarantine(string folder, Action<string> remove)
+    {
+        remove(folder);
+        var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
+        foreach (var path in Directory.EnumerateFileSystemEntries(folder, "*", all)) remove(path);
+    }
+
+    // XATTR_NOFOLLOW (sys/xattr.h): a link's own attribute, not its target's. A path without the attribute fails with
+    // ENOATTR, which changes nothing
+    const int XattrNoFollow = 1;
+
+    [DllImport("/usr/lib/libSystem.B.dylib", SetLastError = true)]
+    static extern int removexattr(string path, string name, int options);
 
     /// <summary>
     /// Installs the game folder <paramref name="staged"/> over <paramref name="target"/>. The old build's entries are first

@@ -39,6 +39,14 @@ public sealed class InterfaceSettings : SettingsSection
     public static InterfaceSettings Current { get; } = new();
 
     /// <summary>
+    /// The interface's size in percent of the original's pixels, 0 for Auto (the default): the screen's own scale, 200 on a
+    /// Retina screen, Windows' display scaling there (<see cref="Ui.UiScale"/>). The remake's: the original draws its
+    /// layouts at their pixels.
+    /// </summary>
+    [Setting("size", Min = 0, Max = 300, Choices = new[] { 0, 75, 100, 125, 150, 175, 200, 250, 300 })]
+    public int Size { get; set; }
+
+    /// <summary>
     /// The fonts of the screens' texts (every font the original's layouts name).
     /// </summary>
     [Setting("font")]

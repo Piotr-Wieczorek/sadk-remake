@@ -17,8 +17,7 @@ public sealed class ShellMode : Mode
         {
             Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(480, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn,
         };
-        box.AddChild(UiFonts.Style(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled },
-            GaramondRole.Head));
+        box.AddChild(UiFonts.Style(new Label { Text = "!engine.shell.title", HorizontalAlignment = HorizontalAlignment.Center }, GaramondRole.Head));
         box.AddChild(new Label
         {
             Text = intent.String("reason") ?? "!engine.shell.nomode",

@@ -14,6 +14,9 @@ namespace Core.Game.Rendering.Hud;
 public sealed class QuestBook
 {
     readonly Dictionary<int, QuestChanged> slots = new();
+    int version;
+    (int Version, int Now) linesAt = (-1, 0);
+    IReadOnlyList<QuestChanged> lines = Array.Empty<QuestChanged>();
 
     /// <summary>
     /// The tick of the last record seen.
@@ -26,6 +29,7 @@ public sealed class QuestBook
     public void Note(QuestChanged q, int tick)
     {
         slots[q.Slot] = q;
+        version++;
         Advance(tick);
     }
 
@@ -65,11 +69,17 @@ public sealed class QuestBook
     /// <summary>
     /// <c>QuestInfoPanel::Update</c> S 00627650: the quests of the quest lines, the slots in use and visible that were filled more
     /// than 10 ticks before <see cref="Now"/>, by the tick they were filled (<c>Quest_FindNextTimestampAfter</c> S 00627570,
-    /// ascending), slots of one tick in slot order.
+    /// ascending), slots of one tick in slot order. Made again only after a change or a new tick (the quest lines ask every
+    /// frame).
     /// </summary>
-    public IReadOnlyList<QuestChanged> Lines() => slots.Values
-        .Where(s => s.Kind != 2 && s.Visible && (uint)s.StartTick + 10u < (uint)Now)
-        .OrderBy(s => (uint)s.StartTick).ThenBy(s => s.Slot).ToList();
+    public IReadOnlyList<QuestChanged> Lines()
+    {
+        if (linesAt == (version, Now)) return lines;
+        linesAt = (version, Now);
+        return lines = slots.Values
+            .Where(s => s.Kind != 2 && s.Visible && (uint)s.StartTick + 10u < (uint)Now)
+            .OrderBy(s => (uint)s.StartTick).ThenBy(s => s.Slot).ToList();
+    }
 }
 
 /// <summary>

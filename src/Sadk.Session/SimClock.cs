@@ -7,7 +7,8 @@ namespace Sadk.Session;
 /// </summary>
 /// <param name="Tick">the last executed tick, -1 before tick 0</param>
 /// <param name="TickInterval">simulation seconds per tick (the registry's <c>GameConfig</c>, 0.1 by default)</param>
-/// <param name="NextTickTime">simulation seconds at which tick <c>Tick + 1</c> is due</param>
+/// <param name="NextTickTime">simulation seconds at which tick <c>Tick + 1</c> is due: the original's float32 sum of the tick
+/// interval (logic-core.md §3.1), the time the save stores and the simulation reads</param>
 /// <param name="Now">accumulated simulation seconds (the original's <c>accumulatedTime</c>)</param>
 /// <param name="SimDelta">this frame's simulation seconds as the accumulator took them (the original's <c>frameDelta</c>):
 /// one tick interval for a frame over the clamp, the rolled-back difference after a stall</param>

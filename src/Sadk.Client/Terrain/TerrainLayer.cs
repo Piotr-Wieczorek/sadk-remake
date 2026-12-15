@@ -575,11 +575,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     // ── Meshes ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+    // a region's new mesh in place of its old one, the old one freed at once (OwnedMeshes: left to the collector, the replaced
+    // meshes of every rebuild piled up while the camera moved)
     MeshInstance3D? Swap(MeshInstance3D? node, ArrayMesh? mesh, string name, bool shadows)
     {
         if (mesh is null)
         {
-            node?.QueueFree();
+            if (node is not null) OwnedMeshes.Free(node);
             return null;
         }
         if (node is null)
@@ -593,7 +595,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             };
             root!.AddChild(node);
         }
-        node.Mesh = mesh;
+        OwnedMeshes.Replace(node, mesh);
         return node;
     }
 
@@ -625,7 +627,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             if (!materials.TryGetValue(s.MapPatternId, out var mats)) continue;
             Material? material = blend ? mats.Blend : mats.Solid;
             if (material is null) continue;
-            var arrays = new Godot.Collections.Array();
+            using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             // System.Numerics and Godot vectors are both sequential floats
             arrays[(int)Mesh.ArrayType.Vertex] = MemoryMarshal.Cast<System.Numerics.Vector3, Vector3>(s.Positions).ToArray();

@@ -939,7 +939,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						case 'X':
 							{
 								addintlen(form);
-								sprintf(buff, form, (UNSIGNED_LUA_INTFRM_T)LuaLCheckNumber(L, arg));
+								// through the signed type, so a negative number prints as its 64-bit two's complement
+								// (ffffffffffffffff for -1, as Lua 5.1, 5.3 and 5.4 print it): a direct cast to the
+								// unsigned type saturates in .NET 9 and later and printed 0
+								sprintf(buff, form, unchecked((UNSIGNED_LUA_INTFRM_T)(LUA_INTFRM_T)LuaLCheckNumber(L, arg)));
 								break;
 							}
 						case 'e':

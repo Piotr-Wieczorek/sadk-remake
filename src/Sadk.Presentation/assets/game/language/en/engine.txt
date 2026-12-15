@@ -194,6 +194,17 @@
 !engine.window.VSync.Adaptive	Adaptive
 !engine.window.VSync.Mailbox	Mailbox
 !engine.interface	Interface
+!engine.interface.size	Interface size
+!engine.interface.size.tip	How large the menus, the match's interface and their texts are drawn. Auto follows the screen: twice the original's size on a Retina screen, Windows' display scaling on Windows. The 3D view keeps the window's full resolution.
+!engine.interface.size.0	Auto
+!engine.interface.size.75	75 %
+!engine.interface.size.100	100 %
+!engine.interface.size.125	125 %
+!engine.interface.size.150	150 %
+!engine.interface.size.175	175 %
+!engine.interface.size.200	200 %
+!engine.interface.size.250	250 %
+!engine.interface.size.300	300 %
 !engine.interface.font	Font
 !engine.interface.font.tip	The fonts of the screens' texts. The vector fonts (Instrument Serif for the original's Garamond, Liberation Sans for its Arial, Liberation Mono for its small pixel font) stay sharp at every size and window and are drawn in the look of the original's fonts; the original's are its bitmap fonts at the sizes they were made for.
 !engine.interface.InterfaceFont.Vector	Vector fonts in the original's look
@@ -243,6 +254,7 @@
 !engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game starts without mods; open "Mods" to change them.
 !engine.modsleftout	Enabled mods are not installed and are left out:\n\n{0}\n\nThe game starts with the others; "Apply" under "Mods" takes them out of the profile.
 !engine.startfailed	The game could not start:\n\n{0}\n\nThe details are in the log: {1}
+!engine.shell.title	SAdK Remake
 !engine.shell.nomode	No mod entered a mode.
 !engine.shell.mods	Mods
 !engine.mods.back	← Back

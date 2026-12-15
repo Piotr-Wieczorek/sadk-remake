@@ -128,14 +128,14 @@ public sealed partial class StreetPreviewNode : Node3D
     {
         if (path.Count < 2 || renderer.Services.Get<IStreetBuoys>() is not { BuoyMesh: { } mesh })
         {
-            node.Multimesh = null;
+            OwnedMeshes.Replace(node, (MultiMesh?)null);
             return;
         }
         var g = map.Geometry;
         var positions = StreetLayer.BuoyPositions(path.Select(c => g.CellCenter(c)).ToArray(), g.WaterY, gfx.BuoyDistance);
         var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = positions.Length };
         for (int i = 0; i < positions.Length; i++) multi.SetInstanceTransform(i, new Transform3D(Basis.Identity, positions[i]));
-        node.Multimesh = multi;
+        OwnedMeshes.Replace(node, multi);
     }
 
     // the buoy pass's material for the plain preview, copies with the tints for the tail (RenderBuoysUnderConstruction)
@@ -169,11 +169,12 @@ public sealed partial class StreetPreviewNode : Node3D
         var data = StreetMesher.Strip(new RouteSpline(points, normals), gfx.NumSegments, gfx.Width, gfx.TexStretch, false, false, g.HeightAt);
         if (data.IsEmpty)
         {
-            node.Mesh = null;
+            OwnedMeshes.Replace(node, (Mesh?)null);
             return;
         }
-        // on the terrain's drawn level, as the built streets (StreetLayer.FollowLevels)
-        node.Mesh = StreetLayer.MeshOf(StreetLayer.FollowLevels(data, g, g.Lod), material);
+        // on the terrain's drawn level, as the built streets (StreetLayer.FollowLevels); the preview is made anew whenever the
+        // street being laid changes, the last one freed at once (OwnedMeshes)
+        OwnedMeshes.Replace(node, StreetLayer.MeshOf(StreetLayer.FollowLevels(data, g, g.Lod), material));
     }
 
     // the street layer's shader with texture set 0, once per map; the tints from graphics.xml (white when it gives none)

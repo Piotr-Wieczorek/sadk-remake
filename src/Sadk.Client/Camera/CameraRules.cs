@@ -53,6 +53,12 @@ public struct CameraInput
     public bool Middle, RightButton;
     public float ScrollSpeed;
     public bool BorderScrolling, InvertScrolling, InvertLook;
+
+    /// <summary>
+    /// The cursor's smallest move in <see cref="Mouse"/>'s units (<see cref="Sadk.Presentation.Ui.UiScale.CursorStep"/>): 1 on
+    /// a screen the game draws at its own pixels, 2 on a Retina screen at an interface size of 100 %; 0 counts as 1.
+    /// </summary>
+    public float CursorStep;
 }
 
 /// <summary>
@@ -568,10 +574,14 @@ public sealed class CameraRules
         float v = ScrollStep(i.ScrollSpeed, i.Dt);
         if (i.BorderScrolling && i.Foreground && i.MouseKnown)
         {
-            if (i.Mouse.X <= 1f) Strafe(-v, false);
-            if (i.Screen.X - 1f <= i.Mouse.X) Strafe(v, false);
-            if (i.Mouse.Y <= 1f) MoveForward(v, true, false);
-            if (i.Screen.Y - 1f <= i.Mouse.Y) MoveForward(-v, true, false);
+            // the original's "within a pixel of the window's edge" in the cursor's steps: on a screen whose cursor moves by two of
+            // the window's pixels (Retina) its last position at the right and the bottom edge is two short of the window's size,
+            // so a band of one pixel never scrolls there
+            float edge = Math.Max(1f, i.CursorStep);
+            if (i.Mouse.X <= edge) Strafe(-v, false);
+            if (i.Screen.X - edge <= i.Mouse.X) Strafe(v, false);
+            if (i.Mouse.Y <= edge) MoveForward(v, true, false);
+            if (i.Screen.Y - edge <= i.Mouse.Y) MoveForward(-v, true, false);
         }
         if (i.Up) MoveForward(v, true, false);
         if (i.Down) MoveForward(-v, true, false);

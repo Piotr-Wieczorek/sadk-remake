@@ -79,6 +79,17 @@ Map objects are instances with an identity shared by simulation and renderer, an
 (`remake-architecture.md` §5, §6). The renderer draws them in batches but addresses each object by its identity and
 follows the simulation's events.
 
+**The interface's size.** The original draws its layouts at their real pixels (it has no virtual resolution); the remake
+draws every screen, layout and text through the game window's content scale (`Sadk.Presentation.Ui.UiScale`, Godot's
+`Window.ContentScaleFactor`), while the 3D view keeps the window's full resolution. The setting Interface size
+(`<Interface size>`: 0 = Auto, the default, else percent) sets it; Auto takes the screen's backing scale where the system
+has one (`DisplayServer.ScreenGetScale`: 2 on a Retina screen) and on Windows its display scaling (DPI ÷ 96, to a quarter)
+[inferred: not yet seen on a Mac or a scaled Windows screen]. The viewport's coordinates (the mouse, the visible rectangle,
+the layouts) are in the scaled units; the match camera's edge scrolling counts in the cursor's steps (`UiScale.CursorStep`:
+a band of one pixel is never reached at the right edge where the cursor moves by two), and the hardware cursor's picture is
+drawn at `UiScale.CursorScale`. Seen at 200 % in a 2560 × 1600 window (Linux, compatibility renderer): the match's
+interface laid out as on 1280 × 800, and a click selects the building under it.
+
 ## 3. Rules of the original that are easy to miss
 
 What the viewer had to get right beyond the formulas of the `sim/` documents:

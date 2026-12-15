@@ -1,0 +1,41 @@
+===============================================================================
+
+        macOS: READ THIS FIRST, OR THE GAME WILL NOT OPEN
+
+===============================================================================
+
+SAdK Remake is a free fan project. Apple has not checked it (it is not
+"notarized"), so after a download from the internet macOS refuses to open it:
+it says "SAdK Remake.app" cannot be opened, or that Apple could not verify it.
+
+You fix that ONCE, in Terminal:
+
+  1. Open Terminal: press Cmd+Space, type  Terminal  and press Enter.
+
+  2. Type this, WITH a space at the end, but do NOT press Enter yet:
+
+         xattr -dr com.apple.quarantine
+
+  3. Drag the folder "SAdK Remake" (the folder this file is in) from the
+     Finder into the Terminal window. Its path appears after the command.
+
+  4. Press Enter. When it worked, Terminal prints nothing.
+
+  5. Open "SAdK Remake.app" in this folder.
+
+What the command does: macOS marks everything your browser downloads as
+"downloaded from the internet". The command takes that mark off the game's
+files and changes nothing else. You need it again only after downloading the
+game again with your browser.
+
+-------------------------------------------------------------------------------
+
+Keep this folder together: the app needs the folders beside it (engine, base,
+mods, sdk). To put the game somewhere else, move the whole folder, not the
+app alone.
+
+The first start asks for the folder of the original game, "Die Siedler:
+Aufbruch der Kulturen", and converts it once.
+
+Still does not open? Tell us at https://github.com/S2-modders/sadk-remake/issues
+and say which macOS version you have (Apple menu > About This Mac).
