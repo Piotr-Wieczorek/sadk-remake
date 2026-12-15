@@ -74,6 +74,31 @@ public sealed class UiBuilder
     /// </summary>
     public T Build<T>(UiElement e, Control parent, Vector2 parentSize) where T : Control, new() => (T)Make(e, parent, parentSize, null, new T());
 
+    /// <summary>
+    /// <c>Object::FitToChildrenBounds</c> S 004a14f0 on the widget <paramref name="c"/> built from <paramref name="e"/> in a parent
+    /// of <paramref name="parentSize"/>: the size that holds its visible children (<see cref="UiElement.FitToChildren"/>), the
+    /// widget aligned again with it in its parent (<c>Deployment::SetSize</c> S 004bca30), and each child aligned again in the
+    /// new size, moved and sized by what its deployment's rule changes (<c>NotifySizeChanged</c> S 004a0720 [inferred]). Like
+    /// the original's, a second call is not a no-op where a child keeps a distance to a far edge: call it once per build.
+    /// </summary>
+    public void FitToChildren(Control c, UiElement e, Vector2 parentSize)
+    {
+        var children = new List<(UiElement Element, Control Node)>();
+        foreach (var child in e.Created())
+            if (c.GetNodeOrNull<Control>(child.Attr("name") ?? child.Name) is { } n) children.Add((child, n));
+        if (UiElement.FitToChildren(children.Select(k => (new Rect2(k.Node.Position, k.Node.Size), k.Node.Visible)).ToList()) is not { } size) return;
+        var old = c.Size;
+        var r = e.Rect(parentSize, Screen, size);
+        c.Position = r.Position;
+        c.Size = r.Size;
+        foreach (var (child, n) in children)
+        {
+            Rect2 before = child.Rect(old, Screen), after = child.Rect(r.Size, Screen);
+            n.Position += after.Position - before.Position;
+            n.Size += after.Size - before.Size;
+        }
+    }
+
     Control Make(UiElement e, Control parent, Vector2 parentSize, string? kind, Control? made)
     {
         // the widgets' tips are shown by the tip host (in place of Godot's tooltips)

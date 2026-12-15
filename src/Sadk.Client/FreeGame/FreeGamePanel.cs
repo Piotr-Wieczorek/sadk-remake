@@ -24,6 +24,10 @@ namespace Core.Game.Rendering.FreeGame;
 /// <para>
 /// Added: the remake's debug option <c>GodMode</c> (<see cref="GodModeElement"/>), which the original's layout does not have.
 /// </para>
+/// <para>
+/// Added: the fourth start-resources level, hardcore (the campaign's diamond, <see cref="StartResourceLevels.Hardcore"/>), as
+/// the combo's fourth entry <c>!LOBBY_MATCHMAKING_STARTRESOURCES_HARDCORE</c> through core.game's <c>patches/free-game.xml</c>.
+/// </para>
 /// </summary>
 public sealed partial class FreeGamePanel : Control
 {

@@ -211,6 +211,34 @@ public sealed class FreeGameTests
         Assert.Equal(SlotKind.Closed, built.Slots[2].Kind);
     }
 
+    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
+    [Fact]
+    public void TheStartResourcesOfferTheDiamondAsTheFourthLevel()
+    {
+        // core.game's patch adds the hardcore level (3, the campaign's diamond) to the install's three; the entry's index is the level
+        if (TestPaths.Conversion() is not { } conversion) return;
+        using var vfs = new Sadk.Engine.Assets.VirtualFileSystem();
+        vfs.Mount(new Sadk.Engine.Assets.DirectoryLayer("install", Path.Combine(conversion, "data")));
+        var mod = new Sadk.Engine.Assets.DirectoryLayer("mod:core.game", Path.Combine(Repo(), "src", "Base", "core.game"));
+        var docs = new Sadk.Engine.Mods.PresentationDocuments(vfs, new[] { ("core.game", (Sadk.Engine.Assets.VfsLayer)mod) }, _ => { });
+        var combo = docs.Get(FreeGamePanel.LayoutFile)!.Root!.Element("Dialog")!.Element("GameSettingsPanel")!.Element("StartResources")!;
+        Assert.False(docs.Problems.HasErrors, string.Join("\n", docs.Problems.Select(p => p.Message)));
+        int size = (int)combo.Attribute("size")!;
+        Assert.Equal(new[] { "HIGH", "MEDIUM", "LOW", "HARDCORE" },
+            Enumerable.Range(0, size).Select(i => ((string)combo.Attribute($"string{i}")!).Replace("!LOBBY_MATCHMAKING_STARTRESOURCES_", "")));
+        Assert.Equal(Core.Game.StartResourceLevels.Hardcore, size - 1);
+        // the rooms between players keep the original's three
+        var room = docs.Get("lobby/ui/layout/lobbySetupGameDialog.xml")!.Descendants("StartResources").Single();
+        Assert.Equal(("3", null), ((string?)room.Attribute("size"), (string?)room.Attribute("string3")));
+        // the level goes with the start's intent to the match
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_4P_icicles");
+        setup.StartResources = Core.Game.StartResourceLevels.Hardcore;
+        Assert.Equal(3, IntentParams.Create<Core.Game.Rendering.MatchParams>(setup.ToIntent("core.mainmenu.main")).Resources);
+    }
+
     [Fact]
     public void MapListHoldsTheFreeGameMapsInTheOriginalsOrder()
     {

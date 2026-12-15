@@ -131,7 +131,8 @@ public sealed class FreeGameSetup
     public IReadOnlyList<MapPos> StartPositions { get; private set; } = Array.Empty<MapPos>();
 
     /// <summary>
-    /// <c>StartResources</c> combo, descriptor <c>+0x20</c>: 0 high, 1 medium, 2 low.
+    /// <c>StartResources</c> combo, descriptor <c>+0x20</c> (<see cref="StartResourceLevels"/>): 0 high, 1 medium, 2 low, and the
+    /// remake's 3 hardcore, the campaign's diamond (core.game's <c>patches/free-game.xml</c>; the original's combo has the first three).
     /// </summary>
     public int StartResources { get; set; } = MapStartResources;
 

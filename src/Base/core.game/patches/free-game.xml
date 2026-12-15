@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The free game's fourth start-resources level, hardcore (3, the campaign's diamond; StartResourceLevels.Hardcore): the
+     install's menufreegame.xml offers three (string0..2: HIGH, MEDIUM, LOW, size="3"; S 005e8820 adds none), although its
+     text !LOBBY_MATCHMAKING_STARTRESOURCES_HARDCORE ("Schwer", lobby_ui.txt) ships and the simulation knows the level
+     (Player::IsStateDefault S 005be350: a computer gets the tribe's bonus stock, Player::IsStateNotDefault S 005be330: its
+     mines need no food). The remake offers it in the free game too, from the start (the maintainer, 2026-12-15): the
+     combo's entry index is the level. Rooms between players keep the original's three (lobbySetupGameDialog.xml). -->
+<Patches>
+  <Patch file="game/ui/layout/menufreegame.xml">
+    <SetAttribute xpath="/*/Dialog/GameSettingsPanel/StartResources" name="size" value="4"/>
+    <SetAttribute xpath="/*/Dialog/GameSettingsPanel/StartResources" name="string3" value="!LOBBY_MATCHMAKING_STARTRESOURCES_HARDCORE"/>
+  </Patch>
+</Patches>

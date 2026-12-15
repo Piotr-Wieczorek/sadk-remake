@@ -1,5 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Engine.Mods;
 using Sadk.Presentation.Campaign;
+using Sadk.Presentation.Ui;
 using Xunit;
 
 namespace Sadk.Tests.Campaign;
@@ -100,6 +105,44 @@ public sealed class CampaignProfileTests
         Assert.False(CampaignRules.FourthDifficultyShown(main, states));
         states.RecordCompleted("X", 0);
         Assert.True(CampaignRules.FourthDifficultyShown(main, states));
+    }
+
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
+    [Fact]
+    public void TheDiamondStandsFromTheStartAndTheDifficultiesAreFittedAroundIt()
+    {
+        // core.mainmenu's patch takes the layout's visible="false" from DiffButton3, so the diamond stands without the unlock;
+        // the container is then fitted to its four buttons as S 005df440 fits it (Object::FitToChildrenBounds S 004a14f0)
+        if (TestPaths.Conversion() is not { } conversion) return;
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", Path.Combine(conversion, "data")));
+        var mod = new DirectoryLayer("mod:core.mainmenu", Path.Combine(Repo(), "src", "Base", "core.mainmenu"));
+        var docs = new PresentationDocuments(vfs, new[] { ("core.mainmenu", (VfsLayer)mod) }, _ => { });
+        var layout = docs.Get("game/ui/layout/menumain.xml")!;
+        Assert.False(docs.Problems.HasErrors, string.Join("\n", docs.Problems.Select(p => p.Message)));
+        var panel = new UiTemplates(docs.Get(UiLayout.TemplatesFile)).Element(layout.Root!).Child("Banner").Child("PanelCampaign");
+        var container = panel.Child("DiffContainer");
+        var buttons = Enumerable.Range(0, 4).Select(n => container.Child($"DiffButton{n}")).ToList();
+        Assert.All(buttons, b => Assert.True(b.Bool("visible", true)));
+        Assert.Equal(3, buttons[3].Int("data", -1));
+        Assert.Equal("830 625 72 72", buttons[3].Child("background").Attr("mapping"));   // the diamond of ui_ingame5
+        Assert.Equal("!tooltip_severity_hardcore", buttons[3].Child("tip").Attr("description"));
+
+        var screen = new Vector2(1024, 768);
+        var panelSize = panel.Rect(screen, screen).Size;
+        var before = container.Rect(panelSize, screen);
+        Assert.Equal(new Vector2(200, 100), before.Size);
+        // the headline's place (the first child) and the four buttons' far edges: 282 wide, 96 high
+        var fitted = UiElement.FitToChildren(container.Created().Select(c => (c.Rect(before.Size, screen), c.Bool("visible", true))).ToList());
+        Assert.Equal(new Vector2(282, 96), fitted);
+        // aligned again: the row of four centred in the panel, the buttons 4 above the container's new bottom
+        var after = container.Rect(panelSize, screen, fitted);
+        Assert.Equal(panelSize.X / 2, after.Position.X + after.Size.X / 2);
+        Assert.Equal(new Rect2(210, 20, 72, 72), buttons[3].Rect(after.Size, screen));
+        // a hidden child does not count: with DiffButton3 hidden the far edge is the third button's
+        var three = container.Created().Select(c => (c.Rect(before.Size, screen), c.Name != "DiffButton3")).ToList();
+        Assert.Equal(new Vector2(212, 96), UiElement.FitToChildren(three));
     }
 
     [Fact]

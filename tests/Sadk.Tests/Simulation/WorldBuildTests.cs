@@ -228,6 +228,25 @@ public sealed class WorldBuildTests
     }
 
     [Fact]
+    public void AtHardcoreTheComputerGetsTheBonusAndFreeMinesAndThePlayerNeither()
+    {
+        // the diamond (StartResourceLevels.Hardcore, !tooltip_severity_hardcore): the opponents get a resource bonus and their
+        // mines need no food, the player plays with moderate start resources (S 005be350, S 005be330)
+        var setup = SmallSetup(i => i switch
+        {
+            0 => new MatchSlot(SlotKind.LocalHuman, 0x101, Colour: 4, Team: 1, Name: "Hans"),
+            1 => new MatchSlot(SlotKind.Closed, Colour: 1),
+            2 => new MatchSlot(SlotKind.Computer, 0x101, Colour: 6, Team: 2, AiLevel: 1),
+            _ => new MatchSlot(Colour: i),
+        }) with { StartResources = StartResourceLevels.Hardcore };
+        var players = Small(Types(), setup).System<PlayerTable>();
+        var (hans, ai) = (players[0], players[2]);
+        Assert.Equal((3, 3), (hans.State, ai.State));
+        Assert.Equal((false, true), (hans.GetsStartBonus, hans.MinesNeedFood));
+        Assert.Equal((true, false), (ai.GetsStartBonus, ai.MinesNeedFood));
+    }
+
+    [Fact]
     public void PlayersComeFromTheSlotsInSlotOrderAndOnlyForStartPositions()
     {
         var types = Types();

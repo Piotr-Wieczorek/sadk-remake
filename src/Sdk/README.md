@@ -439,6 +439,13 @@ reads the player's profile, `Sadk.Presentation.Campaign.UserProfile.Current`: th
 every map ever played (`MapStates`: started, completed, the highest difficulty won with). A mod's campaign keeps its maps'
 states there too, so its prerequisites may name maps of any campaign.
 
+The difficulties are the buttons `DiffButton0` .. `DiffButton3` (their `data` 0 .. 3 is the match's start resources; 3, the
+diamond, is hardcore). The base game shows the diamond from the start (`patches/campaign.xml` of `base/core.mainmenu` takes the
+layout's `visible="false"` away); the original shows it only once the campaign's last map is won, and so does the remake for a
+layout that hides it: patch `<SetAttribute xpath="/*/Banner/PanelCampaign/DiffContainer/DiffButton3" name="visible" value="false"/>`
+on `game/ui/layout/menumain.xml` to bring that unlock back. The free game offers the same four levels (`patches/free-game.xml`
+of `base/core.game`).
+
 Emitting another mod's intents needs that mod in your `<Dependencies>`.
 
 ### Game commands and systems

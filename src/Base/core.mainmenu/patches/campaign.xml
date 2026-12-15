@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The campaign panel's fourth difficulty, the diamond (DiffButton3, data 3: hardcore, !tooltip_severity_hardcore): the
+     install's menumain.xml creates it hidden (visible="false"), and the original shows it only once the campaign's last map
+     has a completed record (RefreshCampaignTiles S 005df440; app-shell.md §3.8: C11 for the main campaign). The remake
+     offers it from the start (the maintainer, 2026-12-15), so the element is shown here. The original's rule stays in
+     the code (CampaignRules.FourthDifficultyShown): a mod that sets visible="false" on it again brings the unlock back. -->
+<Patches>
+  <Patch file="game/ui/layout/menumain.xml">
+    <RemoveAttribute xpath="/*/Banner/PanelCampaign/DiffContainer/DiffButton3" name="visible"/>
+  </Patch>
+</Patches>

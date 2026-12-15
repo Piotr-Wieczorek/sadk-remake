@@ -120,7 +120,10 @@ public static class CampaignRules
     }
 
     /// <summary>
-    /// S 005df440's end: the fourth difficulty (<c>DiffButton3</c>) is shown once the campaign's last map has a completed record.
+    /// S 005df440's end: the fourth difficulty (<c>DiffButton3</c>, the diamond: hardcore) is shown once the campaign's last map
+    /// has a completed record. The original's unlock; the base game shows the button from the start (core.mainmenu's
+    /// <c>patches/campaign.xml</c> takes the layout's <c>visible="false"</c> away; the maintainer, 2026-12-15), so the rule
+    /// counts only for a layout that hides the button again.
     /// </summary>
     public static bool FourthDifficultyShown(CampaignData campaign, UserMapStates states) =>
         campaign.Maps.Count > 0 && states.IsCompleted(campaign.Maps[^1].Name);
