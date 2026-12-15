@@ -50,6 +50,12 @@ public sealed partial class MirrorView : SubViewport
     public int Frames { get; private set; }
 
     /// <summary>
+    /// Layers the mirror leaves out whatever the settings reflect, for measuring (<see cref="RenderLayers.Parse"/>); takes
+    /// effect at the next <see cref="Apply"/>.
+    /// </summary>
+    public uint Hidden { get; set; }
+
+    /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public MirrorView() { }
@@ -94,7 +100,7 @@ public sealed partial class MirrorView : SubViewport
     /// </summary>
     public void Apply(RenderSettings s)
     {
-        camera.CullMask = CullMask(s);
+        camera.CullMask = CullMask(s) & ~Hidden;
         AnisotropicFilteringLevel = WorldRenderer.Anisotropy(s);
         TextureMipmapBias = s.MipmapBias;
         frame = 0;

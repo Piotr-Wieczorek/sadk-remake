@@ -356,7 +356,8 @@ no node each, the same notifier without a node through `RenderingServer`). What 
   shadow's reach towards the sun, height over the tangent of the sun's elevation, capped at 40 units, rebuilt when the
   sun turns. A switch (`<Batching visibility>`, on by default) draws every object of a visible region instead, for
   comparison. The map view's `stats=true` logs frame times, draw calls, primitives and the visibility bookkeeping
-  every 2 s; `orbit=<degrees per second>` turns the camera for measuring.
+  every 2 s, `missed=true` adds the objects a camera would see but which are not in their batches (a loop over every
+  object not drawn, too costly to measure frame times with); `orbit=<degrees per second>` turns the camera for measuring.
 - **Measured** on the maintainer's GPU (RTX 4080 SUPER, Forward+, 1920 × 1200, his settings: 8192 shadow map with
   four cascades, MSAA 2×, SSAO), Steinfjord at distance 150, main view plus mirror per frame:
 
@@ -2110,6 +2111,34 @@ sets its values. Choosing *Custom* changes nothing.
 - Unattended regression checks: fixed camera positions on the shipped maps rendered on the Compatibility renderer
   under a virtual display, compared with stored pictures within a tolerance; colour judgements on Forward+ by the
   maintainer.
+- **Measuring.** The match's `stats=true` line splits a frame's time on the main thread: `between` (from the end of the
+  last drawing to the start of this one: input, the nodes' updates, the simulation's records), `drawing` (the rendering
+  server's setup, the views' submission, the wait for the graphics processor and the presentation), `simwait` (the wait
+  for the frame's ticks after it) and `setup` (`GetFrameSetupTimeCpu`); with the GPU times of the main view and the
+  mirror it shows which side limits the frame. `hide=terrain,objects,…` leaves render layers out of the main view and
+  the mirror, so the GPU time a kind of content costs is the difference to a run without it. Frame times are measured
+  on optimized code (`dotnet build -p:Optimize=true`, as the release export compiles; a Debug build never optimizes a
+  method) and without `missed=true`.
+- **Measured** on integrated graphics (Intel UHD 630, Forward+, 1600 × 900, Faithful terrain, 4096 shadow map with two
+  splits, planar mirror at half resolution; MP_6P_ship_ahoi, panning, 2026-12-15). The GPU limits the frame at about
+  43 ms (22–24 fps) both at the default distance and zoomed out; the main thread works 7 to 15 ms of it. GPU time each
+  kind of content costs (main view and mirror):
+
+  | Content | Default distance | Zoomed out |
+  |---|---|---|
+  | Terrain | 24.2 ms, of it the blend passes 16.4 ms | 9.4 ms, of it the blend passes 5.4 ms |
+  | Map objects | 7.8 ms | 25.3 ms (1.37 M of the frame's 1.63 M triangles, 2,000 of its 4,271 draws) |
+  | Water | 4.5 ms | 0.8 ms |
+  | Borders, particles, overlays | 2.8 ms | 1.3 ms |
+  | Characters | 0.6 ms | 2.3 ms |
+  | Buildings | 0.4 ms | 0.1 ms |
+
+  Settings: the shadows 7.6 / 1.9 ms, the mirror about 6 / 1 ms, half the render scale 19.2 / 9.4 ms (the default
+  distance is bound by its pixels), the Original sky 7 ms more than the clouds. Each blend pass lights and shadows its
+  pixels anew, so where patterns meet the ground is lit once per layer; dropping the pixels a mask does not cover
+  before the pass's other work saved 1.3 ms (the masks cover most of what they are drawn over). Of the map's 11,752
+  objects 5,449 have priority 2 to 4, which the original does not draw (§12); left out they would save 5.6 ms zoomed
+  out and 1.6 ms at the default distance.
 
 ## 21. What is moddable at which level [draft]
 

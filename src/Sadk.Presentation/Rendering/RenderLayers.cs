@@ -70,4 +70,27 @@ public static class RenderLayers
     /// What the main camera draws.
     /// </summary>
     public const uint MainView = 0xFFFFF & ~(MirrorSun | MirrorMarker | OverviewMarker);
+
+    /// <summary>
+    /// The layers a comma-separated list names (terrain, objects, water, border, particles, overlays, buildings, characters;
+    /// case ignored), for measuring what a kind of content costs by leaving it out of the views; an unknown name is an error.
+    /// </summary>
+    public static uint Parse(string names)
+    {
+        uint mask = 0;
+        foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            mask |= name.ToLowerInvariant() switch
+            {
+                "terrain" => Terrain,
+                "objects" => Objects,
+                "water" => Water,
+                "border" => Border,
+                "particles" => Particles,
+                "overlays" => Overlays,
+                "buildings" => Buildings,
+                "characters" => Characters,
+                _ => throw new ArgumentException($"no render layer is named {name}", nameof(names)),
+            };
+        return mask;
+    }
 }

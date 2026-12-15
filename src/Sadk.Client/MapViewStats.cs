@@ -6,24 +6,31 @@ namespace Core.Game.Rendering;
 /// <summary>
 /// The map view's statistics (<c>core.game.mapview?stats=true</c>; renderer.md §20): after three seconds to settle, every
 /// two seconds of real time one log line with the averages since the last: frames per second, the longest frame (real
-/// time), the longest process step and the terrain's longest main-thread share of a frame (rebuild stutter), the .NET garbage
+/// time), the longest process step, where a frame's time went on the main thread (from the end of the last drawing to the
+/// start of this one: input, the nodes' updates, the simulation's records; the drawing: the rendering server's setup, the
+/// views' recording and submission, the wait for the graphics processor and the presentation; the wait for the simulation's ticks
+/// after it), the rendering server's CPU time to set up a frame (<c>GetFrameSetupTimeCpu</c>), the terrain's longest main-thread share of a frame (rebuild stutter), the .NET garbage
 /// collector's longest pause in a frame, its collections per generation, the managed bytes allocated per second (the
 /// workers' allocations pause the main thread too) and the managed heap's size after the last collection, the main view's and the
 /// mirror's CPU and GPU render time as Godot measures them (<c>ViewportSetMeasureRenderTime</c>), draw calls, primitives
 /// and objects of the frame, and the map objects' visibility (renderer.md §4.7): in batches against those with a
-/// notifier, in view, changes and batch uploads per frame, the milliseconds per frame their bookkeeping took, and the
-/// objects the main camera (and the mirror's, in frames it draws) would see but which were not in their batches (the
-/// most in one frame and the average).
+/// notifier, in view, changes and batch uploads per frame, the milliseconds per frame their bookkeeping took, and, when
+/// asked for (<see cref="CheckMissed"/>), the objects the main camera (and the mirror's, in frames it draws) would see but
+/// which were not in their batches (the most in one frame and the average).
 /// </summary>
 public sealed partial class MapViewStats : Node
 {
     const double Settle = 3, Window = 2;
 
     readonly MapRenderer renderer = null!;
+    readonly Sadk.Presentation.Simulation.SimDriver? driver;
+    // the frame signals' times (Stopwatch ticks) and the driver's wait total at the last window's end
+    long preDraw, postDraw;
+    double betweenFrame, drawingFrame, waitedAt;
     readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
     double clock, window;
     int frames;
-    double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
+    double between, drawing, setup, mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
     double terrainRebuilds, terrainMs, terrainBuilt, terrainReused, terrainRebuilt;
     // the view's jumps in the window and the longest a jump's levels took to build
@@ -42,10 +49,47 @@ public sealed partial class MapViewStats : Node
     /// </summary>
     public MapViewStats() { }
 
-    public MapViewStats(MapRenderer renderer)
+    /// <param name="renderer">the map's renderer</param>
+    /// <param name="driver">the match's tick driver, whose wait for the ticks after a drawing is reported; none outside a match</param>
+    /// <param name="checkMissed">whether to count the objects missed by the batches (<see cref="CheckMissed"/>)</param>
+    public MapViewStats(MapRenderer renderer, Sadk.Presentation.Simulation.SimDriver? driver = null, bool checkMissed = false)
     {
+        CheckMissed = checkMissed;
         Name = "Stats";
         this.renderer = renderer;
+        this.driver = driver;
+    }
+
+    /// <summary>
+    /// Whether each frame counts the objects a camera would see but which are not in their batches (the check that the
+    /// notifiers answer in time; <c>missed=true</c>). It tests every object not drawn against the frustum, about 11,000 on
+    /// MP_6P_ship_ahoi near the ground and twice in frames the mirror draws, which took two thirds of the main thread's
+    /// time there (unoptimized build), so the frame times are measured without it.
+    /// </summary>
+    public bool CheckMissed { get; }
+
+    public override void _EnterTree()
+    {
+        RenderingServer.FramePreDraw += OnPreDraw;
+        RenderingServer.FramePostDraw += OnPostDraw;
+    }
+
+    public override void _ExitTree()
+    {
+        RenderingServer.FramePreDraw -= OnPreDraw;
+        RenderingServer.FramePostDraw -= OnPostDraw;
+    }
+
+    void OnPreDraw()
+    {
+        preDraw = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (postDraw != 0) betweenFrame += System.Diagnostics.Stopwatch.GetElapsedTime(postDraw, preDraw).TotalMilliseconds;
+    }
+
+    void OnPostDraw()
+    {
+        postDraw = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (preDraw != 0) drawingFrame += System.Diagnostics.Stopwatch.GetElapsedTime(preDraw, postDraw).TotalMilliseconds;
     }
 
     public override void _Ready()
@@ -68,6 +112,8 @@ public sealed partial class MapViewStats : Node
         if (clock < Settle)
         {
             (gen0, gen1, gen2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
+            betweenFrame = drawingFrame = 0;
+            waitedAt = driver?.DrawWaitTotalMs ?? 0;
             return;
         }
         worstGc = Math.Max(worstGc, gcMs);
@@ -75,6 +121,10 @@ public sealed partial class MapViewStats : Node
         terrainMs += tc.Milliseconds;
         worstFrame = Math.Max(worstFrame, real * 1000);
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
+        between += betweenFrame;
+        drawing += drawingFrame;
+        betweenFrame = drawingFrame = 0;
+        setup += RenderingServer.GetFrameSetupTimeCpu();
         worstTerrain = Math.Max(worstTerrain, tc.Milliseconds);
         terrainBuilt += tc.Built;
         terrainReused += tc.Reused;
@@ -95,7 +145,7 @@ public sealed partial class MapViewStats : Node
         changes += counters.Changes;
         uploads += counters.Uploads;
         bookkeeping += counters.Milliseconds;
-        if (layer is not null)
+        if (layer is not null && CheckMissed)
         {
             int m = layer.Missed(frustum.Read(renderer.Camera));
             missed += m;
@@ -113,18 +163,19 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
-        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms terrain={worstTerrain:0.00}ms")
+        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms simwait={((driver?.DrawWaitTotalMs ?? 0) - waitedAt) / n:0.0}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
                  + string.Create(c, $" changes/frame={changes / n:0.0} uploads/frame={uploads / n:0.0} bookkeeping={bookkeeping / n:0.000}ms/frame")
-                 + string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}")
+                 + (CheckMissed ? string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}") : "")
                  + OcclusionLine()
                  + TerrainLine(terrain, n));
         frames = missedMost = mirrorMissedMost = 0;
-        window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
+        waitedAt = driver?.DrawWaitTotalMs ?? 0;
+        window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
         terrainRebuilds = terrainMs = terrainBuilt = terrainReused = terrainRebuilt = worstJump = 0;
         terrainJumps = 0;

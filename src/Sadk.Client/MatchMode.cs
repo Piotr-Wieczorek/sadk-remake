@@ -22,7 +22,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?, load?, god?, victory?, thread?, guard?, seed?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, missed?, hide?, settlers?, place?, replay?, hud?, load?, god?, victory?, thread?, guard?, seed?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The match owns its tick driver (<see cref="MatchSession"/>: the driver, the pause and speed keys, an unattended run's stop);
@@ -163,7 +163,7 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, bool Missed = false, string? Hide = null, int Settlers = 0, string? Place = null, string? Replay = null,
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
     bool Thread = true, bool Guard = false, int Seed = 0, int Watch = -1);
 
@@ -478,8 +478,18 @@ public sealed partial class MatchView : Node3D
         session.Driver.Published += c.Events.Publish;
         installs.Add(() => session.Driver.Published -= c.Events.Publish);
         bool withStats = p.Stats || StatsFromLaunch;
-        if (withStats) { stats = new MapViewStats(renderer); session.Driver.Profile = true; }
+        if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed); session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = withStats;
+        // hide: the named render layers left out of the views, for measuring what a kind of content costs (renderer.md §20)
+        if (p.Hide is { } hide)
+        {
+            uint hidden = Sadk.Presentation.Rendering.RenderLayers.Parse(hide);
+            // the minimap's layer too: the terrain, the water and some objects carry it beside their own, and the main
+            // view needs nothing that only it would show
+            renderer.Camera.CullMask &= ~(hidden | Sadk.Presentation.Rendering.RenderLayers.Overview);
+            renderer.Environment.Mirror.Hidden = hidden;
+            renderer.Environment.Mirror.Apply(renderer.Settings);
+        }
         ShowReport();
         GD.Print(string.Join("\n", summary));
         // a resync's world stands and is shown: the session goes on from the host's tick

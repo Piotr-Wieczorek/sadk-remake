@@ -11,6 +11,9 @@ uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 void fragment() {
 	// the mirror view draws only what lies above the water (the original's user clip plane 0)
 	if (sadk_is_mirror_pass(CAMERA_VISIBLE_LAYERS) && wpos.y < sadk_water_level) discard;
+	// where the mask covers nothing the pass adds nothing: dropped before its textures, normal and light are worked out
+	vec4 mask = texture(mask_tex, UV2 + 0.5 / vec2(textureSize(mask_tex, 0)));
+	if (mask.a <= 0.0) discard;
 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 p = sadk_to_d3d(wpos);
@@ -27,7 +30,6 @@ void fragment() {
 	}
 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
 	vec4 d = texture(diffuse_tex, uv);
-	vec4 mask = texture(mask_tex, UV2 + 0.5 / vec2(textureSize(mask_tex, 0)));
 	vec4 nm = terrain_normal(p);
 	if (has_normal) NORMAL_MAP = nm.rgb;
 	spec_mask = nm.a;
