@@ -1,9 +1,10 @@
-<Mod id="ai-improvements" version="0.2.0">
+<Mod id="ai-improvements" version="0.3.0">
   <Title>AI Improvements</Title>
-  <Description>Makes the Strong computer player much tougher and the Weak one stubborn. Base files are untouched.</Description>
+  <Description>Adds a fourth computer level, Master, above Strong: a tool stock never below 5, free logs (Bavarians, Scots) or water (Egyptians) every 45 seconds, no attack cooldown, no retreat, lost buildings always destroyed, unlimited smithies and mints, and no construction back-off. The Weak level no longer retreats or destroys lost buildings. It changes the simulation: every player of a match needs it.</Description>
   <Engine min="0.3" max="0.*"/>
   <Dependencies>
-    <Requires id="core.game" version="^0.3"/>
+    <!-- Level and LevelText exist since core.game 0.3.1 -->
+    <Requires id="core.game" version="^0.3.1"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/AiImprovements.dll</Simulation>

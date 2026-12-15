@@ -1,0 +1,21 @@
+<Defs>
+  <!-- the new top level: ai_strong's values, with these changes -->
+  <AiProfile key="ai-improvements.master" parent="ai_strong" Name="Master"
+             Level="3" LevelText="!CPU Master"
+             MilitaryMode="Aggressive"
+             StartFrameProducerCount="4" MaximumSmithies="255" MaximumMints="255">
+    <AttackLimiter Delay="1" DelayRandom="0" AttackCount="255" AttackCountRandom="0"/>
+    <Battle RetreatChance="100" DestroyLostBuildingChance="100"/>
+    <Sacrifices Limit="3"/>
+    <Tasks>
+      <aiimprovements.noBackoff />
+      <aiimprovements.freeGoods />
+      <aiimprovements.farmGrain />
+    </Tasks>
+  </AiProfile>
+
+  <!-- Weak: never retreats, never destroys a lost building -->
+  <Update kind="aiProfile" key="ai_weak">
+    <Battle RetreatChance="0" DestroyLostBuildingChance="0"/>
+  </Update>
+</Defs>
