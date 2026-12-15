@@ -18,6 +18,13 @@
   <PropertyGroup>
     <SadkVersion>0.3.1</SadkVersion>
   </PropertyGroup>
+  <!-- A release export builds every project in Godot's ExportRelease configuration. The .NET SDK optimizes only a
+       configuration named Release, and Godot's SDK only its own project (Sadk.Game), so without this the engine's libraries
+       and the built mods would ship unoptimized: DebuggableAttribute(DisableOptimizations), on which the JIT never optimizes
+       a method (the releases up to 0.3.1 did). ExportDebug stays unoptimized, as Debug. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
   <!-- The authors, as the README's Authors and the game's credits name them; every assembly carries them. -->
   <PropertyGroup>
     <Authors>J4n1X, Piotr-Wieczorek</Authors>
