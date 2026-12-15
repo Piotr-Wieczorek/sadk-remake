@@ -476,7 +476,15 @@ needs:
 **Render states** (blend mode, culling, depth writes) belong to the file: a kind that the original draws in several
 blend modes gets one thin wrapper per mode (`objects/doodad.gdshader`, `objects/doodad_blend.gdshader`, both
 including `objects/doodad.gdshaderinc`). The viewer's wrapper files are this shape. A wrapper sets
-`render_mode` and includes; it contains no `#define`.
+`render_mode` and includes; it contains no `#define`. The passes follow the original's states per blend mode
+(`MapObjLayer::RenderEntries` S 0068d360, `RenderClippedEntries` S 0068d610, alpha reference 0.5): mode 0 alpha-tested
+(`pass_cutout`), mode 1 alpha-tested and blended (`pass_blend`), mode 2 added by its alpha **without** the alpha test
+(`pass_add`): the original's highland and lava fog sheets, whose texels lie almost all below the reference. The original
+adds on the framebuffer's display values; Godot's Forward+ adds linear light, which leaves a faint sheet four to five
+times weaker on mid-tone ground. `pass_add` therefore adds as `sadk/gamma_add.gdshaderinc` says (the additive sibling of
+`sadk/gamma_blend.gdshaderinc`: what lies below read from Godot's screen copy, the original's sum handed over as a
+premultiplied difference) and brings its own `light()`, so it goes with a kind's include without one
+(`objects/doodad_core.gdshaderinc`; `objects/doodad.gdshaderinc` is that plus the plain light).
 
 **No matrices as varyings** [implemented 2026-10-15]: Forward+ and Mobile give a shader 32 varying slots (a `vec4`
 each, a `mat4` four); the Compatibility renderer does not count them. A shader over the limit compiles there and fails

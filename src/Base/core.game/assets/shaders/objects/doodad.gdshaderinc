@@ -1,20 +1,4 @@
-// doodads_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): texture times the original's object light. The
-// shader map also points signs_shader.fx and harborflag_shader.fx here: both draw the same (harborflag_shader.fx
-// computes a wave strength and never applies it).
-#include "vfs://shaders/objects/common.gdshaderinc"
-#include "vfs://shaders/objects/ground_occlusion.gdshaderinc"
+// doodads_shader.fx with the original's plain object light (objects/doodad_core.gdshaderinc and
+// sadk/light_original.gdshaderinc): the kind the doodad passes, the goods and a mod's shader include.
+#include "vfs://shaders/objects/doodad_core.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
-
-void vertex() {
-	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);
-	v_factor = vec3(1.0);
-	v_normal = nw;
-	v_normal_len = length(nw);
-	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
-	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS), VERTEX);   // fog of war: not drawn in a block not revealed
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_ground_occlusion = sadk_object_ground_occlusion(world_pos, MODEL_MATRIX);
-}
-
-vec3 object_colour(vec4 texel, vec4 vertex_colour) { return texel.rgb * v_ground_occlusion; }
-vec4 object_haze() { return vec4(0.0, 0.0, 0.0, 1.0); }
