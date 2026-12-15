@@ -285,16 +285,19 @@ public sealed class UdpLink : IRejoinLink, INodeOwner
 
     /// <summary>
     /// Drops a connection once what was sent on it arrived (a kick's reason goes before the connection ends, as a stream
-    /// delivers it), or after a second at most.
+    /// delivers it), or after a second at most. The wait runs on a thread of its own, not the thread pool's: a busy pool
+    /// (a match's loads, a test run) would hold the kick back for seconds, and with it the host's own report of it. Kicks
+    /// are rare, so a short-lived thread each costs nothing.
     /// </summary>
     void DisconnectWhenSent(NetPeer peer)
     {
-        _ = Task.Run(async () =>
+        new Thread(() =>
         {
             for (int i = 0; i < 100 && peer.ConnectionState == ConnectionState.Connected && peer.GetPacketsCountInReliableQueue(SessionLane, true) > 0; i++)
-                await Task.Delay(10).ConfigureAwait(false);
+                Thread.Sleep(10);
             node.Manager.DisconnectPeer(peer);
-        });
+        })
+        { IsBackground = true, Name = "UdpLink kick" }.Start();
     }
 
     // the library pings on its own (UdpNodeOptions.PingIntervalMs)
