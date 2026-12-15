@@ -67,6 +67,15 @@ binding hands the native call only the collections' native values, so the surfac
 and LOD dictionary it makes for `null` can be collected during the call and destroyed while Godot copies them (rare, on
 worker threads under load: `Condition "!success" is true` at `array.cpp` `_ref`); the helper keeps them alive.
 
+A mesh or multimesh a layer makes in code and later replaces is freed when it is replaced, through `OwnedMeshes.Replace` /
+`OwnedMeshes.Free` (Sadk.Presentation), not by assigning the node's `Mesh` and dropping the old one: the old resource (its
+buffers in video memory and Godot's copy of its arrays) lives until the collector finalizes its wrapper, and a wrapper that
+lived long enough to be promoted is finalized only by a full collection, which the small managed heap seldom runs. The
+terrain's region meshes, rebuilt whenever the camera moves the levels, piled up so: about 100 MB of Godot memory and 110 MB
+of video memory a minute of panning, zoomed out over MP_6P_ship_ahoi, all of it released at once by the next full
+collection. A Godot collection a builder fills and hands to Godot (the arrays of a surface) is disposed after the call
+(`using var`). Only what the layer made and shares with no one is disposed: a library's shared mesh is not.
+
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,
@@ -264,7 +273,9 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
 (before the `--`) runs the audio without a sound device, as on the build machine.
 `core.game.match?stats=true` logs a `STATS` line every two seconds (the frame rate, the longest frame and process step,
-the terrain's main-thread share, the collector, the render times; `MapViewStats`) and profiles the tick driver
+the terrain's main-thread share, the collector, the render times; the memory: `rss` the process's resident set, `godot`
+Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
+loaded by path, `vram` the video memory, so a growth shows whose it is; `MapViewStats`) and profiles the tick driver
 (`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
 logged as `SLOW FRAME <ms> ticks=<n>` with its parts of 1 ms and more, the longest first: `advance`, each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler

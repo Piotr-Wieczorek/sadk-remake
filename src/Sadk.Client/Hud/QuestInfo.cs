@@ -260,7 +260,24 @@ public sealed partial class QuestInfoPanel : Control
 {
     readonly QuestBook book = null!;
     readonly Func<bool> paused = null!;
-    readonly List<(Control Line, HBoxContainer Runs, QuestLineState State, QuestLineStyle Style)> lines = new();
+    readonly List<Line> lines = new();
+
+    /// <summary>
+    /// A line's nodes and what it shows: the runs are made again only when its quest, its text alpha or the language changed
+    /// since the last frame, so a line that stands still costs no garbage.
+    /// </summary>
+    sealed class Line(Control node, HBoxContainer runs, QuestLineStyle style, string font)
+    {
+        public Control Node { get; } = node;
+        public HBoxContainer Runs { get; } = runs;
+        public QuestLineState State { get; } = new();
+        public QuestLineStyle Style { get; } = style;
+        public string Font { get; } = font;
+        public List<Label> Labels { get; } = new();
+        public QuestChanged? Shown;
+        public float ShownAlpha = float.NaN;
+        public TextService? ShownLocale;
+    }
 
     public QuestInfoPanel() { }
 
@@ -295,8 +312,7 @@ public sealed partial class QuestInfoPanel : Control
                 runs.Size = tr.Size;
                 line.AddChild(runs);
                 AddChild(line);
-                lines.Add((line, runs, new QuestLineState(), QuestLineStyle.Read(q)));
-                line.SetMeta("font", text.Attr("font") ?? q.Attr("font") ?? UiFonts.DefaultLayoutFont);
+                lines.Add(new Line(line, runs, QuestLineStyle.Read(q), text.Attr("font") ?? q.Attr("font") ?? UiFonts.DefaultLayoutFont));
             }
     }
 
@@ -318,30 +334,39 @@ public sealed partial class QuestInfoPanel : Control
         // line's animations step, then a bound line's text and timer), then the binding in start order; the rest is hidden
         float now = (float)(Time.GetTicksUsec() / 1e6);
         var mouse = GetGlobalMousePosition();
-        for (int i = 0; i < lines.Count; i++)
+        foreach (var line in lines)
         {
-            var (line, runs, state, style) = lines[i];
+            var state = line.State;
             state.Step(now);
             if (state.Slot == -1 || book.Slot(state.Slot) is not { Kind: not 2 } q) continue;
-            bool hovered = line.GetGlobalRect().HasPoint(mouse);
+            bool hovered = line.Node.GetGlobalRect().HasPoint(mouse);
             bool recent = (uint)(book.Now - 10) <= (uint)q.TextTick;
-            Fill(runs, QuestLineText.Runs(q, style, state.TextAlpha, Locale.FetchMap), (string)line.GetMeta("font"));
-            state.Update(now, (float)delta, hovered, recent, style, stepped: true);
+            Fill(line, q);
+            state.Update(now, (float)delta, hovered, recent, line.Style, stepped: true);
         }
         var bound = book.Lines();
         for (int i = 0; i < lines.Count; i++)
         {
-            var (line, runs, state, style) = lines[i];
-            if (i < bound.Count) state.Bind(bound[i].Slot, style);
-            else if (state.Slot != -1 || line.Visible) state.Unbind();
-            line.Visible = state.Visible;
+            var line = lines[i];
+            var state = line.State;
+            if (i < bound.Count) state.Bind(bound[i].Slot, line.Style);
+            else if (state.Slot != -1 || line.Node.Visible) state.Unbind();
+            line.Node.Visible = state.Visible;
         }
     }
 
-    // the runs as labels in the line's font, reused while their number stays
-    static void Fill(HBoxContainer box, IReadOnlyList<(string Text, Color Colour)> runs, string font)
+    // the runs as labels in the line's font, reused while their number stays; made again only when the quest, the text alpha or
+    // the language changed
+    static void Fill(Line line, QuestChanged q)
     {
-        var labels = box.GetChildren().OfType<Label>().ToList();
+        float alpha = line.State.TextAlpha;
+        var locale = Locale.Current;
+        if (ReferenceEquals(q, line.Shown) && alpha == line.ShownAlpha && ReferenceEquals(locale, line.ShownLocale)) return;
+        line.Shown = q;
+        line.ShownAlpha = alpha;
+        line.ShownLocale = locale;
+        var runs = QuestLineText.Runs(q, line.Style, alpha, Locale.FetchMap);
+        var labels = line.Labels;
         for (int i = labels.Count; i < runs.Count; i++)
         {
             var l = new Label
@@ -349,8 +374,8 @@ public sealed partial class QuestInfoPanel : Control
                 Name = $"run{i}", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
                 VerticalAlignment = VerticalAlignment.Top, SizeFlagsVertical = SizeFlags.ShrinkBegin,
             };
-            UiFonts.StyleLayout(l, font);
-            box.AddChild(l);
+            UiFonts.StyleLayout(l, line.Font);
+            line.Runs.AddChild(l);
             labels.Add(l);
         }
         for (int i = 0; i < labels.Count; i++)

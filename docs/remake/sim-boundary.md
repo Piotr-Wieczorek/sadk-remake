@@ -133,7 +133,11 @@ public sealed class TickRecord             // immutable once published
   world's speed and back to 1 when it leaves the tree; `Step(n)` and `Flush()` for headless runs. Tick 0 runs in the
   first frame; all due ticks run in one frame without a cap; the tick interval comes from the registry
   (`GameConfig.GameSpeed`). A refused gate puts the accumulator back to one interval before the due time
-  (`Alpha(faithful)` follows the saw-tooth in the faithful look, the better look holds 1). Hang reasons: the transport's, `NotStarted` (no tick
+  (`Alpha(faithful)` follows the saw-tooth in the faithful look, the better look holds 1). The next tick time is the
+  original's float32 sum of the interval (`NLogic::System` +0x78, S 00527070), the time the save stores and the simulation
+  reads; the accumulated time is a double, since a float32 accumulator loses frame time once a match has run for hours, and
+  a save writes it below the next tick time, as the original's loop leaves it, so a save re-saves byte-equal after its load.
+  Hang reasons: the transport's, `NotStarted` (no tick
   yet: the original drops commands before tick 0) and `NoTick` (2 s of real time without a tick); `Submit` drops
   commands while hanging unless forced (`QueueGameCommand`). Net ticks: `S = NetTickLength × GameSpeed`, also offline
   (length 1); on the tick that closes a net tick: the transport's boundary commands, net tick + 1, the checksum hook,

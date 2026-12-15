@@ -89,7 +89,7 @@ public sealed class UdpLockstepTests
         var relayed = Assert.Single(atB, e => e.Kind == NetLinkEventKind.Received);
         Assert.Equal(a.LocalId, relayed.From);
         Assert.Equal(new byte[] { 1, 2, 3 }, relayed.Data);
-        Assert.Empty(Drain(a, g => false, 100).Where(e => e.Kind == NetLinkEventKind.Received));
+        Assert.DoesNotContain(Drain(a, g => false, 100), e => e.Kind == NetLinkEventKind.Received);
 
         // to one client through the host; the file channel keeps its own lane
         b.Send(a.LocalId, NetChannel.File, new byte[] { 9 });

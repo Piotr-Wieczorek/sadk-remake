@@ -1,4 +1,5 @@
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
 
@@ -26,6 +27,8 @@ public sealed class GoodsFeed(ItemLayer layer, MapGeometry geometry)
     // the construction sites and the stock their material pile shows (the original's cached revision, +0x44)
     readonly Dictionary<long, (MapPos Cell, List<(string Good, int Count)>? Shown)> sites = new();
     readonly List<long> scratch = new();
+    // a site's stock as the frame read it, before it is compared with the shown one
+    readonly List<(RegistryEntry Good, int Count)> stockScratch = new();
 
     /// <summary>
     /// The tick of the last record applied.
@@ -107,16 +110,40 @@ public sealed class GoodsFeed(ItemLayer layer, MapGeometry geometry)
             return;
         }
         if (!world.TryGet<IEntityView>(b.EntranceFlag, out var flag)) return;
-        var stock = SiteStock(b);
-        if (stock is null || site.Shown is { } shown && shown.SequenceEqual(stock)) return;
+        if (!ReadSiteStock(b, stockScratch) || site.Shown is { } shown && SameStock(shown, stockScratch)) return;
+        var stock = new List<(string Good, int Count)>(stockScratch.Count);
+        foreach (var (good, count) in stockScratch) stock.Add((NameOf(good), count));
         sites[id] = (site.Cell, stock);
         layer.SetScaffold(id, ScaffoldLayout.Origin(geometry.CellCenter(site.Cell), geometry.CellCenter(flag.Cell)), stock);
     }
 
     // the site stock in the stock map's order (std::map keyed by the good id, compared as a signed int; BuildStacks
     // S 006d8240 takes the goods with a count above 0); the scaffold reads the building's own construction (logic building
-    // +0x44, +0x10), and an upgrade makes none (Building::Update S 006abcf0 creates it only while under construction)
-    static List<(string Good, int Count)>? SiteStock(IBuildingView b) =>
-        b.Upgrading ? null : b.SiteStock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
-            .Select(kv => ((kv.Key.Definition as GoodDef)?.Name ?? kv.Key.Key, kv.Value)).ToList();
+    // +0x44, +0x10), and an upgrade makes none (Building::Update S 006abcf0 creates it only while under construction). Read
+    // into a list kept for it, so a site whose stock stands still costs no garbage
+    static bool ReadSiteStock(IBuildingView b, List<(RegistryEntry Good, int Count)> into)
+    {
+        into.Clear();
+        if (b.Upgrading) return false;
+        foreach (var kv in b.SiteStock)
+            if (kv.Value > 0) into.Add((kv.Key, kv.Value));
+        into.Sort(ById.Instance);
+        return true;
+    }
+
+    static bool SameStock(List<(string Good, int Count)> shown, List<(RegistryEntry Good, int Count)> stock)
+    {
+        if (shown.Count != stock.Count) return false;
+        for (int i = 0; i < shown.Count; i++)
+            if (shown[i].Count != stock[i].Count || shown[i].Good != NameOf(stock[i].Good)) return false;
+        return true;
+    }
+
+    static string NameOf(RegistryEntry good) => (good.Definition as GoodDef)?.Name ?? good.Key;
+
+    sealed class ById : IComparer<(RegistryEntry Good, int Count)>
+    {
+        public static readonly ById Instance = new();
+        public int Compare((RegistryEntry Good, int Count) a, (RegistryEntry Good, int Count) b) => a.Good.Id.CompareTo(b.Good.Id);
+    }
 }

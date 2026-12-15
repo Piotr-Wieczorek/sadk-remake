@@ -166,7 +166,16 @@ public sealed partial class SimHost : ISimHost
     readonly List<ScheduledCommand> due = new();
     TickRecord? built;
     bool advancing;
-    double now, nextTickTime, simDelta, realDelta, realNow;
+    double now, simDelta, realDelta, realNow;
+
+    /// <summary>
+    /// When the next tick is due (<c>NLogic::System</c> +0x78, logic-core.md §3.1): the world's start value plus the float32
+    /// tick interval added in float32 once per tick, as the original's loop adds it (S 00527070). It is the sum the save stores
+    /// and the simulation reads (<c>VillageSystem.NextTickTime</c>), so the driver, the presentation's logic clock and a loaded
+    /// world see one time. The accumulated time <see cref="now"/> stays a double: the original's float32 accumulator loses
+    /// frame time once a match has run for hours, and it decides only when a tick fires, never what it computes.
+    /// </summary>
+    float nextTickTime;
     double? lastTickReal;
     int netTick, subTick;
     bool stalled;
@@ -321,7 +330,7 @@ public sealed partial class SimHost : ISimHost
                 break;
             }
             RunTick();
-            nextTickTime += options.TickInterval;
+            nextTickTime += (float)options.TickInterval;
             batchTicks++;
         }
         simDelta = frameDelta;
@@ -348,7 +357,7 @@ public sealed partial class SimHost : ISimHost
             if (!transport.CanAdvance(State)) { stalled = true; break; }
             now = Math.Max(now, nextTickTime);
             RunTick();
-            nextTickTime += options.TickInterval;
+            nextTickTime += (float)options.TickInterval;
         }
         return Publish(ticks);
     }

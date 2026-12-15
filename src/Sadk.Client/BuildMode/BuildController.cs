@@ -551,14 +551,5 @@ public sealed partial class BuildController : Node
     /// <paramref name="fallback"/>) when the attribute is absent and otherwise stores <c>(float)atof(value)</c>.
     /// </summary>
     public static float LayoutSeconds(System.Xml.Linq.XElement? e, string name, float fallback) =>
-        e?.Attribute(name) is { } a ? (float)Atof(a.Value) : fallback;
-
-    /// <summary>
-    /// The C runtime's <c>atof</c>: leading white space, then the longest decimal number prefix; 0 when there is none.
-    /// </summary>
-    public static double Atof(string s)
-    {
-        var m = System.Text.RegularExpressions.Regex.Match(s, @"^[ \t\n\v\f\r]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)");
-        return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : 0;
-    }
+        e?.Attribute(name) is { } a ? (float)Sadk.Presentation.Ui.CrtNumbers.Atof(a.Value) : fallback;
 }

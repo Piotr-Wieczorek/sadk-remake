@@ -988,8 +988,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// registry, the record's own default (the program's, S 00555780).
     /// </summary>
     static double TickSeconds(Sadk.Engine.Registry.Registry registry) =>
-        registry.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e) && e.Definition is GameConfigDef c && c.GameSpeed > 0
-            ? c.GameSpeed : new GameConfigDef().GameSpeed;
+        BaseKinds.ConfigOf<GameConfigDef>(registry, BaseKinds.GameConfigKey) is { GameSpeed: > 0 } c ? c.GameSpeed : new GameConfigDef().GameSpeed;
 
     void Report(string line)
     {

@@ -156,7 +156,13 @@ public sealed class SaveChainTests
         Assert.Equal(w2.Tick + 100, w3.Tick);
     }
 
-    [Fact(Skip = "SimHost.Step advances nextTickTime/now in double while CurrentLogicClock sums NextTickTime in float32; on 2026-08-08 14-16-09 Pentagon.aav after 300 ticks at GameSpeed 0.1, NextTickTime <= AccumulatedTime triggers World.LoadLogic clamp and alters byte 1224 on immediate re-save")]
+    /// <summary>
+    /// A save late in a match at the game's tick interval (0.1, no binary fraction) re-saves byte-equal: the driver keeps the
+    /// next tick time as the float32 sum the save stores, so the saved accumulated time stays below it and the load rule
+    /// (<c>World.LoadLogic</c>) leaves the clock as saved. The Pentagon save stands past 8192 s, where float32 adds 0.1 as
+    /// 0.0996, so a sum kept in double parted from the saved one by more than an interval within 300 ticks.
+    /// </summary>
+    [Fact]
     public void ALateSaveAtTheGamesTickIntervalReSavesByteEqual()
     {
         if (!MatchKit.Available || OriginalSaveTests.Folder is not { } folder) return;

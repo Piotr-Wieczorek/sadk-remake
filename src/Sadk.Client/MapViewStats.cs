@@ -115,6 +115,7 @@ public sealed partial class MapViewStats : Node
         long bytes = GC.GetTotalAllocatedBytes();
         GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
+                 + MemoryLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
@@ -129,6 +130,17 @@ public sealed partial class MapViewStats : Node
         terrainJumps = 0;
         worstFrame = worstProcess = worstTerrain = worstGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
+    }
+
+    // the process's memory beside the managed heap: its resident set, Godot's own allocations, its objects and resources and the
+    // video memory, so a growth shows whose it is (the managed heap, Godot objects or resources a layer keeps, the GPU)
+    static string MemoryLine()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        return string.Create(c, $" rss={System.Environment.WorkingSet / 1048576.0:0}MB godot={Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576.0:0}MB")
+               + string.Create(c, $" objects={Performance.GetMonitor(Performance.Monitor.ObjectCount):0} resources={Performance.GetMonitor(Performance.Monitor.ObjectResourceCount):0}")
+               + string.Create(c, $" nodes={Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):0} orphans={Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount):0}")
+               + string.Create(c, $" vram={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:0}MB");
     }
 
     // the ground shading's work in the window (its bakes and updates on the workers, the uploads on the main thread)

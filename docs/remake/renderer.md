@@ -1071,8 +1071,12 @@ show the 1.5-unit facets.
   main-thread time are in the map view's statistics (`--stats`: `jumps=N worst jump=M ms` in the terrain part of the
   `STATS` line); measured on the real GPU machine: 95-139 ms per jump (at Low, Compatibility renderer, 6 cores,
   MP_6P_ship_ahoi: 115-180 ms).
-- Memory: only the dense levels (finer than the fine grid) are kept on the CPU (the wanted level and one either side,
-  prefetched one hysteresis ahead); the original's levels are built again with each batch. Measured on Steinfjord
+- Memory: the dense levels (finer than the fine grid) are kept on the CPU for the wanted level and one either side,
+  prefetched one hysteresis ahead; the original's levels a batch built are kept within the budget of the setting
+  `<Terrain cache="Off|Low|Medium|High">` (0, 16, 64 or 192 MB, least recently used out; default Medium; sadk-remake
+  63b8e945), so a batch takes a kept level instead of building it again (zoomed out over MP_6P_ship_ahoi while panning:
+  about 64 kept levels taken against 2 built per frame). What each changed region still costs is the merge of its blocks
+  into one mesh and that mesh's upload. The figures below are without the cache. Measured on Steinfjord
   (vertex buffers / normal texture / CPU at rest):
   Faithful 10.9 MB / – / 0; Low 22.0 / 8.6 / 0; Moderate 27.7 / 8.6 / 20 MB (36 MB while turning);
   High 29.8 / 8.6 / ≈25 MB; Very High 35.9 / 8.6 / 48 MB (83 MB while turning). Icebound similar (normals 6.5 MB).
@@ -1219,11 +1223,13 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
 - **Garbage**: while orbiting at Low the rebuilds allocate about 257 MB/s (3 MB/s with a still camera), about 46
   collections a second with the longest pause per window around 5.5 ms (p50) and up to 25 ms; the remaining terrain
   spikes coincide with them. Exact-size arrays passed as spans halve the allocation but made the worst frame about
-  1.5 ms worse at p50 and were not kept. The lever is caching the original's levels (below). `MapViewStats`
+  1.5 ms worse at p50 and were not kept. The original's levels are cached since (§10.4, `<Terrain cache>`); what
+  remains is the region's merge and its Godot mesh: zoomed out over MP_6P_ship_ahoi at Faithful, panning allocates 55 to
+  67 MB/s while regions change, with pauses up to 11 ms (2026-12-15). `MapViewStats`
   (`stats=true`) reports the longest collector pause per frame, collections per generation and MB allocated per
   second.
-- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; terrain levels are not cached, so a dirty
-  region rebuilds all its blocks (caching them at Low would cost about 30 MB of CPU memory; open, §24); the normal texture's mipmaps are regenerated whole; a standing character is placed
+- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; a changed region merges all its blocks into
+  a new mesh again, kept levels included; the normal texture's mipmaps are regenerated whole; a standing character is placed
   on the new ground only with its next motion sample.
 
 ## 11. Water, border, sky, environment [draft]
@@ -2155,8 +2161,8 @@ sets its values. Choosing *Custom* changes nothing.
    facet. The extra triangles pay off only with detail the heightmap does not have (§25).
 8. Decisions for the maintainer from the terrain and decal work (2026-10-18):
    - whether `lod="Shape"` becomes the default of the refined details (it roughly doubles the triangles at Low, §10.4);
-   - whether to cache the original's terrain levels to cut the rebuild garbage, for about 30 MB of CPU memory at Low
-     (§10.5);
+   - settled: the original's terrain levels are cached, as the setting `<Terrain cache>` (sadk-remake 63b8e945,
+     2026-10-19; §10.4);
    - whether the vertical decal clip becomes a switch (`<Terrain decalClip="Original|Vertical">`, the original's
      clip the default; presentation only, §13.1);
    - whether water past the map's edge (the remake's old look) or a lighter seam over the skirt should return as

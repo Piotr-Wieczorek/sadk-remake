@@ -119,6 +119,8 @@ public sealed partial class GoodsBar : Control
         public TextureRect? Icon;
         public Label? Label;
         public RegistryEntry? Good;
+        // what the label shows, so a frame whose figures stand still writes nothing
+        public (int Amount, int Change)? Shown;
     }
 
     public GoodsBar() { }
@@ -226,7 +228,8 @@ public sealed partial class GoodsBar : Control
         {
             if (e.Good is not { } good) continue;
             var (amount, change) = stock.StockAndPending(local, good);
-            if (e.Label is null) continue;
+            if (e.Label is null || e.Shown == (amount, change)) continue;
+            e.Shown = (amount, change);
             e.Label.Text = $"{amount} / {(change > 0 ? "+" : "")}{change}";
             e.Label.SelfModulate = amount < -change ? red : green;
         }

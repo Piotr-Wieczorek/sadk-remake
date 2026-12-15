@@ -92,6 +92,39 @@ public sealed class SimHostClockTests
         Assert.Throws<ArgumentOutOfRangeException>(() => host.SetLocalTimeScale(0f));
     }
 
+    /// <summary>
+    /// The next tick time is the original's float32 sum (S 00527070 adds the float32 interval after each tick, logic-core.md
+    /// §3.1), the one the save stores and the simulation reads: at an interval that is no binary fraction the clock the
+    /// presentation reads and the saved one stay equal (summed in double they part: 1000 ticks of 0.1f are 99.99905 in float32).
+    /// </summary>
+    [Fact]
+    public void TheNextTickTimeIsTheFloat32SumTheSaveStores()
+    {
+        var (_, host, _) = SimKit.Offline(interval: 0.1f);
+        host.Step(1000);
+        float sum = 0;
+        for (int i = 0; i < 1000; i++) sum += 0.1f;
+        Assert.Equal(sum, host.CurrentLogicClock.NextTickTime);
+        Assert.Equal((double)sum, host.Clock.NextTickTime);
+        Assert.True(host.CurrentLogicClock.AccumulatedTime < host.CurrentLogicClock.NextTickTime);
+    }
+
+    /// <summary>
+    /// An accumulator closer below the next tick time than float32 can tell is saved just below it, as the original's loop
+    /// always leaves it between two ticks; saved onto it, the load rule would move it back by 0.01 s.
+    /// </summary>
+    [Fact]
+    public void TheAccumulatedTimeIsSavedBelowTheNextTickTime()
+    {
+        var (_, host, _) = SimKit.Offline();
+        host.Advance(0, 0);                                                  // tick 0: the next is due at 0.125
+        Assert.Equal(0, host.Advance(SimKit.Interval - 1e-9, 0).Ticks);      // not due yet
+        Assert.Equal((float)SimKit.Interval, (float)host.Clock.Now);         // but float32 rounds the accumulator onto it
+        var clock = host.CurrentLogicClock;
+        Assert.Equal((float)SimKit.Interval, clock.NextTickTime);
+        Assert.Equal(MathF.BitDecrement(clock.NextTickTime), clock.AccumulatedTime);
+    }
+
     [Fact]
     public void AFrameOverFiveSecondsCountsAsOneInterval()
     {

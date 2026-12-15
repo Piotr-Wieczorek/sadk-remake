@@ -246,8 +246,7 @@ public sealed partial class World : IWorldView
     /// <see cref="Content.BaseKinds.GameConfigKey"/>) as <typeparamref name="T"/>; null without a registry, without the entry or
     /// when the entry is of another type. Callers choose their fallback (the record's constructor defaults, usually).
     /// </summary>
-    public T? Config<T>(string key) where T : Registry.Def =>
-        Registry is { } r && r.TryGet(Content.BaseKinds.Config, key, out var e) && e.Definition is T c ? c : null;
+    public T? Config<T>(string key) where T : Registry.Def => Content.BaseKinds.ConfigOf<T>(Registry, key);
 
     /// <summary>
     /// The logic tick counter: -1 before tick 0, raised by one before each tick, so the first tick is tick 0
