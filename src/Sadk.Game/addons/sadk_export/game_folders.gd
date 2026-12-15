@@ -13,15 +13,20 @@ extends EditorExportPlugin
 ##   (Godot, Harmony), next to their dlls;
 ## - LICENSE.txt, the remake's licence, and licenses/: THIRD-PARTY-NOTICES.md (what the game includes by others, under which
 ##   licence), MoonSharp.txt (the Lua runtime's, src/Sadk.Lua/LICENSE) and Godot.txt (the engine's licence, its components'
-##   copyrights and their licence texts, as this Godot names them).
+##   copyrights and their licence texts, as this Godot names them);
+## - on macOS, READ ME FIRST - macOS.txt (macos-read-me-first.txt beside this plugin): how to take the download mark off the
+##   game folder once, without which macOS refuses the app (it is not notarized).
 ## On macOS the export is the app bundle (SAdK Remake.app: the executable, its .pck and a data_ folder per architecture) and
-## the game folders lie beside it, where Boot.GameFolder looks for them; the bundle is signed when Godot wrote it, so nothing
-## is added inside it (the packages' documentation is left out there), and an export to a .zip or .dmg, which would hold the
-## bundle alone, is refused.
+## the game folders lie beside it, where Boot.GameFolder looks for them; nothing is added inside the bundle (the packages'
+## documentation is left out there), which tools/export-game.sh signs after the export (Godot's own signature is off in the
+## preset: macOS 27 refused it), and an export to a .zip or .dmg, which would hold the bundle alone, is refused.
 ## The game's own folders and mods are replaced; settings.xml, profiles/ and mods the player added stay. A problem is an error
 ## of the export (tools/export-game.sh stops on it).
 ## GDScript, not C#: an editor plugin in C# loads only once the game's assembly is built, and an export from a fresh checkout
 ## (as tools/export-game.sh's scratch copy is) builds it only during the export, after the plugins were loaded.
+
+## The macOS game's read-me beside the app bundle: its file in the game project and its name in the game folder.
+const MACOS_README: Array[String] = ["addons/sadk_export/macos-read-me-first.txt", "READ ME FIRST - macOS.txt"]
 
 ## The mods shipped as sources, as folders of the repository.
 const SOURCE_MODS: Array[String] = [
@@ -141,11 +146,15 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	godot.store_string(_godot_licences())
 	godot.close()
 	print("export: LICENSE.txt, licenses/")
+	if bundle:
+		if DirAccess.copy_absolute(project.path_join(MACOS_README[0]), target.path_join(MACOS_README[1])) != OK:
+			problems.append("%s could not be copied" % MACOS_README[1])
+		print("export: " + MACOS_README[1])
 
 	# the packages' documentation beside their dlls in data_ (Godot writes that folder before the export plugins end); not
-	# in a macOS bundle, which a file added after its signature would break
+	# in a macOS bundle, whose contents are the app's alone
 	if bundle:
-		print("export: the packages' documentation is left out (inside the signed app bundle)")
+		print("export: the packages' documentation is left out (inside the app bundle)")
 		return problems
 	var data := ""
 	for dir in _list(target, true):

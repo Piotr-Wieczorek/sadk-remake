@@ -7,15 +7,16 @@
 # game's assemblies (Roslyn among them, about 10.2 MB, which compiles source mods; docs/remake/mods.md §7.5), and what the
 # game project's export plugin puts beside them on every export, from this script or from the editor's Export dialog
 # (src/Sadk.Game/addons/sadk_export, GameFolders): engine/, base/, mods/ (built and source mods), sdk/, LICENSE.txt and
-# licenses/; then checks the SDK as an editor sees it (tools/check-sdk.sh). On macOS the executable, its .pck and the
-# data_ folders (one per architecture: the app is universal) are the app bundle SAdK Remake.app, ad-hoc signed by Godot's
-# export, and the game folders lie beside it as on the other systems (Boot.GameFolder); its SDK is checked only on a Mac
-# (Mod.props finds the assemblies inside the bundle there).
+# licenses/ (and on macOS READ ME FIRST - macOS.txt); then checks the SDK as an editor sees it (tools/check-sdk.sh). On macOS
+# the executable, its .pck and the data_ folders (one per architecture: the app is universal) are the app bundle
+# SAdK Remake.app, which this script signs ad hoc with rcodesign, and the game folders lie beside it as on the other systems
+# (Boot.GameFolder); its SDK is checked only on a Mac (Mod.props finds the assemblies inside the bundle there).
 # Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
 # the working tree is shared with Windows, which keeps its own build folders there. Needs the Godot 4.7.2 .NET editor ($GODOT) and its
-# export templates.
+# export templates, and for macOS rcodesign (apple-codesign 0.29, github.com/indygreg/apple-platform-rs: $RCODESIGN, on the PATH
+# or ~/tools/rcodesign/rcodesign).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,6 +26,10 @@ shift
 [ $# -gt 0 ] || { echo "name windows, linux and/or macos" >&2; exit 2; }
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+rcodesign=${RCODESIGN:-$(command -v rcodesign || echo "$HOME/tools/rcodesign/rcodesign")}
+case " $* " in
+  *" macos "*) [ -x "$rcodesign" ] || { echo "macos needs rcodesign (apple-codesign 0.29, github.com/indygreg/apple-platform-rs): \$RCODESIGN, on the PATH or ~/tools/rcodesign/rcodesign" >&2; exit 2; } ;;
+esac
 
 # the scratch copy outside the output (which may be a shared folder) and outside /tmp (the build is large)
 scratch=${SCRATCH:-${XDG_CACHE_HOME:-$HOME/.cache}/sadk-remake/export-scratch}
@@ -58,6 +63,14 @@ for platform in "$@"; do
     || { cat "$scratch/export-$platform.log" >&2; exit 1; }
   # the export plugin's problems (a mod without its code, a missing folder) end the export
   if grep -q "ERROR: export: " "$scratch/export-$platform.log"; then grep "export: " "$scratch/export-$platform.log" >&2; exit 1; fi
+  # the macOS app is signed here, not by Godot's export (codesign/codesign=0 in the preset): macOS 27 killed the bundle as Godot's
+  # built-in signer signs it at launch, and started it once Apple's codesign had signed it again (2026-12-15). rcodesign signs it
+  # as that did: ad hoc, the executable without hardened runtime and entitlements; the .NET libraries in Resources/data_* keep
+  # Microsoft's signatures and are sealed as resources
+  if [ "$platform" = macos ]; then
+    "$rcodesign" sign --exclude 'Contents/Resources/**' "$stage/$exe" > "$scratch/sign-macos.log" 2>&1 \
+      || { cat "$scratch/sign-macos.log" >&2; echo "macos: signing the app failed" >&2; exit 1; }
+  fi
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay (GameFolders.RetiredMods: mods an
   # older export shipped that are gone or part of the engine now)
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"

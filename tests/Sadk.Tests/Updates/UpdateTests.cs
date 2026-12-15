@@ -125,6 +125,28 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public void TheDownloadMarkComesOffEveryEntryOfTheGameFolder()
+    {
+        // what macOS's mark would sit on in a macOS game folder: the bundle, its executable, a hidden entry, the folders beside it
+        var root = At("new");
+        string[] folders =
+        {
+            "SAdK Remake", "SAdK Remake/SAdK Remake.app", "SAdK Remake/SAdK Remake.app/Contents",
+            "SAdK Remake/SAdK Remake.app/Contents/MacOS", "SAdK Remake/SAdK Remake.app/Contents/_CodeSignature", "SAdK Remake/engine",
+        };
+        string[] files =
+        {
+            "SAdK Remake/SAdK Remake.app/Contents/MacOS/SAdK Remake", "SAdK Remake/SAdK Remake.app/Contents/_CodeSignature/CodeResources",
+            "SAdK Remake/.hidden", "SAdK Remake/engine/a.txt", "SAdK Remake/build.json",
+        };
+        foreach (var f in folders) Directory.CreateDirectory(Path.Combine(root, f));
+        foreach (var f in files) File.WriteAllText(Path.Combine(root, f), "x");
+        var cleared = new List<string>();
+        GameInstall.ClearQuarantine(root, cleared.Add);
+        Assert.Equal(folders.Concat(files).Select(e => Path.Combine(root, e)).Append(root).Order(), cleared.Order());
+    }
+
+    [Fact]
     public void AnArchiveWithoutOneGameFolderIsRefused()
     {
         var archive = At("loose.zip");
