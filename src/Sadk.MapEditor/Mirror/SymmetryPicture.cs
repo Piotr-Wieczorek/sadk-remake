@@ -168,9 +168,10 @@ internal sealed partial class LinesIcon(MirrorSymmetry symmetry) : Control
             return new Vector2(-MathF.Sin(a), -MathF.Cos(a)) * r;
         }
         int n = symmetry.Parts;
-        bool rays = symmetry.Turned && n == 3;
-        int count = rays ? 3 : symmetry.Turned ? n switch { 2 => 1, 4 => 2, _ => 3 } : n / 2;
-        int step = rays ? 120 : 180 / count;
+        // an odd number of parts turned: the cuts are rays from the centre, else lines through it
+        bool rays = symmetry.Turned && n % 2 == 1;
+        int count = rays ? n : symmetry.Turned ? n switch { 2 => 1, 4 => 2, _ => 3 } : n / 2;
+        int step = rays ? 360 / n : 180 / count;
         for (int i = 0; i < count; i++)
         {
             var d = Ray(symmetry.Angle + i * step);

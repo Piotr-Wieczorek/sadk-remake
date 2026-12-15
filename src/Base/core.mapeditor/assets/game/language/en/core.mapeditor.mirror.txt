@@ -44,6 +44,7 @@
 !core.mapeditor.mirror.name.turned3	Three parts turned by 120°, the first cut {0}
 !core.mapeditor.mirror.name.mirrored4	Four parts mirrored across the lines {0} and {1}
 !core.mapeditor.mirror.name.turned4	Four parts turned by 90°, cut along the lines {0} and {1}: not exact, the grid has no quarter turn
+!core.mapeditor.mirror.name.turned5	Five parts turned by 72°, the first cut {0}: not exact, the grid has no turn by 72°
 !core.mapeditor.mirror.name.mirrored6	Six parts mirrored across three lines, the first {0}
 !core.mapeditor.mirror.name.turned6	Six parts turned by 60°, the first cut {0}
 !core.mapeditor.mirror.spots.kept	Building spots: the same in both halves, since the line runs along a building's way to its flag.
@@ -72,7 +73,7 @@
 !core.mapeditor.mirror.kind.exact	Exact on this map ({0} × {1}): every cell has a partner.
 !core.mapeditor.mirror.kind.borderleftout	On this map ({0} × {1}) every cell lands on a cell, but {2} border cells have no partner and stay as they are.
 !core.mapeditor.mirror.kind.halfcelloff	On this map ({0} × {1}) every cell lands on a cell, but the copy lies half a cell beside the true mirror image; {2} cells have no partner.
-!core.mapeditor.mirror.kind.resampled	Never exact: a quarter turn does not fit the grid, the copies beside the original are resampled to the nearest cell (map {0} × {1}).
+!core.mapeditor.mirror.kind.resampled	Never exact: the grid has no turn by {3}°, so a copy that such a turn makes takes the nearest cell (map {0} × {1}); the corners a turned copy cannot reach stay as they are.
 !core.mapeditor.mirror.recommended.this	Recommended for this map: exact where it can be.
 !core.mapeditor.mirror.recommended.other	Recommended for this map: {0}.
 !core.mapeditor.mirror.copies	Parts (a click on the map switches a copy)

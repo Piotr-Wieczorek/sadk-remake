@@ -649,17 +649,19 @@ public sealed class MirrorTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The symmetries offered: two parts mirrored or turned at six angles, three turned at four, four at three either way
-    /// (turned the only ones not exact), six at two either way; the presets are among them, each found again from its symmetry;
-    /// the nearest symmetry turns three parts mirrored into three turned and an angle not offered into the first.
+    /// The symmetries offered: two parts mirrored or turned at six angles, three turned at four, four at three either way, five
+    /// turned at four (four and five turned the only ones not exact), six at two either way; the presets are among them, each
+    /// found again from its symmetry; the nearest symmetry turns three or five parts mirrored into turned, an angle not offered
+    /// into the first and a number of parts not offered into two.
     /// </summary>
     [Fact]
     public void TheSymmetriesOffered()
     {
         var all = Symmetries().ToList();
-        Assert.Equal(6 + 6 + 4 + 3 + 3 + 2 + 2, all.Count);
+        Assert.Equal(6 + 6 + 4 + 3 + 3 + 4 + 2 + 2, all.Count);
         Assert.All(all, s => Assert.True(s.IsValid));
-        Assert.Equal([new(4, true, 0), new(4, true, 30), new MirrorSymmetry(4, true, 60)], all.Where(s => !s.Exact));
+        Assert.Equal([new(4, true, 0), new(4, true, 30), new(4, true, 60), new(5, true, 0), new(5, true, 30), new(5, true, 60),
+            new MirrorSymmetry(5, true, 90)], all.Where(s => !s.Exact));
         Assert.Equal([new MirrorSymmetry(2, false, 30)], all.Where(s => s.KeepsSpots));
         foreach (var preset in Presets)
         {
@@ -671,7 +673,8 @@ public sealed class MirrorTests(ITestOutputHelper output)
         Assert.Equal(new MirrorSymmetry(3, true, 30), MirrorSymmetry.Nearest(3, false, 30));
         Assert.Equal(new MirrorSymmetry(4, true, 60), MirrorSymmetry.Nearest(4, true, 60));
         Assert.Equal(new MirrorSymmetry(4, true, 0), MirrorSymmetry.Nearest(4, true, 90));
-        Assert.Equal(new MirrorSymmetry(2, false, 0), MirrorSymmetry.Nearest(5, false, 0));
+        Assert.Equal(new MirrorSymmetry(5, true, 30), MirrorSymmetry.Nearest(5, false, 30));
+        Assert.Equal(new MirrorSymmetry(2, false, 0), MirrorSymmetry.Nearest(7, false, 0));
         Assert.False(new MirrorSymmetry(3, false, 0).IsValid);
         Assert.Throws<ArgumentException>(() => new MirrorPlan(40, 31, new MirrorSymmetry(6, false, 60)));
     }
@@ -770,6 +773,97 @@ public sealed class MirrorTests(ITestOutputHelper output)
             }
             Assert.Single(copies, c => plan.ExactTo(c.Part) is not null && c.Part == (original + 2) % 4);
         }
+    }
+
+    /// <summary>
+    /// Five parts turned by 72° (the maintainer's tester, 2026-12-15): the turn the grid has not, in the plane itself. From every
+    /// original part, each copy's cell takes a source in the original but for the cells along the cuts, whose place turned is the
+    /// cell again within the resampling, at the same distance from the centre (no stretching); every cell of a copy within the
+    /// circle the map holds round the centre gets a source; the five parts are of about one size there.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 110, 110)]
+    [InlineData(30, 110, 110)]
+    [InlineData(90, 115, 115)]
+    [InlineData(60, 96, 64)]
+    public void AFiveFoldTurnLandsPartOnPart(int angle, int width, int height)
+    {
+        double rowStep = Math.Sqrt(3) / 2;
+        for (int original = 0; original < 5; original++)
+        {
+            var plan = new MirrorPlan(width, height, new MirrorSymmetry(5, true, angle)) { Original = original };
+            Assert.False(plan.Symmetry.Exact);
+            // a cell's distance from the centre in the plane (columns, rows times √3/2)
+            double cx = plan.Fit.C / 4.0, cy = plan.Fit.D / 2.0 * rowStep;
+            double Radius(MapPos c)
+            {
+                var (x, y) = LatticeMap.Half(c);
+                return Math.Sqrt(Math.Pow(x / 2.0 - cx, 2) + Math.Pow(y * rowStep - cy, 2));
+            }
+            double inner = Math.Min(Math.Min(cx, 4.0 * (width - 1) - cx), Math.Min(cy, 4.0 * (height - 1) * rowStep - cy)) - 4;
+            var copies = plan.Make(4 * width + 1, 4 * height + 1);
+            Assert.Equal(4, copies.Count);
+            var inside = new int[5];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    if (Radius(new MapPos(x, y)) < inner) inside[plan.PartOf(new MapPos(x, y))]++;
+            Assert.True(inside.Max() - inside.Min() <= inside.Max() / 10 + 4, $"{original}: {string.Join(",", inside)}");
+            foreach (var c in copies)
+            {
+                Assert.Null(plan.ExactTo(c.Part));
+                int outside = c.Cells.Count(p => plan.PartOf(p.Source) != original);
+                Assert.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
+                foreach (var (t, s) in c.Cells)
+                {
+                    int off = HexGrid.Distance(plan.TargetOf(c.Part, s), t);
+                    Assert.True(off <= 1, $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
+                    Assert.True(Math.Abs(Radius(t) - Radius(s)) <= 4.5, $"{original} {c.Part}: {t} and {s} lie at other distances");
+                }
+                var sourced = c.Cells.Select(p => p.Target).ToHashSet();
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        var cell = new MapPos(x, y);
+                        if (plan.PartOf(cell) == c.Part && Radius(cell) < inner) Assert.Contains(cell, sourced);
+                    }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Five parts turned on a real map: one start position per part, as many as the original part holds times five; undone to the
+    /// byte.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    public void FivePartsTurnedAreCopiedAndUndone(int angle)
+    {
+        if (!MatchKit.Available) return;
+        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        var world = Open("MP_4P_icicles");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var plan = new MirrorPlan(map.Width, map.Height, new MirrorSymmetry(5, true, angle));
+        var starts = edit.StartPositions.ToList();
+        plan.Original = plan.PartOf(starts[0]);
+        var before = Export(world);
+        var copies = plan.Make(map.VertexWidth, map.VertexHeight);
+        var originals = starts.Where(s => plan.PartOf(s) == plan.Original).ToList();
+        for (int j = 0; j < copies.Count; j++) copies[j].Numbers = Enumerable.Range(originals.Count * (j + 1) + 1, originals.Count).ToList();
+        var rows = new MirrorRows();
+        for (int i = 0, n = 1; i < starts.Count; i++)
+            if (plan.PartOf(starts[i]) == plan.Original) rows.Kept[i] = n++;
+
+        edit.Begin("mirror");
+        MirrorApply.Run(edit, copies, new PasteOptions(), rows);
+        var record = edit.End();
+        Assert.Equal(5 * originals.Count, edit.StartPositions.Count);
+        Assert.Equal(5, edit.StartPositions.Select(plan.PartOf).Distinct().Count());
+
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+        Assert.Equal(starts, edit.StartPositions);
     }
 
     /// <summary>

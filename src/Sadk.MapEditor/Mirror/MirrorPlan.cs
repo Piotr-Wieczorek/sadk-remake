@@ -22,6 +22,12 @@ namespace Core.MapEditor.Mirror;
 /// plane the cuts lie a few degrees off their angle. A place on a cut lies in the part before it.
 /// </para>
 /// <para>
+/// <b>Five parts turned</b> (by 72°: the grid has no such turn) are the wedges between the rays from the centre at the angle and
+/// every 72° after it, in the plane itself (columns, rows times √3/2), numbered counter-clockwise from the first; a place on a ray
+/// lies in the part before it, the centre in the original. A rectangle is no image of itself under the turn, so the cells of a
+/// copy whose source falls outside the map (beyond the circle the map holds round the centre) stay as they are.
+/// </para>
+/// <para>
 /// <b>Every other symmetry</b> lies about a cell, the fit's centre <c>(C/2, D/2)</c> (a cell's sample vertex), by the grid's own
 /// moves: with <c>a</c>, <c>b</c> the half columns from the centre, the turn by 60° counter-clockwise is
 /// <c>(a, b) → ((a − 3b) / 2, (a + b) / 2)</c> and the mirror across the upright line <c>(a, b) → (−a, b)</c>; the mirror across
@@ -39,7 +45,9 @@ namespace Core.MapEditor.Mirror;
 /// <b>The copies</b> are pulled: each place of a copy's part takes the values of its source in the original part. Where the fit
 /// is a map of the lattice (<see cref="ExactTo"/>, and the moves about a cell) the source is the inverse map's; the quarters
 /// turned by 90° take the nearest vertex and cell to the place turned back about the centre, in the plane scaled so the map's half
-/// extents are equal (a map whose cells span a square in the plane is turned exactly, any other stretched to fit its quarters).
+/// extents are equal (a map whose cells span a square in the plane is turned exactly, any other stretched to fit its quarters);
+/// five parts turned take the nearest vertex and cell to the place turned back in the plane itself, so a copy keeps the
+/// original's shapes and distances.
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -70,6 +78,7 @@ public sealed class MirrorPlan
         Symmetry = symmetry;
         Centre = centre;
         Fit = centre is { } c ? MirrorFits.At(symmetry, c) : MirrorFits.Of(symmetry, width, height)[0];
+        planeRays = PlaneTurn ? Enumerable.Range(0, symmetry.Parts + 1).Select(PlaneRay).ToArray() : [];
     }
 
     /// <summary>
@@ -108,7 +117,7 @@ public sealed class MirrorPlan
     /// <summary>Whether the copy into each part is made (the original's index unused); all on at first.</summary>
     public bool[] Targets { get; } = [true, true, true, true, true, true];
 
-    /// <summary>The number of parts: 2, 3, 4 or 6.</summary>
+    /// <summary>The number of parts: 2, 3, 4, 5 or 6.</summary>
     public int Parts => Symmetry.Parts;
 
     /// <summary>The parts that get a copy: every part but the original that is switched on.</summary>
@@ -118,7 +127,41 @@ public sealed class MirrorPlan
     bool AboutACell => Symmetry.AboutACell;
 
     // four parts turned whose cuts are tilted (the class's list)
-    bool TiltedTurn => !Symmetry.Exact && Symmetry.Angle != 0;
+    bool TiltedTurn => !Symmetry.Exact && Parts == 4 && Symmetry.Angle != 0;
+
+    // five parts turned, in the plane itself (the class's list)
+    bool PlaneTurn => !Symmetry.Exact && Parts != 4;
+
+    // the rays that open the parts of a turn in the plane, and the first again after the last
+    readonly (double A, double B)[] planeRays;
+
+    // the ray that opens part k of a turn in the plane, as a way from the centre in half columns: the plane's direction
+    // (−sin a, cos a) at the angle a from upright, counter-clockwise (columns × 2, rows ÷ √3/2)
+    (double A, double B) PlaneRay(int k)
+    {
+        var (sin, cos) = Math.SinCos((Symmetry.Angle + k * 360.0 / Parts) * Math.PI / 180);
+        return (-2 * sin, cos / RowStep);
+    }
+
+    // the part of a turn in the plane a place lies in; a and b its way from the centre in half columns
+    int PlaneWedgeOf(double a, double b)
+    {
+        if (a == 0 && b == 0) return Original;
+        for (int k = 0; k < Parts; k++)
+            if (Cross(planeRays[k], a, b) > 0 && Cross(planeRays[k + 1], a, b) <= 0) return k;
+        return Original;
+    }
+
+    // the turns of a turn in the plane from the original to part k
+    int PlaneSteps(int k) => (k - Original + Parts) % Parts;
+
+    // a point of the plane (columns, rows times √3/2) turned about the centre by steps of 360° / parts, counter-clockwise
+    (double X, double Y) Spin(double px, double py, int steps)
+    {
+        double cx = Fit.C / 4.0, cy = Fit.D / 2.0 * RowStep, u = px - cx, v = py - cy;
+        var (sin, cos) = Math.SinCos(steps * 2 * Math.PI / Parts);
+        return (cx + u * cos - v * sin, cy + u * sin + v * cos);
+    }
 
     // the half extents of the map in the plane the quarter turn is made in: columns, and rows times √3/2
     (double X, double Y) HalfExtents => (Math.Max(2 * Width - 1, 1), Math.Max((2 * Height - 2) * RowStep, 1));
@@ -153,6 +196,7 @@ public sealed class MirrorPlan
     public int PartOf(int x, int y)
     {
         if (AboutACell) return WedgeOf(x - Fit.C / 2, y - Fit.D / 2);
+        if (PlaneTurn) return PlaneWedgeOf(x - Fit.C / 2.0, y - Fit.D / 2.0);
         if (TiltedTurn) return TiltedPartOf(2 * x - Fit.C, 2 * y - Fit.D);
         int sx = Math.Sign(2 * x - Fit.C), sy = Math.Sign(2 * y - Fit.D);
         static int Side(int s) => s < 0 ? 0 : 1;
@@ -179,7 +223,7 @@ public sealed class MirrorPlan
     public (double X0, double Y0, double X1, double Y1) Bounds(int part)
     {
         double w = 8.0 * Width, h = 4.0 * Height, cx = Fit.C / 2.0, cy = Fit.D / 2.0;
-        if (AboutACell || TiltedTurn)
+        if (AboutACell || TiltedTurn || PlaneTurn)
         {
             var points = Outline(part);
             if (points.Count == 0) return (cx, cy, cx, cy);
@@ -201,7 +245,7 @@ public sealed class MirrorPlan
     /// </summary>
     public IReadOnlyList<(double X, double Y)> Outline(int part)
     {
-        if (!AboutACell && !TiltedTurn)
+        if (!AboutACell && !TiltedTurn && !PlaneTurn)
         {
             var (x0, y0, x1, y1) = Bounds(part);
             return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
@@ -212,6 +256,11 @@ public sealed class MirrorPlan
         {
             points = Clip(points, p => Cross(Cut(part), p.X - cx, p.Y - cy));
             return Clip(points, p => -Cross(Cut(part + 1), p.X - cx, p.Y - cy));
+        }
+        if (PlaneTurn)
+        {
+            points = Clip(points, p => Cross(planeRays[part], p.X - cx, p.Y - cy));
+            return Clip(points, p => -Cross(planeRays[part + 1], p.X - cx, p.Y - cy));
         }
         int step = 12 / Parts, first = Symmetry.Angle / 30 + part * step;
         // counter-clockwise of the ray that opens the part, and (a wedge narrower than a half) clockwise of the one that closes it
@@ -374,7 +423,7 @@ public sealed class MirrorPlan
     /// </summary>
     public LatticeMap? ExactTo(int k)
     {
-        if (AboutACell) return null;
+        if (AboutACell || PlaneTurn) return null;
         var f = Fit;
         LatticeMap Mirror(bool flipX, bool flipY) =>
             new(flipX ? -1 : 1, (flipX ? f.C : 0) + (flipY ? f.T : 0), flipY ? -1 : 1, flipY ? f.D : 0);
@@ -405,7 +454,7 @@ public sealed class MirrorPlan
         if (AboutACell) return Moved(ToPart(k).Inverse, target);
         if (ExactTo(k) is { } m) return m.Invert(target);
         var (x, y) = LatticeMap.Half(target);
-        var (px, py) = Turn(x / 2.0, y * RowStep, -Steps(k));
+        var (px, py) = PlaneTurn ? Spin(x / 2.0, y * RowStep, -PlaneSteps(k)) : Turn(x / 2.0, y * RowStep, -Steps(k));
         return NearestVertex(px, py);
     }
 
@@ -417,7 +466,7 @@ public sealed class MirrorPlan
         if (AboutACell) return Moved(ToPart(k).Inverse, target);
         if (ExactTo(k) is { } m) return m.Invert(target);
         var (x, y) = LatticeMap.Half(target);
-        var (px, py) = Turn(x / 2.0, y * RowStep, -Steps(k));
+        var (px, py) = PlaneTurn ? Spin(x / 2.0, y * RowStep, -PlaneSteps(k)) : Turn(x / 2.0, y * RowStep, -Steps(k));
         return NearestCell(px, py);
     }
 
@@ -429,7 +478,7 @@ public sealed class MirrorPlan
         if (AboutACell) return Moved(ToPart(k), source);
         if (ExactTo(k) is { } m) return m.Apply(source);
         var (x, y) = LatticeMap.Half(source);
-        var (px, py) = Turn(x / 2.0, y * RowStep, Steps(k));
+        var (px, py) = PlaneTurn ? Spin(x / 2.0, y * RowStep, PlaneSteps(k)) : Turn(x / 2.0, y * RowStep, Steps(k));
         return NearestCell(px, py);
     }
 
@@ -445,7 +494,7 @@ public sealed class MirrorPlan
             return (x / 2, y);
         }
         if (ExactTo(k) is { } m) return m.ApplyPoint(vx, vy);
-        var (px, py) = Turn(vx, vy * RowStep, Steps(k));
+        var (px, py) = PlaneTurn ? Spin(vx, vy * RowStep, PlaneSteps(k)) : Turn(vx, vy * RowStep, Steps(k));
         return (px, py / RowStep);
     }
 

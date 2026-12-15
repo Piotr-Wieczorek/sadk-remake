@@ -349,7 +349,9 @@ Dreiecke die Karte hat, und *Kopien gedreht um* nennt die Drehungen.
 
 **Spiegeln** arbeitet auf zwei Arten, die unter **Was geschieht** gewählt werden:
 
-* **Die Karte fair machen** kopiert einen Teil auf die anderen. Wähle eine **Symmetrie** aus der Schnellwahl (links | rechts, oben | unten, halbe Drehung, Viertel, eine schräge Linie, schräge Viertel). Die Linie
+* **Die Karte fair machen** kopiert einen Teil auf die anderen. Wähle eine **Symmetrie** aus der Schnellwahl (links | rechts, oben | unten, halbe Drehung, Viertel, eine schräge Linie, schräge Viertel)
+  oder über ihre Zeilen: die Zahl der **Spieler** (2 bis 6), ob die Kopien **gespiegelt oder gedreht** werden, und den Winkel der **Linien**. Fünf Spieler
+  werden um 72° gedreht, was das Raster nicht genau kann: jeder kopierte Ort nimmt die nächste Zelle, und die Ecken, die eine gedrehte Kopie nicht erreicht, bleiben, wie sie sind. Die Linie
   muss auf dem Raster der Felder liegen: der Dialog bietet die Möglichkeiten an, die passen, und empfiehlt die, die auf deiner Karte genau ist. Die Tabelle **Spieler** sagt,
   welche Spielernummer jede kopierte Startposition bekommt. Wähle, worauf die Kopie wirkt: Startpositionen, Häfen und Schiffsrouten und die Umgebungszonen.
   **Naht glätten** gleicht die Höhen über so viele Zellen zu beiden Seiten der Grenze zwischen dem Original und seinen Kopien an, damit keine Stufe zu sehen ist.

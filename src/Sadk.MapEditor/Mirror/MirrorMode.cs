@@ -562,7 +562,9 @@ public sealed class MirrorMode : EditorMode
         if (at >= 0) fitChoice.Select(at);
         fitChoice.Visible = fits.Count > 1;
         int without = p.Unpartnered();
-        fitLine.Text = string.Format(Locale.Fetch($"!core.mapeditor.mirror.kind.{p.Fit.Kind.ToString().ToLowerInvariant()}"), w, h, without);
+        // {3}: the turn the grid has not, for a resampled symmetry
+        fitLine.Text = string.Format(Locale.Fetch($"!core.mapeditor.mirror.kind.{p.Fit.Kind.ToString().ToLowerInvariant()}"), w, h, without,
+            360 / p.Parts);
         // the exact preset for two or four players on this map
         var best = MirrorFits.Recommended(s.Parts, h);
         recommend.Visible = s.Parts is 2 or 4;

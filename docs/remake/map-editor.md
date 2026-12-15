@@ -634,10 +634,10 @@ tests `MirrorTests`]
 - **Make the map fair**: one part of the map is the original, and copies of it, mirrored or turned, replace the rest. The
   symmetry is chosen in three rows (the maintainer's tester, 2026-12-11, after maps such as "Vier feine Feen", whose two
   halves are turned onto each other across a line 60° from upright, and the draft the maintainer approved the same day):
-  **Players** 2, 3, 4 or 6 (the parts), **Copies** mirrored or turned, and **Lines**, a picture button for each angle the two
+  **Players** 2, 3, 4, 5 or 6 (the parts), **Copies** mirrored or turned, and **Lines**, a picture button for each angle the two
   offer, the first line's angle from upright counter-clockwise (its top to the left) [implemented: `MirrorSymmetry`]. About a
   cell the hex grid has twelve exact moves, six turns by multiples of 60° and six mirrors across lines 30° apart, so its exact
-  symmetries are few, and the tool offers them all:
+  symmetries are few, and the tool offers them all, and two that are not exact (four parts turned by 90°, five by 72°):
 
   | Players | Mirrored | Turned |
   |---|---|---|
@@ -646,6 +646,7 @@ tests `MirrorTests`]
   | 4 | across two lines at a right angle: upright and level, 30° and 120°, or 60° and 150° from upright; the opposite part is the
   half turn | by 90°, the first cut upright, 30° or 60° from upright (the maintainer's tester, 2026-12-12): not exact, the grid
   has no quarter turn (below) |
+  | 5 | none (five mirrors make ten parts) | by 72°, the first cut upright, 30°, 60° or level (the maintainer's tester, 2026-12-15: "doesn't have to be a line"; the maintainer: "approximate is enough"): not exact, the grid has no turn by 72° (below) |
   | 6 | across three lines 60° apart, the first upright or 30° from upright | by 60°, the first cut upright or 30° from upright |
 
   A large picture of the open map in its proportions shows the chosen symmetry: its parts as the map view colours them, an F in
@@ -743,6 +744,7 @@ whose player has no tribe or no such building, is left out and listed.
 | Four quarters, mirrored | left and right's line with top and bottom's |
 | Four quarters, turned | the half turn's centre; the opposite quarter is the exact half turn, the two beside it are turned by 90° and take the nearest vertex and cell, in the plane scaled so the map's half extents are equal (a map whose cells span a square in the plane turns exactly, any other is stretched to fit its quarters) |
 | Four parts turned, cut 30° or 60° from upright | the same turn about the same centre, the parts cut along the tilted lines in the scaled plane, in which a quarter turn takes one cut onto the next: every part lands on its neighbour, and on a map that is not square in the plane the lines stand a few degrees off their names |
+| Five parts turned | the quarter turn's centre; the parts the wedges between the rays every 72° from the first cut, in the plane itself (columns, rows times √3/2), so a copy keeps the original's shapes and distances; each copied vertex and cell takes the nearest one to its place turned back. A rectangle is no image of itself under the turn: a copy's cells whose source falls outside the map (beyond the circle the map holds round the centre) stay as they are [implemented: `MirrorPlan`; tests `MirrorTests.AFiveFoldTurnLandsPartOnPart`, `FivePartsTurnedAreCopiedAndUndone`] |
 | Every other symmetry | about a cell's middle (at first the cell nearest the map's middle), by the grid's own moves, with `a`, `b` the half columns from it: the turn by 60° counter-clockwise `(a, b) → ((a − 3b) / 2, (a + b) / 2)`, the mirror across the upright line `(a, b) → (−a, b)`, the mirror across the line `φ` from upright the upright one followed by the turn by `2φ`. So 30° from upright `(a, b) → (−(a + 3b) / 2, (b − a) / 2)`, the plane's mirror across the line along direction 1 = `(4, −4)`, which takes the west step `(−8, 0)` to the south-east one `(4, 4)`; 60° from upright `(a, b) → ((a − 3b) / 2, −(a + b) / 2)`. Every move lands every vertex and cell on a vertex and a cell, neighbours on neighbours [PROVEN: `MirrorTests`, every symmetry and every original part on maps of 40 × 31 and 118 × 118]. A rectangle is no image of itself across a tilted line or under a turn by 120° or 60°, so its corners beyond the reach (on a square map about a sixth of the cells for a tilted line) have no partner |
 
 The tool panel shows this line for the chosen preset and this map, with the number of cells without a partner, offers the
