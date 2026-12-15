@@ -165,7 +165,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
-    bool Thread = true, bool Guard = false, int Seed = 0);
+    bool Thread = true, bool Guard = false, int Seed = 0, int Watch = -1);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -349,7 +349,7 @@ public sealed partial class MatchView : Node3D
         IWorldView shown = world;
 #pragma warning restore CA1859
         var setup = world.Setup;
-        seat = MatchSeat.Of(setup);
+        seat = MatchSeat.Of(setup, p.Watch);
         int local = seat.Slot;
         ICommandTransport transport;
         IChatTransport? netChat = null;
@@ -372,7 +372,7 @@ public sealed partial class MatchView : Node3D
                     summary.Add($"replay {replay}: {e.Message}");
                 }
         }
-        var options = SimHostOptions.For(ctx, local);
+        var options = SimHostOptions.For(ctx, local) with { Watching = !seat.Plays };
         if (p.Guard) options = options with { Fences = true };
         // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
         var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);

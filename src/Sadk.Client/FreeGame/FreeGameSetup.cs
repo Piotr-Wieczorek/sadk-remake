@@ -79,6 +79,25 @@ public sealed class FreeGameSetup
     public IReadOnlyList<string> TypeEntries => ["!Closed", .. Levels.Select(l => l.Text)];
 
     /// <summary>
+    /// The type combo's entries of row 0 after its first, the player (<c>FreeGamePanel.PlayerEntry</c>; the original has that
+    /// one alone): the computer levels' texts, so a computer plays the row and this machine watches it (<see cref="Watching"/>;
+    /// the remake's own, the maintainer's tester 2026-12-14: watching a map's computers without a script).
+    /// </summary>
+    public IReadOnlyList<string> WatchEntries => [.. Levels.Select(l => l.Text)];
+
+    /// <summary>
+    /// Row 0 is a computer's: no local human plays, the match is watched as row 0's player (the match's <c>watch</c>, its start
+    /// position's slot), with the fog of war off (<see cref="RevealsMap"/>). The remake's own.
+    /// </summary>
+    public bool Watching => slots[0].Kind == SlotKind.Computer;
+
+    /// <summary>
+    /// The match reveals the map: the <c>FogOfWar</c> combo's "disabled" (1), or a watched match (<see cref="Watching"/>), which
+    /// shows the whole map whatever the combo says.
+    /// </summary>
+    public bool RevealsMap => FogOfWar == 1 || Watching;
+
+    /// <summary>
     /// The tribe combo's entries by index, as the tribe property names they look up: the original's
     /// <see cref="TribeNames"/>, then every other named tribe of the registry in definition order (a mod's tribes, which
     /// the panel adds after the layout's entries as the text keys <c>!&lt;name&gt;</c>; the original offers only its
@@ -190,14 +209,16 @@ public sealed class FreeGameSetup
         // a row that had chosen a tribe of the map before
         for (int r = 0; r < Rows; r++)
             if (tribeEntry[r] >= Tribes.Count) tribeEntry[r] = 0;
+        // row 0 keeps the player's choice of who plays it (the remake's own: a computer the machine watches)
+        var watched = Watching ? slots[0] : null;
         for (int i = 0; i < slots.Length; i++) slots[i] = fromMap[i];
-        slots[0] = slots[0] with { Kind = SlotKind.LocalHuman };
+        slots[0] = watched is { } w ? slots[0] with { Kind = SlotKind.Computer, AiLevel = w.AiLevel } : slots[0] with { Kind = SlotKind.LocalHuman };
         for (int r = 0; r < Rows; r++)
         {
             var s = slots[r];
             if (r > 0 && s.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman) s = s with { Kind = SlotKind.Closed };
             start[r] = r;
-            int? mapTribe = s.Kind == SlotKind.Computer && s.Tribe != -1 && Enumerable.Range(0, TribeCount).Any(t => TribeOf(t) == s.Tribe)
+            int? mapTribe = r > 0 && s.Kind == SlotKind.Computer && s.Tribe != -1 && Enumerable.Range(0, TribeCount).Any(t => TribeOf(t) == s.Tribe)
                 ? s.Tribe
                 : null;
             slots[r] = s with { Team = r, Tribe = mapTribe ?? TribeOf(tribeEntry[r]) ?? FallbackTribe };
@@ -208,8 +229,8 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// The row's type combo entry (<c>PlayerRow_Refresh</c> S 005e7830): 0 closed, 1 + the level's place in <see cref="Levels"/>
-    /// for a computer (the original's 1 + level), the last entry otherwise (a human, or a level no loaded mod offers, keeps it;
-    /// row 0 has the one entry, the player).
+    /// for a computer (the original's 1 + level), the last entry otherwise (a human, or a level no loaded mod offers, keeps it).
+    /// Row 0: 0 the player, 1 + the level's place for a computer (<see cref="Watching"/>).
     /// </summary>
     public int TypeEntry(int row) => typeEntry[row];
 
@@ -234,12 +255,20 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// <c>PlayerType</c> of rows 1..5 (S 005e8200): entry 0 closes the slot, entry 1 + i makes it a computer of the level
-    /// <see cref="Levels"/>[i] (the original's 1..3: level 0..2); the row's start position goes back to its index. Row 0's one
-    /// entry does nothing, nor does an entry past the levels.
+    /// <see cref="Levels"/>[i] (the original's 1..3: level 0..2); the row's start position goes back to its index. Row 0 (the
+    /// remake's own, the original's one entry does nothing): entry 0 the local human, entry 1 + i a computer of that level, which
+    /// this machine watches (<see cref="Watching"/>); its start position stays. Nothing for an entry past the levels.
     /// </summary>
     public void SetType(int row, int entry)
     {
-        if (row <= 0 || row >= Rows || entry < 0 || entry > Levels.Count) return;
+        if (row < 0 || row >= Rows || entry < 0 || entry > Levels.Count) return;
+        if (row == 0)
+        {
+            slots[0] = entry == 0 ? slots[0] with { Kind = SlotKind.LocalHuman }
+                : slots[0] with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level };
+            typeEntry[0] = entry;
+            return;
+        }
         var s = slots[row];
         s = entry == 0 ? s with { Kind = SlotKind.Closed } : s with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level };
         slots[row] = s;
@@ -318,8 +347,8 @@ public sealed class FreeGameSetup
     /// team, computer level, name) copied first, then for each row in order written into the slot of its start position;
     /// a slot no row names keeps what it held. A row on a start position whose tribe the map fixes has the map's. The original writes closed rows as well, so an active row that chose a
     /// closed row's position is overwritten by it or exists twice (frontend-screens.md §3.4); <paramref name="activeOnly"/>
-    /// is the refined variant the document recommends: only rows with a kind are written and every slot no active row
-    /// names is closed.
+    /// is the fix the document recommends, which the free game's start uses (core.game fixes the original's bugs): only rows
+    /// with a kind are written and every slot no active row names is closed.
     /// </summary>
     public IReadOnlyList<MatchSlot> Slots(bool activeOnly = false)
     {
@@ -356,12 +385,14 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// The start: <c>core.game.match</c> with the chosen map, the slots of <see cref="Slots"/>, the start resources, the
-    /// win condition and the fog option (disabled reveals the map), the remake's god mode, <paramref name="back"/> as the way
-    /// back, and the loading panel while the world is built.
+    /// win condition and the fog option (disabled reveals the map; a watched match always, <see cref="RevealsMap"/>), the
+    /// remake's god mode, <paramref name="back"/> as the way back, the loading panel while the world is built, and for a watched
+    /// match the slot it shows (<c>watch</c>: row 0's start position, where <see cref="Slots"/> puts row 0).
     /// </summary>
     public Intent ToIntent(string back, bool activeOnly = false) => Intent.Of("core.game.match",
         ("map", Map ?? ""), ("slots", SlotSpec(activeOnly)), ("resources", StartResources), ("win", WinCondition),
-        ("reveal", FogOfWar == 1), ("god", GodMode == 1 ? "true" : "false"), ("back", back), ("loading", true), ("victory", Victory ?? ""));
+        ("reveal", RevealsMap), ("god", GodMode == 1 ? "true" : "false"), ("back", back), ("loading", true), ("victory", Victory ?? ""),
+        ("watch", Watching ? start[0] : -1));
 
     /// <summary>
     /// A start marker's place in a preview of <paramref name="previewWidth"/> × <paramref name="previewHeight"/>
@@ -383,7 +414,7 @@ public sealed class FreeGameSetup
     void Refresh(int row)
     {
         var s = slots[row];
-        if (s.Kind == SlotKind.Closed) typeEntry[row] = 0;
+        if (s.Kind == SlotKind.Closed || (row == 0 && s.Kind == SlotKind.LocalHuman)) typeEntry[row] = 0;
         else if (s.Kind == SlotKind.Computer && LevelEntry(s.AiLevel) is >= 0 and var at) typeEntry[row] = 1 + at;
         for (int t = 0; t < TribeCount; t++)
             if (TribeOf(t) == s.Tribe) { tribeEntry[row] = t; break; }

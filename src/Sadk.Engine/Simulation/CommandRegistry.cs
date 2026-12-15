@@ -37,6 +37,11 @@ public sealed class CommandType
 
     public uint? Original { get; }
     public int Version { get; }
+
+    /// <summary>
+    /// <see cref="GameCommandAttribute.Watcher"/>: a watching seat may send it.
+    /// </summary>
+    public bool Watcher { get; init; }
     public RecordShape Shape { get; }
     public OriginalLayout? OriginalLayout { get; }
 
@@ -104,7 +109,7 @@ public sealed class CommandRegistry
             }
             uint wire = original ?? CommandType.HashWireId(a.Id);
             if (byWire.TryGetValue(wire, out var clash)) { diagnostics.Error(owner, $"{a.Id} and {clash.Id} have the same wire id 0x{wire:x8}; rename one"); continue; }
-            var type = new CommandType(a.Id, owner, t, wire, original, a.Version, shape, layout);
+            var type = new CommandType(a.Id, owner, t, wire, original, a.Version, shape, layout) { Watcher = a.Watcher };
             types.Add(type);
             byType[t] = type;
             byId[a.Id] = type;

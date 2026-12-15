@@ -60,6 +60,14 @@ public sealed class GameCommandAttribute : Attribute
     public int Original { get; set; }
 
     public int Version { get; set; } = 1;
+
+    /// <summary>
+    /// A command a watching seat may send (the remake's own: a match watched, no local human playing, sends no command as the
+    /// player it shows, <c>SimHostOptions.Watching</c>): one that acts on the match rather than for a player, the game speed, a
+    /// cinematic's end, the debug commands. Default false.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool Watcher { get; set; }
 }
 
 /// <summary>

@@ -303,7 +303,11 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
 the original's stages (the log's `core.game.match: loaded in N ms, F frames` line; `--verbose` logs every report as
 `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
-leaves once the statistics close) return to the main menu.
+leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
+levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
+row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send
+(`GameCommandAttribute.Watcher`: the game speed, a cinematic's end, the debug commands). A match without a local human
+watches the slot `watch` names, else its first player.
 Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
 `.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
 
