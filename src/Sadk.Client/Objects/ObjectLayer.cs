@@ -132,6 +132,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     long bookkeeping;
     // holds of every object in its batches (HoldAll): while one is held the notifiers' reports wait
     int holds;
+    // the far pictures (renderer.md §12 "Impostors") and the band they are drawn over now (ObjectImpostors.RangeGlobal:
+    // scale, width; scale 0: meshes only)
+    ObjectImpostors? impostors;
+    (float Scale, float Width) band;
     // the hides: each picks objects that are not drawn while it stands (Hide); kept across Clear and Show
     readonly List<Func<MapObjectRecord, bool>> hides = new();
 
@@ -216,6 +220,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
             id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
             objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"), objectVisuals.Fixed("harborFlag"));
+        // the far pictures are made only while the setting asks for them (0: nothing baked, no memory)
+        if (renderer.Settings.Impostors > 0f) StartImpostors(rc);
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
         // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
@@ -291,6 +297,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         notifiers = null;
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
+        impostors?.Free();
+        impostors = null;
+        band = default;
+        RenderGlobals.Set(ObjectImpostors.RangeGlobal, Vector2.Zero);
         visuals?.Free();
         visuals = null;
         records.Clear();
@@ -315,6 +325,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         var scenario = renderer.GetWorld3D().Scenario;
         notifiers?.Frame(scenario);
         SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
+        impostors?.Frame();
+        Band();
         decals?.Finish();
         foreach (var b in batches.Values)
             if (b.Flush(scenario)) uploads++;
@@ -338,11 +350,26 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         visuals?.ApplyReflections(renderer.Settings.Reflections);
         // another terrain detail draws another surface, another clip mode cuts them otherwise: the decals are laid again
         decals?.SetGround(renderer.Settings.TerrainDetail, renderer.Settings.DecalClip);
+        // the far pictures: switched on, the elements shown so far are baked; switched off, the made ones stay until the
+        // map is shown again (the band is off)
+        if (renderer.Settings.Impostors > 0f && impostors is null)
+        {
+            StartImpostors(renderer.Context);
+            foreach (var rec in records.Values)
+                if (rec.Visual is { } v) impostors?.Ask(v);
+        }
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
             && renderer.Settings.ObjectVisibility == useVisibility && map.Geometry.HeightMode == heightMode) return;
         var (r, m) = (renderer, map);
         Clear();
         Show(r, m);
+    }
+
+    void StartImpostors(RenderContext rc)
+    {
+        if (Root is null) return;
+        impostors = new ObjectImpostors(rc, Root);
+        impostors.Ready += ImpostorReady;
     }
 
     public void Report(List<string> lines)
@@ -365,6 +392,13 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         {
             var (laid, ms) = decals.Laid;
             lines.Add($"  ground decals: {decals.Count} objects with one, {laid} laid in {ms:0.0} ms");
+        }
+        if (impostors is not null)
+        {
+            var (made, waiting, ms, mb) = impostors.State;
+            lines.Add($"  far pictures: {made} made ({mb:0.0} MB), {waiting} waiting, {ms:0} ms on the main thread"
+                      + (band.Scale > 0 ? $", from {band.Scale:0} × an element's texel" : ", off"));
+            foreach (var l in impostors.Log) lines.Add("  " + l);
         }
         foreach (var l in Log) lines.Add("  " + l);
         foreach (var l in decalLog) lines.Add("  " + l);
@@ -668,6 +702,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             if (Slotted(r)) Slot(r);
             if (useVisibility && notifiers is not null) r.View = notifiers.Track(r);
             if (v.Fx.Mirror) mirrorDirty = true;
+            impostors?.Ask(v);
         }
         RegionNode(r.Region);
         regionsDirty = true;
@@ -801,8 +836,54 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     ObjectBatch BatchOf(ObjectVisual v, (int, int) region, bool shadow)
     {
         if (!batches.TryGetValue((v, region, shadow), out var b))
+        {
             batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow) { ShadowsAllowed = ShadowsAllowed };
+            if (!shadow && impostors?.Of(v) is { } imp)
+            {
+                b.SetImpostor(imp.Mesh, imp.Radius, imp.Texel);
+                b.SetBand(band.Scale, band.Width);
+            }
+        }
         return b;
+    }
+
+    // ── Far pictures (renderer.md §12 "Impostors") ──────────────────────────────────────────────────────────────────
+
+    // an element's picture is made: its batches draw it beside the mesh, and its materials give way to it in the band
+    void ImpostorReady(ObjectVisual v, Impostor imp)
+    {
+        foreach (var m in v.Materials)
+            if (m is ShaderMaterial sm)
+            {
+                sm.SetShaderParameter("impostor_far", true);
+                sm.SetShaderParameter("impostor_texel", imp.Texel);
+            }
+        foreach (var b in batches.Values)
+        {
+            if (b.Visual != v || b.ShadowOnly) continue;
+            b.SetImpostor(imp.Mesh, imp.Radius, imp.Texel);
+            b.SetBand(band.Scale, band.Width);
+        }
+    }
+
+    // the band of the setting (RenderSettings.Impostors, the screen pixels a texel may cover): an object changes where a texel
+    // of its picture covers that many pixels, from the main camera's position for every pass; none while every object is held
+    // for a view of the whole map (the minimap's overview, which measures from its own camera)
+    void Band()
+    {
+        var camera = renderer!.Camera;
+        float pixels = holds > 0 ? 0f : renderer.Settings.Impostors;
+        // the screen pixels one unit covers at distance 1: the projection's vertical scale times half the view's height
+        float unit = camera.GetCameraProjection().Y.Y * 0.5f * camera.GetViewport().GetVisibleRect().Size.Y;
+        var now = pixels > 0f && unit > 0f ? (unit / pixels, ObjectImpostors.BandWidth) : (0f, 0f);
+        RenderGlobals.Set(ObjectImpostors.EyeGlobal, camera.GlobalPosition);
+        // a band that moves by less than 2 % keeps the batches' ranges (the window's size changes it)
+        if (now.Item1 > 0f && band.Scale > 0f && MathF.Abs(now.Item1 / band.Scale - 1f) < 0.02f) return;
+        if (now == band) return;
+        band = now;
+        RenderGlobals.Set(ObjectImpostors.RangeGlobal, new Vector2(band.Scale, band.Width));
+        foreach (var b in batches.Values)
+            if (b.HasImpostor) b.SetBand(band.Scale, band.Width);
     }
 
     // ── Visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────

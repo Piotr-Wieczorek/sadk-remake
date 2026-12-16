@@ -594,6 +594,15 @@ public sealed class RenderSettings : SettingsSection
     public bool ObjectVisibility { get; set; } = true;
 
     /// <summary>
+    /// How many screen pixels one texel of a map object's far picture may cover before the object is drawn as that picture
+    /// instead of its mesh (renderer.md §12 "Impostors", the remake's own; only elements whose shaders bake one): at 1 a
+    /// picture is never magnified, so the change is not seen; 2 changes at half the distance, slightly blurred. The change
+    /// is cross-faded per object. 0, the default, draws every object as its mesh at every distance.
+    /// </summary>
+    [Setting("MapObjects", "impostors", Min = 0, Max = 4, Step = 0.25)]
+    public float Impostors { get; set; }
+
+    /// <summary>
     /// The characters' levels of detail (renderer.md §9): the original's meshes or Godot's; changing it rebatches the
     /// characters.
     /// </summary>

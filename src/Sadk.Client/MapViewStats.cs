@@ -65,6 +65,17 @@ public sealed partial class MapViewStats : Node
     /// </summary>
     public bool CheckMissed { get; }
 
+    /// <summary>
+    /// Whether each window adds a <c>PASSES</c> line: the draws and primitives of the main view's and the mirror's visible and
+    /// shadow passes apart (<c>RenderingServer.ViewportGetRenderInfo</c>), for telling which pass a kind of content costs in
+    /// (<c>passes=true</c>).
+    /// </summary>
+    public bool Passes { get; init; }
+
+    // the window's sums: (main, mirror) × (visible, shadow) × (draws, primitives)
+    readonly double[] passSums = new double[8];
+    int passFrames;
+
     public override void _EnterTree()
     {
         RenderingServer.FramePreDraw += OnPreDraw;
@@ -95,6 +106,35 @@ public sealed partial class MapViewStats : Node
         RenderingServer.ViewportSetMeasureRenderTime(renderer.Environment.Mirror.GetViewportRid(), true);
     }
 
+    // the frame's draws and primitives per view and pass
+    void TakePasses()
+    {
+        var views = new[] { GetViewport().GetViewportRid(), renderer.Environment.Mirror.GetViewportRid() };
+        for (int v = 0; v < 2; v++)
+        {
+            int k = v * 4;
+            passSums[k] += RenderingServer.ViewportGetRenderInfo(views[v], RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame);
+            passSums[k + 1] += RenderingServer.ViewportGetRenderInfo(views[v], RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
+            passSums[k + 2] += RenderingServer.ViewportGetRenderInfo(views[v], RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame);
+            passSums[k + 3] += RenderingServer.ViewportGetRenderInfo(views[v], RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
+        }
+        passFrames++;
+    }
+
+    // the window's mean draws and primitives per view and pass
+    string PassesLine()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        double n = Math.Max(1, passFrames);
+        var line = string.Create(c, $"PASSES t={clock:0.0}s main visible draws={passSums[0] / n:0} primitives={passSums[1] / n:0}")
+                   + string.Create(c, $" shadow draws={passSums[2] / n:0} primitives={passSums[3] / n:0}")
+                   + string.Create(c, $" | mirror visible draws={passSums[4] / n:0} primitives={passSums[5] / n:0}")
+                   + string.Create(c, $" shadow draws={passSums[6] / n:0} primitives={passSums[7] / n:0}");
+        Array.Clear(passSums);
+        passFrames = 0;
+        return line;
+    }
+
     public override void _Process(double delta)
     {
         double real = PresentationClock.Current.RealDelta;
@@ -114,6 +154,7 @@ public sealed partial class MapViewStats : Node
             return;
         }
         worstGc = Math.Max(worstGc, gcMs);
+        if (Passes) TakePasses();
         terrainMs += tc.Milliseconds;
         worstFrame = Math.Max(worstFrame, real * 1000);
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
@@ -164,6 +205,7 @@ public sealed partial class MapViewStats : Node
                  + (CheckMissed ? string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}") : "")
                  + OcclusionLine()
                  + TerrainLine(terrain, n));
+        if (Passes) GD.Print(PassesLine());
         frames = missedMost = mirrorMissedMost = 0;
         waitedAt = driver?.DrawWaitTotalMs ?? 0;
         window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;

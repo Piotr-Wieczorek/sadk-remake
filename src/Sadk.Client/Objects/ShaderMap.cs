@@ -40,6 +40,13 @@ public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bo
     IReadOnlyDictionary<ObjectPass, string> Shaders, ReflectionVariants? Reflections = null)
 {
     /// <summary>
+    /// <c>impostor="true"</c>: the entry's opaque and cutout shaders take part in the far pictures (renderer.md §12
+    /// "Impostors"): they give way to the picture far away and write the bake's values (<c>objects/pass_cutout</c>,
+    /// <c>pass_opaque</c>), so an element drawn with them gets one (<see cref="ObjectVisual.CanBeImpostor"/>).
+    /// </summary>
+    public bool Impostor { get; init; }
+
+    /// <summary>
     /// The shader for a render state, falling back to the nearest state the entry has: a cutout draws opaque when the
     /// kind has no cutout file and the other way round; a blended or additive state falls back to the cutout.
     /// </summary>
@@ -130,7 +137,10 @@ public sealed class ShaderMap
                 if ((string?)e.Attribute(pass.ToString().ToLowerInvariant()) is { Length: > 0 } path) shaders[pass] = path;
             map.entries.Add(new FxEntry(id, (string?)e.Attribute("fx") ?? id, (string?)e.Attribute("type"),
                 (string?)e.Attribute("kind") ?? PlainKind, (bool?)e.Attribute("passBlend") ?? false, (bool?)e.Attribute("mirror") ?? false,
-                shaders, ReflectionVariants.Read(e, $"shaders/fx-map.xml: <Fx id=\"{id}\">", map.Problems)));
+                shaders, ReflectionVariants.Read(e, $"shaders/fx-map.xml: <Fx id=\"{id}\">", map.Problems))
+            {
+                Impostor = (bool?)e.Attribute("impostor") ?? false,
+            });
         }
         return map;
     }

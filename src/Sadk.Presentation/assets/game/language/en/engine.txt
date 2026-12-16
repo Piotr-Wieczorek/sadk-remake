@@ -65,6 +65,9 @@
 !engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
 !engine.graphics.Batching.visibility	Draw only objects in view
 !engine.graphics.Batching.visibility.tip	A visibility notifier per object takes it out of its drawing batch while no camera sees it; off, every object of a visible region is drawn. Changing it builds the shown world again.
+!engine.graphics.MapObjects	Map objects
+!engine.graphics.MapObjects.impostors	Far pictures of map objects
+!engine.graphics.MapObjects.impostors.tip	Far away, trees, rocks and plants are drawn as pictures made from their models when a map is shown: the screen pixels one texel of a picture may cover before it takes the model's place (an early version: 1 close to the models, some thin parts missing; 2 at half the distance, blurred). 0 draws every model at every distance and makes no pictures.
 !engine.graphics.Characters	Characters
 !engine.graphics.Characters.lod	Figure detail
 !engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).

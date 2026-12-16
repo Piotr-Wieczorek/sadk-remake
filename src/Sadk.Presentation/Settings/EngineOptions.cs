@@ -126,7 +126,7 @@ public static class EngineOptions
             }),
             (DisplayTab, "performance", "!engine.options.group.performance", new[]
             {
-                nameof(RenderSettings.RegionBlocks), nameof(RenderSettings.ObjectVisibility),
+                nameof(RenderSettings.RegionBlocks), nameof(RenderSettings.ObjectVisibility), nameof(RenderSettings.Impostors),
             }),
             (GraphicsTab, "landscape", "!engine.options.group.landscape", new[]
             {

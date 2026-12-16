@@ -165,7 +165,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, bool Missed = false, string? Hide = null, int Settlers = 0, string? Place = null, string? Replay = null,
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, string? Victory = null,
-    bool Thread = true, bool Guard = false, int Seed = 0, int Watch = -1);
+    bool Thread = true, bool Guard = false, int Seed = 0, int Watch = -1, bool Passes = false);
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame
@@ -478,11 +478,17 @@ public sealed partial class MatchView : Node3D
         session.Driver.Published += c.Events.Publish;
         installs.Add(() => session.Driver.Published -= c.Events.Publish);
         bool withStats = p.Stats || StatsFromLaunch;
-        if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed); session.Driver.Profile = true; }
+        if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = withStats;
         // hide: the named render layers left out of the views, for measuring what a kind of content costs (renderer.md §20)
         if (p.Hide is { } hide)
         {
+            // "mapobjects": the map objects alone (their records leave their batches, ObjectLayer.Hide), not the rest of the
+            // objects' render layer (the ground decals, borders, goods and flags)
+            var names = hide.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (names.Contains("mapobjects", StringComparer.OrdinalIgnoreCase) && renderer.Layer<Objects.ObjectLayer>() is { } mapObjects)
+                installs.Add(mapObjects.Hide(_ => true).Dispose);
+            hide = string.Join(',', names.Where(n => !n.Equals("mapobjects", StringComparison.OrdinalIgnoreCase)));
             uint hidden = Sadk.Presentation.Rendering.RenderLayers.Parse(hide);
             // the minimap's layer too: the terrain, the water and some objects carry it beside their own, and the main
             // view needs nothing that only it would show

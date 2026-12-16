@@ -74,6 +74,14 @@ public sealed class ObjectVisual
     /// </summary>
     public static bool DrawnInOverview(LandscapeElement e) => !e.Transparent && e.Priority <= OverviewDetail;
 
+    /// <summary>
+    /// Whether the element can be drawn as a far picture (renderer.md §12 "Impostors", <see cref="ObjectImpostors"/>): its
+    /// shader map entry says its shaders bake one (<see cref="FxEntry.Impostor"/>) and it is drawn opaque or as a cutout from
+    /// one mesh. An element cut at the water (<c>transparent</c>) bakes its model height for the cut.
+    /// </summary>
+    public bool CanBeImpostor => Fx.Impostor && Pass is ObjectPass.Opaque or ObjectPass.Cutout && !ShadowMesh.IsValid
+                                 && !Element.MeshExtended;
+
     internal void Free()
     {
         RenderingServer.FreeRid(Mesh);

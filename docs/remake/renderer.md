@@ -1593,6 +1593,86 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   Gap: the original announces a flag again (removed, then added) when a harbour is linked to it (`LinkNavyObject`
   S 00669e60), which swaps the model; the remake emits nothing then, so such a flag keeps the plain model.
 
+### 12.1 Impostors: far pictures of the map objects [draft; prototype behind the setting `MapObjects impostors`, off by default]
+
+The remake's own. Zoomed out, the map objects cost the graphics processor more than everything else together, and they
+cost it by their triangles, not by their draws or pixels: a tree of 400 to 700 triangles covers a few dozen pixels, and
+each triangle is drawn in the depth pre-pass, the colour pass, the shadow pass and the mirror. A far object is drawn as a
+picture of itself on one quad, baked on the player's machine; nothing is pruned, every element stays drawn at every
+distance (§12 above), and the change is cross-faded per object.
+
+- **What the objects cost** (Intel UHD 630, Forward+, 1600 × 900, Faithful, fog of war off, MP_6P_ship_ahoi; GPU ms of the
+  main view / the mirror; zoomed out by mouse-wheel notches from the start view; 2026-12-16). "Hidden" is the match with
+  `hide=mapobjects`; the profile split is Godot's `--gpu-profile`, main view and mirror together.
+
+  | View | Today | Hidden | `impostors` 1 | `impostors` 2 |
+  |---|---|---|---|---|
+  | Start view | 45.1–46.7 / 10.2–10.8 | 37.1 / 5.5 | 47.7–47.8 / 11.2 | 48.1–48.2 / 12.7 |
+  | 12 notches out | 69.2 / 17.0 | | 75.6 / 23.1 | 60.5 / 16.9 |
+  | 20 notches out (the map fills the screen) | 64.7–68.3 / 23.1–24.6 | 39.3 / 9.9 | 51.8 / 17.4 | 49.4–49.7 / 15.8–15.9 |
+  | 40 notches out (the whole map, small) | 44.8–47.0 / 1.0 | 24.1 / 1.0 | 33.5 / 1.0 | 33.2–33.4 / 1.0 |
+
+  At 20 notches the map objects' 41 ms (both views) are 10.6 ms of depth pre-pass, 27.7 ms of colour pass and 3.5 ms of
+  shadow map; the mirror's objects alone are 14 ms. Draw calls do not limit it: regions of 16 × 16 blocks instead of
+  4 × 4 cut the draws 2.2 to 2.8 times at an unchanged GPU time. Alpha to coverage costs nothing measurable. The stencil
+  mark of `sadk/ground_cover.gdshaderinc` on the map objects costs 6 ms at the start view, 10 ms at 12 notches and 4 to
+  7 ms at 20 (three runs without it: 39.6–39.8 / 9.6–9.7, 59.1 / 15.8 and 61.0–61.1 / 24.3–24.6; nothing at 40), as a
+  shader that discards and writes the stencil loses the early depth test; at 20 notches the picture without it differs
+  from today's no more than two runs of today differ. MP_2P_thick_grove (10,013 map objects), start / 20 / 40 notches:
+  today 49.8 / 10.3, 87.0 / 28.9 and 36.0; `impostors` 1: 51.4 / 10.9, 62.5 / 18.7 and 24.9; `impostors` 2: 50.5 /
+  11.4, 60.3 / 17.0 and 24.8. Very high terrain on ship_ahoi: today 64.8 / 20.3, 92.1 / 47.1 and 67.4; `impostors` 2:
+  63.9 / 21.1, 75.6 / 38.8 and 54.8.
+- **Which elements.** A shader map entry with `impostor="true"` (`fx-map.xml`: doodads, signs, trees, rocks, water plants)
+  declares that its opaque and cutout shaders take part (`objects/pass_opaque`, `pass_cutout`: the bake mode and the
+  fade); an element of such an entry gets a picture when it is drawn opaque or as a cutout from one mesh
+  (`ObjectVisual.CanBeImpostor`). Not covered: the stones (`stone_shader.fx`, own light with specular; 46k triangles on
+  ship_ahoi), ducks, flags, buoys, the blended passes. On ship_ahoi 11,369 objects with 1.31 M triangles have a picture,
+  294 with 54k triangles do not.
+- **The bake** (`ObjectImpostors`), when a map is shown, two elements per frame, on the main thread: per element 8 × 8
+  views over the upper half of the directions (hemi-octahedral), orthographic, drawn by the element's own materials with
+  `impostor_bake` set in a viewport of its own world, one render per picture with all 64 views as turned copies side
+  by side. Pictures: the colour before the light with its cover, without the ground's occlusion; the normal in the view's
+  axes; the light factor (left out when it is 1 everywhere); the model height in one channel. The height gives each
+  pixel what the mesh's height gives its vertices: the ground's occlusion at the foot (a kind that has it, which the bake
+  marks), the water haze (`rock_shader`, `rock_shader2`, `waterplants_shader`: their haze values are the kinds'
+  uniforms, which the picture copies) and the cut at the water. A view's side is 16, 32 or 64 texels after the model's
+  size (0.15 model units per texel aimed at). Empty texels take the view's mean colour,
+  the mip levels keep each view's cover, and each view's covered rectangle trims the quad. On ship_ahoi 54 elements take
+  about 110 MB of video memory (uncompressed, with mip levels) and some 3 s of main-thread time over the first 27 frames
+  [inferred: 2.6 s measured with three renders per element instead of four], about 100 ms a frame: the read-back waits
+  for the graphics processor, the cover, fill and mip levels run in C#. On thick_grove 60 elements. Until its picture is
+  made an element is drawn as its mesh.
+- **Drawing** (`objects/impostor.gdshaderinc`). Every region batch of an element with a picture has a second MultiMesh
+  instance over the same instance buffer that draws one quad per object, pushed to the front of its bounding sphere
+  toward the camera (so the ground and the object's own shadow do not cut it); it picks the view nearest to the
+  camera's direction in the model's frame and is laid across that direction in the model's space and then through the
+  model's transform, so an object's own three scales and turn show as on the mesh. It lights the picture's normal and
+  light factor by `light_original`, and takes the fog and the fog of war at the model's origin. It casts its shadow as a
+  quad turned to the light (the shadow pass's camera). The kinds with the water haze draw with
+  `impostor_depth.gdshader`: each pixel takes the depth of the model's point at the height the picture shows, so the
+  water surface covers a rock's base or a plant under it as it covers the mesh's. A depth per pixel costs the early
+  depth test (3 to 5 ms at 12 to 20 notches when every picture writes it), so the other kinds keep the quad's depth.
+- **The band.** An object changes where one texel of its picture covers `impostors` screen pixels (the element's texel
+  times its scale, against the main camera's projection, `ObjectImpostors.RangeGlobal`): at 1 the picture is never
+  magnified, at 2 the change comes at half the distance. Over the next 10 % of distance the mesh and the picture share
+  the object's pixels by a 4 × 4 ordered dither (`object_far`, measured from the main camera, `sadk_impostor_eye`, in
+  every pass, so the mirror and the shadow map change with the main view); past it the mesh's vertices collapse and
+  before it the quad's. Godot's visibility ranges on the two instances of a batch (the band of its smallest and largest
+  scale plus the region's reach) leave out the batches wholly on one side. While the minimap's overview holds every object
+  the band is off.
+- **Costs and open points.** Inside the band an object is drawn twice; where most of the view lies in it the frame costs
+  more than today (`impostors` 1 at 12 notches, +6 ms in each view; the start view, +1 to +2 ms). The depth per pixel
+  of the haze kinds costs about 2 to 3 ms at 20 and 40 notches (against the same build with every picture at its quad's
+  depth). The nearest of 64 views can be 11 degrees off the camera's: a trunk the mesh shows under a pine's crown is
+  hidden in the view above it, and the pictures look smoother and flatter than the meshes (mip-filtered, no
+  self-shadow). Fruit drawn on a tree comes out as dark dots, the plants under the water darker than the meshes, and
+  the dither shows as a pattern on large rocks inside the band. Open: a view layout for the camera's fixed pitch (more
+  views on its elevations instead of the whole hemisphere), blending the three nearest views, compressing the pictures
+  (BC7, about a quarter of the memory), the bake's read-back and image work off the main thread, the stones, and the
+  band's double draw.
+- **The setting** `MapObjects impostors` (`RenderSettings.Impostors`, 0 to 4 in steps of 0.25): 0, the default, draws
+  every object as its mesh at every distance and bakes nothing.
+
 ## 13. Buildings [draft]
 
 A few hundred per map, few enough for each building to be a node tree of its own: `MeshInstance3D` parts on a
@@ -2285,7 +2365,9 @@ sets its values. Choosing *Custom* changes nothing.
   server's setup, the views' submission, the wait for the graphics processor and the presentation), `simwait` (the wait
   for the frame's ticks after it) and `setup` (`GetFrameSetupTimeCpu`); with the GPU times of the main view and the
   mirror it shows which side limits the frame. `hide=terrain,objects,…` leaves render layers out of the main view and
-  the mirror, so the GPU time a kind of content costs is the difference to a run without it. Frame times are measured
+  the mirror, so the GPU time a kind of content costs is the difference to a run without it; `hide=mapobjects` leaves
+  out the map objects alone (§12.1). `passes=true` adds a `PASSES` line with the draws and primitives of the visible and
+  shadow passes of the main view and the mirror; Godot's `--gpu-profile` splits the GPU time by pass. Frame times are measured
   on optimized code (`dotnet build -p:Optimize=true`, as the release export compiles; a Debug build never optimizes a
   method) and without `missed=true`.
 - **Measured** on integrated graphics (Intel UHD 630, Forward+, 1600 × 900, Faithful terrain, 4096 shadow map with two

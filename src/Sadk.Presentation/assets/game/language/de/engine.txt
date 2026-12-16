@@ -65,6 +65,9 @@
 !engine.graphics.Batching.regionBlocks.tip	Seitenlänge eines Zeichenbereichs in Geländeblöcken; eine Änderung baut die gezeigte Welt neu auf.
 !engine.graphics.Batching.visibility	Nur sichtbare Objekte zeichnen
 !engine.graphics.Batching.visibility.tip	Ein Sichtbarkeitsmelder pro Objekt nimmt es aus seinem Zeichenstapel, solange keine Kamera es sieht; aus, wird jedes Objekt eines sichtbaren Bereichs gezeichnet. Eine Änderung baut die gezeigte Welt neu auf.
+!engine.graphics.MapObjects	Kartenobjekte
+!engine.graphics.MapObjects.impostors	Ferne Bilder der Kartenobjekte
+!engine.graphics.MapObjects.impostors.tip	In der Ferne werden Bäume, Felsen und Pflanzen als Bilder gezeichnet, die beim Zeigen einer Karte aus ihren Modellen entstehen: wie viele Bildschirmpunkte ein Texel eines Bildes bedecken darf, bevor es an die Stelle des Modells tritt (eine frühe Fassung: 1 nah an den Modellen, einige dünne Teile fehlen; 2 in halber Entfernung, unscharf). 0 zeichnet jedes Modell in jeder Entfernung und macht keine Bilder.
 !engine.graphics.Characters	Figuren
 !engine.graphics.Characters.lod	Figurendetails
 !engine.graphics.Characters.lod.tip	Die Modelle des Originals in der Entfernung, oder Godots Stufen des vollen Modells bei gleicher Dreieckszahl (sie lassen Gesichter ganz).

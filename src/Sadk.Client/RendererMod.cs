@@ -38,6 +38,8 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.GroundOcclusionLayer.StrengthGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f);
         // the map objects' fade near the camera (ObjectLayer.NearFade), read by every map object shader
         Global(ctx, Objects.ObjectLayer.NearFadeGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f);
+        // the band over which the map objects give way to their far pictures (renderer.md §12 "Impostors")
+        foreach (var (name, type, value) in Objects.ObjectImpostors.Globals) Global(ctx, name, type, value);
         // the ground the house decals cover (renderer.md §8.2), read by the streets' shader
         Global(ctx, Buildings.PlotCoverLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         Global(ctx, Buildings.PlotCoverLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));

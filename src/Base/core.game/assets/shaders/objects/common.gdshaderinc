@@ -44,6 +44,39 @@ bool object_faded(vec2 frag, vec3 camera) {
 	return (float(OBJECT_BAYER[p.y * 4 + p.x]) + 0.5) / 16.0 > keep;
 }
 
+// The far pictures (the remake's own, renderer.md §12 "Impostors"; Objects/ObjectImpostors.cs): an element with a baked
+// picture (impostor_far and impostor_texel, set on its materials once the picture is made) gives way to it where one texel
+// of the picture covers no more than sadk_impostor_range.x / P screen pixels: from the distance
+// sadk_impostor_range.x × impostor_texel × the instance's scale to sadk_impostor_range.y times that, measured from the main
+// camera's position sadk_impostor_eye in every pass (main view, shadows, mirror), so the mesh and the picture show and cast
+// the same (x 0: no pictures). Per object, by its origin: a pixel of the mesh is kept where the ordered dither is at least
+// the object's far factor, a pixel of the picture where it is below, so the two never cover the same pixel and the change of
+// one object is a cross-fade, never a pop.
+// impostor_bake: 0 drawn; 1 to 4 the bake's colour, normal, light factor and model height pictures (ObjectImpostors, a
+// copy of the material each; the pass writes its value as emission into a float picture without light or fog);
+// impostor_bake_height the model's height range the height picture spans.
+uniform bool impostor_far = false;
+uniform float impostor_texel = 0.0;
+uniform int impostor_bake = 0;
+uniform vec2 impostor_bake_height = vec2(0.0, 1.0);
+global uniform vec3 sadk_impostor_eye;
+global uniform vec2 sadk_impostor_range;
+float object_far(mat4 model) {
+	if (sadk_impostor_range.x <= 0.0 || impostor_texel <= 0.0) return 0.0;
+	float start = sadk_impostor_range.x * impostor_texel * max(length(model[0].xyz), length(model[1].xyz));
+	return smoothstep(start, start * sadk_impostor_range.y, distance(model[3].xyz, sadk_impostor_eye));
+}
+float object_dither(vec2 frag) {
+	ivec2 p = ivec2(frag) & ivec2(3);
+	return (float(OBJECT_BAYER[p.y * 4 + p.x]) + 0.5) / 16.0;
+}
+bool object_far_dropped(vec2 frag, mat4 model) { return impostor_far && object_dither(frag) < object_far(model); }
+// Whether an object's mesh is drawn at all (its vertices kept, see fow_vertex): its block is revealed, and it has not wholly
+// given way to its far picture.
+bool object_shown(mat4 model, uint layers) {
+	return fow_block_shown(model[3].xyz, layers) && !(impostor_far && object_far(model) >= 1.0);
+}
+
 // The instance's translation in the original's axes (mat._41, _42, _43) and its y scale (mat._22), which the
 // original's vertex animations read.
 vec3 object_origin_d3d(mat4 model) { return sadk_to_d3d(model[3].xyz); }
