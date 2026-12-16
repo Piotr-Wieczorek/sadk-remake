@@ -142,37 +142,6 @@ public enum GroundOcclusionLevel
 }
 
 /// <summary>
-/// How much of the terrain's built level meshes is kept on the CPU for the next rebuild (renderer.md §10.4):
-/// <c>&lt;Terrain cache&gt;</c> in settings.xml. Each stage is a memory budget for the original's levels (the fine grid and
-/// coarser), kept least recently used first out; the levels finer than the fine grid (the refined settings' near levels) are
-/// kept as before at every stage. A kept level is dropped as soon as its block's ground changes.
-/// </summary>
-public enum TerrainCacheStage
-{
-    /// <summary>
-    /// None of the original's levels is kept: every rebuild of a region builds each of its blocks again (the remake's former
-    /// behaviour, the least memory).
-    /// </summary>
-    Off,
-
-    /// <summary>
-    /// A small budget: about the blocks around the camera whose regions rebuild while it moves.
-    /// </summary>
-    Low,
-
-    /// <summary>
-    /// About the drawn level of every block of a large map: everything a camera moving around a spot reuses. The default (it
-    /// takes most of the rebuilds' garbage away for a few tens of megabytes).
-    /// </summary>
-    Medium,
-
-    /// <summary>
-    /// Every level of every block of the largest shipped maps.
-    /// </summary>
-    High,
-}
-
-/// <summary>
 /// When a crossing of streets (a flag node) is drawn paved (renderer.md §15.1): <c>&lt;Streets crossings&gt;</c> in
 /// settings.xml. Presentation only.
 /// </summary>
@@ -535,13 +504,6 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Terrain", "groundDetail", Min = 0, Max = 1)]
     public float GroundDetail { get; set; } = 1;
-
-    /// <summary>
-    /// How many of the terrain's built levels are kept for the next rebuild (<see cref="TerrainCacheStage"/>); changing it
-    /// applies at once (a smaller budget drops the least recently used levels).
-    /// </summary>
-    [Setting("Terrain", "cache")]
-    public TerrainCacheStage TerrainCache { get; set; } = TerrainCacheStage.Medium;
 
     // ── baked ambient occlusion (renderer.md §25 item 1) ──
 

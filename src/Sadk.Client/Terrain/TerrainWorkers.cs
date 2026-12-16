@@ -3,6 +3,38 @@ using Godot;
 namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
+/// Runs the renderer's ground work off the main thread (docs/remake/renderer.md §10.2, §13; sim-boundary.md §4.3: CPU-heavy
+/// presentation work runs on worker threads and is applied on the main thread): the terrain's baked normals, the ground decals,
+/// the plots' cover, the ground occlusion: Godot's <c>WorkerThreadPool</c> (<see cref="GodotTerrainWorkers"/>).
+/// </summary>
+public interface ITerrainWorkers
+{
+    /// <summary>
+    /// Starts <c>count</c> items of work, each called once with its index on some worker. <c>urgent</c> work is waited for
+    /// on the main thread; the rest is background work that must leave the engine's own short tasks and the main thread their
+    /// cores.
+    /// </summary>
+    ITerrainWork Start(string name, int count, Action<int> item, bool urgent);
+}
+
+/// <summary>
+/// Work started by <see cref="ITerrainWorkers.Start"/>.
+/// </summary>
+public interface ITerrainWork
+{
+    /// <summary>
+    /// Whether every item has run.
+    /// </summary>
+    bool IsCompleted { get; }
+
+    /// <summary>
+    /// Waits until every item has run and releases the work (Godot's pool needs every task waited for once); called once
+    /// per work, also after <see cref="IsCompleted"/>.
+    /// </summary>
+    void Finish();
+}
+
+/// <summary>
 /// <see cref="ITerrainWorkers"/> on Godot's <c>WorkerThreadPool</c> (renderer.md §10.4; Godot-first): each work is a group
 /// task. The terrain's background work runs at low priority, so it never holds the threads the engine's own short tasks
 /// wait for, and leaves the main thread its core; only the first picture, which the main thread waits for, runs at high

@@ -139,12 +139,6 @@
 !engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
 !engine.graphics.TerrainLodMode.Distance	Nach Entfernung (Original)
 !engine.graphics.TerrainLodMode.Shape	Form halten
-!engine.graphics.Terrain.cache	Geländespeicher
-!engine.graphics.Terrain.cache.tip	Wie viele der gebauten Detailstufen des Bodens im Speicher bleiben, damit ein Stück Boden, das zu einer Stufe zurückkehrt, die es schon hatte, nicht neu gebaut wird. Aus behält keine, wie bisher (der wenigste Speicher, die meiste Arbeit und Ruckler, während die Kamera sich bewegt); Niedrig behält die Stücke um die Kamera, Mittel etwa die gezeichnete Stufe jedes Stücks, Hoch jede Stufe der größten Karten. Ein Stück, dessen Boden sich ändert, wird immer neu gebaut.
-!engine.graphics.TerrainCacheStage.Off	Aus
-!engine.graphics.TerrainCacheStage.Low	Niedrig
-!engine.graphics.TerrainCacheStage.Medium	Mittel
-!engine.graphics.TerrainCacheStage.High	Hoch
 !engine.graphics.Terrain.occlusion	Bodenschattierung
 !engine.graphics.Terrain.occlusion.tip	Aus der Karte berechnete Umgebungsverdeckung: Täler, Rinnen und der Fuß von Hängen sind dunkler, so zeigt der Boden mehr Tiefe. Gelände schattiert allein nach den Höhen; Gelände und Objekte verdunkelt auch den Boden um Bäume, Felsen und Gebäude. Einmal berechnet, wenn die Karte gezeigt wird, und wieder nur dort, wo sich der Boden oder seine Objekte ändern, so kostet sie die Grafikkarte einen Texturzugriff. Aus (Original) zeichnet das Licht des Originals.
 !engine.graphics.GroundOcclusionLevel.Off	Aus (Original)

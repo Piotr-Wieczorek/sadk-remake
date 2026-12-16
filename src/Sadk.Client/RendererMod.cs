@@ -44,6 +44,8 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Buildings.PlotCoverLayer.OnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         Global(ctx, Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        // the terrain on the graphics processor (renderer.md §10.6): the map's data, the pattern table, the picture arrays
+        foreach (var (name, type, value) in Terrain.TerrainGpu.Globals) Global(ctx, name, type, value);
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
         foreach (var (name, type, value) in FogOfWar.FogOfWarLayer.Globals) Global(ctx, name, type, value);
         // the map's and its zones' water colour (renderer.md §11.3), read by the water's shaders (shaders/water/tint.gdshaderinc)

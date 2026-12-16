@@ -8,8 +8,9 @@ shader_type spatial;
 // The texture is the decal renderer's own house_decal.dds (HouseDecalRenderer::ctor S 006b44b0, full mip chain), sampled at
 // the mesh's texture coordinates without the half-texel offset of the other passes.
 // The original lays a decal 0.01 above the fine terrain triangles (no depth bias: house_decal.fx). The remake lays it on the
-// terrain detail's finest level, which the refined terrain keeps under every plot at every distance (FinestGround), so the
-// mesh stays where it was laid.
+// terrain detail's finest level, and every vertex follows the level the terrain draws under it (terrain/lod.gdshaderinc,
+// GroundLevels: CUSTOM0 to CUSTOM3, the offsets from the level it was laid on), as the streets do, so a coarser level away from
+// the eye does not cover it.
 render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/gamma_blend.gdshaderinc"
@@ -21,6 +22,7 @@ render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
 #include "vfs://shaders/overlay/markers.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
+#include "vfs://shaders/terrain/lod.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 v_world;
 // written in fragment(), read in light() (gamma_blend)
@@ -31,6 +33,7 @@ varying vec4 v_fog;
 varying vec3 v_marker;
 
 void vertex() {
+	VERTEX.y += sadk_ground_level_offset((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CUSTOM0, CUSTOM1, CUSTOM2, CUSTOM3);
 	// unit normals in world space: the decal's mesh is built in the world
 	vec3 nw = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	v_factor = vec3(1.0);

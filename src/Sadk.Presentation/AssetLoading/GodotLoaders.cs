@@ -49,6 +49,31 @@ public static class GodotLoaders
     }
 
     /// <summary>
+    /// A 2D picture file as an image on the CPU, in the format the file has (the BC formats as they are), for a texture the
+    /// caller builds itself (the terrain's picture arrays); null for a file whose extension no picture loader reads.
+    /// </summary>
+    public static Image? DecodePicture(string extension, byte[] bytes)
+    {
+        Image Load(Func<Image, byte[], Error> load)
+        {
+            var img = new Image();
+            var err = load(img, bytes);
+            if (err != Error.Ok) throw new InvalidDataException($"image not readable: {err}");
+            return img;
+        }
+        return extension switch
+        {
+            ".dds" => DecodeDds(bytes) as Image ?? throw new InvalidDataException("a cube map, not a 2D picture"),
+            ".png" => Load((i, b) => i.LoadPngFromBuffer(b)),
+            ".jpg" => Load((i, b) => i.LoadJpgFromBuffer(b)),
+            ".webp" => Load((i, b) => i.LoadWebpFromBuffer(b)),
+            ".tga" => Load((i, b) => i.LoadTgaFromBuffer(b)),
+            ".ktx2" => Load((i, b) => i.LoadKtxFromBuffer(b)),
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// A DDS file: Godot's loader for 2D textures; cube maps (the caps2 cube bit) face by face, since Godot's loader reads
     /// only the first face [viewer].
     /// </summary>

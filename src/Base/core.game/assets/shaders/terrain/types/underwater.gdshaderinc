@@ -13,7 +13,7 @@ vec2 terrain_uv(vec2 uv, vec3 p) {
 	return uv;
 }
 
-vec3 terrain_surface(SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
+vec3 terrain_surface(TerrainLayer layer, SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
 	emission = sadk_lin(water_tinted(color.rgb, color.rgb, p)) * (1.0 - color.a);
 	return sadk_lin(rgb) * color.a;
 }

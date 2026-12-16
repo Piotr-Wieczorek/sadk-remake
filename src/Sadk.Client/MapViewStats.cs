@@ -32,10 +32,7 @@ public sealed partial class MapViewStats : Node
     int frames;
     double between, drawing, setup, mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
-    double terrainRebuilds, terrainMs, terrainBuilt, terrainReused, terrainRebuilt;
-    // the view's jumps in the window and the longest a jump's levels took to build
-    int terrainJumps;
-    double worstJump;
+    double terrainMs;
     // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
     double worstFrame, worstProcess, worstTerrain;
     // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
@@ -117,7 +114,6 @@ public sealed partial class MapViewStats : Node
             return;
         }
         worstGc = Math.Max(worstGc, gcMs);
-        terrainRebuilds += tc.Rebuilds;
         terrainMs += tc.Milliseconds;
         worstFrame = Math.Max(worstFrame, real * 1000);
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
@@ -126,11 +122,6 @@ public sealed partial class MapViewStats : Node
         betweenFrame = drawingFrame = 0;
         setup += RenderingServer.GetFrameSetupTimeCpu();
         worstTerrain = Math.Max(worstTerrain, tc.Milliseconds);
-        terrainBuilt += tc.Built;
-        terrainReused += tc.Reused;
-        terrainRebuilt += tc.Rebuilt;
-        terrainJumps += tc.Jumps;
-        worstJump = Math.Max(worstJump, tc.LongestJumpMilliseconds);
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
         frames++;
@@ -177,8 +168,7 @@ public sealed partial class MapViewStats : Node
         waitedAt = driver?.DrawWaitTotalMs ?? 0;
         window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
-        terrainRebuilds = terrainMs = terrainBuilt = terrainReused = terrainRebuilt = worstJump = 0;
-        terrainJumps = 0;
+        terrainMs = 0;
         worstFrame = worstProcess = worstTerrain = worstGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
     }
@@ -202,9 +192,8 @@ public sealed partial class MapViewStats : Node
         return string.Create(c, $" | occlusion bakes={o.Bakes} updates={o.Updates} texels={o.UpdateTexels} worker={o.BakeMilliseconds + o.UpdateMilliseconds:0}ms upload={o.UploadMilliseconds:0.0}ms");
     }
 
-    // the terrain's levels (renderer.md §10.3): blocks per level, what is drawn, the vertex buffers, and per frame the
-    // meshes rebuilt, the main thread's milliseconds for that and the levels built on workers; the view's jumps in the window
-    // with the longest time a jump's levels took to build on the main thread
+    // the terrain's levels (renderer.md §10.3): blocks per level, the quads drawn per level and their triangles, the map data's
+    // textures and the baked normals, and the main thread's milliseconds per frame (choosing the levels, the instance lists)
     string TerrainLine(Terrain.TerrainLayer? terrain, double n)
     {
         if (terrain?.Chain is not { } chain) return "";
@@ -212,9 +201,7 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         string levels = string.Join("/", st.BlocksPerLevel);
         return string.Create(c, $" | terrain {chain.Detail} levels {string.Join("/", chain.Resolutions)} blocks {levels}")
-               + string.Create(c, $" vertices={st.Vertices} triangles={st.Triangles} buffers={st.GpuBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
-               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices, {st.CpuBytes / 1048576.0:0.0}MB) cache={st.Stage} kept={st.KeptLevels} ({st.KeptBytes / 1048576.0:0.0}MB)")
-               + string.Create(c, $" reused/built={terrainReused / n:0.0}/{terrainRebuilt / n:0.0} per frame rebuilds/frame={terrainRebuilds / n:0.00}")
-               + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00} jumps={terrainJumps} worst jump={worstJump:0.0}ms");
+               + string.Create(c, $" quads={string.Join("/", st.QuadsPerLevel)} triangles={st.Triangles} lists={st.Nodes} data={st.DataBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
+               + string.Create(c, $" ms/frame={terrainMs / n:0.000}");
     }
 }

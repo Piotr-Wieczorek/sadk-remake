@@ -139,12 +139,6 @@
 !engine.graphics.TerrainDetail.VeryHigh	Very high
 !engine.graphics.TerrainLodMode.Distance	By distance (original)
 !engine.graphics.TerrainLodMode.Shape	Keep shape
-!engine.graphics.Terrain.cache	Terrain cache
-!engine.graphics.Terrain.cache.tip	How many of the ground's built levels of detail are kept in memory, so that a part of the ground that returns to a level it had is not built again. Off keeps none, as before (the least memory, the most work and stutter while the camera moves); Low keeps the parts around the camera, Medium about every part's drawn level, High every level of the largest maps. A part whose ground changes is always built anew.
-!engine.graphics.TerrainCacheStage.Off	Off
-!engine.graphics.TerrainCacheStage.Low	Low
-!engine.graphics.TerrainCacheStage.Medium	Medium
-!engine.graphics.TerrainCacheStage.High	High
 !engine.graphics.Terrain.occlusion	Ground shading
 !engine.graphics.Terrain.occlusion.tip	Ambient occlusion baked from the map: valleys, creases and the foot of slopes are darker, so the ground shows more depth. Terrain shades by the heights alone; Terrain and objects also darkens the ground around trees, rocks and buildings. Computed once when the map is shown and again only where the ground or its objects change, so it costs the graphics card one texture read. Off (original) draws the original's light.
 !engine.graphics.GroundOcclusionLevel.Off	Off (original)

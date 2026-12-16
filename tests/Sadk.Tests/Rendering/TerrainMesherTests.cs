@@ -246,8 +246,7 @@ public class TerrainMesherTests
             var selector = new TerrainLodSelector(grid, chain);
             selector.Update(eye);
             var levels = selector.Levels.ToArray();
-            var masks = new int[grid.Count];
-            TerrainLayer.StitchMasks(grid, chain, levels, masks);
+            var masks = selector.Stitch.ToArray();
             var blocks = Enumerable.Range(0, grid.Count).Select(b => mesher.BuildBlock(b, chain, levels[b])).ToList();
             var seen = new Dictionary<(long, long), (Vector3 P, Vector4 Morph)>();
             foreach (var s in mesher.Merge(0, blocks, x => masks[x], x => levels[x], chain))

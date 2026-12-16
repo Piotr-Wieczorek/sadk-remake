@@ -16,7 +16,7 @@ public sealed partial class Audit
     {
         // states, phases and outcomes of a machine
         "AStarState", "FightPhase", "WorldBuildPhase", "WorkObjectState", "SacrificeStateKind", "SacrificeSlotState", "AdmissionKind",
-        "ConstructStepKind", "StepBehaviour.Outcome", "StreetOrder", "MovieFxState", "MovieFxStep", "TerrainCacheStage",
+        "ConstructStepKind", "StepBehaviour.Outcome", "StreetOrder", "MovieFxState", "MovieFxStep",
         "MinimapOverview.Stage", "LoadSaveQuestion", "UiMessageBoxResult", "UiMessageBoxMode",
         // movement and search modes
         "PathMode", "HomeSearch",

@@ -488,7 +488,7 @@ public partial class Boot : Node
     /// input, as a real click), <c>&lt;seconds&gt; wheel &lt;x&gt; &lt;y&gt; up|down [n] [shift]</c> turns the mouse wheel there by <c>n</c> notches
     /// (1 by default, one a frame), <c>&lt;seconds&gt; drag &lt;x0&gt; &lt;y0&gt; &lt;x1&gt; &lt;y1&gt; left|right|middle [frames]</c> holds a
     /// mouse button pressed at the first point and moves it by the way to the second (10 frames by default), <c>&lt;seconds&gt; move &lt;x&gt; &lt;y&gt;</c> moves the mouse
-    /// there, <c>&lt;seconds&gt; hold &lt;name&gt; &lt;seconds&gt;</c> holds a
+    /// there, <c>&lt;seconds&gt; look &lt;dx&gt; &lt;dy&gt;</c> moves it by that much where it is (a captured pointer's look turns), <c>&lt;seconds&gt; hold &lt;name&gt; &lt;seconds&gt;</c> holds a
     /// key that long, <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
 /// <c>Space</c>, <c>V</c>, ...), <c>&lt;seconds&gt; focus out|in</c> sends the window's focus loss or gain to the tree,
     /// <c>&lt;seconds&gt; shot &lt;file&gt;</c> saves a picture of the window as a PNG, <c>&lt;seconds&gt; quit [code]</c> ends the game.
@@ -609,6 +609,11 @@ public partial class Boot : Node
                     break;
                 case "move" when words.Length >= 3 && TryFloats(words, 1, 2, out var mv):
                     MoveMouse(new Vector2(mv[0], mv[1]), Vector2.Zero, 0);
+                    break;
+                case "look" when words.Length >= 3 && TryFloats(words, 1, 2, out var lk):
+                    // a relative motion of the mouse where it is (a captured pointer's look: the first person's, the look-around)
+                    var lookAt = GetViewport().GetMousePosition();
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = lookAt, GlobalPosition = lookAt, Relative = new Vector2(lk[0], lk[1]) });
                     break;
                 case "hold" when words.Length >= 3 && OS.FindKeycodeFromString(words[1]) is var heldKey && heldKey != Key.None
                         && double.TryParse(words[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double holdFor):

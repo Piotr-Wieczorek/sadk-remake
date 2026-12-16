@@ -1,14 +1,14 @@
 namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
-/// The ground the refined terrain keeps at its finest level's shape at every distance (docs/remake/renderer.md §10.3): where
-/// something is laid on the finest level and must not move with the camera. The building plots and the harbour plots claim
-/// their decal's x, z box here (<c>DecalMeshes.Claim</c>): a house stands at its levelled height and its plot lies on the
-/// finest level, and the coarser levels the terrain blends to away from the eye do not keep that ground. The terrain layer
-/// keeps the blocks under every claim (<see cref="TerrainLodScales.Keep"/>); the faithful look keeps the original's levels and
-/// ignores the claims. An open registry: any owner may claim ground, by its own key. Main thread only.
+/// The ground the refined terrain keeps (docs/remake/renderer.md §10.3): where a house stands on levelled height samples, which
+/// must not move with the camera. The building plots and the harbour plots claim their decal's x, z box here
+/// (<c>DecalMeshes.Claim</c>); the terrain layer keeps the blocks under every claim (<see cref="TerrainLodScales.Keep"/>): never
+/// coarser than the fine grid, the finest level that keeps every sample, whose vertices there do not blend. The plot's decal
+/// follows the level drawn under it (<see cref="GroundLevels"/>). The faithful look keeps the original's levels and ignores the
+/// claims. An open registry: any owner may claim ground, by its own key. Main thread only.
 /// </summary>
-public sealed class FinestGround
+public sealed class KeptGround
 {
     /// <summary>
     /// A claimed box in Godot's x and z.

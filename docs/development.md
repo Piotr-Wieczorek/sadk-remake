@@ -71,8 +71,8 @@ A mesh or multimesh a layer makes in code and later replaces is freed when it is
 `OwnedMeshes.Free` (Sadk.Presentation), not by assigning the node's `Mesh` and dropping the old one: the old resource (its
 buffers in video memory and Godot's copy of its arrays) lives until the collector finalizes its wrapper, and a wrapper that
 lived long enough to be promoted is finalized only by a full collection, which the small managed heap seldom runs. The
-terrain's region meshes, rebuilt whenever the camera moves the levels, piled up so: about 100 MB of Godot memory and 110 MB
-of video memory a minute of panning, zoomed out over MP_6P_ship_ahoi, all of it released at once by the next full
+terrain's former region meshes, rebuilt whenever the camera moved the levels, piled up so: about 100 MB of Godot memory and
+110 MB of video memory a minute of panning, zoomed out over MP_6P_ship_ahoi, all of it released at once by the next full
 collection. A Godot collection a builder fills and hands to Godot (the arrays of a surface) is disposed after the call
 (`using var`). Only what the layer made and shares with no one is disposed: a library's shared mesh is not.
 
@@ -454,8 +454,8 @@ typed, not snapped to the slider's positions. Unattended: `--emit=engine.options
 ids, their aliases or a group's or section's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
 `core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
 by the control's name (a shown original control such as `musicVol` or `sScrollSpeed`, or a remake element's), `.close` is the close
-button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n] [shift]` and
-`shot <file>`:
+button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n] [shift]`,
+`look dx dy` (a relative mouse motion: the first person's and the look-around's turn) and `shot <file>`:
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \

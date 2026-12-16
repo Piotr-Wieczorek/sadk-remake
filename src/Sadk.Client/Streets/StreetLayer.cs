@@ -780,51 +780,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
         arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
-        int n = data.Positions.Count;
-        const int floats = Terrain.GroundLevels.Vertex.Floats;
         var flags = (Mesh.ArrayFormat)0;
-        float below = 0, above = 0;
-        if (n > 0 && data.Levels.Count == floats * n)
-        {
-            var custom = new float[4][];
-            for (int c = 0; c < 4; c++) custom[c] = new float[4 * n];
-            for (int i = 0; i < n; i++)
-            {
-                for (int c = 0; c < 4; c++)
-                    for (int k = 0; k < 4; k++)
-                        custom[c][4 * i + k] = data.Levels[floats * i + 4 * c + k];
-                // how far the vertex can move: the levels' offsets (0 to 3, then 4), the stitches of levels 0 and 1 added
-                float stitch0 = 0, stitch1 = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    stitch0 += MathF.Abs(data.Levels[floats * i + 8 + k]);
-                    stitch1 += MathF.Abs(data.Levels[floats * i + 12 + k]);
-                }
-                for (int k = 0; k < 5; k++)
-                {
-                    float o = data.Levels[floats * i + k], s = k == 0 ? stitch0 : k == 1 ? stitch1 : 0;
-                    below = MathF.Min(below, o - s);
-                    above = MathF.Max(above, o + s);
-                }
-            }
-            var types = new[] { Mesh.ArrayType.Custom0, Mesh.ArrayType.Custom1, Mesh.ArrayType.Custom2, Mesh.ArrayType.Custom3 };
-            var shifts = new[] { Mesh.ArrayFormat.FormatCustom0Shift, Mesh.ArrayFormat.FormatCustom1Shift, Mesh.ArrayFormat.FormatCustom2Shift,
-                Mesh.ArrayFormat.FormatCustom3Shift };
-            for (int c = 0; c < 4; c++)
-            {
-                arrays[(int)types[c]] = custom[c];
-                flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)shifts[c]);
-            }
-        }
+        var (below, above) = Terrain.GroundLevelMeshes.Add(arrays, data.Levels, data.Positions.Count, ref flags);
         var mesh = new ArrayMesh();
         MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);
         // the vertex shader moves the vertices up and down by their offsets: the culling box holds every place they can take
-        if (below < 0 || above > 0)
-        {
-            var box = mesh.GetAabb();
-            mesh.CustomAabb = new Aabb(box.Position + new Vector3(0, below, 0), box.Size + new Vector3(0, above - below, 0));
-        }
+        Terrain.GroundLevelMeshes.Grow(mesh, below, above);
         return mesh;
     }
 }

@@ -9,6 +9,13 @@ namespace Core.Game.Rendering.Buildings;
 public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)
 {
     public int TriangleCount => Positions.Length / 3;
+
+    /// <summary>
+    /// Per vertex what it carries to follow the terrain level drawn under it (<see cref="Terrain.GroundLevels.Vertex"/>, its
+    /// <see cref="Terrain.GroundLevels.Vertex.Floats"/> floats in order), the offsets taken from the level it was laid on; empty: it stays
+    /// where it was laid.
+    /// </summary>
+    public float[] Levels { get; init; } = Array.Empty<float>();
 }
 
 /// <summary>

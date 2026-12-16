@@ -72,7 +72,7 @@ The world renderer base is the engine's (`Sadk.Presentation.Rendering`); the map
 `core.game`'s client assembly `Sadk.Client` (namespace `Core.Game.Rendering`; [mods.md](mods.md) §11a). Per
 frame it runs in steps 3 and 4 of the presentation frame
 ([sim-boundary.md](sim-boundary.md) §4.2): apply each tick record's events and motion samples, then interpolate,
-animate and draw. It runs on the main thread; CPU-heavy preparation (terrain region meshes, ground decals, street
+animate and draw. It runs on the main thread; CPU-heavy preparation (the terrain's baked normals, ground decals, street
 meshes, the ground occlusion) runs on worker threads, with the results handed to the main thread, and the particles are
 computed on the GPU (§16).
 
@@ -886,9 +886,8 @@ animals, ships and animated building parts use one skinning path of their own in
   blend patches per 4 × 4 block with transition-mask UVs, under-water tint, the pattern order of
   `terrain_static_data.xml` (RE §3.3).
 - One mesh per region with one surface per pattern; materials per pattern with the pattern type's shader (§7.1).
-  **The per-pattern patches stay** with the level of detail of §10.3 (maintainer, 2026-10-15): every pattern type
-  keeps its own shader from `types.xml`, mods' types included; the levels change the patches' geometry, not the
-  layering.
+  Every pattern type keeps its own shader from `types.xml`, mods' types included; the levels change the patches'
+  geometry, not the layering. The patches are replaced by template meshes and one pass per run of layers (§10.6).
 - `MapChanged(Heights | Patterns, rect)` rebuilds the regions touched plus one block of margin on a worker thread;
   the result replaces the region's mesh on the main thread. Ground decals, streets and object heights in the
   rectangle are re-laid.
@@ -965,9 +964,9 @@ show the 1.5-unit facets.
   - `TerrainSurface.HeightAt(x, z, mode)` in C#, float32, the same formula as the shader: object placement, settler
     and animal height snapping, picking;
   - ground decals are clipped against the original's triangles, cut along the finest level's lattice and laid on it, and
-    the terrain keeps that level under them (§10.3 "Kept ground", §13.1); streets and crossings are
-    laid on the surface at their own vertices (streets keep a reduced form of the original's depth bias, §15) [the streets
-    do not keep the levels]; the selection markers are drawn by the ground's own shaders (§15.3);
+    follow the level drawn under them as the streets do (§10.3 "Kept ground" and "Layers laid on the ground", §13.1);
+    streets and crossings are laid on the surface at their own vertices (streets keep a reduced form of the original's
+    depth bias, §15); the selection markers are drawn by the ground's own shaders (§15.3);
   - the water's shore fade reads the smooth height; the border skirt keeps the original's one map-wide edge height
     (§11), which does not depend on the surface.
 - **The simulation is untouched**: it keeps the fine height grid and its rules; the smooth surface never reaches it.
@@ -1005,35 +1004,46 @@ show the 1.5-unit facets.
 - **Drawn per block**: the levels are chosen per block (the original's unit), so the patches are drawn per block,
   with the block's level, its neighbours' levels and the morph factor as instance uniforms; the heights come from the
   textures (§10.2). The far band of the refined look draws whole regions as visibility parents of their blocks.
-- **The layering stays in patches** (maintainer, 2026-10-15): each block's solid and blend patches are built per
-  level; per-pixel layering in one shader (texture arrays, a shader generated from `types.xml`) was weighed and set
-  aside: about three times the work, the faithful layering to be proven again, and its gain (fewer draw calls) is not
-  the limit today.
+- **The layering**: each block's solid and blend patches are built per level, one pass per pattern. Their relighting
+  is the terrain's largest cost (§20), so the layers of a cell triangle are mixed and lit in one pass per run of one type
+  instead, on texture arrays (§10.6, maintainer 2026-12-15).
 - **Shadows and the mirror view** choose their own, coarser levels (the far cascades and the reflection need less).
 - **Faithful** reproduces the original's own terrain LOD exactly (maintainer, 2026-10-15): its three levels per block,
   its selection (RE §3.3), its stitching and its hard switch, popping included. The refined settings morph instead.
-- **Kept ground.** Under every building's and harbour place's plot every refined terrain detail keeps its finest level at
-  every distance and does not blend it [implemented, sadk-remake e8a00c0]. A house stands at its levelled height (the simulation's
-  vertex height at its cell) and its plot is laid on the finest level; the coarser levels the terrain blends to away from
-  the eye do not keep the levelled ground, so without this the ground moved under the house and the plot by up to 0.5 to
-  0.75 units (the sawmill at (47, 58) of `MP_2P_steinfjord`, every detail, the selection point swept out to 600 units; up
-  to 0.29 to 0.74 with the eye within 100 units). The owners of the plots claim their decal's x, z box in an open registry
-  (`FinestGround` on the map data, `DecalMeshes.Claim`: the buildings' plots, ruins and upgrade targets, the harbour
+- **Kept ground.** Under every building's and harbour place's plot every refined terrain detail is never drawn coarser
+  than the fine grid, whose vertices there do not blend into the next level [implemented, sadk-remake]. A house stands at
+  its levelled height (the simulation's vertex height at its cell), on levelled height samples; the levels coarser than
+  the fine grid do not keep those samples, so without this the ground moved under the house and its plot by up to 0.5 to
+  0.75 units (the sawmill at (47, 58) of `MP_2P_steinfjord`, every detail, the selection point swept out to 600 units;
+  up to 0.29 to 0.74 with the eye within 100 units). The levels finer than the fine grid keep the chain's bands and
+  blends: they pass through every sample, and the plot's decal follows the level drawn under it like the streets
+  ("Layers laid on the ground" below). The owners of the plots claim their decal's x, z box in an open registry
+  (`KeptGround` on the map data, `DecalMeshes.Claim`: the buildings' plots, ruins and upgrade targets, the harbour
   places' plots; any owner may claim ground under its own key); the terrain keeps the blocks the box, grown by one fine
   step, reaches into (`TerrainMesher.BlocksUnder`), counted per block. A kept block takes the band scale
-  `Never / blend start` for every level, the mechanism `Terrain lod="Shape"` uses for rocks: its band and the blend of
-  every vertex it holds (its edge vertices included, by the largest scale of the blocks sharing them) reach no distance, so
-  it is drawn at level 0 unblended. Its neighbours keep their own bands; an edge toward a coarser neighbour is stitched to
-  that neighbour's unblended edge, which changes only the kept block's triangles along that edge, hence the grown box. A
-  claim or a release rebuilds the kept blocks and their eight neighbours with the next batch, like a height change. The
-  faithful look keeps the original's levels and ignores the claims.
-  Cost per plot (the sawmill: 2 blocks kept): with the eye far away 1.5 k more triangles at Low, 7.9 k at Moderate, 34.6 k
-  at Very high (the kept blocks at level 0 and the rings the one-level neighbour rule draws around them); building a kept
-  block at level 0 takes about 0.7 ms at Low, 2.7 ms at Moderate, 10 ms at Very high on a worker, once per claim or height
-  change, no per-frame work. A kept block's level stays in the CPU cache as its wanted level: 46 KB at Low, 181 KB at
-  Moderate, 713 KB at Very high per block.
+  `Never / blend start` for the fine grid's level, the mechanism `Terrain lod="Shape"` uses for rocks: that level's band
+  and the blend of every vertex it holds (its edge vertices included, by the largest scale of the blocks sharing them)
+  reach no distance. Its neighbours keep their own bands; an edge toward a coarser neighbour is stitched to that
+  neighbour's unblended edge, which changes only the kept block's triangles along that edge, hence the grown box. A claim
+  or a release updates the blocks' scales, like a height change. The faithful look keeps the original's levels and
+  ignores the claims. Against the levels a kept block may draw (the finest to the fine grid), the drawn ground under the
+  sawmill's plot and house base stays within 0.002 units at every eye position and detail (`KeptGroundTests`: the
+  per-vertex blend). Keeping the finest level instead (n = 16 at Very high) cost 1.8 times the GPU time of the whole
+  terrain with the eye far away on `MP_6P_ship_ahoi`'s 59 kept blocks.
+- **A house's base over sloping ground** [implemented, sadk-remake]. The original levels the radius-2 vertex disk around a
+  building's anchor (`Bulldozing::Begin` S 00568040, `LevelVertexDisk` S 00674100) and a size-4 type's six neighbour
+  cells; a wider house (the mines) stands on more than that, and its base, 0.05 below its floor, floats above the
+  original's own fine triangles on its downhill side: the Bavarian iron mine on `MP_6P_ship_ahoi` by 0.25 to 0.64 units at
+  every detail, the faithful one included, the eye on it, so the view passes under it from below. The heights are the
+  simulation's; the building shaders (`buildings/base.gdshaderinc`: the house, construction frame and ruin shaders) pull
+  every vertex below 0.05 in model height that lies above the ground down to 0.02 under it, by at most 1 unit, from the
+  terrain's heights texture (`terrain/surface.gdshaderinc`, `sadk_ground_height`: the lower of the fine grid's flat
+  triangle and, at the refined details, the smooth patch, so the base meets whichever level is drawn). Where the ground
+  there lies under the water level (a jetty, stilts) and without a shown terrain the model stays as it is; the
+  construction cut goes by the model's own height. Seen in first person below the mine: the posts and the rock reach the
+  slope.
 - **Layers laid on the ground follow the drawn level** [implemented, sadk-remake]. The streets, their crossings and door
-  paths and the street previews are laid once on the drawn surface, while every block is drawn at its level, stitched
+  paths, the street previews and the ground decals (§13.1) are laid once on the drawn surface, while every block is drawn at its level, stitched
   and (refined) blended into the next level: a coarser level lies above the surface over concave ground (on
   MP_2P_steinfjord by up to 7.5 units) and would cover them away from the eye, below it over convex ground. So each of
   their vertices carries its offset from the surface on every level of the chain, its block, and for the faithful
@@ -1049,42 +1059,13 @@ show the 1.5-unit facets.
 
 ### 10.4 As built [implemented, sadk-remake 1135c7c]
 
-**The mesh.**
-- Patches (solid/blend per pattern, rank order, transition-mask UVs) are built once per block (TerrainMesher); a level only
-  sets how finely each cell triangle is split: its vertices are the lattice points (i, j), i + j ≤ N, of the cell
-  triangle (corners at the cells' sample vertices), placed on TerrainSurface on the CPU. N = 4, 2, 1 are exactly the
-  original's levels 0, 1, 2 (rendering.md §3.3); the refined levels add N = 8, 12, 16.
-- Draw unit: per region (regionBlocks × regionBlocks blocks) one mesh of the blocks at the fine grid or coarser, and one
-  "near" mesh of its blocks finer than the fine grid; each a solid (shadow-casting) and a blend MeshInstance3D, one
-  surface per pattern. Draw calls stay at the faithful look's level (Steinfjord: 1089 vs 1082 near, 3033 vs 2847 far).
-- Rebuilds: each frame the selection's changes go out as one batch (the regions and near meshes whose blocks changed
-  level, stitch or neighbour level); its CPU work runs in parallel on workers, the Godot meshes are made after, and the
-  whole batch is swapped in in one frame. The first picture is built synchronously in the layer's first frame
-  (Steinfjord, 6 cores, Compatibility renderer: Faithful 279 ms, Moderate 572-733 ms, Very High 0.9-1.0 s). A jump of the
-  view is stepped the same way: the camera controllers say when they put the camera at another place at once
-  (`WorldRenderer.JumpView`: the match camera's `FocusOn` for a minimap click, a good button, a message and the start,
-  its home key, the free camera's `JumpTo`), and the terrain layer reads `WorldRenderer.ViewJumped` in that frame
-  (the renderer clears it after the layers' frame). The levels of the new place are built on the workers and waited
-  for, and the batch is swapped in before the frame is drawn. Only the regions whose signature changes are built (the
-  place left and the place reached), not the map. The geomorph is a function of the eye alone (§10.2), so on meshes made
-  for the new eye it shows the steady state and nothing reshapes after the jump. Scrolling, orbiting and zooming never
-  jump, however far a slow frame moves the eye: they keep the asynchronous path. The jumps and the longest one's
-  main-thread time are in the map view's statistics (`--stats`: `jumps=N worst jump=M ms` in the terrain part of the
-  `STATS` line); measured on the real GPU machine: 95-139 ms per jump (at Low, Compatibility renderer, 6 cores,
-  MP_6P_ship_ahoi: 115-180 ms).
-- Memory: the dense levels (finer than the fine grid) are kept on the CPU for the wanted level and one either side,
-  prefetched one hysteresis ahead; the original's levels a batch built are kept within the budget of the setting
-  `<Terrain cache="Off|Low|Medium|High">` (0, 16, 64 or 192 MB, least recently used out; default Medium; sadk-remake
-  63b8e945), so a batch takes a kept level instead of building it again (zoomed out over MP_6P_ship_ahoi while panning:
-  about 64 kept levels taken against 2 built per frame). What each changed region still costs is the merge of its blocks
-  into one mesh and that mesh's upload. The figures below are without the cache. Measured on Steinfjord
-  (vertex buffers / normal texture / CPU at rest):
-  Faithful 10.9 MB / – / 0; Low 22.0 / 8.6 / 0; Moderate 27.7 / 8.6 / 20 MB (36 MB while turning);
-  High 29.8 / 8.6 / ≈25 MB; Very High 35.9 / 8.6 / 48 MB (83 MB while turning). Icebound similar (normals 6.5 MB).
-  Measured again with the threaded rebuilds (sadk-remake 8f4adb3): Faithful 10.8 / – / 0, Low 22.0 / 8.6 / 0, Very
-  High 35.0 / 8.6 / 49 MB.
-  Triangles: Faithful 320k (the whole map at the fine grid would be 866k), Low 350k, Moderate 492k, High 551k,
-  Very High 710k.
+**The drawing** (§10.6): a level only sets how finely each cell triangle is split: its vertices are the lattice points
+(i, j), i + j ≤ N, of the cell triangle (corners at the cells' sample vertices). N = 4, 2, 1 are exactly the original's
+levels 0, 1, 2 (rendering.md §3.3); the refined levels add N = 8, 12, 16. One template mesh per level is drawn instanced
+over the cell quads of every block, the vertex shader places each vertex on the surface from the heights texture, and
+nothing is built when the view moves. The first picture is the textures and instance lists made when the map is shown
+(MP_6P_ship_ahoi: about 75 ms) and the levels chosen in the layer's first frame. Triangles drawn with the eye at the
+default distance (MP_6P_ship_ahoi, the terrain alone): Low 213 k, Very high 914 k; zoomed out Low 191 k, Very high 1.37 M.
 
 **The smooth surface** (the maintainer's formula, 2026-10-15).
 - Every fine-triangle edge lies on one of the lattice's three lines. Along an edge A → B the height is a cubic Hermite
@@ -1113,7 +1094,8 @@ show the 1.5-unit facets.
 - Everything on the ground uses the same surface: MapGeometry.HeightAt follows the drawn surface (HeightMode set by the
   terrain layer), so object placement, picking and the camera use it; objects are placed again when the surface
   changes. The border skirt does not follow it: it keeps the original's one edge height from the stored samples (§11).
-- No height or gradient texture is read per vertex: the vertex shader only blends (§10.3).
+- The vertex shader reads the heights texture (§10.6): one texel at a fine vertex, three for a point between them at the
+  refined details, three more while a vertex blends toward the next coarser level.
 
 **Levels by distance.**
 - Chains: Faithful 4/2/1; Low 4/2/1 (smooth); Moderate 8/4/2/1; High 12/4/2/1; Very High 16/8/4/2/1. The original's
@@ -1130,12 +1112,11 @@ show the 1.5-unit facets.
   Shadows and the mirror draw the same levels (the same meshes).
 - Refined selection: XZ distance from the same eye point to the block's nearest point; a block steps coarser only
   24 units (one block) past its band's end and finer as soon as it is inside the finer band; neighbours are kept within
-  one level. Every vertex of a refined level carries its next coarser level's position (CUSTOM0.xyz, RGBA float) and
-  normal (CUSTOM1.xyz), and the distances where it starts and completes blending toward them (CUSTOM0.w, CUSTOM1.w: the
-  last 40 % of the band); the vertex shader mixes by the vertex's XZ distance from the eye point (global
-  sadk_terrain_eye): one distance and two mixes per vertex. A finer block's edge toward a coarser neighbour takes the
-  neighbour's own edge data (position, coarser position, blend distances), so the two move together and no crack
-  opens at any blend state; the switch happens only where the vertices are fully blended, so nothing pops.
+  one level. Every vertex of a refined level blends toward its next coarser level's position and normal over the last
+  40 % of the band, by its XZ distance from the eye point (global sadk_terrain_eye); the vertex shader works out the
+  coarser position only while the vertex blends. A finer block's edge toward a coarser neighbour takes the neighbour's
+  own edge (position, coarser position, blend distances), so the two move together and no crack opens at any blend
+  state; the switch happens only where the vertices are fully blended, so nothing pops.
 - Not used: Godot's visibility ranges for the far band (regions already batch it; no draw-call gain) and HLOD.
 - Map view: levels=true colours the levels, wire=true shows Godot's wireframe, stats=true adds the terrain's numbers to
   the STATS line, switchTo / switchAt change the setting while running.
@@ -1150,17 +1131,18 @@ camera moves. This is the original's behaviour and stays the default (`lod="Dist
 level would remove is under 0.01 rad of height seen from the eye point (about 20 px at 1080p); the band then ends at
 the larger of its usual end and `error / 0.01`. Vertices on shared edges blend with the larger scale of the blocks that
 hold them, so no crack opens; Faithful + Shape keeps neighbours within one level. Its band data is measured again on
-the main thread after a height change, marking the blocks it affects. Cost (triangles, Distance → Shape): Steinfjord
-Low 348k → 717k (vertex buffers 22.0 → 38.6 MB), Faithful 317k → 408k, Very High 686k → 1055k; Icebound Low 325k →
-554k. Whether Shape becomes the refined details' default is open (§24).
+the main thread after a height change and written into the blocks' scales texture. Cost (triangles, Distance → Shape,
+measured with the former patch meshes): Steinfjord Low 348k → 717k, Faithful 317k → 408k, Very High 686k → 1055k;
+Icebound Low 325k → 554k. Whether Shape becomes the refined details' default is open (§24).
 
 **The setting** (§19): <Terrain detail="Faithful|Low|Moderate|High|VeryHigh">, default Low (the maintainer's decision of
 2026-10-16: the finer levels change the picture little, since the samples are already smooth at the game's distances
 and the fine bands cover only the area around the focus; all levels stay selectable); Options (Graphics) and the map
-view's quick switches; changing it rebuilds the terrain and the objects' placement.
+view's quick switches; changing it makes the terrain again and the objects' placement.
 
-**GPU cost**: per vertex the refined vertex shader does one distance, two mixes and a normalize; per pixel one RG8 texture read
-and two cross products for the baked normal. Faithful: no blend, no texture read.
+**GPU cost**: per vertex the faithful look reads one height and normal texel; the refined details evaluate the patch from
+three texels, and a blending vertex the coarser level's from three more; per pixel one RG8 texture read and two cross
+products for the baked normal (§10.6 has the measured times).
 
 ### 10.5 Map changes as built [implemented, sadk-remake 67b91c4]
 
@@ -1169,50 +1151,43 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
 - **Heights**: the rectangle passed on is the samples that really changed plus 4 vertices; the simulation's rectangle
   carries a 16-vertex margin (castle placement: 40 dirty blocks with it, 16 without). `TerrainSurface.UpdateHeights`
   recomputes the normals only around the changed samples, in parallel.
-- **Rebuild**: a dirty block keeps its level (no pop); a version check per block discards meshes that went stale while
-  they were built. The baked normal texture (§10.4) is patched on a worker and uploaded whole (8.6 MB on Steinfjord).
+- **In place**: the terrain writes the changed texels and shows the new ground in the frame of the change (§10.6 "Map
+  changes"); a block keeps its level (no pop). The baked normal texture (§10.4) is patched on a worker and uploaded whole
+  (8.6 MB on Steinfjord); a patch that read half-changed ground is not uploaded but made again.
 - **What follows a height change**: the water (shore fade, regions, mirror request, the skirt at the map's edges); map
   objects are placed on the ground again; a building's base and ground decal are laid again; streets follow through
   their raw event, after the relay; border posts are laid again (§15.2).
-- **Measured** (Steinfjord): a guard-house site at Low costs 1.5 ms on the main thread; 4 blocks and 2 region meshes in
-  41 ms on workers; normals 11 ms on a worker, upload 1.6 ms. The levelling of both start castles touches 16 blocks;
-  rebuilding their 48 member blocks takes 21–36 ms (Faithful, Low) and 220–335 ms at Very High in the worst case; the
-  normal patch (445 × 92 texels) 31 ms.
+- **Measured**: three woodcutter sites beside the headquarters of MP_6P_ship_ahoi cost the terrain 0.4 to 2.5 ms per
+  change on the main thread (§10.6); the normal patch of a placement takes about 10 ms on a worker and 2 ms to upload,
+  the first one of a match (the start castles' levelling) about 150 ms on a worker.
 - **Pattern changes** [implemented, sadk-remake c16efa5]: the simulation announces a pattern change at once
   (`MapChanged(Patterns)` over the cell; the sowing passes `defer = 0`, `../sim/map-resources.md` §3.4) and the
-  relay copies the patterns; `TerrainMesher.PatternsChanged(rect)` makes the patches of every block holding a
-  changed cell again (records and patches are replaced whole, so workers building the old ones stay consistent), and
-  a pattern new to the map keeps the record it had from the start, so its draw order does not change.
+  relay copies the patterns; `TerrainGpu.PatternsChanged(rect)` writes the changed cells' layers and moves the blocks
+  holding them between their chunks' instance lists, and a pattern new to the map keeps the record it had from the
+  start, so its draw order does not change.
   `MapData.Blocks.PatternIds` is not refreshed yet.
 - **Pattern records** [implemented, sadk-remake e94cc01]: `TerrainMesher.BuildRecords` builds the records from every
   pattern property of the registry through `TerrainPatternRecords.Build` (`CTerrainPatternManager::Init` S 006bb3a0),
   shared with the viewer: non-aliases first in the original's swap-sort order by rank (`def+0` =
   `g_TerrainPatternNextId`, S 006bade0), then the aliases by ascending signed id, each linked to the first record of
   its target; an alias whose target has no record gets none and is not drawn, and an id without a pattern property
-  gets an empty record. Materials are made only for the patterns the map uses (`UsedPatterns`), and the blend layers'
-  render priorities are numbered densely over the map's blend layers in record order, between the solid patches and
-  the streets (§8.2). The ground-cover layer index of a record (+0x14) is not carried ([TODO] S 006bb3a0).
+  gets an empty record. Only the patterns the map uses get table rows and pictures (`UsedPatterns`); the run positions'
+  render priorities lie between the opaque runs and the streets (§8.2, §10.6). The ground-cover layer index of a record (+0x14) is not carried ([TODO] S 006bb3a0).
 - **A mod's own patterns** [implemented, sadk-remake, map editor version 3 round 3]: the records come from the registry and from
   `terrain_static_data.xml` read as a presentation document, the base game's merged with every loaded layer's (mods.md §6.6),
   so a mod draws a ground texture of its own with no code and no special case: a `<Pattern>` def in its `defs/` (the ground
   flags, `<MiniMapColor>`, `GfxName`) and a `<Pattern name>` of that name in its
   `assets/game/settings/terrain_static_data.xml` (pictures by logical path, `texScale`, `nrmScale`, `transition`, `type`).
   Its record follows the base game's non-aliases by rank; theirs keep their order (test `ContentPatternTests` with
-  `tests/TestMods/GroundMod`). The map editor's own textures take the same path (map-editor.md §4.4). Every material gets a
-  pattern's values through `TerrainPatternMaterial` (`diffuse_tex`, `normal_tex`, `has_normal`, `tex_scale`, `nrm_scale`,
-  `spec`, and the remake's `depth_tex`, `has_depth`, `parallax_depth` from `<Pattern depth parallaxHeight>`), the editor's
-  test patch too.
-- **Off the main thread** [implemented, sadk-remake 8f4adb3]: rebuilds run on Godot's `WorkerThreadPool` at low
-  priority; only the first picture is built at high priority and waited for. A batch region holding a block whose
-  ground changed after the batch was planned is dropped and planned again, so a stale batch is never shown. Readers of
-  the smooth normals take no lock: every result that overlaps a height change is versioned and discarded (the mesher,
-  the normal patch, the first bake, which the pending patch follows, and the building decals, which are laid again).
-  The water is recomputed only where heights change (a test checks it equals a full recomputation). Worst frame per
-  2-second window while orbiting at 40°/s on Steinfjord (headless, CPU only; p50 / p90 / p99 / max): Low
-  12.4 / 17.6 / 45.5 / 87.4 ms before, 10.7 / 14.7 / 34.9 / 53.4 ms after; Very High 12.7 / 17.9 / 29.9 / 51.1 →
-  10.2 / 11.6 / 15.4 / 18.7 ms; the terrain's main-thread share at Very High 4.10 / 7.01 / 15.9 / 27.4 →
-  2.76 / 3.38 / 4.07 / 4.41 ms. A building placement costs the terrain 2–5 ms of main thread per height change and
-  the water under 0.5 ms (3.7–15 ms before). The rest of the placement hitch (frames of 35–74 ms) was the building
+  `tests/TestMods/GroundMod`). The map editor's own textures take the same path (map-editor.md §4.4). The terrain reads a
+  pattern's values from its pattern table (§10.6); a pattern drawn on its own (the editor's test patch) gets them through
+  `TerrainPatternMaterial` (`diffuse_tex`, `normal_tex`, `has_normal`, `tex_scale`, `nrm_scale`, `spec`, and the remake's
+  `depth_tex`, `has_depth`, `parallax_depth` from `<Pattern depth parallaxHeight>`).
+- **Off the main thread** [implemented, sadk-remake 8f4adb3]: the baked normals, the ground decals and the plots' cover run
+  on Godot's `WorkerThreadPool` at low priority. Readers of the smooth normals take no lock: every result that overlaps a
+  height change is versioned and discarded (the normal patch, the first bake, which the pending patch follows, and the
+  building decals, which are laid again). The water is recomputed only where heights change (a test checks it equals a
+  full recomputation), under 0.5 ms per height change. The rest of the placement hitch (frames of 35–74 ms) was the building
   type's visuals being read and built the first time one was placed (about 40 ms a type); the match's load now prepares
   every type its tribes can build (`BuildingLayer.Prepare`, sadk-remake 6a80842), as the original loads every
   `<Building>` of `buildings.xml` under "Loading building configs" (`Scene_LoadBuildingsXml` S 006821b0 →
@@ -1228,17 +1203,149 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
   (their surfaces read back from video memory, `MeshGetSurface`), and every few seconds 23–70 ms while an animal left a
   region as the last of its look (its batch's drawing instance freed); after: none of these, and the match loads in 4.0–5.0 s
   instead of 3.7–3.9 s.
-- **Garbage**: while orbiting at Low the rebuilds allocate about 257 MB/s (3 MB/s with a still camera), about 46
-  collections a second with the longest pause per window around 5.5 ms (p50) and up to 25 ms; the remaining terrain
-  spikes coincide with them. Exact-size arrays passed as spans halve the allocation but made the worst frame about
-  1.5 ms worse at p50 and were not kept. The original's levels are cached since (§10.4, `<Terrain cache>`); what
-  remains is the region's merge and its Godot mesh: zoomed out over MP_6P_ship_ahoi at Faithful, panning allocates 55 to
-  67 MB/s while regions change, with pauses up to 11 ms (2026-12-15). `MapViewStats`
-  (`stats=true`) reports the longest collector pause per frame, collections per generation and MB allocated per
-  second.
-- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; a changed region merges all its blocks into
-  a new mesh again, kept levels included; the normal texture's mipmaps are regenerated whole; a standing character is placed
+- **Garbage**: the terrain allocates nothing while the view moves (§10.6: 1.9 to 2.3 MB/s for the whole process at the
+  faithful look, where the former patch meshes' rebuilds made 55 to 117 MB/s with collector pauses up to 14 ms).
+  `MapViewStats` (`stats=true`) reports the longest collector pause per frame, collections per generation and MB
+  allocated per second.
+- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; the textures of a change are uploaded whole
+  (§10.6); the normal texture's mipmaps are regenerated whole; a standing character is placed
   on the new ground only with its next motion sample.
+
+### 10.6 The terrain on the graphics processor [implemented, sadk-remake]
+
+The terrain's data lives in textures on the graphics processor, its geometry is one fixed template mesh per level drawn
+instanced over the blocks' cell quads, and each cell triangle's layers are mixed and lit in one pass instead of one pass
+per pattern (maintainer, 2026-12-15). It replaced the patch meshes built on the CPU (`TerrainRebuilds`, the
+`<Terrain cache>` setting), which are gone; `TerrainMesher.BuildBlock` still builds a block's geometry on the CPU as the
+tests' model of the drawn terrain (`DrawnTerrain`), which the vertex shader follows (`Terrain/TerrainGpu.cs`,
+`shaders/terrain/gpu.gdshaderinc`, `passes/run.gdshaderinc`).
+
+**Why** (measured 2026-12-15, §20): the patch meshes are rebuilt on workers whenever the camera moves the levels and
+merged into a new mesh per region, 53 to 67 MB/s of garbage at the default distance with collector pauses up to 11 ms,
+and the replaced meshes' memory; and each blend pass lights and shadows its pixels again, 11.5 of the blend passes'
+16.4 ms on integrated graphics. The earlier decision to keep the layering in patches (§10.3, 2026-10-15) weighed per-pixel
+layering by its gain in draw calls, which is not the limit; the relighting is. A prototype of the template drawing
+(2026-12-15) cut the garbage to 2.5 MB/s and the longest pause to 3 ms, at 70 % more draw calls zoomed out (one draw per
+chunk, pattern, pass and level), which the merged pass removes.
+
+**Data, per map** (textures, updated in place by map changes):
+- **Heights** (`sadk_tg_heights`): one texel per fine vertex, the height alone at the faithful look (R32F); at the refined
+  details the height and the vertex's three Hermite slopes along the lattice's lines (RGBA32F,
+  `TerrainSurface.LatticeSlopes`: the slope toward the next vertex on a line is the negative of the one toward the
+  previous, exactly in floats, so three per vertex hold all six). **Normals** (`sadk_tg_normals`, RGBA8): the original's
+  stored vertex normals at the faithful look, the smooth surface's vertex normals at the refined details. The baked normal
+  texture (§10.2) stays as it is.
+- **Layers** (`sadk_tg_layers`, RGBA32F): four texels per cell quad, two per cell triangle: its layers' dense patterns and
+  per layer its kind, blend corner, run position and terrain type, worked out on the CPU by the original's rule
+  (`TerrainGpu.LayersOf`, below) when the cells change. **Scales** (`sadk_tg_scales`, R32F): per block and level its blend
+  scale (`TerrainLodScales`: kept ground, `Terrain lod="Shape"`).
+- **Patterns** (`sadk_tg_patterns`): five texels per dense pattern: where its diffuse, normal, depth and transition-mask
+  pictures lie (array and layer, −1 for none: a depth map only with a parallax depth above 0), `tex_scale`,
+  `nrm_scale`, specular intensity and power, parallax depth, terrain type (−1: not drawn), rank, record order and the
+  mask's half texel. The values are the pattern's own, the pictures its texture source's, as the patch materials take
+  them (`TerrainPatternMaterial.Set`).
+- **Pictures** (`sadk_tg_pictures0` to `15`): texture arrays, one per picture size and format. A compressed picture of
+  at least 512 × 512 texels lies in its array as the file has it; a smaller compressed one and every uncompressed one is
+  decompressed or converted to RGBA8, which is exact, so no picture is resampled or recompressed. The shipped terrain's
+  125 pictures (8 to 1024 pixels in five file formats) need 14 arrays this way, 20 as the files are; a map uses fewer
+  (MP_6P_ship_ahoi: 10). Beyond 16 arrays (a mod's pictures) the smallest array's pictures are scaled into the RGBA8 array
+  nearest their size, which is reported.
+- **Instances**: one per drawn cell quad of a block (16 at most), carrying the block's column and row, its level plus 8 ×
+  its stitch bits and the quad (`INSTANCE_CUSTOM`). The per-block texture the ground layers read (`sadk_terrain_levels`,
+  §10.3 "Layers laid on the ground") is filled from the same levels.
+
+**Geometry**: one template mesh per level (N = 1, 2, 4 at the faithful look, up to 16 at the refined ones): a cell quad's
+two triangles split N ways, each vertex its lattice position (i, t, j). The vertex shader finds the quad's corner cells
+from the instance, takes the layer of its triangle whose run is the material's (no such layer: the vertex collapses and
+the triangle draws nothing), and places the vertex on the surface: the faithful look's flat triangles, or at the refined
+details the smooth surface (§10.2) evaluated from the stored heights and slopes of the fine triangle around it (three
+texel reads; a fine vertex reads its own), lit by the baked normals or the PN normal field. A refined vertex blends toward
+the next coarser level's position and normal by its distance from the eye point (`sadk_terrain_eye`) over the level's
+blend range times the vertex's scale (the largest of the blocks holding its cell corners); the coarser position is
+worked out only while the vertex blends. Toward a coarser neighbour a vertex on the block's edge takes the faithful
+stitch (an odd vertex the average of its two edge neighbours' heights and normals, `TerrainMesher.FaithfulStitch`) or the
+refined one (the coarser level's edge, `TerrainMesher.RefinedStitch`). Nothing is built when the view moves: a block whose
+level or stitching changes moves its quads to other instance lists of its chunk. Chunks of 8 × 8 blocks are the draw unit
+(`TerrainGpu.ChunkBlocks`, culling per chunk and level by Godot, the boxes from each block's lowest and highest height);
+per chunk, terrain type and run position one `MultiMesh` per level, whose buffer is written whole
+(`RenderingServer.MultimeshSetBuffer`) when one of its blocks changes. One instance per quad draws 1.17 times the
+triangles the drawn cells need on MP_6P_ship_ahoi at Very high, one per block 3.2 times (37 k, 102 k against 32 k).
+
+**Layers, one pass per run** (the original's rule unchanged, §10.4 / `TerrainMesher.PatchesOf`): a cell triangle's
+layers are its solid pattern (the lowest rank among its corners; of equal ranks the last in record order, which the
+separate passes drew last) and then, in record order, a blend layer for each pattern holding one or two of its corners
+whose rank is not the block's lowest and which has a transition mask: four at most, since the solid pattern gets a blend
+layer too when it is not the block's lowest. Consecutive layers of the same terrain type form a run. A triangle is drawn
+once per run: the first run opaque with the type's solid wrapper, the later ones with its blend wrapper over it, in order
+(render priorities `TerrainSolid`, then from `BlendLayersFirst` by run position, still below the streets). The layers and
+runs are worked out on the CPU when the cells change (the layers texture); the vertex shader drops the triangle from a draw
+whose type has no run at the draw's position and hands the run's layers (pattern, kind, blend corner) to the fragment
+shader as flat values; the
+fragment shader samples each layer's pictures, calls the type's `terrain_surface` per layer, composites the layers by
+their masks in drawing order and lights the result once; the mask's coordinates are worked out per pixel from the blend
+corner by the patch meshes' formula, which was linear over each triangle. Draws per chunk and level: one per type and run
+position present, where the patch meshes had one per pattern and pass.
+- **Exact inside a pattern, mixed in its transitions**: where one layer covers a pixel the result is the separate
+  passes' result. Where layers mix, the light is linear in the colour but each layer has its own normal map, so the
+  run mixes its layers' colours, normal maps and specular values by coverage and lights the mix once: in a transition
+  the two patterns' bumps blend instead of being lit apart. The screenshot comparison against the separate passes
+  measures the difference.
+- **Looks stay data** (map editor backlog, "no way to make a terrain look"): a look is still a type part, a light part and
+  a solid and a blend wrapper of `terrain/common.gdshaderinc`; the run's mixing lives in the shared pass files, so every
+  look, a mod's or a map's included, merges its own runs. One material per terrain type and run position, made from the
+  type's own wrapper text with `TERRAIN_GPU` defined after its `shader_type` line (its relative includes written against
+  its `vfs://` folder, as the vfs:// loader does), so a type's reflection variants and a mod's wrappers are drawn this way
+  as they are. The type part's `terrain_surface` takes the layer drawn (`TerrainLayer`: its pictures, scales, specular
+  and parallax values) as its first argument and reads a layer's own pictures through `terrain_layer_normal_tex`, never
+  the material's uniforms. Compiled without `TERRAIN_GPU` a type's wrapper draws one pattern on its own from its
+  material's uniforms (`TerrainPatternMaterial`, a layer standing for the material, `terrain_material_layer`): the map
+  editor's test patch of a new texture (map-editor.md §4.4). The
+  specular light part reads the run's mixed specular values (`terrain_spec`, a varying the fragment shader sets) in
+  place of the material's `spec`.
+
+**Kept from the patch meshes**: the faithful look's levels, selection, stitching and hard switch; the refined looks'
+geomorph and kept ground; the ground layers on the drawn level (they read the same per-block texture); picking, placement
+and every height on the CPU (`TerrainSurface.HeightAt`); the mirror (the terrain at its reflection detail, the underwater
+clip), the minimap's overview pass, the shadows (the opaque run casts), the fog of war.
+
+**Map changes** (`TerrainGpu.HeightsChanged`, `PatternsChanged`): the textures' data stays on the CPU as the textures
+hold it. A height change writes the changed vertices' heights, slopes and normals (one vertex beyond, whose normals and
+slopes the surface recomputed), measures the touched blocks' height ranges again for their chunks' boxes and uploads the
+textures whole from kept images, so no garbage is made; the levelled ground shows
+in the frame of the change. Three woodcutter sites placed beside the headquarters of MP_6P_ship_ahoi: 0.4 to 1.5 ms per
+change on the main thread, where the patch meshes showed it 67 to 70 ms later, after their workers rebuilt the region;
+the pictures of both are the same. A pattern change writes the cells, works out the runs of every block holding a changed
+cell again and moves the block between its chunk's instance lists; a pattern new to the map gets its table row, and the
+arrays its pictures join are made again from their files. [TODO] a pattern change not yet seen in a run (the map editor's
+paint tool); a whole-texture upload grows with the map, so a large map may need the textures split into tiles.
+
+**Measured** (2026-12-15, this machine's UHD 630, Forward+, the §20 flow on MP_6P_ship_ahoi at Faithful, optimized build;
+near: the pans at the default distance, far: zoomed out; against the former patch meshes):
+
+| | patch meshes | graphics processor |
+|---|---|---|
+| GPU time, the terrain alone, near / far | 28.2 / 16.1 ms | 25.0 / 17.8 ms |
+| GPU time, everything, near / far | 39.8 / 42.7 ms | 36.6 / 46.2 ms |
+| garbage, the whole process | 55 to 117 MB/s | 1.9 to 2.3 MB/s |
+| longest collector pause | 10 to 14 ms | 3 to 4.4 ms |
+| resident memory | 1,375 to 1,481 MB | 1,202 to 1,352 MB |
+| draws, the terrain alone, near / far | 365 / 1,581 | 193 / 631 |
+
+Every detail, the terrain alone (2026-12-16, the same machine, the start view still and then zoomed out, single runs):
+the pictures differ from the patch meshes' only in the transitions (the mixed light, above), by 0.74 to 0.76 of 255 on
+average near and 0.00 to 0.02 far, with 0.14 to 0.15 % of the pixels by more than 24.
+
+| GPU time near / far, resident memory | patch meshes | graphics processor |
+|---|---|---|
+| Faithful | 38.4 / 15.9 ms, 1,445 MB | 30.9 / 17.0 ms, 1,483 MB |
+| Moderate | 46.3 / 17.3 ms, 1,786 MB | 38.9 / 20.1 ms, 1,554 MB |
+| High | 50.0 / 19.5 ms, 1,746 MB | 41.7 / 20.1 ms, 1,504 MB |
+| Very high | 51.1 / 20.0 ms, 1,832 MB | 46.9 / 20.8 ms, 1,509 MB |
+
+Zoomed out the terrain costs up to 1.15 times the patch meshes' GPU time: the depth, shadow and mirror passes place
+every vertex on the surface again. Keeping the finest level under the plots (n = 16 at Very high) instead of the fine
+grid cost 1.8 times the whole terrain's GPU time zoomed out (59 kept blocks). [TODO] measure the depth, shadow and mirror
+passes apart.
 
 ## 11. Water, border, sky, environment [draft]
 
@@ -1526,9 +1633,11 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   `TerrainSurface.ComputeNormals` (the Faithful terrain's lighting) does not use the formula of S 00687810 yet.
   With the refined terrain details a decal is laid on the finest level: a finest level finer than the fine grid cuts the
   clipped pieces along its lattice (`DecalLattice`) and lays them on it (`TerrainSurface.LevelHeight`), so each piece lies
-  in one drawn triangle; the terrain keeps that level under the decal's box at every distance (§10.3 "Kept ground"), so the
-  decal needs no depth bias and no vertex work: it lies on the drawn surface wherever the eye is [implemented]. The harbour
-  places' plots are claimed the same way. The faithful look keeps the original's plot on the fine triangles.
+  in one drawn triangle; every vertex carries its offsets from that level to the others (`DecalMeshes.LevelsOf`,
+  `GroundLevels`), and the decal shader moves it onto the level drawn under it, as the streets' (§10.3 "Layers laid on
+  the ground"), so it needs no depth bias [implemented]. The terrain keeps the ground under the decal's box from
+  coarsening past the fine grid (§10.3 "Kept ground"). The harbour places' plots are claimed the same way. The faithful
+  look keeps the original's plot on the fine triangles, moved onto the faithful level drawn under it.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of
   `Harbour_decal.KEX` through the `groundDecal` attribute of its type (§5.2), owned or not, flag or not (RE §3.11);
   `ObjectLayer` lays it, relays it by the 4 × 4 block rule and on detail changes, and removes it with the object.
@@ -2205,8 +2314,8 @@ sets its values. Choosing *Custom* changes nothing.
    facet. The extra triangles pay off only with detail the heightmap does not have (§25).
 8. Decisions for the maintainer from the terrain and decal work (2026-10-18):
    - whether `lod="Shape"` becomes the default of the refined details (it roughly doubles the triangles at Low, §10.4);
-   - settled: the original's terrain levels are cached, as the setting `<Terrain cache>` (sadk-remake 63b8e945,
-     2026-10-19; §10.4);
+   - settled: the terrain is drawn on the graphics processor and builds nothing when the view moves (§10.6), which
+     replaced the cache of built levels (`<Terrain cache>`, sadk-remake 63b8e945, 2026-10-19);
    - whether the vertical decal clip becomes a switch (`<Terrain decalClip="Original|Vertical">`, the original's
      clip the default; presentation only, §13.1);
    - whether water past the map's edge (the remake's old look) or a lighter seam over the skirt should return as
