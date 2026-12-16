@@ -257,7 +257,9 @@ Why not snapshots: the presentation reads the world live in about 350 places (vi
 in node updates and while applying records; snapshots would rewrite every view and add a copy per tick, for no gain the
 handoff does not give. Rare reads need no lock either, since the main thread holds the world for its whole update. What
 the handoff costs: the simulation runs only while a frame is drawn, so a frame whose main-thread part is long leaves it
-less of the frame; the game then slows (ticks owed), the frames do not.
+less of the frame; the game then slows (ticks owed), the frames do not. [TODO] The maintainer wants the simulation on its own clock
+(2026-12-17): the world readable while ticks run, through snapshots or a read model the ticks publish; its design is open
+(docs/known-bugs.md, "The simulation runs only while a frame is drawn").
 
 **The frame-time hazards of §1** (audited 2026-11-03): the cinematic screen's switches come from the map script and end
 through a command (`core.game.cinematicfinished`); the interface's map-script callbacks are commands; `pl_getUser` reads
