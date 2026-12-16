@@ -7,7 +7,7 @@ namespace AiImprovements;
 
 /// <summary>
 /// One grain per completed farm, added to the output stock of the player's first completed depot the way FreeGoods does:
-/// every <c>egyptEvery</c> ticks (default 500) for Egyptians (good <c>egyptCorn</c>), every <c>every</c> ticks (default 167)
+/// every <c>egyptEvery</c> ticks (default 3000) for Egyptians (good <c>egyptCorn</c>), every <c>every</c> ticks (default 1000)
 /// for the other nations (good <c>corn</c>). A farm is a building whose key contains "farm" (not the Egyptian goat farm).
 /// </summary>
 [AiTask("aiimprovements.farmGrain", After = AiTaskNames.Economy)]

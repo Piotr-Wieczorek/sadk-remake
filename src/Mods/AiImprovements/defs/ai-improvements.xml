@@ -11,6 +11,8 @@
       <aiimprovements.noBackoff />
       <aiimprovements.freeGoods />
       <aiimprovements.farmGrain />
+      <aiimprovements.productionLimits />
+      <aiimprovements.minerStarve />
     </Tasks>
   </AiProfile>
 
