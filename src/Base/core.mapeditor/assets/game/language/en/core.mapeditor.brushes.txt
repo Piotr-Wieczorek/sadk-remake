@@ -5,6 +5,10 @@
 !core.mapeditor.brusheditor.open.tip	Change the chosen brush: what it paints, each category's strength and each entry's weight (Ctrl + B)
 !core.mapeditor.brusheditor.brushes	Brushes
 !core.mapeditor.brusheditor.objects	Objects
+!core.mapeditor.brusheditor.group	Group
+!core.mapeditor.brusheditor.group.none	(the group of where it comes from)
+!core.mapeditor.brusheditor.group.tip	The group the brush list shows the brush in: choose one from the menu beside it or type a new one; empty: the group of where it comes from
+!core.mapeditor.brusheditor.group.pick	Choose one of the groups the brushes have
 !core.mapeditor.brusheditor.search	Search all biomes
 !core.mapeditor.brusheditor.tree.tip	Drag an entry onto the brush, double-click it or press Add
 !core.mapeditor.brusheditor.add	Add to the brush

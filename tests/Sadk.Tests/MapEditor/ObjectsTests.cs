@@ -200,8 +200,8 @@ public sealed class ObjectsTests(ITestOutputHelper output)
 
     /// <summary>
     /// Trees and stones on any land (the maintainer's tester, 2026-12-12): with <see cref="MapEditing.DepositsOnAnyLand"/> a tree goes
-    /// on the mountains' patterns for mining and on the shore, where the original editor refuses it, never into the water; a match on the
-    /// saved map keeps both.
+    /// on the mountains' patterns for mining and on the shore, where the original editor refuses it, never into the water nor where it
+    /// would be drawn under water (2026-12-16); a match on the saved map keeps both.
     /// </summary>
     [Fact]
     public void TreesAndStonesGoOnAnyLandAndAMatchKeepsThem()
@@ -212,9 +212,9 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         var map = s.Edit.Map;
         var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { TreeTypes.Count: > 0 });
         bool Mining(MapPos c) => MatchKit.Registry.TryGetById(BaseKinds.Pattern, map.PatternAt(c), out var p) && p.Definition is PatternDef { ForMining: true };
-        var mountain = Cells(map).First(c => Mining(c) && !map.HasBits(c, GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street | GridBits.Water));
-        var shore = Cells(map).First(c => map.HasBits(c, GridBits.Shore) && !map.HasBits(c, GridBits.Water | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street)
-                                         && !Mining(c) && !map.ObjectAt(c, CellLayer.Flag).IsValid);
+        var mountain = Cells(map).First(c => Mining(c) && !map.HasBits(c, GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street | GridBits.Water | GridBits.Cliff));
+        var shore = Cells(map).First(c => map.HasBits(c, GridBits.Shore) && !map.HasBits(c, GridBits.Water | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street | GridBits.Cliff)
+                                         && !Mining(c) && !map.ObjectAt(c, CellLayer.Flag).IsValid && !s.Edit.DepositUnderWater(c, null));
         output.WriteLine($"a mountain cell {mountain}, a shore cell {shore}, the tree {tree.Key}");
         Assert.False(s.Edit.CanPlaceDeposit(mountain, tree));
         Assert.False(s.Edit.CanPlaceDeposit(shore, tree));
@@ -233,6 +233,80 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         var deposits = match.System<ResourceSystem>();
         Assert.NotNull(deposits.DepositAt(mountain));
         Assert.NotNull(deposits.DepositAt(shore));
+    }
+
+    /// <summary>
+    /// Deposits and animals keep off blocking textures, blocked heights and the water (the maintainer's tester, 2026-12-16): on a
+    /// shipped map no place the editor lets a tree (any land) or an animal onto is water, a cliff (bit 0x40) or a blocking texture,
+    /// and none lets a tree be drawn under water; some shore cells are refused for that alone. A blocking texture painted on a free
+    /// cell turns both away.
+    /// </summary>
+    [Fact]
+    public void DepositsAndAnimalsKeepOffBlockingTexturesCliffsAndWater()
+    {
+        if (!MatchKit.Available) return;
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
+        var edit = s.Edit;
+        edit.DepositsOnAnyLand = true;
+        var map = edit.Map;
+        var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { TreeTypes.Count: > 0, RandomFinePosOffsetState: true });
+        bool Blocking(MapPos c) => MatchKit.Registry.TryGetById(BaseKinds.Pattern, map.PatternAt(c), out var p) && p.Definition is PatternDef { Blocked: true };
+        int trees = 0, animals = 0, underWater = 0;
+        foreach (var c in Cells(map))
+        {
+            bool bad = map.HasBits(c, GridBits.Water | GridBits.Cliff) || Blocking(c);
+            if (edit.CanPlaceDeposit(c, tree))
+            {
+                trees++;
+                Assert.False(bad || edit.DepositUnderWater(c, (DepositDef)tree.Definition!), $"a tree at {c}");
+            }
+            else if (map.HasBits(c, GridBits.Shore) && !bad && edit.DepositUnderWater(c, (DepositDef)tree.Definition!)) underWater++;
+            if (edit.CanPlaceAnimal(c))
+            {
+                animals++;
+                Assert.False(bad, $"an animal at {c}");
+            }
+        }
+        output.WriteLine($"{trees} cells take a tree, {animals} an animal; {underWater} shore cells refuse a tree that would stand under water");
+        Assert.True(trees > 0 && animals > 0 && underWater > 0);
+
+        var free = Cells(map).First(c => edit.CanPlaceDeposit(c, tree) && edit.CanPlaceAnimal(c));
+        var blocked = MatchKit.Registry.Entries(BaseKinds.Pattern).First(e => e.Definition is PatternDef { Blocked: true });
+        edit.Begin("paint");
+        edit.SetPattern(free, blocked.Id);
+        edit.End();
+        Assert.False(edit.CanPlaceDeposit(free, tree));
+        Assert.False(edit.CanPlaceAnimal(free));
+    }
+
+    /// <summary>
+    /// Every doodad goes into the water (the maintainer's tester, 2026-12-16): each doodad type, blocking ones too, is placed on a vertex
+    /// of a water cell by the doodad tool's rule (S 00604dd0 mode 8, which tests no water), and Check map lists none of them.
+    /// </summary>
+    [Fact]
+    public void EveryDoodadGoesIntoTheWater()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, loaded);
+        var edit = s.Edit;
+        var map = edit.Map;
+        var water = Cells(map).Where(c => map.HasBits(c, GridBits.Water) && edit.DoodadAt(c.SampleVertex) is null).GetEnumerator();
+        var doodads = MatchKit.Registry.Entries(BaseKinds.Doodad).Where(e => e.Definition is DoodadDef).ToList();
+        List<string> Problems() => MapChecks.Objects(new MapCheckInput(s.World, EditorWorlds.ExportMap(s.World, loaded.Map), MatchKit.Registry))
+            .Select(p => p.Text).ToList();
+        var before = Problems();
+        edit.Begin("doodads");
+        foreach (var d in doodads)
+        {
+            Assert.True(water.MoveNext());
+            var v = water.Current.SampleVertex;
+            Assert.True(edit.CanPlaceDoodad(d, v), d.Key);
+            edit.AddDoodad(d, v);
+        }
+        edit.End();
+        output.WriteLine($"{doodads.Count} doodad types placed in the water, {doodads.Count(d => ((DoodadDef)d.Definition!).Blocking)} of them blocking");
+        Assert.Equal(before, Problems());
     }
 
     /// <summary>

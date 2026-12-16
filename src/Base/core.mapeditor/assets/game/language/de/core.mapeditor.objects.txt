@@ -64,6 +64,16 @@
 !core.mapeditor.brushes.source.original	Original
 !core.mapeditor.brushes.source.mod	Mod
 !core.mapeditor.brushes.source.user	deiner
+!core.mapeditor.brushes.search	Pinsel nach Name oder Gruppe suchen…
+!core.mapeditor.brushes.group.original	Vorgaben des Originals
+!core.mapeditor.brushes.group.mods	Pinsel der Mods
+!core.mapeditor.brushes.group.yours	Deine Pinsel
+!core.mapeditor.brushes.group.forests	Wälder und Bäume
+!core.mapeditor.brushes.group.plants	Wiesen und Pflanzen
+!core.mapeditor.brushes.group.rocks	Felsen und Steine
+!core.mapeditor.brushes.group.ground	Boden
+!core.mapeditor.brushes.group.water	Wasser und Küste
+!core.mapeditor.brushes.group.animals	Tiere
 !core.mapeditor.brushes.name	Name
 !core.mapeditor.brushes.form	Malt
 !core.mapeditor.brushes.size	Abstand

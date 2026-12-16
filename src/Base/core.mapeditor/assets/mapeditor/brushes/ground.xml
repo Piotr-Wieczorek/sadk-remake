@@ -1,0 +1,80 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): ground. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.desert_sand" name="Desert sand" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_sand5" weight="1"/>
+    <Entry kind="pattern" key="pattern_sand2" weight="1"/>
+    <Entry kind="pattern" key="pattern_sand4" weight="1"/>
+    <Entry kind="pattern" key="pattern_sand6" weight="1"/>
+    <Entry kind="pattern" key="pattern_sand3" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.oasis" name="Oasis" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_meadow6" weight="1"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="8"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="12"/>
+    <Entry kind="pattern" key="pattern_m_meadow_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_meadow_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_ground" weight="6"/>
+    <Entry kind="pattern" key="pattern_m_meadow_02" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.res_rocky" name="(RES) rocky" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_rock3" weight="1"/>
+    <Entry kind="pattern" key="pattern_rock6" weight="1"/>
+    <Entry kind="pattern" key="pattern_rock8" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_res_rocky" name="!!!MED (RES) rocky" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_m_rock_09" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_06" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_08" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_rock" name="!!!MED rock" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_m_rock_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_03" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_05" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_04" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_rock_02" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.snow_rock" name="--Snow rock" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_s_rock_03" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_rock_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_rock_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_rock_02" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_rock" name="__Highland rock" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_rock_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_06" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_04" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_05" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_rock_03" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_meadow_dark" name="__Highland meadow dark" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_earth_02" weight="3"/>
+    <Entry kind="pattern" key="pattern_h_meadow_04" weight="2"/>
+    <Entry kind="pattern" key="pattern_h_meadow_05" weight="2"/>
+    <Entry kind="pattern" key="pattern_h_meadow_00" weight="2"/>
+    <Entry kind="pattern" key="pattern_h_meadow_02" weight="6"/>
+    <Entry kind="pattern" key="pattern_h_meadow_03" weight="2"/>
+    <Entry kind="pattern" key="pattern_h_meadow_01" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.snow_highland_meadow_mix" name="--Snow __Highland meadow mix" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_meadow_01" weight="2"/>
+    <Entry kind="pattern" key="pattern_s_meadow_03" weight="3"/>
+    <Entry kind="pattern" key="pattern_s_meadow_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_meadow_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_meadow_01" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.lava_ground" name="Lava Ground" group="!core.mapeditor.brushes.group.ground" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bones_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_bones_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_bones_2" weight="1"/>
+    <Entry kind="doodad" key="doodad_bones_3" weight="1"/>
+    <Entry kind="pattern" key="pattern_l_ground_00" weight="2"/>
+    <Entry kind="pattern" key="pattern_l_ground_04" weight="1"/>
+    <Entry kind="pattern" key="pattern_l_ground_02" weight="2"/>
+  </Brush>
+</Brushes>

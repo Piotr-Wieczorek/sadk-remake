@@ -125,10 +125,16 @@ Choose the **Brushes** tab, choose a brush and the Brushes mode; the left button
 and the tool's radius and probability say how much. A brush has categories (trees, stones, ground resources, ...); each category has a
 strength, the share of places inside the circle that get one of its entries, and each entry has a weight against the other entries of its category.
 
+The brush list comes in groups, each sorted by name: first the brushes the game brings (animals, forests and trees, ground, meadows and
+plants, rocks and stones, water and coast), then the original's presets, the mods' brushes and your own. The **biome** at the top shows
+only the brushes of that landscape, the same biome as in the Objects tab, and the search field finds a brush by its name or group.
+
 ![The Brushes mode](pictures/mode-brushes.jpg)
 
 The **brush editor** (**Edit, Brush editor**, Ctrl + B, or the **Brush editor...** button of the tool panel) changes brushes and makes new ones. Left: the brush list; **New** makes a brush,
-**Duplicate** copies one, **Delete** deletes your own. Middle: what the chosen brush paints, with a strength per category
+**Duplicate** copies one, **Delete** deletes your own. Your brush is named after its name: rename "New brush" to "Mushrooms" and its file
+in your user folder becomes `user.mushrooms.xml`. Middle: its name, its **group** (choose one from the menu beside it or type a new one;
+empty puts it among your brushes), and what the chosen brush paints, with a strength per category
 and a weight per entry (a slider and a number, and the entry's share of its category). Right: the objects tree; drag an entry onto the brush,
 double-click it, or press **Add to the brush**. The changes hold at once and are saved a moment later in your user folder. A brush of
 the game or of a mod is not changed: your first change makes your own copy under its name, and **Reset** brings theirs back.
@@ -291,6 +297,8 @@ the right button does the opposite or a second action. **Ctrl + wheel** changes 
 Places the chosen entry of the object list. **Left**: place; **Shift + left**: take over what lies there (the entry is chosen, a ground resource keeps its amount);
 **right**: remove the chosen kind; **Shift + wheel**: turn the object under the cursor (deposits, doodads, caves and animals have a direction of their own).
 Options: the radius, the amount of a ground resource, the probability, and **Allow replacements** (the new object may take the place of one that is there).
+Trees, stones and animals do not go on a blocking texture, a cliff or into the water, and a tree not where it would stand in the sea at the coast;
+doodads go anywhere, the water included.
 Buildings, ships and chests belong to the player chosen in the list; the cursor shows the cells a building takes, red where it may not stand, and the status bar says why.
 
 ### Remove (R)
@@ -479,10 +487,16 @@ It first refreshes the ground flags (building, mining, ship) of cells whose text
 * start positions: none, more than the game gives players, two on one cell, on water, on a blocked cell, with no room for the headquarters, or on different land masses;
 * tribes: no starting goods and no sacrifices set for a tribe;
 * harbours: a harbour with no exit, no route to it, or a route that names a harbour the map does not have;
-* deposits in the water, animals on blocked cells, chest places in the water;
+* deposits and animals in the water, under water at the coast, on a cliff or on a blocking texture, animals on other blocked cells,
+  chest places in the water (doodads may stand anywhere, the water included);
 * buildings, ships and chests that no longer fit the ground, are not on their player's land, or belong to a player without a start position;
 * mods and scripts, and parts of the map from mods that are not loaded;
 * in the Original format, the original game's own rules (names, identity, the preview file, the id counter, ...).
+
+Check map changes nothing on its own. A problem it can fix (a misplaced deposit or animal: remove it) has a box in front of it: tick the ones
+to fix, or press **Tick all**, then **Fix**. The ticked problems are fixed in one step, which undo takes back, and the map is checked again.
+The editor itself never removes a tree or an animal that no longer fits the ground after you paint a texture or change the heights:
+that is what Check map is for.
 
 ![Check map](pictures/check.jpg)
 

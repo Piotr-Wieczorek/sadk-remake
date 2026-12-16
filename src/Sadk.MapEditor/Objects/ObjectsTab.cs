@@ -55,11 +55,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         biomes = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true };
         biomes.AddItem(Locale.Fetch("!core.mapeditor.biome.all"));
         foreach (var b in c.ObjectData.Biomes) biomes.AddItem(Locale.Fetch(b.Text));
-        biomes.ItemSelected += i =>
-        {
-            c.Objects.Biome = i <= 0 ? null : c.ObjectData.Biomes[(int)i - 1].Id;
-            Fill();
-        };
+        biomes.ItemSelected += i => c.Objects.Biome = i <= 0 ? null : c.ObjectData.Biomes[(int)i - 1].Id;
         biomeRow.AddChild(biomes);
         AddChild(biomeRow);
 
@@ -117,6 +113,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         AddChild(renameRow);
 
         c.Objects.Changed += ChoiceChanged;
+        c.Objects.BiomeChanged += BiomeChanged;
         c.Announced += PointsChanged;
         ObjectParts.Sections.Changed += Refill;
         c.Session.FormatChanged += Refill;
@@ -128,6 +125,7 @@ public sealed partial class ObjectsTab : VBoxContainer
             c.Session.FormatChanged -= Refill;
             c.Session.History.Changed -= PlayersChanged;
             c.Objects.Changed -= ChoiceChanged;
+            c.Objects.BiomeChanged -= BiomeChanged;
             c.Announced -= PointsChanged;
             ObjectParts.Sections.Changed -= Refill;
         };
@@ -136,6 +134,14 @@ public sealed partial class ObjectsTab : VBoxContainer
 
     // the list is built again on the next frame (never inside the tree's own signal)
     void Refill() => dirty = true;
+
+    // the biome chosen here or in the brush list: the drop-down shows it, the list follows it
+    void BiomeChanged()
+    {
+        int at = c.Objects.Biome is { } id ? c.ObjectData.Biomes.ToList().FindIndex(b => b.Id == id) + 1 : 0;
+        if (biomes.Selected != at) biomes.Select(at);
+        Refill();
+    }
 
     // the players the list was built for: how many the map has, and the chosen one's tribe, which a section's entries follow
     (int Count, object? Tribe) shownPlayers;

@@ -1,0 +1,229 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): meadows and plants. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.meadow" name="Meadow" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="6"/>
+    <Entry kind="doodad" key="doodad_grass_0" weight="13"/>
+    <Entry kind="doodad" key="doodad_grass_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_grass_2" weight="15"/>
+    <Entry kind="doodad" key="doodad_grass_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="70"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="18"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow5" weight="15"/>
+  </Brush>
+  <Brush id="core.mapeditor.meadow_flowers_red" name="Meadow flowers (red)" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="9"/>
+    <Entry kind="doodad" key="doodad_grass_0" weight="13"/>
+    <Entry kind="doodad" key="doodad_grass_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_grass_2" weight="15"/>
+    <Entry kind="doodad" key="doodad_grass_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="15"/>
+    <Entry kind="doodad" key="doodad_plants_8" weight="20"/>
+    <Entry kind="doodad" key="doodad_plants_9" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_3" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_4" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_5" weight="20"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="40"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow7" weight="40"/>
+  </Brush>
+  <Brush id="core.mapeditor.meadow_flowers_violet" name="Meadow flowers (violet)" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="9"/>
+    <Entry kind="doodad" key="doodad_grass_0" weight="13"/>
+    <Entry kind="doodad" key="doodad_grass_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_grass_2" weight="15"/>
+    <Entry kind="doodad" key="doodad_grass_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="50"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="18"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_12" weight="31"/>
+    <Entry kind="doodad" key="doodad_greenery_13" weight="31"/>
+    <Entry kind="doodad" key="doodad_greenery_14" weight="31"/>
+  </Brush>
+  <Brush id="core.mapeditor.meadow_flowers_white" name="Meadow flowers (white)" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="9"/>
+    <Entry kind="doodad" key="doodad_grass_0" weight="13"/>
+    <Entry kind="doodad" key="doodad_grass_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_grass_2" weight="15"/>
+    <Entry kind="doodad" key="doodad_grass_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="50"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="18"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_6" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_7" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_8" weight="20"/>
+    <Entry kind="doodad" key="doodad_plants_4" weight="22"/>
+    <Entry kind="doodad" key="doodad_plants_3" weight="20"/>
+  </Brush>
+  <Brush id="core.mapeditor.meadow_flowers_yellow" name="Meadow flowers (yellow)" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="9"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="9"/>
+    <Entry kind="doodad" key="doodad_grass_0" weight="13"/>
+    <Entry kind="doodad" key="doodad_grass_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_grass_2" weight="15"/>
+    <Entry kind="doodad" key="doodad_grass_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="15"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow" weight="50"/>
+    <Entry kind="pattern" key="pattern_meadow3" weight="18"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="15"/>
+    <Entry kind="pattern" key="pattern_meadow1" weight="52"/>
+    <Entry kind="doodad" key="doodad_greenery_9" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_10" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_11" weight="20"/>
+    <Entry kind="doodad" key="doodad_plants_11" weight="20"/>
+    <Entry kind="doodad" key="doodad_plants_10" weight="20"/>
+  </Brush>
+  <Brush id="core.mapeditor.underwood" name="Underwood" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_greenery_1" weight="9"/>
+    <Entry kind="doodad" key="doodad_greenery_2" weight="9"/>
+    <Entry kind="doodad" key="doodad_greenery_0" weight="11"/>
+    <Entry kind="doodad" key="doodad_bush_0" weight="20"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="4"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="6"/>
+    <Entry kind="doodad" key="doodad_stones_0" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="4"/>
+    <Entry kind="pattern" key="pattern_meadow4" weight="25"/>
+    <Entry kind="pattern" key="pattern_meadow5" weight="25"/>
+    <Entry kind="pattern" key="pattern_meadow6" weight="40"/>
+    <Entry kind="pattern" key="pattern_meadow2" weight="22"/>
+  </Brush>
+  <Brush id="core.mapeditor.dry_underwood" name="Dry Underwood" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_med_greenery_1" weight="9"/>
+    <Entry kind="doodad" key="doodad_med_greenery_2" weight="9"/>
+    <Entry kind="doodad" key="doodad_med_greenery_0" weight="11"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="4"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="6"/>
+    <Entry kind="doodad" key="doodad_stones_0" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="4"/>
+    <Entry kind="pattern" key="pattern_rock3" weight="9"/>
+    <Entry kind="pattern" key="pattern_rock7" weight="9"/>
+    <Entry kind="pattern" key="pattern_rock8" weight="11"/>
+    <Entry kind="pattern" key="pattern_meadow4" weight="25"/>
+    <Entry kind="pattern" key="pattern_meadow5" weight="25"/>
+  </Brush>
+  <Brush id="core.mapeditor.mushrooms" name="Mushrooms" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_mushroom_0" weight="11"/>
+    <Entry kind="doodad" key="doodad_mushroom_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_mushroom_2" weight="11"/>
+    <Entry kind="doodad" key="doodad_mushroom_3" weight="11"/>
+  </Brush>
+  <Brush id="core.mapeditor.nettle" name="Nettle" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_greenery_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_greenery_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_greenery_2" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.cactus_agave" name="Cactus &amp; Agave" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_plants_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_plants_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_plants_2" weight="1"/>
+    <Entry kind="doodad" key="doodad_plants_12" weight="1"/>
+    <Entry kind="doodad" key="doodad_agave_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_agave_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_agave_2" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.swamp" name="Swamp" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_swamp_2" weight="9"/>
+    <Entry kind="doodad" key="doodad_swamp_3" weight="9"/>
+    <Entry kind="doodad" key="doodad_swamp_4" weight="9"/>
+    <Entry kind="doodad" key="doodad_swamp_0" weight="15"/>
+    <Entry kind="doodad" key="doodad_swamp_1" weight="15"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_meadow" name="!!!MED meadow" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_m_meadow_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_meadow_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_meadow_03" weight="1"/>
+    <Entry kind="pattern" key="pattern_m_meadow_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_med_greenery_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_med_greenery_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_med_greenery_2" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.snow_meadow" name="--Snow meadow" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_s_meadow_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_meadow_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_meadow_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_meadow_03" weight="4"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_07" weight="20"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_00" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_02" weight="1"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_03" weight="6"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_04" weight="6"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_05" weight="6"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_meadow" name="__Highland meadow" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_meadow_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_meadow_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_meadow_04" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_meadow_05" weight="4"/>
+    <Entry kind="pattern" key="pattern_h_meadow_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_meadow_03" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_earth_00" weight="2"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_00" weight="10"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_01" weight="10"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_03" weight="3"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_04" weight="3"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_05" weight="3"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_06" weight="1"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_07" weight="15"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_02" weight="10"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_mushrooms" name="__Highland mushrooms" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_mushroom_3" weight="2"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_00" weight="1"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_greeneryHighland_02" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_underwood" name="__Highland Underwood" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_meadow_05" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_earth_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_earth_01" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_meadow_04" weight="1"/>
+    <Entry kind="doodad" key="doodad_fernHighland_00" weight="18"/>
+    <Entry kind="doodad" key="doodad_fernHighland_01" weight="18"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_00" weight="4"/>
+    <Entry kind="doodad" key="doodad_mushroom_3" weight="5"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_01" weight="4"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_02" weight="4"/>
+    <Entry kind="doodad" key="doodad_deadtree_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_deadtree_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_mushroom_2" weight="5"/>
+    <Entry kind="doodad" key="doodad_swamp_Highland2" weight="1"/>
+    <Entry kind="doodad" key="doodad_swamp_Highland3" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_swamp" name="__Highland Swamp" group="!core.mapeditor.brushes.group.plants" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_swamp_Highland2" weight="1"/>
+    <Entry kind="doodad" key="doodad_swamp_Highland3" weight="1"/>
+    <Entry kind="doodad" key="doodad_swamp_Highland4" weight="1"/>
+  </Brush>
+</Brushes>

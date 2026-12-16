@@ -21,10 +21,24 @@ public sealed partial class EditorContext
 
     /// <summary>
     /// The brush list (map-editor.md §4.2): the original's scatter presets, the mods' brushes and the user's
-    /// (<c>&lt;user data&gt;/mapeditor/brushes/</c>).
+    /// (<c>&lt;user data&gt;/mapeditor/brushes/</c>). The chosen brush follows a brush of the user's that moves to the id of its
+    /// new name (<see cref="BrushStore.Moved"/>).
     /// </summary>
-    public BrushStore Brushes => brushes ??= BrushStore.Load(Render.Vfs, Registry,
-        System.IO.Path.Combine(Sadk.Engine.UserData.Root, "mapeditor", "brushes"), m => Godot.GD.PushWarning(m));
+    public BrushStore Brushes
+    {
+        get
+        {
+            if (brushes is not null) return brushes;
+            brushes = BrushStore.Load(Render.Vfs, Registry,
+                System.IO.Path.Combine(Sadk.Engine.UserData.Root, "mapeditor", "brushes"), m => Godot.GD.PushWarning(m));
+            Pick.Brush = brushes.Follow(Pick.Brush);
+            brushes.Moved += (old, now) =>
+            {
+                if (Pick.Brush == old) Pick.Brush = now;
+            };
+            return brushes;
+        }
+    }
 
     /// <summary>
     /// The object list's pictures (map-editor.md §4.2), made once and kept while the editor is open.

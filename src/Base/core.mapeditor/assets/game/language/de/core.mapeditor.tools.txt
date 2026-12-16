@@ -155,6 +155,14 @@
 !core.mapeditor.check.said	Karte geprüft: {0} Probleme
 !core.mapeditor.check.none	Keine Probleme gefunden.
 !core.mapeditor.check.summary	{0} Fehler, {1} Warnungen, {2} Hinweise. Ein Klick auf eine Zeile zeigt sie auf der Karte.
+!core.mapeditor.check.fixable	{0} davon lassen sich beheben: anhaken und auf Beheben drücken.
+!core.mapeditor.check.tickall	Alle anhaken
+!core.mapeditor.check.tickall.tip	Hakt jedes Problem an, das Beheben beheben kann (noch einmal: keines)
+!core.mapeditor.check.fix	Beheben ({0})
+!core.mapeditor.check.fix.tip	Behebt die angehakten Probleme in einem Schritt, den Rückgängig zurücknimmt, und prüft die Karte erneut
+!core.mapeditor.check.fix.edit	Kartenprobleme beheben
+!core.mapeditor.check.fix.remove	entfernen
+!core.mapeditor.check.fixed	{0} Probleme behoben (ein Schritt zum Rückgängigmachen)
 !core.mapeditor.check.level.error	Fehler
 !core.mapeditor.check.level.warning	Warnung
 !core.mapeditor.check.level.note	Hinweis
@@ -176,6 +184,12 @@
 !core.mapeditor.check.exitroute	Ein Ausgang des Hafens {0} bei ({1}, {2}) nennt die Schiffsroute {3}, die die Karte nicht hat
 !core.mapeditor.check.depositwater	Das Vorkommen {0} bei ({1}, {2}) liegt im Wasser
 !core.mapeditor.check.animalblocked	Das Tier {0} bei ({1}, {2}) steht auf einem gesperrten Feld (das Speichern des Originals nahm solche Tiere von der Karte)
+!core.mapeditor.check.depositunderwater	Das Vorkommen {0} bei ({1}, {2}) steht an der Küste unter Wasser
+!core.mapeditor.check.depositcliff	Das Vorkommen {0} bei ({1}, {2}) steht auf einer Klippe (eine zu steile Stufe: dort wächst nichts)
+!core.mapeditor.check.depositblockedtexture	Das Vorkommen {0} bei ({1}, {2}) steht auf der gesperrten Textur {3}
+!core.mapeditor.check.animalwater	Das Tier {0} bei ({1}, {2}) steht im Wasser
+!core.mapeditor.check.animalcliff	Das Tier {0} bei ({1}, {2}) steht auf einer Klippe (eine zu steile Stufe zum Gehen)
+!core.mapeditor.check.animalblockedtexture	Das Tier {0} bei ({1}, {2}) steht auf der gesperrten Textur {3}
 !core.mapeditor.check.chestwater	Der Truhenplatz bei ({0}, {1}) liegt im Wasser
 !core.mapeditor.stats.title	Statistik
 !core.mapeditor.stats.map	Ganze Karte

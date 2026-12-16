@@ -16,10 +16,35 @@ namespace Core.MapEditor;
 public enum ProblemLevel { Error, Warning, Note }
 
 /// <summary>
-/// A problem Check map found: its weight, its text, and the cell it is shown at on the map (null for the map as a whole).
+/// A problem Check map found: its weight, its text, the cell it is shown at on the map (null for the map as a whole), and how
+/// Check map can fix it (<see cref="Fix"/>; null when it cannot).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed record MapProblem(ProblemLevel Level, string Text, MapPos? Cell);
+public sealed record MapProblem(ProblemLevel Level, string Text, MapPos? Cell)
+{
+    /// <summary>
+    /// What Check map's Fix does to the problem when it is ticked (docs/remake/map-editor.md §3, Tools), or null when only the map
+    /// maker can fix it. The editor never fixes a problem on its own.
+    /// </summary>
+    public MapFix? Fix { get; init; }
+}
+
+/// <summary>
+/// How Check map fixes a problem (<see cref="MapProblem.Fix"/>): the text of the action (a text key such as
+/// <c>!core.mapeditor.check.fix.remove</c>) and the action, run in the open edit of Fix (one undoable step for every ticked problem);
+/// whether it changed the map (false when the problem was gone already, an object removed by hand since the check).
+/// <code><![CDATA[
+/// yield return new MapProblem(ProblemLevel.Warning, text, cell) { Fix = MapFix.Remove(well.Id) };
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record MapFix(string Text, Func<Core.Game.Editing.MapEditing, bool> Apply)
+{
+    /// <summary>
+    /// The fix that takes an object off the map (<see cref="Core.Game.Editing.MapEditing.Remove"/>).
+    /// </summary>
+    public static MapFix Remove(EntityId id) => new("!core.mapeditor.check.fix.remove", edit => edit.Remove(id));
+}
 
 /// <summary>
 /// What a check reads: the edited world (its map system for the grids, <see cref="Grid"/>), the map as Save would write it
@@ -106,9 +131,11 @@ public sealed record MapCheck(string Id, int Order, Func<MapCheckInput, IEnumera
 /// <item><description><b>The remake's own</b> (<see cref="RegisterOwn"/>): the start positions (there are some, each inside the
 /// map, on land, not blocked, with room for a building, none twice; the land masses they lie on), the map info (starting goods
 /// and sacrifices for every tribe), the harbours and ship routes (each harbour with an exit and reached by a route, each route's
-/// harbours there), the objects (deposits and chest places in the water; animals on cells the original's save took them off,
-/// <c>NResources::System::RemoveAnimalsOnBlockedCells</c> S 0053f4a0).</description></item>
+/// harbours there), the objects (<see cref="Objects"/>: deposits and animals on a blocking texture, on a cliff or under water, animals
+/// on the other cells the original's save took them off, chest places in the water).</description></item>
 /// </list>
+/// Nothing is fixed on its own: the window lists the problems, the map maker ticks those to fix (a problem with a
+/// <see cref="MapProblem.Fix"/>) and presses Fix, which fixes them in one undoable edit (the maintainer's tester, 2026-12-16).
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class MapChecks
@@ -158,6 +185,24 @@ public static class MapChecks
         Registry.Register(new MapCheck(HarboursId, 300, Harbours)),
         Registry.Register(new MapCheck(ObjectsId, 400, Objects)),
     ]);
+
+    /// <summary>
+    /// Fixes problems (<see cref="MapProblem.Fix"/>) in one edit, opened by <paramref name="begin"/> and closed by
+    /// <paramref name="end"/> (the editor's, so it is one step of the history); a problem without a fix is skipped. How many fixes
+    /// changed the map.
+    /// </summary>
+    public static int Fix(Core.Game.Editing.MapEditing edit, IEnumerable<MapProblem> problems, Action begin, Action end)
+    {
+        int n = 0;
+        begin();
+        try
+        {
+            foreach (var p in problems)
+                if (p.Fix is { } f && f.Apply(edit)) n++;
+        }
+        finally { end(); }
+        return n;
+    }
 
     // ── Start positions ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -266,25 +311,49 @@ public static class MapChecks
     // ── Objects ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The objects: a deposit or a chest place in the water; an animal on a cell the original's save took animals off
-    /// (<see cref="AnimalBlockingBits"/>; the remake's save keeps them, so they are listed here to be moved or removed).
+    /// The objects of the edited world where the editor does not put them (the maintainer's tester, 2026-12-16: deposits and
+    /// animals not on a blocking texture, blocked heights or under water), each a warning Fix removes (<see cref="MapFix.Remove"/>),
+    /// with the first reason that holds:
+    /// <list type="bullet">
+    /// <item><description>a deposit in the water (its cell's bit 0x4), drawn under water (its vertex below the water level, at the
+    /// coast), on a cliff (bit 0x40, a steep step's mark: nothing grows there) or on a blocking texture (<c>pa_setBlocked</c>);
+    /// the rule the editor places deposits by, <see cref="Core.Game.Editing.MapEditing.CanPlaceDepositOnLand(MapPos, DepositDef?)"/>;</description></item>
+    /// <item><description>an animal in the water, on a cliff, on a blocking texture, or on another cell the original's save took animals
+    /// off (<see cref="AnimalBlockingBits"/>: a blocking deposit, a building, a logic object; the remake's save keeps them); the rule
+    /// the editor places animals by, <see cref="Core.Game.Editing.MapEditing.CanPlaceAnimal"/>.</description></item>
+    /// </list>
+    /// Doodads go anywhere, the water included (the maintainer's tester, 2026-12-16), and are not checked. A chest place in the water is
+    /// listed without a fix (the map info's list).
     /// </summary>
     public static IEnumerable<MapProblem> Objects(MapCheckInput input)
     {
         var map = input.Grid;
-        foreach (var d in input.Map.Deposits)
+        var world = input.World;
+        foreach (var d in Entities(world, map, EntityKind.Deposit))
         {
-            var cell = MapDataLayers.Pos(d.Cell);
-            if (map.InMap(cell) && map.HasBits(cell, GridBits.Water))
-                yield return new MapProblem(ProblemLevel.Warning, T("!core.mapeditor.check.depositwater",
-                    MapDataLayers.Name(input.Registry, BaseKinds.Deposit, d.PropertyId), cell.X, cell.Y), cell);
+            var cell = d.Cell;
+            if (!map.InMap(cell)) continue;
+            string? reason = map.HasBits(cell, GridBits.Water) ? "!core.mapeditor.check.depositwater"
+                : map.InVertexGrid(d.FinePos) && map.HeightAt(d.FinePos) < map.WaterLevel ? "!core.mapeditor.check.depositunderwater"
+                : map.HasBits(cell, GridBits.Cliff) ? "!core.mapeditor.check.depositcliff"
+                : BlockingTexture(input, cell) ? "!core.mapeditor.check.depositblockedtexture"
+                : null;
+            if (reason is not null)
+                yield return new MapProblem(ProblemLevel.Warning, T(reason, NameOf(input, d, BaseKinds.Deposit), cell.X, cell.Y, PatternName(input, cell)), cell)
+                    { Fix = MapFix.Remove(d.Id) };
         }
-        foreach (var a in input.Map.Animals)
+        foreach (var a in Entities(world, map, EntityKind.Animal))
         {
-            var cell = MapDataLayers.Pos(a.CurrentCell.X >= 0 ? a.CurrentCell : a.Home);
-            if (map.InMap(cell) && (map.GridStateAt(cell) & AnimalBlockingBits) != 0)
-                yield return new MapProblem(ProblemLevel.Warning, T("!core.mapeditor.check.animalblocked",
-                    MapDataLayers.Name(input.Registry, BaseKinds.Animal, a.PropertyId), cell.X, cell.Y), cell);
+            var cell = a.Cell;
+            if (!map.InMap(cell)) continue;
+            string? reason = map.HasBits(cell, GridBits.Water) ? "!core.mapeditor.check.animalwater"
+                : map.HasBits(cell, GridBits.Cliff) ? "!core.mapeditor.check.animalcliff"
+                : BlockingTexture(input, cell) ? "!core.mapeditor.check.animalblockedtexture"
+                : (map.GridStateAt(cell) & AnimalBlockingBits) != 0 ? "!core.mapeditor.check.animalblocked"
+                : null;
+            if (reason is not null)
+                yield return new MapProblem(ProblemLevel.Warning, T(reason, NameOf(input, a, BaseKinds.Animal), cell.X, cell.Y, PatternName(input, cell)), cell)
+                    { Fix = MapFix.Remove(a.Id) };
         }
         foreach (var c in input.Map.Info.ChestPositions.Distinct())
         {
@@ -293,6 +362,26 @@ public static class MapChecks
                 yield return new MapProblem(ProblemLevel.Warning, T("!core.mapeditor.check.chestwater", cell.X, cell.Y), cell);
         }
     }
+
+    // the world's entities of a kind on the map, by ascending id
+    static List<IEntityView> Entities(World world, MapSystem map, EntityKind kind)
+    {
+        var ids = new List<EntityId>();
+        world.Query(kind, map.All, ids);
+        var views = new List<IEntityView>(ids.Count);
+        foreach (var id in ids)
+            if (world.TryGet<IEntityView>(id, out var view)) views.Add(view);
+        return views;
+    }
+
+    // a cell's texture blocks (pa_setBlocked: the water, the border, the swamp's water)
+    static bool BlockingTexture(MapCheckInput input, MapPos cell) =>
+        input.Registry.TryGetById(BaseKinds.Pattern, input.Grid.PatternAt(cell), out var p) && p.Definition is PatternDef { Blocked: true };
+
+    static string NameOf(MapCheckInput input, IEntityView o, string kind) =>
+        o.Type is { } type ? MapDataLayers.Name(input.Registry, kind, type.Id) : "?";
+
+    static string PatternName(MapCheckInput input, MapPos cell) => MapDataLayers.Name(input.Registry, BaseKinds.Pattern, input.Grid.PatternAt(cell));
 
     static string T(string key, params object?[] args) => string.Format(Locale.Fetch(key), args);
 

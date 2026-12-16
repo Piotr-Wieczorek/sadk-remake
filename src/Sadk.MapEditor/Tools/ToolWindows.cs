@@ -10,14 +10,18 @@ namespace Core.MapEditor;
 /// <summary>
 /// Tools, Check map (docs/remake/map-editor.md §3): the problems the checks found (<see cref="MapChecks"/>), each one a line;
 /// a click on one moves the view to it, and every problem with a cell is marked on the map (red errors, yellow warnings, blue
-/// notes and the cells Validate Map changed) while the window is open. Check again runs it anew.
+/// notes and the cells Validate Map changed) while the window is open. A problem Check map can fix (<see cref="MapProblem.Fix"/>)
+/// has a box to tick; Fix fixes the ticked ones in one undoable edit and checks the map again (the maintainer's tester, 2026-12-16:
+/// first show the problems, then let the map maker choose what to fix; nothing is fixed on its own). Check again runs it anew.
 /// </summary>
 internal sealed partial class CheckWindow : Window
 {
     readonly EditorView view = null!;
-    readonly ItemList list = null!;
+    readonly Tree list = null!;
     readonly Label summary = null!;
-    readonly List<MapProblem> shown = new();
+    readonly Button tickAll = null!, fix = null!;
+    // the problem of each line
+    readonly Dictionary<TreeItem, MapProblem> lines = new();
     OverlayNode? marks;
 
     public CheckWindow() { }
@@ -38,10 +42,40 @@ internal sealed partial class CheckWindow : Window
         panel.AddChild(box);
         summary = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = AutoTranslateModeEnum.Disabled };
         box.AddChild(summary);
-        list = new ItemList { SizeFlagsVertical = Control.SizeFlags.ExpandFill, AutoTranslateMode = AutoTranslateModeEnum.Disabled };
-        list.ItemSelected += i => { if (shown[(int)i].Cell is { } cell) view.Focus(cell); };
+        // two columns: the box to tick (for a problem Fix can fix), the problem
+        list = new Tree
+        {
+            Columns = 2, HideRoot = true, SizeFlagsVertical = Control.SizeFlags.ExpandFill, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+            SelectMode = Tree.SelectModeEnum.Row,
+        };
+        list.SetColumnExpand(0, false);
+        list.SetColumnCustomMinimumWidth(0, 28);
+        list.ItemSelected += () =>
+        {
+            if (list.GetSelected() is { } item && lines.TryGetValue(item, out var p) && p.Cell is { } cell) view.Focus(cell);
+        };
+        list.ItemEdited += CountTicked;
         box.AddChild(list);
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        tickAll = new Button
+        {
+            Text = Locale.Fetch("!core.mapeditor.check.tickall"), TooltipText = Locale.Fetch("!core.mapeditor.check.tickall.tip"),
+            AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+        };
+        tickAll.Pressed += () =>
+        {
+            bool on = Fixable().Any(i => !i.IsChecked(0));
+            foreach (var item in Fixable()) item.SetChecked(0, on);
+            CountTicked();
+        };
+        buttons.AddChild(tickAll);
+        fix = new Button { TooltipText = Locale.Fetch("!core.mapeditor.check.fix.tip"), AutoTranslateMode = AutoTranslateModeEnum.Disabled };
+        fix.Pressed += () =>
+        {
+            var ticked = Fixable().Where(i => i.IsChecked(0)).Select(i => lines[i]).ToList();
+            if (ticked.Count > 0) view.FixProblems(ticked);
+        };
+        buttons.AddChild(fix);
         var again = new Button { Text = Locale.Fetch("!core.mapeditor.check.again"), AutoTranslateMode = AutoTranslateModeEnum.Disabled };
         again.Pressed += () => view.CheckMap();
         buttons.AddChild(again);
@@ -58,26 +92,51 @@ internal sealed partial class CheckWindow : Window
         _ => new Color(0.45f, 0.7f, 1),
     };
 
+    // the lines of problems Fix can fix
+    IEnumerable<TreeItem> Fixable() => lines.Where(l => l.Value.Fix is not null).Select(l => l.Key);
+
+    // Fix's button names how many are ticked
+    void CountTicked()
+    {
+        int ticked = Fixable().Count(i => i.IsChecked(0)), fixable = Fixable().Count();
+        fix.Text = string.Format(Locale.Fetch("!core.mapeditor.check.fix"), ticked);
+        fix.Disabled = ticked == 0;
+        tickAll.Disabled = fixable == 0;
+    }
+
     /// <summary>
-    /// Shows a check's result: the cells Validate Map changed and the problems.
+    /// Shows a check's result: the cells Validate Map changed and the problems, none ticked.
     /// </summary>
     public void Show(EditorContext c, IReadOnlyList<MapPos> refreshed, List<MapProblem> problems)
     {
-        shown.Clear();
+        lines.Clear();
         list.Clear();
+        var root = list.CreateItem();
         if (refreshed.Count > 0)
             problems.Insert(0, new MapProblem(ProblemLevel.Note, string.Format(Locale.Fetch("!core.mapeditor.check.refreshed"), refreshed.Count), refreshed[0]));
         foreach (var p in problems)
         {
             string at = p.Cell is { } cell ? $"  ({cell.X}, {cell.Y})" : "";
-            int i = list.AddItem($"{Locale.Fetch($"!core.mapeditor.check.level.{p.Level.ToString().ToLowerInvariant()}")}: {p.Text}{at}");
-            list.SetItemCustomFgColor(i, ColourOf(p.Level));
-            list.SetItemTooltip(i, p.Text);
-            shown.Add(p);
+            string action = p.Fix is { } f ? $"  → {Locale.Fetch(f.Text)}" : "";
+            var item = list.CreateItem(root);
+            if (p.Fix is not null)
+            {
+                item.SetCellMode(0, TreeItem.TreeCellMode.Check);
+                item.SetEditable(0, true);
+                item.SetChecked(0, false);
+            }
+            item.SetText(1, $"{Locale.Fetch($"!core.mapeditor.check.level.{p.Level.ToString().ToLowerInvariant()}")}: {p.Text}{at}{action}");
+            item.SetCustomColor(1, ColourOf(p.Level));
+            item.SetTooltipText(1, p.Text + action);
+            if (p.Fix is { } fixing) item.SetTooltipText(0, Locale.Fetch(fixing.Text));
+            lines[item] = p;
         }
         int errors = problems.Count(p => p.Level == ProblemLevel.Error), warnings = problems.Count(p => p.Level == ProblemLevel.Warning);
+        int fixable = problems.Count(p => p.Fix is not null);
         summary.Text = problems.Count == 0 ? Locale.Fetch("!core.mapeditor.check.none")
-            : string.Format(Locale.Fetch("!core.mapeditor.check.summary"), errors, warnings, problems.Count - errors - warnings);
+            : string.Format(Locale.Fetch("!core.mapeditor.check.summary"), errors, warnings, problems.Count - errors - warnings)
+              + (fixable > 0 ? " " + string.Format(Locale.Fetch("!core.mapeditor.check.fixable"), fixable) : "");
+        CountTicked();
         Mark(c, refreshed, problems);
     }
 

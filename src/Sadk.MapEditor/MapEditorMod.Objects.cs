@@ -85,7 +85,7 @@ public sealed partial class MapEditorMod
     [Sadk.Engine.Intents.Handler("core.mapeditor.brushes.choose")]
     void ChooseBrush(EntryId brush)
     {
-        if (View?.Context is { } c) c.Pick.Brush = c.Brushes.Get(brush.Id)?.Id;
+        if (View?.Context is { } c) c.Pick.Brush = c.Brushes.Get(c.Brushes.Follow(brush.Id))?.Id;
     }
 
     void OpenObjects(EditorContext c) => objectMarks[c] = [new SelectionOutline(c), new NamedPointMarks(c)];

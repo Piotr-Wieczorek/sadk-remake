@@ -64,6 +64,16 @@
 !core.mapeditor.brushes.source.original	original
 !core.mapeditor.brushes.source.mod	mod
 !core.mapeditor.brushes.source.user	yours
+!core.mapeditor.brushes.search	Find a brush by name or group…
+!core.mapeditor.brushes.group.original	The original's presets
+!core.mapeditor.brushes.group.mods	Mods' brushes
+!core.mapeditor.brushes.group.yours	Your brushes
+!core.mapeditor.brushes.group.forests	Forests and trees
+!core.mapeditor.brushes.group.plants	Meadows and plants
+!core.mapeditor.brushes.group.rocks	Rocks and stones
+!core.mapeditor.brushes.group.ground	Ground
+!core.mapeditor.brushes.group.water	Water and coast
+!core.mapeditor.brushes.group.animals	Animals
 !core.mapeditor.brushes.name	Name
 !core.mapeditor.brushes.form	Paints
 !core.mapeditor.brushes.size	Distance

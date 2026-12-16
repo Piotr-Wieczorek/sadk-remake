@@ -1,0 +1,129 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): forests and trees. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.forest_birch" name="Forest Birch" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_28" weight="1"/>
+    <Entry kind="deposit" key="tree_29" weight="1"/>
+    <Entry kind="deposit" key="tree_30" weight="1"/>
+    <Entry kind="deposit" key="tree_01" weight="1"/>
+    <Entry kind="deposit" key="tree_02" weight="1"/>
+    <Entry kind="deposit" key="tree_03" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_coniferous" name="Forest Coniferous" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_07" weight="1"/>
+    <Entry kind="deposit" key="tree_08" weight="1"/>
+    <Entry kind="deposit" key="tree_15" weight="1"/>
+    <Entry kind="deposit" key="tree_16" weight="1"/>
+    <Entry kind="deposit" key="tree_17" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_coniferous_birch" name="Forest Coniferous + Birch" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_07" weight="3"/>
+    <Entry kind="deposit" key="tree_08" weight="3"/>
+    <Entry kind="deposit" key="tree_15" weight="3"/>
+    <Entry kind="deposit" key="tree_28" weight="1"/>
+    <Entry kind="deposit" key="tree_29" weight="1"/>
+    <Entry kind="deposit" key="tree_30" weight="1"/>
+    <Entry kind="deposit" key="tree_01" weight="1"/>
+    <Entry kind="deposit" key="tree_02" weight="1"/>
+    <Entry kind="deposit" key="tree_03" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_deciduous" name="Forest Deciduous" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_04" weight="1"/>
+    <Entry kind="deposit" key="tree_05" weight="1"/>
+    <Entry kind="deposit" key="tree_06" weight="1"/>
+    <Entry kind="deposit" key="tree_34" weight="2"/>
+    <Entry kind="deposit" key="tree_35" weight="2"/>
+    <Entry kind="deposit" key="tree_31" weight="1"/>
+    <Entry kind="deposit" key="tree_32" weight="1"/>
+    <Entry kind="deposit" key="tree_33" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_deciduous_w_o_apple" name="Forest Deciduous w/o Apple" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_04" weight="1"/>
+    <Entry kind="deposit" key="tree_05" weight="1"/>
+    <Entry kind="deposit" key="tree_06" weight="1"/>
+    <Entry kind="deposit" key="tree_31" weight="1"/>
+    <Entry kind="deposit" key="tree_32" weight="1"/>
+    <Entry kind="deposit" key="tree_33" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_japanese" name="Forest Japanese" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_14" weight="20"/>
+    <Entry kind="deposit" key="tree_07" weight="16"/>
+    <Entry kind="deposit" key="tree_08" weight="16"/>
+    <Entry kind="deposit" key="tree_15" weight="16"/>
+    <Entry kind="deposit" key="tree_28" weight="8"/>
+    <Entry kind="deposit" key="tree_29" weight="8"/>
+    <Entry kind="deposit" key="tree_30" weight="8"/>
+    <Entry kind="deposit" key="tree_01" weight="8"/>
+    <Entry kind="deposit" key="tree_02" weight="8"/>
+    <Entry kind="deposit" key="tree_03" weight="8"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_mixed" name="Forest Mixed" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_04" weight="11"/>
+    <Entry kind="deposit" key="tree_05" weight="11"/>
+    <Entry kind="deposit" key="tree_06" weight="11"/>
+    <Entry kind="deposit" key="tree_07" weight="18"/>
+    <Entry kind="deposit" key="tree_08" weight="15"/>
+  </Brush>
+  <Brush id="core.mapeditor.forest_mixed_extended" name="Forest Mixed Extended" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_15" weight="13"/>
+    <Entry kind="deposit" key="tree_07" weight="13"/>
+    <Entry kind="deposit" key="tree_08" weight="13"/>
+    <Entry kind="deposit" key="tree_28" weight="4"/>
+    <Entry kind="deposit" key="tree_29" weight="4"/>
+    <Entry kind="deposit" key="tree_30" weight="4"/>
+    <Entry kind="deposit" key="tree_01" weight="4"/>
+    <Entry kind="deposit" key="tree_02" weight="4"/>
+    <Entry kind="deposit" key="tree_03" weight="4"/>
+    <Entry kind="deposit" key="tree_31" weight="7"/>
+    <Entry kind="deposit" key="tree_32" weight="7"/>
+    <Entry kind="deposit" key="tree_33" weight="7"/>
+    <Entry kind="deposit" key="tree_34" weight="8"/>
+    <Entry kind="deposit" key="tree_35" weight="8"/>
+  </Brush>
+  <Brush id="core.mapeditor.apple_trees" name="Apple Trees" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_34" weight="1"/>
+    <Entry kind="deposit" key="tree_35" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.palms" name="Palms" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_09" weight="1"/>
+    <Entry kind="deposit" key="tree_10" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.savanna_forest" name="Savanna Forest" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_13" weight="1"/>
+    <Entry kind="deposit" key="tree_11" weight="1"/>
+    <Entry kind="deposit" key="tree_12" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.cypress_olive" name="Cypress/Olive" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_11" weight="1"/>
+    <Entry kind="deposit" key="tree_12" weight="1"/>
+    <Entry kind="doodad" key="doodad_agave_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_agave_2" weight="1"/>
+    <Entry kind="doodad" key="doodad_stones_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="1"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.lava_trees" name="Lava Trees" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_lava_01" weight="1"/>
+    <Entry kind="deposit" key="tree_lava_02" weight="1"/>
+    <Entry kind="deposit" key="tree_lava_03" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.snow_fir" name="--Snow fir" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="deposit" key="tree_21" weight="1"/>
+    <Entry kind="deposit" key="tree_18" weight="1"/>
+    <Entry kind="deposit" key="tree_22" weight="1"/>
+    <Entry kind="deposit" key="tree_19" weight="1"/>
+    <Entry kind="deposit" key="tree_23" weight="2"/>
+    <Entry kind="deposit" key="tree_20" weight="2"/>
+    <Entry kind="deposit" key="tree_24" weight="2"/>
+    <Entry kind="deposit" key="tree_25" weight="2"/>
+    <Entry kind="deposit" key="tree_26" weight="2"/>
+    <Entry kind="pattern" key="pattern_s_meadow_04b" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.dead_trees" name="Dead Trees" group="!core.mapeditor.brushes.group.forests" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_deadtree_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_deadtree_1" weight="1"/>
+  </Brush>
+</Brushes>
