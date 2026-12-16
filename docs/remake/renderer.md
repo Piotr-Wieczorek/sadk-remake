@@ -2564,8 +2564,16 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      `parallaxHeight`. Per-pixel normals from a bicubic height field (§10.2) are the cheaper sibling for the geometry's
      facets.
 4. **Less visible tiling**: variation of the patterns over large areas (macro variation, randomised tiles).
-5. **A PBR path** (roughness and normals per material, Godot's lighting) for new assets; CHORD gives usable
-   roughness and building normals (2026-10-15), set aside for now.
+5. **A PBR path** (roughness and normals per material, Godot's lighting). CHORD gives usable roughness and building
+   normals for new assets (2026-10-15), set aside for now. [prototype] `tools/PbrPrototype` (outside `Sadk.sln`, ships
+   nothing; its README) generates the maps on the player's machine from a single picture of the converted data: base
+   colour by de-lighting, height from difference-of-Gaussian bands of the luminance, normals (Scharr, OpenGL sense as
+   Godot), a fast AO and roughness; every parameter relative to the image's width, tileable, vectorised on
+   `Vector<float>` (a 1024² ground texture in 43 ms on the game PC). The maps are textures, not game logic, so they need
+   not be identical across processors. [TODO] AO too dark on some textures, roughness nearly white on most; masks, so
+   baked shadows do not become false depth; the comparison against the remake's own normal maps (`ReliefMaps`, item 3)
+   in the running game, which decides whether it becomes a conversion job kind feeding a material path (packed ORM
+   maps, a look setting with the original's look as Off).
 6. **The interface**: scaling with the window (content scale), the original's hover look of the menu entries
    (Head_Garamond in capitals), backgrounds for the shell and mods screens.
 7. **Refined water**: colour by depth, foam from a CPU-baked shore-distance field and a tunable Schlick fresnel, as the

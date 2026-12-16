@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The prototype's command line runner (tools/PbrPrototype/README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Pbr.Core/Pbr.Core.csproj" />
+    <ProjectReference Include="../Pbr.Upscale/Pbr.Upscale.csproj" />
+    <!-- the remake's current normal generator, as the baseline of the comparison page -->
+    <ProjectReference Include="../../../src/Sadk.Formats/Sadk.Formats.csproj" />
+  </ItemGroup>
+  <!-- the viewer pages, copied next to the output (the UI mode puts ui.html beside its results) -->
+  <ItemGroup>
+    <None Include="../viewer/*.html" Link="viewer/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The native ONNX Runtime, the managed API's version: DirectML (any GPU) on Windows, the CPU build elsewhere. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+  </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
+  </ItemGroup>
+</Project>
