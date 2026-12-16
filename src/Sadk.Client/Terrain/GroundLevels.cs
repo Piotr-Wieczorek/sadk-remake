@@ -51,7 +51,7 @@ public static class GroundLevels
     public readonly record struct Vertex(Vector4 Offsets, Vector4 Extra, Vector4 Stitch0, Vector4 Stitch1)
     {
         /// <summary>
-        /// The floats of a vertex (<see cref="CopyTo"/>).
+        /// The floats of a vertex (<see cref="CopyTo(Span{float})"/>).
         /// </summary>
         public const int Floats = 16;
 
@@ -60,10 +60,20 @@ public static class GroundLevels
         /// </summary>
         public void CopyTo(List<float> into)
         {
-            foreach (var v in new[] { Offsets, Extra, Stitch0, Stitch1 })
-            {
-                into.Add(v.X); into.Add(v.Y); into.Add(v.Z); into.Add(v.W);
-            }
+            Span<float> floats = stackalloc float[Floats];
+            CopyTo(floats);
+            foreach (float f in floats) into.Add(f);
+        }
+
+        /// <summary>
+        /// The four vectors' components in order into <paramref name="into"/> (<see cref="Floats"/> of them).
+        /// </summary>
+        public void CopyTo(Span<float> into)
+        {
+            Offsets.CopyTo(into);
+            Extra.CopyTo(into[4..]);
+            Stitch0.CopyTo(into[8..]);
+            Stitch1.CopyTo(into[12..]);
         }
     }
 
@@ -132,8 +142,9 @@ public static class GroundLevels
         const float eps = 1e-3f;
         static bool Odd(float steps) => ((int)MathF.Round(steps) & 1) == 1;
         // a row: the cells' sample vertices 4 grid steps apart
-        foreach (var (row, side) in new[] { (y0, 2), (y1, 3) })
+        for (int side = 2; side <= 3; side++)
         {
+            int row = side == 2 ? y0 : y1;
             if (MathF.Abs(q.Y - 4 * row) > eps) continue;
             float from = TerrainMesher.Corner(new Cell(x0, row)).X, to = TerrainMesher.Corner(new Cell(x1, row)).X;
             if (q.X < from - eps || q.X > to + eps) continue;
@@ -143,8 +154,9 @@ public static class GroundLevels
         int y = (int)MathF.Floor(q.Y / 4 + eps);
         float t = (q.Y - 4 * y) / 4;
         if (y < y0 || y >= y1 || t < eps || !Odd(t * n)) return -1;
-        foreach (var (column, side) in new[] { (x0, 0), (x1, 1) })
+        for (int side = 0; side <= 1; side++)
         {
+            int column = side == 0 ? x0 : x1;
             var a = TerrainMesher.Corner(new Cell(column, y));
             var b = TerrainMesher.Corner(new Cell(column, y + 1));
             if (MathF.Abs(q.X - (a.X + (b.X - a.X) * t)) <= eps) return side;

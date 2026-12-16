@@ -68,48 +68,60 @@ public static class DecalMeshes
     {
         var g = map.Geometry;
         var chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
-        int finest = chain.Resolutions[0];
-        var mode = chain.Mode;
-        var surface = g.Surface;
         var world = positions.Select(p => toWorld * p).ToArray();
         var turned = normals.Select(n => toWorld.Basis * n).ToArray();
         var box = positions.Count > 0 ? GroundDecal.WorldBox(positions, toWorld) : new Aabb();
-        var lattice = finest == TerrainLayer.FineResolution ? null : Lattice(surface, finest);
         return WorkerJob<DecalGeometry>.Start(GodotTerrainWorkers.Shared, "ground decal", () =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            Func<Vector3, float> height = finest == TerrainLayer.FineResolution
-                ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
-                : p => LevelHeight(surface, finest, mode, p);
-            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
-                height,
-                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                lattice), turned, box);
-            geometry = geometry with { Levels = LevelsOf(g, chain, geometry.Positions) };
+            var geometry = Lay(g, chain, clip, world, uvs, turned, box);
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
     }
 
     /// <summary>
+    /// <see cref="LayOnWorker"/>'s laying on the calling thread: the decal's world positions (<paramref name="world"/>, three per
+    /// triangle), texture coordinates, normals turned by the world matrix's 3 × 3 and world box, laid on the chain's finest
+    /// level with every level's offsets. Thread-safe: it reads the geometry only.
+    /// </summary>
+    public static DecalGeometry Lay(MapGeometry g, TerrainLodChain chain, DecalClipMode clip, IReadOnlyList<Vector3> world,
+        IReadOnlyList<Vector2> uvs, IReadOnlyList<Vector3> turned, Aabb box)
+    {
+        int finest = chain.Resolutions[0];
+        var mode = chain.Mode;
+        var surface = g.Surface;
+        var lattice = finest == TerrainLayer.FineResolution ? null : Lattice(surface, finest);
+        Func<Vector3, float> height = finest == TerrainLayer.FineResolution
+            ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
+            : p => LevelHeight(surface, finest, mode, p);
+        var geometry = GroundDecal.Build(world, uvs, new DecalGround(
+            b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
+            height,
+            (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
+            lattice), turned, box);
+        return geometry with { Levels = LevelsOf(g, chain, geometry.Positions) };
+    }
+
+    /// <summary>
     /// What the vertices of a decal laid on the chain's finest level carry to follow the level drawn under them
     /// (<see cref="GroundLevels.At"/>): each level's offset taken from the finest level's, where the vertex lies. Thread-safe.
     /// </summary>
-    public static float[] LevelsOf(MapGeometry g, TerrainLodChain chain, IReadOnlyList<Vector3> positions)
+    public static GroundLevelArrays LevelsOf(MapGeometry g, TerrainLodChain chain, IReadOnlyList<Vector3> positions)
     {
-        var levels = new List<float>(GroundLevels.Vertex.Floats * positions.Count);
-        foreach (var p in positions)
+        var levels = new GroundLevelArrays(positions.Count);
+        for (int i = 0; i < positions.Count; i++)
         {
+            var p = positions[i];
             var v = g.LevelsAt(chain, p.X, p.Z);
             float laid = v.Offsets.X;
-            (v with
+            levels.Set(i, v with
             {
                 Offsets = v.Offsets - new System.Numerics.Vector4(laid),
                 Extra = v.Extra with { X = v.Extra.X - laid },
-            }).CopyTo(levels);
+            });
         }
-        return levels.ToArray();
+        return levels;
     }
 
     // the height of a terrain level at a point, as the terrain draws it
@@ -195,7 +207,7 @@ public static class DecalMeshes
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
         var flags = (Mesh.ArrayFormat)0;
-        var (below, above) = GroundLevelMeshes.Add(arrays, geometry.Levels, geometry.Positions.Length, ref flags);
+        var (below, above) = geometry.Levels is { } levels ? GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
         var mesh = new ArrayMesh { ResourceName = name };
         MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);

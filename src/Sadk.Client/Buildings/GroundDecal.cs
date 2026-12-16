@@ -11,11 +11,10 @@ public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[]
     public int TriangleCount => Positions.Length / 3;
 
     /// <summary>
-    /// Per vertex what it carries to follow the terrain level drawn under it (<see cref="Terrain.GroundLevels.Vertex"/>, its
-    /// <see cref="Terrain.GroundLevels.Vertex.Floats"/> floats in order), the offsets taken from the level it was laid on; empty: it stays
-    /// where it was laid.
+    /// Per vertex what it carries to follow the terrain level drawn under it (<see cref="Terrain.GroundLevels.Vertex"/>, in the
+    /// mesh's four custom arrays), the offsets taken from the level it was laid on; null: it stays where it was laid.
     /// </summary>
-    public float[] Levels { get; init; } = Array.Empty<float>();
+    public Terrain.GroundLevelArrays? Levels { get; init; }
 }
 
 /// <summary>
@@ -143,10 +142,15 @@ public static class GroundDecal
     public static DecalGeometry Build(IReadOnlyList<Vector3> triangles, IReadOnlyList<Vector2> uvs, DecalGround ground,
         IReadOnlyList<Vector3>? normals = null, Aabb? bounds = null)
     {
-        var pos = new List<Vector3>();
-        var uv = new List<Vector2>();
-        var nrm = new List<Vector3>();
-        var source = new List<DecalTriangle>();
+        var pos = buildPositions ??= new List<Vector3>();
+        var uv = buildUvs ??= new List<Vector2>();
+        var nrm = buildNormals ??= new List<Vector3>();
+        var source = buildSource ??= new List<DecalTriangle>();
+        var list = buildList ??= new List<DecalTriangle>();
+        pos.Clear();
+        uv.Clear();
+        nrm.Clear();
+        source.Clear();
         for (int t = 0; t + 2 < triangles.Count; t += 3)
             source.Add(new DecalTriangle
             {
@@ -160,7 +164,6 @@ public static class GroundDecal
         // last collected first and the mesh's triangles are clipped and kept in reverse order
         source.Reverse();
         var terrain = ground.Triangles(box);
-        var list = new List<DecalTriangle>();
         var planes = new DecalPlane[3];
         for (int ti = terrain.Count - 1; ti >= 0; ti--)
         {
@@ -191,6 +194,11 @@ public static class GroundDecal
         }
         return new DecalGeometry(pos.ToArray(), uv.ToArray(), nrm.ToArray());
     }
+
+    // the lists a lay reuses, one set per thread (a lay runs on one worker thread); only the finished arrays are new
+    [ThreadStatic] static List<Vector3>? buildPositions, buildNormals;
+    [ThreadStatic] static List<Vector2>? buildUvs;
+    [ThreadStatic] static List<DecalTriangle>? buildSource, buildList;
 
     /// <summary>
     /// The world box of a mesh placed by a matrix as <c>GroundDecalMesh::Build</c> S 006da2a0 takes it: the box of the model's
@@ -329,71 +337,91 @@ public static class GroundDecal
     /// </summary>
     public static void SplitAlong(List<DecalTriangle> list, DecalLattice lattice)
     {
-        var parts = new List<DecalTriangle>(list.Count);
-        foreach (var f in new[] { lattice.Rows, lattice.Rising, lattice.Falling })
+        var parts = splitParts ??= new List<DecalTriangle>();
+        var rest = splitRest ??= new List<DecalTriangle>();
+        var above = splitAbove ??= new List<DecalTriangle>();
+        for (int family = 0; family < 3; family++)
         {
+            var f = family == 0 ? lattice.Rows : family == 1 ? lattice.Rising : lattice.Falling;
             parts.Clear();
-            foreach (var t in list) SplitByLines(t, f, lattice.Spacing, parts);
+            foreach (var t in list) SplitByLines(t, f, lattice.Spacing, parts, rest, above);
             list.Clear();
             list.AddRange(parts);
         }
     }
 
+    // the lists the lattice cut reuses, one set per thread (a lay runs on one worker thread; the cut holds the pieces of
+    // one terrain triangle at a time, a few hundred at most)
+    [ThreadStatic] static List<DecalTriangle>? splitParts, splitRest, splitAbove;
+
     // How close to a line (in lattice steps) a corner counts as on it: no sliver is cut off there.
     const float OnLine = 1e-4f;
 
-    // one triangle cut by every line of one family that crosses it, from the lowest line up
-    static void SplitByLines(DecalTriangle t, Vector3 f, float spacing, List<DecalTriangle> output)
+    // a point's place across one line family, in lattice steps
+    static float Across(Vector3 f, float spacing, Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / spacing;
+
+    // one triangle cut by every line of one family that crosses it, from the lowest line up; rest and above are scratch
+    static void SplitByLines(in DecalTriangle t, Vector3 f, float spacing, List<DecalTriangle> output, List<DecalTriangle> rest,
+        List<DecalTriangle> above)
     {
-        float F(Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / spacing;
-        float lo = MathF.Min(F(t.P0), MathF.Min(F(t.P1), F(t.P2))), hi = MathF.Max(F(t.P0), MathF.Max(F(t.P1), F(t.P2)));
-        var rest = new List<DecalTriangle> { t };
-        var above = new List<DecalTriangle>();
+        float a0 = Across(f, spacing, t.P0), a1 = Across(f, spacing, t.P1), a2 = Across(f, spacing, t.P2);
+        float lo = MathF.Min(a0, MathF.Min(a1, a2)), hi = MathF.Max(a0, MathF.Max(a1, a2));
+        rest.Clear();
+        rest.Add(t);
         for (float line = MathF.Floor(lo + OnLine) + 1; line < hi - OnLine; line++)
         {
             above.Clear();
-            foreach (var r in rest) Cut(r, p => F(p) - line, output, above);
+            foreach (var r in rest) Cut(r, f, spacing, line, output, above);
             (rest, above) = (above, rest);
         }
         output.AddRange(rest);
     }
 
-    // a triangle cut by the line where d is 0 into the polygon below it and the one above it, each fanned into triangles
-    static void Cut(DecalTriangle t, Func<Vector3, float> d, List<DecalTriangle> below, List<DecalTriangle> above)
+    // a corner of a piece being cut
+    struct Corner
+    {
+        public Vector3 P, N;
+        public Vector2 U;
+    }
+
+    // a triangle cut by the line where its place across the family equals line into the polygon below it and the one above it,
+    // each fanned into triangles
+    static void Cut(in DecalTriangle t, Vector3 f, float spacing, float line, List<DecalTriangle> below, List<DecalTriangle> above)
     {
         Span<float> dist = stackalloc float[3];
         for (int i = 0; i < 3; i++)
         {
-            dist[i] = d(t.P(i));
+            dist[i] = Across(f, spacing, t.P(i)) - line;
             if (MathF.Abs(dist[i]) < OnLine) dist[i] = 0;
         }
         if (dist[0] <= 0 && dist[1] <= 0 && dist[2] <= 0) { below.Add(t); return; }
         if (dist[0] >= 0 && dist[1] >= 0 && dist[2] >= 0) { above.Add(t); return; }
-        var lo = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
-        var hi = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
+        // a side holds at most its corners and the two crossings: four
+        Span<Corner> lo = stackalloc Corner[4], hi = stackalloc Corner[4];
+        int nlo = 0, nhi = 0;
         for (int i = 0; i < 3; i++)
         {
             int j = (i + 1) % 3;
-            var v = (t.P(i), t.N(i), t.U(i));
-            if (dist[i] <= 0) lo.Add(v);
-            if (dist[i] >= 0) hi.Add(v);
+            var v = new Corner { P = t.P(i), N = t.N(i), U = t.U(i) };
+            if (dist[i] <= 0) lo[nlo++] = v;
+            if (dist[i] >= 0) hi[nhi++] = v;
             if (dist[i] * dist[j] < 0)
             {
                 float s = dist[i] / (dist[i] - dist[j]);
-                var x = (Lerp(t.P(i), t.P(j), s), Lerp(t.N(i), t.N(j), s), Lerp(t.U(i), t.U(j), s));
-                lo.Add(x);
-                hi.Add(x);
+                var x = new Corner { P = Lerp(t.P(i), t.P(j), s), N = Lerp(t.N(i), t.N(j), s), U = Lerp(t.U(i), t.U(j), s) };
+                lo[nlo++] = x;
+                hi[nhi++] = x;
             }
         }
-        Fan(lo, below);
-        Fan(hi, above);
+        Fan(lo[..nlo], below);
+        Fan(hi[..nhi], above);
     }
 
-    static void Fan(List<(Vector3 P, Vector3 N, Vector2 U)> polygon, List<DecalTriangle> output)
+    static void Fan(ReadOnlySpan<Corner> polygon, List<DecalTriangle> output)
     {
-        for (int k = 1; k + 1 < polygon.Count; k++)
+        for (int k = 1; k + 1 < polygon.Length; k++)
         {
-            var (a, b, c) = (polygon[0], polygon[k], polygon[k + 1]);
+            Corner a = polygon[0], b = polygon[k], c = polygon[k + 1];
             output.Add(new DecalTriangle { P0 = a.P, P1 = b.P, P2 = c.P, N0 = a.N, N1 = b.N, N2 = c.N, U0 = a.U, U1 = b.U, U2 = c.U });
         }
     }

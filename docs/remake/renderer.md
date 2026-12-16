@@ -1030,18 +1030,20 @@ show the 1.5-unit facets.
   sawmill's plot and house base stays within 0.002 units at every eye position and detail (`KeptGroundTests`: the
   per-vertex blend). Keeping the finest level instead (n = 16 at Very high) cost 1.8 times the GPU time of the whole
   terrain with the eye far away on `MP_6P_ship_ahoi`'s 59 kept blocks.
-- **A house's base over sloping ground** [implemented, sadk-remake]. The original levels the radius-2 vertex disk around a
-  building's anchor (`Bulldozing::Begin` S 00568040, `LevelVertexDisk` S 00674100) and a size-4 type's six neighbour
-  cells; a wider house (the mines) stands on more than that, and its base, 0.05 below its floor, floats above the
-  original's own fine triangles on its downhill side: the Bavarian iron mine on `MP_6P_ship_ahoi` by 0.25 to 0.64 units at
-  every detail, the faithful one included, the eye on it, so the view passes under it from below. The heights are the
-  simulation's; the building shaders (`buildings/base.gdshaderinc`: the house, construction frame and ruin shaders) pull
-  every vertex below 0.05 in model height that lies above the ground down to 0.02 under it, by at most 1 unit, from the
-  terrain's heights texture (`terrain/surface.gdshaderinc`, `sadk_ground_height`: the lower of the fine grid's flat
-  triangle and, at the refined details, the smooth patch, so the base meets whichever level is drawn). Where the ground
-  there lies under the water level (a jetty, stilts) and without a shown terrain the model stays as it is; the
-  construction cut goes by the model's own height. Seen in first person below the mine: the posts and the rock reach the
-  slope.
+- **A house's base over sloping ground** [implemented, sadk-remake]. A plot's levelling (`Bulldozing::Begin` S 00568040,
+  `LevelVertexDisk` S 00674100, `village.levelPlot`) levels the anchor's vertex disk, about the anchor's own cell, and for
+  a large type the six neighbour cells; a house on a one-cell plot stands on more (bases reaching 3.6 to 5.4 units, the
+  cell about 3), and its base, 0.05 below its floor, floats above the neighbour cells' ground on its downhill side: on the
+  legal sites of nine multiplayer maps a mine's by up to 3.25 units (median 0.5; the medium and small houses' bases sink
+  below the ground), so the view passes under it from below. Levelling all of it would level the neighbour cells (the
+  entrance flag's, the streets' beside it, the next house's edge), so the simulation keeps the original's plot. The
+  building shaders (`buildings/base.gdshaderinc`: the house, construction frame and ruin shaders) pull every vertex below
+  0.05 in model height that lies above the ground down to 0.02 under it, by at most 3.5 units, from the terrain's heights
+  texture (`terrain/surface.gdshaderinc`, `sadk_ground_height`: the lower of the fine grid's flat triangle and, at the
+  refined details, the smooth patch, so the base meets whichever level is drawn). The mines' bases are rock, which the
+  pull lengthens without a visible stretch. Where the ground there lies under the water level (a jetty, stilts) and
+  without a shown terrain the model stays as it is; the construction cut goes by the model's own height. Seen in first
+  person below the mines on MP_6P_ship_ahoi and MP_6P_middle_of_nowhere.
 - **Layers laid on the ground follow the drawn level** [implemented, sadk-remake]. The streets, their crossings and door
   paths, the street previews and the ground decals (§13.1) are laid once on the drawn surface, while every block is drawn at its level, stitched
   and (refined) blended into the next level: a coarser level lies above the surface over concave ground (on
@@ -1344,8 +1346,23 @@ average near and 0.00 to 0.02 far, with 0.14 to 0.15 % of the pixels by more tha
 
 Zoomed out the terrain costs up to 1.15 times the patch meshes' GPU time: the depth, shadow and mirror passes place
 every vertex on the surface again. Keeping the finest level under the plots (n = 16 at Very high) instead of the fine
-grid cost 1.8 times the whole terrain's GPU time zoomed out (59 kept blocks). [TODO] measure the depth, shadow and mirror
-passes apart.
+grid cost 1.8 times the whole terrain's GPU time zoomed out (59 kept blocks).
+
+The terrain's passes apart (2026-12-16, the same machine and map, the terrain shown alone, single runs; the main view's
+GPU time and the water mirror's, which the stats line reports apart):
+
+| GPU time | Faithful near / far | Very high near / far |
+|---|---|---|
+| main view | 30.9 / 17.2 ms | 47.0 / 21.1 ms |
+| of it the shadows (main view with them off) | 6.3 / 0.3 ms | 7.7 / 1.3 ms |
+| the water mirror | 3.0 / 1.1 ms | 11.0 / 0.9 ms |
+
+The water itself costs nothing measurable here (the same times with it hidden). Zoomed out the main view draws 128,000
+triangles at the faithful look and still takes 17 ms: it is bound by the pixels (the runs drawn over each other, the
+per-pixel normals and light), not by the vertices. The mirror draws the terrain with the main view's levels, so near the
+eye at Very high it costs 11 ms for a picture the water blurs. [TODO] a mirror terrain at one coarse level everywhere (one
+more instance list per batch on a render layer only the mirror camera sees, made at the map's show and on map changes; no
+stitch between levels), about 8 ms near at Very high.
 
 ## 11. Water, border, sky, environment [draft]
 
@@ -1635,7 +1652,10 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   clipped pieces along its lattice (`DecalLattice`) and lays them on it (`TerrainSurface.LevelHeight`), so each piece lies
   in one drawn triangle; every vertex carries its offsets from that level to the others (`DecalMeshes.LevelsOf`,
   `GroundLevels`), and the decal shader moves it onto the level drawn under it, as the streets' (§10.3 "Layers laid on
-  the ground"), so it needs no depth bias [implemented]. The terrain keeps the ground under the decal's box from
+  the ground"), so it needs no depth bias [implemented]. A lay makes only its finished arrays (positions, texture
+  coordinates, normals, the four custom arrays the mesh takes as they are, `GroundLevelArrays`): the lattice cut and the
+  clip reuse their lists per worker thread (a house's decal at Very high, 13,563 triangles, 3.8 MB a lay, 28 MB before;
+  `DecalLayTests`). The terrain keeps the ground under the decal's box from
   coarsening past the fine grid (§10.3 "Kept ground"). The harbour places' plots are claimed the same way. The faithful
   look keeps the original's plot on the fine triangles, moved onto the faithful level drawn under it.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of

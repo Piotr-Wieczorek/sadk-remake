@@ -305,7 +305,7 @@ original) [TODO].
 **Open today** [known]: the production cycle (`village.production`, `src/Sadk.Simulation/Village/ProductionCycle.cs:35`) and
 the settler orders (`village.orders`) as stacked pieces; the carriers' decisions (`transport.nextHop`,
 `transport.flagAdmission`, `transport.choosePackage`, `carrier.street`, `transport.returnDepot`); the rules
-`production.productAmount`, `transport.groupMembership`, `transport.flagOverflow`, `village.placeBuilding`,
+`production.productAmount`, `transport.groupMembership`, `transport.flagOverflow`, `village.placeBuilding`, `village.levelPlot`,
 `construction.builderFinished`, `movement.stepSpeed`, `map.patternFlush`; `[PlacementRule]`, `[WorkBehaviour]`,
 `[JobStepKind]`; the stock, hit-point, construction, order, territory, deposit and ground-resource operations. Already
 possible without new surface: good priorities per carrier (`transport.choosePackage`), trade between allies (the stock
