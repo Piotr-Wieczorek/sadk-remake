@@ -2548,8 +2548,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `DoodadSection` (since 0.3), `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3),
   `ObjectData` (since 0.3), `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3),
   `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3),
-  `ObjectsTab` (since 0.3), `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ScatterPreset` (since 0.3),
-  `ScatterPresets` (since 0.3), `ShipSection` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+  `ObjectsTab` (since 0.3), `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ShipSection` (since 0.3),
+  `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
 - `Core.MapEditor.Resize`: `MapResize` (since 0.3), `ObjectRule` (since 0.3), `ResizeNote` (since 0.3),
   `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
   `ResourceRule` (since 0.3)

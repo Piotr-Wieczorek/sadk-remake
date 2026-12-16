@@ -124,7 +124,7 @@ und Radius und Wahrscheinlichkeit des Werkzeugs bestimmen, wie viel. Ein Pinsel 
 Stärke, den Anteil der Plätze im Kreis, die einen ihrer Einträge bekommen, und jeder Eintrag hat ein Gewicht gegenüber den anderen Einträgen seiner Kategorie.
 
 Die Pinselliste ist in Gruppen geordnet, jede nach Namen sortiert: zuerst die Pinsel, die das Spiel mitbringt (Boden, Felsen und Steine, Tiere,
-Wälder und Bäume, Wasser und Küste, Wiesen und Pflanzen), dann die Vorgaben des Originals, die Pinsel der Mods und deine eigenen. Das **Biom** oben
+Wälder und Bäume, Wasser und Küste, Wiesen und Pflanzen), dann die Pinsel der Mods und deine eigenen. Das **Biom** oben
 zeigt nur die Pinsel dieser Landschaft, dasselbe Biom wie im Reiter Objekte, und das Suchfeld findet einen Pinsel nach Name oder Gruppe.
 
 ![Der Modus Pinsel](pictures/de/mode-brushes.jpg)

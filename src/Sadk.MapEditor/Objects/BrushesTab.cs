@@ -44,12 +44,12 @@ public static class BrushGroups
 }
 
 /// <summary>
-/// The left panel's Brushes tab (docs/remake/map-editor.md §4.2): the brush list (the original's scatter presets, the mods' and the
-/// user's brushes) in groups, each group's brushes by name, narrowed by the object list's biome (the drop-down at the top, shared
-/// with the Objects tab) and a search (<see cref="BrushListing"/>); New, Duplicate and Delete (Reset for the user's changed copy of
-/// the game's or a mod's brush), and what the chosen brush paints, per category its strength and entries. A brush is changed in the
-/// brush editor (Edit, Brush editor, Ctrl + B; a double click on a brush; <see cref="Brushes.BrushEditor"/>), beside the object
-/// list. Choosing a brush sets <see cref="EditorPick.Brush"/> and switches to the Brushes mode.
+/// The left panel's Brushes tab (docs/remake/map-editor.md §4.2): the brush list (the mods' brushes, core.mapeditor's among them,
+/// and the user's) in groups, each group's brushes by name, narrowed by the object list's biome (the drop-down at the top, shared
+/// with the Objects tab) and a search (<see cref="BrushListing"/>); New, Duplicate and Delete (Reset for the user's changed copy
+/// of the game's or a mod's brush), and what the chosen brush paints, per category its strength and entries. A brush is changed
+/// in the brush editor (Edit, Brush editor, Ctrl + B; a double click on a brush; <see cref="Brushes.BrushEditor"/>), beside the
+/// object list. Choosing a brush sets <see cref="EditorPick.Brush"/> and switches to the Brushes mode.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed partial class BrushesTab : VBoxContainer

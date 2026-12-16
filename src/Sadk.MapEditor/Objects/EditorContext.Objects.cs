@@ -20,7 +20,7 @@ public sealed partial class EditorContext
     public ObjectData ObjectData => objectData ??= ObjectData.Read(Render.Vfs);
 
     /// <summary>
-    /// The brush list (map-editor.md §4.2): the original's scatter presets, the mods' brushes and the user's
+    /// The brush list (map-editor.md §4.2): the mods' brushes and the user's
     /// (<c>&lt;user data&gt;/mapeditor/brushes/</c>). The chosen brush follows a brush of the user's that moves to the id of its
     /// new name (<see cref="BrushStore.Moved"/>).
     /// </summary>

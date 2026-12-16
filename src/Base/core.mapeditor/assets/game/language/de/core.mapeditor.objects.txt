@@ -61,11 +61,9 @@
 !core.mapeditor.brushes.copyof	{0} (Kopie)
 !core.mapeditor.brushes.delete	Löschen
 !core.mapeditor.brushes.cannotdelete	Ein Pinsel des Spiels oder eines Mods lässt sich nicht löschen (nur deine geänderte Kopie davon)
-!core.mapeditor.brushes.source.original	Original
 !core.mapeditor.brushes.source.mod	Mod
 !core.mapeditor.brushes.source.user	deiner
 !core.mapeditor.brushes.search	Pinsel nach Name oder Gruppe suchen…
-!core.mapeditor.brushes.group.original	Vorgaben des Originals
 !core.mapeditor.brushes.group.mods	Pinsel der Mods
 !core.mapeditor.brushes.group.yours	Deine Pinsel
 !core.mapeditor.brushes.group.forests	Wälder und Bäume

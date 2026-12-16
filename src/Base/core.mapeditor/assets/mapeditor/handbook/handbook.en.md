@@ -126,7 +126,7 @@ and the tool's radius and probability say how much. A brush has categories (tree
 strength, the share of places inside the circle that get one of its entries, and each entry has a weight against the other entries of its category.
 
 The brush list comes in groups, each sorted by name: first the brushes the game brings (animals, forests and trees, ground, meadows and
-plants, rocks and stones, water and coast), then the original's presets, the mods' brushes and your own. The **biome** at the top shows
+plants, rocks and stones, water and coast), then the mods' brushes and your own. The **biome** at the top shows
 only the brushes of that landscape, the same biome as in the Objects tab, and the search field finds a brush by its name or group.
 
 ![The Brushes mode](pictures/mode-brushes.jpg)

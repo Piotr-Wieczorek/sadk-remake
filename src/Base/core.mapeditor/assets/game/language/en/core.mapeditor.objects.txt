@@ -61,11 +61,9 @@
 !core.mapeditor.brushes.copyof	{0} (copy)
 !core.mapeditor.brushes.delete	Delete
 !core.mapeditor.brushes.cannotdelete	A brush of the game or of a mod cannot be deleted (only your changed copy of it)
-!core.mapeditor.brushes.source.original	original
 !core.mapeditor.brushes.source.mod	mod
 !core.mapeditor.brushes.source.user	yours
 !core.mapeditor.brushes.search	Find a brush by name or group…
-!core.mapeditor.brushes.group.original	The original's presets
 !core.mapeditor.brushes.group.mods	Mods' brushes
 !core.mapeditor.brushes.group.yours	Your brushes
 !core.mapeditor.brushes.group.forests	Forests and trees

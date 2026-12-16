@@ -10,9 +10,8 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.MapEditor;
 
 /// <summary>
-/// The brush list (docs/remake/map-editor.md §4.2): the original's scatter presets read from <c>scripts\editor\scatter.lua</c> as
-/// the first brushes (the <c>editor</c> table's scatter functions, map-editor-devtools.md §3.8), a brush's file, and the user's
-/// brushes kept in their folder.
+/// The brush list (docs/remake/map-editor.md §4.2): the mods' brushes (core.mapeditor's 68 among them; the original's scatter
+/// presets of <c>scripts\editor\scatter.lua</c> are not brushes), a brush's file, and the user's brushes kept in their folder.
 /// </summary>
 public sealed class BrushTests(ITestOutputHelper output) : IDisposable
 {
@@ -24,59 +23,17 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
-    /// The shipped script makes five presets (Stones, Trees, Grass, Cactus, Animals) of the size 7 (<c>EditorSetting</c>'s default,
-    /// S 00605c60), each element and pattern with the weight 0.2; a name is found by display name in the original's table order
-    /// (<c>FindIdByNameAnyTable</c> S 00546100), so "stone01" is the doodad; the four names no entry has (stone05 .. stone08) are
-    /// left out and listed.
+    /// The installation's <c>scatter.lua</c> (the original editor's five scatter presets: Stones, Trees, Grass, Cactus, Animals) is
+    /// not read as brushes: the tester asked for them to go (sadk-remake issue 2), core.mapeditor's brushes cover them.
     /// </summary>
     [Fact]
-    public void TheScatterPresetsAreTheFirstBrushes()
+    public void TheOriginalsScatterPresetsAreNoBrushes()
     {
         if (!MatchKit.Available) return;
-        var log = new List<string>();
-        var brushes = ScatterPresets.Read(MatchKit.Vfs, MatchKit.Registry, log.Add);
-        foreach (var b in brushes) output.WriteLine($"{b.Id}: {string.Join(", ", b.Entries.Select(e => $"{e.Kind}:{e.Key}"))}");
-        Assert.Equal(new[] { "original.stones", "original.trees", "original.grass", "original.cactus", "original.animals" }, brushes.Select(b => b.Id));
-        Assert.All(brushes, b =>
-        {
-            Assert.Equal(BrushForm.Scatter, b.Form);
-            Assert.Equal(Brush.DefaultSize, b.Size);
-            Assert.Equal(BrushSource.Original, b.Source);
-            Assert.All(b.Entries, e => Assert.Equal(0.2f, e.Weight));
-        });
-        var trees = brushes[1];
-        Assert.Equal(10, trees.Entries.Count(e => e.Kind == BaseKinds.Deposit));
-        Assert.Equal(8, trees.Entries.Count(e => e.Kind == BaseKinds.Pattern));
-        Assert.All(brushes[0].Entries, e => Assert.Equal(BaseKinds.Doodad, e.Kind));
-        Assert.Equal(4, brushes[0].Entries.Count);
-        Assert.All(brushes[4].Entries, e => Assert.Equal(BaseKinds.Animal, e.Kind));
-        var warning = Assert.Single(log);
-        Assert.Contains("'stone05', 'stone06', 'stone07', 'stone08'", warning);
-    }
-
-    /// <summary>
-    /// <c>editor.scatter_addElement</c> S 00609e80 lists an element once; <c>scatter_removeElement</c> S 00609fd0 takes it out;
-    /// <c>scatter_setSize</c> sets the size; preset names are compared without case.
-    /// </summary>
-    [Fact]
-    public void TheScatterFunctionsRecordAsTheOriginals()
-    {
-        if (!MatchKit.Available) return;
-        var script = """
-            editor.scatter_addElement("Mix", "BirchA", 0.5)
-            editor.scatter_addElement("mix", "BirchA", 0.1)
-            editor.scatter_addElement("MIX", "FirA", 0.3)
-            editor.scatter_addPattern("Mix", "meadow", 1)
-            editor.scatter_removeElement("Mix", "FirA")
-            editor.scatter_setSize("Mix", 11)
-            """u8;
-        var brushes = ScatterPresets.Read(script, MatchKit.Registry, _ => { });
-        var b = Assert.Single(brushes);
-        Assert.Equal("original.mix", b.Id);
-        Assert.Equal(11, b.Size);
-        Assert.Equal(2, b.Entries.Count);
-        Assert.Equal((BaseKinds.Deposit, 0.5f), (b.Entries[0].Kind, b.Entries[0].Weight));
-        Assert.Equal(BaseKinds.Pattern, b.Entries[1].Kind);
+        Assert.NotNull(MatchKit.Vfs.Find("game/scripts/editor/scatter.lua"));
+        var store = BrushStore.Load(MatchKit.Vfs, MatchKit.Registry, folder, _ => { });
+        Assert.DoesNotContain(store.All, b => b.Id.StartsWith("original.", StringComparison.Ordinal));
+        Assert.DoesNotContain(store.All, b => b.Name is "Stones" or "Trees" or "Grass" or "Cactus" or "Animals");
     }
 
     /// <summary>
@@ -108,21 +65,21 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// The user's brushes are files in their folder: a new brush and a duplicate are kept there and read again with the list; a
-    /// changed original preset becomes the user's copy, which wins, and deleting the copy brings the original back; an original
-    /// brush itself cannot be deleted.
+    /// changed mod's brush becomes the user's copy, which wins, and deleting the copy brings the mod's back; a mod's brush itself
+    /// cannot be deleted.
     /// </summary>
     [Fact]
     public void TheUsersBrushesAreKeptInTheirFolder()
     {
-        if (!MatchKit.Available) return;
-        var store = BrushStore.Load(MatchKit.Vfs, MatchKit.Registry, folder, _ => { });
-        int originals = store.All.Count;
+        using var vfs = TreesMod();
+        var store = Empty(folder, vfs);
+        int shipped = store.All.Count;
         var made = store.Create("My brush");
         made.Entries.Add(new BrushEntry(BaseKinds.Deposit, "tree_02", 1));
         store.Save(made);
         var copy = store.Duplicate(made, "My brush 2");
         Assert.NotEqual(made.Id, copy.Id);
-        var trees = store.Get("original.trees")!;
+        var trees = store.Get("mymod.trees")!;
         Assert.False(store.Delete(trees));
         Assert.False(store.IsChangedCopy(trees));
         trees.Size = 12;
@@ -130,24 +87,24 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(BrushSource.User, trees.Source);
         Assert.True(store.IsChangedCopy(trees));
         Assert.False(store.IsChangedCopy(made));
-        Assert.Equal(Brush.DefaultSize, store.Below("original.trees")!.Size);
+        Assert.Equal(Brush.DefaultSize, store.Below("mymod.trees")!.Size);
 
-        var again = BrushStore.Load(MatchKit.Vfs, MatchKit.Registry, folder, _ => { });
-        Assert.Equal(originals + 2, again.All.Count);
+        var again = Empty(folder, vfs);
+        Assert.Equal(shipped + 2, again.All.Count);
         Assert.Equal(new BrushEntry(BaseKinds.Deposit, "tree_02", 1), Assert.Single(again.Get(made.Id)!.Entries));
         Assert.NotNull(again.Get(copy.Id));
-        var changed = again.Get("original.trees")!;
+        var changed = again.Get("mymod.trees")!;
         Assert.Equal((12, BrushSource.User), (changed.Size, changed.Source));
         Assert.True(again.Delete(changed));
-        var restored = again.Get("original.trees")!;
-        Assert.Equal((Brush.DefaultSize, BrushSource.Original), (restored.Size, restored.Source));
+        var restored = again.Get("mymod.trees")!;
+        Assert.Equal((Brush.DefaultSize, BrushSource.Mod), (restored.Size, restored.Source));
         Assert.True(again.Delete(again.Get(copy.Id)!));
         Assert.Null(again.Get(copy.Id));
         Assert.Equal(made.Id + ".xml", Path.GetFileName(Assert.Single(Directory.GetFiles(folder, "*.xml"))));
     }
 
     /// <summary>
-    /// A mod ships brushes as <c>mapeditor/brushes/*.xml</c>; one with the id of an original preset covers it.
+    /// A mod ships brushes as <c>mapeditor/brushes/*.xml</c>.
     /// </summary>
     [Fact]
     public void AModsBrushesJoinTheList()
@@ -167,6 +124,18 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
 
     static BrushStore Empty(string folder, VirtualFileSystem? vfs = null) =>
         BrushStore.Load(vfs ?? new VirtualFileSystem(), new Sadk.Engine.Registry.Registry(), folder, _ => { });
+
+    // a mod with one brush, "mymod.trees" of the scatter form and the default size, beside the user folder
+    VirtualFileSystem TreesMod()
+    {
+        var mod = Path.Combine(folder, "treesmod");
+        Directory.CreateDirectory(Path.Combine(mod, "mapeditor", "brushes"));
+        File.WriteAllText(Path.Combine(mod, "mapeditor", "brushes", "trees.xml"),
+            """<Brushes><Brush id="mymod.trees" name="Trees" form="scatter"><Entry kind="deposit" key="tree_01" weight="0.2"/></Brush></Brushes>""");
+        var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("mymod", mod));
+        return vfs;
+    }
 
     /// <summary>
     /// A name as the part of an id: lower case, every run of other characters one <c>_</c>, none at the ends.
@@ -216,12 +185,12 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(new[] { "user.mushrooms", "user.mushrooms_2" }, again.All.Select(x => x.Id).Order(StringComparer.Ordinal));
         Assert.All(again.All, x => Assert.Equal("Mushrooms", x.Name));
 
-        if (!MatchKit.Available) return;
-        var full = BrushStore.Load(MatchKit.Vfs, MatchKit.Registry, folder, _ => { });
-        var trees = full.Get("original.trees")!;
+        using var vfs = TreesMod();
+        var full = Empty(folder, vfs);
+        var trees = full.Get("mymod.trees")!;
         trees.Name = "My trees";
         full.Save(trees);
-        Assert.Equal("original.trees", trees.Id);
+        Assert.Equal("mymod.trees", trees.Id);
         Assert.True(full.IsChangedCopy(trees));
     }
 
@@ -270,7 +239,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         foreach (var language in new[] { "en", "de" })
         {
             var texts = File.ReadAllText(Path.Combine(assets, "game", "language", language, "core.mapeditor.objects.txt"));
-            Assert.All(groups.Append("original").Append("mods").Append("yours"), g => Assert.Contains($"!core.mapeditor.brushes.group.{g}\t", texts));
+            Assert.All(groups.Append("mods").Append("yours"), g => Assert.Contains($"!core.mapeditor.brushes.group.{g}\t", texts));
         }
         if (!MatchKit.Available) return;
         var missing = shipped.SelectMany(b => b.Entries.Where(e => Brush.Resolve(MatchKit.Registry, e) is null).Select(e => $"{b.Id}: {e.Kind} {e.Key}")).ToList();
@@ -305,8 +274,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
             _ => BrushListing.BiomesOf(b, _ => null),
         };
         var all = BrushListing.Groups(store, Biomes, null, "");
-        // the groups in the order of their shown names (the default groups' names are texts of the language)
-        // the named groups by name, then the sources' groups in their own order (here the original's has no brush)
+        // the named groups by name, then the sources' groups in their own order
         Assert.Equal(new[] { "Forests", "Rocks", BrushListing.ModGroup, BrushListing.UserGroup }, all.Select(g => g.Group));
         Assert.Equal(new[] { "Forests", "Rocks", BrushListing.ModGroup, BrushListing.UserGroup }, BrushListing.KnownGroups(store));
         Assert.Equal(new[] { "m.birch", "m.snowfir" }, all.Single(g => g.Group == "Forests").Brushes.Select(b => b.Id));

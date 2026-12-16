@@ -37,9 +37,9 @@ public sealed record BrushEntry(string Kind, string Key, float Weight);
 /// A brush of the brush list (docs/remake/map-editor.md §4.2): its id, its name, the group the list shows it in, the biomes it
 /// belongs to, how it paints, the scatter distance, and what it paints, per category (the object list's section an entry belongs
 /// to: textures, deposits, blocking doodads, doodads, animals, …) which entries and how much of each, and each category's strength
-/// (Spread: the share of the places in the circle that get one of its entries). The original's scatter presets
-/// (<c>scripts\editor\scatter.lua</c>) are the first brushes (<see cref="ScatterPresets"/>); a mod ships brushes as
-/// <c>mapeditor/brushes/*.xml</c>; the user's are kept in the user folder (<see cref="BrushStore"/>), each a file of this form,
+/// (Spread: the share of the places in the circle that get one of its entries). A mod ships brushes as
+/// <c>mapeditor/brushes/*.xml</c> (core.mapeditor its 68; the original's five scatter presets of <c>scripts\editor\scatter.lua</c>
+/// are not brushes, the tester's wish: these cover them); the user's are kept in the user folder (<see cref="BrushStore"/>), each a file of this form,
 /// which a mod can ship as it is:
 /// <code><![CDATA[
 /// <Brush id="mymod.birches" name="Birches" group="Forests" form="spread">
@@ -119,7 +119,7 @@ public sealed class Brush
     public float StrengthOf(string section) => Strengths.TryGetValue(section, out var s) ? s : FullStrength;
 
     /// <summary>
-    /// Where it comes from: the original's presets, a mod, the user.
+    /// Where it comes from: a mod, the user.
     /// </summary>
     public BrushSource Source { get; set; }
 
@@ -179,25 +179,20 @@ public sealed class Brush
 public enum BrushSource
 {
     /// <summary>
-    /// The original's scatter presets.
-    /// </summary>
-    Original,
-
-    /// <summary>
     /// A mod's <c>mapeditor/brushes/*.xml</c> (core.mapeditor's own included).
     /// </summary>
     Mod,
 
     /// <summary>
-    /// The user's, in the user folder (also a changed copy of an original or a mod's brush, which then wins).
+    /// The user's, in the user folder (also a changed copy of a mod's brush, which then wins).
     /// </summary>
     User,
 }
 
 /// <summary>
-/// The brush list (docs/remake/map-editor.md §4.2): the original's scatter presets, the mods' brushes and the user's, the later
-/// covering an earlier one of the same id. The user's are files in <c>&lt;user data&gt;/mapeditor/brushes/</c>, one per brush, so
-/// they can be shared; a changed original or mod brush is kept there as the user's.
+/// The brush list (docs/remake/map-editor.md §4.2): the mods' brushes and the user's, the later covering an earlier one of the same
+/// id. The user's are files in <c>&lt;user data&gt;/mapeditor/brushes/</c>, one per brush, so they can be shared; a changed mod
+/// brush is kept there as the user's.
 /// <para>
 /// A brush of the user's own (<see cref="IsOwn"/>) is named by its name: its id is <c>user.</c> and <see cref="Slug"/> of its name
 /// (with <c>_2</c>, <c>_3</c>, … when another brush has it), its file that id with <c>.xml</c>. Renaming it moves it to such an id
@@ -303,13 +298,12 @@ public sealed class BrushStore
     }
 
     /// <summary>
-    /// The list of an installation: the original's presets, the mods' files, the user's files. A brush of the user's own whose id
+    /// The list of an installation: the mods' files, then the user's files. A brush of the user's own whose id
     /// does not fit its name is moved to one that does (its file renamed).
     /// </summary>
     public static BrushStore Load(VirtualFileSystem vfs, Registry registry, string folder, Action<string> log)
     {
         var store = new BrushStore(folder);
-        foreach (var b in ScatterPresets.Read(vfs, registry, log)) store.Put(b);
         foreach (var e in vfs.EnumerateFiles().Where(e => e.Path.StartsWith(ModFolder, StringComparison.OrdinalIgnoreCase)
                                                           && e.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Path, StringComparer.Ordinal))
             store.Read(() => vfs.Open(e), e.Path, BrushSource.Mod, log);

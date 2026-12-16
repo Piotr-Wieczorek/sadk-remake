@@ -8,8 +8,8 @@ namespace Core.MapEditor.Objects;
 /// brushes by name, narrowed by the object list's biome (<see cref="ObjectChoice.Biome"/>) and a search.
 /// <list type="bullet">
 /// <item><description>A brush's <b>group</b> is its own (<see cref="Brush.Group"/>: core.mapeditor's brushes name theirs, a mod's and
-/// the user's may), else its source's: the original's presets, the mods' brushes, the user's own. The named groups come first, in
-/// the order of their shown names, then the sources' groups in that order, whatever the language.</description></item>
+/// the user's may), else its source's: the mods' brushes, the user's own. The named groups come first, in the order of their shown
+/// names, then the sources' groups in that order, whatever the language.</description></item>
 /// <item><description>Within a group the brushes are in the order of their names, the characters before the first letter or digit
 /// left out (the original's landscape prefixes <c>!!!MED</c>, <c>__Highland</c>, <c>--Snow</c> sort as <c>MED</c>,
 /// <c>Highland</c>, <c>Snow</c>), without case.</description></item>
@@ -24,10 +24,9 @@ namespace Core.MapEditor.Objects;
 public static class BrushListing
 {
     /// <summary>
-    /// The group of a brush of the original's presets, of a mod's brush and of the user's own brush that names none.
+    /// The group of a mod's brush and of the user's own brush that names none.
     /// </summary>
-    public const string OriginalGroup = "!core.mapeditor.brushes.group.original", ModGroup = "!core.mapeditor.brushes.group.mods",
-        UserGroup = "!core.mapeditor.brushes.group.yours";
+    public const string ModGroup = "!core.mapeditor.brushes.group.mods", UserGroup = "!core.mapeditor.brushes.group.yours";
 
     /// <summary>
     /// The group a brush is listed in: its own, else its source's (the user's changed copy of the game's or a mod's brush stays in
@@ -41,7 +40,6 @@ public static class BrushListing
     /// </summary>
     public static string SourceGroupOf(BrushStore store, Brush b) => (store.Below(b.Id)?.Source ?? b.Source) switch
     {
-        BrushSource.Original => OriginalGroup,
         BrushSource.Mod => ModGroup,
         _ => UserGroup,
     };
@@ -123,9 +121,8 @@ public static class BrushListing
     // a named group before the sources' groups, which keep their own order
     static int Rank(string group) => group switch
     {
-        OriginalGroup => 1,
-        ModGroup => 2,
-        UserGroup => 3,
+        ModGroup => 1,
+        UserGroup => 2,
         _ => 0,
     };
 
