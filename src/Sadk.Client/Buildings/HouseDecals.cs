@@ -194,6 +194,9 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     readonly Action<string> report;
     readonly Dictionary<string, HouseDecalMesh?> meshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<HouseDecalMesh, Picture> pictures = new(ReferenceEqualityComparer.Instance);
+    // the textures' texels, read once for every picture made from them, as PlotCover keeps its alpha per texture: GROUND meshes
+    // share their texture (on MP_6P_ship_ahoi the Bavarian buildings' and the harbour place's are one 1024 x 1024 texture, 4 MB)
+    readonly Dictionary<Texture2D, (int Width, int Height, byte[] Rgba)?> sources = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<TKey, Entry> entries = new();
     readonly List<(TKey Key, Entry Entry)> pending = new();
     ImageTexture? flatNormal;
@@ -342,6 +345,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         pending.Clear();
         foreach (var pic in pictures.Values) pic.Job?.Abandon();
         pictures.Clear();
+        sources.Clear();
     }
 
     void Place(TKey key, Entry e)
@@ -389,7 +393,8 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
             return pic;
         }
         pictures[e.Mesh] = pic = new Picture();
-        if (Pixels(e.Mesh.Texture) is not { } src)
+        if (!sources.TryGetValue(e.Mesh.Texture, out var read)) sources[e.Mesh.Texture] = read = Pixels(e.Mesh.Texture);
+        if (read is not { } src)
         {
             Report($"{e.Name}: decal texture {e.Mesh.Texture.ResourceName} not readable: no ground decal");
             pic.Done = true;
@@ -414,12 +419,13 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         if (job.Result is not { } data) { Report($"{name}: ground decal covers nothing from above: no ground decal"); return; }
         var image = Image.CreateFromData(data.Width, data.Height, false, Image.Format.Rgba8, data.Rgba);
         image.GenerateMipmaps();
-        pic.Data = data;
+        // the picture's texels live in the texture now; the box needs only its bounds
+        pic.Data = data with { Rgba = [] };
         pic.Texture = ImageTexture.CreateFromImage(image);
         baked++;
     }
 
-    // a texture's texels as RGBA8, read on the main thread (as PlotCover reads its alpha) for each mesh's one bake; not kept
+    // a texture's texels as RGBA8, read on the main thread (as PlotCover reads its alpha) once for the meshes that use it
     static (int Width, int Height, byte[] Rgba)? Pixels(Texture2D texture)
     {
         if (texture.GetImage() is not { } image) return null;

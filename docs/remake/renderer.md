@@ -1793,7 +1793,8 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   Forward+ on the Linux box): the same picture at the start view, at the closest zoom and on hillside mines at Very high (the
   cut's hole at a mine's entrance gone); the same GPU time; while six computer players build at High 0.9 MB/s of garbage
   after the first pictures (1.0 to 1.1 with the cut mesh, whose lays at Very high were 8,171 vertices and 99 ms each). A
-  picture is made once per mesh (about 1 MB with its mip levels in Godot's decal atlas). Forward+ and Mobile only (Godot's
+  picture is made once per mesh (about 1 MB with its mip levels in Godot's decal atlas), one bake at a time from the
+  texture's texels read once per match, and only its bounds are kept after the upload. Forward+ and Mobile only (Godot's
   decals; Mobile applies a few decals per drawn mesh, so its terrain batches would drop plots [TODO] measure on Mobile). The
   terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept ground"); the harbour
   places' plots are claimed the same way.
@@ -2505,8 +2506,9 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      under 2 %, at an opacity of 0.35 (the remake's own, by eye: a sphere overstates a tapering tree, crowns let sky
      through), multiplied over all occluders. A building site occludes by its progress in quarters. Objects report at
      every level, so a switch needs nothing from them.
-   - **Receivers**: the terrain (both passes), the streets and the ground decals multiply their albedo by R (in the
-     original's gamma space: `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice). Trees, rocks,
+   - **Receivers**: the terrain (both passes) and the streets multiply their albedo by R (in the original's gamma space:
+     `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice; a ground decal, mixed into the terrain's
+     albedo after it, is not darkened, §13.1). Trees, rocks,
      stones, doodads and crops read G per vertex (one float varying) and fade it out over their lowest 3 units, so an
      object is darkened at its foot as the ground around it and never by itself. Buildings, characters, carried goods,
      flags, buoys and water plants receive nothing (their light maps and their own light stay the original's).

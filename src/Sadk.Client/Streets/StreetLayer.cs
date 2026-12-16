@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Settings;
@@ -716,7 +717,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             for (int i = 0; i < laying!.Length; i++)
             {
                 if (layErrors![i] is { } why) GD.PrintErr($"core.game.streets: a lay failed: {why}");
-                else if (laid![i] is { } data) laying[i].Apply(data);
+                else if (laid![i] is { } data)
+                {
+                    laying[i].Apply(data);
+                    data.Return();
+                }
             }
             layWork = null;
             laying = null;
@@ -773,7 +778,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     {
         data.Levels = null;
         if (chain is null) return data;
-        var levels = new Terrain.GroundLevelArrays(data.Positions.Count);
+        var levels = data.LevelArrays(data.Positions.Count);
         for (int i = 0; i < data.Positions.Count; i++)
         {
             var p = data.Positions[i];
@@ -785,17 +790,18 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
 
     /// <summary>
     /// A street mesh for the street shader (streets/street.gdshader): its levels (<see cref="StreetMeshData.Levels"/>) in
-    /// <c>CUSTOM0</c> to <c>CUSTOM3</c>, its bounds grown by how far they move it.
+    /// <c>CUSTOM0</c> to <c>CUSTOM3</c>, its bounds grown by how far they move it. The lists are copied straight from their
+    /// spans into Godot's packed arrays; <paramref name="data"/> can be returned (<see cref="StreetMeshData.Return"/>) after.
     /// </summary>
     public static ArrayMesh MeshOf(StreetMeshData data, Material material)
     {
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = data.Positions.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
-        arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
+        arrays[(int)Mesh.ArrayType.Vertex] = CollectionsMarshal.AsSpan(data.Positions);
+        arrays[(int)Mesh.ArrayType.Normal] = CollectionsMarshal.AsSpan(data.Normals);
+        arrays[(int)Mesh.ArrayType.TexUV] = CollectionsMarshal.AsSpan(data.Uvs);
+        arrays[(int)Mesh.ArrayType.Tangent] = CollectionsMarshal.AsSpan(data.Tangents);
+        arrays[(int)Mesh.ArrayType.Index] = CollectionsMarshal.AsSpan(data.Indices);
         var flags = (Mesh.ArrayFormat)0;
         var (below, above) = data.Levels is { } levels && levels.Vertices == data.Positions.Count
             ? Terrain.GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);

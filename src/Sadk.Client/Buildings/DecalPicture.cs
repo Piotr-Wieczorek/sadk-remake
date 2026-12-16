@@ -1,3 +1,4 @@
+using System.Buffers;
 using Godot;
 
 namespace Core.Game.Rendering.Buildings;
@@ -63,8 +64,48 @@ public sealed record DecalPicture(int Width, int Height, byte[] Rgba, Vector2 Mi
         int h = Math.Clamp((int)MathF.Ceiling(extentZ * density), MinSize, MaxSize);
 
         int sw = w * Sub, sh = h * Sub;
-        var taken = Scratch(ref scratchTaken, sw * sh);
-        var sum = Scratch(ref scratchSum, w * h * 4);
+        // one bake at a time, so one set of working arrays serves them all: bakes are rare (one per mesh) and a burst of new
+        // building types would otherwise rent a set per worker
+        lock (BakeLock)
+        {
+            var taken = Rent<bool>(sw * sh);
+            var sum = Rent<float>(w * h * 4);
+            var known = Rent<bool>(w * h);
+            var colour = Rent<float>(w * h * 3);
+            var next = Rent<bool>(w * h);
+            try
+            {
+                return Raster(positions, uvs, sourceWidth, sourceHeight, source, triangles, minX, minZ, maxX, maxZ, w, h, taken, sum,
+                    known, colour, next);
+            }
+            finally
+            {
+                ArrayPool<bool>.Shared.Return(taken);
+                ArrayPool<float>.Shared.Return(sum);
+                ArrayPool<bool>.Shared.Return(known);
+                ArrayPool<float>.Shared.Return(colour);
+                ArrayPool<bool>.Shared.Return(next);
+            }
+        }
+    }
+
+    static readonly object BakeLock = new();
+
+    // the bake's working arrays come from the shared pool, cleared over the length a picture uses: only the finished picture
+    // is new
+    static T[] Rent<T>(int length)
+    {
+        var array = ArrayPool<T>.Shared.Rent(length);
+        Array.Clear(array, 0, length);
+        return array;
+    }
+
+    static DecalPicture Raster(IReadOnlyList<Vector3> positions, IReadOnlyList<Vector2> uvs, int sourceWidth, int sourceHeight,
+        byte[] source, int triangles, float minX, float minZ, float maxX, float maxZ, int w, int h, bool[] taken, float[] sum,
+        bool[] known, float[] colour, bool[] next)
+    {
+        float extentX = maxX - minX, extentZ = maxZ - minZ;
+        int sw = w * Sub, sh = h * Sub;
         for (int t = 0; t < triangles; t++)
         {
             Vector3 a = positions[3 * t], b = positions[3 * t + 1], c = positions[3 * t + 2];
@@ -102,8 +143,6 @@ public sealed record DecalPicture(int Width, int Height, byte[] Rgba, Vector2 Mi
         }
 
         var rgba = new byte[w * h * 4];
-        var known = Scratch(ref scratchKnown, w * h);
-        var colour = Scratch(ref scratchColour, w * h * 3);
         for (int i = 0; i < w * h; i++)
         {
             float al = sum[4 * i + 3];
@@ -112,25 +151,13 @@ public sealed record DecalPicture(int Width, int Height, byte[] Rgba, Vector2 Mi
             known[i] = true;
             for (int k = 0; k < 3; k++) colour[3 * i + k] = sum[4 * i + k] / al;
         }
-        Spread(colour, known, Scratch(ref scratchNext, w * h), w, h);
+        Spread(colour, known, next, w, h);
         for (int i = 0; i < w * h; i++)
             for (int k = 0; k < 3; k++) rgba[4 * i + k] = Byte(colour[3 * i + k]);
         return new DecalPicture(w, h, rgba, new Vector2(minX, minZ), new Vector2(maxX, maxZ));
     }
 
     static float Cross(float ax, float az, float bx, float bz) => ax * bz - az * bx;
-
-    // the bake's working arrays, one set per thread (a bake runs on one worker) and cleared for each picture: only the finished
-    // picture is new
-    [ThreadStatic] static bool[]? scratchTaken, scratchKnown, scratchNext;
-    [ThreadStatic] static float[]? scratchSum, scratchColour;
-
-    static T[] Scratch<T>(ref T[]? held, int length)
-    {
-        if (held is null || held.Length < length) held = new T[Math.Max(length, (held?.Length ?? 0) * 2)];
-        Array.Clear(held, 0, length);
-        return held;
-    }
 
     static byte Byte(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
 
