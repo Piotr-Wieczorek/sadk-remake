@@ -27,8 +27,8 @@ namespace Core.Game.Rendering.Characters;
 /// over that tick; while the figure walks it shrinks by 0.75 units per second and drops to 0 below 0.2
 /// (<see cref="UpdateLogic"/>).</item>
 /// </list>
-/// The feed hands each figure's pose through <see cref="Sample"/> and calls <see cref="Tick"/> once per published record;
-/// the layer gets the poses with their lateral offsets.
+/// The feed hands each figure's pose through <see cref="Sample"/> and calls <see cref="Tick"/> with the last record of a frame
+/// (after <see cref="CatchUp"/> on the frame's earlier ticks); the layer gets the poses with their lateral offsets.
 /// </summary>
 public sealed class CharacterEvasion
 {
@@ -78,6 +78,9 @@ public sealed class CharacterEvasion
         // the pose handed to the layer last, and whether the feed's pose changed since
         public CharacterPose Sent;
         public bool Dirty;
+        // the pose drawn at the end of the tick before a frame's last (CatchUp), the start of the pair the frames interpolate
+        public CharacterPose PairFrom;
+        public int PairTick = int.MinValue;
     }
 
     sealed class Entry(Walker walker, bool active)
@@ -381,6 +384,33 @@ public sealed class CharacterEvasion
     // ── the tick ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// The ticks a frame's earlier records ran, up to <paramref name="tick"/> (the one before the frame's last): their path
+    /// changes (<c>CCharacter::SetPath</c>), then every figure's logic update made once for all of them
+    /// (<see cref="UpdateLogic"/> with their count: the height, lateral and yaw parts stepped per tick with the inputs the
+    /// records left, the step's position the last sample's), and the pose then drawn kept as the start of the pair the frames
+    /// interpolate toward the frame's last tick (<see cref="Tick"/>). The original updates the movement every tick
+    /// (<c>CCharacterMgr::UpdateLogicAll</c> S 006929e0 → <c>CharacterMovement::UpdateLogic</c> S 006c4f40) and draws once per
+    /// frame between its last two (<c>CharacterMovement::Update</c> S 006c57b0); the street pass runs once per frame there as
+    /// here (<c>CCharacterMgr::Update</c> S 00692a30). Nothing before the first tick; nothing when no tick is owed.
+    /// </summary>
+    public void CatchUp(int tick)
+    {
+        if (lastTick == int.MinValue || tick <= lastTick) return;
+        int steps = tick - lastTick;
+        foreach (var w in pathChanged) SetPath(w);
+        pathChanged.Clear();
+        float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
+        foreach (var w in walkers.Values)
+        {
+            UpdateLogic(w, seconds, Paths, steps);
+            w.PairFrom = Drawn(w);
+            w.PairTick = tick;
+            if (w.PairFrom != w.Sent) w.Dirty = true;
+        }
+        lastTick = tick;
+    }
+
+    /// <summary>
     /// The end of a published record: the path changes of the tick (<c>CCharacter::SetPath</c>), every figure's logic update
     /// (<c>CCharacterMgr::UpdateLogicAll</c> S 006929e0 → <c>CharacterMovement::UpdateLogic</c> S 006c4f40, its lateral
     /// part), the pass over the streets in view that the original runs in its next frame (<c>CCharacterMgr::Update</c>
@@ -392,8 +422,11 @@ public sealed class CharacterEvasion
         foreach (var w in pathChanged) SetPath(w);
         pathChanged.Clear();
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
+        // one tick since the last (CatchUp took the frame's earlier ones); none for a record of commands between the same ticks
+        int steps = lastTick == int.MinValue ? 1 : Math.Max(0, tick - lastTick);
         using (FrameProfile.Time("evasion.logic"))
-            foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths);
+            if (steps > 0)
+                foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths, steps);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
         bool culled = streets.Count > 0 && Frustum is not null;
@@ -429,14 +462,11 @@ public sealed class CharacterEvasion
     /// draws a standing figure at its logic position: <c>posTarget = logicPos</c>). The yaw's target is wrapped standing, or
     /// moving when the step set it (<c>WrapYaw</c> S 006c4a40 from the standing branch and from both steps), and the yaw turns
     /// toward it (<c>UpdateFacing</c> S 006c48c0, <see cref="CharacterTurn"/>), after the offset took the figure's side from
-    /// the yaw of the tick before.
+    /// the yaw of the tick before. <paramref name="steps"/> ticks at once (<see cref="CatchUp"/>): the step's position and yaw
+    /// target once, from the last sample; the height, lateral and yaw parts once per tick until they settle.
     /// </summary>
-    static void UpdateLogic(Walker w, float seconds, Func<long, WalkPath?>? paths)
+    static void UpdateLogic(Walker w, float seconds, Func<long, WalkPath?>? paths, int steps = 1)
     {
-        w.HeightPrev = w.HeightCur;
-        w.HeightCur = w.Height;
-        w.LateralPrev = w.LateralCur;
-        w.LateralCur = w.Lateral;
         bool turned = false;
         if (w.Moving)
         {
@@ -447,19 +477,38 @@ public sealed class CharacterEvasion
                 w.Turn.Target = CharacterTurn.HexYaw(w.StepHeading);
                 turned = true;
             }
-            w.LogicPos = w.Pose.Position;
-            // the rotation matrix of the last UpdateFacing (+0xa4), turned before this tick's
-            float next = NextLateral(w.Lateral, seconds, out bool offset);
-            w.Baked = offset ? CharacterPose.Side(w.Facing) * w.Lateral : Vector3.Zero;
-            w.LogicPos += w.Baked;
-            w.Lateral = next;
-            // the speed effect flag (+0x136) is the settler feed's (CharacterLayer.SetSpeedEffect)
         }
-        if (!w.Moving || turned) w.Turn.Wrap();
+        // the ticks of a frame's earlier records (CatchUp) step with the inputs they left; once nothing moves any more, the
+        // rest would change nothing
+        for (int i = 0; i < steps; i++)
+        {
+            w.HeightPrev = w.HeightCur;
+            w.HeightCur = w.Height;
+            w.LateralPrev = w.LateralCur;
+            w.LateralCur = w.Lateral;
+            if (w.Moving)
+            {
+                w.LogicPos = w.Pose.Position;
+                // the rotation matrix of the last UpdateFacing (+0xa4), turned before this tick's
+                float next = NextLateral(w.Lateral, seconds, out bool offset);
+                w.Baked = offset ? CharacterPose.Side(w.Facing) * w.Lateral : Vector3.Zero;
+                w.LogicPos += w.Baked;
+                w.Lateral = next;
+                // the speed effect flag (+0x136) is the settler feed's (CharacterLayer.SetSpeedEffect)
+            }
+            if (!w.Moving || turned) w.Turn.Wrap();
+            // CharacterMovement::UpdateFacing S 006c48c0 ends every update: the yaw turns, the forward of the new yaw
+            w.Turn.Update();
+            if (i > 0 && Settled(w)) break;
+        }
         w.StepTurned = false;
-        // CharacterMovement::UpdateFacing S 006c48c0 ends every update: the yaw turns, the forward of the new yaw
-        w.Turn.Update();
     }
+
+    // a figure whose further logic updates with the same inputs change nothing: its heights and offsets at their targets, no
+    // offset, its yaw at its target
+    static bool Settled(Walker w) =>
+        w.HeightPrev == w.Height && w.HeightCur == w.Height && w.Lateral == 0f && w.LateralCur == 0f && w.LateralPrev == 0f
+        && w.Baked == Vector3.Zero && !w.Turn.Snap && w.Turn.Current == w.Turn.Target && w.Turn.Previous == w.Turn.Current;
 
     /// <summary>
     /// <c>CharacterMovement::StepAlongSpline</c> S 006c4d90: the step's place on the route spline from the logic path's
@@ -555,8 +604,10 @@ public sealed class CharacterEvasion
     {
         var pose = Drawn(w);
         // a snapped yaw is not turned over the tick (the pair holds one yaw); a collapsed position interpolation holds the
-        // position
-        layer.Sample(w.Id, tick, pose, w.Turn.Holds, w.SnapPosition);
+        // position; after a frame's earlier ticks (CatchUp) the pair starts at the pose of the tick before
+        CharacterPose? from = w.PairTick == tick - 1 ? w.PairFrom : null;
+        w.PairTick = int.MinValue;
+        layer.Sample(w.Id, tick, pose, w.Turn.Holds, w.SnapPosition, from);
         w.SnapPosition = false;
         w.Sent = pose;
         w.Dirty = false;

@@ -8,8 +8,10 @@ namespace Core.Game.Rendering;
 /// two seconds of real time one log line with the averages since the last: frames per second, the longest frame (real
 /// time), the longest process step, where a frame's time went on the main thread (from the end of the last drawing to the
 /// start of this one: input, the nodes' updates, the simulation's records; the drawing: the rendering server's setup, the
-/// views' recording and submission, the wait for the graphics processor and the presentation; the wait for the simulation's ticks
-/// after it), the rendering server's CPU time to set up a frame (<c>GetFrameSetupTimeCpu</c>), the terrain's longest main-thread share of a frame (rebuild stutter), the .NET garbage
+/// views' recording and submission, the wait for the graphics processor and the presentation; the wait for the simulation's tick
+/// that ran when it ended), the logic ticks handed over per frame, the due ticks owed at the hand-over (above 0 the simulation
+/// does not keep up with the game speed, sim-boundary.md §4.3), the milliseconds the records' consumers took per frame, the
+/// rendering server's CPU time to set up a frame (<c>GetFrameSetupTimeCpu</c>), the terrain's longest main-thread share of a frame (rebuild stutter), the .NET garbage
 /// collector's longest pause in a frame, its collections per generation, the managed bytes allocated per second (the
 /// workers' allocations pause the main thread too) and the managed heap's size after the last collection, the main view's and the
 /// mirror's CPU and GPU render time as Godot measures them (<c>ViewportSetMeasureRenderTime</c>), draw calls, primitives
@@ -27,6 +29,18 @@ public sealed partial class MapViewStats : Node
     // the frame signals' times (Stopwatch ticks) and the driver's wait total at the last window's end
     long preDraw, postDraw;
     double betweenFrame, drawingFrame, waitedAt;
+    // the driver's ticks, owed ticks and consumer milliseconds at the last window's end
+    long ticksAt, owedAt;
+    double consumersAt;
+
+    // the window starts at the driver's totals now
+    void MarkDriver()
+    {
+        waitedAt = driver?.DrawWaitTotalMs ?? 0;
+        ticksAt = driver?.TicksTotal ?? 0;
+        owedAt = driver?.OwedTotal ?? 0;
+        consumersAt = driver?.ConsumersTotalMs ?? 0;
+    }
     readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
     double clock, window;
     int frames;
@@ -150,7 +164,7 @@ public sealed partial class MapViewStats : Node
         {
             (gen0, gen1, gen2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
             betweenFrame = drawingFrame = 0;
-            waitedAt = driver?.DrawWaitTotalMs ?? 0;
+            MarkDriver();
             return;
         }
         worstGc = Math.Max(worstGc, gcMs);
@@ -195,7 +209,7 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
-        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms simwait={((driver?.DrawWaitTotalMs ?? 0) - waitedAt) / n:0.0}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
+        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms simwait={((driver?.DrawWaitTotalMs ?? 0) - waitedAt) / n:0.0}ms ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
@@ -207,7 +221,7 @@ public sealed partial class MapViewStats : Node
                  + TerrainLine(terrain, n));
         if (Passes) GD.Print(PassesLine());
         frames = missedMost = mirrorMissedMost = 0;
-        waitedAt = driver?.DrawWaitTotalMs ?? 0;
+        MarkDriver();
         window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
         terrainMs = 0;

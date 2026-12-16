@@ -55,8 +55,9 @@ public interface ISimHost
     void BeginDraw();
 
     /// <summary>
-    /// The frame's drawing ended (<c>RenderingServer.FramePostDraw</c>): waits until the simulation thread has run the due
-    /// ticks; the world is the main thread's again. Returns the milliseconds it waited.
+    /// The frame's drawing ended (<c>RenderingServer.FramePostDraw</c>): the simulation thread stops at the next tick boundary
+    /// and the world is the main thread's again; the due ticks that did not run are owed to the next drawing
+    /// (<see cref="FrameTicks.Owed"/>). Returns the milliseconds it waited for the tick that ran.
     /// </summary>
     double EndDraw();
 }
@@ -74,7 +75,8 @@ public sealed record SimHostOptions
 
     /// <summary>
     /// A frame whose scaled time exceeds this counts as one tick interval (<c>NLogic::System::Update</c> S 00527070:
-    /// 5.0 s, compared after the speed is applied, logic-core.md §3.1).
+    /// 5.0 s, compared after the speed is applied, logic-core.md §3.1). With the ticks on a thread of their own it also bounds
+    /// the time owed by ticks that did not run in their drawing (<see cref="SimHost.EndDraw"/>): the remake's own rule.
     /// </summary>
     public double MaxFrameSeconds { get; init; } = 5.0;
 
@@ -310,6 +312,14 @@ public sealed partial class SimHost : ISimHost
         frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
         frameStart = now;
         now += frameDelta;
+        // the time owed by ticks a drawing left (SimHost.Thread.cs) is kept up to the clamp; beyond it the game slows (the
+        // remake's own rule; the synchronous driver never owes, its frame is clamped below it)
+        double over = now - nextTickTime - options.MaxFrameSeconds;
+        if (over > 0)
+        {
+            now -= over;
+            frameDelta -= over;
+        }
         batchTicks = 0;
     }
 
@@ -320,6 +330,8 @@ public sealed partial class SimHost : ISimHost
     {
         while (nextTickTime <= now)
         {
+            // the main thread wants the world: the due ticks are owed to the next drawing (SimHost.Thread.cs)
+            if (Yields) break;
             if (batchTicks > 0) RunGap(publish: true);
             if (!transport.CanAdvance(State))
             {
@@ -402,8 +414,15 @@ public sealed partial class SimHost : ISimHost
     {
         advancing = false;
         DropLocalTimeScaleOnSpeedChange(published);
-        return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled);
+        for (int i = 0; i < published.Count - 1; i++) published[i].MoreFollow = true;
+        return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled, Owed);
     }
+
+    /// <summary>
+    /// The ticks due but not run: owed by a drawing that ended before them (SimHost.Thread.cs); 0 for the synchronous driver,
+    /// which runs every due tick.
+    /// </summary>
+    public int Owed => nextTickTime <= now ? (int)Math.Min(int.MaxValue, Math.Floor((now - nextTickTime) / options.TickInterval) + 1) : 0;
 
     /// <summary>
     /// The commands due between two ticks. Their events stay with the world until the gap is published (by an advance),

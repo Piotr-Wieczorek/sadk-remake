@@ -199,4 +199,22 @@ public sealed class SimHostClockTests
         Assert.Equal(1, host.Advance(0.05, 0.05).Ticks);
         Assert.Equal(4, world.Tick);
     }
+
+    /// <summary>
+    /// Every record of an advance but its last says that more follow (<see cref="TickRecord.MoreFollow"/>), so the presentation
+    /// does its per-frame work once, with the last; the synchronous driver owes no tick.
+    /// </summary>
+    [Fact]
+    public void TheLastRecordOfAnAdvanceEndsTheFrame()
+    {
+        var (_, host, _) = SimKit.Offline();
+        var first = host.Advance(SimKit.Interval * 3.5, 0.1);
+        Assert.True(first.Records.Count >= 4);
+        Assert.All(first.Records.Take(first.Records.Count - 1), r => Assert.True(r.MoreFollow));
+        Assert.False(first.Records[^1].MoreFollow);
+        Assert.Equal(0, first.Owed);
+        var one = host.Advance(SimKit.Interval, 0.1);
+        Assert.Single(one.Records);
+        Assert.False(one.Records[0].MoreFollow);
+    }
 }

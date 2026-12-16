@@ -172,18 +172,35 @@ public sealed class TickRecord             // immutable once published
 - **Stall picture.** The original rolls the accumulator back when the gate refuses, which (inferred, not observed)
   replays the last tick as a 10 Hz saw-tooth. The faithful look keeps that; the better look holds `Alpha` at 1 and `SimDelta` at 0 while stalled. A look switch ([renderer.md](renderer.md) §19).
 
-### 4.2 One presentation frame [draft]
+### 4.2 One presentation frame [draft; step 3 implemented 2026-12-16]
 
 1. Input → UI → `Submit`; camera and UI advance with `RealDelta`.
-2. `Advance(realSeconds)`; the time scale changes only through the speed command, pause (offline) and the cinematic
-   screen, as in the original.
-3. For each `TickRecord` in order: apply its events (create, remove, change render objects, sounds, UI updates),
-   then take its motion samples (`prev ← current`, `current ← sample`). This is the original's `SyncLogicTick`, run
-   per published tick so catch-up frames keep correct pairs.
+2. `Advance(simSeconds, realSeconds)`: with the ticks on the simulation thread (§4.3), the records of the ticks that ran
+   while the last frame was drawn; the time scale changes only through the speed command, pause (offline) and the
+   cinematic screen, as in the original.
+3. For each `TickRecord` in order: its events reach every consumer, once and in order (render objects, sounds, messages,
+   the HUD, the map script's screens, the build mode, the mods' `MatchContext.Events`). The figures' per-tick work runs
+   once per frame, with the frame's last record (`TickRecord.MoreFollow` false on it): the records before it hand over
+   their events and leave their motion samples as the figures' last (`SettlerFeed.Between`; the door passes take the
+   figures they have a sample of); with the last record the characters' movement catches up on the frame's earlier ticks
+   at once (`CharacterEvasion.CatchUp`: the yaw, the lateral offset and the height stepped per tick with the inputs the
+   records left, the step's position from the last sample), and the pose then drawn starts the pair the frames
+   interpolate toward the last tick; then the render logic, the animation choice, the movement's update, the street pass,
+   the poses to the layer and the logic state, as for a frame of one tick, and the buildings' buff emitters. The original
+   runs the render logic and the movement's update per tick (`Scene::SyncLogicTick` S 00680550 →
+   `CCharacterMgr::UpdateLogicAll` S 006929e0 → `CCharacter::UpdateLogic` S 006909f0, `CharacterMovement::UpdateLogic`
+   S 006c4f40) but applies the queued animation type (`CCharacter +0xa4`, `CCharacter::Update` S 00690bd0), the street
+   pass (`CCharacterMgr::Update` S 00692a30, flagged by the tick loop, run once per frame) and the drawn transforms
+   (`CharacterMovement::Update` S 006c57b0) once per frame, between the frame's last two ticks; a frame of one tick is
+   the original's tick. What steps per tick counts the ticks since the last frame, so a record of commands between the
+   same two ticks steps nothing. The ships, the animals, the goods, the building clips' countdown and the falling trees
+   stay per record (their cost is their few entities). [deviation: the render logic of a frame's earlier ticks (what a
+   figure faces, a worker's work start, the death sink's start test) is not run; its effects are taken from the last
+   tick.]
 4. `Alpha`, interpolation, animation with `SimDelta`, particles with simulation time, audio with `RealDelta`.
 5. Render; picking for the next frame's input.
 
-### 4.3 Threading [the maintainer's decisions 2026-10-18 and 2026-11-03; implemented, sadk-remake 3cc8402]
+### 4.3 Threading [the maintainer's decisions 2026-10-18, 2026-11-03 and 2026-12-10; implemented, sadk-remake 3cc8402 and 2026-12-16]
 
 **The simulation runs on a thread of its own.** The original runs it on the main thread
 between UI and render, so every tick is paid for inside a frame. Determinism does not depend on that: it rests on
@@ -199,15 +216,28 @@ hands only between two ticks:
   calls and the tick records' consumers read the world's views live, as they did when the ticks ran in the frame.
 - The **simulation thread** holds it while Godot draws: at `FramePreDraw` the host adds the frame's time on the main
   thread (the accumulator, the 5 s clamp, the gap's commands) and lets the thread run the due ticks (catch-up without a
-  cap, the lockstep gate). At `FramePostDraw` the main thread waits until they are done, so a frame is never slower than
-  one that runs its ticks itself. A frame that is not drawn (a minimised window) runs that time in the next frame's
-  advance.
-- **Shown one frame later.** A frame's ticks are handed over (`TickRecord`s) with the next frame's advance, together
-  with the `SimClock` taken then, before that frame's time is added, so the shown tick and `Alpha` stay a pair.
+  cap, the lockstep gate). The drawing holds the rendering server's work and its waits for the graphics processor and
+  the swap chain, so the simulation runs in the part of the frame the main thread spends waiting.
+- **The frame does not wait for the ticks** (the maintainer, 2026-12-10). At `FramePostDraw` the main thread asks the
+  simulation thread to stop at the next tick boundary and waits only for the tick that runs (and for the drawing's first
+  due tick, should the thread not have begun it, so every drawing moves the game on); a tick is never cut. The due ticks
+  that did not run are owed to the next drawing (`FrameTicks.Owed`). The owed time is kept up to the clamp
+  (`SimHostOptions.MaxFrameSeconds`, 5 s of game time) and the rest is dropped, so a simulation that cannot keep up
+  slows the game, never the frames [the remake's own rule]. Lockstep is untouched: the tick stays the unit, a refused gate
+  rolls the accumulator back as before and owes nothing, and a machine whose simulation lags holds the others at the gate
+  as a slow frame did. A frame that is not drawn (a minimised window) runs its due ticks in the next frame's advance.
+  `SimHost.AwaitTicks` takes the world back after every due tick instead (the tests' drawing as long as its ticks).
+- **Shown one frame later.** The ticks that ran while a frame was drawn are handed over (`TickRecord`s) with the next
+  frame's advance, together with the `SimClock` taken then, before that frame's time is added, so the shown tick and
+  `Alpha` stay a pair (with ticks owed, `Alpha` holds at 1: the last tick that ran is shown whole).
+- **The presentation's work per frame** does not grow with the ticks a frame hands over, but for their events: §4.2
+  step 3.
 - **Commands** submitted while the main thread holds the world run at once in the gap, as before; a save is written then
   too. The command log records tick, gap and order as before: a threaded session replays on the synchronous driver to the
-  same checksums, and fed the same frames both drivers run the same ticks (sadk-remake `SimThreadTests`, a free game with
-  its computer player and C01 with its map script among them).
+  same checksums, however its drawings cut its ticks, and fed the same frames with drawings as long as their ticks both
+  drivers run the same ticks (sadk-remake `SimThreadTests`: a free game with its computer players at speed 1 and 20 with
+  drawings of random length gives the synchronous host's checksums at every net tick, C01 with its map script among
+  them).
 - **The thread guard** (§10): with the fences on (debug builds, tests; `core.game.match?guard=true` in a release build)
   the world's entry points (systems, views, entities, queries, commands, ticks, events, the save) throw on any thread but
   the one that holds the world; the host refuses calls from a third thread.
@@ -218,10 +248,16 @@ hands only between two ticks:
   game's consumers). A mod that reacts in the tick and shows something emits an event of its own and handles it there.
 - **Headless runs, replays and tests** run the ticks in the caller's frame (`SimHost.Step`, `Advance` without the
   thread); `core.game.match?thread=false` does so in the game.
+- **The profile** (`stats=true`): `drawwait` in a `SLOW FRAME` line is the wait for the tick that ran when the drawing
+  ended, `ticks=` the ticks handed over, `owed=` the due ticks left for the next drawing; the `STATS` line has
+  `simwait`, `ticks/frame`, `owed/frame` (above 0 the simulation does not keep up with the game speed) and `consumers`
+  (the records' consumers per frame).
 
 Why not snapshots: the presentation reads the world live in about 350 places (views, entities, map grids) at input,
 in node updates and while applying records; snapshots would rewrite every view and add a copy per tick, for no gain the
-handoff does not give. Rare reads need no lock either, since the main thread holds the world for its whole update.
+handoff does not give. Rare reads need no lock either, since the main thread holds the world for its whole update. What
+the handoff costs: the simulation runs only while a frame is drawn, so a frame whose main-thread part is long leaves it
+less of the frame; the game then slows (ticks owed), the frames do not.
 
 **The frame-time hazards of §1** (audited 2026-11-03): the cinematic screen's switches come from the map script and end
 through a command (`core.game.cinematicfinished`); the interface's map-script callbacks are commands; `pl_getUser` reads
@@ -236,8 +272,8 @@ and is applied on the main thread. Measured at a god-mode building placement: th
 thread per height change; the simulation's tick 2 to 4 ms (Release, its systems, the command and the events timed one by
 one on MP_2P_steinfjord, sadk-remake 1cb6bec), against 1.4 to 1.8 ms for an ordinary tick. The frames of 35 to 74 ms
 seen at a placement were the building type's visuals being read and built on first use, which the load now prepares
-([renderer.md](renderer.md) §10.5). The thread takes the tick's few milliseconds off the frame; `stats=true` logs a frame
-that waited for them as `drawwait`.
+([renderer.md](renderer.md) §10.5). The thread takes the ticks off the frame; `stats=true` logs the wait for the tick
+that ran when a drawing ended as `drawwait`.
 
 **Parallel work inside a tick** [TODO, later]: *inside* a tick (path searches, AI evaluation, territory and
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and

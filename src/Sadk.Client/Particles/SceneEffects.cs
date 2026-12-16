@@ -93,12 +93,13 @@ public sealed class SceneEffects
     ICharacterPlaces? Characters { get; }
 
     /// <summary>
-    /// The events of one published record, in order, then the building buffs.
+    /// The events of one published record, in order, then the building buffs (with the frame's last record, <see cref="TickRecord.MoreFollow"/>).
     /// </summary>
     public void Apply(TickRecord record, IWorldView? world)
     {
         foreach (var e in record.Events.Span) Apply(e, record.Tick, world);
-        if (record.Tick >= 0) UpdateBuffs(world?.View<IBuildingBuffsView>());
+        // the buffs read the world as it stands after the frame's ticks: once per frame, with its last record
+        if (record.Tick >= 0 && !record.MoreFollow) UpdateBuffs(world?.View<IBuildingBuffsView>());
     }
 
     void Apply(SimEvent e, int tick, IWorldView? world)

@@ -250,8 +250,8 @@ driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `
 match's game seed, which distributes the map's chests) and shows it,
 the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
 (sim-boundary.md §4.3); `thread=false` runs them inside the frame, and `guard=true` makes a release build throw when code
-reads the world from the wrong thread (a debug build always does; `stats=true` logs the frames that waited for the ticks
-as `drawwait`). The launch option `--no-border-scroll` keeps the cursor at the window's edge from scrolling the view (for unattended
+reads the world from the wrong thread (a debug build always does; `stats=true` logs the wait for the tick that ran when a
+drawing ended as `drawwait`, and the due ticks left to the next drawing as `owed`). The launch option `--no-border-scroll` keeps the cursor at the window's edge from scrolling the view (for unattended
 runs: the machine's real cursor may rest at a screen edge and scroll the view off the map before a screenshot). The launch option `--stats` (after Godot's `--`) gives every match the statistics of `stats=true`, a free
 game started from the menu too: slow frames, slow interface frames and the pictures drawn through viewports of their own
 (`PREVIEW` lines), into the log (`%APPDATA%\sadk-remake\logs\godot.log` on Windows). A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages and letters go to the message list, the tutorial pages to the tutorial panel (key T), the minimap symbols to the minimap, the book to the briefing book, and a cinematic plays on the cinematic screen with its camera paths and voices (Escape skips it, Space the page) and ends with `core.game.cinematicfinished`; the log has a `core.game: cinematic page` line per page. A cinematic slows the game to speed 1 and back as the original's screen does (`nMenu::Cinematic::Update` S 005fb3e0): the presentation's local time scale (`SimHost.SetLocalTimeScale`, reported as `SimClock.TimeScale` over the session's `SimClock.GameSpeed`), never a command; `logic.getSpeed` answers 1.0 while the simulation's cinematic runs. A blocking doodad a map script creates or removes rebuilds the continents (`MapSystem.RebuildContinents`, announced as `MapChanged` on `MapLayer.Continents`) and refreshes the computer players (`ComputerPlayerSystem.RefreshPlayersAndResourceMap`); the NPC bindings `logic.se_*` drive the map's NPC settlers. The headless world runner ends every cinematic at once. The goods are drawn as the original draws them (sadk-resurrected
@@ -295,7 +295,8 @@ the terrain's main-thread share, the collector, the render times; the memory: `r
 Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
 loaded by path, `vram` the video memory, so a growth shows whose it is; `MapViewStats`) and profiles the tick driver
 (`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
-logged as `SLOW FRAME <ms> ticks=<n>` with its parts of 1 ms and more, the longest first: `advance`, each handler of the
+logged as `SLOW FRAME <ms> ticks=<n> records=<n> owed=<n>` (the ticks handed over, their records, the due ticks left to the
+next drawing) with its parts of 1 ms and more, the longest first: `drawwait`, `advance`, each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler
 (`TerrainLayer.MapChanged`, ...); a part holds the parts timed inside it. A step anywhere on the main thread is timed by
 `using (FrameProfile.Time("name")) ...`, which costs a test when no profile runs. The match UI's own per-frame work, which
