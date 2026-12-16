@@ -369,16 +369,7 @@ public sealed class BuildingVisuals
             var path = g.Texture;
             if (path is null) Report($"{name}: its GROUND mesh has no texture: no ground decal");
             else if (rc.Texture(path) is not { } tex) Report($"{name}: decal texture {path} missing: no ground decal");
-            else if (Shader(looks.DecalShader) is { } shader)
-            {
-                var material = Shared($"decal|{path}", () =>
-                {
-                    var mat = new ShaderMaterial { Shader = shader };
-                    mat.SetShaderParameter("albedo_tex", tex);
-                    return mat;
-                });
-                decal = new HouseDecalMesh(g.Positions, g.Uvs, g.Normals, tex, material);
-            }
+            else decal = new HouseDecalMesh(g.Positions, g.Uvs, g.Normals, tex);
         }
 
         var fire = skeleton is null ? new List<string>() : BuildingRules.FireBoneNames(n => skeleton.FindBone(n) >= 0).ToList();

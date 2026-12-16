@@ -298,8 +298,8 @@ public sealed class TerrainLodSelector
 /// <item>Kept ground (<see cref="Keep"/>, every refined detail): a block under a building's or a harbour's plot
 /// (<see cref="KeptGround"/>) is never drawn coarser than the fine grid, the finest level that keeps every height sample,
 /// and its vertices at that level, those on its edges included, never blend into the next one, so the levelled samples a house
-/// stands on do not move with the camera; its finer levels keep the chain's bands and blends, as the plot's decal follows the
-/// level drawn under it (<see cref="GroundLevels"/>). Its neighbours keep their own bands: an edge toward a coarser neighbour is
+/// stands on do not move with the camera; its finer levels keep the chain's bands and blends, as the plot's decal is projected
+/// onto the level drawn there. Its neighbours keep their own bands: an edge toward a coarser neighbour is
 /// stitched to that neighbour's (unblended) edge, which changes the kept block only in its triangles along that edge, so the
 /// blocks kept for a plot are those under its box grown by one fine step (<see cref="TerrainMesher.BlocksUnder"/>).</item>
 /// </list>

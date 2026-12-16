@@ -108,8 +108,8 @@ public readonly record struct Occluder(float X, float Z, float Radius, float Cen
 /// <summary>
 /// The ground's ambient occlusion baked on the CPU (docs/remake/renderer.md §25 item 1; the remake's own, the original has
 /// none): over the map's extent in Godot's x and z, <see cref="TexelsPerStep"/> texels per fine vertex step, two bytes per
-/// texel (RG8): R the share of the sky a ground point sees with the map objects that occlude it (the ground, the streets
-/// and the ground decals read it), G the share without them (the map objects read it at their foot, so no object darkens
+/// texel (RG8): R the share of the sky a ground point sees with the map objects that occlude it (the ground and the streets
+/// read it; a ground decal shows over it, renderer.md §13.1), G the share without them (the map objects read it at their foot, so no object darkens
 /// itself). 255 is open sky.
 /// <para>
 /// The terrain's part is horizon-based (HBAO) on a grid of half the resolution (one height per fine vertex step, every

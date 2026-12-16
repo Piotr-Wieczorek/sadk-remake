@@ -4,8 +4,8 @@ namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
 /// Runs the renderer's ground work off the main thread (docs/remake/renderer.md §10.2, §13; sim-boundary.md §4.3: CPU-heavy
-/// presentation work runs on worker threads and is applied on the main thread): the terrain's baked normals, the ground decals,
-/// the plots' cover, the ground occlusion: Godot's <c>WorkerThreadPool</c> (<see cref="GodotTerrainWorkers"/>).
+/// presentation work runs on worker threads and is applied on the main thread): the terrain's baked normals, the ground decals'
+/// pictures, the plots' cover, the ground occlusion: Godot's <c>WorkerThreadPool</c> (<see cref="GodotTerrainWorkers"/>).
 /// </summary>
 public interface ITerrainWorkers
 {
@@ -105,7 +105,7 @@ public sealed partial class GodotTerrainWorkers : ITerrainWorkers
 /// <summary>
 /// One piece of background work with a result on the renderer's workers (<see cref="ITerrainWorkers"/>: Godot's
 /// <c>WorkerThreadPool</c> at low priority in the game), polled from the main thread: the terrain's baked normals, the ground
-/// decals, the plot cover and the ground occlusion run this way, so all of the renderer's background work shares one pool
+/// decals' pictures, the plot cover and the ground occlusion run this way, so all of the renderer's background work shares one pool
 /// and leaves the engine's own tasks and the main thread their cores.
 /// <code><![CDATA[
 /// job = WorkerJob<Image>.Start(GodotTerrainWorkers.Shared, "bake", () => Bake());

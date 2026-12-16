@@ -302,7 +302,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
         notifiers = new NotifierSet<Record>(RenderLayers.Objects, renderer.Environment.Sun,
             r => (r.Node.Transform * r.Visual.Bounds, r.Base.Y), ViewChanged);
-        decals = new HouseDecalSet<Record>(rc, map, Root, looks.DecalShader, renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, Report);
+        decals = new HouseDecalSet<Record>(rc, map, Root, Report);
         Connect();
     }
 
@@ -393,10 +393,6 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             }
         }
         foreach (var r in records.Values) ApplyFog(r);
-        // the terrain detail changes the drawn surface, the clip mode how the decals are cut: the decals are laid again at the
-        // matrices they were laid at (the buildings stand on sample vertices, which every surface passes through); the old
-        // decal is drawn until the new one is there
-        decals?.SetGround(renderer.Settings.TerrainDetail, renderer.Settings.DecalClip);
     }
 
     public void Report(List<string> lines)
@@ -406,12 +402,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         lines.Add($"buildings: {records.Count - ruins} buildings, {ruins} ruins shown ({added} added, {refused} refused), "
                   + $"{visuals?.Resolved.Count() ?? 0} types resolved, colour slots in use {slots.InUse}, LOD {lodMode}");
         var all = records.Values.ToList();
-        var (laid, decalMs) = decals?.Laid ?? (0, 0);
+        var (baked, decalMs) = decals?.Baked ?? (0, 0);
         lines.Add($"  in view {all.Count(r => r.Node.InView)}; clips: {all.Count(r => r.Clips?.DoorPlayer is not null)} door players "
                   + $"({all.Count(r => r.Clips?.DoorPlayer?.IsPlaying() == true)} playing), {all.Count(r => r.Clips?.WorkPlayer is not null)} work players "
                   + $"({all.Count(r => r.Clips?.WorkPlayer?.IsPlaying() == true)} playing); under construction {all.Count(r => r.State.UnderConstruction)}, "
                   + $"upgrading {all.Count(r => r.Construction.Target is not null)}, demolishing {leaving.Count}, burning fire points {all.Sum(r => r.Node.BurningFires)}, "
-                  + $"flags {all.Count(r => r.Node.FlagMesh >= 0)}; {laid} ground decals laid in {decalMs:0.0} ms");
+                  + $"flags {all.Count(r => r.Node.FlagMesh >= 0)}; {decals?.Count ?? 0} ground decals, {baked} pictures made in {decalMs:0.0} ms");
         if (visuals is { UnitScales.Count: > 0 } v)
             lines.Add("  model unit scales (normal lengths): " + string.Join(", ", v.UnitScales.Order()));
         foreach (var l in Log) lines.Add("  " + l);
@@ -837,7 +833,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// Heights changed (renderer.md §10.1, §13): a building over a changed rectangle stands on its cell's vertex at the new
-    /// height and its ground decal is laid again on a worker, the old one shown until the new one is there.
+    /// height and its ground decal's box follows it (<see cref="HouseDecalSet{TKey}.Relay"/>).
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {

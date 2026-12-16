@@ -165,26 +165,6 @@ public enum StreetCrossingMode
 }
 
 /// <summary>
-/// How a ground decal (a building's or a harbour place's plot) is cut along the terrain's triangles (renderer.md §13;
-/// <c>GroundDecalMesh::Build</c> S 006da2a0): <c>&lt;Decals clip&gt;</c> in settings.xml. Presentation only.
-/// </summary>
-public enum DecalClipMode
-{
-    /// <summary>
-    /// The original's: each terrain triangle cuts the decal with planes through its edges that lean along the terrain's packed
-    /// vertex normals (<c>TriangleListNode::BuildEdgePlanes</c> S 006ed590). On slopes the pieces of neighbouring triangles leave
-    /// notches and holes and dip under the ground, as in the original. The default.
-    /// </summary>
-    Original,
-
-    /// <summary>
-    /// The edge planes stand upright (their leaning normals replaced by (0, 1, 0)): every piece lies inside its terrain
-    /// triangle, so the pieces tile the decal exactly and lie 0.01 above the ground (the remake's own).
-    /// </summary>
-    Vertical,
-}
-
-/// <summary>
 /// How the building layer switches the LOD parts (renderer.md §13, §19): <c>&lt;Buildings lod&gt;</c> in settings.xml.
 /// </summary>
 public enum BuildingLodMode
@@ -543,13 +523,6 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Buildings", "objectDetails", Min = 0, Max = 1)]
     public float ObjectDetails { get; set; }
-
-    /// <summary>
-    /// How the ground decals (building plots, ruins, harbour places) are cut along the terrain: the original's leaning planes
-    /// (the default) or upright ones; changing it lays every decal again.
-    /// </summary>
-    [Setting("Decals", "clip")]
-    public DecalClipMode DecalClip { get; set; } = DecalClipMode.Original;
 
     /// <summary>
     /// When a crossing of paved streets is drawn paved: as soon as one of its streets is paved (the default), or the original's
