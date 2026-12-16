@@ -439,6 +439,13 @@ reads the player's profile, `Sadk.Presentation.Campaign.UserProfile.Current`: th
 every map ever played (`MapStates`: started, completed, the highest difficulty won with). A mod's campaign keeps its maps'
 states there too, so its prerequisites may name maps of any campaign.
 
+The difficulties are the buttons `DiffButton0` .. `DiffButton3` (their `data` 0 .. 3 is the match's start resources; 3, the
+diamond, is hardcore). The base game shows the diamond from the start (`patches/campaign.xml` of `base/core.mainmenu` takes the
+layout's `visible="false"` away); the original shows it only once the campaign's last map is won, and so does the remake for a
+layout that hides it: patch `<SetAttribute xpath="/*/Banner/PanelCampaign/DiffContainer/DiffButton3" name="visible" value="false"/>`
+on `game/ui/layout/menumain.xml` to bring that unlock back. The free game offers the same four levels (`patches/free-game.xml`
+of `base/core.game`).
+
 Emitting another mod's intents needs that mod in your `<Dependencies>`.
 
 ### Game commands and systems
@@ -801,6 +808,10 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 - `village.placeBuilding` (`IPlaceBuildingRule`, base `CoreGamePlaceBuilding`): whether a place command may place its type
   for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
   type; core.game allows only what the build menu offers (the original allows every type, S 00781980);
+- `village.levelPlot` (`ILevelPlotRule`, base `CoreGameLevelPlot`): whether levelling a building's plot at its placement
+  or upgrade also levels the anchor's six neighbour cells to the anchor's height; core.game levels them for every large
+  type (the original for the size mask 4 alone, not the fortresses' 0x44, S 00567f70); a layer that answers yes for a mine
+  levels the ground its house stands on, the neighbour cells' with it;
 - `map.patternFlush` (`IPatternFlushRule`, base `CoreGamePatternFlush`): the cells whose construction flags are recomputed
   after a map script exchanged patterns: 4 cells on every side in core.game (the original reaches 4 cells towards the
   origin only, S 006730e0);
@@ -2460,11 +2471,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VictoryConditionQuery`, `VictoryContext`, `VictorySystem.Condition`, `VictorySystem.ConditionName`,
   `VictorySystem.Context`, `VictorySystem.DeclareLoser` (since 0.3), `VictorySystem.DeclareWinner`, `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`,
-  `CoreGamePlaceBuilding` (since 0.3), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
-  `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`,
-  `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
-  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
-  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+  `CoreGameLevelPlot` (since 0.3), `CoreGamePlaceBuilding` (since 0.3), `ILevelPlotRule`, `IPlaceBuildingRule`,
+  `IProductionCycle`, `ISettlerOrders`, `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3),
+  `MapBuildings` (since 0.3), `OrderContext`, `OriginalPlaceBuilding`, `PlaceBuildingLayer`, `PlaceBuildingQuery`,
+  `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`,
+  `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`,
+  `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`

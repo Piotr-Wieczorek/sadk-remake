@@ -41,10 +41,23 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
     public bool Alive => IsInstanceValid(this);
 
     /// <summary>
-    /// The presentation time from which nothing is shown any more and the layer frees the emitter; infinity while it
-    /// runs on (an endless effect that still emits).
+    /// The presentation time from which nothing is shown any more: the layer then frees the emitter if its owner let it go
+    /// (<see cref="Attached"/> false), else parks it; infinity while it runs on (an endless effect that still emits).
     /// </summary>
     [Export] public double EndsAt { get; set; } = double.PositiveInfinity;
+
+    /// <summary>
+    /// Its owner holds it (<c>ParticleEmitter +0xc4</c>, the attachment, with <c>autoDelete</c> -1; particles.md §3.8): from
+    /// the start until <see cref="ParticleLayer.Stop"/> lets it go. The layer frees only an emitter that was let go, so a
+    /// held handle stays valid however long its effect pauses or has run out.
+    /// </summary>
+    [Export] public bool Attached { get; set; }
+
+    /// <summary>
+    /// Held while nothing of it shows (paused, or a finite effect run out): hidden, so Godot neither processes nor draws it,
+    /// and outside the budget, until it emits again.
+    /// </summary>
+    [Export] public bool Parked { get; set; }
 
     /// <summary>
     /// The particles drawn, of <see cref="Pool"/>.

@@ -11,5 +11,7 @@ varying float v_ground_occlusion;
 #ifdef SADK_NO_GROUND_OCCLUSION
 float sadk_object_ground_occlusion(vec3 world, mat4 model) { return 1.0; }
 #else
+// the far picture's bake (impostor_bake.gdshaderinc) takes the factor out of the colour and records that the kind has one
+#define SADK_GROUND_OCCLUSION_ON
 float sadk_object_ground_occlusion(vec3 world, mat4 model) { return sadk_object_occlusion_gamma(world, world.y - model[3].y); }
 #endif

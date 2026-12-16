@@ -295,6 +295,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         occlusion = renderer.Services.Get<IGroundOcclusion>();
         particles = renderer.Services.Get<IParticles>();
         fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null)
+        {
+            fogActive = fog.Active;
+            fog.Changed += FogChanged;
+        }
         notifiers = new NotifierSet<Record>(RenderLayers.Objects, renderer.Environment.Sun,
             r => (r.Node.Transform * r.Visual.Bounds, r.Base.Y), ViewChanged);
         decals = new HouseDecalSet<Record>(rc, map, Root, looks.DecalShader, renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, Report);
@@ -303,6 +308,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
         Disconnect();
         occlusion?.RemoveOccluders(OcclusionSource);
         occlusion = null;
@@ -932,6 +938,18 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 if (c.Rect.Contains(r.Node.Cell.X, r.Node.Cell.Y)) r.FogVisible = explored.IsExplored(r.Node.Cell.X, r.Node.Cell.Y);
         }
         if (!any) return;
+        foreach (var r in records.Values) ApplyFog(r);
+    }
+
+    // whether the fog of war was drawn when the buildings were last tested against it
+    bool fogActive;
+
+    // the fog of war switched on or off (the setting, a cinematic's Suspend: CLandscape::SetFogOfWarOverlay S 0068a120 shows
+    // the whole map): every building is tested again; a reveal reaches them through ExplorationChanged
+    void FogChanged()
+    {
+        if (fog is null || fog.Active == fogActive) return;
+        fogActive = fog.Active;
         foreach (var r in records.Values) ApplyFog(r);
     }
 

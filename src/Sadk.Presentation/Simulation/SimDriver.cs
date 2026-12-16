@@ -39,6 +39,12 @@ public sealed partial class SimDriver : Node
 
     double drawWaitMs;
 
+    /// <summary>
+    /// The milliseconds the main thread has waited, since the driver was made, for the frames' ticks after their drawing
+    /// (<see cref="ISimHost.EndDraw"/>), for a performance readout.
+    /// </summary>
+    public double DrawWaitTotalMs { get; private set; }
+
     public override void _EnterTree()
     {
         RenderingServer.FramePreDraw += OnPreDraw;
@@ -62,7 +68,10 @@ public sealed partial class SimDriver : Node
     // the drawing ended: the world is the main thread's again
     void OnPostDraw()
     {
-        if (Host is { } host) drawWaitMs += host.EndDraw();
+        if (Host is not { } host) return;
+        double waited = host.EndDraw();
+        drawWaitMs += waited;
+        DrawWaitTotalMs += waited;
     }
 
     void Fail(ISimHost host, Exception e)

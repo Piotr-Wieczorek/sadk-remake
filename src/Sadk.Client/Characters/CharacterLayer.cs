@@ -316,6 +316,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         presentation = r.Clock;
         particles = r.Services.Get<IParticles>();
         fog = r.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null)
+        {
+            fogActive = fog.Active;
+            fog.Changed += FogChanged;
+        }
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         useVisibility = r.Settings.ObjectVisibility;
         refined = r.Settings.CharacterLod == CharacterLodMode.Refined;
@@ -340,6 +345,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
         clipEvents.Clear();
@@ -409,9 +415,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     /// <summary>
     /// The visuals of every character a match of <paramref name="tribes"/> can show, built now (renderer.md §10.5, as
-    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): each tribe's settlers (its goods and jobs that are
-    /// settlers, named as <see cref="SettlerFeed.SpecOf"/> names them, the pack ox among them) and its ship, and every animal
-    /// type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
+    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): the settlers' colours, each tribe's settlers (its
+    /// goods and jobs that are settlers, the pack ox among them, and every other good with a settler type that the character
+    /// settings draw for the tribe: carriers, builders, workers; named as <see cref="SettlerFeed.SpecOf"/> names them) and its
+    /// ship, and every animal type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
     /// time one appears, reading its files and baking its clips in the middle of a frame (half a second for one settler type
     /// on a slow machine). The original reads its character definitions under "Loading characters"
     /// (<c>CCharacterMgr::LoadCharacterDefs</c> S 00694c00); preparing the visuals there is the remake's. Yields each type's
@@ -420,6 +427,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public IEnumerable<string> Prepare(IEnumerable<RegistryEntry> tribes, Sadk.Engine.Registry.Registry? registry)
     {
         if (map is null || library is null) yield break;
+        // the settlers' colours with their ramp tables, which the first settler's palette would otherwise read mid-frame
+        _ = library.Colours;
+        yield return "settler colours";
         var done = new HashSet<(string, string)>();
         foreach (var t in tribes)
         {
@@ -432,6 +442,18 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
                 library.Get(spec.Family, spec.Type);
                 yield return $"{spec.Family} {spec.Type}";
             }
+            // every other settler the tribe draws (the carriers, builders and every building's worker are in neither list):
+            // each good with a settler type that settler_config.xml has a character for under the tribe's name
+            if (registry is not null && registry.TryGetKind(BaseKinds.Good, out _))
+                foreach (var e in registry.Entries(BaseKinds.Good))
+                {
+                    if (e.Definition is not GoodDef { SettlerType: not SettlerType.None } good) continue;
+                    var spec = SettlerFeed.SpecOf(good, t, 0);
+                    if (spec.Family == CharacterFamily.Settler && library.Settings.Settler(spec.Type) is null) continue;
+                    if (!done.Add((spec.Family, spec.Type))) continue;
+                    library.Get(spec.Family, spec.Type);
+                    yield return $"{spec.Family} {spec.Type}";
+                }
             if (done.Add((CharacterFamily.Ship, tribe.Name)))
             {
                 library.Get(CharacterFamily.Ship, tribe.Name);
@@ -789,7 +811,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         long uploadStart = Stopwatch.GetTimestamp();
         interpolation += uploadStart - mid;
         foreach (var b in batches.Values)
+        {
+            if (b.FogStale) ApplyFog(b);
             if (b.Flush(scenario)) uploads++;
+        }
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
         UpdateSpeedEffect();
@@ -807,10 +832,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public event Action? Framed;
 
     // CharacterMovement::Update S 006c57b0, its effect part, for the drawn figures: on an explored cell (+0x04) with the speed
-    // flag, the SettlerSpeed effect at the frame's position (+0x58) turned with the figure (+0x64) emits while the step runs
-    // (progress >= 0) and pauses while it stands (SetEmitterLooping); without the flag or explored cell it is stopped at once
-    // (Stop(true)) and started again when wanted (StartByName, active, emitting). A figure out of view stops it too
-    // [inferred: the original updates only the figures it draws]
+    // flag the effect runs (StepSpeedEffect); without the flag or explored cell it is stopped at once (Stop(true)) and started
+    // again when wanted (StartByName, active, emitting). A figure out of view stops it too [inferred: the original updates only
+    // the figures it draws]
     void UpdateSpeedEffect()
     {
         if (speedy.Count == 0) return;
@@ -821,22 +845,38 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         {
             if (r.Drawn && r.Explored && r.SpeedFlag)
             {
-                if (!r.Moving)
-                {
-                    r.SpeedFx?.SetEmitting(false, now);
-                    continue;
-                }
                 var at = new Transform3D(EffectEmitter.RotationOf(r.Transform.Basis), r.FramePosition);
-                if (r.SpeedFx is null) r.SpeedFx = particles?.Start("SettlerSpeed", null, at);
-                else
-                {
-                    r.SpeedFx.TurnTo(at);
-                    r.SpeedFx.SetEmitting(true, now);
-                }
+                r.SpeedFx = StepSpeedEffect(particles, r.SpeedFx, r.Moving, at, now);
                 continue;
             }
             StopSpeedEffect(r);
         }
+    }
+
+    /// <summary>
+    /// One frame of a figure's <c>SettlerSpeed</c> effect while it is wanted (drawn, on an explored cell, with the speed flag;
+    /// <c>CharacterMovement::Update</c> S 006c57b0, its effect part): at the frame's position (<c>+0x58</c>) turned with the
+    /// figure (<c>+0x64</c>) it emits while the step runs (progress &gt;= 0) and pauses while the figure stands
+    /// (<c>SetEmitterLooping</c>). Returns the handle to keep.
+    /// <para>
+    /// The figure holds its effect while it stands (the particle layer parks a held emitter, it never frees it); a handle that
+    /// is no longer <see cref="IEffectHandle.Alive"/> all the same (the shown map cleared, or a mod's particle service that
+    /// frees its own way) is dropped and the effect started anew, never touched: a freed node throws
+    /// <c>ObjectDisposedException</c>, which would cost every frame the figure walks the rest of its work.
+    /// </para>
+    /// </summary>
+    public static IEffectHandle? StepSpeedEffect(IParticles? particles, IEffectHandle? fx, bool moving, Transform3D at, double now)
+    {
+        if (fx is { Alive: false }) fx = null;
+        if (!moving)
+        {
+            fx?.SetEmitting(false, now);
+            return fx;
+        }
+        if (fx is null) return particles?.Start("SettlerSpeed", null, at);
+        fx.TurnTo(at);
+        fx.SetEmitting(true, now);
+        return fx;
     }
 
     readonly List<CharacterRecord> speedScratch = new();
@@ -891,6 +931,26 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
                 Slot(r);
             }
         }
+    }
+
+    // whether the fog of war was drawn when the batches were last tested against it
+    bool fogActive;
+
+    // A batch is drawn while any terrain block its figures stood on is revealed, hidden whole otherwise (renderer.md §4.5): a
+    // figure on a cell the viewing player has not explored is not drawn (settlers: CharacterMovement::Update S 006c57b0 and
+    // CCharacter::IsInFrustum S 00690f80; animals: Animal::UpdateVisibility S 006cdfb0; ships: Ship::UpdateEnabledFlag
+    // S 006a4e60), and a block none of whose cells is explored is not revealed; within a drawn batch the shaders hide each
+    // figure by its own cell, and a settler leaves its batch on the processor (UpdateLogicVisibility).
+    void ApplyFog(CharacterBatch b) => b.SetFogHidden(fog is { Active: true } f && !b.Blocks.AnyShown(f));
+
+    // blocks were revealed (only hidden batches can change) or the fog of war was switched (every batch)
+    void FogChanged()
+    {
+        if (fog is null) return;
+        bool all = fog.Active != fogActive;
+        fogActive = fog.Active;
+        foreach (var b in batches.Values)
+            if (all || b.FogHidden) ApplyFog(b);
     }
 
     // CharacterMovement::Update S 006c57b0: +0x04 = 1 while the landscape's fog-of-war overlay is off, else
@@ -978,20 +1038,19 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         var look = r.Visual!.Look;
         var key = (look, r.Level, r.Region);
         if (!batches.TryGetValue(key, out var b))
-            batches[key] = b = new CharacterBatch(look, look.MeshesFor(refined)[r.Level], r.Level, r.Region);
+            batches[key] = b = new CharacterBatch(look, look.MeshesFor(refined)[r.Level], r.Level, r.Region, map!.Geometry.FogBlocksAt);
         b.Join();
         r.Batch = b;
     }
 
-    // the record leaves its batch's members; a batch without members goes
+    // the record leaves its batch's members; a batch left without members stays, drawing nothing, for the next character of
+    // its look, level and region: freeing its drawing instance waited for the rendering server, 30 ms on integrated graphics
+    // each time an animal or a settler left a region as the last of its look (the batches go with Clear)
     void LeaveBatch(CharacterRecord r)
     {
         if (r.Batch is not { } b) return;
         r.Batch = null;
         b.Leave();
-        if (b.Members > 0) return;
-        b.Free();
-        batches.Remove((b.Look, b.Level, b.Region));
     }
 
     void Slot(CharacterRecord r)

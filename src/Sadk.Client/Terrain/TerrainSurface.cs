@@ -93,8 +93,8 @@ public sealed class TerrainSurface
     /// Runs on the main thread while workers may read the surface: the samples and both normal arrays are written in place,
     /// and readers take no lock (the smooth normals' lock only guards their first computation), so a reader during the
     /// update may see a mix of old and new values inside the returned rectangle and nowhere else. Every such reader is to
-    /// be run again over it and its result dropped: the terrain's batches and levels built ahead and its normal patches are
-    /// versioned by the changes they overlap (<see cref="TerrainRebuilds"/>), a building's decal is laid again.
+    /// be run again over it and its result dropped: the terrain's normal patches are versioned by the changes they overlap
+    /// (<see cref="TerrainNormals"/>), a building's decal is laid again.
     /// </para>
     /// </summary>
     public (int X0, int Y0, int X1, int Y1) UpdateHeights(int[] mapHeights, int x0, int y0, int x1, int y1)
@@ -287,6 +287,31 @@ public sealed class TerrainSurface
         float m = (back + forward) / 2;
         float limit = 3 * MathF.Min(MathF.Abs(back), MathF.Abs(forward));
         return Math.Clamp(m, -limit, limit);
+    }
+
+    /// <summary>
+    /// The lattice's three line directions in grid space, as <see cref="LatticeSlopes"/> orders them.
+    /// </summary>
+    public static readonly Vector2[] LineDirections = { new(1, 0), new(0.5f, 1), new(-0.5f, 1) };
+
+    /// <summary>
+    /// A grid vertex's Hermite slopes along the lattice's three lines (<see cref="LineDirections"/>), as the terrain on the
+    /// graphics processor reads them to shape the smooth surface (renderer.md §10.6): per direction d the slope toward the
+    /// neighbour at +d; toward the neighbour at −d the slope is its negative, since the two secants swap and change sign (exact in
+    /// floating point). Where the neighbour at +d lies outside the map, the negative of the one-sided slope toward −d; 0 where
+    /// both do.
+    /// </summary>
+    public Vector3 LatticeSlopes(int vx, int vy)
+    {
+        var g = GridPoint(vx, vy);
+        Span<float> s = stackalloc float[3];
+        for (int k = 0; k < 3; k++)
+        {
+            var plus = Vertex(g + LineDirections[k]);
+            var minus = Vertex(g - LineDirections[k]);
+            s[k] = Inside(plus.X, plus.Y) ? Slope((vx, vy), plus) : Inside(minus.X, minus.Y) ? -Slope((vx, vy), minus) : 0;
+        }
+        return new Vector3(s[0], s[1], s[2]);
     }
 
     /// <summary>

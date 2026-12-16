@@ -56,8 +56,9 @@ public static class DecalMeshes
     /// the lowest refined detail: the drawn terrain is flat between the samples) each clipped vertex takes the height the
     /// original's <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 gives at it (<see cref="TerrainGrid.SampleHeight"/>;
     /// where it finds no triangle the vertex keeps its height); a finer level's pieces are cut along its lattice and laid on
-    /// it (<see cref="TerrainSurface.LevelHeight"/>). The refined terrain keeps that level under the decal at every distance
-    /// (<see cref="Claim"/>), so the mesh stays where it is laid. The mesh's normals are turned by the
+    /// it (<see cref="TerrainSurface.LevelHeight"/>). Each vertex carries how far every level of the chain lies from the one it
+    /// was laid on (<see cref="GroundLevels"/>, <see cref="DecalGeometry.Levels"/>), so the decal shader moves it onto the level
+    /// the terrain draws under it, as the streets'. The mesh's normals are turned by the
     /// matrix's 3 × 3, not renormalised (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="clip"/>
     /// <see cref="DecalClipMode.Vertical"/> (the remake's setting) stands the edge planes upright (<see cref="Ground"/>);
     /// everything else stays the original's. <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
@@ -67,27 +68,60 @@ public static class DecalMeshes
     {
         var g = map.Geometry;
         var chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
-        int finest = chain.Resolutions[0];
-        var mode = chain.Mode;
-        var surface = g.Surface;
         var world = positions.Select(p => toWorld * p).ToArray();
         var turned = normals.Select(n => toWorld.Basis * n).ToArray();
         var box = positions.Count > 0 ? GroundDecal.WorldBox(positions, toWorld) : new Aabb();
-        var lattice = finest == TerrainLayer.FineResolution ? null : Lattice(surface, finest);
         return WorkerJob<DecalGeometry>.Start(GodotTerrainWorkers.Shared, "ground decal", () =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            Func<Vector3, float> height = finest == TerrainLayer.FineResolution
-                ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
-                : p => LevelHeight(surface, finest, mode, p);
-            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
-                height,
-                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                lattice), turned, box);
+            var geometry = Lay(g, chain, clip, world, uvs, turned, box);
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
+    }
+
+    /// <summary>
+    /// <see cref="LayOnWorker"/>'s laying on the calling thread: the decal's world positions (<paramref name="world"/>, three per
+    /// triangle), texture coordinates, normals turned by the world matrix's 3 × 3 and world box, laid on the chain's finest
+    /// level with every level's offsets. Thread-safe: it reads the geometry only.
+    /// </summary>
+    public static DecalGeometry Lay(MapGeometry g, TerrainLodChain chain, DecalClipMode clip, IReadOnlyList<Vector3> world,
+        IReadOnlyList<Vector2> uvs, IReadOnlyList<Vector3> turned, Aabb box)
+    {
+        int finest = chain.Resolutions[0];
+        var mode = chain.Mode;
+        var surface = g.Surface;
+        var lattice = finest == TerrainLayer.FineResolution ? null : Lattice(surface, finest);
+        Func<Vector3, float> height = finest == TerrainLayer.FineResolution
+            ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
+            : p => LevelHeight(surface, finest, mode, p);
+        var geometry = GroundDecal.Build(world, uvs, new DecalGround(
+            b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
+            height,
+            (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
+            lattice), turned, box);
+        return geometry with { Levels = LevelsOf(g, chain, geometry.Positions) };
+    }
+
+    /// <summary>
+    /// What the vertices of a decal laid on the chain's finest level carry to follow the level drawn under them
+    /// (<see cref="GroundLevels.At"/>): each level's offset taken from the finest level's, where the vertex lies. Thread-safe.
+    /// </summary>
+    public static GroundLevelArrays LevelsOf(MapGeometry g, TerrainLodChain chain, IReadOnlyList<Vector3> positions)
+    {
+        var levels = new GroundLevelArrays(positions.Count);
+        for (int i = 0; i < positions.Count; i++)
+        {
+            var p = positions[i];
+            var v = g.LevelsAt(chain, p.X, p.Z);
+            float laid = v.Offsets.X;
+            levels.Set(i, v with
+            {
+                Offsets = v.Offsets - new System.Numerics.Vector4(laid),
+                Extra = v.Extra with { X = v.Extra.X - laid },
+            });
+        }
+        return levels;
     }
 
     // the height of a terrain level at a point, as the terrain draws it
@@ -100,15 +134,14 @@ public static class DecalMeshes
 
     /// <summary>
     /// The owner's decal box (the mesh placed by <paramref name="toWorld"/>, in x and z) claimed as ground the refined terrain
-    /// keeps at its finest level at every distance (<see cref="FinestGround"/>, renderer.md §10.3): the house on it stands at
-    /// its levelled height and the decal lies on that level, and the coarser levels the terrain blends to away from the eye
-    /// do not keep that ground. A decal without triangles claims nothing.
+    /// keeps (<see cref="KeptGround"/>, renderer.md §10.3): the house on it stands at its levelled height samples, which the
+    /// levels coarser than the fine grid do not keep. A decal without triangles claims nothing.
     /// </summary>
     public static void Claim(MapData map, object owner, IReadOnlyList<Vector3> positions, Transform3D toWorld)
     {
-        if (positions.Count == 0) { map.FinestGround.Release(owner); return; }
+        if (positions.Count == 0) { map.KeptGround.Release(owner); return; }
         var box = GroundDecal.WorldBox(positions, toWorld);
-        map.FinestGround.Claim(owner, new FinestGround.Area(box.Position.X, box.Position.Z, box.End.X, box.End.Z));
+        map.KeptGround.Claim(owner, new KeptGround.Area(box.Position.X, box.Position.Z, box.End.X, box.End.Z));
     }
 
     /// <summary>
@@ -129,7 +162,7 @@ public static class DecalMeshes
     /// </summary>
     public static void Release(MapData map, object owner)
     {
-        map.FinestGround.Release(owner);
+        map.KeptGround.Release(owner);
         map.PlotCover.Release(owner);
     }
 
@@ -161,20 +194,25 @@ public static class DecalMeshes
     }
 
     /// <summary>
-    /// The node that draws a laid decal: its positions are in world space (so it is top level), on the objects' render
-    /// layer, casting no shadow; null when the decal has no triangle.
+    /// The node that draws a laid decal (indexed): its positions are in world space (so it is top level), its levels in <c>CUSTOM0</c>
+    /// to <c>CUSTOM3</c> (<see cref="GroundLevelMeshes"/>), on the objects' render layer, casting no shadow; null when the
+    /// decal has no triangle.
     /// </summary>
     public static MeshInstance3D? Node(DecalGeometry geometry, Material material, string name)
     {
         if (geometry.TriangleCount == 0) return null;
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
+        arrays[(int)Mesh.ArrayType.Index] = geometry.Indices;
+        var flags = (Mesh.ArrayFormat)0;
+        var (below, above) = geometry.Levels is { } levels ? GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
         var mesh = new ArrayMesh { ResourceName = name };
-        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
+        MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);
+        GroundLevelMeshes.Grow(mesh, below, above);
         return new MeshInstance3D
         {
             Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
@@ -196,7 +234,7 @@ public sealed record HouseDecalMesh(Vector3[] Positions, Vector2[] Uvs, Vector3[
 /// on the drawn terrain on a worker; the old decal is drawn until a new one is there where it is laid again. The mesh is the
 /// owner's (<see cref="Put"/>: a building's type has it resolved) or a model file's (<see cref="Add"/>), loaded once per file
 /// (<c>GetOrLoadMesh</c> S 006b4240); a file that does not load gives no decal (reported once), as <c>AddDecal</c> then
-/// returns none. Every decal claims its ground as the finest the refined terrain keeps (<see cref="DecalMeshes.Claim"/>), and
+/// returns none. Every decal claims its ground as ground the refined terrain keeps (<see cref="DecalMeshes.Claim"/>), and
 /// an owner whose plot cuts the streets off claims its shape for that (<see cref="DecalMeshes.CoverStreets"/>). The
 /// original draws every decal of the renderer, culled only by the view frustum, with <c>house_decal.fx</c> (fog of war in the
 /// shader); a decal's node goes under the set's root or under a node of its owner's (whose visibility it then shares). Used

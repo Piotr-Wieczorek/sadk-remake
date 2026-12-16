@@ -270,6 +270,7 @@ public sealed class RuleLayerTests
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
         "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",
         "victory.condition=core.game:Core.Game.Victory.OriginalVictoryCondition>hill:Hill.HillMatches",
+        "village.levelPlot=core.game:Core.Game.Village.CoreGameLevelPlot",
         "village.placeBuilding=core.game:Core.Game.Village.CoreGamePlaceBuilding",
     };
 }

@@ -197,7 +197,28 @@ public sealed class ParticleTests
         Assert.True(b.TryTake("BuildingFire", 40));
         b.Release("Nothing", 10);                              // an effect that has no emitter changes nothing
         Assert.Equal(100, b.ParticlesInUse);
+        Assert.False(b.TryTake("BuildingFire", 1, counted: false));   // a parked emitter waiting for room is not counted
+        Assert.Equal(2, b.Refused);
     }
+
+    // ── the emitters' life (particles.md §3.8) ───────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>CullAndSortEmitters</c> S 004e0660 deletes only an emitter its owner let go (<c>Particles::Stop</c> S 00696400): one the
+    /// owner holds stays however long it pauses or has run out, parked while it shows nothing, so the owner's handle stays
+    /// valid.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false, EmitterFate.Keep)]        // let go, its particles still in flight
+    [InlineData(false, false, true, EmitterFate.Free)]         // let go and done
+    [InlineData(false, true, true, EmitterFate.Free)]          // parked, then let go: done
+    [InlineData(false, true, false, EmitterFate.Keep)]         // parked, let go while its last particles fade: no wake
+    [InlineData(true, false, false, EmitterFate.Keep)]         // held, running
+    [InlineData(true, false, true, EmitterFate.Park)]          // held, paused or run out: never freed
+    [InlineData(true, true, true, EmitterFate.Keep)]           // held and parked
+    [InlineData(true, true, false, EmitterFate.Wake)]          // held, made to emit again
+    public void AnEmitterIsFreedOnlyOnceItsOwnerLetItGo(bool attached, bool parked, bool done, EmitterFate fate) =>
+        Assert.Equal(fate, EmitterLife.Next(attached, parked, done));
 
     [Fact]
     public void CoreGamesParticleLooksNameEveryPassAndBothDetails()

@@ -141,8 +141,7 @@ public sealed class TerrainBlockMesh
 
     /// <summary>
     /// The managed memory the mesh holds, estimated from its lists' capacities (element sizes plus the .NET object and array
-    /// headers of a 64-bit process): what keeping it costs (<see cref="TerrainRebuilds.CacheBudget"/>). A built mesh does not
-    /// change, so it is counted once.
+    /// headers of a 64-bit process). A built mesh does not change, so it is counted once.
     /// </summary>
     public long Bytes => bytes ??= Measure();
     long? bytes;
@@ -182,6 +181,11 @@ public sealed class TerrainMesher
     readonly BlockPatches[] blocks;
     Vector3 shallow, deep;
     bool tinted;
+
+    /// <summary>
+    /// The under-water tint's colours (<see cref="Tint"/>): whether the ground is tinted, the shallow and the deep colour.
+    /// </summary>
+    public (bool Tinted, Vector3 Shallow, Vector3 Deep) TintColours => (tinted, shallow, deep);
 
     /// <summary>
     /// The records by map pattern id.
@@ -484,11 +488,11 @@ public sealed class TerrainMesher
     }
 
     /// <summary>
-    /// The blocks a box of Godot's x, z keeps (<see cref="FinestGround"/>, <see cref="TerrainLodScales.Keep"/>): those whose
+    /// The blocks a box of Godot's x, z keeps (<see cref="KeptGround"/>, <see cref="TerrainLodScales.Keep"/>): those whose
     /// lattice (from the first cell's sample vertex to the last one's, odd rows' half step included) overlaps the box grown by
     /// one fine step, so no edge a kept block stitches to a coarser neighbour runs under the box.
     /// </summary>
-    public IEnumerable<int> BlocksUnder(FinestGround.Area area)
+    public IEnumerable<int> BlocksUnder(KeptGround.Area area)
     {
         var p = Surface.ToGrid(area.MinX, area.MaxZ);
         var q = Surface.ToGrid(area.MaxX, area.MinZ);

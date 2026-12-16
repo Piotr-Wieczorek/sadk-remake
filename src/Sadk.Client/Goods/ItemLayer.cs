@@ -104,8 +104,9 @@ public sealed class ItemRecord
 /// falls (<c>v -= dt × 0.981</c>) until it reaches the ground and then takes its slot;</description></item>
 /// <item><description>the building sites' material piles (<see cref="SetScaffold"/>, <c>BuildingScaffold</c>).</description></item>
 /// </list>
-/// Pile visibility by the terrain block's exploration (<c>SetPilesVisibleInRect</c> S 0069c300) is the item shader's: the fog of
-/// war hides an item whose block is not revealed, by the item's own place (renderer.md §4.5).
+/// Pile visibility by the terrain block's exploration (<c>SetPilesVisibleInRect</c> S 0069c300): a region batch none of whose
+/// blocks is revealed is hidden whole, and the item shader hides an item whose block is not revealed, by the item's own place
+/// (renderer.md §4.5).
 /// </summary>
 public sealed partial class ItemLayer : IMapLayer
 {
@@ -165,6 +166,21 @@ public sealed partial class ItemLayer : IMapLayer
     public IEnumerable<ItemRecord> Records => records.Values;
     public ItemSettings? Settings => settings;
 
+    /// <summary>
+    /// The visual of every item type (the goods and the settlers' tools), built now, while the match loads: its model, texture
+    /// and material, whose shader is compiled with the first. Without it a type is built when it first shows, in the middle
+    /// of a frame (40 ms for the first tool on integrated graphics). Yields each type's name; nothing without a shown map.
+    /// </summary>
+    public IEnumerable<string> Prepare()
+    {
+        if (settings is null || visuals is null) yield break;
+        foreach (var type in settings.Types)
+        {
+            visuals.Get(type);
+            yield return type.Name;
+        }
+    }
+
     public ItemRecord? Get(long id) => records.GetValueOrDefault(id);
 
     /// <summary>
@@ -186,10 +202,37 @@ public sealed partial class ItemLayer : IMapLayer
         settings = r.Context.Shared(() => ItemSettings.Parse(r.Context.Document(ItemSettings.Path)));
         visuals = new ItemVisuals(r.Context, ShaderMap.Of(r.Context));
         Characters ??= r.Services.Get<ICharacterPlaces>();
+        fog = r.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null)
+        {
+            fogActive = fog.Active;
+            fog.Changed += FogChanged;
+        }
+    }
+
+    // the fog of war the batches are hidden by and whether it was drawn when they were last tested
+    FogOfWar.IFogOfWar? fog;
+    bool fogActive;
+
+    // A batch is drawn while any terrain block its items lay on is drawn as revealed, hidden whole otherwise (renderer.md §4.5):
+    // the original's piles follow their block (TerrainCell::SetVisible S 006b4f80 → ItemMgr::SetPilesVisibleInRect S 0069c300);
+    // within a drawn batch the item shader hides each item by its own block.
+    void ApplyFog(ItemBatch b) => b.SetFogHidden(fog is { Active: true } f && !b.Blocks.AnyShown(f));
+
+    // blocks were revealed (only hidden batches can change) or the fog of war was switched (every batch)
+    void FogChanged()
+    {
+        if (fog is null) return;
+        bool all = fog.Active != fogActive;
+        fogActive = fog.Active;
+        foreach (var b in batches.Values)
+            if (all || b.FogHidden) ApplyFog(b);
     }
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
+        fog = null;
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         records.Clear();
@@ -567,7 +610,11 @@ public sealed partial class ItemLayer : IMapLayer
             moving.Remove(r);
         }
         var scenario = renderer.GetWorld3D().Scenario;
-        foreach (var b in batches.Values) b.Flush(scenario);
+        foreach (var b in batches.Values)
+        {
+            if (b.FogStale) ApplyFog(b);
+            b.Flush(scenario);
+        }
         frameTicks += Stopwatch.GetTimestamp() - start;
     }
 
@@ -576,7 +623,7 @@ public sealed partial class ItemLayer : IMapLayer
         if (map is null) return;
         int attached = records.Values.Count(r => r.Character != 0), piled = records.Values.Count(r => r.Pile is not null);
         lines.Add($"goods: {records.Count} items ({piled} in {piles.Count} piles, {attached} in hands, {scaffolds.Values.Sum(s => s.Count)} on sites), "
-                  + $"{batches.Count} batches");
+                  + $"{batches.Count} batches" + (fog is { Active: true } ? $", {batches.Values.Count(b => b.FogHidden)} hidden whole by the fog of war" : ""));
         if (skipped.Count > 0)
             lines.Add("  goods without an item type, not drawn: " + string.Join(", ", skipped.Select(s => $"{s.Key} ({s.Value})")));
         foreach (var p in settings?.Problems ?? new List<string>()) lines.Add("  " + p);
@@ -600,7 +647,7 @@ public sealed partial class ItemLayer : IMapLayer
         if (!want) { Unslot(r); return; }
         if (r.Batch is not null) return;
         var key = (r.Visual!.Type.Index, RegionOf(r.World.Origin));
-        if (!batches.TryGetValue(key, out var b)) batches[key] = b = new ItemBatch(r.Visual, key.Item2);
+        if (!batches.TryGetValue(key, out var b)) batches[key] = b = new ItemBatch(r.Visual, key.Item2, map!.Geometry.FogBlocksAt);
         b.Add(r.Id, r.World);
         r.Batch = b;
     }

@@ -2,7 +2,9 @@ using System.Xml.Linq;
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
+using Sadk.Engine.Settings;
 using Sadk.Engine.Text;
+using Sadk.Presentation.Settings;
 using Sadk.Presentation.Ui;
 
 namespace Core.MapEditor;
@@ -403,7 +405,8 @@ public sealed class EditorScreen : IDisposable
         return popup;
     }
 
-    // a check on a setting's value: "setting:name=value" (a radio entry, checked while the editor's setting has the value)
+    // a check on a setting's value: "setting:name=value" (a radio entry, checked while the editor's setting has the value);
+    // "interface:attribute=value" checks one of the game's interface settings (InterfaceValue)
     const string SettingCheck = "setting:";
 
     // whether an entry does something: it emits an intent, and one that opens a dialog (core.mapeditor.dialog) names a registered
@@ -795,9 +798,17 @@ public sealed class EditorScreen : IDisposable
         {
             "region" => regions.TryGetValue(id, out var r) && r.Visible,
             "setting" => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(context.Mod.Settings, id[..eq]) == id[(eq + 1)..],
+            "interface" => id.IndexOf('=') is int eq and > 0 && InterfaceValue(id[..eq]) == id[(eq + 1)..],
             _ => context.Screen is not null && mod.View?.OverlaysShown.Contains(id) == true,
         };
     }
+
+    // a value of the game's interface settings by its attribute in the settings file ("interface:size=200": View, Interface
+    // size), as the file writes it
+    static string? InterfaceValue(string attribute) =>
+        SettingsSchema.Of<InterfaceSettings>().Settings.FirstOrDefault(s => s.Attribute == attribute) is { } setting
+            ? SettingValue.Format(setting.Get(InterfaceSettings.Current))
+            : null;
 
     public void Dispose()
     {

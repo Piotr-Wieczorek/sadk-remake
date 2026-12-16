@@ -20,6 +20,7 @@
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
 #include "vfs://shaders/sadk/ground_cover.gdshaderinc"
+#include "vfs://shaders/buildings/base.gdshaderinc"
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D color_map : filter_linear, repeat_enable;
@@ -36,6 +37,9 @@ varying vec3 v_light_map;                 // written in fragment(), read in ligh
 const float SADK_HOUSE_ALPHA_REF = 128.0 / 255.0;
 
 void vertex() {
+	// the construction cut goes by the model's own height; the base then reaches the ground (buildings/base.gdshaderinc)
+	v_model_y = VERTEX.y;
+	VERTEX = sadk_house_base(VERTEX, MODEL_MATRIX);
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);
 	v_factor = vec3(1.0);
 	v_normal = nw;
@@ -43,7 +47,6 @@ void vertex() {
 	v_direct = original_direct(nw, v_factor, SADK_LIGHT_COLOR);
 	v_color_uv = CUSTOM0.xy + 0.5 / vec2(textureSize(color_map, 0)) + vec2(color_map_offset, 0.0);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_model_y = VERTEX.y;
 }
 
 void fragment() {

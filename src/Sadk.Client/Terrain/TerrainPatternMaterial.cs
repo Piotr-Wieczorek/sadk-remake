@@ -6,9 +6,9 @@ namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
 /// A terrain pattern's values as its material's uniforms (renderer.md §10.4): what every pattern type's shader may declare
-/// (<c>shaders/terrain/types.xml</c>). The terrain's materials (<see cref="TerrainMaterials"/>) set them for every drawn pattern, and
-/// whoever draws a pattern outside the terrain (the map editor's test patch of a new texture, map-editor.md §4.4) sets them the same way,
-/// so a pattern looks the same wherever it is drawn:
+/// (<c>shaders/terrain/types.xml</c>, compiled without <c>TERRAIN_GPU</c>: one pattern drawn on its own). The terrain reads the same
+/// values from its pattern table (<see cref="TerrainGpu"/>); whoever draws a pattern outside the terrain (the map editor's test patch of
+/// a new texture, map-editor.md §4.4) sets them here, so a pattern looks the same wherever it is drawn:
 /// <list type="bullet">
 /// <item><description><c>diffuse_tex</c>, <c>normal_tex</c>, <c>has_normal</c>: the picture and the normal map (none: drawn flat);</description></item>
 /// <item><description><c>tex_scale</c>, <c>nrm_scale</c>: <c>texScale</c> and <c>nrmScale</c>;</description></item>

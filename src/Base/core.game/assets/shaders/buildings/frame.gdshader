@@ -13,13 +13,16 @@ render_mode cull_back;
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 #include "vfs://shaders/sadk/ground_cover.gdshaderinc"
+#include "vfs://shaders/buildings/base.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 // the stages shown (a construction frame's, BuildingVisual.FrameAt: a copy per stage; 1e9 for a ruin, which shows all)
 uniform float stage = 1e9;
 varying vec3 v_world;
 
 void vertex() {
+	// a frame's or a ruin's base reaches the ground as a house's does (buildings/base.gdshaderinc)
 	if (CUSTOM0.x >= stage) VERTEX = vec3(0.0);
+	else VERTEX = sadk_house_base(VERTEX, MODEL_MATRIX);
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);
 	v_factor = vec3(1.0);
 	v_normal = nw;

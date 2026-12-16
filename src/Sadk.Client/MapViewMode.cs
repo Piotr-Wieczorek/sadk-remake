@@ -7,7 +7,7 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, tour?, stats?, levels?, wire?, switchTo?, switchAt?, lodX?, lodZ?}</c>: a map drawn by core.game's
+/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, tour?, stats?, missed?, levels?, wire?, switchTo?, switchAt?, lodX?, lodZ?}</c>: a map drawn by core.game's
 /// renderer with a free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's
 /// logical path or name (the first map package when absent); <c>back</c> is the intent the back button emits (the main
 /// menu when absent); the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by
@@ -15,7 +15,7 @@ namespace Core.Game.Rendering;
 /// per second of real time, for measuring a moving view unattended; <c>tour</c> moves the camera's focus that many units per
 /// second of real time around a circle over the map (centred on the map, its radius 0.35 of the map's shorter side), so that
 /// the view passes over most of the map and comes back (for measuring what a travelling camera costs); <c>stats</c> prints the frame's cost every two
-/// seconds (renderer.md §20); <c>levels</c> colours the terrain's levels of detail (finest red, then orange, yellow,
+/// seconds (renderer.md §20), <c>missed</c> adds the objects the batches missed (a costly check, <see cref="MapViewStats.CheckMissed"/>); <c>levels</c> colours the terrain's levels of detail (finest red, then orange, yellow,
 /// green, blue; renderer.md §10.3); <c>wire</c> draws every triangle's edges (Godot's wireframe view); <c>switchTo</c>
 /// changes the terrain detail to that setting <c>switchAt</c> seconds of real time after the start, as the options
 /// screen would (for checking the switch unattended); <c>lodX</c> and <c>lodZ</c> choose the terrain's levels from that point
@@ -51,7 +51,7 @@ public sealed class MapViewMode : Mode<MapViewParams>, IMapMode
 }
 
 public sealed record MapViewParams(string? Map = null, string? Back = null, float? X = null, float? Z = null,
-    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, float? Tour = null, bool Stats = false, bool Levels = false,
+    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, float? Tour = null, bool Stats = false, bool Missed = false, bool Levels = false,
     bool Wire = false, string? SwitchTo = null, float? SwitchAt = null, float? LodX = null, float? LodZ = null);
 
 /// <summary>
@@ -145,7 +145,7 @@ public sealed partial class MapView : Node3D
         camera.Apply();
         shownMs = sw.ElapsedMilliseconds;
         GD.Print(string.Join("\n", ShowReport()));
-        if (p.Stats) stats = new MapViewStats(renderer);
+        if (p.Stats) stats = new MapViewStats(renderer, checkMissed: p.Missed);
     }
 
     // the report as the renderer gives it now (visibility and the reflection mode change while the map is shown)

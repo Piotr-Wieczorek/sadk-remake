@@ -61,22 +61,29 @@ public partial class MainMenuView
         }
 
         // RefreshCampaignTiles only when the layout names a campaign
-        if (name is null) return;
-        var table = CampaignTable.Read(rc.Document(CampaignTable.LayoutFile));
-        campaign = table.Find(name);
-        if (campaign is null)
+        if (name is not null)
         {
-            GD.PrintErr($"core.mainmenu: {CampaignTable.LayoutFile} has no campaign \"{name}\"");
-            return;
+            var table = CampaignTable.Read(rc.Document(CampaignTable.LayoutFile));
+            campaign = table.Find(name);
+            if (campaign is null) GD.PrintErr($"core.mainmenu: {CampaignTable.LayoutFile} has no campaign \"{name}\"");
+            else RefreshCampaignTiles();
         }
-        RefreshCampaignTiles();
+
+        // S 005df440 fits DiffContainer to its buttons when it shows DiffButton3 (Object::FitToChildrenBounds S 004a14f0); the
+        // base game's layout shows the button from the start (core.mainmenu's patches/campaign.xml), so the fit follows the
+        // button however it came to stand: once per build, as the original's once per layout load
+        if (difficultyButtons[3] is { Visible: true } && container.Exists
+            && panelCampaign.FindChild("DiffContainer", true, false) is Control box && box.GetParent() is Control parent)
+            ui.FitToChildren(box, container, parent.Size);
     }
 
     /// <summary>
     /// <c>RefreshCampaignTiles</c> S 005df440: per map its tile's <c>Subline</c> (the map's <c>name</c> as a text key), enabled
     /// with white texts when its prerequisites are completed, else disabled with grey texts; an unlocked tile of a completed map
-    /// shows the badge <c>PicPlayed&lt;difficulty&gt;</c>; <c>DiffButton3</c> shows once the campaign's last map is completed. A
-    /// tile without a map (a campaign of fewer than eleven maps) is disabled: the original would start past its list.
+    /// shows the badge <c>PicPlayed&lt;difficulty&gt;</c>; <c>DiffButton3</c> shows once the campaign's last map is completed
+    /// (the original's unlock; the base game's layout shows it from the start, and the container's fit follows in
+    /// <c>CampaignBuild</c>). A tile without a map (a campaign of fewer than eleven maps) is disabled: the original would start
+    /// past its list.
     /// </summary>
     void RefreshCampaignTiles()
     {

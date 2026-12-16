@@ -93,6 +93,12 @@ public sealed class FogOfWarGrid
     public bool IsExplored(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && cells[y * Width + x] != 0;
 
     /// <summary>
+    /// Whether a block (column, row) is revealed; false outside the map.
+    /// </summary>
+    public bool IsRevealed(int blockX, int blockY) =>
+        blockX >= 0 && blockY >= 0 && blockX < BlocksX && blockY < BlocksY && Blocks[blockY * BlocksX + blockX] != 0;
+
+    /// <summary>
     /// Whether the block of a cell (<c>x / 4</c>, <c>y / 4</c>) is revealed; false outside the map.
     /// </summary>
     public bool IsBlockRevealed(int cellX, int cellY) =>

@@ -15,7 +15,9 @@
 // darkening into the distance fog; the additive passes (fog_disabled) multiply by sadk_fow_linear(); the water multiplies
 // by fow_alpha() itself.
 // Kinds the original hides in the fog collapse in their vertex(): map objects and goods piles whose block is not revealed
-// (fow_block_shown), characters, animals and ships on cells not explored (fow_cell_shown).
+// (fow_block_shown), characters, animals and ships on cells not explored (fow_cell_shown). A whole batch none of whose blocks
+// is revealed never reaches the shaders: the layers hide it on the processor by the same cell rule (FogBlockSpan.At ports
+// fow_cell), so the shaders decide only within the batches at the edge of the explored area.
 // The minimap's overview pass (sadk_is_overview_pass) has no fog of war: the original reveals every cell for it
 // (CLandscape::PrepareFullCellPass S 0068a270), so CalcFOW changes nothing and no map object is hidden.
 #include "vfs://shaders/sadk/globals.gdshaderinc"

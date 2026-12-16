@@ -28,7 +28,10 @@ namespace Core.Game.Rendering.Cinematics;
 /// The speakers' avatars slide in and out in their slots (<see cref="CinematicSpeakerSlot"/>, <see cref="AvatarView"/>); the panel's
 /// minimap shows the cinematic camera's frustum (<see cref="MinimapView"/>). Not built: [TODO] S 005eabd0 the info-map overlay
 /// faded out and back. The fog of war is not drawn while the pages play
-/// (<see cref="FogOfWar.FogOfWarLayer.Suspend"/>); [TODO] S 0068a120 the objects the fog hides are not shown for it.
+/// (<see cref="FogOfWar.FogOfWarLayer.Suspend"/>): <c>CLandscape::SetFogOfWarOverlay(0)</c> S 0068a120 fills the overlay and
+/// reveals every block, so the objects the fog hides are shown (the layers follow <see cref="FogOfWar.IFogOfWar.Changed"/>).
+/// [deviation] A building whose fog flag is off (its anchor unexplored at the last exploration change over it) is shown too; the
+/// original leaves that flag (S 006aa150) as it is.
 /// </para>
 /// </summary>
 [ModApi]

@@ -394,7 +394,7 @@ public partial class WorldRenderer : Node3D
 
     /// <summary>
     /// Whether the camera jumped to another place since the layers' last frame (<see cref="JumpView"/>): a layer that keeps
-    /// state for the place in view (the terrain's levels) makes it for the new place before the frame is drawn. Cleared
+    /// state for the place in view makes it for the new place before the frame is drawn. Cleared
     /// once the layers have had their frame.
     /// </summary>
     public bool ViewJumped { get; private set; }

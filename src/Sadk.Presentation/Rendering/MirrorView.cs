@@ -50,6 +50,12 @@ public sealed partial class MirrorView : SubViewport
     public int Frames { get; private set; }
 
     /// <summary>
+    /// Layers the mirror leaves out whatever the settings reflect, for measuring (<see cref="RenderLayers.Parse"/>); takes
+    /// effect at the next <see cref="Apply"/>.
+    /// </summary>
+    public uint Hidden { get; set; }
+
+    /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public MirrorView() { }
@@ -66,14 +72,15 @@ public sealed partial class MirrorView : SubViewport
     /// <summary>
     /// The cull mask for the settings: by the reflection detail level (<see cref="RenderSettings.ReflectionDetail"/>, the original's
     /// <c>Scene::UpdateDetailFlagsAndTime</c> S 0067f6b0: the sky always, from 1 the terrain, from 2 the buildings, from 3 the
-    /// characters, at 4 everything) with the objects only when they are reflected (<see cref="RenderSettings.ReflectObjects"/>),
+    /// characters, at 4 everything; the terrain never finer than the fine grid, <see cref="RenderLayers.MirrorTerrain"/> in place
+    /// of <see cref="RenderLayers.TerrainFiner"/>) with the objects only when they are reflected (<see cref="RenderSettings.ReflectObjects"/>),
     /// the shadowless sun copy (or the sun with its shadow map when shadows are reflected), and the marker.
     /// </summary>
     public static uint CullMask(RenderSettings s)
     {
         uint m = (s.ReflectionShadows ? RenderLayers.Sun : RenderLayers.MirrorSun) | RenderLayers.MirrorMarker;
         int d = s.ReflectionDetail;
-        if (d > 0) m |= RenderLayers.Terrain;
+        if (d > 0) m |= RenderLayers.Terrain | RenderLayers.MirrorTerrain;
         if (s.ReflectObjects)
         {
             if (d > 1) m |= RenderLayers.Buildings;
@@ -94,7 +101,7 @@ public sealed partial class MirrorView : SubViewport
     /// </summary>
     public void Apply(RenderSettings s)
     {
-        camera.CullMask = CullMask(s);
+        camera.CullMask = CullMask(s) & ~Hidden;
         AnisotropicFilteringLevel = WorldRenderer.Anisotropy(s);
         TextureMipmapBias = s.MipmapBias;
         frame = 0;

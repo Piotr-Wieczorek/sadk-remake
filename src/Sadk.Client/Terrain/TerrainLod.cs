@@ -60,6 +60,14 @@ public sealed class TerrainLodChain
 
     public int Count => Resolutions.Count;
 
+    /// <summary>
+    /// The level the water mirror draws in place of every finer one (renderer.md §8.3, §10.6): the chain's first level not
+    /// finer than the fine grid (<see cref="TerrainLayer.FineResolution"/>, the original's finest). 0 where the chain starts
+    /// there (the faithful look, Low): the mirror draws the main view's levels, as the original's reflection pass does
+    /// (rendering.md §3.3: the levels are chosen once per frame, for the main camera).
+    /// </summary>
+    public int MirrorLevel { get; }
+
     TerrainLodChain(TerrainDetail detail, float lodDistance, int[] resolutions, float[] bandEnds, (float, float)[] morph)
     {
         Detail = detail;
@@ -67,7 +75,16 @@ public sealed class TerrainLodChain
         Resolutions = resolutions;
         BandEnds = bandEnds;
         Morph = morph;
+        MirrorLevel = resolutions.TakeWhile(n => n > TerrainLayer.FineResolution).Count();
     }
+
+    /// <summary>
+    /// The level and stitch bits the mirror draws a block at that the main view draws at <paramref name="level"/> with
+    /// <paramref name="stitch"/>: a block finer than <see cref="MirrorLevel"/> at that level without stitches (the refined
+    /// selection keeps neighbours within one level, so its neighbours are drawn at that level in the mirror too, and a block
+    /// at that level stitches only toward coarser ones), every other block as the main view draws it.
+    /// </summary>
+    public (int Level, int Stitch) InMirror(int level, int stitch) => level < MirrorLevel ? (MirrorLevel, 0) : (level, stitch);
 
     /// <summary>
     /// The chain of a setting. <c>lodDistanceSetting</c> is <c>graphics.xml &lt;Landscape lodDistance&gt;</c>;
@@ -279,11 +296,12 @@ public sealed class TerrainLodSelector
 /// <c>end = max(chain end, error / Tolerance)</c>, as a scale of the chain's end per block and level. Blocks whose coarser
 /// level loses little keep the original's bands.</item>
 /// <item>Kept ground (<see cref="Keep"/>, every refined detail): a block under a building's or a harbour's plot
-/// (<see cref="FinestGround"/>) keeps the finest level at every distance and its vertices, those on its edges included, never
-/// blend, so the levelled ground a house stands on and its plot lies on does not move with the camera. Its neighbours keep
-/// their own bands: an edge toward a coarser neighbour is stitched to that neighbour's (unblended) edge, which changes the
-/// kept block only in its triangles along that edge, so the blocks kept for a plot are those under its box grown by one fine
-/// step (<see cref="TerrainMesher.BlocksUnder"/>).</item>
+/// (<see cref="KeptGround"/>) is never drawn coarser than the fine grid, the finest level that keeps every height sample,
+/// and its vertices at that level, those on its edges included, never blend into the next one, so the levelled samples a house
+/// stands on do not move with the camera; its finer levels keep the chain's bands and blends, as the plot's decal follows the
+/// level drawn under it (<see cref="GroundLevels"/>). Its neighbours keep their own bands: an edge toward a coarser neighbour is
+/// stitched to that neighbour's (unblended) edge, which changes the kept block only in its triangles along that edge, so the
+/// blocks kept for a plot are those under its box grown by one fine step (<see cref="TerrainMesher.BlocksUnder"/>).</item>
 /// </list>
 /// <para>
 /// The error of a level is the largest height difference between its vertices and the next coarser level's triangles there
@@ -345,7 +363,8 @@ public sealed class TerrainLodScales
     public float Error(int block, int level) => errors[block * levels + level];
 
     /// <summary>
-    /// How far beyond the chain's end a block's level reaches (1: the chain's end; a kept block's: <see cref="TerrainLodChain.Never"/>).
+    /// How far beyond the chain's end a block's level reaches (1: the chain's end; a kept block's fine grid level:
+    /// <see cref="TerrainLodChain.Never"/>).
     /// </summary>
     public float Scale(int block, int level) =>
         kept[block] > 0 ? MathF.Max(scales[block * levels + level], KeepScale(level)) : scales[block * levels + level];
@@ -374,8 +393,9 @@ public sealed class TerrainLodScales
     }
 
     /// <summary>
-    /// Owners keep (<paramref name="add"/> true) or let go of the ground of these blocks (<see cref="FinestGround"/>): a kept
-    /// block keeps the finest level at every distance and its vertices, those on its edges included, never blend. Counted per
+    /// Owners keep (<paramref name="add"/> true) or let go of the ground of these blocks (<see cref="KeptGround"/>): a kept
+    /// block is never drawn coarser than the fine grid and its vertices at that level, those on its edges included, never blend
+    /// into the next one. Counted per
     /// block, so overlapping owners keep a block until the last lets go. Returns the blocks whose vertices blend differently now
     /// (a block whose state changed and its eight neighbours, which share its edge vertices), to be rebuilt. The faithful
     /// chain keeps the original's levels: nothing.
@@ -400,9 +420,11 @@ public sealed class TerrainLodScales
     /// </summary>
     public bool Kept(int block) => kept[block] > 0;
 
-    // the scale that keeps a level at every distance: its band and its blend start reach Never
+    // the scale a kept block's level takes: the fine grid's level (the finest that keeps every height sample) is kept at every
+    // distance, its band and its blend start reaching Never; the finer levels keep the chain's bands
     float KeepScale(int level)
     {
+        if (chain.Resolutions[level] != TerrainLayer.FineResolution) return 1;
         var (start, _) = chain.Morph[level];
         return start >= TerrainLodChain.Never || start <= 0 ? 1 : TerrainLodChain.Never / start;
     }

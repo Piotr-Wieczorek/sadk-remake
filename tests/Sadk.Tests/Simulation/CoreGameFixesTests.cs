@@ -1,6 +1,7 @@
 using Core.Game;
 using Core.Game.Entities;
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Military.Barracks;
 using Core.Game.Net;
@@ -115,6 +116,62 @@ public sealed class CoreGameFixesTests
         Assert.True(castle.OutputStock.HasAll(((GoodDef)level0.Definition!).Costs));
     }
 
+    /// <summary>
+    /// <c>village.levelPlot</c>: every large type levels its anchor's neighbours, the large military ones (0x44) too, where the
+    /// original tests the size mask for exactly 4 (S 00567f70); no other size does.
+    /// </summary>
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(0x44, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(7, false)]
+    [InlineData(8, false)]
+    [InlineData(0x10, false)]
+    [InlineData(0x42, false)]
+    public void EveryLargeTypeLevelsItsNeighbours(int size, bool levels) =>
+        Assert.Equal(levels, new CoreGameLevelPlot().LevelsNeighbours(new LevelPlotQuery(new MapPos(10, 10), null!, new BuildingDef { Size = size })));
+
+    /// <summary>
+    /// A fortress placed on a slope has its anchor's six neighbour cells at the anchor's height, as a farm's: the original
+    /// levelled only the anchor's disk for it.
+    /// </summary>
+    [Fact]
+    public void AFortressOnASlopeLevelsItsNeighbours()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_6P_ship_ahoi");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
+        var ground = world.System<MapSystem>();
+        var fortress = world.Registry!.Get(BaseKinds.Building, "fortressBav");
+        var def = (BuildingDef)fortress.Definition!;
+        // the steepest legal site of player 0's start territory whose neighbours lie at different heights
+        MapPos? site = null;
+        int steepest = -1;
+        for (int y = 0; y < ground.Height; y++)
+            for (int x = 0; x < ground.Width; x++)
+            {
+                var c = new MapPos(x, y);
+                if (ground.TerritoryAt(c) != 0 || !ground.Query.CanPlaceBuildingTypeAt(def, c, 0)) continue;
+                int lo = int.MaxValue, hi = int.MinValue;
+                for (int dir = 0; dir < 6; dir++)
+                {
+                    int h = ground.SampleHeight(HexGrid.Step(c, dir));
+                    lo = Math.Min(lo, h);
+                    hi = Math.Max(hi, h);
+                }
+                if (hi - lo > steepest) { steepest = hi - lo; site = c; }
+            }
+        Assert.NotNull(site);
+        Assert.True(steepest > 0);
+        world.MapBatch.Begin();
+        world.System<VillageSystem>().PlaceBuilding(world.System<PlayerTable>()[0], fortress, site.Value);
+        world.MapBatch.End();
+        int anchor = ground.SampleHeight(site.Value);
+        for (int dir = 0; dir < 6; dir++)
+            Assert.Equal(anchor, ground.SampleHeight(HexGrid.Step(site.Value, dir)));
+    }
+
     [Fact]
     public void TheStrikeTakesTheDefendersBlockingChance()
     {
@@ -132,6 +189,7 @@ public sealed class CoreGameFixesTests
         var map = MatchKit.Map("MP_2P_steinfjord");
         var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
         Assert.IsType<CoreGamePlaceBuilding>(world.System<VillageSystem>().PlaceRule);
+        Assert.IsType<CoreGameLevelPlot>(world.System<VillageSystem>().LevelPlotRule);
         Assert.IsType<CoreGamePatternFlush>(world.System<ResourceSystem>().PatternFlush);
         Assert.IsType<CoreGameSoldierUpgrade>(world.System<VillageSystem>().SoldierUpgradeRule);
         Assert.IsType<CoreGameStreetSplit>(world.System<StreetNetSystem>().StreetSplit);

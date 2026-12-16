@@ -87,10 +87,10 @@ public sealed class MapData : IDisposable
     public int ViewingPlayer { get; set; } = -1;
 
     /// <summary>
-    /// The ground the refined terrain keeps at its finest level at every distance: the plots' boxes, claimed by the layers that
-    /// lay them and read by the terrain layer (renderer.md §10.3).
+    /// The ground the refined terrain keeps at the fine grid at every distance, where houses stand on levelled height samples:
+    /// the plots' boxes, claimed by the layers that lay them and read by the terrain layer (renderer.md §10.3).
     /// </summary>
-    public Terrain.FinestGround FinestGround { get; } = new();
+    public Terrain.KeptGround KeptGround { get; } = new();
 
     /// <summary>
     /// The ground the house decals cover: the shapes of the building sites' and the harbour places' plots, claimed by the

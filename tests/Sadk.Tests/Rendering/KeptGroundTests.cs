@@ -15,12 +15,12 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.Rendering;
 
 /// <summary>
-/// The ground the refined terrain keeps at its finest level (<see cref="FinestGround"/>, <see cref="TerrainLodScales.Keep"/>;
-/// docs/remake/renderer.md §10.3, §13): the blocks under a plot's box stay at the finest level at every distance and do not
-/// blend, so the terrain drawn under a plot and its house is the level the plot is laid on (<see cref="TerrainSurface.LevelHeight"/>)
-/// wherever the eye is; without claims the bands and blends are the chain's; the faithful look keeps the original's levels.
+/// The ground the refined terrain keeps (<see cref="KeptGround"/>, <see cref="TerrainLodScales.Keep"/>; docs/remake/renderer.md
+/// §10.3, §13): the blocks under a plot's box are never drawn coarser than the fine grid, whose vertices there do not blend, so
+/// the levelled samples a house stands on stay where they are wherever the eye is; without claims the bands and blends are the
+/// chain's; the faithful look keeps the original's levels.
 /// </summary>
-public class FinestGroundTests(ITestOutputHelper output)
+public class KeptGroundTests(ITestOutputHelper output)
 {
     static readonly (float X, float H, float Z) Scaling = (1.5f, 0.001f, 1.2990375f);
 
@@ -60,12 +60,31 @@ public class FinestGroundTests(ITestOutputHelper output)
         }
     }
 
-    // the finest level's height at a point, where the plots are laid
-    static float Finest(TerrainSurface s, TerrainLodChain chain, float x, float z)
+    // a level's height at a point
+    static float Level(TerrainSurface s, TerrainLodChain chain, int level, float x, float z)
     {
         Span<Vector2> corners = stackalloc Vector2[3];
         Span<float> weights = stackalloc float[3];
-        return s.LevelHeight(s.ToGrid(x, z), chain.Resolutions[0], chain.Mode, corners, weights);
+        return s.LevelHeight(s.ToGrid(x, z), chain.Resolutions[level], chain.Mode, corners, weights);
+    }
+
+    // the finest level's height at a point, where the plots are laid
+    static float Finest(TerrainSurface s, TerrainLodChain chain, float x, float z) => Level(s, chain, 0, x, z);
+
+    // the fine grid's level in a chain: the coarsest a kept block is drawn at
+    static int FineLevel(TerrainLodChain chain) => chain.Resolutions.ToList().IndexOf(TerrainLayer.FineResolution);
+
+    // the heights a kept block may draw at a point: the lowest and highest of the levels from the finest to the fine grid's
+    static (float Low, float High) KeptBand(TerrainSurface s, TerrainLodChain chain, float x, float z)
+    {
+        float lo = float.MaxValue, hi = float.MinValue;
+        for (int l = 0; l <= FineLevel(chain); l++)
+        {
+            float h = Level(s, chain, l, x, z);
+            lo = MathF.Min(lo, h);
+            hi = MathF.Max(hi, h);
+        }
+        return (lo, hi);
     }
 
     [Theory]
@@ -97,7 +116,7 @@ public class FinestGroundTests(ITestOutputHelper output)
     [InlineData(TerrainDetail.VeryHigh, false)]
     [InlineData(TerrainDetail.Low, true)]
     [InlineData(TerrainDetail.High, true)]
-    public void KeptGroundIsDrawnAtTheFinestLevelUnblendedAtEveryDistance(TerrainDetail detail, bool shape)
+    public void KeptGroundIsNeverDrawnCoarserThanTheFineGrid(TerrainDetail detail, bool shape)
     {
         var (g, mesher) = Build(Hills());
         // a short chain: the coarse levels begin within the little map
@@ -106,7 +125,7 @@ public class FinestGroundTests(ITestOutputHelper output)
         mesher.Scales = scales;
         // the plot: the levelled vertices' box, shrunk by a vertex
         var s = g.Surface;
-        var area = new FinestGround.Area(s.X(14), s.Z(17), s.X(18), s.Z(13));
+        var area = new KeptGround.Area(s.X(14), s.Z(17), s.X(18), s.Z(13));
         var kept = mesher.BlocksUnder(area).ToList();
         Assert.NotEmpty(kept);
         Assert.NotEmpty(scales.Keep(kept, true));
@@ -118,11 +137,12 @@ public class FinestGroundTests(ITestOutputHelper output)
         foreach (float d in new[] { 0f, 5, 10, 20, 40, 80, 200, 1000, 5000 })
         {
             drawn.Look(centre + new Vector2(d, d / 3));
-            foreach (int b in kept) Assert.Equal(0, drawn.Levels[b]);
+            foreach (int b in kept) Assert.InRange(drawn.Levels[b], 0, FineLevel(chain));
             foreach (var p in points)
             {
                 float? y = drawn.HeightAt(p);
                 Assert.NotNull(y);
+                // the plot is flat: every level from the finest to the fine grid draws its height
                 Assert.InRange(MathF.Abs(y!.Value - Finest(s, chain, p.X, p.Y)), 0, 1e-4f);
             }
         }
@@ -161,11 +181,12 @@ public class FinestGroundTests(ITestOutputHelper output)
 
     /// <summary>
     /// A sawmill on <c>MP_2P_steinfjord</c> at (47, 58) after the simulation's levelling (<c>VillageSystem.PlaceBuilding</c>):
-    /// how far the drawn terrain moves under its plot (the <c>GROUND</c> mesh of <c>PB_B_Sawmill01</c>) and its house's base (the
-    /// <c>House</c> mesh's lowest vertices) from the finest level both are laid on, with the selection point swept from the
-    /// plot out to 600 units and back in four directions, for every heading of the house in 60° steps; without the claim (the
-    /// terrain before) and with it. Prints the numbers, the extra triangles with the eye far away and the rebuild time of the
-    /// kept blocks; checks that with the claim the ground stays.
+    /// how far the drawn terrain under its plot (the <c>GROUND</c> mesh of <c>PB_B_Sawmill01</c>) and its house's base (the
+    /// <c>House</c> mesh's lowest vertices) leaves the heights the levels from the finest to the fine grid give there (the band a
+    /// kept block draws in), with the selection point swept from the plot out to 600 units and back in four directions, for
+    /// every heading of the house in 60° steps; without the claim (the terrain before) and with it. Prints the numbers, the
+    /// extra triangles with the eye far away and the rebuild time of the kept blocks; checks that with the claim the ground
+    /// stays in the band.
     /// </summary>
     [Heavy]
     [Theory]
@@ -228,10 +249,17 @@ public class FinestGroundTests(ITestOutputHelper output)
             var housePoints = baseRing.Select(Place).ToList();
             // the claim: the decal's box (DecalMeshes.Claim)
             var placed = ground.Positions.Select(Place).ToList();
-            var area = new FinestGround.Area(placed.Min(p => p.X), placed.Min(p => p.Y), placed.Max(p => p.X), placed.Max(p => p.Y));
+            var area = new KeptGround.Area(placed.Min(p => p.X), placed.Min(p => p.Y), placed.Max(p => p.X), placed.Max(p => p.Y));
             outside |= housePoints.Any(p => p.X < area.MinX || p.X > area.MaxX || p.Y < area.MinZ || p.Y > area.MaxZ);
             var all = plotPoints.Concat(housePoints).Distinct().ToList();
-            var finest = all.ToDictionary(p => p, p => Finest(s, chain, p.X, p.Y));
+            var band = all.ToDictionary(p => p, p => KeptBand(s, chain, p.X, p.Y));
+            // how far a drawn height lies outside the band at a point
+            double Off(DrawnTerrain drawn, Vector2 p)
+            {
+                float y = Height(drawn, p);
+                var (lo, hi) = band[p];
+                return Math.Max(0, Math.Max(lo - y, y - hi));
+            }
 
             (double Plot, double House, double Near, double Camera, int Far) Sweep()
             {
@@ -241,11 +269,11 @@ public class FinestGroundTests(ITestOutputHelper output)
                 {
                     drawn.Look(eye);
                     double here = 0;
-                    foreach (var p in plotPoints) here = Math.Max(here, Math.Abs(Height(drawn, p) - finest[p]));
+                    foreach (var p in plotPoints) here = Math.Max(here, Off(drawn, p));
                     plot = Math.Max(plot, here);
                     foreach (var p in housePoints)
                     {
-                        double e = Math.Abs(Height(drawn, p) - finest[p]);
+                        double e = Off(drawn, p);
                         home = Math.Max(home, e);
                         here = Math.Max(here, e);
                     }
@@ -259,7 +287,7 @@ public class FinestGroundTests(ITestOutputHelper output)
                 // the default camera looking at the sawmill: the selection point 12.6 units toward the camera (Godot's +z)
                 var fresh = new DrawnTerrain(mesher, chain);
                 fresh.Look(at + new Vector2(0, 12.6f));
-                foreach (var p in all) cam = Math.Max(cam, Math.Abs(Height(fresh, p) - finest[p]));
+                foreach (var p in all) cam = Math.Max(cam, Off(fresh, p));
                 // the eye far away: every block at its coarsest but the kept ones
                 var far = new DrawnTerrain(mesher, chain);
                 far.Look(at + new Vector2(5000, 5000));
@@ -294,13 +322,15 @@ public class FinestGroundTests(ITestOutputHelper output)
             rebuiltBlocks = Math.Max(rebuiltBlocks, rebuilt.Count);
         }
         output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{detail} ground {groundDetail} {(shape ? "Shape" : "Distance")}: ground moves under the plot {worstBefore:0.000} before, {worstAfter:0.0000} after; " +
+            $"{detail} ground {groundDetail} {(shape ? "Shape" : "Distance")}: ground leaves the kept band under the plot {worstBefore:0.000} before, {worstAfter:0.0000} after; " +
             $"under the house's base {houseBefore:0.000} before, {houseAfter:0.0000} after; either with the eye within 100: {nearBefore:0.000} before; " +
             $"at the default camera {cameraBefore:0.000} before, {cameraAfter:0.0000} after; house base outside the plot box: {outside}; " +
             $"{keptBlocks} blocks kept ({rebuiltBlocks} rebuilt), {extraTriangles} more triangles within 150 with the eye far away; " +
             $"{buildMs:0.00} ms to build a kept block at the finest level, {keptBytes / 1024} KB kept on the CPU per block"));
         Assert.False(outside);
-        Assert.InRange(worstAfter, 0, 1e-3);
-        Assert.InRange(houseAfter, 0, 1e-3);
+        // the finer levels blend each vertex by its own distance from the eye, so a blended triangle leaves the band between the
+        // two levels' surfaces by a second-order amount (about a millimetre on this hill)
+        Assert.InRange(worstAfter, 0, 2e-3);
+        Assert.InRange(houseAfter, 0, 2e-3);
     }
 }

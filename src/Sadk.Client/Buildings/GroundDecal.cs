@@ -3,12 +3,28 @@ using Godot;
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// A building's ground decal as triangles in world space (Godot's axes): positions, texture coordinates and normals,
-/// three per triangle, each triangle facing up in Godot's front-face order.
+/// A building's ground decal as an indexed mesh in world space (Godot's axes): per vertex its position, texture coordinate
+/// and normal, and three vertex indices per triangle, each triangle facing up in Godot's front-face order.
 /// </summary>
-public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)
+public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, int[] Indices)
 {
-    public int TriangleCount => Positions.Length / 3;
+    /// <summary>
+    /// A decal without triangles.
+    /// </summary>
+    public static readonly DecalGeometry Empty = new(Array.Empty<Vector3>(), Array.Empty<Vector2>(), Array.Empty<Vector3>(), Array.Empty<int>());
+
+    public int TriangleCount => Indices.Length / 3;
+
+    /// <summary>
+    /// The position of corner <paramref name="corner"/> (three per triangle, in index order).
+    /// </summary>
+    public Vector3 Corner(int corner) => Positions[Indices[corner]];
+
+    /// <summary>
+    /// Per vertex what it carries to follow the terrain level drawn under it (<see cref="Terrain.GroundLevels.Vertex"/>, in the
+    /// mesh's four custom arrays), the offsets taken from the level it was laid on; null: it stays where it was laid.
+    /// </summary>
+    public Terrain.GroundLevelArrays? Levels { get; init; }
 }
 
 /// <summary>
@@ -93,8 +109,10 @@ public readonly record struct DecalPlane(Vector3 Normal, float D)
 /// gets the height of the terrain under it (<c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 at the vertex as clipped,
 /// so at the mesh's own height; <see cref="DecalGround.Height"/>) plus 0.01 (the double constant S 007d4a70, which is the
 /// float 0.01, added in single precision). The pieces of all terrain triangles make the decal, in that order (both lists are
-/// built head first by <c>TriangleList::AddTriangle</c> S 006ecd90, so the mesh's triangles come reversed; the vertex
-/// dedup of <c>DecalMeshBuilder</c> S 006da1a0 compares exactly and changes no geometry). A vertex keeps the mesh's normal,
+/// built head first by <c>TriangleList::AddTriangle</c> S 006ecd90, so the mesh's triangles come reversed), as an indexed mesh:
+/// <c>DecalMeshBuilder::AddTriangle</c> S 006da1a0 adds each corner through <c>AddVertex</c> S 006da110, which keeps a vertex
+/// (position, normal, texture coordinate) once by a hash map and gives the corners its index; the remake keys the corner as
+/// clipped (its laid position follows from it), bit for bit, which gives the same triangles. A vertex keeps the mesh's normal,
 /// interpolated by the clip like its position and texture coordinate; <c>house_decal.fx</c> lights with it, z test without
 /// z write and no depth bias. Presentation only.
 /// <para>
@@ -136,10 +154,19 @@ public static class GroundDecal
     public static DecalGeometry Build(IReadOnlyList<Vector3> triangles, IReadOnlyList<Vector2> uvs, DecalGround ground,
         IReadOnlyList<Vector3>? normals = null, Aabb? bounds = null)
     {
-        var pos = new List<Vector3>();
-        var uv = new List<Vector2>();
-        var nrm = new List<Vector3>();
-        var source = new List<DecalTriangle>();
+        var pos = buildPositions ??= new List<Vector3>();
+        var uv = buildUvs ??= new List<Vector2>();
+        var nrm = buildNormals ??= new List<Vector3>();
+        var idx = buildIndices ??= new List<int>();
+        var known = buildVertices ??= new Dictionary<VertexKey, int>();
+        var source = buildSource ??= new List<DecalTriangle>();
+        var list = buildList ??= new List<DecalTriangle>();
+        pos.Clear();
+        uv.Clear();
+        nrm.Clear();
+        idx.Clear();
+        known.Clear();
+        source.Clear();
         for (int t = 0; t + 2 < triangles.Count; t += 3)
             source.Add(new DecalTriangle
             {
@@ -147,14 +174,14 @@ public static class GroundDecal
                 N0 = normals?[t] ?? Vector3.Zero, N1 = normals?[t + 1] ?? Vector3.Zero, N2 = normals?[t + 2] ?? Vector3.Zero,
                 U0 = uvs[t], U1 = uvs[t + 1], U2 = uvs[t + 2],
             });
-        if (source.Count == 0) return new DecalGeometry(Array.Empty<Vector3>(), Array.Empty<Vector2>(), Array.Empty<Vector3>());
+        if (source.Count == 0) return DecalGeometry.Empty;
         var box = bounds ?? BoxOf(triangles);
         // TriangleList::AddTriangle S 006ecd90 puts each triangle at the head of its list, so the terrain triangles are walked
         // last collected first and the mesh's triangles are clipped and kept in reverse order
         source.Reverse();
         var terrain = ground.Triangles(box);
-        var list = new List<DecalTriangle>();
         var planes = new DecalPlane[3];
+        Span<int> corner = stackalloc int[3];
         for (int ti = terrain.Count - 1; ti >= 0; ti--)
         {
             var tt = terrain[ti];
@@ -165,24 +192,57 @@ public static class GroundDecal
             if (ground.Lattice is { } lattice) SplitAlong(list, lattice);
             foreach (var piece in list)
             {
-                int first = pos.Count;
                 for (int i = 0; i < 3; i++)
                 {
+                    // DecalMeshBuilder::AddVertex S 006da110: a vertex met before gives its index
                     var p = piece.P(i);
-                    pos.Add(new Vector3(p.X, ground.Height(p) + Lift, p.Z));
-                    uv.Add(piece.U(i));
-                    nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
+                    var key = new VertexKey(p, piece.U(i), piece.N(i));
+                    if (!known.TryGetValue(key, out int at))
+                    {
+                        at = pos.Count;
+                        known.Add(key, at);
+                        pos.Add(new Vector3(p.X, ground.Height(p) + Lift, p.Z));
+                        uv.Add(piece.U(i));
+                        nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
+                    }
+                    corner[i] = at;
                 }
                 // facing up in Godot's clockwise front-face order
-                if ((pos[first + 1] - pos[first]).Cross(pos[first + 2] - pos[first]).Y > 0)
-                {
-                    (pos[first + 1], pos[first + 2]) = (pos[first + 2], pos[first + 1]);
-                    (uv[first + 1], uv[first + 2]) = (uv[first + 2], uv[first + 1]);
-                    (nrm[first + 1], nrm[first + 2]) = (nrm[first + 2], nrm[first + 1]);
-                }
+                var p0 = pos[corner[0]];
+                bool flip = (pos[corner[1]] - p0).Cross(pos[corner[2]] - p0).Y > 0;
+                idx.Add(corner[0]);
+                idx.Add(corner[flip ? 2 : 1]);
+                idx.Add(corner[flip ? 1 : 2]);
             }
         }
-        return new DecalGeometry(pos.ToArray(), uv.ToArray(), nrm.ToArray());
+        return new DecalGeometry(pos.ToArray(), uv.ToArray(), nrm.ToArray(), idx.ToArray());
+    }
+
+    // the lists a lay reuses, one set per thread (a lay runs on one worker thread); only the finished arrays are new
+    [ThreadStatic] static List<Vector3>? buildPositions, buildNormals;
+    [ThreadStatic] static List<Vector2>? buildUvs;
+    [ThreadStatic] static List<int>? buildIndices;
+    [ThreadStatic] static Dictionary<VertexKey, int>? buildVertices;
+    [ThreadStatic] static List<DecalTriangle>? buildSource, buildList;
+
+    // a clipped corner as the vertex map tells vertices apart: its position, texture coordinate and normal, bit for bit
+    readonly struct VertexKey : IEquatable<VertexKey>
+    {
+        readonly int px, py, pz, u, v, nx, ny, nz;
+
+        public VertexKey(Vector3 p, Vector2 uv, Vector3 n)
+        {
+            px = BitConverter.SingleToInt32Bits(p.X); py = BitConverter.SingleToInt32Bits(p.Y); pz = BitConverter.SingleToInt32Bits(p.Z);
+            u = BitConverter.SingleToInt32Bits(uv.X); v = BitConverter.SingleToInt32Bits(uv.Y);
+            nx = BitConverter.SingleToInt32Bits(n.X); ny = BitConverter.SingleToInt32Bits(n.Y); nz = BitConverter.SingleToInt32Bits(n.Z);
+        }
+
+        public bool Equals(VertexKey o) =>
+            px == o.px && py == o.py && pz == o.pz && u == o.u && v == o.v && nx == o.nx && ny == o.ny && nz == o.nz;
+
+        public override bool Equals(object? obj) => obj is VertexKey o && Equals(o);
+
+        public override int GetHashCode() => HashCode.Combine(HashCode.Combine(px, py, pz), HashCode.Combine(u, v, nx, ny, nz));
     }
 
     /// <summary>
@@ -317,76 +377,100 @@ public static class GroundDecal
 
     /// <summary>
     /// Cuts every triangle of a list along the lines of a lattice (the remake's own: the parts of a piece each lie in one
-    /// triangle of the drawn level), positions, normals and texture coordinates interpolated linearly; the parts are fanned
-    /// from their first corner. Parts keep no particular order or winding (<see cref="Build"/> turns them up).
+    /// triangle of the drawn level), positions, normals and texture coordinates interpolated linearly, each crossing from the
+    /// edge's end below the line, so the triangles on both sides of an edge get the same point and share its vertex; the parts
+    /// are fanned from their first corner. Parts keep no particular order or winding (<see cref="Build"/> turns them up).
     /// </summary>
     public static void SplitAlong(List<DecalTriangle> list, DecalLattice lattice)
     {
-        var parts = new List<DecalTriangle>(list.Count);
-        foreach (var f in new[] { lattice.Rows, lattice.Rising, lattice.Falling })
+        var parts = splitParts ??= new List<DecalTriangle>();
+        var rest = splitRest ??= new List<DecalTriangle>();
+        var above = splitAbove ??= new List<DecalTriangle>();
+        for (int family = 0; family < 3; family++)
         {
+            var f = family == 0 ? lattice.Rows : family == 1 ? lattice.Rising : lattice.Falling;
             parts.Clear();
-            foreach (var t in list) SplitByLines(t, f, lattice.Spacing, parts);
+            foreach (var t in list) SplitByLines(t, f, lattice.Spacing, parts, rest, above);
             list.Clear();
             list.AddRange(parts);
         }
     }
 
+    // the lists the lattice cut reuses, one set per thread (a lay runs on one worker thread; the cut holds the pieces of
+    // one terrain triangle at a time, a few hundred at most)
+    [ThreadStatic] static List<DecalTriangle>? splitParts, splitRest, splitAbove;
+
     // How close to a line (in lattice steps) a corner counts as on it: no sliver is cut off there.
     const float OnLine = 1e-4f;
 
-    // one triangle cut by every line of one family that crosses it, from the lowest line up
-    static void SplitByLines(DecalTriangle t, Vector3 f, float spacing, List<DecalTriangle> output)
+    // a point's place across one line family, in lattice steps
+    static float Across(Vector3 f, float spacing, Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / spacing;
+
+    // one triangle cut by every line of one family that crosses it, from the lowest line up; rest and above are scratch
+    static void SplitByLines(in DecalTriangle t, Vector3 f, float spacing, List<DecalTriangle> output, List<DecalTriangle> rest,
+        List<DecalTriangle> above)
     {
-        float F(Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / spacing;
-        float lo = MathF.Min(F(t.P0), MathF.Min(F(t.P1), F(t.P2))), hi = MathF.Max(F(t.P0), MathF.Max(F(t.P1), F(t.P2)));
-        var rest = new List<DecalTriangle> { t };
-        var above = new List<DecalTriangle>();
+        float a0 = Across(f, spacing, t.P0), a1 = Across(f, spacing, t.P1), a2 = Across(f, spacing, t.P2);
+        float lo = MathF.Min(a0, MathF.Min(a1, a2)), hi = MathF.Max(a0, MathF.Max(a1, a2));
+        rest.Clear();
+        rest.Add(t);
         for (float line = MathF.Floor(lo + OnLine) + 1; line < hi - OnLine; line++)
         {
             above.Clear();
-            foreach (var r in rest) Cut(r, p => F(p) - line, output, above);
+            foreach (var r in rest) Cut(r, f, spacing, line, output, above);
             (rest, above) = (above, rest);
         }
         output.AddRange(rest);
     }
 
-    // a triangle cut by the line where d is 0 into the polygon below it and the one above it, each fanned into triangles
-    static void Cut(DecalTriangle t, Func<Vector3, float> d, List<DecalTriangle> below, List<DecalTriangle> above)
+    // a corner of a piece being cut
+    struct Corner
+    {
+        public Vector3 P, N;
+        public Vector2 U;
+    }
+
+    // a triangle cut by the line where its place across the family equals line into the polygon below it and the one above it,
+    // each fanned into triangles
+    static void Cut(in DecalTriangle t, Vector3 f, float spacing, float line, List<DecalTriangle> below, List<DecalTriangle> above)
     {
         Span<float> dist = stackalloc float[3];
         for (int i = 0; i < 3; i++)
         {
-            dist[i] = d(t.P(i));
+            dist[i] = Across(f, spacing, t.P(i)) - line;
             if (MathF.Abs(dist[i]) < OnLine) dist[i] = 0;
         }
         if (dist[0] <= 0 && dist[1] <= 0 && dist[2] <= 0) { below.Add(t); return; }
         if (dist[0] >= 0 && dist[1] >= 0 && dist[2] >= 0) { above.Add(t); return; }
-        var lo = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
-        var hi = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
+        // a side holds at most its corners and the two crossings: four
+        Span<Corner> lo = stackalloc Corner[4], hi = stackalloc Corner[4];
+        int nlo = 0, nhi = 0;
         for (int i = 0; i < 3; i++)
         {
             int j = (i + 1) % 3;
-            var v = (t.P(i), t.N(i), t.U(i));
-            if (dist[i] <= 0) lo.Add(v);
-            if (dist[i] >= 0) hi.Add(v);
+            var v = new Corner { P = t.P(i), N = t.N(i), U = t.U(i) };
+            if (dist[i] <= 0) lo[nlo++] = v;
+            if (dist[i] >= 0) hi[nhi++] = v;
             if (dist[i] * dist[j] < 0)
             {
-                float s = dist[i] / (dist[i] - dist[j]);
-                var x = (Lerp(t.P(i), t.P(j), s), Lerp(t.N(i), t.N(j), s), Lerp(t.U(i), t.U(j), s));
-                lo.Add(x);
-                hi.Add(x);
+                // the crossing worked out from the edge's end below the line toward the one above, whichever way the triangle
+                // runs along it: the triangle on the edge's other side gets the same point to the bit, and the two share it
+                int a = dist[i] < 0 ? i : j, b = dist[i] < 0 ? j : i;
+                float s = dist[a] / (dist[a] - dist[b]);
+                var x = new Corner { P = Lerp(t.P(a), t.P(b), s), N = Lerp(t.N(a), t.N(b), s), U = Lerp(t.U(a), t.U(b), s) };
+                lo[nlo++] = x;
+                hi[nhi++] = x;
             }
         }
-        Fan(lo, below);
-        Fan(hi, above);
+        Fan(lo[..nlo], below);
+        Fan(hi[..nhi], above);
     }
 
-    static void Fan(List<(Vector3 P, Vector3 N, Vector2 U)> polygon, List<DecalTriangle> output)
+    static void Fan(ReadOnlySpan<Corner> polygon, List<DecalTriangle> output)
     {
-        for (int k = 1; k + 1 < polygon.Count; k++)
+        for (int k = 1; k + 1 < polygon.Length; k++)
         {
-            var (a, b, c) = (polygon[0], polygon[k], polygon[k + 1]);
+            Corner a = polygon[0], b = polygon[k], c = polygon[k + 1];
             output.Add(new DecalTriangle { P0 = a.P, P1 = b.P, P2 = c.P, N0 = a.N, N1 = b.N, N2 = c.N, U0 = a.U, U1 = b.U, U2 = c.U });
         }
     }

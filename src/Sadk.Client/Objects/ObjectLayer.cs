@@ -91,7 +91,9 @@ public sealed class MapObjectRecord
 /// ]]></code>
 /// Changes reach the GPU once per frame, batch by batch. Every drawn object has a Godot visibility notifier (the
 /// rendering server's, as objects have no node each): out of view of every camera its slots leave its batches, so it is
-/// not drawn at all, and they return when it comes back (§4.7). Everything about how an element is drawn comes from data:
+/// not drawn at all, and they return when it comes back (§4.7). A batch none of whose terrain blocks the fog of war shows as
+/// revealed is hidden whole, and the shaders hide each object of a drawn batch by its own block (§4.5, <see cref="ObjectBatch.Blocks"/>).
+/// Everything about how an element is drawn comes from data:
 /// <c>map_objects.xml</c>, <c>shaders/fx-map.xml</c> and <c>visuals/map-objects.xml</c>. An object whose element type has a
 /// ground decal there (<see cref="MapObjectVisuals.GroundDecalOf"/>: the harbour places' plots, <c>Harborplace</c>
 /// S 006db7a0) gets it laid on the terrain under it, drawn with the buildings' ground decals whether the object has a mesh
@@ -132,6 +134,13 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     long bookkeeping;
     // holds of every object in its batches (HoldAll): while one is held the notifiers' reports wait
     int holds;
+    // the fog of war the batches are hidden by (renderer.md §4.5) and whether it was drawn when they were last tested
+    FogOfWar.IFogOfWar? fog;
+    bool fogActive;
+    // the far pictures (renderer.md §12 "Impostors") and the band they are drawn over now (ObjectImpostors.RangeGlobal:
+    // scale, width; scale 0: meshes only)
+    ObjectImpostors? impostors;
+    (float Scale, float Width) band;
     // the hides: each picks objects that are not drawn while it stands (Hide); kept across Clear and Show
     readonly List<Func<MapObjectRecord, bool>> hides = new();
 
@@ -202,6 +211,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
         occlusion = renderer.Services.Get<Terrain.IGroundOcclusion>();
+        fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null)
+        {
+            fogActive = fog.Active;
+            fog.Changed += FogChanged;
+        }
         notifiers = new NotifierSet<MapObjectRecord>(RenderLayers.Objects, renderer.Environment.Sun,
             r => (r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y), Apply);
         // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
@@ -216,6 +231,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
             id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
             objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"), objectVisuals.Fixed("harborFlag"));
+        // the far pictures are made only while the setting asks for them (0: nothing baked, no memory)
+        if (renderer.Settings.Impostors > 0f) StartImpostors(rc);
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
         // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
@@ -283,6 +300,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         if (nearFade != 0) NearFade = 0;
         occlusion?.RemoveOccluders(OcclusionSource);
         occlusion = null;
+        if (fog is not null) fog.Changed -= FogChanged;
+        fog = null;
         decals?.Clear();
         decals = null;
         decalBlocks.Clear();
@@ -291,6 +310,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         notifiers = null;
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
+        impostors?.Free();
+        impostors = null;
+        band = default;
+        RenderGlobals.Set(ObjectImpostors.RangeGlobal, Vector2.Zero);
         visuals?.Free();
         visuals = null;
         records.Clear();
@@ -315,9 +338,14 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         var scenario = renderer.GetWorld3D().Scenario;
         notifiers?.Frame(scenario);
         SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
+        impostors?.Frame();
+        Band();
         decals?.Finish();
         foreach (var b in batches.Values)
+        {
+            if (b.FogStale) ApplyFog(b);
             if (b.Flush(scenario)) uploads++;
+        }
         // the region nodes' figures are for the remote inspector alone: kept current while a debugger is attached (a game
         // started from the editor), which Godot decides at the start
         if (regionsDirty && EngineDebugger.IsActive()) RefreshRegions();
@@ -338,11 +366,26 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         visuals?.ApplyReflections(renderer.Settings.Reflections);
         // another terrain detail draws another surface, another clip mode cuts them otherwise: the decals are laid again
         decals?.SetGround(renderer.Settings.TerrainDetail, renderer.Settings.DecalClip);
+        // the far pictures: switched on, the elements shown so far are baked; switched off, the made ones stay until the
+        // map is shown again (the band is off)
+        if (renderer.Settings.Impostors > 0f && impostors is null)
+        {
+            StartImpostors(renderer.Context);
+            foreach (var rec in records.Values)
+                if (rec.Visual is { } v) impostors?.Ask(v);
+        }
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
             && renderer.Settings.ObjectVisibility == useVisibility && map.Geometry.HeightMode == heightMode) return;
         var (r, m) = (renderer, map);
         Clear();
         Show(r, m);
+    }
+
+    void StartImpostors(RenderContext rc)
+    {
+        if (Root is null) return;
+        impostors = new ObjectImpostors(rc, Root);
+        impostors.Ready += ImpostorReady;
     }
 
     public void Report(List<string> lines)
@@ -356,6 +399,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             ? $"  visibility (a notifier each, renderer.md §4.7): {inView} of {withVisual} in view, {inBatches} in batches"
               + (notifiers is { Pending: > 0 } n ? $", {n.Pending} not answered yet" : "")
             : $"  visibility: off, all {inBatches} in batches");
+        if (fog is { Active: true })
+            lines.Add($"  fog of war (renderer.md §4.5): {FogHiddenBatches} of {batches.Count} batches hidden whole");
         lines.Add("  by kind: " + string.Join(", ", records.Values.GroupBy(r => r.Kind).OrderBy(k => k.Key, StringComparer.Ordinal)
             .Select(k => $"{k.Key} {k.Count()}")));
         if (Missing.Count > 0)
@@ -365,6 +410,13 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         {
             var (laid, ms) = decals.Laid;
             lines.Add($"  ground decals: {decals.Count} objects with one, {laid} laid in {ms:0.0} ms");
+        }
+        if (impostors is not null)
+        {
+            var (made, waiting, ms, mb) = impostors.State;
+            lines.Add($"  far pictures: {made} made ({mb:0.0} MB), {waiting} waiting, {ms:0} ms on the main thread"
+                      + (band.Scale > 0 ? $", from {band.Scale:0} × an element's texel" : ", off"));
+            foreach (var l in impostors.Log) lines.Add("  " + l);
         }
         foreach (var l in Log) lines.Add("  " + l);
         foreach (var l in decalLog) lines.Add("  " + l);
@@ -668,6 +720,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             if (Slotted(r)) Slot(r);
             if (useVisibility && notifiers is not null) r.View = notifiers.Track(r);
             if (v.Fx.Mirror) mirrorDirty = true;
+            impostors?.Ask(v);
         }
         RegionNode(r.Region);
         regionsDirty = true;
@@ -772,6 +825,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         if (holds++ > 0) return;
         foreach (var r in records.Values)
             if (r.Visual is not null && !r.Hidden && !Drawn(r)) Slot(r);
+        foreach (var b in batches.Values) ApplyFog(b);
     }
 
     /// <summary>
@@ -782,7 +836,34 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         if (holds == 0 || --holds > 0) return;
         foreach (var r in records.Values)
             if (r.Visual is not null && !r.Hidden && !Drawn(r)) Unslot(r);
+        foreach (var b in batches.Values) ApplyFog(b);
     }
+
+    // ── Fog of war (renderer.md §4.5) ───────────────────────────────────────────────────────────────────────────────────
+
+    // A batch is drawn while any terrain block its objects stand on is drawn as revealed, and hidden whole otherwise: the
+    // original hides each object attached to a block (CTerrainCellMgr::AddObject S 006b7070) while the block is not revealed
+    // (TerrainCell::SetVisible S 006b4f80, called each frame by the main view's cull GridQuadTree::Cull S 006db440); within a
+    // drawn batch the shaders hide each object by its own block (fow_block_shown). While every object is held (HoldAll, the
+    // overview, which reveals every block: CLandscape::PrepareFullCellPass S 0068a270) no batch is hidden. An object whose
+    // hidden state is 2 keeps it through the block's switch (S 006b4f80 skips it; slot 1 is InstanceMesh's GetHidden +0x6c,
+    // S 006db5f0): the remake's hides (Hide) stand beside the fog in the same way, as the record's own flag.
+    void ApplyFog(ObjectBatch b) => b.SetFogHidden(fog is { Active: true } f && holds == 0 && !b.Blocks.AnyShown(f));
+
+    // blocks were revealed (only hidden batches can change) or the fog of war was switched (every batch)
+    void FogChanged()
+    {
+        if (fog is null) return;
+        bool all = fog.Active != fogActive;
+        fogActive = fog.Active;
+        foreach (var b in batches.Values)
+            if (all || b.FogHidden) ApplyFog(b);
+    }
+
+    /// <summary>
+    /// The batches the fog of war hides whole now (renderer.md §4.5), of <see cref="BatchCount"/>.
+    /// </summary>
+    public int FogHiddenBatches => batches.Values.Count(b => b.FogHidden);
 
     // the object's slots in its batches: drawn
     void Slot(MapObjectRecord r)
@@ -801,8 +882,55 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     ObjectBatch BatchOf(ObjectVisual v, (int, int) region, bool shadow)
     {
         if (!batches.TryGetValue((v, region, shadow), out var b))
-            batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow) { ShadowsAllowed = ShadowsAllowed };
+        {
+            batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow, map!.Geometry.FogBlocksAt)
+                { ShadowsAllowed = ShadowsAllowed };
+            if (!shadow && impostors?.Of(v) is { } imp)
+            {
+                b.SetImpostor(imp.Mesh, imp.Radius, imp.Texel);
+                b.SetBand(band.Scale, band.Width);
+            }
+        }
         return b;
+    }
+
+    // ── Far pictures (renderer.md §12 "Impostors") ──────────────────────────────────────────────────────────────────
+
+    // an element's picture is made: its batches draw it beside the mesh, and its materials give way to it in the band
+    void ImpostorReady(ObjectVisual v, Impostor imp)
+    {
+        foreach (var m in v.Materials)
+            if (m is ShaderMaterial sm)
+            {
+                sm.SetShaderParameter("impostor_far", true);
+                sm.SetShaderParameter("impostor_texel", imp.Texel);
+            }
+        foreach (var b in batches.Values)
+        {
+            if (b.Visual != v || b.ShadowOnly) continue;
+            b.SetImpostor(imp.Mesh, imp.Radius, imp.Texel);
+            b.SetBand(band.Scale, band.Width);
+        }
+    }
+
+    // the band of the setting (RenderSettings.Impostors, the screen pixels a texel may cover): an object changes where a texel
+    // of its picture covers that many pixels, from the main camera's position for every pass; none while every object is held
+    // for a view of the whole map (the minimap's overview, which measures from its own camera)
+    void Band()
+    {
+        var camera = renderer!.Camera;
+        float pixels = holds > 0 ? 0f : renderer.Settings.Impostors;
+        // the screen pixels one unit covers at distance 1: the projection's vertical scale times half the view's height
+        float unit = camera.GetCameraProjection().Y.Y * 0.5f * camera.GetViewport().GetVisibleRect().Size.Y;
+        var now = pixels > 0f && unit > 0f ? (unit / pixels, ObjectImpostors.BandWidth) : (0f, 0f);
+        RenderGlobals.Set(ObjectImpostors.EyeGlobal, camera.GlobalPosition);
+        // a band that moves by less than 2 % keeps the batches' ranges (the window's size changes it)
+        if (now.Item1 > 0f && band.Scale > 0f && MathF.Abs(now.Item1 / band.Scale - 1f) < 0.02f) return;
+        if (now == band) return;
+        band = now;
+        RenderGlobals.Set(ObjectImpostors.RangeGlobal, new Vector2(band.Scale, band.Width));
+        foreach (var b in batches.Values)
+            if (b.HasImpostor) b.SetBand(band.Scale, band.Width);
     }
 
     // ── Visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────

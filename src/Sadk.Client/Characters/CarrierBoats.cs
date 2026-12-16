@@ -139,12 +139,14 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     }
 
     /// <summary>
-    /// A carrier's figure went: its emitter stops.
+    /// A carrier's figure went: its emitter stops and is let go (<c>CharacterCarrier::dtor</c> S 006c8cd0:
+    /// <c>Particles::Stop(true)</c> on the <c>BoatFX</c> at <c>+0x60</c>, then the handle's destructor), its particles in
+    /// flight finish.
     /// </summary>
     public void Remove(long id)
     {
         if (!rowers.Remove(id, out var r)) return;
-        if (Live(r.Fx) is { } fx) Particles?.Stop(fx, false);
+        if (Live(r.Fx) is { } fx) Particles?.Stop(fx, true);
     }
 
     /// <summary>
@@ -178,7 +180,8 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
         }
         r.Draft = street.Draft;
         r.Boat = streetId;
-        // the particle layer frees an emitter it lets go of (one that stopped and ran out): a freed one is started again
+        // the carrier holds his wake while he lives (paused, the particle layer parks it); one freed under him (the shown map
+        // cleared) is started again
         if (Live(r.Fx) is null && Particles is { } particles && layer.Get(id) is { } record)
         {
             r.Fx = particles.Start("BoatFX", null, record.Current.Drawn);

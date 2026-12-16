@@ -180,18 +180,21 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Bulldozing::Begin(type)</c> S 00568040 with <c>LevelNeighboursAndStartConstruction</c> S 00567f70 (read 2026-10-16):
-    /// when the ground is not level (<see cref="IsGroundLevel"/>) the anchor is levelled to the average height of radius 2
-    /// (<see cref="MapSystem.LevelCellToAverageHeight"/>); then, inside a map-update bracket of its own, a type of size exactly 4
-    /// (not 0x44) whose ground is still not level has its six neighbour cells levelled to the anchor's height, starting with
-    /// the neighbour in direction 4 and stepping in the directions 0..5 (the neighbours in directions 4, 5, 0, 1, 2, 3; the
-    /// test is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
+    /// <c>Bulldozing::Begin(type)</c> S 00568040 with <c>LevelNeighboursAndStartConstruction</c> S 00567f70 (read 2026-10-16,
+    /// again 2026-12-16): when the ground is not level (<see cref="IsGroundLevel"/>) the anchor is levelled to the average
+    /// height of radius 2 (<see cref="MapSystem.LevelCellToAverageHeight"/>); then, inside a map-update bracket of its own, a
+    /// type whose neighbours <c>village.levelPlot</c> levels (<see cref="LevelPlotRule"/>; core.game: every large type) and
+    /// whose ground is still not level has its six neighbour cells levelled to the anchor's height, starting with the
+    /// neighbour in direction 4 and stepping in the directions 0..5 (the neighbours in directions 4, 5, 0, 1, 2, 3; the test
+    /// is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
+    /// [original-bug] S 00567f70: the original levels the neighbours for the size mask 4 alone, not for the large military
+    /// types (0x44; <see cref="CoreGameLevelPlot"/>).
     /// </summary>
     internal void BeginBulldozing(Building b, RegistryEntry type, MapSystem map)
     {
         if (!IsGroundLevel(b.Cell, map)) map.LevelCellToAverageHeight(b.Cell, 2);
         World.MapBatch.Begin();
-        if (((BuildingDef)type.Definition).Size == 4 && !IsGroundLevel(b.Cell, map))
+        if (LevelPlotRule.LevelsNeighbours(new LevelPlotQuery(b.Cell, type, (BuildingDef)type.Definition)) && !IsGroundLevel(b.Cell, map))
         {
             var n = HexGrid.Step(b.Cell, 4);
             for (int dir = 0; dir < 6; dir++)

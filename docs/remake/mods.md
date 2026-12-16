@@ -638,7 +638,7 @@ through `ctx.Maps.Handover` (`SetHandover`): objects of the engine's and the bas
 There is one base simulation, `core.game`, and no faithful mode (the maintainer, 2026-12-10): the original's bugs are
 fixed in its rules, always on, and the original's behaviour is named as `[original-bug] S <address>` in the rule's
 doc comment. A change of taste is a match setting, off by default. The remake plays only with other remakes; it does
-not play with the original client. Nine fixes are core.game's own rules, one is data:
+not play with the original client. Ten fixes are core.game's own rules, one is data:
 
 | Fix | core.game rule |
 |---|---|
@@ -647,6 +647,7 @@ not play with the original client. Nine fixes are core.game's own rules, one is 
 | a paved street split by a flag keeps both halves paved | `CoreGameStreetSplit` |
 | a paved street without its first carrier orders one (the original orders only the second) | `CoreGameStreetUpgrade` |
 | a place command places only what the sender's build menu offers (tribe, lock, construction time) | `CoreGamePlaceBuilding` |
+| a fortress's plot levels its six neighbour cells, as every large plot (the original: the size mask 4 alone) | `CoreGameLevelPlot` |
 | the pattern flush | `CoreGamePatternFlush` |
 | soldier promotion | `CoreGameSoldierUpgrade` |
 | a strike rolls against the defender's blocking chance | `CoreGameStrike` |

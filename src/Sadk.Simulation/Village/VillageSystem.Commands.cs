@@ -40,6 +40,13 @@ public sealed partial class VillageSystem
     /// </summary>
     public IPlaceBuildingRule PlaceRule => placeRule ??= World.Rules.TryGet<IPlaceBuildingRule>(out var r) ? r : new CoreGamePlaceBuilding();
 
+    ILevelPlotRule? levelPlotRule;
+
+    /// <summary>
+    /// The match's <c>village.levelPlot</c> (<see cref="ILevelPlotRule"/>).
+    /// </summary>
+    public ILevelPlotRule LevelPlotRule => levelPlotRule ??= World.Rules.TryGet<ILevelPlotRule>(out var r) ? r : new CoreGameLevelPlot();
+
     internal void ExecutePlace(PlaceBuilding command, CommandContext ctx)
     {
         World.Registry!.TryGetById(BaseKinds.Building, command.Type, out var type);

@@ -5,10 +5,12 @@ namespace Core.Game.Rendering.Particles;
 /// <summary>
 /// core.game's particle layer (docs/remake/renderer.md §16; sadk-resurrected docs/sim/particles.md): it starts effects for
 /// their owners (the building layer's fires, demolitions and work clips, the characters' animation events, the scene's
-/// one-shots), keeps them within the budget of the detail setting, and frees each emitter once nothing of it shows any more
-/// (<c>ParticleManager::CullAndSortEmitters</c> S 004e0660 deletes emitters an owner let go when they show no particle).
-/// An emitter lives under its owner's node when it has one (it moves and hides with it, and goes with it), else under
-/// the layer's <c>Particles</c> node.
+/// one-shots), keeps them within the budget of the detail setting, and frees an emitter once its owner let it go
+/// (<see cref="Stop"/>) and nothing of it shows any more (<c>ParticleManager::CullAndSortEmitters</c> S 004e0660 deletes only
+/// emitters an owner let go, when they show no particle; particles.md §3.8). An emitter its owner still holds is never
+/// freed: paused or run out, it is parked (<see cref="EffectEmitter.Parked"/>) until it emits again, so the owner's handle
+/// stays valid. An emitter lives under its owner's node when it has one (it moves and hides with it, and goes with it),
+/// else under the layer's <c>Particles</c> node.
 /// <code><![CDATA[
 /// var fire = particles.Start("BuildingFire", buildingNode, firePoint);   // an owned, endless effect
 /// particles.Stop(fire, immediate: true);                                // fades out and frees itself
@@ -64,7 +66,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
             budget.EmittersPerEffect = perEffect;
             budget.Particles = particles;
             // off hides what runs; the owners' next starts are refused until it is on again
-            foreach (var e in live) e.Visible = value != ParticleDetail.Off;
+            foreach (var e in live) e.Visible = value != ParticleDetail.Off && !e.Parked;
         }
     }
 
@@ -120,7 +122,9 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     }
 
     /// <summary>
-    /// Every frame: the emitters whose particles are all done go (an owner's stopped fire, a finished one-shot).
+    /// Every frame: an emitter whose particles are all done goes when its owner let it go (a stopped fire, a finished
+    /// one-shot) and is parked while its owner holds it (a paused speed effect, a carrier's boat at rest); a parked one whose
+    /// owner made it emit again is shown when the budget has room (<see cref="EmitterLife.Next"/>).
     /// </summary>
     public void Frame(double delta)
     {
@@ -128,12 +132,13 @@ public sealed class ParticleLayer : IMapLayer, IParticles
         for (int i = movies.Count - 1; i >= 0; i--)
         {
             var m = movies[i];
-            if (m.Owner is { } o && !GodotObject.IsInstanceValid(o)) StopMovie(m);
-            else
+            if (m.Owner is { } o && !GodotObject.IsInstanceValid(o))
             {
-                Advance(m, now);
-                if (m.Follows) FollowLinks(m);
+                StopMovie(m);                                   // its owner went: let go, and off the list already
+                continue;
             }
+            Advance(m, now);
+            if (m.Follows) FollowLinks(m);
             if (m.Done) movies.RemoveAt(i);
         }
         for (int i = followers.Count - 1; i >= 0; i--)
@@ -143,7 +148,25 @@ public sealed class ParticleLayer : IMapLayer, IParticles
             else e.Position = where(now);
         }
         for (int i = live.Count - 1; i >= 0; i--)
-            if (now >= live[i].EndsAt) Free(live[i]);
+        {
+            var e = live[i];
+            switch (EmitterLife.Next(e.Attached, e.Parked, now >= e.EndsAt))
+            {
+                case EmitterFate.Free:
+                    Free(e);
+                    break;
+                case EmitterFate.Park:
+                    e.Parked = true;
+                    e.Visible = false;
+                    budget.Release(e.Effect, e.Drawn);
+                    break;
+                case EmitterFate.Wake:
+                    if (!budget.TryTake(e.Effect, e.Drawn, counted: false)) break;
+                    e.Parked = false;
+                    e.Visible = detail != ParticleDetail.Off;
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -181,6 +204,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
         var e = new EffectEmitter { Name = $"{fx.Name} {++started}" };
         e.Configure(fx, setup, shader, NextSeed(), startedAt ?? now);
         if (setup.Lasts is { } lasts) e.EndsAt = e.StartedAt + lasts;
+        e.Attached = true;
         e.TurnTo(at);
         e.Gone = Forget;
         live.Add(e);
@@ -196,7 +220,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     public EffectEmitter? OneShot(string effect, Vector3 world)
     {
         var e = Start(effect, null, world);
-        if (e is not null && e.Setup?.Lasts is null) Stop(e, immediate: true);
+        if (e is not null) Stop(e, immediate: e.Setup?.Lasts is null);
         return e;
     }
 
@@ -295,6 +319,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
                 case MovieFxStep.Stop:
                     // Particles::Stop(false): an effect with maxLoops > 0 is let go to run out; an endless one stays until the
                     // element is deleted in the next update; the element's sound source goes
+                    Stop(play.Emitters[i], immediate: false);
                     StopSound(play, i);
                     play.States[i] = MovieFxState.Stopped;
                     break;
@@ -314,28 +339,29 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     {
         for (int i = play.States.Length - 1; i >= 0; i--)
         {
-            if (!play.Present[i] || play.Emitters[i] is not { } e || !GodotObject.IsInstanceValid(e)) continue;
-            if (play.States[i] == MovieFxState.Stopped && e.Setup?.Lasts is not null) continue;
+            if (!play.Present[i] || play.Emitters[i] is not { } e || !GodotObject.IsInstanceValid(e) || !e.Attached) continue;
             e.TurnTo(play.Place(play.Movie.Keyframes[i].Link));
         }
     }
 
-    // the owner handle goes (Particles::Stop(false) then Particles::dtor S 00696570): an endless effect stops emitting, one with
-    // maxLoops > 0 runs out by itself
+    // the owner handle goes (Particles::Stop(false) then Particles::dtor S 00696570, which stops what is still attached as
+    // Stop(true) does): an effect with maxLoops > 0 runs out by itself, an endless one stops emitting; both are let go
     void Release(EffectEmitter? e)
     {
-        if (e is not null && GodotObject.IsInstanceValid(e) && e.Setup?.Lasts is null) Stop(e, immediate: true);
+        if (e is not null && GodotObject.IsInstanceValid(e)) Stop(e, immediate: e.Setup?.Lasts is null);
     }
 
     /// <summary>
-    /// The owner lets go of an emitter (<c>Particles::Stop</c> S 00696400). Immediate: no particle is born any more, those in
-    /// flight finish, then it is freed. Otherwise only an effect with <c>maxLoops &gt; 0</c> is let go to run out; an endless one
-    /// stays with its owner and goes on emitting.
+    /// The owner lets go of an emitter (<c>Particles::Stop</c> S 00696400, particles.md §3.8). Immediate: no particle is born
+    /// any more, it is let go, those in flight finish, then it is freed. Otherwise only an effect with <c>maxLoops &gt; 0</c> is
+    /// let go to run out; an endless one stays with its owner and goes on emitting (its owner stops it at last with
+    /// <paramref name="immediate"/>, as the handle's destructor S 00696570 does).
     /// </summary>
     public void Stop(EffectEmitter? e, bool immediate)
     {
         if (e is null || !GodotObject.IsInstanceValid(e)) return;
         if (immediate) e.SetEmitting(false, clock.Game);
+        if (immediate || e.Setup?.Lasts is not null) e.Attached = false;
     }
 
     // the service hands out and takes its emitters and movies as handles
@@ -368,7 +394,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     void Forget(EffectEmitter e)
     {
         if (!live.Remove(e)) return;
-        budget.Release(e.Effect, e.Drawn);
+        if (!e.Parked) budget.Release(e.Effect, e.Drawn);       // a parked one gave its room back when it was parked
     }
 
     // a different stream per emitter (the original reseeds with the start position, particles.md §3.4)
@@ -377,12 +403,12 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     public void Report(List<string> lines)
     {
         if (effects is null) return;
-        int particles = live.Sum(e => e.Drawn);
+        int particles = live.Where(e => !e.Parked).Sum(e => e.Drawn), parked = live.Count(e => e.Parked);
         if (movies.Count > 0) lines.Add($"effect movies: {string.Join(", ", movies.GroupBy(m => m.Movie.Name).Select(g => $"{g.Key} {g.Count()}"))}");
-        lines.Add($"particles: {live.Count} emitters with {particles} particles ({detail}; {started} started, {budget.Refused} refused by the caps "
+        lines.Add($"particles: {live.Count} emitters with {particles} particles, {parked} parked ({detail}; {started} started, {budget.Refused} refused by the caps "
                   + $"{budget.EmittersPerEffect} per effect / {budget.Particles} in all); {effects.Names.Count()} effect files");
         foreach (var g in live.GroupBy(e => e.Effect).OrderBy(g => g.Key, StringComparer.Ordinal))
-            lines.Add($"  {g.Key}: {g.Count()} emitters, {g.Sum(e => e.Drawn)} particles");
+            lines.Add($"  {g.Key}: {g.Count()} emitters, {g.Where(e => !e.Parked).Sum(e => e.Drawn)} particles, {g.Count(e => e.Parked)} parked");
         foreach (var l in effects.Log) lines.Add("  " + l);
     }
 }

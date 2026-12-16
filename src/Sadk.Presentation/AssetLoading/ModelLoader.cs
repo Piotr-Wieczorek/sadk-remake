@@ -15,6 +15,28 @@ public sealed class ModelAsset
 {
     public required SadkModel Data { get; init; }
     public required IReadOnlyDictionary<string, ArrayMesh> Meshes { get; init; }
+
+    /// <summary>
+    /// The model mesh each of <see cref="Meshes"/> was built from.
+    /// </summary>
+    internal IReadOnlyDictionary<string, SadkMesh> Sources { get; init; } = new Dictionary<string, SadkMesh>();
+
+    /// <summary>
+    /// Adds a surface of one of <see cref="Meshes"/> (its index among that mesh's surfaces) to a rendering-server mesh, made on
+    /// the CPU from the model's data as the <see cref="ArrayMesh"/>'s was, so the two are the same surface.
+    /// <para>
+    /// In place of <c>RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), surface))</c>:
+    /// Godot reads that surface back from the video memory and waits for the GPU to finish its frame for it, up to 65 ms on
+    /// integrated graphics, which was a hitch each time a good, a map object or a border was first shown.
+    /// </para>
+    /// </summary>
+    public void AddSurfaceTo(Rid mesh, string meshName, int surface)
+    {
+        var m = Sources[meshName];
+        var primitive = m.Primitives.Where(p => p.Indices.Length > 0).ElementAt(surface);
+        using var arrays = ModelLoader.Arrays(ModelLoader.Attributes(m), primitive);
+        MeshSurfaces.Add(mesh, RenderingServer.PrimitiveType.Triangles, arrays);
+    }
 }
 
 public static class ModelLoader
@@ -33,9 +55,14 @@ public static class ModelLoader
     static ModelAsset Finish(SadkModel model)
     {
         var meshes = new Dictionary<string, ArrayMesh>();
+        var sources = new Dictionary<string, SadkMesh>();
         foreach (var m in model.Meshes)
-            if (BuildMesh(m) is { } mesh) meshes.TryAdd(m.Name, mesh);
-        return new ModelAsset { Data = model, Meshes = meshes };
+            if (!meshes.ContainsKey(m.Name) && BuildMesh(m) is { } mesh)
+            {
+                meshes.Add(m.Name, mesh);
+                sources.Add(m.Name, m);
+            }
+        return new ModelAsset { Data = model, Meshes = meshes, Sources = sources };
     }
 
     /// <summary>
@@ -45,34 +72,52 @@ public static class ModelLoader
     static ArrayMesh? BuildMesh(SadkMesh m)
     {
         if (m.VertexCount == 0) return null;
-        var positions = m.Positions.Select(p => new Vector3(p.X, p.Y, p.Z)).ToArray();
-        var normals = m.Normals?.Select(n => new Vector3(n.X, n.Y, n.Z)).ToArray();
-        var colors = m.Colors?.Select(c => new Color(c.X, c.Y, c.Z, c.W)).ToArray();
-        var uv = m.TexCoords.Count > 0 ? m.TexCoords[0].Select(t => new Vector2(t.X, t.Y)).ToArray() : null;
-        var uv2 = m.TexCoords.Count > 1 ? m.TexCoords[1].Select(t => new Vector2(t.X, t.Y)).ToArray() : null;
-        int[]? bones = m.IsSkinned ? m.Joints!.Select(j => (int)j).ToArray() : null;
-        float[]? weights = m.IsSkinned ? m.Weights!.SelectMany(w => new[] { w.X, w.Y, w.Z, w.W }).ToArray() : null;
+        var attributes = Attributes(m);
         var mesh = new ArrayMesh { ResourceName = m.Name };
         foreach (var p in m.Primitives)
         {
             if (p.Indices.Length == 0) continue;
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = positions;
-            if (normals is not null) arrays[(int)Mesh.ArrayType.Normal] = normals;
-            if (colors is not null) arrays[(int)Mesh.ArrayType.Color] = colors;
-            if (uv is not null) arrays[(int)Mesh.ArrayType.TexUV] = uv;
-            if (uv2 is not null) arrays[(int)Mesh.ArrayType.TexUV2] = uv2;
-            if (bones is not null)
-            {
-                arrays[(int)Mesh.ArrayType.Bones] = bones;
-                arrays[(int)Mesh.ArrayType.Weights] = weights!;
-            }
-            arrays[(int)Mesh.ArrayType.Index] = p.Indices.Select(i => (int)i).ToArray();
+            using var arrays = Arrays(attributes, p);
             MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetName(mesh.GetSurfaceCount() - 1, p.Material?.Name ?? "");
         }
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
+    }
+
+    /// <summary>
+    /// A mesh's vertex attributes in Godot's types, shared by its surfaces.
+    /// </summary>
+    internal sealed record MeshAttributes(Vector3[] Positions, Vector3[]? Normals, Color[]? Colors, Vector2[]? Uv, Vector2[]? Uv2,
+        int[]? Bones, float[]? Weights);
+
+    internal static MeshAttributes Attributes(SadkMesh m) => new(
+        m.Positions.Select(p => new Vector3(p.X, p.Y, p.Z)).ToArray(),
+        m.Normals?.Select(n => new Vector3(n.X, n.Y, n.Z)).ToArray(),
+        m.Colors?.Select(c => new Color(c.X, c.Y, c.Z, c.W)).ToArray(),
+        m.TexCoords.Count > 0 ? m.TexCoords[0].Select(t => new Vector2(t.X, t.Y)).ToArray() : null,
+        m.TexCoords.Count > 1 ? m.TexCoords[1].Select(t => new Vector2(t.X, t.Y)).ToArray() : null,
+        m.IsSkinned ? m.Joints!.Select(j => (int)j).ToArray() : null,
+        m.IsSkinned ? m.Weights!.SelectMany(w => new[] { w.X, w.Y, w.Z, w.W }).ToArray() : null);
+
+    /// <summary>
+    /// One surface's arrays: the mesh's attributes and the primitive's triangles.
+    /// </summary>
+    internal static Godot.Collections.Array Arrays(MeshAttributes a, SadkPrimitive p)
+    {
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = a.Positions;
+        if (a.Normals is not null) arrays[(int)Mesh.ArrayType.Normal] = a.Normals;
+        if (a.Colors is not null) arrays[(int)Mesh.ArrayType.Color] = a.Colors;
+        if (a.Uv is not null) arrays[(int)Mesh.ArrayType.TexUV] = a.Uv;
+        if (a.Uv2 is not null) arrays[(int)Mesh.ArrayType.TexUV2] = a.Uv2;
+        if (a.Bones is not null)
+        {
+            arrays[(int)Mesh.ArrayType.Bones] = a.Bones;
+            arrays[(int)Mesh.ArrayType.Weights] = a.Weights!;
+        }
+        arrays[(int)Mesh.ArrayType.Index] = p.Indices.Select(i => (int)i).ToArray();
+        return arrays;
     }
 
     /// <summary>

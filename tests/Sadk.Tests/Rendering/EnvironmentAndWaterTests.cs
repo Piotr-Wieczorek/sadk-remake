@@ -307,7 +307,11 @@ public sealed class EnvironmentAndWaterTests
     {
         var s = new RenderSettings { ReflectObjects = false, ReflectionShadows = false };
         uint mask = MirrorView.CullMask(s);
-        Assert.Equal(RenderLayers.Terrain | RenderLayers.MirrorSun | RenderLayers.MirrorMarker, mask);
+        // the terrain never finer than the fine grid: its own list in place of the finer levels the main view draws
+        Assert.Equal(RenderLayers.Terrain | RenderLayers.MirrorTerrain | RenderLayers.MirrorSun | RenderLayers.MirrorMarker, mask);
+        Assert.Equal(0u, mask & RenderLayers.TerrainFiner);
+        Assert.Equal(0u, RenderLayers.MainView & RenderLayers.MirrorTerrain);
+        Assert.NotEqual(0u, RenderLayers.MainView & RenderLayers.TerrainFiner);
         s.ReflectObjects = true;
         s.ReflectionShadows = true;
         mask = MirrorView.CullMask(s);

@@ -237,6 +237,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         this.renderer = renderer;
         this.map = map;
         fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null) fog.Changed += FogChanged;
         var rc = renderer.Context;
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
@@ -339,6 +340,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
         connection?.Dispose();
         connection = null;
         // a running lay finishes unseen: its results are not read
@@ -447,6 +449,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     // CStreet::IsVisibleOrFlag4C S 006ccdf0: a door path has no spline, so it is drawn exactly while flag4C, i.e. while its
     // building is not hidden (Building::SetHidden S 006aa320), whatever the frustum; a building is hidden while its anchor's
     // block is (TerrainCell::SetVisible S 006b4f80, the building layer's rule)
+    // blocks were revealed or the fog of war was switched on or off: the door paths follow their buildings' blocks
+    void FogChanged()
+    {
+        foreach (var d in doors.Values) ApplyHidden(d);
+        foreach (var d in leavingDoors) ApplyHidden(d);
+    }
+
     void ApplyHidden(DoorRecord d)
     {
         if (d.Node is null) return;
@@ -757,13 +766,20 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// <summary>
     /// Gives every vertex of a laid mesh what it carries to lie on the level of detail the terrain draws under it
     /// (<see cref="Terrain.GroundLevels"/>, <see cref="StreetMeshData.Levels"/>); nothing without a chain (no terrain shown).
-    /// Thread-safe: a lay runs on a worker. Returns <paramref name="data"/>.
+    /// Thread-safe: a lay runs on a worker, and the levels are made there in the form the mesh takes them. Returns
+    /// <paramref name="data"/>.
     /// </summary>
     public static StreetMeshData FollowLevels(StreetMeshData data, MapGeometry g, Terrain.TerrainLodChain? chain)
     {
-        data.Levels.Clear();
+        data.Levels = null;
         if (chain is null) return data;
-        foreach (var p in data.Positions) g.LevelsAt(chain, p.X, p.Z).CopyTo(data.Levels);
+        var levels = new Terrain.GroundLevelArrays(data.Positions.Count);
+        for (int i = 0; i < data.Positions.Count; i++)
+        {
+            var p = data.Positions[i];
+            levels.Set(i, g.LevelsAt(chain, p.X, p.Z));
+        }
+        data.Levels = levels;
         return data;
     }
 
@@ -780,51 +796,14 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
         arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
-        int n = data.Positions.Count;
-        const int floats = Terrain.GroundLevels.Vertex.Floats;
         var flags = (Mesh.ArrayFormat)0;
-        float below = 0, above = 0;
-        if (n > 0 && data.Levels.Count == floats * n)
-        {
-            var custom = new float[4][];
-            for (int c = 0; c < 4; c++) custom[c] = new float[4 * n];
-            for (int i = 0; i < n; i++)
-            {
-                for (int c = 0; c < 4; c++)
-                    for (int k = 0; k < 4; k++)
-                        custom[c][4 * i + k] = data.Levels[floats * i + 4 * c + k];
-                // how far the vertex can move: the levels' offsets (0 to 3, then 4), the stitches of levels 0 and 1 added
-                float stitch0 = 0, stitch1 = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    stitch0 += MathF.Abs(data.Levels[floats * i + 8 + k]);
-                    stitch1 += MathF.Abs(data.Levels[floats * i + 12 + k]);
-                }
-                for (int k = 0; k < 5; k++)
-                {
-                    float o = data.Levels[floats * i + k], s = k == 0 ? stitch0 : k == 1 ? stitch1 : 0;
-                    below = MathF.Min(below, o - s);
-                    above = MathF.Max(above, o + s);
-                }
-            }
-            var types = new[] { Mesh.ArrayType.Custom0, Mesh.ArrayType.Custom1, Mesh.ArrayType.Custom2, Mesh.ArrayType.Custom3 };
-            var shifts = new[] { Mesh.ArrayFormat.FormatCustom0Shift, Mesh.ArrayFormat.FormatCustom1Shift, Mesh.ArrayFormat.FormatCustom2Shift,
-                Mesh.ArrayFormat.FormatCustom3Shift };
-            for (int c = 0; c < 4; c++)
-            {
-                arrays[(int)types[c]] = custom[c];
-                flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)shifts[c]);
-            }
-        }
+        var (below, above) = data.Levels is { } levels && levels.Vertices == data.Positions.Count
+            ? Terrain.GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
         var mesh = new ArrayMesh();
         MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);
         // the vertex shader moves the vertices up and down by their offsets: the culling box holds every place they can take
-        if (below < 0 || above > 0)
-        {
-            var box = mesh.GetAabb();
-            mesh.CustomAabb = new Aabb(box.Position + new Vector3(0, below, 0), box.Size + new Vector3(0, above - below, 0));
-        }
+        Terrain.GroundLevelMeshes.Grow(mesh, below, above);
         return mesh;
     }
 }

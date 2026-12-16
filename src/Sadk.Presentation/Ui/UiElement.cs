@@ -144,10 +144,12 @@ public sealed class UiElement
     /// The widget's place in its parent (<c>&lt;deployment&gt;</c>, ingame-ui.md §3.1.5): <c>pos</c>, <c>offset</c>, <c>size</c>,
     /// <c>anchor</c>, <c>alignx</c>, <c>aligny</c> over the layers, the element's own <c>pos</c> attribute after its deployment;
     /// then the dock, else the alignment per axis, else the plain position. A value <c>N%</c> is a fraction of the screen.
+    /// <paramref name="size"/>, when given, is placed in the deployment's size's stead (<c>Deployment::SetSize</c> S 004bca30
+    /// sets the size and aligns the widget again, as <see cref="FitToChildren"/> needs).
     /// </summary>
-    public Rect2 Rect(Vector2 parent, Vector2 screen)
+    public Rect2 Rect(Vector2 parent, Vector2 screen, Vector2? size = null)
     {
-        Vector2 pos = Vector2.Zero, offset = Vector2.Zero, size = Vector2.Zero;
+        Vector2 pos = Vector2.Zero, offset = Vector2.Zero, own = Vector2.Zero;
         string? anchor = null, ax = null, ay = null;
         foreach (var l in layers)
         {
@@ -155,14 +157,32 @@ public sealed class UiElement
             {
                 pos = Place((string?)d.Attribute("pos"), screen) ?? pos;
                 offset = Place((string?)d.Attribute("offset"), screen) ?? offset;
-                size = Place((string?)d.Attribute("size"), screen) ?? size;
+                own = Place((string?)d.Attribute("size"), screen) ?? own;
                 anchor = Known((string?)d.Attribute("anchor"), AnchorWords) ?? anchor;
                 ax = Known((string?)d.Attribute("alignx"), AlignXWords) ?? ax;
                 ay = Known((string?)d.Attribute("aligny"), AlignYWords) ?? ay;
             }
             if (UiLayout.Numbers((string?)l.Attribute("pos")) is { Length: 2 } p) pos = new Vector2(p[0], p[1]);
         }
-        return Resolve(pos, offset, size, anchor, ax, ay, parent);
+        return Resolve(pos, offset, size ?? own, anchor, ax, ay, parent);
+    }
+
+    /// <summary>
+    /// <c>Object::FitToChildrenBounds</c> S 004a14f0 [known]: the size of a widget that holds its children, in pixels: per axis
+    /// the largest far edge (place + size) of a visible child, starting from the first child's place whether it is visible or
+    /// not; the near corner is worked out and not used, so the widget keeps its origin and only grows or shrinks at its far
+    /// edges. <paramref name="children"/> are the created children in their order, each with its place in the widget.
+    /// The size goes to <c>Deployment::SetSize</c> S 004bca30 with notify, which aligns the widget again
+    /// (<see cref="Rect"/> with the size) and tells every child (<c>NotifySizeChanged</c> S 004a0720, each child's slot
+    /// <c>+0x60</c>; that the children align again there is [inferred]). A widget without children keeps its size (null).
+    /// </summary>
+    public static Vector2? FitToChildren(IReadOnlyList<(Rect2 Rect, bool Visible)> children)
+    {
+        if (children.Count == 0) return null;
+        var end = children[0].Rect.Position;
+        foreach (var (r, visible) in children)
+            if (visible) end = end.Max(r.End);
+        return end;
     }
 
     /// <summary>

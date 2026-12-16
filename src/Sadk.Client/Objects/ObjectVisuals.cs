@@ -74,6 +74,14 @@ public sealed class ObjectVisual
     /// </summary>
     public static bool DrawnInOverview(LandscapeElement e) => !e.Transparent && e.Priority <= OverviewDetail;
 
+    /// <summary>
+    /// Whether the element can be drawn as a far picture (renderer.md §12 "Impostors", <see cref="ObjectImpostors"/>): its
+    /// shader map entry says its shaders bake one (<see cref="FxEntry.Impostor"/>) and it is drawn opaque or as a cutout from
+    /// one mesh. An element cut at the water (<c>transparent</c>) bakes its model height for the cut.
+    /// </summary>
+    public bool CanBeImpostor => Fx.Impostor && Pass is ObjectPass.Opaque or ObjectPass.Cutout && !ShadowMesh.IsValid
+                                 && !Element.MeshExtended;
+
     internal void Free()
     {
         RenderingServer.FreeRid(Mesh);
@@ -247,7 +255,9 @@ public sealed class ObjectVisuals
             mat.SetShaderParameter("clip_water", e.Transparent);
             materials.Add(mat);
             if (!mesh.IsValid) mesh = RenderingServer.MeshCreate();
-            RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), s));
+            // from the CPU's arrays, not read back from the GPU (ModelAsset.AddSurfaceTo)
+            if (clusterArrays.TryGetValue(arrayMesh, out var cluster)) MeshSurfaces.Add(mesh, RenderingServer.PrimitiveType.Triangles, cluster);
+            else model.AddSurfaceTo(mesh, m.Name, s);
             RenderingServer.MeshSurfaceSetMaterial(mesh, surfaces++, mat.GetRid());
             // the stronger state wins for the batch's flags: a blended surface makes the batch blended
             if (pass > mainPass) mainPass = pass;
@@ -284,6 +294,9 @@ public sealed class ObjectVisuals
     // ExtendedMesh, once per element (the visible and the shadow mesh share it): the model's drawn subsets in file order
     // are the variants, one per primitive with its mesh's vertices (the shipped model has one primitive per mesh, so the
     // blocks are the original's equal subsets)
+    // the arrays of each extended mesh, which the batch meshes take their surface from
+    readonly Dictionary<ArrayMesh, Godot.Collections.Array> clusterArrays = new();
+
     (SadkMesh, ArrayMesh, int, SadkPrimitive)? Extended(string name, LandscapeElement e, ModelAsset model)
     {
         if (extended.TryGetValue(name, out var known)) return known;
@@ -313,6 +326,7 @@ public sealed class ObjectVisuals
             arrays[(int)Mesh.ArrayType.Index] = c.Indices;
             var cluster = new ArrayMesh { ResourceName = $"{name} (extended)" };
             MeshSurfaces.Add(cluster, Mesh.PrimitiveType.Triangles, arrays);
+            clusterArrays[cluster] = arrays;
             result = (f.Mesh, cluster, 0, f.Primitive);
         }
         else Report($"{name}: {e.Mesh}: no subsets for its extended mesh: not drawn");
@@ -344,6 +358,8 @@ public sealed class ObjectVisuals
         foreach (var v in Resolved) v.Free();
         byElement.Clear();
         extended.Clear();
+        foreach (var a in clusterArrays.Values) a.Dispose();
+        clusterArrays.Clear();
         reflective.Clear();
     }
 }

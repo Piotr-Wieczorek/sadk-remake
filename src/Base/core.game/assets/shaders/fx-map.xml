@@ -8,35 +8,38 @@
      patch addresses. mirror="true": the entry's shaders read the planar mirror picture, and the layer asks for it over
      those objects; the state attributes are then the shaders of the planar reflection mode, and a child
      <Reflection mode="ScreenSpace|Off" cutout="..." .../> names its shaders in another mode (RenderSettings.Reflections);
-     a mode without one draws the own shaders, without reflection. -->
+     a mode without one draws the own shaders, without reflection. impostor="true": the entry's opaque and cutout shaders
+     take part in the far pictures (docs/remake/renderer.md §12 "Impostors": they give way to a baked picture far away and
+     write the bake's values), so its elements get one when they are drawn from one mesh; an element cut at the water
+     bakes its height for the cut. -->
 <ShaderMap>
-  <Fx id="doodads_shader.fx" kind="mapobject.plain"
+  <Fx id="doodads_shader.fx" impostor="true" kind="mapobject.plain"
       opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"
       blend="shaders/objects/doodad_blend.gdshader" add="shaders/objects/doodad_add.gdshader"/>
   <!-- the route buoy: doodads_shader.fx, moved by RouteBuoy::UpdateAnimation S 006dba70 -->
   <Fx id="doodads_shader.fx:routeBuoy" fx="doodads_shader.fx" type="routeBuoy" kind="mapobject.routebuoy"
       opaque="shaders/objects/routebuoy.gdshader" cutout="shaders/objects/routebuoy_cutout.gdshader"/>
   <!-- signs_shader.fx draws as doodads_shader.fx -->
-  <Fx id="signs_shader.fx" kind="mapobject.plain"
+  <Fx id="signs_shader.fx" impostor="true" kind="mapobject.plain"
       opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"
       blend="shaders/objects/doodad_blend.gdshader" add="shaders/objects/doodad_add.gdshader"/>
-  <Fx id="tree_shader.fx" kind="mapobject.tree"
+  <Fx id="tree_shader.fx" impostor="true" kind="mapobject.tree"
       opaque="shaders/objects/tree.gdshader" cutout="shaders/objects/tree_cutout.gdshader"/>
-  <Fx id="tree_shader2.fx" kind="mapobject.tree" passBlend="true"
+  <Fx id="tree_shader2.fx" impostor="true" kind="mapobject.tree" passBlend="true"
       cutout="shaders/objects/tree2_cutout.gdshader" blend="shaders/objects/tree2_blend.gdshader"/>
   <!-- tree_shader_winter.fx draws as tree_shader2.fx -->
-  <Fx id="tree_shader_winter.fx" kind="mapobject.tree" passBlend="true"
+  <Fx id="tree_shader_winter.fx" impostor="true" kind="mapobject.tree" passBlend="true"
       cutout="shaders/objects/tree2_cutout.gdshader" blend="shaders/objects/tree2_blend.gdshader"/>
-  <Fx id="tree_shader_willow.fx" kind="mapobject.tree" passBlend="true"
+  <Fx id="tree_shader_willow.fx" impostor="true" kind="mapobject.tree" passBlend="true"
       cutout="shaders/objects/willow_cutout.gdshader" blend="shaders/objects/willow_blend.gdshader"/>
   <Fx id="weed_shader.fx" kind="mapobject.wheat" passBlend="true"
       cutout="shaders/objects/wheat_cutout.gdshader" blend="shaders/objects/wheat_blend.gdshader"/>
   <Fx id="stone_shader.fx" kind="mapobject.stone" opaque="shaders/objects/stone.gdshader"/>
-  <Fx id="rock_shader.fx" kind="mapobject.plain"
+  <Fx id="rock_shader.fx" impostor="true" kind="mapobject.plain"
       opaque="shaders/objects/rock.gdshader" cutout="shaders/objects/rock_cutout.gdshader"/>
-  <Fx id="rock_shader2.fx" kind="mapobject.plain"
+  <Fx id="rock_shader2.fx" impostor="true" kind="mapobject.plain"
       opaque="shaders/objects/rock2.gdshader" cutout="shaders/objects/rock2_cutout.gdshader"/>
-  <Fx id="waterplants_shader.fx" kind="mapobject.plain"
+  <Fx id="waterplants_shader.fx" impostor="true" kind="mapobject.plain"
       cutout="shaders/objects/waterplant_cutout.gdshader" blend="shaders/objects/waterplant_blend.gdshader"/>
   <Fx id="waterlily_shader.fx" kind="mapobject.plain"
       cutout="shaders/objects/waterlily_cutout.gdshader" blend="shaders/objects/waterlily_blend.gdshader"/>

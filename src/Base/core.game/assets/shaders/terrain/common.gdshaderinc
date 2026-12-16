@@ -8,10 +8,12 @@
 //   vec2 terrain_uv(vec2 uv, vec3 p)
 //       the diffuse texture coordinate; uv = the original's world x, z through the pattern's texScale, p = the point
 //       in the original's axes
-//   vec3 terrain_surface(SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission)
+//   vec3 terrain_surface(TerrainLayer layer, SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission)
 //       the lit part (returned, as Godot albedo) and the part that replaces the lit colour after lighting (emission);
 //       rgb, alpha = the diffuse sample, cam = the eye in the original's axes, nm = the normal map's sample (its alpha
-//       masks the specular light and the ice's bump), color = the vertex colour (the under-water tint)
+//       masks the specular light and the ice's bump), color = the vertex colour (the under-water tint); layer = the layer drawn
+//       (its pictures through terrain_layer_normal_tex, its values), never the material's uniforms, which the terrain on the
+//       graphics processor does not have (one material draws the layers of many patterns)
 // A type part that reflects calls sadk_reflect() (sadk/reflection.gdshaderinc); its wrappers include one of the
 // sadk/reflection_*.gdshaderinc files first, which one per reflection mode being the table's (types.xml). The passes
 // hand it the pixel's view.
@@ -31,6 +33,15 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform bool has_normal;
 uniform vec2 tex_scale = vec2(1.0);
 uniform vec2 nrm_scale = vec2(1.0);
+// One layer of a cell triangle, as the type part's functions get it (renderer.md §10.6): on the terrain drawn on the
+// graphics processor (TERRAIN_GPU) a row of the pattern table (where its pictures lie, its scales, its specular and
+// parallax values); on the patch meshes the material's own uniforms, which terrain_material_layer() stands for.
+struct TerrainLayer {
+	ivec4 pictures;   // the diffuse picture (array, layer), the normal map (array, layer); array -1: none
+	ivec4 more;       // the depth map (array, layer), the transition mask (array, layer)
+	vec4 scales;      // tex_scale, nrm_scale
+	vec4 values;      // specular intensity and power, parallax depth, the terrain type
+};
 varying vec3 wpos;
 varying float spec_mask;
 // The levels of detail (docs/remake/renderer.md §10.3; core.game's globals, set by the terrain layer every frame): the
@@ -58,6 +69,10 @@ vec3 terrain_baked_normal(vec3 world) {
 	return vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y);
 }
 
+#ifdef TERRAIN_GPU
+// the terrain on the graphics processor (renderer.md §10.6): its data, the template vertex and the layers' helpers
+#include "gpu.gdshaderinc"
+#else
 void vertex() {
 	float m = 0.0;
 	if (sadk_terrain_morph) {
@@ -78,6 +93,7 @@ void vertex() {
 	POSITION = sadk_pulled_position(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, 0.05);
 #endif
 }
+#endif
 
 // The world normal the light uses with the baked normals on: the baked one on the levels that keep every height sample,
 // the interpolated vertex normal on the coarser ones, blended while a vertex moves from the one to the other.
@@ -94,7 +110,11 @@ vec3 terrain_debug(vec3 albedo, vec2 uv) {
 
 // The normal map at a point in the original's axes: rgb the normal, a the mask of the specular light and the ice's
 // bump; flat and unmasked without a map.
-vec4 terrain_normal(vec3 p) { return has_normal ? texture(normal_tex, p.xz * nrm_scale) : vec4(0.5, 0.5, 1.0, 0.0); }
+#ifndef TERRAIN_GPU
+// The layer's normal map at a texture coordinate (a type part that reads it itself: the lava's glow).
+vec4 terrain_layer_normal_tex(TerrainLayer layer, vec2 uv) { return texture(normal_tex, uv); }
+vec4 terrain_normal(TerrainLayer layer, vec3 p) { return has_normal ? texture(normal_tex, p.xz * nrm_scale) : vec4(0.5, 0.5, 1.0, 0.0); }
+#endif
 
 // The depth map of a pattern that has one (terrain_static_data.xml <Pattern depth>, the remake's own attribute; a mod's or a
 // map's own texture, renderer.md §25 item 3): one channel, 1 the drawn surface and 0 parallax_depth world units below it
@@ -102,30 +122,40 @@ vec4 terrain_normal(vec3 p) { return has_normal ? texture(normal_tex, p.xz * nrm
 // refined one (sadk_terrain_parallax, TerrainLayer.ParallaxGlobal: every detail but Faithful, the cheap setting); flat
 // without a depth map, with a depth of 0 or with the Faithful detail, as every base pattern is. [TODO] what the original's
 // terrain_shader.fx does with parallaxHeight (def+0x7c, read by TerrainPatterns_RegisterFromXml S 006bade0): not read yet.
+#ifndef TERRAIN_GPU
 uniform sampler2D depth_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_depth;
 uniform float parallax_depth = 0.0;
+float terrain_depth_at(TerrainLayer layer, vec2 uv, vec2 gx, vec2 gy) { return textureGrad(depth_tex, uv, gx, gy).r; }
+bool terrain_has_depth(TerrainLayer layer) { return has_depth; }
+// The patch meshes' layer: the material's own uniforms (one material per pattern and pass).
+TerrainLayer terrain_material_layer() {
+	return TerrainLayer(ivec4(0), ivec4(0), vec4(tex_scale, nrm_scale), vec4(0.0, 0.0, parallax_depth, 0.0));
+}
+#endif
 global uniform bool sadk_terrain_parallax;
 const int TERRAIN_PARALLAX_STEPS = 16;
 
 // The point, in the original's axes, whose texels the eye's ray through p meets first below the drawn surface (p itself
 // without parallax). The ground is taken as level under the ray: its slope is small against the ray's at the camera's
 // heights.
-vec3 terrain_parallax(vec3 p, vec3 cam) {
-	if (!has_depth || !sadk_terrain_parallax || parallax_depth <= 0.0) return p;
+vec3 terrain_parallax(TerrainLayer layer, vec3 p, vec3 cam) {
+	float parallax = layer.values.z;
+	vec2 scale = layer.scales.zw;
+	if (!terrain_has_depth(layer) || !sadk_terrain_parallax || parallax <= 0.0) return p;
 	vec3 v = normalize(cam - p);
 	vec2 run = -v.xz / max(v.y, 0.2);
-	vec2 uv = p.xz * nrm_scale;
+	vec2 uv = p.xz * scale;
 	vec2 gx = dFdx(uv), gy = dFdy(uv);
-	float step = parallax_depth / float(TERRAIN_PARALLAX_STEPS);
+	float step = parallax / float(TERRAIN_PARALLAX_STEPS);
 	float d = 0.0;
-	float surf = (1.0 - textureGrad(depth_tex, uv, gx, gy).r) * parallax_depth;
+	float surf = (1.0 - terrain_depth_at(layer, uv, gx, gy)) * parallax;
 	float prev_d = 0.0, prev_surf = surf;
 	for (int i = 0; i < TERRAIN_PARALLAX_STEPS && surf > d; i++) {
 		prev_d = d;
 		prev_surf = surf;
 		d += step;
-		surf = (1.0 - textureGrad(depth_tex, uv + run * d * nrm_scale, gx, gy).r) * parallax_depth;
+		surf = (1.0 - terrain_depth_at(layer, uv + run * d * scale, gx, gy)) * parallax;
 	}
 	float a = prev_surf - prev_d, b = surf - d;
 	float hit = d <= 0.0 ? 0.0 : mix(prev_d, d, clamp(a / max(a - b, 1e-5), 0.0, 1.0));
