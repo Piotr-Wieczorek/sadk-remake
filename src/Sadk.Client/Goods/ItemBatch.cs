@@ -21,6 +21,10 @@ public sealed class ItemBatch
     bool dirty, reallocate;
     Aabb box;
     bool hasBox;
+    // the fog of war (renderer.md §4.5): how a place finds its blocks, the blocks its items lay on, whether the batch is hidden
+    readonly Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf;
+    FogOfWar.FogBlockSpan blocks;
+    bool fogHidden;
 
     public ItemVisual Visual { get; }
     public (int X, int Y) Region { get; }
@@ -30,8 +34,36 @@ public sealed class ItemBatch
     /// </summary>
     public int Count => slots.Count;
 
-    public ItemBatch(ItemVisual visual, (int X, int Y) region)
+    /// <summary>
+    /// The terrain blocks its items lay on since it was made, by the fog of war's block rule (renderer.md §4.5).
+    /// </summary>
+    public FogOfWar.FogBlockSpan Blocks => blocks;
+
+    /// <summary>
+    /// Whether <see cref="Blocks"/> grew since the fog of war last decided the batch.
+    /// </summary>
+    public bool FogStale { get; private set; }
+
+    /// <summary>
+    /// Whether the fog of war hides the whole batch.
+    /// </summary>
+    public bool FogHidden => fogHidden;
+
+    /// <summary>
+    /// Hides the batch from every view, shadows included, or shows it again (the rendering server's instance visibility); within
+    /// a shown batch the item shader hides each item by its own block.
+    /// </summary>
+    public void SetFogHidden(bool hidden)
     {
+        FogStale = false;
+        if (hidden == fogHidden) return;
+        fogHidden = hidden;
+        if (instance.IsValid) RenderingServer.InstanceSetVisible(instance, !hidden);
+    }
+
+    public ItemBatch(ItemVisual visual, (int X, int Y) region, Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf = null)
+    {
+        this.blocksOf = blocksOf;
         Visual = visual;
         Region = region;
         multimesh = RenderingServer.MultimeshCreate();
@@ -76,6 +108,7 @@ public sealed class ItemBatch
             RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Objects);
             // items are shadow casters of the scene (rendering.md §4.1 step 9)
             RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, RenderingServer.ShadowCastingSetting.On);
+            if (fogHidden) RenderingServer.InstanceSetVisible(instance, false);
         }
         if (!dirty) return false;
         dirty = false;
@@ -104,6 +137,7 @@ public sealed class ItemBatch
         buffer[o] = b.X.X; buffer[o + 1] = b.Y.X; buffer[o + 2] = b.Z.X; buffer[o + 3] = t.Origin.X;
         buffer[o + 4] = b.X.Y; buffer[o + 5] = b.Y.Y; buffer[o + 6] = b.Z.Y; buffer[o + 7] = t.Origin.Y;
         buffer[o + 8] = b.X.Z; buffer[o + 9] = b.Y.Z; buffer[o + 10] = b.Z.Z; buffer[o + 11] = t.Origin.Z;
+        if (blocksOf is not null && blocks.Add(blocksOf(t.Origin))) FogStale = true;
         var w = t * Visual.Bounds;
         box = hasBox ? box.Merge(w) : w;
         hasBox = true;

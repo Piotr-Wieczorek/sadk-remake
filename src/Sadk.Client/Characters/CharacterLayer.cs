@@ -316,6 +316,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         presentation = r.Clock;
         particles = r.Services.Get<IParticles>();
         fog = r.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null)
+        {
+            fogActive = fog.Active;
+            fog.Changed += FogChanged;
+        }
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         useVisibility = r.Settings.ObjectVisibility;
         refined = r.Settings.CharacterLod == CharacterLodMode.Refined;
@@ -340,6 +345,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
         clipEvents.Clear();
@@ -805,7 +811,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         long uploadStart = Stopwatch.GetTimestamp();
         interpolation += uploadStart - mid;
         foreach (var b in batches.Values)
+        {
+            if (b.FogStale) ApplyFog(b);
             if (b.Flush(scenario)) uploads++;
+        }
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
         UpdateSpeedEffect();
@@ -924,6 +933,26 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         }
     }
 
+    // whether the fog of war was drawn when the batches were last tested against it
+    bool fogActive;
+
+    // A batch is drawn while any terrain block its figures stood on is revealed, hidden whole otherwise (renderer.md §4.5): a
+    // figure on a cell the viewing player has not explored is not drawn (settlers: CharacterMovement::Update S 006c57b0 and
+    // CCharacter::IsInFrustum S 00690f80; animals: Animal::UpdateVisibility S 006cdfb0; ships: Ship::UpdateEnabledFlag
+    // S 006a4e60), and a block none of whose cells is explored is not revealed; within a drawn batch the shaders hide each
+    // figure by its own cell, and a settler leaves its batch on the processor (UpdateLogicVisibility).
+    void ApplyFog(CharacterBatch b) => b.SetFogHidden(fog is { Active: true } f && !b.Blocks.AnyShown(f));
+
+    // blocks were revealed (only hidden batches can change) or the fog of war was switched (every batch)
+    void FogChanged()
+    {
+        if (fog is null) return;
+        bool all = fog.Active != fogActive;
+        fogActive = fog.Active;
+        foreach (var b in batches.Values)
+            if (all || b.FogHidden) ApplyFog(b);
+    }
+
     // CharacterMovement::Update S 006c57b0: +0x04 = 1 while the landscape's fog-of-war overlay is off, else
     // Exploration::IsExplored at the settler's logic cell for the viewing player
     bool ExploredAt(Sadk.Engine.Simulation.MapPos cell) =>
@@ -1009,7 +1038,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         var look = r.Visual!.Look;
         var key = (look, r.Level, r.Region);
         if (!batches.TryGetValue(key, out var b))
-            batches[key] = b = new CharacterBatch(look, look.MeshesFor(refined)[r.Level], r.Level, r.Region);
+            batches[key] = b = new CharacterBatch(look, look.MeshesFor(refined)[r.Level], r.Level, r.Region, map!.Geometry.FogBlocksAt);
         b.Join();
         r.Batch = b;
     }

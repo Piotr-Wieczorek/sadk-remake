@@ -25,6 +25,10 @@ public sealed class CharacterBatch
     bool dirty, reallocate;
     Aabb box;
     bool hasBox;
+    // the fog of war (renderer.md §4.5): how a place finds its blocks, the blocks its figures stood on, whether it is hidden
+    readonly Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf;
+    FogOfWar.FogBlockSpan blocks;
+    bool fogHidden;
 
     public CharacterLook Look { get; }
     public ArrayMesh Mesh { get; }
@@ -46,8 +50,10 @@ public sealed class CharacterBatch
     /// </summary>
     public Aabb Box => box;
 
-    public CharacterBatch(CharacterLook look, ArrayMesh mesh, int level, (int X, int Y) region)
+    public CharacterBatch(CharacterLook look, ArrayMesh mesh, int level, (int X, int Y) region,
+        Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf = null)
     {
+        this.blocksOf = blocksOf;
         Look = look;
         Mesh = mesh;
         Level = level;
@@ -60,6 +66,34 @@ public sealed class CharacterBatch
     /// Counts a character among the members.
     /// </summary>
     public void Join() => Members++;
+
+    /// <summary>
+    /// The terrain blocks its drawn figures stood on since it was made, by the fog of war's block rule (renderer.md §4.5).
+    /// </summary>
+    public FogOfWar.FogBlockSpan Blocks => blocks;
+
+    /// <summary>
+    /// Whether <see cref="Blocks"/> grew since the fog of war last decided the batch.
+    /// </summary>
+    public bool FogStale { get; private set; }
+
+    /// <summary>
+    /// Whether the fog of war hides the whole batch: none of its blocks is revealed, so none of its figures stands on an
+    /// explored cell.
+    /// </summary>
+    public bool FogHidden => fogHidden;
+
+    /// <summary>
+    /// Hides the batch from every view, shadows included, or shows it again (the rendering server's instance visibility);
+    /// within a shown batch the shaders hide each figure by its own cell.
+    /// </summary>
+    public void SetFogHidden(bool hidden)
+    {
+        FogStale = false;
+        if (hidden == fogHidden) return;
+        fogHidden = hidden;
+        if (instance.IsValid) RenderingServer.InstanceSetVisible(instance, !hidden);
+    }
 
     /// <summary>
     /// Takes a character out of the members (its slot, if it holds one, is removed separately).
@@ -137,6 +171,7 @@ public sealed class CharacterBatch
             instance = RenderingServer.InstanceCreate2(multimesh, scenario);
             RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Characters);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, RenderingServer.ShadowCastingSetting.On);
+            if (fogHidden) RenderingServer.InstanceSetVisible(instance, false);
         }
         if (!dirty) return false;
         dirty = false;
@@ -163,6 +198,7 @@ public sealed class CharacterBatch
 
     void WriteTransform(int slot, in Transform3D t)
     {
+        if (blocksOf is not null && blocks.Add(blocksOf(t.Origin))) FogStale = true;
         int o = slot * Stride;
         var b = t.Basis;
         var buf = buffer;

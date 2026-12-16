@@ -237,6 +237,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         this.renderer = renderer;
         this.map = map;
         fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
+        if (fog is not null) fog.Changed += FogChanged;
         var rc = renderer.Context;
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
@@ -339,6 +340,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
 
     public void Clear()
     {
+        if (fog is not null) fog.Changed -= FogChanged;
         connection?.Dispose();
         connection = null;
         // a running lay finishes unseen: its results are not read
@@ -447,6 +449,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     // CStreet::IsVisibleOrFlag4C S 006ccdf0: a door path has no spline, so it is drawn exactly while flag4C, i.e. while its
     // building is not hidden (Building::SetHidden S 006aa320), whatever the frustum; a building is hidden while its anchor's
     // block is (TerrainCell::SetVisible S 006b4f80, the building layer's rule)
+    // blocks were revealed or the fog of war was switched on or off: the door paths follow their buildings' blocks
+    void FogChanged()
+    {
+        foreach (var d in doors.Values) ApplyHidden(d);
+        foreach (var d in leavingDoors) ApplyHidden(d);
+    }
+
     void ApplyHidden(DoorRecord d)
     {
         if (d.Node is null) return;

@@ -146,6 +146,13 @@ public sealed class MapGeometry
     }
 
     /// <summary>
+    /// The terrain blocks the fog of war tests for what stands at a Godot position: the block of the cell the shaders find
+    /// (<see cref="FogOfWar.FogBlockSpan.At"/>), both where the position lies at a tie between two cells.
+    /// </summary>
+    public FogOfWar.FogBlockSpan FogBlocksAt(Vector3 p) =>
+        FogOfWar.FogBlockSpan.At(p.X, -p.Z, (OriginX, OriginZ, StepX, StepZ), Map.Width, Map.Height);
+
+    /// <summary>
     /// The map's extent in Godot's x and z: (x0, x1, z0, z1) with x0 &lt; x1 and z0 &lt; z1.
     /// </summary>
     [ModApi]

@@ -276,7 +276,8 @@ public interface IRenderKind
 The original hides a block object (map object, goods pile, flag, building) unless its terrain block (cells
 `4b .. 4b + 4`, edges shared) is in view **and** revealed, hides characters, animals and ships on cells the viewing
 player has not explored, hides buildings without the fog-visible flag (which follows the anchor cell), and darkens
-everything by the exploration overlay (`CalcFOW`) (RE §3.7). The renderer does this without CPU work per object:
+everything by the exploration overlay (`CalcFOW`) (RE §3.7). The renderer does this without CPU work per object, in two
+steps: whole batches on the CPU, each object in the shaders:
 
 - `FogOfWarService` keeps three textures for the local player: the **exploration overlay** (the original's
   `(2W+1) × H` "WorldElevationMap": alpha = explored, blue = 1 − normalised height), a **cell mask** (`W × H`) and a
@@ -285,6 +286,9 @@ everything by the exploration overlay (`CalcFOW`) (RE §3.7). The renderer does 
 - The include `sadk/fow.gdshaderinc` gives `fow_block_revealed(world)`, `fow_cell_explored(world)` and the
   original's `CalcFOW` darkening with `fow_noise.tga`. A kind's vertex shader collapses an instance whose block is not
   revealed (all vertices to one point, so it rasterises nothing); its fragment shader applies `CalcFOW`.
+- A region batch none of whose blocks is revealed is not submitted at all: hidden through the rendering server's instance
+  visibility, so no view (main, shadows, mirror) culls or draws it. The shaders' per-object rule decides within a drawn
+  batch, at the edge of the explored area.
 - Frustum culling is Godot's, per batch box.
 
 **As built** [implemented, sadk-remake b00b759]:
@@ -299,6 +303,35 @@ everything by the exploration overlay (`CalcFOW`) (RE §3.7). The renderer does 
   Water as the original's: `rgb *= a`, `alpha += 1 − a` (RE §3.5).
 - **Measured**: showing the whole map costs 8.65 ms (Steinfjord); an exploration change 13 to 101 µs (radius 2 to
   20); at most one R8 upload per frame (26.5 KB); no CPU work per frame.
+- **Whole batches hidden** [implemented, sadk-remake 2026-12-16]: the map objects' batches (`ObjectBatch`, mesh and far
+  picture), the goods' (`ItemBatch`) and the figures' (`CharacterBatch`) each keep the blocks their members stood on
+  (`FogBlockSpan`: the block of the cell the shaders' `fow_cell` finds for each place an object joins, is added or moves to,
+  both cells at a rounding tie; it grows and never shrinks while the batch lives). A batch none of whose blocks is drawn as
+  revealed (`IFogOfWar.ShowsBlock`) is hidden whole (`RenderingServer.InstanceSetVisible`). The test runs when a batch's
+  blocks grow (in the layer's frame, before the upload) and when the fog of war raises `IFogOfWar.Changed`: after blocks
+  were revealed (only the hidden batches are tested again, since a block is never hidden again) and when it is switched on
+  or off (the setting, a cinematic's `Suspend`: every batch). The map objects' overview pass (`HoldAll`, the minimap) hides
+  no batch, as the original reveals every block for it (`CLandscape::PrepareFullCellPass` S 0068a270). A batch is hidden
+  only when the shaders would draw none of its members (`FogBatchCullTests`), so the picture is the shaders' alone. Without
+  a viewing player (the map view, the map editor) or with the fog of war off nothing is hidden. The figures' rule is the
+  block's, wider than their own cell rule: a block with an explored cell keeps its batch, whose figures on unexplored cells
+  the shaders and, for settlers, the processor still hide (`UpdateLogicVisibility`).
+
+  Measured 2026-12-16 (Intel UHD 630, Forward+, 1600 × 900 under headless Weston, MP_6P_ship_ahoi at match start,
+  everything shown, fog of war on; GPU ms of the main view / the mirror, draw calls; two runs each, within 0.3 ms):
+
+  | View | Faithful before | Faithful after | Very high before | Very high after |
+  |---|---|---|---|---|
+  | Start view | 47.0 / 11.1, 780 | 46.8 / 11.0, 758 | 62.2 / 12.2, 857 | 62.1 / 12.3, 834 |
+  | 16 notches out | 57.2 / 17.8, 3175 | 52.2 / 13.2, 1623 | 78.1 / 21.7, 3479 | 73.3 / 17.2, 1928 |
+  | 46 notches out (the whole map) | 44.8 / 1.0, 3288 | 25.3 / 0.9, 1096 | 52.3 / 1.0, 3610 | 32.9 / 0.9, 1416 |
+
+  Fully out the frame rate rises from 21 to 37 (Faithful) and from 18 to 28 (Very high). The pictures are the same: the
+  whole map revealed by the cheat `WhatCanEyeSee` shows every hidden batch, the enemy's headquarters among them, and
+  differs from the build without the batch hiding only where trees sway and figures move.
+- **Buildings** are hidden on the CPU each (`BuildingLayer.Hidden`, `ApplyFog`): the anchor's block revealed and the fog
+  flag, with their door, collapse sounds and clip events gated (§3.9 of the original's spec); the door paths follow
+  their building's block (`StreetLayer`).
 - **Differences from the original** (to review, [sim-boundary.md](sim-boundary.md) §11 item 4): no left-over-texel
   quirk (RE §3.7 item 2); no separate black `Unexplored` pass; the overlay clamped in every shader (the original
   wraps it except in `water_shader.fx`); a border post is kept or hidden whole (the original fades it per
@@ -309,7 +342,11 @@ everything by the exploration overlay (`CalcFOW`) (RE §3.7). The renderer does 
   9fb619f].
 - **Open**: selection and hover still ignore unexplored cells (the original's ray pick S 00787cc0 and hover
   tooltip S 005efd60, RE §3.7); the resource particles (S 0068b220); the consumer of the second "FogOfWar" texture
-  (`CEnviromentMgr +0x11c`, RE §10 Q10); the map objects exempt from block hiding (type virtual returning 2).
+  (`CEnviromentMgr +0x11c`, RE §10 Q10); the effects of a hidden map object: a tree's emitter
+  (`TreeInstance::SetHidden` S 006dcea0) [TODO] S 006dcea0 (the route buoy's fire is gated, `RouteBuoyFires`); the
+  hidden state 2 of a map object (`TerrainCell::SetVisible` S 006b4f80 leaves an object whose slot 1, `InstanceMesh`'s
+  `GetHidden` S 006db5f0 reading `+0x6c`, returns 2, as it is) has no writer found yet [TODO] S 006b4f80: the remake's
+  hides (`ObjectLayer.Hide`) keep their objects out of the batches whatever the fog does, which is that state's meaning.
 
 ### 4.6 Proxy nodes [binding, maintainer 2026-10-15]
 

@@ -49,6 +49,11 @@ public sealed class ObjectBatch
     // the longest of its objects' three axes: how far a far picture's quad reaches (it follows the model's own scales)
     float maxAxis;
     bool rangesDirty;
+    // the fog of war (renderer.md §4.5): the blocks its objects stand on, how a place finds them, whether they grew since the
+    // batch was last tested, whether the batch is hidden by it, and whether the far picture's range is on
+    readonly Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf;
+    FogOfWar.FogBlockSpan blocks;
+    bool fogHidden, farOn;
 
     public ObjectVisual Visual { get; }
     public (int X, int Y) Region { get; }
@@ -113,8 +118,10 @@ public sealed class ObjectBatch
     /// </summary>
     public uint LayerMask => RenderLayers.Objects | (!ShadowOnly && Visual.InOverview ? RenderLayers.Overview : 0u);
 
-    public ObjectBatch(ObjectVisual visual, (int X, int Y) region, bool shadowOnly)
+    public ObjectBatch(ObjectVisual visual, (int X, int Y) region, bool shadowOnly,
+        Func<Vector3, FogOfWar.FogBlockSpan>? blocksOf = null)
     {
+        this.blocksOf = blocksOf;
         Visual = visual;
         Region = region;
         ShadowOnly = shadowOnly;
@@ -128,6 +135,36 @@ public sealed class ObjectBatch
     /// Whether the batch draws its element's far picture beside its mesh.
     /// </summary>
     public bool HasImpostor => farMultimesh.IsValid;
+
+    /// <summary>
+    /// The terrain blocks its objects stood on since it was made (renderer.md §4.5): the block rule of the fog of war at each
+    /// place an object joined, was added or moved to. Empty without a way to find them.
+    /// </summary>
+    public FogOfWar.FogBlockSpan Blocks => blocks;
+
+    /// <summary>
+    /// Whether <see cref="Blocks"/> grew since the fog of war last decided the batch (<see cref="SetFogHidden"/>).
+    /// </summary>
+    public bool FogStale { get; private set; }
+
+    /// <summary>
+    /// Whether the fog of war hides the whole batch: no block it covers is drawn as revealed (renderer.md §4.5).
+    /// </summary>
+    public bool FogHidden => fogHidden;
+
+    /// <summary>
+    /// Hides the batch from every view (the main one, the shadows, the mirror, the overview) or shows it again, mesh and far
+    /// picture alike, through the rendering server's instance visibility: a hidden batch is not culled, sorted or drawn.
+    /// Within a shown batch the shaders hide each object by its own block.
+    /// </summary>
+    public void SetFogHidden(bool hidden)
+    {
+        FogStale = false;
+        if (hidden == fogHidden) return;
+        fogHidden = hidden;
+        if (instance.IsValid) RenderingServer.InstanceSetVisible(instance, !hidden);
+        if (farInstance.IsValid) RenderingServer.InstanceSetVisible(farInstance, farOn && !hidden);
+    }
 
     /// <summary>
     /// Draws the batch's instances as the element's far picture too (renderer.md §12 "Impostors"): <paramref name="quad"/> is
@@ -251,12 +288,14 @@ public sealed class ObjectBatch
             instance = RenderingServer.InstanceCreate2(multimesh, scenario);
             RenderingServer.InstanceSetLayerMask(instance, LayerMask);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, CastSetting);
+            if (fogHidden) RenderingServer.InstanceSetVisible(instance, false);
         }
         if (farMultimesh.IsValid && !farInstance.IsValid)
         {
             farInstance = RenderingServer.InstanceCreate2(farMultimesh, scenario);
             RenderingServer.InstanceSetLayerMask(farInstance, RenderLayers.Objects);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(farInstance, CastSetting);
+            RenderingServer.InstanceSetVisible(farInstance, farOn && !fogHidden);
         }
         if (dirty)
         {
@@ -298,8 +337,9 @@ public sealed class ObjectBatch
         float start = band.Scale * farTexel * minScale, end = band.Scale * farTexel * maxScale * band.Width;
         RenderingServer.InstanceGeometrySetVisibilityRange(instance, 0f, on ? end + reach : 0f, 0f, 0f,
             RenderingServer.VisibilityRangeFadeMode.Disabled);
+        farOn = on;
         if (!farInstance.IsValid) return;
-        RenderingServer.InstanceSetVisible(farInstance, on);
+        RenderingServer.InstanceSetVisible(farInstance, on && !fogHidden);
         if (on)
             RenderingServer.InstanceGeometrySetVisibilityRange(farInstance, MathF.Max(0f, start - reach), 0f, 0f, 0f,
                 RenderingServer.VisibilityRangeFadeMode.Disabled);
@@ -332,6 +372,7 @@ public sealed class ObjectBatch
     // The batch's box only grows: an object that moves or goes keeps it (never too small, rebuilt with the batch).
     void Grow(Transform3D t)
     {
+        if (blocksOf is not null && blocks.Add(blocksOf(t.Origin))) FogStale = true;
         float scale = MathF.Max(t.Basis.X.Length(), t.Basis.Y.Length());
         maxAxis = MathF.Max(maxAxis, MathF.Max(scale, t.Basis.Z.Length()));
         if (scale < minScale || scale > maxScale)

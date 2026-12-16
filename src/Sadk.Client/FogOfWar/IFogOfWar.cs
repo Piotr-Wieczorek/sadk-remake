@@ -34,4 +34,17 @@ public interface IFogOfWar
     /// Whether a cell's block is drawn as revealed: always while the fog of war is not drawn.
     /// </summary>
     bool ShowsBlockOf(int x, int y);
+
+    /// <summary>
+    /// Whether a block (<see cref="MapGeometry.BlockCells"/> cells a side, column and row) is drawn as revealed: always while
+    /// the fog of war is not drawn.
+    /// </summary>
+    bool ShowsBlock(int blockX, int blockY) => ShowsBlockOf(blockX * MapGeometry.BlockCells, blockY * MapGeometry.BlockCells);
+
+    /// <summary>
+    /// Raised when what the fog of war draws changed: blocks were revealed, or it was switched on or off (the setting, a
+    /// cinematic's <see cref="FogOfWarLayer.Suspend"/>). The layers that hide whole batches by it test them again; the
+    /// shaders read the new state themselves. A fog of war that never changes need not raise it.
+    /// </summary>
+    event Action? Changed { add { } remove { } }
 }

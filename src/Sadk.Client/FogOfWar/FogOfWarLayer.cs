@@ -103,6 +103,20 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     public bool ShowsBlockOf(int x, int y) => !Active || grid!.IsBlockRevealed(x, y);
 
     /// <summary>
+    /// Whether a block is drawn as revealed: always without the fog of war.
+    /// </summary>
+    public bool ShowsBlock(int blockX, int blockY) => !Active || grid!.IsRevealed(blockX, blockY);
+
+    /// <summary>
+    /// Raised after blocks of the viewing player were revealed and when the fog of war is switched on or off (the setting,
+    /// <see cref="Suspend"/>), so the layers that hide whole batches by it (renderer.md §4.5) test them again.
+    /// </summary>
+    public event Action? Changed;
+
+    // whether the fog of war was drawn when Changed was last raised
+    bool wasActive;
+
+    /// <summary>
     /// The exploration changes taken and the time spent on them (reading the cells and uploading the textures), for the
     /// statistics.
     /// </summary>
@@ -141,6 +155,8 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         RenderGlobals.Set(MappingGlobal, WaterMesher.OverlayMapping(g));
         RenderGlobals.Set(GridGlobal, new Vector4(g.OriginX, g.OriginZ, g.StepX, g.StepZ));
         RenderGlobals.Set(OnGlobal, Active);
+        wasActive = Active;
+        Changed?.Invoke();
     }
 
     // the viewing player's explored cells as the shown map holds them
@@ -182,9 +198,16 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
             uploads++;
         }
         ticks += Stopwatch.GetTimestamp() - start;
+        if (revealed) Changed?.Invoke();
     }
 
-    public void ApplySettings() => RenderGlobals.Set(OnGlobal, Active);
+    public void ApplySettings()
+    {
+        RenderGlobals.Set(OnGlobal, Active);
+        if (Active == wasActive) return;
+        wasActive = Active;
+        Changed?.Invoke();
+    }
 
     public void Clear()
     {
@@ -197,6 +220,8 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         map = null;
         changes = uploads = 0;
         ticks = 0;
+        wasActive = false;
+        Changed?.Invoke();
     }
 
     public void Report(List<string> lines)
