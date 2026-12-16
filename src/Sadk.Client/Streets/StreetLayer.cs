@@ -757,13 +757,20 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// <summary>
     /// Gives every vertex of a laid mesh what it carries to lie on the level of detail the terrain draws under it
     /// (<see cref="Terrain.GroundLevels"/>, <see cref="StreetMeshData.Levels"/>); nothing without a chain (no terrain shown).
-    /// Thread-safe: a lay runs on a worker. Returns <paramref name="data"/>.
+    /// Thread-safe: a lay runs on a worker, and the levels are made there in the form the mesh takes them. Returns
+    /// <paramref name="data"/>.
     /// </summary>
     public static StreetMeshData FollowLevels(StreetMeshData data, MapGeometry g, Terrain.TerrainLodChain? chain)
     {
-        data.Levels.Clear();
+        data.Levels = null;
         if (chain is null) return data;
-        foreach (var p in data.Positions) g.LevelsAt(chain, p.X, p.Z).CopyTo(data.Levels);
+        var levels = new Terrain.GroundLevelArrays(data.Positions.Count);
+        for (int i = 0; i < data.Positions.Count; i++)
+        {
+            var p = data.Positions[i];
+            levels.Set(i, g.LevelsAt(chain, p.X, p.Z));
+        }
+        data.Levels = levels;
         return data;
     }
 
@@ -781,7 +788,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         arrays[(int)Mesh.ArrayType.Tangent] = data.Tangents.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = data.Indices.ToArray();
         var flags = (Mesh.ArrayFormat)0;
-        var (below, above) = Terrain.GroundLevelMeshes.Add(arrays, data.Levels, data.Positions.Count, ref flags);
+        var (below, above) = data.Levels is { } levels && levels.Vertices == data.Positions.Count
+            ? Terrain.GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
         var mesh = new ArrayMesh();
         MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);

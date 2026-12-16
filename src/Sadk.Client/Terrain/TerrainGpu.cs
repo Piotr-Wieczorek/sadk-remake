@@ -20,7 +20,9 @@ namespace Core.Game.Rendering.Terrain;
 /// shader mixes the run's layers and lights them once (<c>passes/run.gdshaderinc</c>). One material per terrain type and run
 /// position, made from the type's own wrappers with <c>TERRAIN_GPU</c> defined, so a mod's look is drawn this way too.
 /// Nothing is built while the view moves: a block whose level or stitching changes moves its quads to another instance list of
-/// its chunk.
+/// its chunk. The water mirror draws no level finer than the fine grid: each batch's mirror list (a render layer only the
+/// mirror sees) holds the quads the main view draws finer, at the fine grid's level (<see cref="TerrainLodChain.InMirror"/>,
+/// renderer.md §10.6 "The mirror's terrain").
 /// <para>
 /// A map change writes the touched texels: a height change the heights, slopes and normals (and the boxes of the blocks on
 /// them), a pattern change the cells'
@@ -101,6 +103,10 @@ internal sealed class TerrainGpu : IDisposable
         public readonly List<(int Block, int Quads)> Members = new();
         public MultiMesh[] Multi = Array.Empty<MultiMesh>();
         public float[][] Data = Array.Empty<float[]>();
+        // the mirror's instance list (the chain has levels finer than the fine grid): the quads of the members drawn finer,
+        // at the fine grid's level
+        public MultiMesh? Mirror;
+        public float[] MirrorData = Array.Empty<float>();
         // the instance lists no longer fit the members (a pattern change): made again before they are filled
         public bool Resized;
 
@@ -156,6 +162,8 @@ internal sealed class TerrainGpu : IDisposable
     readonly Dictionary<(int Type, int Slot), ShaderMaterial> materials = new();
     readonly Dictionary<string, Shader> shaders = new();
     readonly List<Node> nodes = new();
+    // the mirror's instance lists' nodes (TerrainLodChain.MirrorLevel above 0)
+    readonly List<Node> mirrorNodes = new();
 
     // the patterns by dense index (the table's rows): map id, rank, record order, terrain type (-1: not drawn), whether it has
     // a transition mask, and the table itself (RowTexels RGBA float texels per row)
@@ -434,11 +442,27 @@ internal sealed class TerrainGpu : IDisposable
             var node = new MultiMeshInstance3D
             {
                 Name = $"terrain {batch.Chunk} {types.Get(batch.Type)!.Name} {batch.Slot} {l}", Multimesh = mm,
-                MaterialOverride = material, Layers = RenderLayers.Terrain | RenderLayers.Overview,
+                MaterialOverride = material,
+                Layers = (l < chain.MirrorLevel ? RenderLayers.TerrainFiner : RenderLayers.Terrain) | RenderLayers.Overview,
                 CastShadow = batch.Slot == 0 ? cast : GeometryInstance3D.ShadowCastingSetting.Off,
             };
             root.AddChild(node);
             nodes.Add(node);
+        }
+        if (chain.MirrorLevel > 0)
+        {
+            batch.Mirror = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = templates[chain.MirrorLevel],
+            };
+            var node = new MultiMeshInstance3D
+            {
+                Name = $"terrain {batch.Chunk} {types.Get(batch.Type)!.Name} {batch.Slot} mirror", Multimesh = batch.Mirror,
+                MaterialOverride = material, Layers = RenderLayers.MirrorTerrain,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            root.AddChild(node);
+            mirrorNodes.Add(node);
         }
         batch.Resized = true;
         dirty[batch.Chunk] = anyDirty = true;
@@ -467,15 +491,24 @@ internal sealed class TerrainGpu : IDisposable
             mm.InstanceCount = capacity;
             mm.VisibleInstanceCount = 0;
             mm.CustomAabb = box;
-            if (batch.Data[l]?.Length != capacity * InstanceFloats)
-            {
-                var data = batch.Data[l] = new float[capacity * InstanceFloats];
-                for (int i = 0; i < capacity; i++)
-                {
-                    data[i * InstanceFloats] = data[i * InstanceFloats + 5] = data[i * InstanceFloats + 10] = 1;
-                }
-            }
+            if (batch.Data[l]?.Length != capacity * InstanceFloats) batch.Data[l] = Identities(capacity);
         }
+        if (batch.Mirror is { } mirror)
+        {
+            mirror.InstanceCount = capacity;
+            mirror.VisibleInstanceCount = 0;
+            mirror.CustomAabb = box;
+            if (batch.MirrorData.Length != capacity * InstanceFloats) batch.MirrorData = Identities(capacity);
+        }
+    }
+
+    // an instance list's data for capacity instances, every transform the identity
+    static float[] Identities(int capacity)
+    {
+        var data = new float[capacity * InstanceFloats];
+        for (int i = 0; i < capacity; i++)
+            data[i * InstanceFloats] = data[i * InstanceFloats + 5] = data[i * InstanceFloats + 10] = 1;
+        return data;
     }
 
     // the heights, normals (the stored ones at the faithful look, the smooth surface's at the refined details) and slopes of
@@ -811,22 +844,35 @@ internal sealed class TerrainGpu : IDisposable
                 if (batch.Multi.Length == 0) continue;
                 if (batch.Resized) Resize(batch);
                 Array.Clear(counts);
+                int mirrored = 0;
                 foreach (var (b, quads) in batch.Members)
                 {
                     int l = Math.Clamp(shown[b], 0, last);
                     var data = batch.Data[l];
                     float bx = b % grid.Columns, by = b / grid.Columns, packed = l + 8 * shownStitch[b];
+                    // a block drawn finer than the fine grid: the mirror's list holds it as the mirror draws it
+                    var (ml, ms) = chain.InMirror(l, shownStitch[b]);
+                    bool mirror = ml != l;
+                    float mirrorPacked = ml + 8 * ms;
                     for (int q = 0; q < 16; q++)
                     {
                         if ((quads & (1 << q)) == 0) continue;
                         int at = counts[l]++ * InstanceFloats + 12;
                         data[at] = bx; data[at + 1] = by; data[at + 2] = packed; data[at + 3] = q;
+                        if (!mirror) continue;
+                        at = mirrored++ * InstanceFloats + 12;
+                        batch.MirrorData[at] = bx; batch.MirrorData[at + 1] = by; batch.MirrorData[at + 2] = mirrorPacked; batch.MirrorData[at + 3] = q;
                     }
                 }
                 for (int l = 0; l <= last; l++)
                 {
                     if (batch.Data[l].Length > 0) RenderingServer.MultimeshSetBuffer(batch.Multi[l].GetRid(), batch.Data[l]);
                     batch.Multi[l].VisibleInstanceCount = counts[l];
+                }
+                if (batch.Mirror is { } mm)
+                {
+                    if (batch.MirrorData.Length > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), batch.MirrorData);
+                    mm.VisibleInstanceCount = mirrored;
                 }
             }
         }
@@ -999,9 +1045,10 @@ internal sealed class TerrainGpu : IDisposable
 
     public void Dispose()
     {
-        foreach (var node in nodes)
+        foreach (var node in nodes.Concat(mirrorNodes))
             if (GodotObject.IsInstanceValid(node)) node.QueueFree();
         nodes.Clear();
+        mirrorNodes.Clear();
         foreach (var (name, _, value) in Globals) RenderGlobals.Set(name, value);
         heights.Dispose(); normals.Dispose(); layers.Dispose(); scaleTexture.Dispose(); patterns?.Dispose();
         heightImage.Dispose(); normalImage.Dispose(); layerImage.Dispose(); scaleImage.Dispose();

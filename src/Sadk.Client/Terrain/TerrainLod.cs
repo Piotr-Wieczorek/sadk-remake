@@ -60,6 +60,14 @@ public sealed class TerrainLodChain
 
     public int Count => Resolutions.Count;
 
+    /// <summary>
+    /// The level the water mirror draws in place of every finer one (renderer.md §8.3, §10.6): the chain's first level not
+    /// finer than the fine grid (<see cref="TerrainLayer.FineResolution"/>, the original's finest). 0 where the chain starts
+    /// there (the faithful look, Low): the mirror draws the main view's levels, as the original's reflection pass does
+    /// (rendering.md §3.3: the levels are chosen once per frame, for the main camera).
+    /// </summary>
+    public int MirrorLevel { get; }
+
     TerrainLodChain(TerrainDetail detail, float lodDistance, int[] resolutions, float[] bandEnds, (float, float)[] morph)
     {
         Detail = detail;
@@ -67,7 +75,16 @@ public sealed class TerrainLodChain
         Resolutions = resolutions;
         BandEnds = bandEnds;
         Morph = morph;
+        MirrorLevel = resolutions.TakeWhile(n => n > TerrainLayer.FineResolution).Count();
     }
+
+    /// <summary>
+    /// The level and stitch bits the mirror draws a block at that the main view draws at <paramref name="level"/> with
+    /// <paramref name="stitch"/>: a block finer than <see cref="MirrorLevel"/> at that level without stitches (the refined
+    /// selection keeps neighbours within one level, so its neighbours are drawn at that level in the mirror too, and a block
+    /// at that level stitches only toward coarser ones), every other block as the main view draws it.
+    /// </summary>
+    public (int Level, int Stitch) InMirror(int level, int stitch) => level < MirrorLevel ? (MirrorLevel, 0) : (level, stitch);
 
     /// <summary>
     /// The chain of a setting. <c>lodDistanceSetting</c> is <c>graphics.xml &lt;Landscape lodDistance&gt;</c>;

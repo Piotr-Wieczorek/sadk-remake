@@ -17,7 +17,8 @@ namespace Sadk.Tests.Rendering;
 /// <summary>
 /// A house's ground decal laid on its levelled plot at every terrain detail (<see cref="DecalMeshes.Lay"/>): what it holds and
 /// what a lay allocates, which a height change nearby pays again on a worker (renderer.md §13.1). The output's hash is printed:
-/// a change of the laying that should keep the decal keeps it.
+/// a change of the laying that should keep the decal keeps it (2026-12-16, Linux x64: Faithful <c>b84074c7a0bbb090</c>, Low
+/// <c>c2ba55ab373e98d0</c>, High <c>9cd4adac7f869307</c>, Very high <c>95e0d8cc7a1e3cb8</c>).
 /// </summary>
 public class DecalLayTests(ITestOutputHelper output)
 {
@@ -57,27 +58,38 @@ public class DecalLayTests(ITestOutputHelper output)
         long before = GC.GetAllocatedBytesForCurrentThread();
         var laid = DecalMeshes.Lay(g, chain, DecalClipMode.Original, placed, ground.Uvs, turned, box);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        var times = new double[5];
+        for (int i = 0; i < times.Length; i++)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            DecalMeshes.Lay(g, chain, DecalClipMode.Original, placed, ground.Uvs, turned, box);
+            times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        }
+        Array.Sort(times);
 
-        int vertices = laid.Positions.Length;
+        int vertices = laid.Positions.Length, corners = laid.Indices.Length;
         Assert.True(vertices > 0);
         var levels = laid.Levels!;
         Assert.Equal(vertices, levels.Vertices);
-        // FNV-1a over every float's bits: the same output gives the same hash in every process
+        // FNV-1a over every float's bits, the triangles expanded through the index (positions, texture coordinates, normals,
+        // then the 16 level floats of each corner in the custom arrays' order): the same triangles give the same hash in every
+        // process, indexed or not
         ulong hash = 14695981039346656037;
         void Add(float f)
         {
             hash ^= (uint)BitConverter.SingleToInt32Bits(f);
             hash *= 1099511628211;
         }
-        foreach (var p in laid.Positions) { Add(p.X); Add(p.Y); Add(p.Z); }
-        foreach (var u in laid.Uvs) { Add(u.X); Add(u.Y); }
-        foreach (var n in laid.Normals) { Add(n.X); Add(n.Y); Add(n.Z); }
-        for (int i = 0; i < vertices; i++)
+        foreach (int i in laid.Indices) { var p = laid.Positions[i]; Add(p.X); Add(p.Y); Add(p.Z); }
+        foreach (int i in laid.Indices) { var u = laid.Uvs[i]; Add(u.X); Add(u.Y); }
+        foreach (int i in laid.Indices) { var n = laid.Normals[i]; Add(n.X); Add(n.Y); Add(n.Z); }
+        foreach (int i in laid.Indices)
             foreach (var custom in new[] { levels.Custom0, levels.Custom1, levels.Custom2, levels.Custom3 })
                 for (int k = 0; k < 4; k++) Add(custom[4 * i + k]);
-        output.WriteLine($"{detail}: {vertices / 3} triangles, {bytes / 1024} KB a lay ({(double)bytes / vertices:0} bytes a vertex), output hash {hash:x16}");
-        // the finished arrays take 96 bytes a vertex (position, texture coordinate, normal, 16 level floats); the cut and the
-        // levels reuse their lists (713 bytes a vertex at Very high before, 2026-12-16)
-        Assert.True(bytes <= 160L * vertices, $"{bytes} bytes for {vertices} vertices");
+        output.WriteLine($"{detail}: {corners / 3} triangles, {vertices} vertices ({(double)corners / vertices:0.00} corners a vertex), {bytes / 1024} KB a lay ({(double)bytes / vertices:0} bytes a vertex), output hash {hash:x16}, {times[2]:0.0} ms a lay");
+        // the finished arrays take 96 bytes a vertex (position, texture coordinate, normal, 16 level floats) and 4 bytes a
+        // corner (1.9 to 5 corners a vertex); the clip, the cut and the vertex map reuse their lists per thread (2026-12-16:
+        // 116 to 125 bytes a vertex)
+        Assert.True(bytes <= 140L * vertices, $"{bytes} bytes for {vertices} vertices");
     }
 }

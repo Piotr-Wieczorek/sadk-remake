@@ -56,16 +56,6 @@ public static class GroundLevels
         public const int Floats = 16;
 
         /// <summary>
-        /// The four vectors' components in order (<c>CUSTOM0</c> to <c>CUSTOM3</c>).
-        /// </summary>
-        public void CopyTo(List<float> into)
-        {
-            Span<float> floats = stackalloc float[Floats];
-            CopyTo(floats);
-            foreach (float f in floats) into.Add(f);
-        }
-
-        /// <summary>
         /// The four vectors' components in order into <paramref name="into"/> (<see cref="Floats"/> of them).
         /// </summary>
         public void CopyTo(Span<float> into)

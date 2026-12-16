@@ -212,6 +212,44 @@ public class TerrainLodTests
         Assert.Equal(0, sel.Levels[0]);
     }
 
+    [Theory]
+    [InlineData(TerrainDetail.Faithful, 0)]
+    [InlineData(TerrainDetail.Low, 0)]
+    [InlineData(TerrainDetail.Moderate, 1)]
+    [InlineData(TerrainDetail.High, 1)]
+    [InlineData(TerrainDetail.VeryHigh, 2)]
+    public void TheMirrorDrawsNothingFinerThanTheFineGridAndNoCracks(TerrainDetail detail, int mirrorLevel)
+    {
+        // renderer.md §8.3: the mirror draws the blocks the main view draws finer than the fine grid at the fine grid's level
+        // (the original's finest), every other block as the main view; wherever the eye is, two neighbours in the mirror are
+        // within one level, and exactly the finer of two different ones stitches toward the other (the main view's rule)
+        var mesher = Mesher(Map(60, 60, Hills));
+        var chain = Chain(detail);
+        Assert.Equal(mirrorLevel, chain.MirrorLevel);
+        Assert.Equal(TerrainLayer.FineResolution, chain.Resolutions[chain.MirrorLevel]);
+        var sel = new TerrainLodSelector(mesher.Grid, chain);
+        int clamped = 0;
+        foreach (int at in new[] { 0, mesher.Grid.Count / 2 + mesher.Grid.Columns / 3, mesher.Grid.Count - 1 })
+        {
+            sel.Update(mesher.Grid.Centres[at]);
+            var mirror = Enumerable.Range(0, mesher.Grid.Count).Select(b => chain.InMirror(sel.Levels[b], sel.Stitch[b])).ToArray();
+            for (int b = 0; b < mesher.Grid.Count; b++)
+            {
+                Assert.True(mirror[b].Level >= chain.MirrorLevel);
+                if (sel.Levels[b] >= chain.MirrorLevel) Assert.Equal((sel.Levels[b], sel.Stitch[b]), mirror[b]);
+                else clamped++;
+                for (int side = 0; side < 4; side++)
+                {
+                    int n = mesher.Grid.Neighbour(b, side);
+                    if (n < 0) continue;
+                    Assert.True(Math.Abs(mirror[b].Level - mirror[n].Level) <= 1);
+                    Assert.Equal(mirror[b].Level < mirror[n].Level, (mirror[b].Stitch & (1 << side)) != 0);
+                }
+            }
+        }
+        Assert.Equal(mirrorLevel > 0, clamped > 0);
+    }
+
     [Fact]
     public void AFaithfulStitchAveragesTheOddEdgeVertices()
     {

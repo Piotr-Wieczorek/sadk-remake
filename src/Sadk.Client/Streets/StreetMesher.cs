@@ -15,10 +15,10 @@ public sealed class StreetMeshData
     public List<int> Indices { get; } = new();
 
     /// <summary>
-    /// Per vertex the <see cref="Terrain.GroundLevels.Vertex.Floats"/> floats it carries to lie on the terrain's drawn level
-    /// (<c>CUSTOM0</c> to <c>CUSTOM3</c>; <see cref="Terrain.GroundLevels"/>), or none (<see cref="StreetLayer.FollowLevels"/>).
+    /// Per vertex what it carries to lie on the terrain's drawn level, in the mesh's form (<c>CUSTOM0</c> to <c>CUSTOM3</c>;
+    /// <see cref="Terrain.GroundLevels"/>), or null (<see cref="StreetLayer.FollowLevels"/>).
     /// </summary>
-    public List<float> Levels { get; } = new();
+    public Terrain.GroundLevelArrays? Levels { get; set; }
 
     public bool IsEmpty => Indices.Count == 0;
 }

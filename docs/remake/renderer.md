@@ -676,7 +676,9 @@ As in the viewer, with one change:
   water" breaks for a camera that dips under the surface.
 - **Cheaper first** (maintainer, 2026-10-15): the mirror ends at the fog (§11.1); its content follows the original's
   detail levels (terrain; + buildings; + characters; everything, R §3.1), small objects (grass tufts, small stones)
-  are left out below the top level; resolution and update rate stay settings.
+  are left out below the top level; resolution and update rate stay settings. Its terrain is never finer than the fine
+  grid, the original's finest level [implemented, sadk-remake]: at the refined details the blocks the main view draws
+  finer are drawn in the mirror at the fine grid's level (§10.6 "The mirror's terrain").
 
 **Screen-space mode** (`Reflections mode="ScreenSpace"`, the remake's own) [implemented 2026-10-15]:
 `sadk/reflection_ssr.gdshaderinc` marches the reflected ray through the screen and depth textures and takes the sky
@@ -1007,7 +1009,8 @@ show the 1.5-unit facets.
 - **The layering**: each block's solid and blend patches are built per level, one pass per pattern. Their relighting
   is the terrain's largest cost (§20), so the layers of a cell triangle are mixed and lit in one pass per run of one type
   instead, on texture arrays (§10.6, maintainer 2026-12-15).
-- **Shadows and the mirror view** choose their own, coarser levels (the far cascades and the reflection need less).
+- **The mirror view** draws no level finer than the fine grid (§10.6 "The mirror's terrain"); the shadows draw the main
+  view's levels.
 - **Faithful** reproduces the original's own terrain LOD exactly (maintainer, 2026-10-15): its three levels per block,
   its selection (RE §3.3), its stitching and its hard switch, popping included. The refined settings morph instead.
 - **Kept ground.** Under every building's and harbour place's plot every refined terrain detail is never drawn coarser
@@ -1308,7 +1311,7 @@ position present, where the patch meshes had one per pattern and pass.
 **Kept from the patch meshes**: the faithful look's levels, selection, stitching and hard switch; the refined looks'
 geomorph and kept ground; the ground layers on the drawn level (they read the same per-block texture); picking, placement
 and every height on the CPU (`TerrainSurface.HeightAt`); the mirror (the terrain at its reflection detail, the underwater
-clip), the minimap's overview pass, the shadows (the opaque run casts), the fog of war.
+clip; its levels below), the minimap's overview pass, the shadows (the opaque run casts), the fog of war.
 
 **Map changes** (`TerrainGpu.HeightsChanged`, `PatternsChanged`): the textures' data stays on the CPU as the textures
 hold it. A height change writes the changed vertices' heights, slopes and normals (one vertex beyond, whose normals and
@@ -1355,14 +1358,35 @@ GPU time and the water mirror's, which the stats line reports apart):
 |---|---|---|
 | main view | 30.9 / 17.2 ms | 47.0 / 21.1 ms |
 | of it the shadows (main view with them off) | 6.3 / 0.3 ms | 7.7 / 1.3 ms |
-| the water mirror | 3.0 / 1.1 ms | 11.0 / 0.9 ms |
+| the water mirror | 3.0 / 1.1 ms | 4.3 / 0.9 ms (11.0 / 0.9 with the main view's levels) |
 
 The water itself costs nothing measurable here (the same times with it hidden). Zoomed out the main view draws 128,000
 triangles at the faithful look and still takes 17 ms: it is bound by the pixels (the runs drawn over each other, the
-per-pixel normals and light), not by the vertices. The mirror draws the terrain with the main view's levels, so near the
-eye at Very high it costs 11 ms for a picture the water blurs. [TODO] a mirror terrain at one coarse level everywhere (one
-more instance list per batch on a render layer only the mirror camera sees, made at the map's show and on map changes; no
-stitch between levels), about 8 ms near at Very high.
+per-pixel normals and light), not by the vertices.
+
+**The mirror's terrain** [implemented, sadk-remake]: the water mirror draws no level finer than the fine grid, the
+original's finest. Every batch has one more instance list, on a render layer only the mirror camera sees
+(`RenderLayers.MirrorTerrain`), holding the quads of the blocks the main view draws finer than the fine grid, at the
+fine grid's level and without stitches (`TerrainLodChain.MirrorLevel`, `InMirror`); the main view's finer levels lie on a
+layer the mirror leaves out (`RenderLayers.TerrainFiner`), its other levels are drawn by both views. The refined selection
+keeps neighbours within one level, so every neighbour of such a block is at the fine grid's level in the mirror too and
+the mirror shows no crack (`TerrainLodTests`). The list is filled with the main lists whenever levels or runs change and
+reads the same textures, so map changes (levelling, the map editor) show in the mirror as in the main view; it casts no
+shadow. At the faithful look and Low the chain starts at the fine grid and the mirror draws the main view's levels, as the
+original's reflection pass does (its levels are chosen once per frame, for the main camera; rendering.md §3.3). The
+reflection of a rocky shore at Very high on MP_6P_ship_ahoi, seen from a free camera 22° and 10° above the horizon over
+the start position, differs from the reflection of the main view's levels by less than the water's own change between
+two runs (mean 0.28 to 0.43 of 255 over the picture against 0.80 between two runs with the new mirror; the waterline the
+same to the eye), so no setting keeps the finer mirror. Measured (2026-12-16, this machine's UHD 630, the flow of the
+table above, two runs each, the same in both):
+
+| GPU time, the water mirror, near / far | the main view's levels | at most the fine grid |
+|---|---|---|
+| Faithful | 3.0 / 1.0 ms | 3.0 / 1.0 ms |
+| Very high | 11.2 / 0.9 ms | 4.3 / 0.9 ms |
+
+At Very high near the eye the frame draws 589,000 primitives instead of 813,000 and runs at 18.4 frames a second instead
+of 16.6 (the main view's GPU time unchanged, 48 ms).
 
 ## 11. Water, border, sky, environment [draft]
 
@@ -1652,10 +1676,26 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   clipped pieces along its lattice (`DecalLattice`) and lays them on it (`TerrainSurface.LevelHeight`), so each piece lies
   in one drawn triangle; every vertex carries its offsets from that level to the others (`DecalMeshes.LevelsOf`,
   `GroundLevels`), and the decal shader moves it onto the level drawn under it, as the streets' (§10.3 "Layers laid on
-  the ground"), so it needs no depth bias [implemented]. A lay makes only its finished arrays (positions, texture
-  coordinates, normals, the four custom arrays the mesh takes as they are, `GroundLevelArrays`): the lattice cut and the
-  clip reuse their lists per worker thread (a house's decal at Very high, 13,563 triangles, 3.8 MB a lay, 28 MB before;
-  `DecalLayTests`). The terrain keeps the ground under the decal's box from
+  the ground"), so it needs no depth bias [implemented]. The decal is an indexed mesh [implemented, sadk-remake]: as the
+  original's `DecalMeshBuilder::AddTriangle` S 006da1a0 adds each corner through `AddVertex` S 006da110, which keeps a
+  vertex (position, normal, texture coordinate) once by a hash map, a lay keeps each clipped corner once, bit for bit, and
+  works out its height and levels once. The lattice cut works out each crossing from the edge's end below the line, so the
+  triangles on both sides of an edge share the point (it moves by at most 0.00004 units against a cut along each
+  triangle's own direction); the vertices on an edge between two terrain triangles stay apart, since each side's clip works
+  them out with its own planes (the original's pieces do not meet exactly either). A lay makes only its finished arrays
+  (positions, texture coordinates, normals, indices, the four custom arrays the mesh takes as they are,
+  `GroundLevelArrays`); the clip, the cut and the vertex map reuse their lists per worker thread. The sawmill of
+  `DecalLayTests` (2026-12-16, a debug build):
+
+  | | triangles | vertices, indexed (3 a triangle before) | a lay allocates | a lay takes |
+  |---|---|---|---|---|
+  | Faithful, Low | 568 | 883 (1,704) | 108 KB (178) | 4.8 ms (8.2) |
+  | High | 8,101 | 5,228 (24,303) | 603 KB (2,297) | 49 ms (234) |
+  | Very high | 13,563 | 8,171 (40,689) | 943 KB (3,833) | 99 ms (394) |
+
+  While six computer players build on MP_6P_ship_ahoi at High (the 25 s window from 55 s, one run each), the process's
+  garbage fell from 5.0 to 2.1 MB/s, the decals' from 3.6 to 1.1 MB/s (of it on the large object heap 3.6 to 0.4), with no
+  gen2 collection in the window (one before). The terrain keeps the ground under the decal's box from
   coarsening past the fine grid (§10.3 "Kept ground"). The harbour places' plots are claimed the same way. The faithful
   look keeps the original's plot on the fine triangles, moved onto the faithful level drawn under it.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of

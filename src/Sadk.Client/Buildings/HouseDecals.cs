@@ -194,7 +194,7 @@ public static class DecalMeshes
     }
 
     /// <summary>
-    /// The node that draws a laid decal: its positions are in world space (so it is top level), its levels in <c>CUSTOM0</c>
+    /// The node that draws a laid decal (indexed): its positions are in world space (so it is top level), its levels in <c>CUSTOM0</c>
     /// to <c>CUSTOM3</c> (<see cref="GroundLevelMeshes"/>), on the objects' render layer, casting no shadow; null when the
     /// decal has no triangle.
     /// </summary>
@@ -206,6 +206,7 @@ public static class DecalMeshes
         arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
+        arrays[(int)Mesh.ArrayType.Index] = geometry.Indices;
         var flags = (Mesh.ArrayFormat)0;
         var (below, above) = geometry.Levels is { } levels ? GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
         var mesh = new ArrayMesh { ResourceName = name };

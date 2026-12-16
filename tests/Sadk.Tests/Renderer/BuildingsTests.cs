@@ -495,9 +495,9 @@ public sealed class BuildingsTests
         float GroundY(DecalTerrainTriangle t, Vector3 p) { var q = Bary(t, p.X, p.Z); return q.U * t.A.Y + q.V * t.B.Y + q.W * t.C.Y; }
         float hidden = 0, outside = 0, worst = 0;
         const int k = 6;
-        for (int i = 0; i < geo.Positions.Length; i += 3)
+        for (int i = 0; i < geo.Indices.Length; i += 3)
         {
-            var p0 = geo.Positions[i]; var p1 = geo.Positions[i + 1]; var p2 = geo.Positions[i + 2];
+            var p0 = geo.Corner(i); var p1 = geo.Corner(i + 1); var p2 = geo.Corner(i + 2);
             var m = (p0 + p1 + p2) / 3;
             var t = Under(m);
             foreach (var p in new[] { p0, p1, p2 })
@@ -548,9 +548,9 @@ public sealed class BuildingsTests
     static float Area(DecalGeometry g)
     {
         float a = 0;
-        for (int i = 0; i < g.Positions.Length; i += 3)
+        for (int i = 0; i < g.Indices.Length; i += 3)
         {
-            var e = (g.Positions[i + 1] - g.Positions[i]).Cross(g.Positions[i + 2] - g.Positions[i]);
+            var e = (g.Corner(i + 1) - g.Corner(i)).Cross(g.Corner(i + 2) - g.Corner(i));
             a += 0.5f * MathF.Abs(e.Y);
         }
         return a;
@@ -571,8 +571,8 @@ public sealed class BuildingsTests
         Assert.True(g.TriangleCount > 12);                             // cut along the ground's edges
         Assert.All(g.Positions, p => Assert.Equal(2 + GroundDecal.Lift, p.Y, 5));
         Assert.All(g.Uvs, uv => Assert.InRange(uv.X, -1e-4f, 1 + 1e-4f));
-        for (int i = 0; i < g.Positions.Length; i += 3)                // every triangle faces up in Godot's front-face order
-            Assert.True((g.Positions[i + 1] - g.Positions[i]).Cross(g.Positions[i + 2] - g.Positions[i]).Y <= 0);
+        for (int i = 0; i < g.Indices.Length; i += 3)                  // every triangle faces up in Godot's front-face order
+            Assert.True((g.Corner(i + 1) - g.Corner(i)).Cross(g.Corner(i + 2) - g.Corner(i)).Y <= 0);
         // the texture follows the decal: a point's u is its x across the rectangle
         for (int i = 0; i < g.Positions.Length; i++) Assert.Equal((g.Positions[i].X - 0.5f) / 3, g.Uvs[i].X, 3);
     }
@@ -589,12 +589,12 @@ public sealed class BuildingsTests
         var cut = GroundDecal.Build(tris, uvs, FlatGround(lattice));
         Assert.True(cut.TriangleCount > one.TriangleCount);
         Assert.Equal(Area(one), Area(cut), 4);
-        for (int i = 0; i < cut.Positions.Length; i += 3)
+        for (int i = 0; i < cut.Indices.Length; i += 3)
             foreach (var f in new[] { lattice.Rows, lattice.Rising, lattice.Falling })
             {
                 float F(Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / lattice.Spacing;
-                float lo = MathF.Min(F(cut.Positions[i]), MathF.Min(F(cut.Positions[i + 1]), F(cut.Positions[i + 2])));
-                float hi = MathF.Max(F(cut.Positions[i]), MathF.Max(F(cut.Positions[i + 1]), F(cut.Positions[i + 2])));
+                float lo = MathF.Min(F(cut.Corner(i)), MathF.Min(F(cut.Corner(i + 1)), F(cut.Corner(i + 2))));
+                float hi = MathF.Max(F(cut.Corner(i)), MathF.Max(F(cut.Corner(i + 1)), F(cut.Corner(i + 2))));
                 Assert.True(MathF.Floor(lo + 1e-3f) + 1 >= hi - 1e-3f, $"a part crosses a line: {lo} .. {hi}");
             }
         // a triangle wholly outside the terrain triangle's edge planes is removed (ClipByPlanes S 006ed6e0)

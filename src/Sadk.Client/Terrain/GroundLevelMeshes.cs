@@ -10,30 +10,6 @@ namespace Core.Game.Rendering.Terrain;
 public static class GroundLevelMeshes
 {
     /// <summary>
-    /// Puts the levels of <paramref name="vertices"/> vertices (<see cref="GroundLevels.Vertex.Floats"/> each, in
-    /// <see cref="GroundLevels.Vertex.CopyTo(List{float})"/>'s order) into a mesh's arrays as four RGBA float custom arrays and adds
-    /// their formats to <paramref name="flags"/>. Returns how far down and up the shader can move a vertex (0, 0 when the levels
-    /// do not match the vertices: nothing is added).
-    /// </summary>
-    public static (float Below, float Above) Add(Godot.Collections.Array arrays, IReadOnlyList<float> levels, int vertices,
-        ref Mesh.ArrayFormat flags)
-    {
-        const int floats = GroundLevels.Vertex.Floats;
-        if (vertices == 0 || levels.Count != floats * vertices) return (0, 0);
-        var custom = new GroundLevelArrays(vertices);
-        for (int i = 0; i < vertices; i++)
-        {
-            int at = floats * i;
-            custom.Set(i, new GroundLevels.Vertex(
-                new System.Numerics.Vector4(levels[at], levels[at + 1], levels[at + 2], levels[at + 3]),
-                new System.Numerics.Vector4(levels[at + 4], levels[at + 5], levels[at + 6], levels[at + 7]),
-                new System.Numerics.Vector4(levels[at + 8], levels[at + 9], levels[at + 10], levels[at + 11]),
-                new System.Numerics.Vector4(levels[at + 12], levels[at + 13], levels[at + 14], levels[at + 15])));
-        }
-        return Add(arrays, custom, ref flags);
-    }
-
-    /// <summary>
     /// Puts levels already in the mesh's form (<see cref="GroundLevelArrays"/>) into a mesh's arrays, without a copy, and adds
     /// their formats to <paramref name="flags"/>. Returns how far down and up the shader can move a vertex.
     /// </summary>

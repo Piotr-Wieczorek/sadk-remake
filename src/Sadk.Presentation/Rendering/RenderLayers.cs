@@ -55,6 +55,16 @@ public static class RenderLayers
     public const uint Overview = 1u << 10;
 
     /// <summary>
+    /// The terrain's levels finer than the fine grid (the refined details near the eye): the main view draws them, the mirror
+    /// draws <see cref="MirrorTerrain"/> in their place.
+    /// </summary>
+    public const uint TerrainFiner = 1u << 16;
+    /// <summary>
+    /// The terrain only the mirror draws: the blocks the main view draws finer than the fine grid, at the fine grid's level
+    /// (renderer.md §8.3).
+    /// </summary>
+    public const uint MirrorTerrain = 1u << 17;
+    /// <summary>
     /// A marker only the overview camera has in its cull mask: shaders tell the overview pass by it
     /// (<c>sadk_is_overview_pass</c> in <c>shaders/sadk/overview.gdshaderinc</c>): no fog, no fog of war, no mirror.
     /// </summary>
@@ -69,7 +79,7 @@ public static class RenderLayers
     /// <summary>
     /// What the main camera draws.
     /// </summary>
-    public const uint MainView = 0xFFFFF & ~(MirrorSun | MirrorMarker | OverviewMarker);
+    public const uint MainView = 0xFFFFF & ~(MirrorSun | MirrorTerrain | MirrorMarker | OverviewMarker);
 
     /// <summary>
     /// The layers a comma-separated list names (terrain, objects, water, border, particles, overlays, buildings, characters;
@@ -81,7 +91,7 @@ public static class RenderLayers
         foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             mask |= name.ToLowerInvariant() switch
             {
-                "terrain" => Terrain,
+                "terrain" => Terrain | TerrainFiner | MirrorTerrain,
                 "objects" => Objects,
                 "water" => Water,
                 "border" => Border,
