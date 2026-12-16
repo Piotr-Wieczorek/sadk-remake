@@ -111,6 +111,7 @@ public sealed class StatisticsButtonWidget : IHudWidget
         hud.Under(SelectionBorderWidget.ElementName, "roundingamebutton");
         var intents = hud.Intents;
         hud.Press(() => intents.Emit(HudFrame.StatisticsAction));
+        hud.KeyAction(HudFrame.StatisticsAction);
         key = () => intents.Emit(HudFrame.StatisticsAction);
         var statistics = Panel = new StatisticsPanel(hud.Ui, c.Render.Document(StatisticsPanel.LayoutFile), c.Host, c.Local, c.Colours, c.Icons);
         hud.Frame.AddChild(statistics);

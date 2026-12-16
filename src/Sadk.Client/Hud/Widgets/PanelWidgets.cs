@@ -138,6 +138,7 @@ public sealed class QuestsButtonWidget : IHudWidget
         quests.SelfModulate = Colors.White;
         quests.GetParent()?.MoveChild(quests, -1);
         quests.Pressed += hud.Frame.ToggleQuestLog;
+        hud.KeyAction(HudFrame.QuestsAction);
     }
 
     public bool Key(InputEvent e)

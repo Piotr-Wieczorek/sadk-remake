@@ -2420,9 +2420,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
 - `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
-  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`,
-  `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
-  `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
+  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
+  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`,
+  `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`

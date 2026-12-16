@@ -141,6 +141,17 @@ public sealed class HudWidgetContext
     public void Press(Action pressed) => Frame.Press(Name, pressed);
 
     /// <summary>
+    /// The element's hotkey is the input action <paramref name="action"/>: the trailing key hint of its tooltip (the original's
+    /// <c>(S)</c>) names the keys bound to it now. An element of the layout with a <c>hotkey</c> and no action here shows no
+    /// hint.
+    /// </summary>
+    [ModApi]
+    public void KeyAction(string action)
+    {
+        if (Built is { } c) UiBuilder.SetKeyAction(c, action);
+    }
+
+    /// <summary>
     /// The element's button drawn disabled.
     /// </summary>
     [ModApi]

@@ -104,6 +104,12 @@ public sealed record InputBinding
     }
 
     /// <summary>
+    /// The binding as the player reads it: the modifiers, then the key's or button's name (<c>Ctrl+Shift+Space</c>); the
+    /// Options' key page and the in-game tooltips name keys so.
+    /// </summary>
+    public string Text => (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "") + (Meta ? "Meta+" : "") + Code;
+
+    /// <summary>
     /// A Godot input event as a binding; null for an event that is no key or mouse button.
     /// </summary>
     public static InputBinding? From(InputEvent e) => e switch
