@@ -161,6 +161,8 @@ dort nicht stehen kann.
 Dann verbinde sie mit dem Modus **Routen** (Taste T): klicke auf einen blauen Bojenplatz eines Hafens, dann auf einen eines anderen Hafens; die Route findet ihren Weg durchs Wasser.
 Klicke eine Boje an, um eine Route zu wählen, und zieh ihre Linie, um sie zu formen; die rechte Taste auf einer Boje entfernt die Route. Die Schaltfläche **Alle Häfen verbinden**
 legt zwischen je zwei Häfen am selben Wasser, die noch keine Route verbindet, eine Route an, die nächsten zuerst, in einem Schritt, den du rückgängig machen kannst.
+**Alle Wege neu berechnen** legt jede Route zwischen ihren Bojen neu, alle zusammen wie der DnG-Kartenkonverter: keine zwei Routen teilen eine Zelle,
+Richtungswechsel kosten, leere Bojenplätze drängen keine Route ab, und blockierende Doodads und Spawnpunkte im Wasser zählen als Land. Findet eine Route keinen Weg, ändert sich nichts.
 Einen Hafen, den keine Route erreicht, meldet **Werkzeuge, Karte prüfen**.
 
 ![Der Modus Routen](pictures/de/mode-routes.jpg)

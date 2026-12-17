@@ -1,6 +1,7 @@
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -373,6 +374,41 @@ public sealed partial class MapEditing
         change.Redo(World);
         Note(change);
         return true;
+    }
+
+    /// <summary>
+    /// Routes, "Recompute all paths" (map-editor.md §4.3, Routes; issue #4): every
+    /// route of the map laid again between its two buoys, all together, by the DnG map converter's route generator
+    /// (<see cref="JointRouteSearch"/>: no two routes share a cell, the least total cost of its costs with the turns, exits without
+    /// a route ignored, spawn points and blocking doodads in the water as land). Each route whose path changes gets the new one
+    /// (<c>NavyShipRoute::SetPath</c> S 005b74e0), one change per route in the open edit. When the search finds no way for some
+    /// route, as DnG's converter refuses to write the map, no route changes. Returns the routes without a way (empty when every
+    /// route was laid).
+    /// </summary>
+    public IReadOnlyList<ShipRoute> RecomputeRoutes()
+    {
+        Require();
+        FlushWater();
+        var routes = Navy.Routes.Where(r => r.Path.Count >= 2).ToList();
+        if (routes.Count == 0) return [];
+        int maxDepth = World.TryGetSystem<StreetNetSystem>(out var net) ? net.MaxWaterStreetDepth : 0;
+        var paths = new JointRouteSearch(Map, RouteCosts, maxDepth, routes.Select(r => (r.Path[0], r.Path[^1])).ToList()).Solve();
+        var failed = routes.Where((_, i) => paths[i] is null).ToList();
+        if (failed.Count > 0) return failed;
+        for (int i = 0; i < routes.Count; i++)
+        {
+            var route = routes[i];
+            var path = paths[i]!;
+            if (path.SequenceEqual(route.Path)) continue;
+            foreach (var c in route.Path) CaptureCell(c);
+            foreach (var c in path) CaptureCell(c);
+            // a new path may cross an old path of a route set after it: the navy's bits are refreshed from every route, so
+            // the cell keeps its route bit until that route moves too
+            var change = new RoutePathChange(route, route.Path.ToArray(), path.ToArray());
+            change.Redo(World);
+            Note(change);
+        }
+        return [];
     }
 
     /// <summary>

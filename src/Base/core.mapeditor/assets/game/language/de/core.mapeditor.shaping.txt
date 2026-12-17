@@ -49,6 +49,10 @@
 !core.mapeditor.routes.connectall	Alle Häfen verbinden
 !core.mapeditor.routes.connectall.tip	Eine Route zwischen je zwei Häfen am selben Wasser, die noch keine Route verbindet, die nächsten zuerst
 !core.mapeditor.routes.connected	{0} Routen angelegt; {1} Paare ohne freien Bojenplatz, {2} ohne Weg durchs Wasser
+!core.mapeditor.routes.recompute	Alle Wege neu berechnen
+!core.mapeditor.routes.recompute.tip	Legt jede Route zwischen ihren Bojen neu, alle zusammen wie der DnG-Kartenkonverter: keine gemeinsamen Zellen, die geringsten Gesamtkosten samt Richtungswechseln, leere Bojenplätze unbeachtet, blockierende Doodads und Spawnpunkte im Wasser als Land
+!core.mapeditor.routes.recomputed	{0} von {1} Routen neu gelegt
+!core.mapeditor.routes.recompute.noway	Kein Weg geändert: {0} Routen haben keinen Weg durchs Wasser
 !core.mapeditor.copy.help	Erster Linksklick: kopieren, was unter dem Sechseck liegt · weitere Linksklicks: Kopie absetzen · Rechtsklick: verwerfen · Strg + Mausrad: Radius
 !core.mapeditor.copy.paste	Kopie absetzen
 !core.mapeditor.copy.preset	Die Einfüge-Vorgaben des Original-Editors

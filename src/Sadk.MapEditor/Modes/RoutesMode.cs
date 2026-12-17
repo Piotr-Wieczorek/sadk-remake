@@ -54,7 +54,8 @@ public sealed class RoutesMode : EditorMode
     public override string Help => "!core.mapeditor.routes.help";
 
     /// <summary>
-    /// The panel: "Connect all harbours" (<see cref="ConnectAll"/>) and what it did.
+    /// The panel: "Connect all harbours" (<see cref="ConnectAll"/>) and "Recompute all paths" (<see cref="RecomputeAll"/>; the
+    /// first route left without a way is chosen, to show it).
     /// </summary>
     public override Control? Options()
     {
@@ -62,6 +63,17 @@ public sealed class RoutesMode : EditorMode
         var all = new Button { Text = "!core.mapeditor.routes.connectall", TooltipText = "!core.mapeditor.routes.connectall.tip" };
         all.Pressed += () => ConnectAll(Context);
         box.AddChild(all);
+        var recompute = new Button { Text = "!core.mapeditor.routes.recompute", TooltipText = "!core.mapeditor.routes.recompute.tip" };
+        recompute.Pressed += () =>
+        {
+            if (RecomputeAll(Context) is [var first, ..])
+            {
+                chosen = first.Id;
+                this.first = null;
+                Dirty();
+            }
+        };
+        box.AddChild(recompute);
         return box;
     }
 
@@ -78,6 +90,36 @@ public sealed class RoutesMode : EditorMode
         var report = HarbourRoutes.ConnectAll(c.Edit);
         c.EndEdit();
         c.Say(string.Format(Sadk.Engine.Text.Locale.Fetch("!core.mapeditor.routes.connected"), report.Made, report.NoSpot, report.NoWay));
+    }
+
+    /// <summary>
+    /// Routes, "Recompute all paths" (<c>core.mapeditor.routes.recompute</c>; issue #4): every route laid again between its buoys,
+    /// all together as the DnG map converter lays them (<see cref="Core.Game.Editing.MapEditing.RecomputeRoutes"/>), one undo
+    /// step; the waypoints of the routes are let go, as the paths no longer pass them. The status bar says how many routes
+    /// changed, or how many have no way (and then nothing changed). Returns the routes without a way.
+    /// </summary>
+    public static IReadOnlyList<ShipRoute> RecomputeAll(EditorContext c)
+    {
+        if (c.Edit.Open is not null) return [];
+        var before = c.Edit.Routes.Select(r => (r.Id, Path: r.Path.ToArray())).ToList();
+        c.BeginEdit("!core.mapeditor.routes.recompute");
+        var failed = c.Edit.RecomputeRoutes();
+        c.EndEdit();
+        var fetch = Sadk.Engine.Text.Locale.Fetch;
+        if (failed.Count > 0)
+        {
+            c.Say(string.Format(fetch("!core.mapeditor.routes.recompute.noway"), failed.Count));
+            return failed;
+        }
+        int changed = 0;
+        foreach (var (id, path) in before)
+            if (c.Edit.Routes.FirstOrDefault(r => r.Id == id) is { } r && !r.Path.SequenceEqual(path))
+            {
+                changed++;
+                c.Shaping.Waypoints.Remove(id);
+            }
+        c.Say(string.Format(fetch("!core.mapeditor.routes.recomputed"), changed, before.Count));
+        return failed;
     }
 
     protected override MeshInstance3D? MakeCursor(EditorPoint at)
