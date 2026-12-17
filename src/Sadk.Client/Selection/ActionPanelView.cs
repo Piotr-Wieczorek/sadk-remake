@@ -398,6 +398,7 @@ public sealed partial class ActionPanelView : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!Visible) return;
         Refresh();
         // the cursor entering the world closes the panel (never while confirming): once it was over the panel and left it

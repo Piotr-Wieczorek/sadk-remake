@@ -208,6 +208,8 @@
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
 !engine.interface.originalCursor	Original mouse cursor
 !engine.interface.originalCursor.tip	The original's mouse cursors: the arrow and the clock while the game loads or saves. Off, the system's cursor.
+!engine.interface.performance	Performance display
+!engine.interface.performance.tip	A panel over every screen with the frame times as a graph, the time the main thread, the renderer and the graphics processor take, the garbage and the memory. Its key (F3) shows and hides it.
 !engine.audio	Sound
 !engine.audio.master	Master volume
 !engine.audio.master.tip	The volume of every sound (the original's master volume).
@@ -375,3 +377,5 @@
 !engine.camera.orbit	Camera orbit
 !engine.camera.reset_orientation	Reset camera turn
 !engine.camera.reset_orientation.tip	Turns the camera back to its start orientation (no turn, the tilt of its zoom); the zoom and the place stay. Works for the original and the free camera.
+!engine.performance	Performance display
+!engine.performance.tip	Shows and hides the performance display: frame times, processor and graphics processor time, garbage and memory, on every screen.

@@ -48,7 +48,7 @@ public class ClientBoundaryTests
         // the debug match builds its world and hands it to its host
         ("SimDebugOverlay", "Open"),
         // the save runs between two ticks through the host's own save API and names the file by the world's catalog
-        ("CurrentMatch", "SaveMatch"),
+        ("CurrentMatch", "SaveNow"),
     ];
 
     static bool IsWorld(ITypeSymbol? type) =>

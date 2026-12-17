@@ -265,6 +265,7 @@ public sealed partial class InfoOverlayPanel : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (overlays.Count == 0 || GetViewport().GetCamera3D() is not { } camera) return;
         var viewport = GetViewportRect().Size;
         var w = world();

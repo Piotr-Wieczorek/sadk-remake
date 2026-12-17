@@ -95,3 +95,28 @@ public sealed class TwiceRuleB : IPlacementRule
 {
     public bool Allows(in PlacementSite site) => false;
 }
+
+/// <summary>
+/// A piece with both constructors (the one slot core's two-constructor rule): it wraps the one registered under its name
+/// before it when there is one, else it replaces (and allows everything).
+/// </summary>
+[PlacementRule("test.bothWays")]
+public sealed class BothWaysPlacement : IPlacementRule
+{
+    public BothWaysPlacement() { }
+
+    public BothWaysPlacement(IPlacementRule below) => Below = below;
+
+    public IPlacementRule? Below { get; }
+
+    public bool Allows(in PlacementSite site) => Below?.Allows(site) ?? true;
+}
+
+/// <summary>
+/// A piece that only replaces, under <c>test.bothWays</c>, to stand below <see cref="BothWaysPlacement"/>.
+/// </summary>
+[PlacementRule("test.bothWays")]
+public sealed class NothingAllowedPlacement : IPlacementRule
+{
+    public bool Allows(in PlacementSite site) => false;
+}

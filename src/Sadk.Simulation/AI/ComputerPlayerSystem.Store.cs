@@ -87,6 +87,9 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
         LowResResourceMap.Load(r);
         Enabled = r.Bool();
         RepairPending = load.Save.RemakeOffset >= 0 && !load.Save.Extensions.ContainsKey(AiRemakeStateSystem.SystemId);
+        formerHumans.Clear();
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (load.Save.TurnsComputer(i) && table?.IsActive(i) == true && !players[i].Active) formerHumans.Add(i);
         if (RepairPending)
             load.Warn("the save was written before the computer players were saved: they are activated anew at the first tick");
     }
@@ -102,6 +105,36 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
             if (loading[i] is { } ctx) players[i].Relink(ctx);
             loading[i] = null;
         }
+    }
+
+    // the players that were humans in the loaded save and are computer players now (SaveGame.TurnsComputer), until the first tick
+    readonly List<int> formerHumans = new();
+
+    /// <summary>
+    /// Whether players of the loaded save that were humans wait for their computer player (<see cref="ActivateFormerHumans"/>).
+    /// </summary>
+    public bool FormerHumansPending => formerHumans.Count > 0;
+
+    /// <summary>
+    /// The players a load turned from humans into computer players (<see cref="SaveGame.TurnsComputer"/>: a human of a network save
+    /// nobody took in the room, or the other humans of a network save loaded offline): at the first tick after the load each gets its
+    /// computer player as at the game's start (<c>NAI::System::ActivatePlayer</c> S 00581c40 with the profile of the slot's level, its
+    /// start position), mirroring the buildings and harbours it owns; the mpsave mod does the same for its former humans
+    /// (multiplayer-save.md "Loading a network save offline"). At the tick, not in the load: the activation takes ids, which a load
+    /// must not. Every machine of a match loads with the same seats, so all activate the same players at the same tick.
+    /// </summary>
+    void ActivateFormerHumans()
+    {
+        var setup = World.StartSetup;
+        var starts = Map.Info.StartPositions;
+        foreach (int i in formerHumans)
+        {
+            var p = Players[i];
+            if (!p.Active || p.Kind != SlotKind.Computer || players[i].Active || i >= starts.Count) continue;
+            int raw = i < setup.Slots.Count ? setup.Slots[i].AiLevel : 0;
+            ActivateComputer(p, starts[i], World.Registry is { } registry ? AiLevels.ProfileId(registry, raw) : 1);
+        }
+        formerHumans.Clear();
     }
 
     /// <summary>

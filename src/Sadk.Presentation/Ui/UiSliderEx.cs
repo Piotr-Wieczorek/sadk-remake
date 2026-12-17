@@ -239,6 +239,7 @@ public sealed partial class UiSliderEx : Control, IUiWidget
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // SliderEx::Update S 004b9890
         if (!Active || !State.Pressed) return;
         var at = GetLocalMousePosition();

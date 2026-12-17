@@ -5,6 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// Where a system's save section goes (save-format.md §2.5).
 /// </summary>
+[ModApi(Since = "0.3")]
 public enum SavePart
 {
     /// <summary>
@@ -30,6 +31,7 @@ public enum SavePart
 /// the tick order. A system without the attribute writes into <see cref="SavePart.Extension"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+[ModApi(Since = "0.3")]
 public sealed class SaveSectionAttribute : Attribute
 {
     public SaveSectionAttribute(SavePart part) => Part = part;

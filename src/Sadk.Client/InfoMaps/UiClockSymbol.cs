@@ -64,6 +64,7 @@ public sealed partial class UiClockSymbol : Control, IUiWidget
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // the original reads its timer's total seconds (S 0057b8a0) against the time it was loaded
         elapsed += delta;
         Step(elapsed);

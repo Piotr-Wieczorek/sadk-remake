@@ -45,16 +45,32 @@ public sealed partial class SimHost
         return new ReadOnlyMemory<MotionSample>(array, 0, n);
     }
 
+    // the most ticks an advance of the current stretch ran, and the advances the stretch has left
+    int motionPeak, motionStretch;
+
+    /// <summary>
+    /// How many advances a stretch lasts: the free list is as long as the stretch's largest advance, then measured anew.
+    /// </summary>
+    const int MotionStretch = 256;
+
     /// <summary>
     /// At the start of an advance: the arrays of the advance before the last are free again. The free list keeps as many
-    /// arrays as the last advance took, which the next one will need about; the rest go to the garbage collector.
+    /// arrays as the largest of the recent advances took (<see cref="MotionStretch"/> of them): at a high game speed the
+    /// ticks an advance runs vary from frame to frame, and a list cut to the last advance's count made every larger one
+    /// allocate anew. The rest go to the garbage collector.
     /// </summary>
     void RecycleMotion()
     {
         motionFree.AddRange(motionLast);
         motionLast.Clear();
         (motionLast, motionNow) = (motionNow, motionLast);
-        int keep = Math.Max(motionLast.Count, 1);
+        if (motionStretch-- <= 0)
+        {
+            motionStretch = MotionStretch;
+            motionPeak = 0;
+        }
+        motionPeak = Math.Max(motionPeak, motionLast.Count);
+        int keep = Math.Max(motionPeak, 1);
         if (motionFree.Count > keep)
         {
             // keep the largest: they fit every tick the smaller ones fit

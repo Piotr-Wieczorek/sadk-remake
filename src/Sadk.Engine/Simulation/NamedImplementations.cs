@@ -96,50 +96,28 @@ public sealed record NamedImplementation(string Registry, string Name, string Ow
 [ModApi]
 public sealed class NamedImplementations
 {
-    /// <summary>
-    /// One class under a name as the resolution accepted it: what is needed to make it again for another match. <c>Wraps</c>
-    /// is the constructor that takes the contract when the class wraps (something is registered under the name before it, or
-    /// <c>BasePiece</c>, a command's own handler, lies below), else null and <c>Replaces</c> the one without parameters;
-    /// <c>Switch</c> is its match setting switch, or null.
-    /// </summary>
-    sealed record Piece(string Registry, string Name, string Owner, Type Type, ConstructorInfo? Wraps, ConstructorInfo? Replaces,
-        object? BasePiece, string? Switch, IReadOnlyList<RuleParameter> Parameters)
-    {
-        /// <summary>
-        /// Whether a match setting decides the class: its switch, or a parameter.
-        /// </summary>
-        public bool MatchBound => Switch is not null || Parameters.Any(p => p.Scope == SettingScope.Match);
-    }
-
     readonly Dictionary<string, NamedRegistry<NamedImplementation>> registries = new(StringComparer.Ordinal);
-    readonly IReadOnlyList<Piece> pieces;
+    readonly SlotSet slots;
 
-    /// <summary>
-    /// <c>pieces[i]</c>'s registration in this set, or null while its switch is off.
-    /// </summary>
-    readonly IReadOnlyList<NamedImplementation?> made;
-
-    /// <summary>
-    /// The names (<c>registry</c>, <c>name</c>) whose stack holds a class that a match setting decides.
-    /// </summary>
-    readonly HashSet<(string, string)> boundNames;
-
-    NamedImplementations(IReadOnlyList<Piece> pieces, IReadOnlyList<NamedImplementation?> made)
+    NamedImplementations(SlotSet slots)
     {
-        this.pieces = pieces;
-        this.made = made;
-        boundNames = pieces.Where(p => p.MatchBound).Select(p => (p.Registry, p.Name)).ToHashSet();
-        MatchBound = pieces.SelectMany(p => p.Parameters.Where(q => q.Scope == SettingScope.Match).Select(q => q.Setting).Append(p.Switch))
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        this.slots = slots;
         bool matchBoundRuns = false;
-        for (int i = 0; i < made.Count; i++)
+        var owners = new HashSet<string>(StringComparer.Ordinal);
+        var made = new Dictionary<SlotSet.Made, NamedImplementation>(ReferenceEqualityComparer.Instance);
+        NamedImplementation Of(SlotSet.Made m) =>
+            made.TryGetValue(m, out var known) ? known
+            : made[m] = new NamedImplementation(m.Layer.Registry, m.Layer.Name, m.Layer.Owner, m.Layer.Type, m.Instance, m.Parameters,
+                m.Below is null ? null : Of(m.Below));
+        foreach (var m in slots.MadeLayers)
         {
-            if (made[i] is not { } m) continue;
-            if (!registries.TryGetValue(m.Registry, out var r)) registries[m.Registry] = r = new NamedRegistry<NamedImplementation>();
-            r.Register(m.Name, m);
-            matchBoundRuns |= pieces[i].MatchBound;
+            if (m is null) continue;
+            if (!registries.TryGetValue(m.Layer.Registry, out var r)) registries[m.Layer.Registry] = r = new NamedRegistry<NamedImplementation>();
+            r.Register(m.Layer.Name, Of(m));
+            matchBoundRuns |= m.Layer.MatchBound;
+            owners.Add(m.Layer.Owner);
         }
-        if (!matchBoundRuns && made.OfType<NamedImplementation>().Select(i => i.Owner).Distinct().Count() < 2) return;
+        if (!matchBoundRuns && owners.Count < 2) return;
         Record = registries.OrderBy(r => r.Key, StringComparer.Ordinal)
             .SelectMany(r => r.Value.Entries.Select(e => ($"{r.Key}:{e.Name}", e.Value.ToString()))).ToList();
         Fingerprint = string.Join(";", Record.Select(p => $"{p.Name}={p.Implementation}"));
@@ -148,7 +126,7 @@ public sealed class NamedImplementations
     /// <summary>
     /// A set without named implementations.
     /// </summary>
-    public static NamedImplementations Empty { get; } = new(Array.Empty<Piece>(), Array.Empty<NamedImplementation?>());
+    public static NamedImplementations Empty { get; } = new(SlotSet.Empty);
 
     /// <summary>
     /// The registry of a contract (<see cref="NamedContractAttribute.Registry"/>), or null when nothing registered in it.
@@ -158,14 +136,15 @@ public sealed class NamedImplementations
     /// <summary>
     /// Whether <paramref name="name"/> has an implementation in <paramref name="registry"/>.
     /// </summary>
-    public bool Contains(string registry, string name) => Registry(registry)?.Contains(name) == true;
+    public bool Contains(string registry, string name) => slots.Top(registry, name) is not null;
 
     /// <summary>
-    /// The object registered last under <paramref name="name"/> in <paramref name="registry"/>, as its contract.
+    /// The object registered last under <paramref name="name"/> in <paramref name="registry"/>, as its contract (a dictionary
+    /// lookup: fetch it once and keep it where a call is made often).
     /// </summary>
     public bool TryGet<T>(string registry, string name, out T implementation) where T : class
     {
-        if (Registry(registry) is { } r && r.TryGet(name, out var found) && found.Instance is T t)
+        if (slots.Top(registry, name)?.Instance is T t)
         {
             implementation = t;
             return true;
@@ -190,7 +169,7 @@ public sealed class NamedImplementations
     /// The match settings that the classes read as switches or parameters (full names): they enter the checksum through
     /// <see cref="Fingerprint"/>, not by their values (<see cref="MatchSettings"/>).
     /// </summary>
-    public IReadOnlySet<string> MatchBound { get; }
+    public IReadOnlySet<string> MatchBound => slots.MatchBound;
 
     /// <summary>
     /// The part of the world's checksum: the fingerprint when there is a <see cref="Record"/>, nothing otherwise.
@@ -205,32 +184,7 @@ public sealed class NamedImplementations
     /// every name whose stack holds such a class has new objects of its stack, made with the switches and parameters of
     /// <paramref name="settings"/>; the other names keep this set's objects.
     /// </summary>
-    public NamedImplementations ForMatch(MatchSettings settings)
-    {
-        if (MatchBound.Count == 0) return this;
-        var stacked = new NamedImplementation?[pieces.Count];
-        var top = new Dictionary<(string, string), NamedImplementation>();
-        for (int i = 0; i < pieces.Count; i++)
-        {
-            var key = (pieces[i].Registry, pieces[i].Name);
-            stacked[i] = boundNames.Contains(key) ? Make(pieces[i], top.GetValueOrDefault(key), settings) : made[i];
-            if (stacked[i] is { } m) top[key] = m;
-        }
-        return new NamedImplementations(pieces, stacked);
-    }
-
-    /// <summary>
-    /// Makes <paramref name="piece"/>'s object over <paramref name="below"/> (the name's uppermost registration before it in
-    /// this match, or null) with the values of <paramref name="settings"/>: null when its switch is off there.
-    /// </summary>
-    static NamedImplementation? Make(Piece piece, NamedImplementation? below, MatchSettings settings)
-    {
-        if (piece.Switch is { } s && !settings.Get<bool>(s)) return null;
-        var instance = piece.Wraps is not null ? piece.Wraps.Invoke(new[] { below?.Instance ?? piece.BasePiece }) : piece.Replaces!.Invoke(null);
-        foreach (var p in piece.Parameters) p.Property.SetValue(instance, p.Value(settings));
-        return new NamedImplementation(piece.Registry, piece.Name, piece.Owner, piece.Type, instance,
-            RuleParameter.Suffix(piece.Parameters, settings), piece.Wraps is not null ? below : null);
-    }
+    public NamedImplementations ForMatch(MatchSettings settings) => MatchBound.Count == 0 ? this : new NamedImplementations(slots.ForMatch(settings));
 
     /// <summary>
     /// The named implementations of the given types, owner by owner in load order (within an owner by full name). A class
@@ -240,98 +194,67 @@ public sealed class NamedImplementations
     /// (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>) are set right after its constructor. A class
     /// whose constructor takes the contract is made with the object registered under its name before it (it wraps it; the
     /// first one of a name with no class registered gets <paramref name="baseOf"/>'s piece for the registry and name when it
-    /// gives one: a command's own handler); one with a constructor without parameters replaces it. What is wrong is added to
-    /// <paramref name="diagnostics"/> with the owner: a class without a name, one that is not concrete, implements no named
-    /// contract or two, has neither constructor, wraps a name nothing is registered under before it, is switched by a match
-    /// setting while nothing is registered under its name before it, or whose constructor fails; a name an owner registers
-    /// twice; two contracts of one registry; a switch that is no declared bool startup or match setting, a setting property
-    /// its setting does not fit.
+    /// gives one: a command's own handler); one with a constructor without parameters replaces it; one with both wraps when
+    /// something is below it, else replaces. What is wrong is added to <paramref name="diagnostics"/> with the owner: a class
+    /// without a name, one that is not concrete, implements no named contract or two, has neither constructor, wraps a name
+    /// nothing is registered under before it, is switched by a match setting while nothing is registered under its name before
+    /// it, or whose constructor fails; a name an owner registers twice; two contracts of one registry; a switch that is no
+    /// declared bool startup or match setting, a setting property its setting does not fit.
     /// </summary>
     public static NamedImplementations Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, Diagnostics diagnostics,
-        ModSettings? settings = null, Func<string, string, object?>? baseOf = null)
-    {
-        var values = MatchSettings.From(settings);
-        var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
-        var pieces = new List<Piece>();
-        var made = new List<NamedImplementation?>();
-        var top = new Dictionary<(string, string), NamedImplementation>();
-        foreach (var (owner, types) in sources)
-            foreach (var t in types.OrderBy(t => t.FullName, StringComparer.Ordinal))
-            {
-                if (t.GetCustomAttribute<NamedAttribute>(false) is not { } attribute) continue;
-                var where = t.FullName ?? t.Name;
-                if (string.IsNullOrEmpty(attribute.Name))
-                {
-                    diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a name", where);
-                    continue;
-                }
-                if (!t.IsClass || t.IsAbstract)
-                {
-                    diagnostics.Error(owner, $"a [{Short(attribute)}] class must be concrete", where);
-                    continue;
-                }
-                var implemented = t.GetInterfaces().Where(i => i.GetCustomAttribute<NamedContractAttribute>(false) is not null).ToList();
-                if (implemented.Count != 1)
-                {
-                    diagnostics.Error(owner, $"a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {implemented.Count}", where);
-                    continue;
-                }
-                var registry = implemented[0].GetCustomAttribute<NamedContractAttribute>(false)!.Registry;
-                if (contracts.TryGetValue(registry, out var known) && known != implemented[0])
-                {
-                    diagnostics.Error(owner, $"the registry {registry} is declared by {known.FullName} and by {implemented[0].FullName}", where);
-                    continue;
-                }
-                contracts[registry] = implemented[0];
-                string? matchSwitch = null;
-                if (attribute.Setting is { } setting)
-                {
-                    if (!SimulationSettings.RuleSwitch(setting, owner, where, settings, diagnostics, out var on, out matchSwitch)) continue;
-                    if (!on && matchSwitch is null) continue;
-                }
-                if (pieces.Find(p => p.Registry == registry && p.Name == attribute.Name && p.Owner == owner) is { } twice)
-                {
-                    diagnostics.Error(owner, $"{where} registers {attribute.Name} in {registry}, which {twice.Type.FullName} of the same mod registers");
-                    continue;
-                }
-                var wrapping = t.GetConstructor(new[] { implemented[0] });
-                var replacing = t.GetConstructor(Type.EmptyTypes);
-                // the piece under a name's first class in a match (a command's own handler), and whether a class of the name
-                // comes before this one (by induction one that every match has: a match-switched class needs one below it)
-                object? basePiece = baseOf?.Invoke(registry, attribute.Name);
-                bool hasBelow = basePiece is not null || pieces.Exists(p => p.Registry == registry && p.Name == attribute.Name);
-                if (wrapping is null && replacing is null)
-                {
-                    diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a public constructor that takes {implemented[0].Name} (it wraps the one before it) or none (it replaces it)", where);
-                    continue;
-                }
-                if (wrapping is not null && !hasBelow && replacing is null)
-                {
-                    diagnostics.Error(owner, $"it wraps {attribute.Name} in {registry}, but nothing is registered under that name before it (name the mod that registers it among the dependencies)", where);
-                    continue;
-                }
-                if (matchSwitch is not null && !hasBelow)
-                {
-                    diagnostics.Error(owner, $"it is switched by the match setting {matchSwitch}, but nothing is registered under {attribute.Name} in {registry} before it: a match with it off would have none", where);
-                    continue;
-                }
-                if (!SimulationSettings.RuleParameters(t, owner, where, settings, diagnostics, out var parameters)) continue;
-                bool wraps = wrapping is not null && hasBelow;
-                var piece = new Piece(registry, attribute.Name, owner, t, wraps ? wrapping : null, wraps ? null : replacing, basePiece, matchSwitch, parameters);
-                var key = (registry, attribute.Name);
-                NamedImplementation? implementation;
-                try { implementation = Make(piece, top.GetValueOrDefault(key), values); }
-                catch (TargetInvocationException e)
-                {
-                    diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
-                    continue;
-                }
-                pieces.Add(piece);
-                made.Add(implementation);
-                if (implementation is not null) top[key] = implementation;
-            }
-        return new NamedImplementations(pieces, made);
-    }
+        ModSettings? settings = null, Func<string, string, object?>? baseOf = null) =>
+        new(SlotSet.Resolve(NamedKind.Instance, sources, settings, diagnostics, baseOf));
 
-    static string Short(Attribute a) => a.GetType().Name is var n && n.EndsWith("Attribute", StringComparison.Ordinal) ? n[..^9] : a.GetType().Name;
+    /// <summary>
+    /// The named implementations' kind of slot: <see cref="NamedAttribute"/> (or a contract's own attribute derived from it)
+    /// on the class, <see cref="NamedContractAttribute"/> on the contract, one slot per registry and name, one class per owner
+    /// and name.
+    /// </summary>
+    sealed class NamedKind : SlotDiscovery
+    {
+        public static NamedKind Instance { get; } = new();
+
+        public override bool Marks(Type t, out Attribute attribute)
+        {
+            attribute = t.GetCustomAttribute<NamedAttribute>(false)!;
+            return attribute is not null;
+        }
+
+        public override string? KeyOf(Type contract) => contract.GetCustomAttribute<NamedContractAttribute>(false)?.Registry;
+
+        public override (string Registry, string Name) Slot(string key, Attribute attribute) => (key, ((NamedAttribute)attribute).Name);
+
+        public override string? Setting(Attribute attribute) => ((NamedAttribute)attribute).Setting;
+
+        public override bool OneClassPerOwner => true;
+
+        public override bool CheckName(string owner, string where, Attribute attribute, Diagnostics diagnostics)
+        {
+            if (!string.IsNullOrEmpty(((NamedAttribute)attribute).Name)) return true;
+            diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a name", where);
+            return false;
+        }
+
+        public override string NotConcrete(Attribute attribute) => $"a [{Short(attribute)}] class must be concrete";
+
+        public override string NotOneContract(Attribute attribute, int count) =>
+            $"a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {count}";
+
+        public override string TwoContracts(string key, Type known, Type contract) =>
+            $"the registry {key} is declared by {known.FullName} and by {contract.FullName}";
+
+        public override string Twice(string where, string registry, string name, Type first) =>
+            $"{where} registers {name} in {registry}, which {first.FullName} of the same mod registers";
+
+        public override string NoConstructor(Attribute attribute, Type contract) =>
+            $"a [{Short(attribute)}] class needs a public constructor that takes {contract.Name} (it wraps the one before it) or none (it replaces it)";
+
+        public override void WrapsNothing(Diagnostics diagnostics, string owner, string where, string registry, string name) =>
+            diagnostics.Error(owner, $"it wraps {name} in {registry}, but nothing is registered under that name before it (name the mod that registers it among the dependencies)", where);
+
+        public override string SwitchedOverNothing(string where, string registry, string name, string matchSwitch) =>
+            $"it is switched by the match setting {matchSwitch}, but nothing is registered under {name} in {registry} before it: a match with it off would have none";
+
+        static string Short(Attribute a) => a.GetType().Name is var n && n.EndsWith("Attribute", StringComparison.Ordinal) ? n[..^9] : a.GetType().Name;
+    }
 }

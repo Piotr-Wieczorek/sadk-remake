@@ -237,3 +237,19 @@ public sealed class RuleTollSettings : ISettingsStage
 {
     public void Declare(ModSettings settings) => settings.Int("coins", 2, 1, 9, SettingScope.Match);
 }
+
+/// <summary>
+/// A class with both constructors (the one slot core's two-constructor rule): it wraps the layer below when there is one
+/// (one more than below), else it replaces (the number plus a hundred).
+/// </summary>
+[Rule]
+public sealed class AnswerBothWays : IAnswerRule
+{
+    readonly IAnswerRule? below;
+
+    public AnswerBothWays() { }
+
+    public AnswerBothWays(IAnswerRule below) => this.below = below;
+
+    public int Answer(int x) => below is null ? x + 100 : below.Answer(x) + 1;
+}

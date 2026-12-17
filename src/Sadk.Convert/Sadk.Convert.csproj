@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The first-start conversion of the player's installation (docs/remake/assets.md §4). No Godot. -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

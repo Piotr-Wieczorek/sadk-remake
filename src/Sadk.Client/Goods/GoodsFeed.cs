@@ -2,6 +2,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Presentation.Simulation;
 
 namespace Core.Game.Rendering.Goods;
 
@@ -87,15 +88,17 @@ public sealed class GoodsFeed(ItemLayer layer, MapGeometry geometry)
     /// </summary>
     public void Sample(IWorldView world)
     {
-        foreach (long id in packages)
-        {
-            if (!world.TryGet<IPackageView>(new EntityId(id), out var p)) continue;
-            long ship = world.TryGet<IPackageCargoView>(new EntityId(id), out var cargo) && cargo.CargoShip.IsValid ? cargo.CargoShip.Value : 0;
-            layer.UpdateHolder(id, p.PlacedOnFlag, p.Carrier.IsValid ? p.Carrier.Value : 0, ship);
-        }
+        using (FrameProfile.Time("goods.holders"))
+            foreach (long id in packages)
+            {
+                if (!world.TryGet<IPackageView>(new EntityId(id), out var p)) continue;
+                long ship = world.TryGet<IPackageCargoView>(new EntityId(id), out var cargo) && cargo.CargoShip.IsValid ? cargo.CargoShip.Value : 0;
+                layer.UpdateHolder(id, p.PlacedOnFlag, p.Carrier.IsValid ? p.Carrier.Value : 0, ship);
+            }
         scratch.Clear();
         scratch.AddRange(sites.Keys);
-        foreach (long id in scratch) Rebuild(world, id);
+        using (FrameProfile.Time("goods.sites"))
+            foreach (long id in scratch) Rebuild(world, id);
     }
 
     // the site's stock as the original's scaffold reads it (the effective construction's stock map, BuildStacks S 006d8240);

@@ -297,6 +297,7 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // a channel whose sound ended is free, as FMOD's is (nobody stops an ended interface sound, S 0056f550)
         channels.FreeEnded();
         // FMOD's 3D roll-off, every frame, from the listener's last position

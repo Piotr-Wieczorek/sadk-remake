@@ -809,6 +809,15 @@ which would keep an unloaded mod's code alive (§9.3). Every intent is declared 
 | **handler** | running code, without a view and without leaving the mode: a command with one doer | `core.mainmenu.addmenuitem` |
 | **event** | nothing: it announces that something happened; **listeners** react to it | `engine.start`, `core.game.matchended` |
 
+**Every change of mode sweeps the managed heap** [implemented] (`MemorySweep`, `Sadk.Presentation.Diagnostics`): what
+the mode just left held is dead, and a blocking collection of every generation, the large objects' heap compacted and the
+finalizers run (which gives back Godot's objects only C# still held), takes it at once instead of in pauses while the
+player is in the next part of the game. The host asks for it when the next mode's view is shown and runs it two frames
+later: a node freed with `QueueFree` lives to the end of its frame and keeps its C# object alive with all its fields
+hold, so a sweep in the frame of the change would miss it. A mode with a load of its own sweeps again at the load's
+end, behind its loading screen (`MemorySweep.Now`; a match does, sim-boundary.md). The log's line:
+`memory: swept after <what> in N ms, the heap A to B MB`.
+
 A **listener** reacts to an event, when its condition holds (`when="type=network"`, `name=value` or `name!=value`,
 several joined by `;`), by emitting one intent: the event's parameters that the target declares, plus constants
 (`<Set>`). A listener written in C# runs its method instead, which may return the intent to emit. Whether that intent
@@ -1033,12 +1042,22 @@ Work, in this order:
 7. **Game rules** [implemented, sadk-remake cc7eb02]. The engine (`Sadk.Engine.Simulation`) declares decisions of
    the simulation as rules: `[GameRule("area.decision")]` on a small interface whose query is a readonly record
    struct of engine vocabulary. Implementations are `[Rule]` classes in simulation assemblies, found like systems. A
-   parameterless constructor replaces the layer below; a constructor taking the rule interface wraps it. The mod load
-   order stacks them, within a mod by class full name. `[Rule(Setting = "x")]` names a bool setting, startup or match,
+   parameterless constructor replaces the layer below; a constructor taking the rule interface wraps it; a class with
+   both wraps when a layer is below it, else replaces (the maintainer's decision, 2026-12-17). The mod load order stacks
+   them, within a mod by class full name. Rules and named implementations (§14.1) share one resolver, the engine's
+   internal `SlotSet` [implemented, r3-b]: one discovery, switch, parameter injection, per-match rebuild, record and
+   fingerprint; `RuleSet` and `NamedImplementations` are its two views and keep their records and diagnostics byte for
+   byte (`SlotGoldenTests`). Every layer derives from the engine's `Layer<TContract>` (`Below`): a rule's layer class
+   from `StackedRule<TRule>`, a named piece with steps from `StackedPiece<TSelf, TContract>`, a command's handler from
+   `CommandHandler<T>`. A rule's layer class (`StrikeLayer` for `IStrikeRule`) is written by the slots' source generator
+   `Sadk.Slots.Generator` [implemented, r3-b] for every `[GameRule]` interface of an assembly that references it (the
+   engine, core.game, a mod through the SDK's `Mod.props`), one forwarding virtual per member, unless the assembly writes a
+   class of that name itself. `[Rule(Setting = "x")]` names a bool setting, startup or match,
    that switches an implementation off. Wrong shapes are load errors naming the mod (no rule interface or two, a bad
    constructor, a wrapper with nothing below it, one rule name used twice).
    - The set is resolved once per mod set, after the settings stage (`SimulationCatalog.Rules`, `World.Rules`,
-     `IWorldView.Rules`); systems take each rule once, so a call costs one interface call.
+     `IWorldView.Rules`); systems take each rule once (`Get<T>()`, or the handle `Slot<T>()`, a `RuleSlot<T>` with
+     `Top` and `IsBase`), so a call costs one interface call, no lookup by name and no allocation (`SlotCoreTests`).
    - Rules are pure functions of their query: no match state, no randomness, no state of their own. So the
      presentation may evaluate them, and the simulation thread needs no lock. Numeric parameters read from settings
      are a later extension.
@@ -1097,7 +1116,8 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   implements one `[NamedContract("registry")]` interface is collected, as rules and systems are, into a `NamedRegistry`
   per contract owned by the simulation catalog (`SimulationCatalog.Named`), owner by owner in load order. A later mod's
   class under a name stands to the earlier one as a rule's implementation does: a public constructor taking the contract
-  wraps it (the class gets that object), one without parameters replaces it [implemented, sadk-remake b792f00]; core.game's
+  wraps it (the class gets that object), one without parameters replaces it, a class with both wraps when something is
+  registered under the name before it, else replaces [implemented, sadk-remake b792f00]; core.game's
   overridable base classes derive from the engine's `StackedPiece<TSelf, TContract>`, whose steps run the piece below
   unless overridden and whose base-game code calls its steps on the uppermost piece, so the steps several mods override
   all take part, as hooks that call the next (replacing or wrapping a base behaviour makes the match remake-only, §9.4). One object
@@ -1408,6 +1428,12 @@ definition, an implementation registered by name, the base game's code moved as 
   replacement per system, a later mod replaces the replacement); command handlers by command id (`ICommandHandler`,
   `[CommandHandler("<command id>")]`, a named implementation over the record's own `Validate`/`Execute`, stacked as every
   named piece; `CommandHandler<T>` for one command type; the command record stays data).
+- **System periods and capabilities** [implemented, r3-b]: `[SimSystem(Every = N)]` runs a system's update on the ticks
+  whose number is a multiple of N (the phase from `World.Tick`, which a save keeps; no counter of the system's own; N below 1
+  is a load error). An interface marked `[Capability]` is served by `World.Capabilities<T>()`: every system that implements
+  it, in tick order, one list per world (the engine's `IEntityProvider` is one). core.game's systems still keep their own
+  period counters, which are saved state, and still find each other's services with `Systems.OfType<T>()` [TODO]: each moves
+  in the round that owns its files, a counter only where the ticks it fires on are shown to be the same.
 - **Combat and AI formulas as rules**: strike value, hit chance, reach, the attack decision and the strength estimate
   as named game rules (`MilitarySystem.Combat`, `AiPlayer` scoring), like `production.productAmount`. The sword group's
   superiority is one [implemented, sadk-remake 5778b7d]: `military.groupSuperiority` (S 005735b0), its query carrying
@@ -1590,8 +1616,9 @@ layer above that floor.
    P2's forwarding rule, the registration and the dispatch, and carries the port's doc comment over. Where no mod stacks
    the piece, the call site calls the port directly behind one null test [inferred: a static field read and a branch
    per call; to be measured on the regression capture's matches]. Opening a function costs one attribute.
-3. **Open by default, closed by reason.** An analyzer in the build, an error as CS1570 is today, reports every method in
-   core.game's simulation that cites an `S` address and is neither a `[Port]` piece nor public, nor marked
+3. **Open by default, closed by reason** [built: `src/Sadk.Analyzers`, error SADK1001, with today's closed ports in its
+   suppression file; docs/development.md "Code"]. An analyzer in the build, an error as CS1570, reports every method in
+   core.game's simulation that cites an `S` address and is neither a `[Port]` piece nor visible to a mod, nor marked
    `[decision: closed — <reason>]` (mod-surface.md P12's tag). The 652 `internal` methods either become public (§4.7) or
    name why they stay closed: an invariant a mod could break (a list in the middle of an update, a cache, the load path)
    or a hot path (below).

@@ -229,6 +229,7 @@ public sealed partial class MinimapOverview : SubViewport
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         switch (stage)
         {
             case Stage.Idle:

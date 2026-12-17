@@ -329,6 +329,7 @@ public sealed partial class QuestInfoPanel : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (paused() || !IsVisibleInTree()) return;
         // QuestInfoPanel::Update S 00627650: Object::Update first, which updates the lines (QuestInfo::Update S 00627ee0: the
         // line's animations step, then a bound line's text and timer), then the binding in start order; the rest is hidden

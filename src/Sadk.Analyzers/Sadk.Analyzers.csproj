@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The repository's analyzers (docs/development.md "Code"): the open-by-default rule over core.game's simulation
+       (OpenByDefaultAnalyzer, docs/remake/mods.md §15). Build time only: a project that sets SadkOpenByDefault to true gets it
+       through Directory.Build.props, with OpenByDefault.suppressions.txt as an additional file; the game, the SDK and the
+       mods never load it. A Roslyn component, so netstandard2.0 against the Roslyn the source generators use, older than the
+       .NET SDK's compiler that loads it. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- RS2008: the analyzer release tracking files; the diagnostics are listed in OpenByDefaultAnalyzer and the docs -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

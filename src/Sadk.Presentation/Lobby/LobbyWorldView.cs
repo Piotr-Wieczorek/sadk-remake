@@ -201,6 +201,7 @@ public sealed partial class LobbyWorldView : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (GetViewport()?.GetCamera3D() is { } camera) materials.Frame(camera, delta);
     }
 

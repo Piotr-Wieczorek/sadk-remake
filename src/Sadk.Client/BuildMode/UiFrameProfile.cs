@@ -30,7 +30,9 @@ public static class UiFrameProfile
     /// </summary>
     public static Scope Time(string name)
     {
-        if (!Enabled) return default;
+        // the performance display's watch takes the part as well, whether the UI's own profile is on or not
+        var watched = Sadk.Presentation.Simulation.FrameProfile.Time(name);
+        if (!Enabled) return new Scope(null, watched);
         ulong now = Godot.Engine.GetProcessFrames();
         if (now != frame)
         {
@@ -38,7 +40,7 @@ public static class UiFrameProfile
             frame = now;
             parts = new();
         }
-        return new Scope(name);
+        return new Scope(name, watched);
     }
 
     // the last frame's parts when they reach SlowMs
@@ -58,16 +60,19 @@ public static class UiFrameProfile
     {
         readonly string? name;
         readonly long start;
+        readonly Sadk.Presentation.Simulation.FrameProfile.Scope watched;
 
-        internal Scope(string name)
+        internal Scope(string? name, Sadk.Presentation.Simulation.FrameProfile.Scope watched)
         {
             this.name = name;
-            start = Stopwatch.GetTimestamp();
+            this.watched = watched;
+            start = name is null ? 0 : Stopwatch.GetTimestamp();
         }
 
         public void Dispose()
         {
             if (name is not null && parts is { } p) p[name] = p.GetValueOrDefault(name) + Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            watched.Dispose();
         }
     }
 }

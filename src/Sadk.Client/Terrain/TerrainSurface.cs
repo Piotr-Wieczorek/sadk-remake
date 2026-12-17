@@ -388,9 +388,12 @@ public sealed class TerrainSurface
     static readonly Vector2[] LatticeNeighbours =
         { new(1, 0), new(0.5f, 1), new(-0.5f, 1), new(-1, 0), new(-0.5f, -1), new(0.5f, -1) };
 
-    Vector3[] SmoothNormals()
+    // asked per sample point (a street's vertices, the normal texture's texels): the made array without an allocation. The
+    // making is a method of its own, since a method with a lambda allocates the lambda's closure where it begins, made or not
+    Vector3[] SmoothNormals() => smoothNormals ?? MakeSmoothNormals();
+
+    Vector3[] MakeSmoothNormals()
     {
-        if (smoothNormals is { } done) return done;
         lock (smoothLock)
         {
             if (smoothNormals is { } d2) return d2;

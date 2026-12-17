@@ -155,3 +155,10 @@
 !core.game.weather.snow	Snow
 !core.game.weather.dust	Dust
 !core.game.weather.fog	Fog banks
+!core.game.lobby.loadsave	Load save
+!core.game.lobby.loadsave.tip	Start the match from a save: its map, players and settings; the players here take its humans by name
+!core.game.lobby.loadsave.nosetup	This save has no match setup (one of the original game's): it cannot start a network match
+!core.game.lobby.loadsave.nomap	The save's map is not installed: {0}
+!core.game.lobby.loadsave.failed	The save does not read: {0}
+!core.game.lobby.loadsave.refused	The save cannot start this room (no human player, or more players than the room has slots)
+!core.game.lobby.savetip	Save {0} on {1}; {2} computer players come with it. A human of the save nobody takes becomes a computer player.

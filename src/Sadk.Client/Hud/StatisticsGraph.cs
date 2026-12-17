@@ -245,6 +245,7 @@ public sealed partial class UiGraph : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!IsVisibleInTree()) return;
         if (Style.AlphaAni.X != 0f)
         {

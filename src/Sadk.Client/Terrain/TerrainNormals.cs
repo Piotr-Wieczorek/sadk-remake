@@ -117,6 +117,11 @@ internal sealed class TerrainNormals
         RenderGlobals.Set(TerrainLayer.NormalOnGlobal, false);
     }
 
+    /// <summary>
+    /// Whether the first bake still runs on its worker (the refined levels are lit by the vertices' normals until then).
+    /// </summary>
+    public bool Baking => bake is not null;
+
     // the bake in place once the worker has it: an RG8 texture with mipmaps over the map's extent
     void Place()
     {

@@ -414,6 +414,7 @@ public sealed partial class UiTipHost : CanvasLayer
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         var viewport = GetViewport();
         var mouse = viewport.GetMousePosition();
         bool moved = mouse != lastMouse;

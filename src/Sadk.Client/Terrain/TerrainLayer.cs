@@ -117,6 +117,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     public string Name => "terrain";
 
     /// <summary>
+    /// The first bake of the normal texture still runs.
+    /// </summary>
+    public bool Preparing => normals?.Baking ?? false;
+
+    /// <summary>
     /// The terrain's node, or null while no map is shown.
     /// </summary>
     public Node3D? Root => root;

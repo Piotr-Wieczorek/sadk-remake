@@ -814,8 +814,9 @@ your mod that switches the implementation; while it is off, the rule is the one 
 
 **Write a wrapper on the rule's layer class.** Every rule has one beside its interface, named after it without the `I` and
 the `Rule`: `ProductAmountLayer` for `IProductAmountRule`, `StrikeLayer` for `IStrikeRule` (`StackedRule<TRule>` is their
-base). Each member is virtual and asks the layer below; override the members you change, and `base.Member(q)` is the answer
-below:
+base, `Layer<TContract>` the base of every layer). Each member is virtual and asks the layer below; override the members you
+change, and `base.Member(q)` is the answer below. A system that calls a rule fetches it once, in `Start`, as
+`World.Rules.Get<T>()` or as the handle `World.Rules.Slot<T>()` (`RuleSlot<T>`: `Top`, `IsBase`), and keeps it in a field:
 
 ```csharp
 [Rule(Setting = "richFisheries")]                       // declared in your settings stage, SettingScope.Startup
@@ -873,7 +874,9 @@ and replay record which implementations ran. `validate-mods` lists every rule wi
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
 buildings a goods distribution group serves); core.game implements both, with the original's bugs fixed
 (`CoreGameProductAmount`, `CoreGameGroupMembership`). A mod may declare rules of its own
-(`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change, as core.game does
+(`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly; the SDK's source generator
+`analyzers/Sadk.Slots.Generator.dll` writes its layer class, `RaidSizeLayer` for `IRaidSizeRule`, unless the mod writes a
+class of that name itself) for other mods to change, as core.game does
 for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Entities`, `Core.Game.Military`, `Core.Game.Navy`,
 `Core.Game.Net`, `Core.Game.Settlers`, `Core.Game.Transport`, `Core.Game.Victory`, `Core.Game.Village`):
 
@@ -2387,9 +2390,14 @@ types as well.
 
 Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
 you can rely on across versions carries `[ModApi]` (`Sadk.Engine.ModApiAttribute`, shown on the declaration in your
-editor): a change to a marked type or member is a breaking change and is named in the release notes. A mark on a type
-covers its public members. Anything unmarked may change in any version without notice; if your mod needs it, ask for it
-to be marked.
+editor; declared in `Sadk.Formats`, the bottom of the engine, so format types such as the save sections' readers can be
+marked, and forwarded from `Sadk.Engine`, so a mod built against an older engine still finds it): a change to a marked
+type or member is a breaking change and is named in the release notes. A mark on a type covers its public members. Anything
+unmarked may change in any version without notice; if your mod needs it, ask for it to be marked. A type that a marked
+member names in its signature (a parameter, a return or property type, a base type) is marked as well, or it is on the
+written list of exceptions that `ModApiSurfaceTests` keeps (`tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt`,
+each with its reason): that list only shrinks. The repository keeps the whole marked surface, one line per signature, in
+`src/Sdk/api/modapi.txt`, and every break of it, with what to use instead, in `src/Sdk/api/breaking.md`.
 
 **Versions.** The engine, `core.game` and `core.mainmenu` share one version, the game's (`EngineInfo.Version`).
 It stays below 1.0 until multiplayer with mods is done, and while it does, a break of the marked surface raises the minor
@@ -2671,9 +2679,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
-- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,
-  `IntentView`, `MapUse` (since 0.3), `Mode`, `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`,
-  `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
+- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IIntentHost` (since 0.3), `IMapMode` (since 0.3),
+  `Intent`, `IntentBus` (since 0.3), `IntentEmitter`, `IntentView`, `MapUse` (since 0.3), `Mode`, `Mode<TParams>`,
+  `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
 - `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `MapGate` (since 0.3),
@@ -2689,57 +2697,66 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ValidationContext`
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRequest`, `BuildingStockChanged`,
-  `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`, `ChecksumWriter`, `CommandContext`,
-  `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`, `CommandRecordHandler`, `CommandResolved`,
-  `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`, `ComponentGood`, `ComponentRow`,
-  `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`, `ComponentText`,
-  `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`,
-  `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `FightChanged`,
-  `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`,
-  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`,
-  `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
-  `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
-  `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
-  `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`,
-  `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`,
-  `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`,
-  `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`,
-  `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`, `ISaveSection`, `ISettlerView`, `ISettlerWorkView`,
-  `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`,
-  `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`,
-  `IWorldView`, `MapChanged`, `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`,
-  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`,
-  `MatchSetup.MatchSeed` (since 0.3), `MatchSetup.RunsMapScript` (since 0.3), `MessagePosted`,
-  `MissingTribeException` (since 0.3), `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`,
-  `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`,
-  `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
-  `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`,
-  `SaveLoad`, `SaveReader`, `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`,
-  `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRoute`, `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`,
-  `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`,
-  `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`,
-  `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
-  `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
-  `WorldBuildEnd`, `WorldBuildPhase`
+  `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`,
+  `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
+  `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`,
+  `ComponentGood`, `ComponentRow`, `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`,
+  `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`,
+  `DepositDepleted`, `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`,
+  `FightChanged`, `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`,
+  `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`,
+  `GridRect`, `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`,
+  `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`,
+  `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`,
+  `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`,
+  `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`,
+  `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
+  `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`,
+  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`,
+  `ISaveSection`, `ISessionView` (since 0.3), `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`,
+  `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`,
+  `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3),
+  `MapChanged`, `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3),
+  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3),
+  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `NamedAttribute`,
+  `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
+  `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
+  `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
+  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`,
+  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
+  `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
+  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
+  `SettlerProfessionChanged`, `SettlerRoute`, `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
+  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
   `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
   `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
   `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
   `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
+- `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
+  `TaggedWriter` (since 0.3)
+- `Sadk.Formats.Map`: `Cell` (since 0.3)
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
+- `Sadk.Presentation.Diagnostics`: `MemorySweep`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,
   `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`, `LobbyMaterialVariants`, `LobbyPassMask`,
   `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`,
   `OriginalLobbyMaterials`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,
   `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
-  `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
+  `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
+  `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
   `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
+- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `StandingAnswers`, `WatchedAnswer<TQuery, TResult>`
 
 ## Rules that keep the game stable
 

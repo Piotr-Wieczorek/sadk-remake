@@ -553,6 +553,14 @@ its own and removes them in its `OnUnload`. Switches are globals so they apply a
 Implemented so far: the light, sky, time, mirror, map and animation groups, `sadk_fog_start` / `sadk_fog_end` (the
 map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 
+**A texture global is set only when it changes** [implemented]. Godot's `global_shader_parameter_set` compares nothing:
+for a sampler global it queues every material that reads the global for an update, and every instance that uses one of
+those materials is worked out again (its dependencies, its surfaces, its place in the scene's tree) at the culler's next
+update of its dirty instances, which is the next free of a render object or the next drawing. `RenderGlobals.Set`
+therefore passes an object on only when the global does not hold that object with that texture behind it; set a texture
+global through it, never through the rendering server. Values of the other types go into the globals' buffer and cost
+nothing of the kind: they are set as they come, every frame where a service does.
+
 | Group | Globals |
 |---|---|
 | light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum`; `sadk_map_light_color`, `sadk_map_ambient` (the map's own light without its environment zones, for the orthographic pictures of the whole map: a material reads `SADK_LIGHT_COLOR`, `SADK_AMBIENT`, which pick the view's, §8.5) |
@@ -580,6 +588,21 @@ only the first eight (Check map, `OriginalChecks.Colours`).
 Shaders read `sadk_time` instead of Godot's `TIME`, so animation in shaders stops with the game and runs at its
 speed. Whether the original's shader timer (`TIMER.y`) is real or simulation time is open (WO §10 Q7); faithful mode
 follows whichever it is.
+
+**Settings a shader compiles against.** A switch whose shader code should not exist while it is off (a render mode, a
+block of Godot's own pixel code) cannot be a global: `ShaderSettings` writes the code of
+`vfs://shaders/sadk/settings.gdshaderinc` from the render settings as `#define` lines, before a world renderer's layers
+load their shaders and again when a setting named there changes, and Godot compiles every shader that includes the file
+anew (a moment, once per change). Defined so far: `SADK_NO_SHADOWS` while the sun casts no shadows. A mod's shader
+includes the file the same way.
+
+**What the game lights itself** (every shader with a `light()` of its own: the original's model, the sun's direct light
+and the ambient colour from the globals) includes `vfs://shaders/sadk/lit.gdshaderinc`, through `sadk/shadow.gdshaderinc`,
+which every such `light()` takes its shadow factor from. It sets `render_mode ambient_light_disabled` (Godot's ambient
+light, reflections and global illumination are black and off in the worlds' environments, and the mode compiles their code
+out instead of running it with nothing to add) and, under `SADK_NO_SHADOWS`, `shadows_disabled` (the shadow maps'
+sampling). The picture is the same; the pixel shader is shorter (§20). `LitShaderTests` keeps every lit shader outside
+the main menu's lobby on the include; the lobby's shaders stay off it, their environment sets an ambient light.
 
 ### 7.4 Per-instance data [draft]
 
@@ -2412,6 +2435,34 @@ sets its values. Choosing *Custom* changes nothing.
   before the pass's other work saved 1.3 ms (the masks cover most of what they are drawn over). Of the map's 11,752
   objects 5,449 have priority 2 to 4, which the original does not draw (§12); left out they would save 5.6 ms zoomed
   out and 1.6 ms at the default distance.
+- **Measured by pass** (the release export, Intel UHD 630, Forward+, 1600 × 900, the Low preset: no shadows, FXAA, the
+  planar mirror at half resolution; MP_6P_ship_ahoi at tick 30,000, the save's own view, fog revealed, 2026-12-17;
+  Godot's `--gpu-profile`, the mean of eight profiles). The frame is bound by its pixels: 44.0 ms, at half the render
+  scale 18.3 ms; the main thread's updates take 2 to 3 ms of it.
+
+  | Pass | GPU time | Of it |
+  |---|---|---|
+  | Opaque | 18.3 ms | the terrain 15.3 |
+  | Transparent | 15.2 ms | the map objects 10.2 (cutouts with alpha antialiasing are sorted into this pass; in the opaque pass they cost the same), the terrain's blended runs 1.7 |
+  | Tonemap | 4.0 ms | FXAA 2.9 (1.1 without) |
+  | Depth pre-pass | 2.8 ms | |
+  | Mirror view | 2.5 ms | |
+  | Sky, interface | 0.9 ms | |
+
+  What the pixels pay for, found by leaving parts of the shaders out: **Godot's lit path** costs 16.7 ms of the 44
+  (every spatial shader `unshaded`: 26.7 ms), the terrain's own code about 10 (its normal maps 1.6, the markers, the
+  baked occlusion and the fog together 1.6, the rest the layers' pictures and masks), the map objects' own code 2.6.
+  The game's light is one sun and an ambient colour, worked out in `light()`; Godot's path around it runs its ambient
+  light, reflections, global illumination and shadow sampling for every pixel although the environments switch all of
+  them off. Compiled out (§7.3, `sadk/lit.gdshaderinc`): `ambient_light_disabled` 4.7 ms, `shadows_disabled` while the
+  sun casts no shadows 3.3 ms more. The frame after it: **35.8 ms without shadows (was 44.0), 47.0 ms with shadows
+  (was 51.7)**, the pictures equal within the difference of two unchanged runs. Left in the lit path with shadows off:
+  about 9 ms (backlog: the light worked out in `fragment()` of unshaded materials). Per-vertex light on the map objects
+  alone saved 3.3 ms, on the terrain 1.2.
+- **Measuring on this machine.** An unattended run from the project (`godot --path src/Sadk.Game`) runs the Debug C#
+  assemblies, whose main-thread times are several times a release's: processor times are taken from an export
+  (`tools/export-game.sh`), with `override.cfg` (`run/flush_stdout_on_print=true`) beside it so the log is written as it
+  runs. Two Godot runs at once share the graphics processor and double each other's GPU times.
 
 ## 21. What is moddable at which level [draft]
 
@@ -2564,8 +2615,18 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      `parallaxHeight`. Per-pixel normals from a bicubic height field (§10.2) are the cheaper sibling for the geometry's
      facets.
 4. **Less visible tiling**: variation of the patterns over large areas (macro variation, randomised tiles).
-5. **A PBR path** (roughness and normals per material, Godot's lighting). CHORD gives usable roughness and building
-   normals for new assets (2026-10-15), set aside for now. [prototype] `tools/PbrPrototype` (outside `Sadk.sln`, ships
+5. **A PBR path** (roughness and normals per material, Godot's lighting). [decided 2026-12-17] The light is a look
+   setting: **Original** (the game's own `light()`, §7.3: the original's arithmetic, the cheap path) or **Godot**
+   (no `light()` of the game's: Godot's light model per pixel, its ambient light and reflections, a material's
+   `ROUGHNESS`, `METALLIC`, `AO` and normal map), switched in the options like every render setting. [TODO] The
+   setting compiles the shaders anew through `shaders/sadk/settings.gdshaderinc` (§7.3): a define leaves every
+   `light()` and `sadk/lit.gdshaderinc`'s render modes out. With it the environment gives Godot what the globals give
+   the game's light today: the ambient colour as the environment's ambient light, the sunlight as the sun's colour, the
+   shadow intensity as the sun's `ShadowOpacity`, the zones' blend (§11.2) into these; the buildings' light map and the
+   trees' vertex colour as albedo or occlusion; the PBR maps as the materials' inputs. [measured 2026-12-17, the
+   functions cut from a release export's shaders, §20's scene, no shadows] the shaders compile and the scene is lit by
+   the sun alone (no ambient yet); the frame takes 46.2 ms where the game's light takes 34.8.
+   CHORD gives usable roughness and building normals for new assets (2026-10-15), set aside for now. [prototype] `tools/PbrPrototype` (outside `Sadk.sln`, ships
    nothing; its README) generates the maps on the player's machine from a single picture of the converted data: base
    colour by de-lighting, height from difference-of-Gaussian bands of the luminance, normals (Scharr, OpenGL sense as
    Godot), a fast AO and roughness; every parameter relative to the image's width, tileable, vectorised on

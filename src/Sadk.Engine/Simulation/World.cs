@@ -97,6 +97,11 @@ public sealed partial class World : IWorldView
     readonly SystemType[] systemTypes;
     // per system whether its Update runs (false for a system another took the slot of, SimSystemAttribute.Replaces)
     readonly bool[] ticks;
+
+    /// <summary>
+    /// <c>systems[i]</c>'s period in ticks (<see cref="SimSystemAttribute.Every"/>).
+    /// </summary>
+    readonly int[] periods;
     // the match settings whose values enter the checksum through the rules', the pieces' and the switched systems' parts
     readonly IReadOnlySet<string> matchBound;
 
@@ -164,12 +169,13 @@ public sealed partial class World : IWorldView
         var made = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         systems = systemTypes.Select(s => s.Create()).ToArray();
         ticks = systemTypes.Select(s => s.ReplacedBy is null || !made.Contains(s.ReplacedBy)).ToArray();
+        periods = systemTypes.Select(s => s.Every).ToArray();
         for (int i = 0; i < systems.Length; i++)
         {
             systems[i].Attach(this, systemTypes[i].Id);
             byId[systemTypes[i].Id] = systems[i];
         }
-        providers = systems.OfType<IEntityProvider>().ToArray();
+        providers = CapabilityArray<IEntityProvider>();
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
@@ -573,7 +579,7 @@ public sealed partial class World : IWorldView
         DeliverEvents();   // anything emitted outside a system or command since the last delivery
         for (int i = 0; i < systems.Length; i++)
         {
-            if (!ticks[i]) continue;
+            if (!ticks[i] || periods[i] > 1 && Tick % periods[i] != 0) continue;
             systems[i].Update();
             DeliverEvents();
         }

@@ -165,6 +165,7 @@ public sealed partial class MapView : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (map is null) return;
         double real = PresentationClock.Current.RealDelta;
         elapsed += real;

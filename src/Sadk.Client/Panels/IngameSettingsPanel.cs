@@ -510,6 +510,7 @@ public sealed partial class IngameSettingsPanel : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!Visible) return;
         if (picked >= 0) FollowCursor();
         UpdateDiplomacy();

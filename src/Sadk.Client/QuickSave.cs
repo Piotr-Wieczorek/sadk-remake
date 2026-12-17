@@ -11,8 +11,8 @@ namespace Core.Game.Rendering;
 /// <see cref="SaveName"/> through <c>core.game.save</c>, overwriting the last one as the autosave does, and once it is written
 /// (<see cref="CurrentMatch.Saved"/>) posts <see cref="SavedKey"/> to the local player's message list; the load key
 /// (<see cref="CurrentMatch.QuickLoadAction"/>, F9) starts that save as the load panel starts a save (<see cref="Hud.LoadSavePanel.LoadIntent"/>, with the match's way back), or
-/// posts <see cref="NoneKey"/> when there is none. Both only in an offline session, as the autosave, and only when the game
-/// screen takes the key (<see cref="CurrentMatch.TakesKey"/>). The message is posted after the save, so the save holds only the
+/// posts <see cref="NoneKey"/> when there is none. The save also in a network match (each player's game writes its own copy,
+/// docs/remake/multiplayer.md §9), the load only in an offline session; both only when the game screen takes the key (<see cref="CurrentMatch.TakesKey"/>). The message is posted after the save, so the save holds only the
 /// original's messages.
 /// </summary>
 public sealed partial class QuickSave : Node
@@ -84,12 +84,14 @@ public sealed partial class QuickSave : Node
         bool save = e.IsActionPressed(CurrentMatch.SaveAction), load = !save && e.IsActionPressed(CurrentMatch.QuickLoadAction);
         if (!save && !load) return;
         GetViewport().SetInputAsHandled();
-        if (host is not { Local: true } || !match.TakesKey(save ? CurrentMatch.SaveAction : CurrentMatch.QuickLoadAction)) return;
+        if (host is null || !match.TakesKey(save ? CurrentMatch.SaveAction : CurrentMatch.QuickLoadAction)) return;
         if (save)
         {
             intents.Emit(CurrentMatch.SaveAction, ("name", SaveName));
             return;
         }
+        // the quick load only offline: a running network match loads no save (docs/remake/multiplayer.md §9)
+        if (!host.Local) return;
         if (SavePath is not { } path)
         {
             messages.Post(new MessagePosted(local, NoneKey, MessageType, MapPos.None));

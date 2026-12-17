@@ -4,6 +4,8 @@
        for instance. Its simulation side is Sadk.Simulation; its data (mod.xml, intents.xml, assets/) is in src/Base.
        As a "tools project" the res:// script paths and the game's entry point stay off, as for Sadk.Presentation. -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>BaseGame</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

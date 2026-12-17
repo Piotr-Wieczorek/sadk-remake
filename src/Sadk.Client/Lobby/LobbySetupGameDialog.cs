@@ -67,9 +67,12 @@ public sealed partial class LobbySetupGameDialog : Control
     Control? preview;
     Rect2? previewMapping;
     Label? mapNameLabel, mapSizeLabel, maxPlayerLabel, statusLabel;
-    UiButton? selectMapButton, betButton, privateButton, minimizeButton, leaveButton, readyButton;
+    UiButton? selectMapButton, loadSaveButton, betButton, privateButton, minimizeButton, leaveButton, readyButton;
     UiCombo? resourcesCombo, winCombo, fogCombo, rankedCombo;
     LobbySelectMapDialog? selectMapDialog;
+    Hud.LoadSavePanel? savePicker;
+    // the save the host chose, until its map is the room's (SetMap)
+    (string Name, byte[] Plain, Sadk.Engine.Simulation.MatchSetup Setup, int Tick, string MapPath)? pendingSave;
     LobbySetPasswordDialog? setPasswordDialog;
 
     NetSession? session;
@@ -150,6 +153,9 @@ public sealed partial class LobbySetupGameDialog : Control
         }
 
         if (selectMapButton is not null) selectMapButton.Pressed += () => selectMapDialog?.Open();
+        // the remake's: a save instead of a map (docs/remake/multiplayer.md §9; the button is core.game's patch of the layout)
+        loadSaveButton = dialog.FindChild("LoadSaveButton", true, false) as UiButton;
+        if (loadSaveButton is not null) loadSaveButton.Pressed += () => savePicker?.Toggle();
         if (privateButton is not null) privateButton.Pressed += () => setPasswordDialog?.Open(currentPasswordText);
         // No 3D village wallet or minimize-to-village target in direct browser mode
         if (betButton is not null) LobbyDialogHelper.SetButtonEnabled(betButton, false);
@@ -231,6 +237,80 @@ public sealed partial class LobbySetupGameDialog : Control
     /// that the mod set does not offer is shown as <c>!CPU</c>.
     /// </summary>
     IReadOnlyList<AiLevel> Levels() => Registry is { } registry ? AiLevels.Of(registry) : [];
+
+    /// <summary>
+    /// The remake's save picker of the room (docs/remake/multiplayer.md §9): the load panel of the match's menu
+    /// (<c>menuLoadSave.xml</c>, <see cref="Hud.LoadSavePanel"/>) over the player's saves folder, opened by the room's
+    /// <c>LoadSaveButton</c>; the host's choice starts the room from that save (<see cref="ChooseSave"/>).
+    /// </summary>
+    public void AttachSavePicker(UiBuilder ui, XDocument? layout)
+    {
+        if (savePicker is not null || layout is null) return;
+        savePicker = new Hud.LoadSavePanel(ui, layout, () => CurrentMatch.SaveFolder);
+        savePicker.LoadRequested += path =>
+        {
+            savePicker.HideNow();
+            ChooseSave(path);
+        };
+        AddChild(savePicker);
+    }
+
+    /// <summary>
+    /// The host starts the room from a save (docs/remake/multiplayer.md §9): the save's map becomes the room's the way a chosen map
+    /// does (<see cref="MapRequested"/>, the overlay's room entry, then <see cref="SetMap"/>), and with it the room takes the save's
+    /// humans as its slots (<see cref="NetSession.SetRoomSave"/>). A save of a map the player does not have, or one of the original's
+    /// (no setup), is refused with a line in the status.
+    /// </summary>
+    public void ChooseSave(string path)
+    {
+        if (session is not { IsHost: true }) return;
+        try
+        {
+            var plain = Sadk.Engine.Simulation.SaveGame.ReadPlain(path);
+            var (setup, _) = Sadk.Engine.Simulation.SaveGame.ReadStartOf(plain);
+            if (setup?.Map is not { } mapRef)
+            {
+                SetStatus(Locale.Fetch("!core.game.lobby.loadsave.nosetup"), isError: true);
+                return;
+            }
+            var map = maps.FirstOrDefault(m => string.Equals(m.Path, mapRef.Path, StringComparison.OrdinalIgnoreCase));
+            if (map is null)
+            {
+                SetStatus(Locale.Format("!core.game.lobby.loadsave.nomap", mapRef.Path), isError: true);
+                return;
+            }
+            int tick = Registry is { } registry ? Sadk.Engine.Simulation.SaveGame.Parse(plain, registry).Tick : 0;
+            pendingSave = (Path.GetFileNameWithoutExtension(path), plain, setup, tick, map.Path);
+            MapRequested?.Invoke(map);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or Sadk.Engine.Simulation.SaveFormatException)
+        {
+            SetStatus(Locale.Format("!core.game.lobby.loadsave.failed", e.Message), isError: true);
+        }
+    }
+
+    /// <summary>
+    /// The room's save by its name in the saves folder (<c>core.game.lan.room?save=</c>, unattended runs).
+    /// </summary>
+    public void TriggerSave(string name)
+    {
+        if (Sadk.Engine.Simulation.SaveGame.Find(CurrentMatch.SaveFolder, name) is { } path) ChooseSave(path);
+        else SetStatus(Locale.Format("!core.game.lobby.loadsave.failed", name), isError: true);
+    }
+
+    /// <summary>
+    /// The Load save button's press (<c>core.game.lan.room?picker=true</c>, unattended runs).
+    /// </summary>
+    public void TogglePicker() => savePicker?.Toggle();
+
+    // the room tribe (0..2) of a nation, -1 when the room has none for it (NComm_GetNationIdForTribe S 004538b0 inverted)
+    sbyte RoomTribeOf(int nation)
+    {
+        if (Registry is not { } registry) return -1;
+        for (sbyte t = 0; t < 3; t++)
+            if (NetSession.NationForTribe(registry, t) == nation) return t;
+        return -1;
+    }
 
     public void BindSession(NetSession? netSession)
     {
@@ -336,27 +416,31 @@ public sealed partial class LobbySetupGameDialog : Control
             string title = Locale.Localize(desc.MapName);
             int paren = title.IndexOf('(');
             if (paren > 0) title = title[..paren].TrimEnd();
-            mapNameLabel.Text = title;
+            // a room's save: its name over the map's (§9)
+            mapNameLabel.Text = desc.Save is { } save ? save.Name : title;
+            mapNameLabel.TooltipText = desc.Save is { } shown ? Locale.Format("!core.game.lobby.savetip", shown.Name, title, shown.Players.Count(p => !p.Human)) : "";
         }
         if (mapSizeLabel is not null)
             mapSizeLabel.Text = previewedMap is not null ? $"{previewedMap.Width} x {previewedMap.Height}" : "";
         if (maxPlayerLabel is not null)
             maxPlayerLabel.Text = desc.MaxPlayers.ToString();
 
+        // a room's save holds its start resources, win condition and fog in its world: not changed in the room (§9)
+        bool settings = isHost && desc.Save is null;
         if (resourcesCombo is not null)
         {
             resourcesCombo.Selected = Math.Clamp((int)desc.StartResources, 0, Math.Max(0, resourcesCombo.Entries.Count - 1));
-            resourcesCombo.Enabled = isHost;
+            resourcesCombo.Enabled = settings;
         }
         if (winCombo is not null)
         {
             winCombo.Selected = Math.Clamp(desc.WinCondition - 1, 0, Math.Max(0, winCombo.Entries.Count - 1));
-            winCombo.Enabled = isHost;
+            winCombo.Enabled = settings;
         }
         if (fogCombo is not null)
         {
             fogCombo.Selected = Math.Clamp((int)desc.FogOfWar, 0, Math.Max(0, fogCombo.Entries.Count - 1));
-            fogCombo.Enabled = isHost;
+            fogCombo.Enabled = settings;
         }
         if (rankedCombo is not null)
         {
@@ -366,6 +450,7 @@ public sealed partial class LobbySetupGameDialog : Control
         if (betButton?.Label is { } bl) bl.Text = desc.Wager.ToString();
 
         LobbyDialogHelper.SetButtonEnabled(selectMapButton, isHost);
+        LobbyDialogHelper.SetButtonEnabled(loadSaveButton, isHost && savePicker is not null);
         LobbyDialogHelper.SetButtonEnabled(privateButton, isHost);
         if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
     }
@@ -505,16 +590,18 @@ public sealed partial class LobbySetupGameDialog : Control
     void RefreshReadyAndStart(SessionDescription desc, bool isHost)
     {
         if (session is null) return;
+        // a room's save brings its computer players with its world: one human is a match (§9)
+        bool parties = desc.Save is not null || desc.CountParties() > 1;
         bool canReady =
             desc.ArePlayerIndicesUnique() &&
             desc.AreColorsUnique() &&
             desc.CountConnectedHumans() >= 1 &&
-            desc.CountParties() > 1 &&
+            parties &&
             !session.LoadingRequested;
         LobbyDialogHelper.SetButtonEnabled(readyButton, canReady);
 
         // SetupGameDialog::Update S 00457c4f: once every slot is ready, host immediately broadcasts StartLoading (0x30012).
-        if (isHost && !session.LoadingRequested && desc.AreAllSlotsReady() && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique() && desc.CountParties() > 1)
+        if (isHost && !session.LoadingRequested && desc.AreAllSlotsReady() && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique() && parties)
         {
             SetStatus("All players ready — starting match...", isError: false);
             session.StartLoading();
@@ -566,6 +653,16 @@ public sealed partial class LobbySetupGameDialog : Control
     {
         if (session is null) return;
         var desc = session.Description;
+        // a room's save: the host gives the slot the next human of the save, the slot that had it takes this one's (§9)
+        if (desc.Save is { } save)
+        {
+            if (!session.IsHost) return;
+            var humans = save.HumanIndices.ToList();
+            int at = humans.IndexOf(desc.Slots[slotIndex].PlayerIndex);
+            if (humans.Count > 1 && session.SetSaveSeat(slotIndex, humans[(at + 1) % humans.Count])) HostRoomChanged?.Invoke();
+            Refresh();
+            return;
+        }
         int cur = desc.Slots[slotIndex].PlayerIndex == 0xff ? -1 : desc.Slots[slotIndex].PlayerIndex;
         int next = cur + 1;
         if (next >= desc.MaxPlayers) next = -1;
@@ -635,6 +732,14 @@ public sealed partial class LobbySetupGameDialog : Control
         var guid = MapGuid(loadMap(map.Path).Map);
         session.SetGameSettings(map.Name, guid, maxP, desc.StartResources, desc.WinCondition, desc.FogOfWar, 0, false, ranked,
             needs: entry?.NeedsOf(map.Path, map.Name, guid));
+        // a save the host chose on this map: the room starts from it; any other map: from the map
+        if (pendingSave is { } chosen && string.Equals(chosen.MapPath, map.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!session.SetRoomSave(RoomSave.Of(chosen.Name, chosen.Plain, chosen.Setup, chosen.Tick, RoomTribeOf), chosen.Plain))
+                SetStatus(Locale.Fetch("!core.game.lobby.loadsave.refused"), isError: true);
+        }
+        else session.ClearRoomSave();
+        pendingSave = null;
         HostRoomChanged?.Invoke();
         Refresh();
     }

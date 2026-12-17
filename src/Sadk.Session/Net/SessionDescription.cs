@@ -264,6 +264,17 @@ public sealed class SessionDescription
     public RoomNeeds? Needs;
 
     /// <summary>
+    /// The remake's part: the save the room starts from instead of a map (docs/remake/multiplayer.md §9), null for a map.
+    /// </summary>
+    public RoomSave? Save;
+
+    /// <summary>
+    /// The remake's part: the network match's autosave interval in seconds of game time from the host's setting, 0 for none
+    /// (docs/remake/multiplayer.md §9).
+    /// </summary>
+    public int AutosaveSeconds;
+
+    /// <summary>
     /// <c>EventGameInformation::GetSlotPlayerIndex</c> S 00413290: the slot's player index when <c>slot</c> is below
     /// <see cref="MaxPlayers"/> and not -1, else -1. The original indexes before its array for other negative values; the
     /// remake answers -1 (§9 hardening).
@@ -327,6 +338,8 @@ public sealed class SessionDescription
         for (int i = 0; i < limit; i++)
         {
             var s = Slots[i];
+            // a room's save: an open human slot is a human of the save who becomes a computer player (docs/remake/multiplayer.md §9)
+            if (Save is not null && s.Kind == SlotKindNet.Open) continue;
             if (!s.IsReady(allowDropped: false)) return false;
             if (s.Kind == SlotKindNet.Human) anyHuman = true;
         }
@@ -542,6 +555,9 @@ public sealed class SessionDescription
             block.String(value);
         }
         block.String(Needs?.ToText() ?? "");
+        block.Bool(Save is not null);
+        Save?.Write(block);
+        block.VarInt(AutosaveSeconds);
         w.Block(block.Written);
     }
 
@@ -558,5 +574,7 @@ public sealed class SessionDescription
         for (int i = 0; i < count; i++) settings.Add((block.String() ?? "", block.String() ?? ""));
         MatchSettings = settings;
         Needs = RoomNeeds.Parse(block.String(), MapName);
+        Save = block.Bool() ? RoomSave.Read(block) : null;
+        AutosaveSeconds = (int)Math.Clamp(block.VarInt(), 0, int.MaxValue);
     }
 }

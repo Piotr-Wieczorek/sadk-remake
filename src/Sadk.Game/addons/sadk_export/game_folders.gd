@@ -126,6 +126,8 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 		if DirAccess.copy_absolute(source.path_join(file), sdk.path_join(file)) != OK:
 			problems.append("sdk/%s could not be copied" % file)
 	_copy(source.path_join("example"), sdk.path_join("example"), ["bin", "obj"])
+	# the marked surface line by line and its breaks (docs/remake/mod-surface.md §3.1 P4)
+	_copy(source.path_join("api"), sdk.path_join("api"), [])
 	var packages := OS.get_environment("NUGET_PACKAGES")
 	if packages.is_empty():
 		var home := OS.get_environment("USERPROFILE") if OS.get_name() == "Windows" else OS.get_environment("HOME")
@@ -139,6 +141,10 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var readmodel := repo.path_join("src/Sadk.Game/sdk/analyzers/Sadk.ReadModel.Generator.dll")
 	if DirAccess.copy_absolute(readmodel, sdk.path_join("analyzers/Sadk.ReadModel.Generator.dll")) != OK:
 		problems.append("%s is missing: the SDK has no read model generator (build Sadk.Game first)" % readmodel)
+	# the slots' generator (docs/remake/mods.md §14: a mod's own rule gets its layer class), from the same folder
+	var slots := repo.path_join("src/Sadk.Game/sdk/analyzers/Sadk.Slots.Generator.dll")
+	if DirAccess.copy_absolute(slots, sdk.path_join("analyzers/Sadk.Slots.Generator.dll")) != OK:
+		problems.append("%s is missing: the SDK has no slots generator (build Sadk.Game first)" % slots)
 	print("export: sdk/")
 
 	DirAccess.make_dir_recursive_absolute(target.path_join("licenses"))

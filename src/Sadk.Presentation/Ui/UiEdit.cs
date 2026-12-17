@@ -198,6 +198,7 @@ public sealed partial class UiEdit : Control, IUiWidget
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // Update S 0049a090: the caret timer runs with the focus, modulo 1000 ms; without it, 1000
         int before = caretTimer;
         caretTimer = HasFocus() ? (caretTimer + (int)(delta * 1000)) % 1000 : 1000;

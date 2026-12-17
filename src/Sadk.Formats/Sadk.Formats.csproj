@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

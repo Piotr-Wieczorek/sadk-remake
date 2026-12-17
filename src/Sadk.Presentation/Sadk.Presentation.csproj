@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The Godot side of the engine: asset loaders that make engine resources, audio, settings, text, the layout UI framework, the renderer's shared parts and the simulation bridge. -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>BaseGame</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

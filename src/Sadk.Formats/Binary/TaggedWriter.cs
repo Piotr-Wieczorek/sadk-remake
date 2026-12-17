@@ -17,6 +17,7 @@ namespace Sadk.Formats.Binary;
 /// (<see cref="UniqueId"/>), a cell (<see cref="PatternCursor"/>) and a vertex (<see cref="ElevationCursor"/>).
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.3")]
 public class TaggedWriter : LittleEndianWriter
 {
     public TaggedWriter(int capacity = 0x10000) : base(capacity) { }

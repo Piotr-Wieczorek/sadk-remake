@@ -47,4 +47,46 @@ public sealed partial class SimHost
             return new((float)simDelta, nextTickTime, accumulated);
         }
     }
+
+    int saveEvery, savedAt = int.MinValue;
+    volatile int saveDue = -1;
+
+    /// <summary>
+    /// The interval in ticks of a save every machine of a network match writes after the same tick (docs/remake/multiplayer.md §9,
+    /// the autosave of network matches): after each tick that is a multiple of it the driver stops before the next tick, as the
+    /// lockstep's gate stops it, until the save of that tick is taken (<see cref="SaveDue"/>, <see cref="SaveTaken"/>); not right
+    /// after the world was built (tick 0) or loaded (a save loaded at such a tick was taken there). 0: none. Set before the ticks run on
+    /// their own thread.
+    /// </summary>
+    public int SaveEvery
+    {
+        get => saveEvery;
+        set => saveEvery = Math.Max(0, value);
+    }
+
+    /// <summary>
+    /// The tick whose save the driver waits for (<see cref="SaveEvery"/>), null while it waits for none. The world stands after that
+    /// tick until <see cref="SaveTaken"/>; safe from any thread.
+    /// </summary>
+    public int? SaveDue => saveDue is >= 0 and var t ? t : null;
+
+    /// <summary>
+    /// The save of <paramref name="tick"/> (<see cref="SaveDue"/>) was written: the ticks go on.
+    /// </summary>
+    public void SaveTaken(int tick)
+    {
+        if (saveDue != tick) return;
+        savedAt = tick;
+        saveDue = -1;
+    }
+
+    // the save gate before the next tick: the world stands after a multiple of the interval whose save is not taken yet
+    bool HoldsForSave()
+    {
+        if (saveEvery <= 0) return false;
+        int tick = world.Tick;
+        if (tick <= 0 || tick == world.BuiltTick || tick % saveEvery != 0 || tick == savedAt) return false;
+        saveDue = tick;
+        return true;
+    }
 }

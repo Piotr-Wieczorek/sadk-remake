@@ -34,19 +34,6 @@ public interface ILevelPlotRule
 }
 
 /// <summary>
-/// The base of a layer of <c>village.levelPlot</c> (<see cref="StackedRule{TRule}"/>): every member asks the layer below. A
-/// mod's layer derives from it, passes the rule's interface on and overrides what it changes; <c>base.Member(query)</c> is
-/// the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class LevelPlotLayer(ILevelPlotRule below) : StackedRule<ILevelPlotRule>(below), ILevelPlotRule
-{
-    /// <inheritdoc cref="ILevelPlotRule.LevelsNeighbours"/>
-    public virtual bool LevelsNeighbours(in LevelPlotQuery query) => Below.LevelsNeighbours(query);
-}
-
-/// <summary>
 /// core.game's <c>village.levelPlot</c>: the neighbours of every large type are levelled (<see cref="GameQuery.IsLarge"/>: the
 /// size masks 4 and 0x44, the four-cell plots).
 /// <para>

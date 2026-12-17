@@ -198,6 +198,7 @@ public sealed partial class AvatarView : Control, IUiWidget
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (shown is null || viewport is null || picture is null || camera is null || !IsVisibleInTree())
         {
             if (player is not null && player.IsPlaying()) player.Pause();

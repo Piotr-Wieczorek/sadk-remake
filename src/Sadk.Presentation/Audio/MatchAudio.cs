@@ -167,6 +167,7 @@ public sealed partial class MatchAudio : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (Closed) return;
         // Scene::GetListenerTransform S 00681c10: eye and look direction of the camera, the ground under the eye
         if (camera.IsInsideTree())

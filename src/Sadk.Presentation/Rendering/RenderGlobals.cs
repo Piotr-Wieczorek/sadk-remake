@@ -121,6 +121,7 @@ public static class RenderGlobals
     {
         foreach (var name in declared.Keys.ToArray()) RenderingServer.GlobalShaderParameterRemove(name);
         declared.Clear();
+        heldObjects.Clear();
     }
 
     /// <summary>
@@ -134,6 +135,7 @@ public static class RenderGlobals
         else
         {
             declared[name] = 1;
+            heldObjects.Remove(name);
             RenderingServer.GlobalShaderParameterAdd(name, type, value);
         }
         return new Declaration(name);
@@ -170,15 +172,41 @@ public static class RenderGlobals
         else
         {
             declared.Remove(name);
+            heldObjects.Remove(name);
             RenderingServer.GlobalShaderParameterRemove(name);
         }
     }
 
     /// <summary>
-    /// Sets a global's value.
+    /// Sets a global's value. A texture (any object) that the global holds already is not set again: Godot compares
+    /// nothing, and for a sampler global it queues every material that reads the global for an update, after which every
+    /// instance that uses one of those materials has its dependencies, its surfaces and its place in the scene's tree worked
+    /// out again. On a late match that was 30 ms of the main thread per call (2026-12-17: the mirror's texture was set
+    /// again after every height change). Values of the other types go into the globals' buffer, which costs nothing of the
+    /// kind, and are passed on as they come.
     /// </summary>
-    public static void Set(string name, Variant value) =>
+    public static void Set(string name, Variant value)
+    {
+        if (value.VariantType == Variant.Type.Object)
+        {
+            var held = HeldObject.Of(value.AsGodotObject());
+            if (heldObjects.TryGetValue(name, out var before) && before == held) return;
+            heldObjects[name] = held;
+        }
+        else heldObjects.Remove(name);
         RenderingServer.GlobalShaderParameterSet(names.GetOrAdd(name, static n => new StringName(n)), value);
+    }
+
+    // which object a global holds: the object and, for a texture, the rendering server's texture behind it (the same object
+    // with another texture behind it is another value)
+    readonly record struct HeldObject(ulong Object, Rid Texture)
+    {
+        public static HeldObject Of(GodotObject? o) => o is null ? default : new(o.GetInstanceId(), o is Texture t ? t.GetRid() : default);
+    }
+
+    // the object each global was last set to, by name (main thread, as the setting is); a global declared again starts
+    // without one
+    static readonly Dictionary<string, HeldObject> heldObjects = new(StringComparer.Ordinal);
 
     // the globals' names as Godot's StringName, made once per name: the renderers set some of them every frame, and a string
     // passed as a StringName makes a new native name (with a finalizer) per call. One entry per name ever set, as many as

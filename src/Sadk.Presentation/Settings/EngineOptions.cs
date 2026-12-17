@@ -191,6 +191,7 @@ public static class EngineOptions
         r.AddSection(GameTab, "interface", "!engine.options.group.interface", new[]
         {
             Language, Item<InterfaceSettings>(nameof(InterfaceSettings.Size)), Item<InterfaceSettings>(nameof(InterfaceSettings.Font)), Item<InterfaceSettings>(nameof(InterfaceSettings.OriginalCursor)),
+            Item<InterfaceSettings>(nameof(InterfaceSettings.Performance)),
         });
         // a release's updates (UpdateSettings.Skipped is the dialog's, not an option)
         r.AddSection(GameTab, "updates", "!engine.options.group.updates", new[] { Item<UpdateSettings>(nameof(UpdateSettings.Mode)) });

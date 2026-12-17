@@ -295,6 +295,7 @@ public sealed partial class SelectionRing : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (shown.Count == 0) return;
         // the float product of S 006b0d00, taken modulo 2π only for the global
         float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;

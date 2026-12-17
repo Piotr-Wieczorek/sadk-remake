@@ -9,8 +9,8 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The rule layer classes (docs/remake/mod-surface.md §3.1 P2): every game rule of the engine and core.game has one abstract
-/// layer class whose members forward to the layer below, a layer that leaves a member to the interface's default while a layer
+/// The rule layer classes (docs/remake/mod-surface.md §3.1 P2), written by the slots' source generator: every game rule of
+/// the engine and core.game has one abstract layer class whose members forward to the layer below, a layer that leaves a member to the interface's default while a layer
 /// below answers it is warned of, the shipped mods' wrapping layers derive from the layer classes, and their recorded stacks
 /// stay what they were.
 /// </summary>

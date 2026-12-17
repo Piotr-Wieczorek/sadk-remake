@@ -816,7 +816,11 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   50, characters 100, building configs 100, rest 50, elevation map 100, finalizing 10 × 10; FS §3.9), a frame is drawn
   whenever the status text changes and while the world is built on a worker thread, then `!completed` at the full bar
   and a 2 s fade-out. The remake's work stands at the original's stages by counterpart [inferred] (`LoadStages`,
-  `src/Sadk.Client/MatchLoad.cs`); an unattended start runs the same steps without frames.
+  `src/Sadk.Client/MatchLoad.cs`); an unattended start runs the same steps without frames. Before the fade the panel
+  stays over the match (the remake's own [implemented]; `MatchLoadingView`): the renderer's first three frames are drawn
+  under it, the load's garbage is swept (`MemorySweep`, mods.md §11a.2), and it waits while a layer of the renderer still
+  makes its part of the first picture in the background (`IWorldLayer.Preparing`: the terrain's baked normals, the
+  ground occlusion's first bake), at most 10 s. The match runs meanwhile, as it runs under the fade.
 - **End**: `GameEndDialog` from `menuGameEnd.xml` (FS §3.10): `!Continue Game` goes on, `!Quit` leaves through
   the statistics to the main menu, as the back button does.
 - **UI**: `UiBuilder.Kinds` lets a screen own widget kinds (`UiCombo` for `comboboxnew`, `UiList` for

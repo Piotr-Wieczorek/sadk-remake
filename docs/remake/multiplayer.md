@@ -152,8 +152,8 @@ hears every other peer through the host, which stamps the sender. Then:
 
 ## 6. What stays as it is
 
-The lockstep rules (the original's, network-session.md §3.7), the join gates, the room, the match setup and identity, saves and
-replays, the lobby's login and game list, the chat. A desync is found the same way (the per-net-tick checksum, then the
+The lockstep rules (the original's, network-session.md §3.7), the join gates, the room, the match setup and identity, the save
+format and replays, the lobby's login and game list, the chat. A desync is found the same way (the per-net-tick checksum, then the
 per-system state hashes).
 
 ## 7. Tests
@@ -164,6 +164,10 @@ per-system state hashes).
   (`lobby/tests/test_rendezvous.py`).
 - Assetshare (`AssetShareTests`): over a lossy link, a broken transfer resumed, a mod that arrives as the same mod, a forbidden one.
 - Resync, reconnect and the host change on real maps (`RejoinTests`).
+- Saving and loading network matches (§9, `NetSaveTests` on a real map over UDP with three peers, `RoomSaveTests` over the
+  loopback): every machine saves after the same tick and the saves hold one world; a room starts from a save, its humans take their
+  players by name, the host swaps two, a human nobody takes becomes a computer player, and the match runs 560 ticks in lockstep; a
+  network save loads offline with the other humans as computer players.
 - Headless pairs and triples: `host` and `join` (`--lan`, `--loss`, `--rendezvous`, `--ladder`, `--desync-at`, `--cut-at`,
   `--die-at`), each ending with the sides' state hashes compared ("in sync, equal").
 - NAT [TODO]: a harness with Linux network namespaces (two NATs and a public side with the lobby server) where root is available,
@@ -180,3 +184,74 @@ Taken with the draft's recommended option (2026-12-13), for the maintainer to co
 4. **A desync**: the host resyncs the player, at most three times a match.
 5. **The lobby server**: the echo, the address exchange and the relay in the community's lobby server (the maintainer's
    repository; the relay costs its bandwidth, and can be turned off).
+
+## 9. Saving and loading network matches
+
+Network matches take hours, so they are saved and continued. The original saves only offline: `nMenu::Game::LoadFromXml` S 005ecaf0
+takes Save and Load out of the match's menu outside network role 0, `OnMenuComboSelected` S 005eb310 ignores them, and
+`Autosave::Update` S 0078b040 runs only offline; its save code itself does not depend on the role (multiplayer-save.md "Why a
+network match cannot save"). The remake takes the rules of the maintainer's mpsave mod for the original (sadk-resurrected
+`docs/multiplayer-save.md`, `mods/mpsave/`), on the remake's own pieces where they are better.
+
+**Saving.** The match's menu keeps Save in a network match and drops Load (a running network match loads no save; the resync of §5
+does the mechanics when it is needed); the quick save key saves too, the quick load key is offline only. Each player's game writes
+its own copy at a tick boundary (`CurrentMatch.SaveNow`: the world is taken between two ticks); nobody else stops and the world is
+not changed. Two players' saves of one tick hold one world and differ only in the saving player's view (its own human local, the
+others remote), as the mod found for the original.
+
+**What a save carries for the session.** The remake's save part already holds what a continuation needs, so no section is added:
+the start setup (per player index the kind as the saver saw it, the name of the human who had it, tribe, colour, team and computer
+level; the map's path and content hash; the network flag, start resources, win condition, fog of war, net tick length, the lobby's
+game seed) and the match identity (the mod set with versions, the match settings with their values). The session itself (slots,
+pending packages) is not in a save, as in the original.
+
+**Autosave in network matches.** Every game saves after the same ticks, each into its own saves folder, so whoever hosts the match
+again has the file (the mod's rule). The interval is the host's autosave setting in seconds of game time, carried in the room's
+description (`SessionDescription.AutosaveSeconds`, the remake part of the game information); each game turns it into ticks with its
+own tick interval (the same data on every game: the content hash guarantees it). After each tick that is a multiple of it the
+driver stops before the next tick, as the lockstep's gate stops it (`SimHost.SaveEvery`, `SaveDue`, `SaveTaken`), the game writes
+`Autosave <map> <h>h<mm>` (the game time of the state) and the ticks go on; the newest six such files stay. Not at tick 0 and not at
+the tick a match was loaded at. The offline autosave stays the original's (real time, the one file `Autosave`).
+
+**A save in the room.** The original's room has no such control (`SetupGameDialog::SetupSession` S 004562d0 always writes map type
+0); the remake adds a Load save button under Select Map (core.game's patch `patches/lobby-save.xml` of `lobbySetupGameDialog.xml`),
+which opens the match's load panel (`menuLoadSave.xml`) over the player's saves. The host's choice:
+
+1. The save's map becomes the room's the way a chosen map does (the room entry, assetshare for a player who lacks it or a mod of the
+   set), and the room's slots become one human slot per human of the save (`NetSession.SetRoomSave`): the host first, the players
+   already in the room in their slot order, then open slots; the save's computer players come with its world and take no slot. A
+   save of the original's (no setup) or of a map the host does not have is refused. Start resources, win condition and fog are the
+   save's, the room's combos are locked.
+2. **Who plays which player** (`AssignSaveSeats`, on the host before every description it sends; the mod's `AssignByName`): the host's
+   choice for a player stands (`SetSaveSeat`, the row's start position button cycles through the save's humans and swaps); then a
+   playing human whose name equals a human of the save gets that player (byte for byte; a name two playing humans or two humans of
+   the save share matches nobody); then a playing human keeps its slot's player when nobody took it; then the lowest free one (the
+   mod refuses the load here; the remake's room always has one slot per human of the save, so one is free); the open slots take
+   the rest. Each slot shows its player's tribe, colour and team; a joiner's own choices of them are ignored. No two slots share a
+   player, so `FindSlotByPlayerIndex` S 00413380 finds the right one.
+3. **A human nobody takes becomes a computer player.** Open slots do not hold the room back; at the loading start they are closed, and
+   a human of the save no human slot holds (also one the host made a computer slot) is loaded as a computer player of the room's
+   default level (`NetSession.FormerHumanLevel`, `SetupAi`'s 1), whose computer player is activated at the first tick
+   (`ComputerPlayerSystem.ActivateFormerHumans`, `NAI::System::ActivatePlayer` S 00581c40 with its start position, as the mod does
+   offline). The mod leaves such players without a controller in a network match; the remake gives them one.
+4. **The start.** The host sends its file to every player on the file channel at the loading start, packed with Brotli as a
+   resync's world (§5; frame 0x53, checked by its SHA-256 against the room's record); a player's own file of the same name is not
+   used (the mod's rule 1). Each game loads it with its own seats (`NetSession.SeatSave`: its human local, the others remote, the
+   names of who took them in the setup, its own copy of the map, the network flag also for an offline match's save) and its driver
+   starts the lockstep at net tick 0 from the save's tick (`new SimHost` on the loaded world, the session's normal start). The
+   loaded world's start setup carries those seats (`SaveGame.SeatedSetup`), so the continued match's saves hold each machine's own
+   view and the names of who plays now, and the next room assigns them by name again. Nothing ran before, so no package state needs carrying,
+   and the resync's resume is not needed. The mod loads into a running match instead (the original cannot start a network match
+   from a save); loading into a running remake match is not built.
+
+**A network save loaded offline** (the load menu, Continue): the saving player stays the local human, every other human becomes a
+computer player (`SaveGame.TakeOffline`, activated at the first tick as above), and the world runs offline (`MatchSetup.Network`
+false, as the original's network mode is 0 then). The mod does this with `FormerHumans = ai` [live in the original 2026-10-12]; it
+tells such a save by `MapInfo +0x1ec`, the remake by the setup's network flag, so a campaign map's kind-3 party is never touched.
+
+The protocol is `0x5adc0004` (the room's save and the autosave interval in the game information's remake part).
+
+Known limits: a save whose map needs another mod set than the host's loaded one re-enters the room screen for the map and loses the
+choice (pick it again); a player's statistics and messages are those of the machine that saved; the save a room started from is not
+offered for a match already running.
+

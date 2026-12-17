@@ -3,6 +3,7 @@ namespace Sadk.Formats.Map;
 /// <summary>
 /// A cell of the map, (x, y) with the index y * W + x; odd rows are shifted half a cell to the right.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.3")]
 public readonly record struct Cell(int X, int Y)
 {
     public static readonly Cell None = new(-1, -1);

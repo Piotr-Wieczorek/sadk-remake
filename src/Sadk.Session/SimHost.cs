@@ -37,6 +37,12 @@ public interface ISimHost
     /// </summary>
     double PublishTotalMs { get; }
 
+    /// <summary>
+    /// The milliseconds the simulation's ticks took on the thread that ran them, summed (the performance display's
+    /// milliseconds per tick).
+    /// </summary>
+    double TickTotalMs { get; }
+
     NetTickState Net { get; }
 
     /// <summary>
@@ -361,7 +367,7 @@ public sealed partial class SimHost : ISimHost
             // the main thread wants the world: the due ticks are owed to the next drawing (SimHost.Thread.cs)
             if (Yields) break;
             if (batchTicks > 0) RunGap(publish: true);
-            if (!transport.CanAdvance(State))
+            if (HoldsForSave() || !transport.CanAdvance(State))
             {
                 // the lockstep gate: back to one interval before the due time; the frame's delta may become 0 or negative
                 now = nextTickTime - options.TickInterval;
@@ -394,7 +400,7 @@ public sealed partial class SimHost : ISimHost
         for (; ticks < count; ticks++)
         {
             RunGap(publish: true);
-            if (!transport.CanAdvance(State)) { stalled = true; break; }
+            if (HoldsForSave() || !transport.CanAdvance(State)) { stalled = true; break; }
             now = Math.Max(now, nextTickTime);
             RunTick();
             nextTickTime += (float)options.TickInterval;
@@ -474,7 +480,19 @@ public sealed partial class SimHost : ISimHost
         if (events.Length > 0) published.Add(new TickRecord(world.Tick, true, events, null, netTick) { Grids = PatchesOf(events) });
     }
 
+    long tickTime;
+
+    /// <inheritdoc/>
+    public double TickTotalMs => System.Diagnostics.Stopwatch.GetElapsedTime(0, Interlocked.Read(ref tickTime)).TotalMilliseconds;
+
     void RunTick()
+    {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { RunTickTimed(); }
+        finally { Interlocked.Add(ref tickTime, System.Diagnostics.Stopwatch.GetTimestamp() - began); }
+    }
+
+    void RunTickTimed()
     {
         CheckFences();
         world.BeginTick();

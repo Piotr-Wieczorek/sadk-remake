@@ -345,6 +345,7 @@ public sealed partial class MatchCamera : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // a release the interface took ends the hold as well
         held.RemoveWhere(a => !Input.IsActionPressed(a));
         if (!Input.IsKeyPressed(Key.Shift)) shift = false;

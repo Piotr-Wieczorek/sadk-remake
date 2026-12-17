@@ -91,19 +91,6 @@ public interface IVictoryConditionRule
 }
 
 /// <summary>
-/// The base of a layer of <c>victory.condition</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class VictoryConditionLayer(IVictoryConditionRule below) : StackedRule<IVictoryConditionRule>(below), IVictoryConditionRule
-{
-    /// <inheritdoc cref="IVictoryConditionRule.Condition"/>
-    public virtual string Condition(in VictoryConditionQuery query) => Below.Condition(query);
-}
-
-/// <summary>
 /// core.game's <c>victory.condition</c>, the original's dispatch over the mode (<c>VictoryCond_UpdateProgress</c> S 0053a770,
 /// <c>IsVictoryReached</c> S 00535870, <c>VictoryCond_UpdateQuestText</c> S 0053a9d0, the mode-5 branch of
 /// <c>VictoryCond_Update</c> S 00535d70): 1, 2, 3 and 5 their conditions, every other number the endless one.

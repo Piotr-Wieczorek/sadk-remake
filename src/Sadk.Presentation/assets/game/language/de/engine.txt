@@ -208,6 +208,8 @@
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
 !engine.interface.originalCursor	Mauszeiger des Originals
 !engine.interface.originalCursor.tip	Die Mauszeiger des Originals: der Pfeil und die Uhr, während das Spiel lädt oder speichert. Aus: der Zeiger des Systems.
+!engine.interface.performance	Leistungsanzeige
+!engine.interface.performance.tip	Ein Feld über jedem Bildschirm mit den Bildzeiten als Kurve, der Zeit von Hauptthread, Renderer und Grafikprozessor, dem Speichermüll und dem Speicher. Die Taste (F3) blendet es ein und aus.
 !engine.audio	Ton
 !engine.audio.master	Gesamtlautstärke
 !engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).
@@ -375,3 +377,5 @@
 !engine.camera.orbit	Kamera kreisen
 !engine.camera.reset_orientation	Kameradrehung zurücksetzen
 !engine.camera.reset_orientation.tip	Dreht die Kamera in ihre Ausgangsrichtung zurück (keine Drehung, die Neigung ihres Zooms); Zoom und Ort bleiben. Für die originale und die freie Kamera.
+!engine.performance	Leistungsanzeige
+!engine.performance.tip	Blendet die Leistungsanzeige ein und aus: Bildzeiten, Prozessor- und Grafikprozessorzeit, Speichermüll und Speicher, auf jedem Bildschirm.

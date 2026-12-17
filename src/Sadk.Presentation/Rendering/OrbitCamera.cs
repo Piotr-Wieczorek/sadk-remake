@@ -169,6 +169,7 @@ public sealed partial class OrbitCamera : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // a release the interface took (the focus moved on meanwhile) ends the hold as well
         held.RemoveWhere(a => !Input.IsActionPressed(a));
         var move = new Vector3(Axis(CameraActions.Left, CameraActions.Right), 0, Axis(CameraActions.Forward, CameraActions.Back));

@@ -3,6 +3,8 @@
        for the remake's Lua runtime (docs/remake/lua.md §2.1). Every change is listed in FORK.md. The
        namespaces stay MoonSharp.Interpreter.*. -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <RootNamespace>MoonSharp.Interpreter</RootNamespace>
     <AssemblyName>Sadk.Lua</AssemblyName>

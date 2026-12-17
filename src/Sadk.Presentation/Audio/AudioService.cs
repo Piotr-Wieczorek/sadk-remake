@@ -171,6 +171,7 @@ public sealed partial class AudioService : Node, IEffectSounds
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // real time, whatever the game speed and also while paused (audio.md §4)
         System.Update((float)PresentationClock.Current.RealDelta);
     }

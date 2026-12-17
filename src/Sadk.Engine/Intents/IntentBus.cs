@@ -5,6 +5,7 @@ namespace Sadk.Engine.Intents;
 /// <summary>
 /// What the game does for the bus: shows and removes the views of modes and overlays (Godot nodes in the game).
 /// </summary>
+[ModApi(Since = "0.3")]
 public interface IIntentHost
 {
     /// <summary>
@@ -55,6 +56,7 @@ public interface IModObjects
 /// happens inside a button's own signal. A mode switch closes the overlays that belong to the mode; a mode or overlay
 /// whose code throws falls back to <c>engine.shell</c>; a handler or listener that throws is logged and the rest goes on.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed class IntentBus
 {
     readonly IIntentHost host;

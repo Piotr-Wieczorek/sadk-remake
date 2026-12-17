@@ -469,6 +469,7 @@ public sealed partial class BuildingGallery : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (map is null) return;
         if (source is not null && shownAt < 0) shownAt = renderer.Clock.Game;
         if (source is not null && !demolished && start.Demolish is { } at && renderer.Clock.Game - shownAt >= at)

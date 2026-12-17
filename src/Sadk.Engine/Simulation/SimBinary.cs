@@ -9,6 +9,7 @@ namespace Sadk.Engine.Simulation;
 /// unsigned LEB128 varints, strings as UTF-8. Nothing depends on the culture, the platform or the order of a hash table, so
 /// equal values give equal bytes on every machine.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed class SimBinaryWriter : LittleEndianWriter
 {
     public SimBinaryWriter(int capacity = 64) : base(capacity) { }
@@ -61,6 +62,7 @@ public sealed class SimBinaryWriter : LittleEndianWriter
 /// Reads what <see cref="SimBinaryWriter"/> wrote; a read past the end or a malformed varint is an
 /// <c>InvalidDataException</c>.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed class SimBinaryReader : LittleEndianReader
 {
     public SimBinaryReader(byte[] data) : this(data, 0, data.Length) { }

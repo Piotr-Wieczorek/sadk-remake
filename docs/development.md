@@ -12,6 +12,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the simulation's core (`Simulation/`: the world with its systems in tick order, game commands and their binary forms, the simulation random generator, events, checksums), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.ReadModel.Generator/` | The read model's source generator (netstandard2.0, a Roslyn component; sim-boundary.md §4.4): a snapshot class and a publisher for every view interface marked `[Published]`. An analyzer of Sadk.Engine, Sadk.Simulation and every mod (src/Mods/Mod.props, the SDK's Mod.props); the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
+| `src/Sadk.Slots.Generator/` | The slots' source generator (netstandard2.0, a Roslyn component; mods.md §14 item 7): the layer class of every game rule interface marked `[GameRule]` (`StrikeLayer` for `IStrikeRule`), one forwarding virtual per member, unless the assembly writes a class of that name. An analyzer of Sadk.Engine, Sadk.Simulation and of mods through the SDK's Mod.props; the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
 | `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders), the engine's settings sections (`Settings/`, `Rendering/RenderSettings.cs`), the audio (`Audio/`: the mixer's channel table, the interface sounds, the music, the 3D sounds and a match's audio, `MatchAudio` and `GameMusicState`), the layout UI (`Ui/`) and the renderer's shared parts. |
@@ -24,7 +25,8 @@ and why: [design-principles.md](design-principles.md).
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/` (`src/Sdk/README.md` "Mods that already exist" says what each does): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BalancePatch`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `ScotsRoads`, `WarehouseBan`, each off until ticked on the Mods screen (a release ships those of the accessibility rounds as source mods, `tools/export-game.sh`); `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Tools.AssetBrowser` (the asset browser), on by default; `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`, `defs` (the reference for modders, mods.md §14.1; `--guide=src/Sdk/definitions.md` after a change to a definition type). |
-| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
+| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. A project's role comes from its MSBuild property `SadkAuditRole` (`Engine`: read for marks, events and as callees; `BaseGame`: audited; `Mod`: what it calls is the surface mods use), set in its project file, in `src/Mods/Mod.props` for the shipped mods or in `tests/TestMods/Directory.Build.props`; a project without one is not read. Its Roslyn is the source-mod compiler's (5.9); the Roslyn components stay on 4.12. |
+| `src/Sadk.Analyzers/` | The repository's analyzers, build time only: `OpenByDefaultAnalyzer` (error SADK1001, docs/remake/mods.md §15) over the projects that set `SadkOpenByDefault` (core.game's simulation), with its suppression file `OpenByDefault.suppressions.txt` ("Code"). |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
@@ -45,6 +47,16 @@ concrete type over an interface nothing plugs into, no constant array per call, 
 does it, one lookup instead of two, ...) into warnings for the repository's own code (the vendored `src/Sadk.Lua` keeps
 upstream's; the tests leave out CA1859 and CA1861), and the build stays free of those too: a hit is fixed, or suppressed in
 place with its reason where the interface is the point (the presentation's views of the world).
+
+**Open by default.** core.game's simulation is built with `src/Sadk.Analyzers`' `OpenByDefaultAnalyzer` (wired in
+`Directory.Build.props` for a project that sets `SadkOpenByDefault` to true): a method that cites the original (`S
+<address>` in its doc comment, its comments or its body) and that a mod cannot see (not public or protected, or inside a
+type that is not) is the error SADK1001, unless it is a `[Port]` piece or its doc comment closes it with a reason,
+`[decision: closed — <reason>]` (mod-surface.md P12; for a hot path `[decision: closed — hot path, <n> calls per tick]`).
+The closed ports of the day the rule came are listed by documentation id in
+`src/Sadk.Analyzers/OpenByDefault.suppressions.txt`; the sweep opens or closes them and removes their lines, and a line
+that names no closed port any more is the warning SADK1002. The game's own analyzer diagnostics are numbered from SADK1001;
+SADK0001 to SADK0999 are the deprecations of the marked surface.
 
 **Start-up speed.** .NET first compiles a method quickly (tier 0) and recompiles it optimized once it is called often,
 but by default only after 100 ms without a new first compilation. A match keeps compiling new methods for minutes
@@ -125,11 +137,25 @@ major and the minor. A release that bumps the version changes `SadkVersion`, the
 minor moved; `Repository/VersionTests` names each one left behind. A mark added after 0.2 names its version
 (`[ModApi(Since = "0.3")]`). A marked member to be removed first carries `[Obsolete("use …; removed in 0.4",
 DiagnosticId = "SADKnnnn")]` (the next free number) for one released version (decision 8) and goes in the release after;
-`ModApiSurfaceTests` checks the id's form. Marked records grow by `{ get; init; }` properties whose default means "as the
+`ModApiSurfaceTests` checks the id's form, and that every type a marked member names in its signature is marked too or
+listed with its reason in `tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt` (the signature closure; the list only
+shrinks: an entry marked since, or named by no marked member any more, fails the test). Marked records grow by `{ get; init; }` properties whose default means "as the
 original", never by a positional parameter, and marked enums only at their end (P3); a rule grows by a member only as a
 fuller answer to its question, in three places: the interface with a default body over the old members, the rule's layer
 class as a virtual that asks below, and its `Original…` implementation explicitly (P2, `RuleLayerTests`). The SDK guide
 states the same for mod authors ("The supported surface").
+
+**The marked surface's baseline and the shipped mods' references.** `src/Sdk/api/modapi.txt` holds one line per signature
+of the marked surface (types with kind, modifiers, bases and the game's own attributes; members with modifiers, ref kinds,
+nullability, `default` for an interface member with a body, constant values, enum numbers). `Repository/ModApiBaselineTests`
+generates it by reflection and compares: an added line fails until the file is written again, a removed or changed line
+fails unless `src/Sdk/api/breaking.md` names it under the version that breaks it. Write the file after a review with
+`SADK_API_WRITE=1 dotnet test tests/Sadk.Tests --no-build --filter FullyQualifiedName~ModApiBaselineTests` (through
+`heavy.sh` on the maintainer's machine). `Repository/ModReferenceTests` reads the compiled assemblies of `src/Mods/**` with
+Mono.Cecil (in the tests only; it comes with HarmonyX) and fails on a reference into the engine's or a built-in mod's
+assemblies that is not marked and not on `tests/Sadk.Tests/Repository/ModReferences.allowed.txt`; that list holds today's
+unmarked uses and only shrinks (a line no mod needs any more fails too). The test needs the mods built: run it after
+`dotnet build Sadk.sln`.
 
 **The lockstep build.** Two builds of one version may compute different results, so games join only when their lockstep
 build is the same: `LockstepBuild.Id` (Sadk.Session), a SHA-256 over the sources of the assemblies that run in lockstep
@@ -298,6 +324,33 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
 on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
 (before the `--`) runs the audio without a sound device, as on the build machine.
+**The performance display** (F3, or Options > Game > Interface > Performance display; `InterfaceSettings.Performance`,
+`Sadk.Presentation.Diagnostics.PerformanceHud`) is a panel over every screen: the main menu, a loading screen, a match, the
+map editor. Its graph holds the last 300 frames, one column each, to the scale of its 60 and 30 fps lines: the main thread's
+updates (blue: from the first node's update to the start of the drawing, so every node's `_Process` and the deferred calls
+after it), the renderer's work on the processor (green) and the rest of the frame up to its real length (grey: the wait for
+the graphics processor, V-Sync or the frame limit, and the input handlers and physics steps between two frames), a mark at the graphics processor's time
+(orange) and a red foot in a frame the collector paused. Its rows, made again twice a second: the frame rate with the mean
+frame and the slowest hundredth; the three times as bars against the frame and what limits the frame rate (the graphics
+processor's time counts the views of the registered sources too, the match's mirror; a frame well above what V-Sync or the
+frame limit allows is named by its larger share, "V-Sync rounds up" beside it); what of a frame the main thread worked and
+what it waited, from the system's count of the thread's processor time (`ThreadCpuTime`: a long update with little work is
+a wait inside it, for the graphics processor or a lock; Windows counts in steps of up to 15.6 ms, good over the half
+second, not for one frame); the slowest update of the last five seconds with its timed parts of 1 ms and more
+(`FrameProfile`, watched while the display is shown: "tick changes" is the tick driver's hand-over, with what its consumers
+time inside it as `feeds.*` and `sample.*`, then every layer's `Frame` and every node's `_Process` of the match; a part
+holds the parts timed inside it, "after the nodes" is the time from the last node's update to the drawing, where the
+deferred calls and the interface's redraws run, and "not timed" is what lies in none); the processor time of the whole process in cores
+(every thread: the simulation's and the workers' too); the managed garbage a second, the collections per generation and the longest pause; the methods the runtime compiled
+in the window and the time that took (code that runs for the first time waits for its compilation: a single long frame); the
+managed heap, the process's memory and the video memory; draw calls, triangles and nodes. A part of the game adds rows of
+its own with `PerformanceHud.Register(IPerformanceSource)` until it disposes the registration; a match adds its
+simulation's (`MatchPerformance`: ticks a second, the time of one tick on the simulation's thread from
+`ISimHost.TickTotalMs`, how busy that thread is, what the main thread waits for a tick and spends taking over the ticks'
+changes, the mirror view's time). The display's own texts are plain English in the code, not text keys: a diagnostic is
+not translated. Hidden it costs one test a frame. An unattended run from the project (`godot --path src/Sadk.Game`) runs
+the C# assemblies of the Debug build, so its processor times are well above a release's (`tools/export-game.sh`).
+
 `core.game.match?stats=true` logs a `STATS` line every two seconds (the frame rate, the longest frame and process step,
 the terrain's main-thread share, the collector, the render times; the memory: `rss` the process's resident set, `godot`
 Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
@@ -367,8 +420,9 @@ The main menu's **Free game** (core.game's entry, the overlay `core.game.freegam
 and player count, the options (start resources, win condition, fog of war) and the six player rows (type and computer level,
 tribe, team, colour, start position) with the original's rules. Start emits `core.game.match` with the setup and
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
-the original's stages (the log's `core.game.match: loaded in N ms, F frames` line; `--verbose` logs every report as
-`loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
+the original's stages and staying until the match's first picture stands (the log's `core.game.match: loaded in N ms, F
+frames`, `memory: swept after the match's load in N ms, the heap A to B MB` and `core.game.match: the loading panel fades
+N s after the load` lines; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
 leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
 levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
 row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send
@@ -719,7 +773,8 @@ as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions
 sets must match (a refused player is told which mods differ). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
 once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
 listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
-ready (`map=<name>` chooses the host's map, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
+ready (`map=<name>` chooses the host's map, `save=<name>` a save of the saves folder instead (docs/remake/multiplayer.md §9),
+`picker=true` presses the room's Load save button, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
 (docs/remake/map-editor.md §6.3); `--map-code=allow` answers the question about its code. The firewall must let in UDP on the
 host port on a host and UDP 6582 on every side. A joiner (LAN and lobby) finds the room's map by the GUID and the room's
 hash among its installed and received maps (`MatchMaps.FindByGuid`); without it, or without a mod of the room's set, it gets

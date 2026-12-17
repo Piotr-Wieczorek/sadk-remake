@@ -99,7 +99,12 @@ public sealed class GameMenuWidget : IHudWidget
         var intents = this.intents = hud.Intents;
         var match = c.Match;
         DropDown = GoodsBarWidget.DropDown(hud, checks: false);
-        DropDown.Chosen += (i, _) => Choose(i);
+        // outside the offline role Game::LoadFromXml S 005ecaf0 removes !Save and !Load (the entries keep their action numbers); the
+        // remake keeps !Save, each player's game writes its own copy (docs/remake/multiplayer.md §9), and removes !Load: a running
+        // network match loads no save
+        int[] actions = c.Host.Local ? [0, 1, 2, 3, 4] : [0, 2, 3, 4];
+        if (!c.Host.Local) DropDown.RemoveAt(1);
+        DropDown.Chosen += (i, _) => { if (i >= 0 && i < actions.Length) Choose(actions[i]); };
         // the panels: the load panel (menuLoadSave.xml), the save panel, the requester of Main Menu and Quit (menurequester.xml)
         var loadSaveLayout = rc.Document(LoadSavePanel.LayoutFile);
         var load = LoadPanel = new LoadSavePanel(ui, loadSaveLayout, () => CurrentMatch.SaveFolder);

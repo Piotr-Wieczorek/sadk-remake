@@ -33,19 +33,6 @@ public interface IGroupSuperiorityRule
 }
 
 /// <summary>
-/// The base of a layer of <c>military.groupSuperiority</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class GroupSuperiorityLayer(IGroupSuperiorityRule below) : StackedRule<IGroupSuperiorityRule>(below), IGroupSuperiorityRule
-{
-    /// <inheritdoc cref="IGroupSuperiorityRule.Superiority"/>
-    public virtual double Superiority(in GroupSuperiorityQuery query) => Below.Superiority(query);
-}
-
-/// <summary>
 /// core.game's <c>military.groupSuperiority</c> (<see cref="IGroupSuperiorityRule"/>), the original's: the constant
 /// <see cref="StrikeRules.Superiority"/> (S 007e6d70) for every player.
 /// </summary>
@@ -120,25 +107,6 @@ public interface IStrikeRule
     /// The life points a hit takes.
     /// </summary>
     int Damage(in DamageQuery query);
-}
-
-/// <summary>
-/// The base of a layer of <c>military.strike</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class StrikeLayer(IStrikeRule below) : StackedRule<IStrikeRule>(below), IStrikeRule
-{
-    /// <inheritdoc cref="IStrikeRule.HitThreshold"/>
-    public virtual int HitThreshold(in HitThresholdQuery query) => Below.HitThreshold(query);
-
-    /// <inheritdoc cref="IStrikeRule.StrikeValue"/>
-    public virtual int StrikeValue(in StrikeValueQuery query) => Below.StrikeValue(query);
-
-    /// <inheritdoc cref="IStrikeRule.Damage"/>
-    public virtual int Damage(in DamageQuery query) => Below.Damage(query);
 }
 
 /// <summary>

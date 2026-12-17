@@ -147,6 +147,7 @@ public partial class Boot : Node
         // the player's bindings (settings.xml <Input>)
         Sadk.Presentation.Rendering.RenderGlobals.DeclareAll();
         Sadk.Presentation.Rendering.CameraActions.Declare();
+        foreach (var (action, events) in Sadk.Presentation.Diagnostics.PerformanceHud.Defaults) InputActions.Declare(action, events);
         var world = new Node { Name = "World", ProcessMode = ProcessModeEnum.Pausable };
         AddChild(world);
         // the audio of the whole run (docs/sim/audio.md): its buses, the volumes, the mod set's sounds once it is loaded
@@ -164,6 +165,12 @@ public partial class Boot : Node
         AddChild(overlays);
         var overlayRoot = UiTheme.Root("OverlayRoot");
         overlays.AddChild(overlayRoot);
+        // the performance display over every screen and overlay (InterfaceSettings.Performance, F3)
+        var diagnostics = new CanvasLayer { Name = "Diagnostics", Layer = 100 };
+        AddChild(diagnostics);
+        var diagnosticsRoot = UiTheme.Root("DiagnosticsRoot");
+        diagnostics.AddChild(diagnosticsRoot);
+        diagnosticsRoot.AddChild(new Sadk.Presentation.Diagnostics.PerformanceHud());
         // the engine's own assets from the start: the UI theme for the screens before the conversion
         bool engineThere = GameAssets.MountEngine();
         // the engine's own texts for the screens before the installation is mounted (GameText.Start replaces them)
@@ -258,6 +265,7 @@ public partial class Boot : Node
 
     public override void _Process(double delta)
     {
+        Sadk.Presentation.Diagnostics.MemorySweep.Frame();
         if (mapEntry?.Busy == true) mapEntry.Step();
         else
         {

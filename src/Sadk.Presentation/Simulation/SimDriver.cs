@@ -185,9 +185,12 @@ public sealed partial class SimDriver : Node
             return;
         }
         long consumers = Stopwatch.GetTimestamp();
-        if (FrameProfile.On) PublishProfiled(frame);
+        // the profile names every handler (which costs the invocation lists and the names); the performance display's watch
+        // takes the hand-over as one part, with the parts the consumers time themselves inside it
+        if (Profile) PublishProfiled(frame);
         else
         {
+            using var _ = FrameProfile.Time("tick changes");
             foreach (var record in frame.Records) Published?.Invoke(record);
             Advanced?.Invoke(frame);
         }

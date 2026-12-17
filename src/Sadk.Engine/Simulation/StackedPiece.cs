@@ -1,7 +1,8 @@
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// The base of a named implementation that mods stack (<see cref="NamedAttribute"/>; docs/remake/mods.md §14): core.game's
+/// The base of a named implementation that mods stack (<see cref="NamedAttribute"/>; docs/remake/mods.md §14), a
+/// <see cref="Layer{TContract}"/> with steps: core.game's
 /// overridable base classes (the ferry, the street carrier, the return depot, the sacrifice effects, the garrison policy)
 /// derive from it, so a mod's class that wraps the one registered before it (its constructor takes the contract and passes
 /// it on) changes only the steps it overrides and keeps those of every mod below it.
@@ -23,7 +24,7 @@ namespace Sadk.Engine.Simulation;
 /// <typeparam name="TSelf">the base class itself (core.game's <c>ShipFerry</c>)</typeparam>
 /// <typeparam name="TContract">its named contract (<c>IShipFerry</c>)</typeparam>
 [ModApi]
-public abstract class StackedPiece<TSelf, TContract> where TSelf : StackedPiece<TSelf, TContract> where TContract : class
+public abstract class StackedPiece<TSelf, TContract> : Layer<TContract> where TSelf : StackedPiece<TSelf, TContract> where TContract : class
 {
     TSelf? top;
 
@@ -36,9 +37,8 @@ public abstract class StackedPiece<TSelf, TContract> where TSelf : StackedPiece<
     /// A piece over <paramref name="below"/>, the one registered under the name before it; the pieces below it take it as
     /// their <see cref="Top"/>.
     /// </summary>
-    protected StackedPiece(TContract below)
+    protected StackedPiece(TContract below) : base(below)
     {
-        Below = below;
         Lower = below as TSelf;
         for (var p = Lower; p is not null; p = p.Lower) p.top = (TSelf)this;
     }
@@ -46,7 +46,7 @@ public abstract class StackedPiece<TSelf, TContract> where TSelf : StackedPiece<
     /// <summary>
     /// The piece below this one, as the contract; null at the bottom.
     /// </summary>
-    protected TContract? Below { get; }
+    protected new TContract? Below => base.Below;
 
     /// <summary>
     /// The piece below this one as the base class (its steps), null at the bottom or when the piece below implements the

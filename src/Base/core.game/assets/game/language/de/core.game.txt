@@ -155,3 +155,10 @@
 !core.game.weather.snow	Schnee
 !core.game.weather.dust	Staub
 !core.game.weather.fog	Nebelbänke
+!core.game.lobby.loadsave	Spielstand laden
+!core.game.lobby.loadsave.tip	Das Spiel mit einem Spielstand beginnen: seine Karte, Spieler und Einstellungen; die Spieler hier übernehmen seine Menschen nach Namen
+!core.game.lobby.loadsave.nosetup	Dieser Spielstand hat keine Spieleinstellungen (einer des Originals): er kann kein Netzwerkspiel beginnen
+!core.game.lobby.loadsave.nomap	Die Karte des Spielstands ist nicht installiert: {0}
+!core.game.lobby.loadsave.failed	Der Spielstand lässt sich nicht lesen: {0}
+!core.game.lobby.loadsave.refused	Der Spielstand kann diesen Raum nicht beginnen (kein menschlicher Spieler, oder mehr Spieler als der Raum Plätze hat)
+!core.game.lobby.savetip	Spielstand {0} auf {1}; {2} Computerspieler kommen mit. Ein Mensch des Spielstands, den niemand übernimmt, wird ein Computerspieler.

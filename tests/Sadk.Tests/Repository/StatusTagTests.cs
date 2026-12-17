@@ -5,7 +5,8 @@ namespace Sadk.Tests.Repository;
 /// <summary>
 /// The status tags of the code comments (docs/development.md "Code"): an omission of the original's behaviour is a
 /// <c>[TODO] S address</c>, never prose alone; a crash guard is a <c>[deviation: crash]</c>, not one of the wordings it
-/// replaced. The scan reads whole-line comments (<c>//</c>, <c>///</c>); a block is a run of such lines.
+/// replaced; a decision note (<c>[decision: …]</c>, mod-surface.md P12) has one of its four forms. The scan reads whole-line
+/// comments (<c>//</c>, <c>///</c>); a block is a run of such lines.
 /// </summary>
 public class StatusTagTests
 {
@@ -94,6 +95,48 @@ public class StatusTagTests
                         found.Add($"{Path.GetRelativePath(root, file)}:{line}: \"{m.Value}\"");
         Assert.True(found.Count == 0,
             "a crash guard is a [deviation: crash] S address:\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
+    /// A decision note (mod-surface.md P12, P13; the open-by-default analyzer reads the closed form): <c>[decision: rule
+    /// &lt;name&gt;]</c>, <c>[decision: piece &lt;name.step&gt;]</c>, <c>[decision: data &lt;Def.Field&gt;]</c> or
+    /// <c>[decision: closed — &lt;reason&gt;]</c>.
+    /// </summary>
+    static readonly Regex DecisionNote = new(
+        @"\[decision: (?:(?<kind>rule|piece|data) (?<name>[A-Za-z][\w.]*)|closed — [^\]\s][^\]]*)\]",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The names a slot declares in an attribute: <c>[GameRule("military.soldierUpgrade")]</c> and its sibling spellings.
+    /// </summary>
+    static readonly Regex DeclaredName = new(@"\[(?:GameRule|Rule|NamedContract|Named|Slot)\(""(?<name>[^""]+)""",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Every <c>[decision: …]</c> note in a comment has one of the four forms, and one that names a rule names a declared one.
+    /// </summary>
+    [Fact]
+    public void ADecisionNoteIsWellFormed()
+    {
+        var root = Repo();
+        var files = Sources(root, "src").ToList();
+        var declared = files.SelectMany(f => DeclaredName.Matches(File.ReadAllText(f)).Select(m => m.Groups["name"].Value))
+                            .ToHashSet(StringComparer.Ordinal);
+        var found = new List<string>();
+        foreach (var file in files)
+            foreach (var block in CommentBlocks(file))
+                foreach (var (line, text) in block)
+                {
+                    for (int at = text.IndexOf("[decision", StringComparison.Ordinal); at >= 0; at = text.IndexOf("[decision", at + 1, StringComparison.Ordinal))
+                    {
+                        var m = DecisionNote.Match(text, at);
+                        if (!m.Success || m.Index != at)
+                            found.Add($"{Path.GetRelativePath(root, file)}:{line}: not one of [decision: rule|piece|data <name>] or [decision: closed — <reason>]");
+                        else if (m.Groups["kind"].Value == "rule" && !declared.Contains(m.Groups["name"].Value))
+                            found.Add($"{Path.GetRelativePath(root, file)}:{line}: names the rule {m.Groups["name"].Value}, which no [GameRule] declares");
+                    }
+                }
+        Assert.True(found.Count == 0, "decision notes:\n" + string.Join("\n", found));
     }
 
     /// <summary>

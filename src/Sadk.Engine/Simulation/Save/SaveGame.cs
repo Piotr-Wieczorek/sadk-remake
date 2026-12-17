@@ -180,27 +180,115 @@ public sealed class SaveGame
     /// <summary>
     /// The setup a world is built from to load the save: the stored one, or for one of the original's saves one made from the
     /// map part's <c>MapInfo</c> (the slots as <c>StartPendingMap</c> S 005d9fd0 sets them up), always with the map type
-    /// <see cref="MapTypes.Save"/> (no new players, no <c>onStarted</c>; save-format.md §3.8).
+    /// <see cref="MapTypes.Save"/> (no new players, no <c>onStarted</c>; save-format.md §3.8); with this machine's seats
+    /// (<see cref="Seats"/>, <see cref="SeatNames"/>, <see cref="SeatLevels"/>), the local map (<see cref="MapAt"/>) and the
+    /// session's mode (<see cref="Network"/>) where they are set.
     /// </summary>
-    public MatchSetup LoadSetup => WithSeats((Setup ?? FromMapInfo(Map)) with { MapType = MapTypes.Save });
+    public MatchSetup LoadSetup => Seated(SavedSetup with { MapType = MapTypes.Save });
 
     /// <summary>
-    /// Whose seat each human slot is on this machine, null for the save's own: a network match's save loaded on another player's
-    /// machine (a resync, docs/remake/multiplayer.md §5) takes that player's local and remote humans, as its world as built had them;
-    /// the kinds of a slot that is no human stay the save's. The checksums do not tell local from remote humans
+    /// The stored setup with this machine's seats, map and mode (<see cref="Seats"/>, <see cref="SeatNames"/>,
+    /// <see cref="SeatLevels"/>, <see cref="MapAt"/>, <see cref="Network"/>): the loaded world's start setup, which its own saves
+    /// store, so each machine's save of a continued network match has its own view and the names of who plays. The stored setup
+    /// itself when none is set (a save of a loaded game is then byte for byte the save it was loaded from); null for one of the
+    /// original's saves.
+    /// </summary>
+    public MatchSetup? SeatedSetup => Setup is null ? null : Seated(Setup);
+
+    MatchSetup Seated(MatchSetup setup)
+    {
+        setup = WithSeats(setup);
+        if (MapAt is { } map) setup = setup with { Map = map };
+        if (Network is { } network) setup = setup with { Network = network };
+        return setup;
+    }
+
+    /// <summary>
+    /// The setup as the save stored it (<see cref="Setup"/>), or the one made from the map part's <c>MapInfo</c> for one of the
+    /// original's saves; without this machine's seats.
+    /// </summary>
+    public MatchSetup SavedSetup => Setup ?? FromMapInfo(Map);
+
+    /// <summary>
+    /// Whose seat each slot is on this machine, null for the save's own. A network match's save loaded on another player's
+    /// machine (a resync, docs/remake/multiplayer.md §5) takes that player's local and remote humans, as its world as built had
+    /// them; a match started from a save in a room (§9) gives each human of the save the seat of whoever took it, and a human of the
+    /// save nobody took becomes a computer player (<see cref="SlotKind.Computer"/>, activated at the first tick,
+    /// <see cref="TurnsComputer"/>); an offline load of a network save (<see cref="TakeOffline"/>) makes the other humans computer
+    /// players. The kinds of a slot that is no human in the save stay the save's. The checksums do not tell local from remote humans
     /// (<see cref="SlotKinds.Shared"/>), so the worlds go on in step.
     /// </summary>
     public IReadOnlyList<SlotKind>? Seats { get; set; }
 
     /// <summary>
-    /// The kind a loaded player of the slot takes: <see cref="Seats"/>'s for a human of both, else the saved one.
+    /// The names of the humans who took the save's human slots in a room (docs/remake/multiplayer.md §9), by slot, null or an
+    /// empty name for the saved one: the loaded setup's slot names, so the next save of the continued match assigns them by name
+    /// again. The players' own names in the player table stay the save's.
+    /// </summary>
+    public IReadOnlyList<string?>? SeatNames { get; set; }
+
+    /// <summary>
+    /// The computer level of a slot that becomes a computer player (<see cref="TurnsComputer"/>), by slot, null for the saved one.
+    /// </summary>
+    public IReadOnlyList<int?>? SeatLevels { get; set; }
+
+    /// <summary>
+    /// The map the save was started from as this machine has it (a received copy has another path than the host's), null for the
+    /// saved one.
+    /// </summary>
+    public MapRef? MapAt { get; set; }
+
+    /// <summary>
+    /// The session's mode the loaded world runs in (<see cref="MatchSetup.Network"/>), null for the saved one: an offline load of
+    /// a network save runs offline, as the original's (its network mode is 0 then, whatever <c>MapInfo +0x1ec</c> says).
+    /// </summary>
+    public bool? Network { get; set; }
+
+    /// <summary>
+    /// The kind a loaded player of the slot takes: <see cref="Seats"/>'s for a human of the save (a human seat, or a computer
+    /// player for a human nobody plays), else the saved one.
     /// </summary>
     public SlotKind SeatOf(int slot, SlotKind saved) =>
-        Seats is { } seats && slot >= 0 && slot < seats.Count && saved.Shared() == SlotKind.LocalHuman && seats[slot].Shared() == SlotKind.LocalHuman
-            ? seats[slot] : saved;
+        Seats is { } seats && slot >= 0 && slot < seats.Count && saved.Shared() == SlotKind.LocalHuman
+            && seats[slot] is var seat && (seat.Shared() == SlotKind.LocalHuman || seat == SlotKind.Computer)
+            ? seat : saved;
+
+    /// <summary>
+    /// Whether the slot's player was a human in the save and is a computer player on this machine (<see cref="Seats"/>): its
+    /// computer player is activated at the first tick after the load (core.game's computer players, as <c>NAI::System::ActivatePlayer</c>
+    /// S 00581c40 does for the mpsave mod's former humans).
+    /// </summary>
+    public bool TurnsComputer(int slot) =>
+        SavedSetup.Slots is var slots && slot >= 0 && slot < slots.Count && slots[slot].Kind.Shared() == SlotKind.LocalHuman
+        && SeatOf(slot, slots[slot].Kind) == SlotKind.Computer;
+
+    /// <summary>
+    /// An offline load of a network match's save (docs/remake/multiplayer.md §9; the mpsave mod's <c>FormerHumans = ai</c>, [live] in
+    /// the original 2026-10-12): the saving player stays the local human, every other human becomes a computer player of the level
+    /// <paramref name="level"/>, and the world runs offline. Nothing for a save of an offline match. Returns whether it applied.
+    /// </summary>
+    public bool TakeOffline(int level)
+    {
+        var setup = SavedSetup;
+        if (!setup.Network) return false;
+        Seats = setup.Slots.Select(s => s.Kind == SlotKind.RemoteHuman ? SlotKind.Computer : s.Kind).ToArray();
+        SeatLevels = setup.Slots.Select(s => s.Kind == SlotKind.RemoteHuman ? level : (int?)null).ToArray();
+        Network = false;
+        return true;
+    }
 
     MatchSetup WithSeats(MatchSetup setup) =>
-        Seats is null ? setup : setup with { Slots = setup.Slots.Select((s, i) => s with { Kind = SeatOf(i, s.Kind) }).ToArray() };
+        Seats is null && SeatNames is null ? setup : setup with
+        {
+            Slots = setup.Slots.Select((s, i) =>
+            {
+                var kind = SeatOf(i, s.Kind);
+                s = s with { Kind = kind };
+                if (SeatNames is { } names && i < names.Count && names[i] is { Length: > 0 } name) s = s with { Name = name };
+                if (kind == SlotKind.Computer && SeatLevels is { } levels && i < levels.Count && levels[i] is { } level) s = s with { AiLevel = level };
+                return s;
+            }).ToArray(),
+        };
 
     static MatchSetup FromMapInfo(S2mMap map) => new()
     {
@@ -235,6 +323,25 @@ public sealed class SaveGame
     {
         var blob = File.ReadAllBytes(path);
         return Parse(SadkContainer.IsEncrypted(blob) ? SadkContainer.Decrypt(blob, ContainerName(path)) : blob, registry);
+    }
+
+    /// <summary>
+    /// A save file's plaintext: a container decrypted under its own name (<see cref="ContainerName"/>), a plain file as it is.
+    /// </summary>
+    public static byte[] ReadPlain(string path)
+    {
+        var blob = File.ReadAllBytes(path);
+        return SadkContainer.IsEncrypted(blob) ? SadkContainer.Decrypt(blob, ContainerName(path)) : blob;
+    }
+
+    /// <summary>
+    /// What a save's plaintext was started with (<see cref="ReadStart"/> over bytes in memory).
+    /// </summary>
+    public static (MatchSetup? Setup, MatchIdentity? Identity) ReadStartOf(byte[] plain)
+    {
+        if (RemakePartOf(plain, 0) is not { } offset) return (null, null);
+        var (_, identity, setup) = ReadHead(new SaveReader(plain, offset, plain.Length - 16 - offset, new Registry.Registry()));
+        return (setup, identity);
     }
 
     /// <summary>

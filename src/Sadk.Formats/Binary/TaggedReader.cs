@@ -13,6 +13,7 @@ namespace Sadk.Formats.Binary;
 /// (the original allocates what the file says). The map files and the saves are read with it (<c>S2mReader</c>,
 /// <c>SaveReader</c>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.3")]
 public class TaggedReader : LittleEndianReader
 {
     public TaggedReader(byte[] data) : this(data, 0, data.Length) { }
