@@ -26,7 +26,7 @@ public sealed class MinerStarve : AiTask
         manager.State.Refresh();
         if (manager.State.IdleBuilding is not { } building) return;
         foreach (int id in manager.State.MapSacrifices)
-            if (manager.State.Def(id)?.Entry?.Key is { } key && key.Contains("minerstarve", StringComparison.OrdinalIgnoreCase)
+            if (manager.State.Def(id) is { } def && (def.Name ?? "").Contains("minerstarve", StringComparison.OrdinalIgnoreCase)
                 && manager.State.CanUse(id))
             {
                 manager.TryOrder(id, building);

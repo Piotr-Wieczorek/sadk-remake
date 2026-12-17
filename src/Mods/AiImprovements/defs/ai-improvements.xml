@@ -1,5 +1,5 @@
 <Defs>
-  <!-- the new top level: ai_strong's values, with these changes -->
+  <!-- Master (level 3): ai_strong's values with these changes; the behaviour the tasks share -->
   <AiProfile key="ai-improvements.master" parent="ai_strong" Name="Master"
              Level="3" LevelText="!CPU Master"
              MilitaryMode="Aggressive"
@@ -13,6 +13,25 @@
       <aiimprovements.farmGrain />
       <aiimprovements.productionLimits />
       <aiimprovements.minerStarve />
+      <aiimprovements.fasterSacrifices />
+    </Tasks>
+  </AiProfile>
+
+  <!-- Nightmare (level 4): the same, and the tasks give more when the profile's Name is "Nightmare" -->
+  <AiProfile key="ai-improvements.nightmare" parent="ai_strong" Name="Nightmare"
+             Level="4" LevelText="!CPU Nightmare"
+             MilitaryMode="Aggressive"
+             StartFrameProducerCount="4" MaximumSmithies="255" MaximumMints="255">
+    <AttackLimiter Delay="1" DelayRandom="0" AttackCount="255" AttackCountRandom="0"/>
+    <Battle RetreatChance="100" DestroyLostBuildingChance="100"/>
+    <Sacrifices Limit="3"/>
+    <Tasks>
+      <aiimprovements.noBackoff />
+      <aiimprovements.freeGoods />
+      <aiimprovements.farmGrain />
+      <aiimprovements.productionLimits />
+      <aiimprovements.minerStarve />
+      <aiimprovements.fasterSacrifices />
     </Tasks>
   </AiProfile>
 

@@ -7,8 +7,8 @@ namespace AiImprovements;
 
 /// <summary>
 /// One grain per completed farm, added to the output stock of the player's first completed depot the way FreeGoods does:
-/// every <c>egyptEvery</c> ticks (default 3000) for Egyptians (good <c>egyptCorn</c>), every <c>every</c> ticks (default 1000)
-/// for the other nations (good <c>corn</c>). A farm is a building whose key contains "farm" (not the Egyptian goat farm).
+/// every 3000 ticks for Egyptians (good <c>egyptCorn</c>) and 1000 for the other nations (good <c>corn</c>); on Nightmare
+/// 1000 and 333. A farm is a building whose key contains "farm" (not the Egyptian goat farm).
 /// </summary>
 [AiTask("aiimprovements.farmGrain", After = AiTaskNames.Economy)]
 public sealed class FarmGrain : AiTask
@@ -18,7 +18,9 @@ public sealed class FarmGrain : AiTask
         var p = c.Player;
         if (p.Tribe is not { } tribe) return;
         bool egypt = (tribe.Entry?.Key ?? "").Contains("egypt", StringComparison.OrdinalIgnoreCase);
-        if (!c.Every(egypt ? c.Use.Int("egyptEvery", 3000) : c.Use.Int("every", 1000))) return;
+        bool nightmare = p.Profile?.Name == "Nightmare";
+        int period = egypt ? (nightmare ? 1000 : 3000) : (nightmare ? 333 : 1000);
+        if (!c.Every(period)) return;
         if (p.Village.FindCompletedDepotOf(p.Slot) is not { } depot) return;
 
         string key = egypt ? "egyptCorn" : "corn";
