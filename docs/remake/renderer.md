@@ -2607,8 +2607,18 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      `parallaxHeight`. Per-pixel normals from a bicubic height field (§10.2) are the cheaper sibling for the geometry's
      facets.
 4. **Less visible tiling**: variation of the patterns over large areas (macro variation, randomised tiles).
-5. **A PBR path** (roughness and normals per material, Godot's lighting). CHORD gives usable roughness and building
-   normals for new assets (2026-10-15), set aside for now. [prototype] `tools/PbrPrototype` (outside `Sadk.sln`, ships
+5. **A PBR path** (roughness and normals per material, Godot's lighting). [decided 2026-12-17] The light is a look
+   setting: **Original** (the game's own `light()`, §7.3: the original's arithmetic, the cheap path) or **Godot**
+   (no `light()` of the game's: Godot's light model per pixel, its ambient light and reflections, a material's
+   `ROUGHNESS`, `METALLIC`, `AO` and normal map), switched in the options like every render setting. [TODO] The
+   setting compiles the shaders anew through `shaders/sadk/settings.gdshaderinc` (§7.3): a define leaves every
+   `light()` and `sadk/lit.gdshaderinc`'s render modes out. With it the environment gives Godot what the globals give
+   the game's light today: the ambient colour as the environment's ambient light, the sunlight as the sun's colour, the
+   shadow intensity as the sun's `ShadowOpacity`, the zones' blend (§11.2) into these; the buildings' light map and the
+   trees' vertex colour as albedo or occlusion; the PBR maps as the materials' inputs. [measured 2026-12-17, the
+   functions cut from a release export's shaders, §20's scene, no shadows] the shaders compile and the scene is lit by
+   the sun alone (no ambient yet); the frame takes 46.2 ms where the game's light takes 34.8.
+   CHORD gives usable roughness and building normals for new assets (2026-10-15), set aside for now. [prototype] `tools/PbrPrototype` (outside `Sadk.sln`, ships
    nothing; its README) generates the maps on the player's machine from a single picture of the converted data: base
    colour by de-lighting, height from difference-of-Gaussian bands of the luminance, normals (Scharr, OpenGL sense as
    Godot), a fast AO and roughness; every parameter relative to the image's width, tileable, vectorised on
