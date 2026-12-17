@@ -108,6 +108,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     // levels the texture holds, its texels, and whether the blends changed since (a claim, a height change)
     int[]? levelsUploaded, stitchUploaded;
     float[]? levelTexels;
+    Image? levelImage;
     ImageTexture? levelTexture;
     bool levelBlendsChanged;
     Counters counters;
@@ -265,6 +266,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         RenderGlobals.Set(LevelsOnGlobal, false);
         levelTexture?.Dispose();
         levelTexture = null;
+        levelImage?.Dispose();
+        levelImage = null;
         levelsUploaded = null;
         stitchUploaded = null;
         levelTexels = null;
@@ -341,15 +344,18 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             var t = GroundLevels.Texel(chain, mesher.Scales, b, shown[b] < 0 ? chain.Count - 1 : shown[b], stitch[b]);
             texels[4 * b] = t.X; texels[4 * b + 1] = t.Y; texels[4 * b + 2] = t.Z; texels[4 * b + 3] = t.W;
         }
-        var image = Image.CreateFromData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf,
-            MemoryMarshal.AsBytes(texels.AsSpan()).ToArray());
+        // the texels handed over as they lie, into one kept picture: 16 bytes a block, which a copy would put on the large
+        // object heap from about 290 x 290 cells on, in every frame a block changes its level
+        var bytes = MemoryMarshal.AsBytes(texels.AsSpan());
+        if (levelImage is null) levelImage = Image.CreateFromData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf, bytes);
+        else levelImage.SetData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf, bytes);
         if (levelTexture is null)
         {
-            levelTexture = ImageTexture.CreateFromImage(image);
+            levelTexture = ImageTexture.CreateFromImage(levelImage);
             RenderGlobals.Set(LevelsGlobal, levelTexture);
             RenderGlobals.Set(LevelsOnGlobal, true);
         }
-        else levelTexture.Update(image);
+        else levelTexture.Update(levelImage);
     }
 
     /// <summary>

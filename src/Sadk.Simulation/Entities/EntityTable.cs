@@ -11,7 +11,7 @@ namespace Core.Game.Entities;
 /// </summary>
 sealed class EntityTable<T> where T : MapEntity
 {
-    readonly SortedDictionary<EntityId, T> byId = new();
+    readonly IdMap<T> byId = new();
     // a cell's list is kept when it empties: animals come back to the cells they walk over
     readonly Dictionary<MapPos, List<T>> byCell = new();
 

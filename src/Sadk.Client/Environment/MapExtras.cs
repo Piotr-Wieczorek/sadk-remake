@@ -90,12 +90,14 @@ public static class MapExtras
     public static ExtraValues At(EnvData env, float x, float z, Action<WeatherMix> mapWeather)
     {
         int n = env.Spheres.Count;
-        var weights = new float[n];
-        var counted = new bool[n];
+        // every frame: on the stack, on the heap only for more zones than any map has
+        Span<float> weights = n <= MapEnvironment.StackZones ? stackalloc float[n] : new float[n];
+        Span<bool> counted = n <= MapEnvironment.StackZones ? stackalloc bool[n] : new bool[n];
+        Span<float> zones = n <= MapEnvironment.StackZones ? stackalloc float[n] : new float[n];
         MapEnvironment.Weights(env, x, z, weights, counted);
         var own = env.Extras;
 
-        var (zones, mine) = Shares(env, weights, counted, e => e.Zenith is not null);
+        float mine = Shares(env, weights, counted, e => e.Zenith is not null, zones);
         Vector3 zenith = Vector3.Zero;
         float named = 0;
         for (int k = 0; k < n; k++)
@@ -111,14 +113,15 @@ public static class MapExtras
         }
         var zenithOut = named > 0 ? new Vector4(zenith.X / named, zenith.Y / named, zenith.Z / named, Math.Clamp(named, 0, 1)) : Vector4.Zero;
 
-        float exposure = Blend(env, weights, counted, e => e.Exposure, 1);
-        float sun = Blend(env, weights, counted, e => e.Sun, 0);
+        float exposure = Blend(env, weights, counted, e => e.Exposure is not null, e => e.Exposure, 1, zones);
+        float sun = Blend(env, weights, counted, e => e.Sun is not null, e => e.Sun, 0, zones);
 
         var weather = new WeatherMix();
-        (zones, mine) = Shares(env, weights, counted, e => e.Weather is not null);
+        mine = Shares(env, weights, counted, e => e.Weather is not null, zones);
         for (int k = 0; k < n; k++)
             if (zones[k] > 0 && env.Spheres[k].Env.Extras.Weather is { } w) weather.Add(w, zones[k]);
-        if (mine > 0)
+        if (mine == 1) mapWeather(weather);      // no zone names a weather here: the map's as it is
+        else if (mine > 0)
         {
             var share = new WeatherMix();
             mapWeather(share);
@@ -145,9 +148,10 @@ public static class MapExtras
 
     // a value of the additions blended: the zones that name it share their weights, the map's own (or the value nobody names)
     // takes the rest
-    static float Blend(EnvData env, float[] weights, bool[] counted, Func<EnvExtras, float?> value, float unnamed)
+    static float Blend(EnvData env, ReadOnlySpan<float> weights, ReadOnlySpan<bool> counted, Func<EnvExtras, bool> names,
+        Func<EnvExtras, float?> value, float unnamed, Span<float> zones)
     {
-        var (zones, mine) = Shares(env, weights, counted, e => value(e) is not null);
+        float mine = Shares(env, weights, counted, names, zones);
         float v = (value(env.Extras) ?? unnamed) * mine;
         for (int k = 0; k < zones.Length; k++)
             if (zones[k] > 0) v += value(env.Spheres[k].Env.Extras)!.Value * zones[k];
@@ -155,17 +159,18 @@ public static class MapExtras
     }
 
     /// <summary>
-    /// The shares of the zones that count and name a value (each its weight times <c>(float)(1 ÷ count)</c> of those zones) and
-    /// the map's (<c>1 − their sum</c>, at least 0), the original's rule (<c>MapEnvData::Update</c> S 006ae700).
+    /// The shares of the zones that count and name a value (each its weight times <c>(float)(1 ÷ count)</c> of those zones) into
+    /// <paramref name="shares"/>, as long as the zones, and the map's (<c>1 − their sum</c>, at least 0) returned, the
+    /// original's rule (<c>MapEnvData::Update</c> S 006ae700).
     /// </summary>
-    public static (float[] Zones, float Map) Shares(EnvData env, float[] weights, bool[] counted, Func<EnvExtras, bool> names)
+    public static float Shares(EnvData env, ReadOnlySpan<float> weights, ReadOnlySpan<bool> counted, Func<EnvExtras, bool> names, Span<float> shares)
     {
         int n = env.Spheres.Count;
-        var shares = new float[n];
+        shares.Clear();
         int count = 0;
         for (int k = 0; k < n; k++)
             if (counted[k] && names(env.Spheres[k].Env.Extras)) count++;
-        if (count == 0) return (shares, 1);
+        if (count == 0) return 1;
         float inv = (float)(1.0 / count), sum = 0;
         for (int k = 0; k < n; k++)
             if (counted[k] && names(env.Spheres[k].Env.Extras))
@@ -173,7 +178,7 @@ public static class MapExtras
                 shares[k] = inv * weights[k];
                 sum += shares[k];
             }
-        return (shares, Math.Max(0, 1 - sum));
+        return Math.Max(0, 1 - sum);
     }
 
     static Vector3 Rgb(float[] c) => new(c.Length > 0 ? c[0] : 0, c.Length > 1 ? c[1] : 0, c.Length > 2 ? c[2] : 0);
@@ -200,12 +205,13 @@ public static class MapExtras
         int n = env.Spheres.Count;
         var weights = new float[n];
         var counted = new bool[n];
+        var zones = new float[n];
         for (int ty = 0; ty < h; ty++)
             for (int tx = 0; tx < w; tx++)
             {
                 float x = x0 + (tx + 0.5f) / w * (x1 - x0), z = z0 + (ty + 0.5f) / h * (z1 - z0);
                 MapEnvironment.Weights(env, x, z, weights, counted);
-                var (zones, mine) = Shares(env, weights, counted, e => e.Water is not null);
+                float mine = Shares(env, weights, counted, e => e.Water is not null, zones);
                 Vector3 rgb = Vector3.Zero;
                 float a = 0;
                 for (int k = 0; k < n; k++)

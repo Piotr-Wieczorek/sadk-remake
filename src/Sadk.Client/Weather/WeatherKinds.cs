@@ -121,7 +121,12 @@ public sealed class WeatherKinds
 
     public IReadOnlyList<WeatherKind> All { get; init; } = Array.Empty<WeatherKind>();
 
-    public WeatherKind? Get(string id) => All.FirstOrDefault(k => k.Id == id);
+    public WeatherKind? Get(string id)
+    {
+        for (int i = 0; i < All.Count; i++)                     // every frame: no closure, no enumerator
+            if (All[i].Id == id) return All[i];
+        return null;
+    }
 
     /// <summary>
     /// The table from its document (null: none, reported).

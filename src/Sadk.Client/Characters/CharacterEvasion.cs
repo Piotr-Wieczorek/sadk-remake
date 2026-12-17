@@ -97,6 +97,7 @@ public sealed class CharacterEvasion
     readonly Dictionary<CharacterLook, float> radii = new();
     readonly List<Walker> pathChanged = new();
     readonly List<bool> active = new();
+    readonly List<(int First, int Second)> pairs = new();
     int lastTick = int.MinValue;
     float radiusScale, evadeStart;
     bool ready, reported;
@@ -719,18 +720,21 @@ public sealed class CharacterEvasion
         if (list.Count < 2 || !Ready()) return;
         active.Clear();
         foreach (var e in list) active.Add(e.Active);
-        foreach (var (a, b) in Pairs(active))
+        Pairs(active, pairs);
+        foreach (var (a, b) in pairs)
             Pair(list[a].Walker, list[b].Walker, force);
     }
 
     /// <summary>
     /// The pairs <c>ResolveStreetCollisions</c> S 006925f0 resolves for a list's active flags, in its order (see
-    /// <see cref="ResolveStreet"/>).
+    /// <see cref="ResolveStreet"/>), into <paramref name="into"/>, which it clears first (a street with two figures asks every
+    /// tick: no iterator per call).
     /// </summary>
-    public static IEnumerable<(int First, int Second)> Pairs(IReadOnlyList<bool> active)
+    public static void Pairs(IReadOnlyList<bool> active, List<(int First, int Second)> into)
     {
+        into.Clear();
         int n = active.Count;
-        if (n < 2) yield break;
+        if (n < 2) return;
         for (int i = 0; i < n; i++)
         {
             if (!active[i]) continue;
@@ -745,7 +749,7 @@ public sealed class CharacterEvasion
                 else
                 {
                     none = false;
-                    yield return (first, j);
+                    into.Add((first, j));
                 }
             }
         }

@@ -91,7 +91,9 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     public static int WalkingNet => 1;
 
     readonly Func<int, IEnumerable<TFlag>> flagsOfPlayer;
+    // the open list, ascending by search mark from `head` on; the popped flags stay before it until the search ends
     readonly List<TFlag> open = new();
+    int head;
     int netKind;
     bool carrierPenalty;
     ulong? preferredStreet;
@@ -148,6 +150,7 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
         Start = start;
         Target = target;
         open.Clear();
+        head = 0;
         if (start.NetContinent(netKind) != target.NetContinent(netKind)) return false;
         this.netKind = netKind;
         this.preferredStreet = preferredStreet;
@@ -158,10 +161,9 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
             foreach (var f in flags) f.SearchMark = -1;
         start.SearchMark = 0;
         Insert(start);
-        while (open.Count > 0)
+        while (head < open.Count)
         {
-            var current = open[0];
-            open.RemoveAt(0);
+            var current = open[head++];
             if (ReferenceEquals(current, target))
             {
                 Found = true;
@@ -174,29 +176,41 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
                 var link = links[i];
                 if (!link.Street.IsUsable(netKind)) continue;
                 var next = link.Other;
-                int d = mark + Cost(link);
-                if (next.SearchMark == -1)
-                {
-                    next.SearchMark = d;
-                    Insert(next);
-                }
-                else if (d < next.SearchMark)
-                {
-                    next.SearchMark = d;
-                    open.Remove(next);
-                    Insert(next);
-                }
+                int d = mark + Cost(link), before = next.SearchMark;
+                if (before != -1 && d >= before) continue;
+                if (before != -1) Remove(next, before);
+                next.SearchMark = d;
+                Insert(next);
             }
         }
         open.Clear();
         return Found;
     }
 
-    void Insert(TFlag flag)
+    void Insert(TFlag flag) => open.Insert(Behind(flag.SearchMark), flag);
+
+    // a flag that is open out of the list, found among those of its mark
+    void Remove(TFlag flag, int mark)
     {
-        int i = 0;
-        while (i < open.Count && open[i].SearchMark <= flag.SearchMark) i++;
-        open.Insert(i, flag);
+        for (int i = Behind(mark) - 1; i >= head && open[i].SearchMark == mark; i--)
+            if (ReferenceEquals(open[i], flag))
+            {
+                open.RemoveAt(i);
+                return;
+            }
+    }
+
+    // the place behind every open flag with at most this mark
+    int Behind(int mark)
+    {
+        int low = head, high = open.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (open[middle].SearchMark <= mark) low = middle + 1;
+            else high = middle;
+        }
+        return low;
     }
 
     TFlag? Predecessor(TFlag current, out int best)

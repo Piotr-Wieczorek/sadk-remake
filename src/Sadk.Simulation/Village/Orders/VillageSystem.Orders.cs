@@ -216,22 +216,18 @@ public sealed partial class VillageSystem
 
     // the scratch list of Nodes, refilled for every entry (the orders are served every tick); it grows with the goods networks
     readonly List<Flag> orderNodes = new();
+    // the networks of orderNodes; asked only whether one is in it, never walked
+    readonly HashSet<EntityId> orderNetworks = new();
 
     // the entry's nodes (AddUniqueNode S 005695b0) in a list of the system's own, which the next entry refills
     List<Flag> Nodes(OrderEntry entry)
     {
         var nodes = orderNodes;
         nodes.Clear();
+        orderNetworks.Clear();
         foreach (var o in entry.Orders)
-            if (TargetFlag(o) is { } f && !HasNodeIn(nodes, f.NetContinent(0))) nodes.Add(f);
+            if (TargetFlag(o) is { } f && orderNetworks.Add(f.NetContinent(0))) nodes.Add(f);
         return nodes;
-    }
-
-    static bool HasNodeIn(List<Flag> nodes, EntityId netContinent)
-    {
-        foreach (var n in nodes)
-            if (n.NetContinent(0) == netContinent) return true;
-        return false;
     }
 
     /// <summary>
@@ -314,17 +310,19 @@ public sealed partial class VillageSystem
     /// </summary>
     public Building? FindNearestConnectedWithGood(Flag from, RegistryEntry? good, bool ignoreGoodFlags)
     {
+        if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
+        var continent = from.NetContinent(1);
         Building? best = null;
         int bestCost = -1;
         foreach (var b in depotBuildings)
         {
-            if (!b.Finished || EntranceFlagOf(b) is not { } to || to.NetContinent(1) != from.NetContinent(1)) continue;
+            if (!b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
             if (good is not null)
             {
                 if (!ignoreGoodFlags && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, good))) continue;
                 if (!b.OutputStock.HasGood(good)) continue;
             }
-            int cost = FlagPathCost(from, to, 1);
+            int cost = net.GetFlagPathCost(from, to, 1);
             if (cost < bestCost || bestCost == -1) (best, bestCost) = (b, cost);
         }
         return best;
@@ -337,15 +335,17 @@ public sealed partial class VillageSystem
     /// </summary>
     public Building? FindNearestSupplierWithAllGoods(Flag from, IReadOnlyList<GoodAmount> goods, bool ignoreGoodFlags)
     {
+        if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
+        var continent = from.NetContinent(1);
         Building? best = null;
         int bestCost = -1;
         foreach (var b in depotBuildings)
         {
-            if (!b.Finished || EntranceFlagOf(b) is not { } to || to.NetContinent(1) != from.NetContinent(1)) continue;
+            if (!b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
             bool all = true;
-            foreach (var entry in goods)
+            for (int i = 0; i < goods.Count; i++)                   // by index: an interface's enumerator is an allocation
             {
-                var g = entry.Good?.Entry;
+                var g = goods[i].Good?.Entry;
                 if (g is null || (!ignoreGoodFlags && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, g))) || !b.OutputStock.HasGood(g))
                 {
                     all = false;
@@ -353,7 +353,7 @@ public sealed partial class VillageSystem
                 }
             }
             if (!all) continue;
-            int cost = FlagPathCost(from, to, 1);
+            int cost = net.GetFlagPathCost(from, to, 1);
             if (cost < bestCost || bestCost == -1) (best, bestCost) = (b, cost);
         }
         return best;

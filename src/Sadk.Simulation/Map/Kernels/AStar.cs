@@ -84,22 +84,44 @@ public sealed class FreeWalkStepCost(IHexGrid grid, IWalkTerrain terrain) : IASt
 /// reached</b>, not when it is popped.</item>
 /// <item>The open list is sorted by ascending <c>f = g + h</c>; a node goes before the first node with a greater
 /// <c>f</c>, so equal <c>f</c> are first in, first out, and an improved node is taken out and re-inserted the same way
-/// (<c>AStarNodeList_InsertSorted</c> S 0067c560, <c>UpdateG</c> S 0067c650). This order is kept here as a priority
-/// queue on <c>(f, insertion number)</c>, which pops the same node as the original's list.</item>
+/// (<c>AStarNodeList_InsertSorted</c> S 0067c560, <c>UpdateG</c> S 0067c650). This order is kept here as a queue per
+/// <c>f</c>, which pops the same node as the original's list.</item>
+/// <item>The step cost of a cell already reached at no more than the popped node's cost is not asked again, as no answer could
+/// improve it. A step cost that remembers something while it is asked (<c>StreetPathAnalyzer</c> latches a street) was asked
+/// about that cell when it was reached; the start node alone was not, so it is still asked.</item>
 /// </list>
 /// </summary>
 public sealed class AStar
 {
+    // what a search knows of a cell; a search forgets the one before by taking the next number
+    struct Node
+    {
+        // the search that reached the cell
+        public int Search;
+        public int BestG;
+        // its entry in the open list, -1 when it is not open
+        public int Entry;
+    }
+
     readonly IHexGrid grid;
-    readonly int[] bestG;
-    // the open list: priority (f, insertion number); a cell's entry is current while openSeq[cell] equals its number
-    readonly PriorityQueue<int, (int F, long Seq)> open = new();
-    readonly long[] openSeq;
-    readonly List<int> touched = new();
-    int openCount;
-    long nextSeq;
+    readonly int width, height;
+    readonly Node[] nodes;
+    int search = 1;
+    // the open list: per f a queue of entries (first and last, as entry + 1, 0 for none), between the lowest and the highest f.
+    // An improved node gets a new entry; its old one is passed over when its turn comes
+    int[] first = new int[256], last = new int[256];
+    int lowest, highest = -1;
+    int[] entryCell = new int[256], entryNext = new int[256];
+    int entries, openCount;
+    // the entries with an f the queues do not go up to, which only a mod's step costs reach
+    readonly PriorityQueue<int, (int F, int Entry)> far = new();
+    const int FarF = 1 << 16;
     IAStarStepCost? cost;
     int arg;
+
+    // HexGrid's steps 0..5, first the even rows', then the odd rows'
+    static readonly int[] StepX = Enumerable.Range(0, 12).Select(i => HexGrid.Offset(i % 6, i >= 6).Dx).ToArray(),
+        StepY = Enumerable.Range(0, 6).Select(dir => HexGrid.Offset(dir, false).Dy).ToArray();
 
     /// <summary>
     /// A search over the grid's cells (<c>NMap::AStar::Init(width, height)</c> S 006766c0 allocates the per-cell grid).
@@ -107,10 +129,8 @@ public sealed class AStar
     public AStar(IHexGrid grid)
     {
         this.grid = grid;
-        bestG = new int[grid.Width * grid.Height];
-        openSeq = new long[bestG.Length];
-        Array.Fill(bestG, -1);
-        Array.Fill(openSeq, -1L);
+        (width, height) = (grid.Width, grid.Height);
+        nodes = new Node[width * height];
         State = AStarState.Ready;
     }
 
@@ -129,12 +149,17 @@ public sealed class AStar
     /// </summary>
     public int Expanded { get; private set; }
 
-    int Index(GridCell c) => c.Y * grid.Width + c.X;
+    int Index(GridCell c) => c.Y * width + c.X;
 
     /// <summary>
     /// The best cost found for a cell in the last search, −1 when it was not reached; 0 at <see cref="AStarQuery.To"/>.
     /// </summary>
-    public int BestG(GridCell c) => grid.InMap(c) ? bestG[Index(c)] : -1;
+    public int BestG(GridCell c)
+    {
+        if (!grid.InMap(c)) return -1;
+        ref readonly var n = ref nodes[Index(c)];
+        return n.Search == search ? n.BestG : -1;
+    }
 
     /// <summary>
     /// <c>NMap::AStar::FindPath(from, to, arg)</c> S 00676900.
@@ -151,8 +176,7 @@ public sealed class AStar
         cost = stepCost;
         arg = searchArg;
         Reset();
-        Insert(to, 0, grid.Distance(to, from));
-        bestG[Index(to)] = 0;
+        Insert(Index(to), 0, grid.Distance(to, from));
         while (Step()) { }
         cost = null;
         return State;
@@ -160,25 +184,84 @@ public sealed class AStar
 
     void Reset()
     {
-        // AStarNodeLists::Reset: bestG = -1 everywhere, both lists emptied (only the cells written last time are cleared)
-        foreach (int i in touched)
+        // AStarNodeLists::Reset: bestG = -1 everywhere, both lists emptied
+        if (++search == int.MaxValue)
         {
-            bestG[i] = -1;
-            openSeq[i] = -1;
+            Array.Clear(nodes);
+            search = 1;
         }
-        touched.Clear();
-        open.Clear();
-        openCount = 0;
+        if (highest >= 0)
+        {
+            Array.Clear(first, 0, highest + 1);
+            Array.Clear(last, 0, highest + 1);
+        }
+        far.Clear();
+        lowest = 0;
+        highest = -1;
+        entries = openCount = 0;
     }
 
-    void Insert(GridCell c, int g, int h)
+    // the node into the open list behind every node of the same f
+    void Insert(int cell, int g, int h)
     {
-        int i = Index(c);
-        if (bestG[i] < 0 && openSeq[i] < 0) touched.Add(i);
-        if (openSeq[i] < 0) openCount++;
-        openSeq[i] = nextSeq;
-        open.Enqueue(i, (g + h, nextSeq));
-        nextSeq++;
+        ref var n = ref nodes[cell];
+        if (n.Search != search)
+        {
+            n.Search = search;
+            n.Entry = -1;
+        }
+        if (n.Entry < 0) openCount++;
+        n.BestG = g;
+        n.Entry = entries;
+        if (entries == entryCell.Length)
+        {
+            Array.Resize(ref entryCell, entries * 2);
+            Array.Resize(ref entryNext, entries * 2);
+        }
+        entryCell[entries] = cell;
+        entryNext[entries] = 0;
+        int f = g + h;
+        if ((uint)f >= FarF)
+        {
+            far.Enqueue(entries, (f, entries));
+            entries++;
+        }
+        else
+        {
+            if (f >= first.Length)
+            {
+                int length = Math.Max(f + 1, first.Length * 2);
+                Array.Resize(ref first, length);
+                Array.Resize(ref last, length);
+            }
+            entries++;
+            if (last[f] == 0) first[f] = entries;
+            else entryNext[last[f] - 1] = entries;
+            last[f] = entries;
+            if (f < lowest) lowest = f;
+            if (f > highest) highest = f;
+        }
+    }
+
+    // the front node out of the open list, which is not empty
+    int Pop()
+    {
+        while (true)
+        {
+            while (lowest <= highest && first[lowest] == 0) lowest++;
+            int e;
+            if (lowest <= highest)
+            {
+                e = first[lowest] - 1;
+                if ((first[lowest] = entryNext[e]) == 0) last[lowest] = 0;
+            }
+            else e = far.Dequeue();
+            int cell = entryCell[e];
+            if (nodes[cell].Entry != e) continue;       // an old entry of a node that was re-inserted
+            nodes[cell].Entry = -1;
+            openCount--;
+            return cell;
+        }
     }
 
     // NMap::AStar::Step S 00676700
@@ -189,25 +272,26 @@ public sealed class AStar
             State = AStarState.NoPath;
             return false;
         }
-        int ci;
-        while (true)
-        {
-            open.TryDequeue(out ci, out var pri);
-            if (openSeq[ci] == pri.Seq) break; // a stale entry of a node that was re-inserted
-        }
-        openSeq[ci] = -1;
-        openCount--;
+        int ci = Pop();
         Expanded++;
-        var cur = new GridCell(ci % grid.Width, ci / grid.Width);
-        int curG = bestG[ci];
-        var from = Query.From;
+        var query = Query;
+        var (from, to) = query;
+        var cur = new GridCell(ci % width, ci / width);
+        int curG = nodes[ci].BestG, start = Index(to), odd = (cur.Y & 1) * 6;
         for (int dir = 0; dir < 6; dir++)
         {
-            var n = grid.Step(cur, dir);
-            if (!grid.InMap(n)) continue;
-            int c = cost!.GetStepCost(Query, cur, n, arg);
+            int x = cur.X + StepX[odd + dir], y = cur.Y + StepY[dir];
+            if ((uint)x >= (uint)width || (uint)y >= (uint)height) continue;
+            int i = y * width + x;
+            ref readonly var node = ref nodes[i];
+            bool reached = node.Search == search;
+            if (reached && node.BestG <= curG && i != start) continue;
+            var n = new GridCell(x, y);
+            int c = cost!.GetStepCost(query, cur, n, arg);
             if (c < 0) continue;
-            PushOrImprove(n, curG + c, grid.Distance(n, from));
+            // AStarNodeLists::PushOrImprove S 0067bef0. Not reached yet; or improved: an open node is re-inserted with the new g
+            // (UpdateG keeps h, which is the same HexDistance), a closed node is taken from the closed list and inserted
+            if (!reached || node.BestG > curG + c) Insert(i, curG + c, HexGrid.Distance(MapGrid.Of(n), MapGrid.Of(from)));
             if (n == from)
             {
                 State = AStarState.Found;
@@ -215,17 +299,6 @@ public sealed class AStar
             }
         }
         return true;
-    }
-
-    // AStarNodeLists::PushOrImprove S 0067bef0
-    void PushOrImprove(GridCell n, int g, int h)
-    {
-        int i = Index(n);
-        if (bestG[i] >= 0 && bestG[i] <= g) return;
-        // not reached yet; or improved: an open node is re-inserted with the new g (UpdateG keeps h, which is the same
-        // HexDistance), a closed node is taken from the closed list and inserted
-        Insert(n, g, h);
-        bestG[i] = g;
     }
 
     /// <summary>
@@ -248,8 +321,7 @@ public sealed class AStar
         int count = 0;
         for (int dir = 0; dir < 6; dir++)
         {
-            var n = grid.Step(cell, dir);
-            if (grid.InMap(n) && bestG[Index(n)] == m)
+            if (BestG(grid.Step(cell, dir)) == m)
             {
                 mask |= 1 << dir;
                 count++;

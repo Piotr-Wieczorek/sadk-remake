@@ -118,9 +118,11 @@ public static class HexGrid
     /// </summary>
     public static (int Dx, int Dy) Offset(int dir, bool oddRow)
     {
-        if ((uint)dir > 7) throw new ArgumentOutOfRangeException(nameof(dir), dir, "a direction is 0..7");
+        if ((uint)dir > 7) throw NoDirection(dir);
         return ((oddRow ? OddDx : EvenDx)[dir], Dy[dir]);
     }
+
+    static ArgumentOutOfRangeException NoDirection(int dir) => new(nameof(dir), dir, "a direction is 0..7");
 
     /// <summary>
     /// <c>MapPos::StepDirection(dir, steps)</c> S 00675000: <c>steps</c> single steps, each with the parity of the row it
@@ -128,6 +130,12 @@ public static class HexGrid
     /// </summary>
     public static MapPos Step(MapPos p, int dir, int steps = 1)
     {
+        if (steps == 1)
+        {
+            // the step nearly every caller takes, small enough for the JIT to inline it there
+            if ((uint)dir > 7) throw NoDirection(dir);
+            return new MapPos(p.X + ((p.Y & 1) != 0 ? OddDx : EvenDx)[dir], p.Y + Dy[dir]);
+        }
         var (x, y) = Step(p.X, p.Y, dir, steps);
         return new MapPos(x, y);
     }
@@ -143,7 +151,7 @@ public static class HexGrid
 
     static (int X, int Y) Step(int x, int y, int dir, int steps)
     {
-        if ((uint)dir > 7) throw new ArgumentOutOfRangeException(nameof(dir), dir, "a direction is 0..7");
+        if ((uint)dir > 7) throw NoDirection(dir);
         for (int i = 0; i < steps; i++)
         {
             x += ((y & 1) != 0 ? OddDx : EvenDx)[dir];
@@ -167,6 +175,22 @@ public static class HexGrid
         int dx = bx - ax, dy = Math.Abs(by - ay), adx = Math.Abs(dx);
         if ((dy & 1) != 0 && (((by & 1) == 0 && dx > 0) || ((by & 1) != 0 && dx < 0))) adx--;
         return adx > dy / 2 ? dy - dy / 2 + adx : dy;
+    }
+
+    /// <summary>
+    /// The cells of row <paramref name="y"/> at most <paramref name="radius"/> steps from <paramref name="center"/>: the
+    /// columns X0..X1, empty (X0 &gt; X1) for a row further away. The rows <c>center.Y ± radius</c> together are the cells of the
+    /// spiral (<see cref="SpiralWalk"/>) in another order, for questions whose answer does not depend on the order: a row lies
+    /// side by side in the grids, so it is read many times faster than the spiral is walked.
+    /// </summary>
+    public static (int X0, int X1) RowWithin(MapPos center, int radius, int y)
+    {
+        int rows = Math.Abs(y - center.Y);
+        if (rows > radius) return (0, -1);
+        int reach = radius - rows + rows / 2;
+        // Distance takes one step off towards the side an odd number of rows shifts to
+        if ((rows & 1) == 0) return (center.X - reach, center.X + reach);
+        return (y & 1) == 0 ? (center.X - reach, center.X + reach + 1) : (center.X - reach - 1, center.X + reach);
     }
 
     /// <summary>

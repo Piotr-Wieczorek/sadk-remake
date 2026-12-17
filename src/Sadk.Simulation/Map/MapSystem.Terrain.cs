@@ -21,12 +21,17 @@ public sealed partial class MapSystem
     public int AverageHeightInRadius(MapPos cell, int radius)
     {
         int sum = 0, count = 0;
-        foreach (var c in HexGrid.SpiralWalk(cell, radius))
+        // the spiral's cells row by row: a sum does not depend on the order
+        for (int y = Math.Max(0, cell.Y - radius); y <= Math.Min(Height - 1, cell.Y + radius); y++)
         {
-            if (!InMap(c)) continue;
-            count++;
-            int h = heights[SampleIndex(c)];
-            sum += h > WaterLevel ? h : WaterLevel;
+            var (x0, x1) = HexGrid.RowWithin(cell, radius, y);
+            x0 = Math.Max(0, x0);
+            x1 = Math.Min(Width - 1, x1);
+            for (int x = x0, i = SampleIndex(new MapPos(x0, y)); x <= x1; x++, i += 4)
+            {
+                count++;
+                sum += Math.Max(heights[i], WaterLevel);
+            }
         }
         return count != 0 ? sum / count : sum;
     }

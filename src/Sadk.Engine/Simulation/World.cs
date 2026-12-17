@@ -344,10 +344,9 @@ public sealed partial class World : IWorldView
     public bool TryGetSystem<T>(out T system) where T : SimSystem
     {
         CheckThread();
-        foreach (var s in systems)
-            if (s is T t) { system = t; return true; }
-        system = null!;
-        return false;
+        // asked all over a tick: one dictionary lookup after the first question, as for a view
+        system = (T)views.GetOrAdd(typeof(T), static (_, all) => FirstOf<T>(all), systems)!;
+        return system is not null;
     }
 
     /// <summary>

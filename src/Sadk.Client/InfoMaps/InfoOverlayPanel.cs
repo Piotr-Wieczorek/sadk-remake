@@ -89,7 +89,19 @@ public sealed partial class InfoOverlayPanel : Control
         public float Alpha;
         // the running fade's target opacity (1 in, 0 out), null when idle (the overlay's owned animations)
         public float? Fade;
+        // real seconds until the content is read again; 0 when it appears
+        public double ContentIn;
     }
+
+    // how often a shown overlay's content is read again, in real seconds: one tick at normal speed. The original reads it every
+    // frame, which shows nothing more at normal speed. Not once per tick: a command in a pause changes the world without a tick
+    // and, without an event, without a record.
+    const double ContentSeconds = 0.1;
+
+    // a building's stocked and missing goods, kept for the next building
+    readonly HashSet<RegistryEntry> inStock = new();
+    readonly List<RegistryEntry> wanted = new();
+    readonly List<Texture2D?> missing = new();
 
     public InfoOverlayPanel() { }
 
@@ -263,6 +275,7 @@ public sealed partial class InfoOverlayPanel : Control
         if (overlays.Count == 0 || GetViewport().GetCamera3D() is not { } camera) return;
         var viewport = GetViewportRect().Size;
         var w = world();
+        double real = Sadk.Presentation.Rendering.PresentationClock.Current.RealDelta;
         foreach (var (id, e) in overlays)
         {
             switch (e.Kind)
@@ -306,12 +319,14 @@ public sealed partial class InfoOverlayPanel : Control
                     e.Alpha = 0;
                     e.Fade = 1;
                     e.View.Visible = true;
+                    e.ContentIn = 0;
                 }
                 else if (!show && e.View.Visible) e.Fade = 0;
             }
             Advance(e, delta);
             // the content is refreshed while the overlay shows (S 00641030, S 0063de50, S 0063e2d0)
-            if (!e.View.Visible) continue;
+            if (!e.View.Visible || (e.ContentIn -= real) > 0) continue;
+            e.ContentIn = ContentSeconds;
             switch (e.View)
             {
                 case BuildingOverlayView b: Refresh(w, id, b); break;
@@ -372,15 +387,23 @@ public sealed partial class InfoOverlayPanel : Control
         if (!w.TryGet<IBuildingView>(id, out var b) || b.Type?.Definition is not BuildingDef def) return;
         var input = Input(w, id, b, def);
         var state = InfoMapRules.Building(input);
-        var missing = new List<Texture2D?>();
+        missing.Clear();
         if (state.MissingGoods)
         {
             // UpdateMissingGoodIcons S 0063fd10: the requested goods with no delivery on its way that are not in the stock,
             // once each, in the goods' order, at most ten
-            var stock = b.InputStock.Where(kv => kv.Value > 0).Select(kv => kv.Key).ToHashSet();
-            foreach (var good in b.Requests.Where(r => !r.OnTheWay).Select(r => r.Good).Where(g => !stock.Contains(g)).Distinct()
-                         .OrderBy(g => g.Id).Take(BuildingOverlayView.GoodIconCount))
+            inStock.Clear();
+            foreach (var (good, amount) in b.InputStock)
+                if (amount > 0) inStock.Add(good);
+            wanted.Clear();
+            foreach (var r in b.Requests)
+                if (!r.OnTheWay && !inStock.Contains(r.Good) && !wanted.Contains(r.Good)) wanted.Add(r.Good);
+            wanted.Sort(static (x, y) => x.Id.CompareTo(y.Id));
+            for (int i = 0; i < wanted.Count && i < BuildingOverlayView.GoodIconCount; i++)
+            {
+                var good = wanted[i];
                 missing.Add(GoodIcon(good.Definition is GoodDef gd ? gd.Name : good.Key) ?? (emptyGoodTexture ??= ui.Picture(emptyGood)));
+            }
         }
         view.Apply(state, missing);
     }

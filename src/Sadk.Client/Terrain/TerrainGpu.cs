@@ -141,7 +141,7 @@ internal sealed class TerrainGpu : IDisposable
     readonly TerrainSurface surface;
     readonly TerrainLodScales? scales;
     readonly S2mMap map;
-    readonly IReadOnlyList<string> masks;
+    readonly List<string> masks;
     readonly Node3D root;
     GeometryInstance3D.ShadowCastingSetting cast;
     // the refined details: the smooth surface, its slopes and normals, the geomorph and the refined stitch

@@ -165,6 +165,49 @@ public sealed class AStarTests
     }
 
     /// <summary>
+    /// Step costs as a mod may give them: so large that <c>f</c> leaves the queues the search keeps per <c>f</c>, and a
+    /// step for free.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(400)]
+    [InlineData(30000)]
+    public void AModsStepCostsKeepTheOriginalsOrder(int factor)
+    {
+        for (int map = 0; map < 12; map++)
+        {
+            var gen = new Random(50 + map);
+            var w = new KernelWorld(width: 14, height: 11);
+            for (int y = 0; y < 11; y++)
+                for (int x = 0; x < 14; x++)
+                {
+                    if (gen.NextDouble() < 0.2) w.Terrain.Blocked.Add(new GridCell(x, y));
+                    if (gen.NextDouble() < 0.3) w.Terrain.Deposits.Add(new GridCell(x, y));
+                }
+            var reference = new ReferenceAStar(w.Grid, w.Terrain, new SimRandom(1)) { Factor = factor };
+            var search = new AStar(w.Grid);
+            var cost = new Scaled(new FreeWalkStepCost(w.Grid, w.Terrain), factor);
+            for (int pair = 0; pair < 12; pair++)
+            {
+                var from = new GridCell(gen.Next(14), gen.Next(11));
+                var to = new GridCell(gen.Next(14), gen.Next(11));
+                if (w.Grid.Distance(from, to) < 2) continue;
+                bool found = search.FindPath(from, to, cost, 0) == AStarState.Found;
+                Assert.Equal(reference.Search(from, to, false), found);
+                for (int y = 0; y < 11; y++)
+                    for (int x = 0; x < 14; x++) Assert.Equal(reference.BestG(new GridCell(x, y)), search.BestG(new GridCell(x, y)));
+            }
+        }
+    }
+
+    sealed class Scaled(IAStarStepCost cost, int factor) : IAStarStepCost
+    {
+        public bool CanSearch(AStarQuery query, int arg) => cost.CanSearch(query, arg);
+        public void PrepareSearch(AStarQuery query) => cost.PrepareSearch(query);
+        public int GetStepCost(AStarQuery query, GridCell a, GridCell b, int arg) => cost.GetStepCost(query, a, b, arg) is >= 0 and var c ? c * factor : -1;
+    }
+
+    /// <summary>
     /// The original's search written out with its own data structures: the open and closed lists as linked lists of
     /// <c>{x, y, g, h, f}</c> nodes, sorted insertion before the first greater <c>f</c> (S 0067c560), <c>UpdateG</c> as
     /// remove and re-insert (S 0067c650), <c>PushOrImprove</c> S 0067bef0, <c>Step</c> S 00676700, <c>BuildPath</c>
@@ -183,6 +226,8 @@ public sealed class AStarTests
         GridCell from, to;
         bool ignoreBlocking;
         public SimRandom Random { get; } = random;
+        public int Factor { get; init; } = 1;
+        public int BestG(GridCell c) => bestG[c.Y * grid.Width + c.X];
 
         int Cost(GridCell a, GridCell b)
         {
@@ -190,7 +235,7 @@ public sealed class AStarTests
             int d = terrain.VertexHeight(grid.CenterOf(b)) - terrain.VertexHeight(grid.CenterOf(a));
             int cls = SlopeRules.SlopeClass(d);
             int c = cls == -3 ? 7 : cls == -2 ? 5 : cls == -1 ? 4 : 3;
-            return terrain.HasDepositBit(b) ? c + 2 : c;
+            return (terrain.HasDepositBit(b) ? c + 2 : c) * Factor;
         }
 
         void InsertSorted(LinkedList<Node> list, Node n)
@@ -235,11 +280,16 @@ public sealed class AStarTests
 
         public List<GridCell>? FindPathReversed(GridCell f, GridCell t, bool mode)
         {
+            // FreePath::FindPath: the building shortcut does not apply here (no objects)
+            if (grid.Distance(t, f) == 1) return new List<GridCell> { t, f };
+            return Search(f, t, mode) ? BuildPath() : null;
+        }
+
+        public bool Search(GridCell f, GridCell t, bool mode)
+        {
             from = f;
             to = t;
             ignoreBlocking = mode;
-            // FreePath::FindPath: the building shortcut does not apply here (no objects)
-            if (grid.Distance(to, from) == 1) return new List<GridCell> { to, from };
             bestG = Enumerable.Repeat(-1, grid.Width * grid.Height).ToArray();
             open.Clear();
             closed.Clear();
@@ -247,7 +297,7 @@ public sealed class AStarTests
             bestG[to.Y * grid.Width + to.X] = 0;
             while (true)
             {
-                if (open.Count == 0) return null;
+                if (open.Count == 0) return false;
                 var cur = open.First!.Value;
                 open.RemoveFirst();
                 closed.AddLast(cur);
@@ -261,8 +311,12 @@ public sealed class AStarTests
                     PushOrImprove(new Node(n.X, n.Y, cur.G + c, grid.Distance(n, from)));
                     if (n == from) found = true;
                 }
-                if (found) break;
+                if (found) return true;
             }
+        }
+
+        List<GridCell> BuildPath()
+        {
             var path = new List<GridCell> { from };
             uint dirNow = Random.Next() % 6;
             var p = from;

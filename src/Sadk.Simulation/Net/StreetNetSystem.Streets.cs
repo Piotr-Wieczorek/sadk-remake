@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
@@ -13,7 +14,7 @@ namespace Core.Game.Net;
 public sealed partial class StreetNetSystem
 {
     readonly List<Street>[] streetsByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Street>()).ToArray();
-    readonly SortedDictionary<EntityId, Street>[] streetById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new SortedDictionary<EntityId, Street>()).ToArray();
+    readonly IdMap<Street>[] streetById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new IdMap<Street>()).ToArray();
     IStreetNetHooks[] hooks = Array.Empty<IStreetNetHooks>();
     MapSystem? map;
 

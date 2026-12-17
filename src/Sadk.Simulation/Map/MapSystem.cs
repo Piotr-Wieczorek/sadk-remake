@@ -75,10 +75,13 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
 
     public bool InVertexGrid(FinePos v) => v.X >= 0 && v.Y >= 0 && v.X < VertexWidth && v.Y < VertexHeight;
 
-    int Index(MapPos c) => InMap(c) ? c.Y * Width + c.X : throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+    int Index(MapPos c) => InMap(c) ? c.Y * Width + c.X : OutsideMap(c);
 
-    public int HeightAt(FinePos v) => InVertexGrid(v) ? heights[v.Y * VertexWidth + v.X]
-        : throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
+    public int HeightAt(FinePos v) => InVertexGrid(v) ? heights[v.Y * VertexWidth + v.X] : OutsideVertexGrid(v);
+
+    // the errors apart from the reads, so that the JIT inlines the reads: their messages' code is larger than it inlines
+    int OutsideMap(MapPos c) => throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+    int OutsideVertexGrid(FinePos v) => throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
 
     public int PatternAt(MapPos c) => patterns[Index(c)];
     public uint GridStateAt(MapPos c) => gridStates[Index(c)];
@@ -93,6 +96,11 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public int ContinentAt(MapPos c) => continents[Index(c)];
     public uint ConstructionFlagsAt(MapPos c, int player) => construction[player][Index(c)];
     public EntityId ObjectAt(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)];
+
+    /// <summary>
+    /// The objects of a layer on the cells of one row, by column.
+    /// </summary>
+    public ReadOnlySpan<EntityId> ObjectsInRow(int y, CellLayer layer) => layers[(int)layer].AsSpan(y * Width, Width);
 
     // ── Writers: the only way other systems change the grids (the original's MapModifier) ──────────────────────────
 

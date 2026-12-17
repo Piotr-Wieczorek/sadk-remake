@@ -12,7 +12,7 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// <summary>
 /// The sacrifice bar top right (<c>nMenu::SacrificePanel</c>, <c>menuingame.xml &lt;sacrificePanel&gt;</c>; ingame-ui.md §3.8.9): the
 /// running, prepared, ready and researched sacrifices of the local player in one row, the sacrifices aimed at the local player in
-/// a second, refreshed every frame from the views by <see cref="SacrificeBarModel"/>. Built from the layout:
+/// a second, refreshed ten times a second from the views by <see cref="SacrificeBarModel"/>. Built from the layout:
 /// <list type="bullet">
 /// <item><description>the panel: its nine-slice <c>shape</c> (<c>ui_ingame 480 872 40 40</c>, border 16, stretched) at its deployment
 /// (aligned right and top, offset −30 52, 50 × 61 until the bar sizes it), under the HUD root after the goods bar
@@ -45,6 +45,11 @@ public sealed partial class SacrificeBar : Control
     readonly Item[] sacrifices = Array.Empty<Item>();
     readonly Item[] incoming = Array.Empty<Item>();
     readonly Dictionary<RegistryEntry, Texture2D?> pictures = new();
+
+    // how often the bar reads the views, in real seconds: one tick at normal speed (the original reads them every frame). Not once
+    // per tick: a command in a pause changes the world without one.
+    const double RefreshSeconds = 0.1;
+    double refreshIn;
 
     /// <summary>
     /// The places of the layout.
@@ -178,7 +183,9 @@ public sealed partial class SacrificeBar : Control
 
     public override void _Process(double delta)
     {
+        if ((refreshIn -= Sadk.Presentation.Rendering.PresentationClock.Current.RealDelta) > 0) return;
         if (host?.World?.View<ISacrificesView>() is not { } view) return;
+        refreshIn = RefreshSeconds;
         var world = host.World;
         int? OwnerOf(EntityId id) => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
         Apply(SacrificeBarModel.Update(view, OwnerOf, local, Layout, panel.Size.X, panel.Size.Y));

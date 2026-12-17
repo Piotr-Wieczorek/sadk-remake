@@ -205,6 +205,22 @@ public sealed class HexGridTests
     }
 
     [Fact]
+    public void TheRowsWithinARadiusAreTheSpiralsCells()
+    {
+        foreach (var c in new[] { new MapPos(20, 20), new MapPos(20, 21), new MapPos(0, 0), new MapPos(-3, 1) })
+            for (int radius = 0; radius <= 7; radius++)
+            {
+                var rows = new List<MapPos>();
+                for (int y = c.Y - radius - 2; y <= c.Y + radius + 2; y++)
+                {
+                    var (x0, x1) = HexGrid.RowWithin(c, radius, y);
+                    for (int x = x0; x <= x1; x++) rows.Add(new MapPos(x, y));
+                }
+                Assert.Equal(HexGrid.Spiral(c, radius).OrderBy(p => p.Y).ThenBy(p => p.X), rows);
+            }
+    }
+
+    [Fact]
     public void RectanglesGrowAndClamp()
     {
         var r = GridRect.Empty;

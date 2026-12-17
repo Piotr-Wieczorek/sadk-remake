@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Military;
 using Core.Game.Military.Barracks;
@@ -18,7 +19,7 @@ namespace Core.Game.Village;
 public sealed partial class VillageSystem : IEntityProvider
 {
     readonly List<Building> buildings = new();
-    readonly SortedDictionary<EntityId, Building> byId = new();
+    readonly IdMap<Building> byId = new();
     readonly List<Building> depotBuildings = new(), territoryBuildings = new(), catapultBuildings = new(), casernBuildings = new(),
         sacrificeBuildings = new();
 

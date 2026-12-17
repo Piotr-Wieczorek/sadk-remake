@@ -203,6 +203,64 @@ public sealed class PlacementTests
     }
 
     /// <summary>
+    /// The construction flags share between the five sizes what does not depend on the size, and read the cells around a cell row
+    /// by row: on random ground with buildings and flags they are what the rules say asked one size at a time along the spiral
+    /// (S 00675610, S 0052dc30, S 00675f40).
+    /// </summary>
+    [Fact]
+    public void TheConstructionFlagsAreWhatEachSizeAsksOnItsOwn()
+    {
+        uint[] someBits = { GridBits.Blocked, GridBits.Street, GridBits.Water, GridBits.Shore, GridBits.Mining, GridBits.Border, GridBits.Cliff,
+            GridBits.Deposit, GridBits.Building, GridBits.LogicObject, GridBits.Harbour, GridBits.ShipTile, GridBits.ShipGround };
+        var seen = new HashSet<uint>();
+        for (int round = 0; round < 12; round++)
+        {
+            var random = new Random(300 + round);
+            var world = Build();
+            var map = world.System<MapSystem>();
+            var village = world.System<VillageSystem>();
+            var q = map.Query;
+            foreach (var type in new[] { "hut", "tower", "hall" })
+                village.PlaceBuilding(world.System<PlayerTable>()[0], world.Registry!.Get(BaseKinds.Building, type), new MapPos(random.Next(3, 16), random.Next(3, 18)));
+            for (int i = 0; i < 4; i++) world.System<StreetNetSystem>().LogicPlaceFlag(0, new MapPos(random.Next(2, 18), random.Next(2, 20)));
+            for (int y = 0; y < H && round % 3 == 2; y++)           // mountain in the east
+                for (int x = 12; x < W; x++)
+                {
+                    map.SetBits(new MapPos(x, y), GridBits.Mining);
+                    map.ClearBits(new MapPos(x, y), GridBits.Buildable);
+                }
+            for (int i = 0; i < 25 * round; i++)
+            {
+                var c = new MapPos(random.Next(W), random.Next(H));
+                if (random.Next(4) == 0) map.ClearBits(c, GridBits.Buildable);
+                else map.SetBits(c, someBits[random.Next(someBits.Length)]);
+            }
+            for (int y = 0; y < H && round % 2 == 1; y++)
+                for (int x = 0; x < W; x++) map.SetHeight(new MapPos(x, y).SampleVertex, random.Next(500 * round));
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    var c = new MapPos(x, y);
+                    var around = HexGrid.Spiral(c, 2).Where(map.InMap).ToList();
+                    Assert.Equal(around.Sum(n => Math.Max(map.SampleHeight(n), map.WaterLevel)) / around.Count, map.AverageHeightInRadius(c, 2));
+                    bool open = !HexGrid.Spiral(c, 4).Where(map.InMap).Any(n => village.BuildingAt(n) is { Definition.Military.TerritoryRange: > 0 });
+                    Assert.Equal(open, q.HasNoTerritoryBuildingWithinRadius4(c));
+                    uint flags = 0;
+                    if (map.TerritoryAt(c) == 0)
+                    {
+                        foreach (var (size, value) in new[] { (4, 7u), (2, 3u), (1, 1u), (8, 8u), (0x10, 0x10u) })
+                            if (flags == 0 && q.CanPlaceBuildingAt(size, c, 0)) flags = value;
+                        if (q.CanPlaceFlagAt(c, 0)) flags += 0x20;
+                    }
+                    if ((flags & 1) != 0 && open) flags += 0x40;
+                    Assert.Equal(flags, q.ComputeCellFlags(c, 0));
+                    seen.Add(flags & 0x1f);
+                }
+        }
+        Assert.Superset(new HashSet<uint> { 0, 1, 3, 7, 8 }, seen);
+    }
+
+    /// <summary>
     /// Rule 8: the slope of a large type is tested on hex ring 3, but the walk starts on the corner three steps in direction
     /// 4 and ends on it untested, so a steep corner passes while the same slope on the next ring cell fails.
     /// </summary>
