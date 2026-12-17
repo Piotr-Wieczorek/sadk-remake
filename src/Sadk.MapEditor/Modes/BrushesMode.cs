@@ -233,7 +233,13 @@ public sealed class BrushesMode : EditorMode
         if (button != 0 && at is { } p && p.Vertex != last) Apply(p);
     }
 
+    // one application inside the held stroke: a failure takes the stroke back and lets go of the button
     void Apply(EditorPoint at)
+    {
+        if (!Guarded("!core.mapeditor.mode.brushes", () => ApplyAt(at))) button = 0;
+    }
+
+    void ApplyAt(EditorPoint at)
     {
         last = at.Vertex;
         if (Brush is not { } brush) return;

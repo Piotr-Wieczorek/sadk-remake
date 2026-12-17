@@ -41,13 +41,25 @@ public static class EditorMaps
     /// <summary>
     /// A map's name as a file name: <c>GameFile_Save</c> S 005aa260 replaces each of <c>* / : &lt; &gt; ? \</c> by <c>_</c>.
     /// [original-bug] S 005aa260: <c>"</c> and <c>|</c> are left, which Windows refuses in a file name (save-format.md §3.1); the
-    /// remake replaces them too, and every control character, and trims the spaces and dots Windows drops at a name's end.
+    /// remake replaces them too, and every control character, trims the spaces and dots Windows drops at a name's end, and puts a
+    /// <c>_</c> before a name that is one of Windows' device names (<see cref="DeviceNames"/>), which a file of that name, with any
+    /// extension, would open instead of being written.
     /// </summary>
     public static string Sanitize(string name)
     {
         var chars = name.Trim().Select(c => c is '*' or '/' or ':' or '<' or '>' or '?' or '\\' or '"' or '|' || char.IsControl(c) ? '_' : c).ToArray();
-        return new string(chars).TrimEnd('.', ' ');
+        var clean = new string(chars).TrimEnd('.', ' ');
+        int dot = clean.IndexOf('.');
+        return DeviceNames.Contains((dot < 0 ? clean : clean[..dot]).TrimEnd(' ')) ? "_" + clean : clean;
     }
+
+    /// <summary>
+    /// The names Windows reserves for devices: CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9, in any case, with or without an
+    /// extension. [known] Microsoft's file naming conventions; the original's sanitizer (S 005aa260) does not guard them.
+    /// </summary>
+    public static readonly IReadOnlySet<string> DeviceNames = new HashSet<string>(
+        ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).Select(i => "COM" + i), .. Enumerable.Range(1, 9).Select(i => "LPT" + i)],
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Mounts the saved maps as a layer of the file system, or mounts it again so that it lists the folder as it is now (a layer
@@ -99,13 +111,31 @@ public static class EditorMaps
     /// Writes a package into <see cref="Folder"/> under its name: first beside it as <c>.tmp</c> (which no layer lists), then moved
     /// over the old file, so a failed write leaves the old map whole. Returns the file's path.
     /// </summary>
-    public static string Write(string name, byte[] package)
+    /// <param name="name">the map's name</param>
+    /// <param name="package">the package's bytes</param>
+    /// <param name="alsoWrite">what is written beside the package (the Original format's files), after the package is staged and
+    /// before it is moved: when it fails the old package stays and the staged one is removed, so a save is one operation</param>
+    public static string Write(string name, byte[] package, Action? alsoWrite = null) => Write(Folder, name, package, alsoWrite);
+
+    /// <summary>
+    /// <see cref="Write(string, byte[], Action?)"/> into another folder.
+    /// </summary>
+    public static string Write(string folder, string name, byte[] package, Action? alsoWrite = null)
     {
-        Directory.CreateDirectory(Folder);
-        var file = FileOf(name);
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, name + AssetKinds.Map.Extensions[0]);
         var temp = file + ".tmp";
-        File.WriteAllBytes(temp, package);
-        File.Move(temp, file, overwrite: true);
+        try
+        {
+            File.WriteAllBytes(temp, package);
+            alsoWrite?.Invoke();
+            File.Move(temp, file, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+            throw;
+        }
         return file;
     }
 

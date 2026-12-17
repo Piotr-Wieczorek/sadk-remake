@@ -10,14 +10,18 @@ namespace Core.MapEditor;
 public sealed partial class EditorView
 {
     // the original's files of the package just written, into <user data>/maps/original/<name>/
-    void WriteOriginal(EditorContext c, string name, byte[] package, Image? picture)
+    // made in memory first (it can refuse a map), written inside the package's own write (EditorMaps.Write): the returned action
+    Action PrepareOriginal(EditorContext c, string name, byte[] package, Image? picture)
     {
         var preview = PreviewOf(picture);
         if (preview is null) c.Say("!core.mapeditor.format.nopreview");
         var files = OriginalFiles.Of(name, package, preview, c.Session.Opened.Info.Name);
-        var folder = OriginalFiles.Write(name, files);
-        c.Say(string.Format(Locale.Fetch("!core.mapeditor.format.written"), name, folder));
-        GD.Print($"core.mapeditor: wrote the original files of {name} ({string.Join(", ", files.Keys)}) to {folder}");
+        return () =>
+        {
+            var folder = OriginalFiles.Write(name, files);
+            c.Say(string.Format(Locale.Fetch("!core.mapeditor.format.written"), name, folder));
+            GD.Print($"core.mapeditor: wrote the original files of {name} ({string.Join(", ", files.Keys)}) to {folder}");
+        };
     }
 
     /// <summary>

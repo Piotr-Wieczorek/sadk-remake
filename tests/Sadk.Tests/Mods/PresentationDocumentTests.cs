@@ -24,7 +24,6 @@ public sealed class PresentationDocumentTests : IDisposable
                 <SetAttribute xpath="//Building[@name='bakery']" name="size" value="medium"/>
                 <Insert xpath="//Building[@name='bakery']" position="before"><Building name="well"/></Insert>
                 <Remove xpath="//Building[@name='nothing']" optional="true"/>
-                <Remove xpath="//Building[@name='missing']"/>
               </Patch>
             </Patches>
             """);
@@ -44,8 +43,30 @@ public sealed class PresentationDocumentTests : IDisposable
         Assert.Equal(new[] { "well:", "bakery:medium", "mill:large", "brewery:", "yeastvat:" },
             doc.Root!.Elements().Select(e => $"{e.Attribute("name")!.Value}:{e.Attribute("size")?.Value}"));
         Assert.Equal("1", doc.Root.Elements().Single(e => (string?)e.Attribute("name") == "brewery").Attribute("yeast")!.Value);
-        Assert.Contains(kit.Log, l => l.Contains("[a]") && l.Contains("missing") && l.Contains("matches nothing"));
         Assert.DoesNotContain(kit.Log, l => l.Contains("nothing']") && l.Contains("matches nothing"));
         set.Unload();
+    }
+
+    /// <summary>
+    /// A patch that matches nothing (not optional) is an error of the load, not of the first screen that asks for the document.
+    /// </summary>
+    [Fact]
+    public void APatchThatMatchesNothingFailsTheLoad()
+    {
+        var install = Path.Combine(kit.Root, "install");
+        Directory.CreateDirectory(Path.Combine(install, "game/settings"));
+        File.WriteAllText(Path.Combine(install, "game/settings/buildings.xml"), "<Buildings><Building name=\"bakery\"/></Buildings>");
+        var a = kit.Mod("a");
+        kit.File(a, "patches/10-bakery.xml", """
+            <Patch file="game/settings/buildings.xml">
+              <Remove xpath="//Building[@name='missing']"/>
+            </Patch>
+            """);
+        var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", install));
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "a" });
+        Assert.Empty(errors);
+        var e = Assert.Throws<ModLoadException>(() => ModSet.Load(kit.Host(vfs, new AssetLoaders()), order));
+        Assert.Contains(e.Diagnostics.Errors, d => d.ToString().Contains("[a]") && d.ToString().Contains("missing") && d.ToString().Contains("matches nothing"));
     }
 }

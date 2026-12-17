@@ -566,4 +566,88 @@ public sealed class VillageTests
         run.World.Execute(new ToggleGoodFlag(store.Id.Value, unchecked((int)PlankId)), 0);
         Assert.Empty(store.NeedGoods);
     }
+
+    /// <summary>
+    /// The neutral sacrifice modifiers of an index that is no slot are shared by every world, so they refuse writes; a
+    /// player's own table takes them.
+    /// </summary>
+    [Fact]
+    public void TheNeutralSacrificeModifiersAreReadOnly()
+    {
+        var sacrifices = Make().World.System<Core.Game.Sacrifices.SacrificeSystem>();
+        var neutral = sacrifices.Modifiers(-1);
+        Assert.True(neutral.ReadOnly);
+        Assert.Throws<InvalidOperationException>(() => neutral.SetValue("test.value", 2f));
+        Assert.Throws<InvalidOperationException>(() => neutral.RaiseValue("test.value", 2f));
+        Assert.Equal(1f, neutral.Value("test.value"));
+        var own = sacrifices.Modifiers(0);
+        Assert.False(own.ReadOnly);
+        own.SetValue("test.value", 2f);
+        Assert.Equal(2f, own.Value("test.value"));
+    }
+
+    /// <summary>
+    /// The worker slots stay compact (<c>Building.RemoveWorker</c>, the fix of the hole S 0055b470 leaves): random links and
+    /// unlinks on a bakery against a reference list that closes each hole, a save and load in the middle, and from there the
+    /// live and the loaded world take the same steps: equal slots, equal answers of the slot readers (<c>IsOccupied</c>, which
+    /// scans the first <c>WorkerCount</c> slots, and slot 0) and an equal checksum after every step and every later tick.
+    /// </summary>
+    [Fact]
+    public void TheWorkerSlotsStayCompactAndALoadedWorldAnswersAsTheLiveOne()
+    {
+        var run = Make();
+        var b = run.Place("bakeryNow", new MapPos(12, 12));
+        var settlers = run.World.System<SettlerSystem>();
+        var pool = new List<EntityId>();
+        for (int i = 0; i < 14; i++)
+        {
+            var s = settlers.CreateSettler(0, b.Entrance, run.Good("good_baker"), false)!;
+            if (i % 3 == 0) s.State = 0x23;                    // arrived: IsOccupied's answer depends on where it sits
+            pool.Add(s.Id);
+        }
+        var rng = new Random(1234);
+        var reference = new List<EntityId>();
+        Run? loaded = null;
+        Building? lb = null;
+
+        void Compare()
+        {
+            var expected = reference.Concat(Enumerable.Repeat(EntityId.None, b.WorkerSlots.Count - reference.Count)).ToArray();
+            Assert.Equal(expected, b.WorkerSlots.ToArray());
+            Assert.Equal(reference.Count, b.WorkerCount);
+            if (loaded is null) return;
+            Assert.Equal(b.WorkerSlots.ToArray(), lb!.WorkerSlots.ToArray());
+            Assert.Equal(b.WorkerCount, lb.WorkerCount);
+            Assert.Equal(run.Village.IsOccupied(b), loaded.Village.IsOccupied(lb));
+            Assert.Equal(settlers.ById(b.WorkerSlots[0])?.State, loaded.World.System<SettlerSystem>().ById(lb.WorkerSlots[0])?.State);
+            Assert.Equal(run.World.ComputeChecksum(), loaded.World.ComputeChecksum());
+        }
+
+        for (int step = 0; step < 400; step++)
+        {
+            if (step == 200)
+            {
+                var bytes = run.World.Save(run.World.CurrentClock);
+                loaded = new Run(World.Load(run.World.Catalog, run.World.Registry!, SaveGame.Parse(bytes, run.World.Registry!)));
+                lb = loaded.Village.ById(b.Id)!;
+                Compare();
+            }
+            bool add = reference.Count < b.WorkerSlots.Count && (reference.Count == 0 || rng.Next(100) < 55);
+            var free = pool.Where(id => !reference.Contains(id)).ToList();
+            var id = add ? free[rng.Next(free.Count)] : rng.Next(10) == 0 ? free[rng.Next(free.Count)] : reference[rng.Next(reference.Count)];
+            foreach (var (village, building) in loaded is null ? new[] { (run.Village, b) } : new[] { (run.Village, b), (loaded.Village, lb!) })
+                if (add) village.LinkWorker(building, id);
+                else village.UnlinkWorker(building, id);
+            if (add) reference.Add(id);
+            else reference.Remove(id);
+            Compare();
+        }
+        for (int tick = 0; tick < 50; tick++)
+        {
+            run.Tick();
+            loaded!.Tick();
+            Assert.Equal(run.World.ComputeChecksum(), loaded.World.ComputeChecksum());
+            Assert.Equal(b.WorkerSlots.ToArray(), lb!.WorkerSlots.ToArray());
+        }
+    }
 }

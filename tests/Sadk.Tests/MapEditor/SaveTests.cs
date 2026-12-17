@@ -217,6 +217,29 @@ public sealed class SaveTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// A save is one operation: when what is written beside the package fails, the old package stays whole and no staged file is
+    /// left; when it works, the package is the new one.
+    /// </summary>
+    [Fact]
+    public void AFailingSecondWriteLeavesTheOldPackage()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "sadk-save-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var file = EditorMaps.Write(folder, "old", [1, 2, 3]);
+            Assert.Throws<InvalidDataException>(() => EditorMaps.Write(folder, "old", [9, 9], () => throw new InvalidDataException("no s2m")));
+            Assert.Equal([1, 2, 3], File.ReadAllBytes(file));
+            Assert.Equal([file], Directory.GetFiles(folder));
+            EditorMaps.Write(folder, "old", [9, 9], () => { });
+            Assert.Equal([9, 9], File.ReadAllBytes(file));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>
     /// A map's name as a file name: the characters <c>GameFile_Save</c> replaces, and the two it leaves that Windows refuses.
     /// </summary>
     [Theory]
@@ -224,5 +247,10 @@ public sealed class SaveTests(ITestOutputHelper output) : IDisposable
     [InlineData("a/b:c*d?e<f>g\\h", "a_b_c_d_e_f_g_h")]
     [InlineData("quote\"pipe|", "quote_pipe_")]
     [InlineData("  dots... ", "dots")]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("Com3", "_Com3")]
+    [InlineData("console", "console")]
+    [InlineData("lpt10", "lpt10")]
     public void NamesAreSafeFileNames(string name, string expected) => Assert.Equal(expected, EditorMaps.Sanitize(name));
 }

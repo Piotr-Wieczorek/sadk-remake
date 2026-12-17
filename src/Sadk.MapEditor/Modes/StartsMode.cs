@@ -140,9 +140,7 @@ public sealed class StartsMode : EditorMode
         if (b.ButtonIndex == MouseButton.Right)
         {
             if (on < 0) return true;
-            BeginStroke("!core.mapeditor.starts.remove");
-            Context.Edit.RemoveStartPosition(Context.Edit.StartPositions[on]);
-            EndStroke();
+            if (!Stroke("!core.mapeditor.starts.remove", () => Context.Edit.RemoveStartPosition(Context.Edit.StartPositions[on]))) return true;
             Select(selected == on ? -1 : selected > on ? selected - 1 : selected);
             return true;
         }
@@ -151,9 +149,8 @@ public sealed class StartsMode : EditorMode
             Select(on);
             return true;
         }
-        BeginStroke("!core.mapeditor.starts.add");
-        int added = Context.Edit.AddStartPosition(p.Cell);
-        EndStroke();
+        int added = -1;
+        if (!Stroke("!core.mapeditor.starts.add", () => added = Context.Edit.AddStartPosition(p.Cell))) return true;
         if (added >= 0)
         {
             Select(added);
@@ -191,18 +188,14 @@ public sealed class StartsMode : EditorMode
     void Swap(int to)
     {
         if (selected < 0 || to == selected) return;
-        BeginStroke("!core.mapeditor.starts.number");
-        Context.Edit.SwapStartPositions(selected, to);
-        EndStroke();
+        if (!Stroke("!core.mapeditor.starts.number", () => Context.Edit.SwapStartPositions(selected, to))) return;
         Select(to);
     }
 
     void Recolour(int to)
     {
         if (selected < 0) return;
-        BeginStroke("!core.mapeditor.starts.colour");
-        Context.Edit.SetPlayerColour(selected, to);
-        EndStroke();
+        if (!Stroke("!core.mapeditor.starts.colour", () => Context.Edit.SetPlayerColour(selected, to))) return;
         dirty = true;
     }
 
@@ -210,9 +203,7 @@ public sealed class StartsMode : EditorMode
     void ChangeSlot(string text, Func<MapEditing, int, bool> change)
     {
         if (selected < 0) return;
-        BeginStroke(text);
-        change(Context.Edit, selected);
-        EndStroke();
+        if (!Stroke(text, () => change(Context.Edit, selected))) return;
         dirty = true;
     }
 

@@ -340,7 +340,21 @@ public sealed class AStar
     /// when there is only one); then one step in <c>dir</c>. A direction is kept as long as it still descends.
     /// </para>
     /// </summary>
+    /// <exception cref="InvalidOperationException">the found search does not descend to its end (<see cref="TryBuildPath"/>)</exception>
     public void BuildPath(List<GridCell> outPath, bool randomize, SimRandom rng)
+    {
+        if (!TryBuildPath(outPath, randomize, rng))
+            throw new InvalidOperationException($"no descent from {Query.From} to {Query.To}: BuildPath without a found path");
+    }
+
+    /// <summary>
+    /// <see cref="BuildPath"/>, false instead of a throw when the search does not descend to its end: a cell on the way
+    /// without a descent, or a walk longer than the grid has cells (the original divides by zero or walks on without a bound).
+    /// A found search always descends, unless a mod's step cost (<see cref="IAStarStepCost"/>) answered differently between
+    /// the searches that reached the cells; then the path is "not found". The draws made before the failure stay drawn, the
+    /// same on every machine.
+    /// </summary>
+    public bool TryBuildPath(List<GridCell> outPath, bool randomize, SimRandom rng)
     {
         outPath.Clear();
         var (from, to) = Query;
@@ -348,9 +362,9 @@ public sealed class AStar
         if (grid.Distance(to, from) == 1)
         {
             outPath.Add(to);
-            return;
+            return true;
         }
-        int dir = 0;
+        int dir = 0, guard = grid.Width * grid.Height;
         if (randomize) dir = (int)(rng.Next() % 6);
         var p = from;
         do
@@ -360,7 +374,7 @@ public sealed class AStar
             {
                 // the original divides by the count (randomised) or keeps the direction (not); either way an empty set
                 // means the search did not reach this cell
-                if (count == 0) throw new InvalidOperationException($"no descent from {p}: BuildPath without a found path");
+                if (count == 0) return false;
                 int pick = randomize ? (int)(rng.Next() % (uint)count) + 1 : 1;
                 for (int scan = 0; pick > 0 && scan < 6; scan++)
                     if ((mask & (1 << scan)) != 0)
@@ -371,8 +385,10 @@ public sealed class AStar
             }
             p = grid.Step(p, dir);
             outPath.Add(p);
+            if (--guard < 0) return false;
         }
         while (p != to);
+        return true;
     }
 
     /// <summary>

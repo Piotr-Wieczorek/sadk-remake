@@ -177,6 +177,12 @@ ships and the retired ones are replaced; `settings.xml`, `profiles/` and every o
 files back), starts the game again and ends. The next start removes `.update/` and says why an install failed. A game
 folder that is not writable cannot update itself: the box says so and offers the release page.
 
+*Trust model.* The updater trusts GitHub and the repository's account, nothing else: the release, its archives and their
+SHA-256 (`digest`) come from the same API answer over HTTPS, so the check catches a broken or cut download, not an archive
+replaced by someone who can publish to the repository. "Newer" compares the release's publication time with the time this
+build was packed (`build.json`), both GitHub's and the workflow's clocks. A signed manifest (a key in the game, the
+signature beside the archives) is needed before the updater may fetch from anywhere but the repository's own releases.
+
 ## Game
 
 Needs **Godot 4.7.2 (.NET build)** and the **.NET 10 SDK or newer**. On Windows: open Godot, *Import*, choose

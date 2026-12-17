@@ -112,6 +112,24 @@ public sealed partial class VillageSystem : IMapSectionSource
     }
 
     /// <summary>
+    /// The ground's part of the placement check of a map's building, the same for the map editor
+    /// (<see cref="Editing.MapEditing.CheckBuilding"/>) and a new game's map buildings (<see cref="PlaceMapBuildings"/>): the
+    /// anchor, every cell of the footprint and the entrance's flag cell in the map, and the ground taking a building of the
+    /// type wherever the player's land reaches (<see cref="GameQuery.AllOwnedBy"/>, the border allowed for a building that
+    /// brings its own land). The land and tribe rules are the editor's: at a new game's start a building may be placed before
+    /// its player's land reaches it.
+    /// </summary>
+    internal Editing.BuildingCheck CheckGround(BuildingDef d, int slot, MapPos cell)
+    {
+        var map = World.System<MapSystem>();
+        if (!map.InMap(cell) || !map.InMap(HexGrid.Step(cell, 1))) return Editing.BuildingCheck.OutsideMap;
+        foreach (var c in Footprint.Walk(cell, d.Size))
+            if (!map.InMap(c)) return Editing.BuildingCheck.OutsideMap;
+        return GameQuery.AllOwnedBy(map, slot).CanPlaceBuildingTypeAt(d, cell, slot, allowBorder: d.Military.TerritoryBuilding)
+            ? Editing.BuildingCheck.Ok : Editing.BuildingCheck.NoRoom;
+    }
+
+    /// <summary>
     /// A new game's buildings of the map, after the players and their start buildings: in the section's order, each through
     /// <see cref="PlaceBuilding"/> as batch editing places and staffs it (<see cref="PlaceBatchEdited"/>), on the ground as the map
     /// has it. One of a slot nobody plays is left out, and so is one on another building's cells. The order and the ids come from
@@ -129,16 +147,23 @@ public sealed partial class VillageSystem : IMapSectionSource
         foreach (var p in players.ActivePlayers) RecountStocks(p);
     }
 
-    // a building of the map's section on the ground as it is; null when another stands on its cells
+    // a building of the map's section on the ground as it is; null when another stands on its cells or the ground does not
+    // take it (CheckGround: a map edited elsewhere, or ground changed under it)
     Building? PlaceOfMap(Player owner, RegistryEntry type, MapPos cell, Placing how)
     {
         var map = World.System<MapSystem>();
-        foreach (var c in Footprint.Walk(cell, ((BuildingDef)type.Definition).Size))
+        var d = (BuildingDef)type.Definition;
+        foreach (var c in Footprint.Walk(cell, d.Size))
             if (map.InMap(c) && map.HasBits(c, GridBits.Building))
             {
                 Warn($"the map's building {type.Key} at {cell} stands on another one's cells: it is left out");
                 return null;
             }
+        if (CheckGround(d, owner.Index, cell) is var check and not Editing.BuildingCheck.Ok)
+        {
+            Warn($"the map's building {type.Key} at {cell} of player slot {owner.Index} does not fit the ground ({check}): it is left out");
+            return null;
+        }
         (placing, map.KeepsGround) = (how, true);
         try { return PlaceBuilding(owner, type, cell); }
         finally { (placing, map.KeepsGround) = (Placing.Play, false); }

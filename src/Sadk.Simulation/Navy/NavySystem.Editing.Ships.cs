@@ -31,7 +31,7 @@ public sealed partial class NavySystem
     {
         ships.Remove(s);
         shipById.Remove(s.Id);
-        World.Emit(s.Removed(RemoveReason.Removed));
+        World.Emit(s.Removed(RemoveReason.Detached));
         NumberShips();
     }
 
@@ -43,7 +43,7 @@ public sealed partial class NavySystem
         ships.Insert(Math.Clamp(index, 0, ships.Count), s);
         shipById[s.Id] = s;
         NumberShips();
-        World.Emit(s.Added(AddReason.Placed));
+        World.Emit(s.Added(AddReason.Reattached));
     }
 
     /// <summary>
@@ -54,8 +54,8 @@ public sealed partial class NavySystem
         foreach (var s in ships)
         {
             if (s.Owner != slot) continue;
-            World.Emit(s.Removed(RemoveReason.Removed));
-            World.Emit(s.Added(AddReason.Placed));
+            World.Emit(s.Removed(RemoveReason.Reannounced));
+            World.Emit(s.Added(AddReason.Reannounced));
         }
     }
 

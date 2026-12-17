@@ -105,16 +105,12 @@ public sealed class ModSource
 
     /// <summary>
     /// The rule of mods.md §2 over the mod's files (<see cref="OpenFiles"/>): the mod changes the simulation when it has
-    /// simulation code (a simulation assembly or simulation sources), a data-stage script
-    /// (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c> only
-    /// declares settings), XML definitions (<c>defs/*.xml</c>) or a Lua library under <c>scripts/</c> (map scripts of a match require them). The catalog
+    /// simulation code (a simulation assembly or simulation sources) or a file of a kind that affects the simulation
+    /// (<see cref="ModContentKinds"/>: a data-stage script, XML definitions, a Lua library under <c>scripts/</c>). The catalog
     /// (<see cref="ChangesSimulation"/>) and a loaded set's match set (<see cref="LoadedMod.ChangesSimulation"/>) both ask it.
     /// </summary>
     public bool ChangesSimulationIn(VfsLayer files) =>
-        Manifest.HasSimulationCode
-        || ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
-        || ModSet.DefinitionFiles(files).Any()
-        || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
+        Manifest.HasSimulationCode || files.Entries.Any(e => ModContentKinds.AffectsSimulation(e.Key));
 
     string? contentHash;
 
@@ -138,10 +134,10 @@ public sealed class ModSource
     }
 
     /// <summary>
-    /// The hash (SHA-256, hex) of the files of a mod that reach the simulation (mods.md §9.1): <c>mod.xml</c>, <c>data/</c>,
-    /// <c>defs/</c>, <c>scripts/</c>, the simulation assemblies, the sources of the simulation parts
-    /// (<see cref="SourceCompiler.FilesOf"/>) and the libraries in <c>bin/</c> that simulation code may load (not a declared
-    /// client assembly, nor a stale build of a source part). Client code and assets are left out: peers may differ in them.
+    /// The hash (SHA-256, hex) of the files of a mod that reach the simulation (mods.md §9.1): <c>mod.xml</c>, the files of
+    /// the kinds in the hash (<see cref="ModContentKinds"/>: <c>data/</c>, <c>defs/</c>, <c>scripts/</c> and the libraries in
+    /// <c>bin/</c> that simulation code may load, not a declared client assembly nor a stale build of a source part), the
+    /// simulation assemblies and the sources of the simulation parts (<see cref="SourceCompiler.FilesOf"/>). Client code and assets are left out: peers may differ in them.
     /// With <paramref name="clientCode"/> (a mod whose client code patches simulation code, mod-surface.md §3.2 P8) the client
     /// assemblies and the sources of the client parts are in it too.
     /// A source mod's hash is that of its sources: its build is deterministic (<see cref="SourceCompiler"/>), so the same
@@ -153,10 +149,8 @@ public sealed class ModSource
         var client = clientCode ? new HashSet<string>(StringComparer.Ordinal) : manifest.ClientAssemblies.Select(LogicalPath.Key).ToHashSet(StringComparer.Ordinal);
         var keys = new SortedSet<string>(StringComparer.Ordinal) { "mod.xml" };
         foreach (var e in files.Entries)
-            if (e.Key.StartsWith("data/", StringComparison.Ordinal) || e.Key.StartsWith("defs/", StringComparison.Ordinal)
-                || e.Key.StartsWith("scripts/", StringComparison.Ordinal)
-                || (e.Key.StartsWith("bin/", StringComparison.Ordinal) && e.Key.EndsWith(".dll", StringComparison.Ordinal) && e.Key.IndexOf('/', 4) < 0
-                    && !client.Contains(e.Key) && !parts.Contains(Path.GetFileNameWithoutExtension(e.Key))))
+            if (ModContentKinds.Of(e.Key) is { InHash: true } kind
+                && (kind != ModContentKinds.Libraries || (!client.Contains(e.Key) && !parts.Contains(Path.GetFileNameWithoutExtension(e.Key)))))
                 keys.Add(e.Key);
         foreach (var a in manifest.SimulationAssemblies) keys.Add(LogicalPath.Key(a));
         foreach (var part in manifest.SimulationSources)

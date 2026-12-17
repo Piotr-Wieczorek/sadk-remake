@@ -363,7 +363,7 @@ public sealed partial class OptionsScreen : Control
         }
         // a startup setting shows what the profile holds (the next load's value), which may differ from the running one
         var stored = startup ? GameMods.Profile.SettingValues.Where(v => v.Name == d.Name).Select(v => d.Parse(v.Value)).FirstOrDefault() : null;
-        var current = stored ?? settings.Value(d.Name);
+        var current = stored ?? settings.NextValue(d.Name);
         Control control;
         switch (d.Default)
         {
@@ -387,7 +387,7 @@ public sealed partial class OptionsScreen : Control
                     if (d.Parse(t) is { } v && d.Accepts(v)) Store(v);
                 }
                 edit.TextSubmitted += StoreText;
-                edit.FocusExited += () => { if (edit.Text != SettingValue.Format(settings.Value(d.Name))) StoreText(edit.Text); };
+                edit.FocusExited += () => { if (edit.Text != SettingValue.Format(settings.NextValue(d.Name))) StoreText(edit.Text); };
                 control = edit;
                 break;
         }

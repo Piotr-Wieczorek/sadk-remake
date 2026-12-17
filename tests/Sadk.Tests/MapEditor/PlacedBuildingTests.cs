@@ -170,6 +170,54 @@ public sealed class PlacedBuildingTests : IDisposable
     }
 
     /// <summary>
+    /// The editor's removal and its undo (detach, reattach) and a new player colour (announce again) carry their own reasons
+    /// (<see cref="RemoveReason.Detached"/>, <see cref="AddReason.Reattached"/>, <see cref="RemoveReason.Reannounced"/>,
+    /// <see cref="AddReason.Reannounced"/>), never a demolition or a placement, and the presentation's feed handles them in the
+    /// arm of a removal and a placement: the model goes and comes back.
+    /// </summary>
+    [Fact]
+    public void TheEditorsReasonsReachThePresentationAsARemovalAndAPlacement()
+    {
+        if (!MatchKit.Available) return;
+        var s = OpenWithTribes();
+        var edit = s.Edit;
+        var tribe = Tribes[0];
+        var start = edit.StartPositions[0];
+        var records = new List<EditRecord>();
+        var hq = Add(edit, Headquarters(tribe), 0, Site(edit, Headquarters(tribe), 0, start), records);
+        var feed = new Core.Game.Rendering.Buildings.SimulationBuildings(_ => Godot.Colors.White);
+        foreach (var e in s.World.TakeEvents()) feed.Apply(e);
+        Assert.Equal(1, feed.Count);
+
+        edit.Begin("remove");
+        Assert.True(edit.Remove(hq));
+        var removed = edit.End();
+        var detached = s.World.TakeEvents();
+        Assert.Contains(detached, e => e is BuildingRemoved { Reason: RemoveReason.Detached } r && r.Id == hq);
+        Assert.Contains(detached, e => e is EntityRemoved { Kind.Name: "flag", Reason: RemoveReason.Detached });
+        Assert.DoesNotContain(detached, e => e is EntityRemoved { Reason: RemoveReason.Removed });
+        foreach (var e in detached) feed.Apply(e);
+        Assert.Equal(0, feed.Count);
+
+        edit.Undo(removed);
+        var reattached = s.World.TakeEvents();
+        Assert.Contains(reattached, e => e is BuildingAdded { Reason: AddReason.Reattached } a && a.Id == hq);
+        Assert.DoesNotContain(reattached, e => e is EntityAdded { Reason: AddReason.Placed });
+        foreach (var e in reattached) feed.Apply(e);
+        Assert.Equal(1, feed.Count);
+
+        edit.Begin("colour");
+        Assert.True(edit.SetPlayerColour(0, 3) || edit.SetPlayerColour(0, 4));
+        edit.End();
+        var again = s.World.TakeEvents();
+        Assert.Contains(again, e => e is BuildingRemoved { Reason: RemoveReason.Reannounced } r && r.Id == hq);
+        Assert.Contains(again, e => e is BuildingAdded { Reason: AddReason.Reannounced } a && a.Id == hq);
+        Assert.DoesNotContain(again, e => e is EntityRemoved { Reason: RemoveReason.Removed } or EntityAdded { Reason: AddReason.Placed });
+        foreach (var e in again) feed.Apply(e);
+        Assert.Equal(1, feed.Count);
+    }
+
+    /// <summary>
     /// The exported map part with buildings is that of the same map with the same ground and no building, and the world keeps its
     /// own; the buildings are in their section, and an opened map has them again.
     /// </summary>

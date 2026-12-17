@@ -110,7 +110,19 @@ public abstract class EditorMode : IEditorMode
     protected bool Stroke(string name, Action change)
     {
         BeginStroke(name);
-        try { change(); }
+        if (!Guarded(name, change)) return false;
+        EndStroke();
+        return true;
+    }
+
+    /// <summary>
+    /// Runs one application of a held tool (its Apply, once per place the pointer reaches) inside the stroke that is open. An
+    /// application that fails takes back the whole stroke, closes it, and the status bar says so, as <see cref="Stroke"/> does;
+    /// false then, and the mode drops its held button so the next press opens a stroke of its own.
+    /// </summary>
+    protected bool Guarded(string name, Action apply)
+    {
+        try { apply(); }
         catch (Exception e)
         {
             if (Context.Edit.Open is not null) Context.Edit.Undo(Context.Edit.End());
@@ -118,7 +130,6 @@ public abstract class EditorMode : IEditorMode
             Context.Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.failed"), e.Message));
             return false;
         }
-        EndStroke();
         return true;
     }
 

@@ -24,7 +24,9 @@ public sealed partial class AiPlayer
     /// <summary>
     /// The base tasks (<see cref="AiTaskNames.Base"/>) as the mod set registers them, and the tasks the profile adds
     /// (<see cref="AiProfileDef.Tasks"/>) after the base task each names (<see cref="AiTaskAttribute.After"/>; the last
-    /// without one). The load checked the profile's names; a task anchored on no base task throws.
+    /// without one). The load checked the profile's names and anchors (<see cref="AiTaskNames.Check"/>), so a mod's
+    /// misconfiguration stops the load, not the match; a task the load knew that this match does not register (its match
+    /// setting switched it off) does not run.
     /// </summary>
     TaskSchedule Schedule() =>
         schedule is not null && ReferenceEquals(schedule.Profile, Profile) ? schedule : schedule = BuildSchedule();
@@ -38,10 +40,11 @@ public sealed partial class AiPlayer
         var after = AiTaskNames.Base.Select(_ => new List<(IAiTask, SlotUse)>()).ToArray();
         foreach (var use in Profile?.Tasks ?? (IEnumerable<SlotUse>)Array.Empty<SlotUse>())
         {
-            if (registry is null || !registry.TryGet(use.Use, out var registered) || registered.Instance is not IAiTask task)
-                throw new InvalidOperationException($"the computer player task '{use.Use}' is registered by no mod of the set");
+            // switched off for this match (the load checked that the set registers it)
+            if (registry is null || !registry.TryGet(use.Use, out var registered) || registered.Instance is not IAiTask task) continue;
             var anchor = registered.Type.GetCustomAttribute<AiTaskAttribute>()?.After ?? AiTaskNames.Base[^1];
             int at = IndexOf(anchor);
+            // the load refuses an anchor that is no base task; a catalog built past the load (a test's) is a programming error
             if (at < 0)
                 throw new InvalidOperationException($"the computer player task '{use.Use}' runs after '{anchor}', which is no base task ({string.Join(", ", AiTaskNames.Base)})");
             after[at].Add((task, use));

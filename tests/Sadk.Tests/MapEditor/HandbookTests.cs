@@ -97,15 +97,17 @@ public sealed partial class HandbookTests
     }
 
     /// <summary>
-    /// The player's language picks the page: German for German, English for anything else.
+    /// The player's locale picks the page through a chain: the locale, its language, then English; a mod's third language is found.
     /// </summary>
     [Theory]
-    [InlineData("de", "de")]
-    [InlineData("de-AT", "de")]
+    [InlineData("de", "de,en")]
+    [InlineData("de-AT", "de-at,de,en")]
+    [InlineData("pt_BR", "pt-br,pt,en")]
     [InlineData("en", "en")]
-    [InlineData("fr", "en")]
+    [InlineData("fr", "fr,en")]
     [InlineData("", "en")]
-    public void TheLanguagePicksThePage(string player, string page) => Assert.Equal(page, Handbook.PageLanguage(player));
+    public void TheLocalePicksThePageThroughAChain(string player, string chain) =>
+        Assert.Equal(chain, string.Join(',', Handbook.PageLanguages(player)));
 
     /// <summary>
     /// Every picture the script takes is used by the English page (none is left over).

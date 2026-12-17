@@ -57,9 +57,9 @@ public static class AiTaskNames
         new[] { Arrangement, Selection, Cells, Expansion, Military, Construction, Destruction, NeedCreation, Economy, Conquered, Sacrifices };
 
     /// <summary>
-    /// The load's check of the profiles' tasks: each names a task some mod of the set registers, once per profile, and the task
-    /// accepts its parameters (<see cref="ISlotUseCheck.CheckParameters"/>); a base task is not named (it runs for every
-    /// player). A set without the registry (no core.game) runs no computer players, so it checks nothing.
+    /// The load's check of the profiles' tasks: each names a task some mod of the set registers, once per profile, the base
+    /// task it runs after is one (<see cref="IAiTaskOrder.After"/>), and the task accepts its parameters
+    /// (<see cref="ISlotUseCheck.CheckParameters"/>); a base task is not named (it runs for every player). A set without the registry (no core.game) runs no computer players, so it checks nothing.
     /// </summary>
     public static void Check(Registry.Registry registry, NamedImplementations named, Diagnostics diagnostics)
     {
@@ -85,6 +85,10 @@ public static class AiTaskNames
                     diagnostics.Error(e.Owner, $"unknown computer player task '{use.Use}'", e.ToString());
                     continue;
                 }
+                // the base task an added task runs after (IAiTaskOrder, core.game's AiTaskAttribute) is one of Base
+                if (named.Registry(Registry)!.TryGet(use.Use, out var registered)
+                    && registered.Type.GetCustomAttributes(false).OfType<IAiTaskOrder>().FirstOrDefault()?.After is { } after && !Base.Contains(after))
+                    diagnostics.Error(e.Owner, $"the computer player task '{use.Use}' runs after '{after}', which is no base task ({string.Join(", ", Base)})", e.ToString());
                 IEnumerable<string> problems;
                 try { problems = task.CheckParameters(use, registry).ToList(); }
                 catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
@@ -92,4 +96,17 @@ public static class AiTaskNames
             }
         }
     }
+}
+
+/// <summary>
+/// Where an added computer player task runs (core.game's <c>AiTaskAttribute</c>): after the base task <see cref="After"/>
+/// names (<see cref="AiTaskNames.Base"/>), after the last when null. The load checks it (<see cref="AiTaskNames.Check"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IAiTaskOrder
+{
+    /// <summary>
+    /// The base task after which the task runs; null: after the last.
+    /// </summary>
+    string? After { get; }
 }

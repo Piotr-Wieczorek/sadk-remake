@@ -77,11 +77,13 @@ public sealed class FillMode : EditorMode
             Context.Say("!core.mapeditor.fill.outside");
             return true;
         }
-        Context.BeginEdit("!core.mapeditor.mode.fill");
         int placed = 0;
-        foreach (var place in Places(Context.Map, cells, section.OnVertices))
-            if (ObjectTools.Draw(Context) && section.Place(Context, entry, place, Context.Objects.Replace)) placed++;
-        Context.EndEdit();
+        if (!Stroke("!core.mapeditor.mode.fill", () =>
+            {
+                foreach (var place in Places(Context.Map, cells, section.OnVertices))
+                    if (ObjectTools.Draw(Context) && section.Place(Context, entry, place, Context.Objects.Replace)) placed++;
+            }))
+            return true;
         Context.Say(string.Format(Locale.Fetch("!core.mapeditor.fill.done"), cells.Count, placed));
         return true;
     }

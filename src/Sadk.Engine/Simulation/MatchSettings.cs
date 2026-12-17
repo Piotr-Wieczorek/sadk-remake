@@ -30,7 +30,7 @@ public sealed class MatchSettings
     }
 
     /// <summary>
-    /// The match settings of a mod set with the settings' current values (<see cref="ModSettings.Value"/>: the profile's, which
+    /// The match settings of a mod set with the settings' current values (<see cref="ModSettings.MatchDefault"/>: the profile's, which
     /// a new match starts with), or with their declared defaults (<paramref name="defaults"/>: a save or a log that records none).
     /// None without <paramref name="settings"/>.
     /// </summary>
@@ -39,7 +39,7 @@ public sealed class MatchSettings
         var declared = settings?.OfScope(SettingScope.Match).ToList() ?? new List<SettingDeclaration>();
         var m = new MatchSettings(declared);
         if (!defaults)
-            foreach (var d in declared) m.values[d.Name] = settings!.Value(d.Name);
+            foreach (var d in declared) m.values[d.Name] = settings!.MatchDefault(d.Name);
         return m;
     }
 

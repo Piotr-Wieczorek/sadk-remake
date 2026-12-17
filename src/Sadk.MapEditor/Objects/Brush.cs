@@ -303,7 +303,7 @@ public sealed class BrushStore
     /// </summary>
     public static BrushStore Load(VirtualFileSystem vfs, Registry registry, string folder, Action<string> log)
     {
-        var store = new BrushStore(folder);
+        var store = new BrushStore(folder) { log = log };
         foreach (var e in vfs.EnumerateFiles().Where(e => e.Path.StartsWith(ModFolder, StringComparison.OrdinalIgnoreCase)
                                                           && e.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Path, StringComparer.Ordinal))
             store.Read(() => vfs.Open(e), e.Path, BrushSource.Mod, log);
@@ -311,13 +311,7 @@ public sealed class BrushStore
             foreach (var f in Directory.GetFiles(folder, "*.xml").OrderBy(f => f, StringComparer.Ordinal))
                 store.Read(() => File.OpenRead(f), f, BrushSource.User, log);
         foreach (var b in store.brushes.Where(b => store.IsOwn(b) && !FitsName(b)).ToList())
-        {
-            try { store.Save(b); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                log($"core.mapeditor: the brush {b.Id} could not be renamed after its name: {e.Message}");
-            }
-        }
+            store.Save(b);
         return store;
     }
 
@@ -381,10 +375,17 @@ public sealed class BrushStore
         b.Source = BrushSource.User;
         string old = b.Id;
         if (IsOwn(b) && !FitsName(b)) b.Id = FreeId(b.Name, b);
-        Directory.CreateDirectory(Folder);
         string file = FileOf(b.Id);
-        new XDocument(b.ToXml()).Save(file);
-        if (files.Remove(old, out var before) && !SamePath(before, file) && File.Exists(before)) File.Delete(before);
+        if (!TryWrite("save", file, () =>
+            {
+                Directory.CreateDirectory(Folder);
+                new XDocument(b.ToXml()).Save(file);
+                if (files.Remove(old, out var before) && !SamePath(before, file) && File.Exists(before)) File.Delete(before);
+            }))
+        {
+            b.Id = old;
+            return;
+        }
         files[b.Id] = file;
         if (old != b.Id)
         {
@@ -397,21 +398,50 @@ public sealed class BrushStore
 
     /// <summary>
     /// Deletes the user's brush: its file goes; a copy of an original or a mod's brush gives way to that brush again. False for an
-    /// original or a mod's brush the user has not changed.
+    /// original or a mod's brush the user has not changed, and when the file cannot be deleted (the brush stays, the reason is
+    /// logged).
     /// </summary>
     public bool Delete(Brush b)
     {
         if (b.Source != BrushSource.User) return false;
-        var file = files.Remove(b.Id, out var read) ? read : FileOf(b.Id);
-        if (File.Exists(file)) File.Delete(file);
+        var file = files.TryGetValue(b.Id, out var read) ? read : FileOf(b.Id);
+        if (!TryWrite("delete", file, () =>
+            {
+                if (File.Exists(file)) File.Delete(file);
+            }))
+            return false;
+        files.Remove(b.Id);
         int at = brushes.IndexOf(b);
-        if (pristine.TryGetValue(b.Id, out var below)) brushes[at] = below.Copy(below.Id, below.Name, below.Source);
-        else brushes.RemoveAt(at);
+        if (at >= 0)
+        {
+            if (pristine.TryGetValue(b.Id, out var below)) brushes[at] = below.Copy(below.Id, below.Name, below.Source);
+            else brushes.RemoveAt(at);
+        }
         Changed?.Invoke();
         return true;
     }
 
-    string FileOf(string id) => Path.Combine(Folder, string.Concat(id.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)) + ".xml");
+    // the one place the store writes its folder: an IO or permission failure is logged (the status bar's line of the log callback)
+    // and answered with false, never thrown into the interface
+    bool TryWrite(string what, string file, Action write)
+    {
+        try
+        {
+            write();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            log($"core.mapeditor: the brush file {file} could not be {what}d: {e.Message}");
+            return false;
+        }
+    }
+
+    Action<string> log = _ => { };
+
+    static readonly char[] InvalidNameChars = Path.GetInvalidFileNameChars();
+
+    string FileOf(string id) => Path.Combine(Folder, string.Concat(id.Select(ch => InvalidNameChars.Contains(ch) ? '_' : ch)) + ".xml");
 
     static bool SamePath(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b),
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

@@ -17,6 +17,11 @@ public sealed record ReleaseAsset(string Name, Uri Url, long Size, string? Sha25
 
 /// <summary>
 /// A release on GitHub, as its REST API describes it (<c>GET /repos/{owner}/{name}/releases/latest</c>).
+/// <para>
+/// Trust: the archives' SHA-256 come from the same answer as their addresses, so they protect against a broken download, not
+/// against a replaced archive; the updater trusts GitHub and the repository's account (docs/development.md "Updates",
+/// trust model). Fetching from anywhere else needs a signed manifest first.
+/// </para>
 /// </summary>
 /// <param name="Tag">its tag</param>
 /// <param name="Published">when it was published</param>

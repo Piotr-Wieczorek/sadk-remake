@@ -10,6 +10,45 @@ namespace Sadk.Tests.Simulation.Kernels;
 /// </summary>
 public sealed class AStarTests
 {
+    // a mod's step cost that flips its answer between asks: every second answer is 0, so neighbours can end with the same cost
+    // and the found search does not descend to its end; with zeroOnly every answer is 0
+    sealed class FlippingStepCost(bool zeroOnly) : IAStarStepCost
+    {
+        int asks;
+
+        public bool CanSearch(AStarQuery query, int arg) => true;
+
+        public void PrepareSearch(AStarQuery query) { }
+
+        public int GetStepCost(AStarQuery query, GridCell a, GridCell b, int arg) => zeroOnly || asks++ % 2 == 1 ? 0 : 3;
+    }
+
+    /// <summary>
+    /// A found search whose costs do not descend to its end (a mod's step cost that answers 0, or flips between asks) builds no
+    /// path: <see cref="AStar.TryBuildPath"/> answers false, within as many steps as the grid has cells, instead of dividing by
+    /// zero or walking on; <see cref="AStar.BuildPath"/> keeps its throw for the callers that rely on a found path.
+    /// </summary>
+    [Fact]
+    public void AStepCostThatFlipsItsAnswerGivesNoPathInsteadOfAThrow()
+    {
+        var w = new KernelWorld(width: 12, height: 12);
+        var search = w.Walk.FreePaths.Search;
+        var path = new List<GridCell>();
+        Assert.Equal(AStarState.Found, search.FindPath(new GridCell(1, 1), new GridCell(8, 6), new FlippingStepCost(zeroOnly: true), 0));
+        Assert.False(search.TryBuildPath(path, true, w.Random));
+        Assert.Throws<InvalidOperationException>(() => search.BuildPath(path, false, w.Random));
+        // flipping: a path is built or none is, never a throw or an endless walk
+        for (int y = 2; y < 10; y++)
+        {
+            if (search.FindPath(new GridCell(1, 1), new GridCell(9, y), new FlippingStepCost(zeroOnly: false), 0) != AStarState.Found) continue;
+            if (search.TryBuildPath(path, true, w.Random))
+            {
+                Assert.Equal(new GridCell(1, 1), path[0]);
+                Assert.Equal(new GridCell(9, y), path[^1]);
+            }
+        }
+    }
+
     [Fact]
     public void AnOpenFieldPathByHand()
     {

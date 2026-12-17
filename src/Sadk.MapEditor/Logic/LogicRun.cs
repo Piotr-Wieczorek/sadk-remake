@@ -362,11 +362,11 @@ public sealed class LogicResult
 public static class LogicEngine
 {
     /// <summary>
-    /// Runs the list inside the open edit of <see cref="LogicRun.Edit"/>. When every condition of the list is one of the base
-    /// game's, which read the grid bits and ground resources only through the run's maps (<see cref="LogicRun.Live"/> brings
+    /// Runs the list inside the open edit of <see cref="LogicRun.Edit"/>. When every condition of the list (and of their children) says
+    /// <see cref="ILogicCondition.ReadsOnlyThroughRunMaps"/>, as the base game's do, reading the grid bits and ground resources only through the run's maps (<see cref="LogicRun.Live"/> brings
     /// them up to date), the heights' water and shore bits are deferred over the whole run (<see cref="MapEditing.DeferWater"/>),
-    /// and brought up to date before every operation that is not one of the base game's height operations: the result is the
-    /// vertex-by-vertex one, many times faster over a large Where. A list with a mod's condition runs without deferring.
+    /// and brought up to date before every operation that is not <see cref="ILogicOperation.WritesHeightsOnly"/>: the result is the
+    /// vertex-by-vertex one, many times faster over a large Where. A list with a condition that does not say so (a mod's, by default, or a child of Neighbours that does not) runs without deferring.
     /// </summary>
     public static LogicResult Run(LogicRun run, LogicRuleList list)
     {
@@ -377,8 +377,7 @@ public static class LogicEngine
             result.Changed.Add(new List<LogicPlace>());
             rules.Add(Compile(run, list.Rules[r], r, result.Problems));
         }
-        var own = typeof(LogicEngine).Assembly;
-        bool defer = rules.All(r => r is not { } rule || rule.If.All(c => c.GetType().Assembly == own));
+        bool defer = rules.All(r => r is not { } rule || rule.If.All(ReadsOnlyThroughRunMaps));
         using var water = defer ? run.Edit.DeferWater() : null;
         foreach (var place in run.Places())
             for (int r = 0; r < rules.Count; r++)
@@ -391,7 +390,7 @@ public static class LogicEngine
                 bool changed = false;
                 foreach (var op in rule.Do)
                 {
-                    if (op is not IHeightOnlyOperation) run.Edit.FlushWater();
+                    if (!op.WritesHeightsOnly) run.Edit.FlushWater();
                     changed |= op.Run(run, place);
                 }
                 if (changed) result.Changed[r].Add(place);
@@ -400,18 +399,27 @@ public static class LogicEngine
         return result;
     }
 
+    static bool ReadsOnlyThroughRunMaps(ILogicCondition c) => c.ReadsOnlyThroughRunMaps && c.Children.All(ReadsOnlyThroughRunMaps);
+
     /// <summary>
     /// A condition step made for a run; null with a problem when its type is unknown or not of the grid.
     /// </summary>
-    public static ILogicCondition? Condition(LogicRun run, LogicStep step, int salt, List<string> problems)
+    public static ILogicCondition? Condition(LogicRun run, LogicStep step, int salt, List<string> problems) =>
+        Condition(run.Catalog, run.Grid, step, salt, problems);
+
+    /// <summary>
+    /// A condition step made for a catalog and grid, before any run exists (a condition that holds a child compiles it so the run
+    /// can ask the child's <see cref="ILogicCondition.ReadsOnlyThroughRunMaps"/>).
+    /// </summary>
+    public static ILogicCondition? Condition(LogicCatalog catalog, LogicGrid grid, LogicStep step, int salt, List<string> problems)
     {
-        var type = run.Catalog.Condition(step.Type);
-        if (type is null || type.Grid is { } g && g != run.Grid)
+        var type = catalog.Condition(step.Type);
+        if (type is null || type.Grid is { } g && g != grid)
         {
             problems.Add(type is null ? $"unknown condition '{step.Type}'" : $"the condition '{step.Type}' does not work on this grid");
             return null;
         }
-        return type.Compile(step, new LogicCompile(run.Catalog, run.Grid, salt));
+        return type.Compile(step, new LogicCompile(catalog, grid, salt));
     }
 
     static (ILogicCondition[], bool[], ILogicOperation[], bool, bool)? Compile(LogicRun run, LogicRule rule, int index, List<string> problems)
@@ -441,9 +449,3 @@ public static class LogicEngine
 
     static int Salt(int rule, int step) => rule * 7919 + step * 104729 + 1;
 }
-
-/// <summary>
-/// A base game's operation that writes only heights (<see cref="MapEditing.SetHeight"/>) and reads only heights: inside a run
-/// whose water and shore bits are deferred, none are brought up to date before it.
-/// </summary>
-internal interface IHeightOnlyOperation;

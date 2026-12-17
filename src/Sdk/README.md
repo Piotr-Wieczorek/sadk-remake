@@ -538,7 +538,11 @@ with a client side keeps that side's state in its client code: nodes, its HUD, `
 Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
 themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
 simulation only by commands, which every machine runs at the same tick. The engine helps: a mod's simulation assembly
-may not reference Godot, and simulation code sees startup and match settings, never `User` ones.
+may not reference Godot, and simulation code sees startup and match settings, never `User` ones. A match setting is read
+from the match (`World.MatchSettings`, or a `[MatchSetting]` property), never through `ctx.Settings`: `Get` and `Value`
+throw for one, since the profile's value differs between machines; `ctx.Settings.GetMatchDefault<T>(name)` is the value
+the next match starts with (a setup screen's). Your settings are named `<your mod id>.<name>`; a dotted name in another
+mod's namespace is refused.
 
 **Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
 named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
@@ -2659,12 +2663,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`,
   `AnimalDef`, `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`,
   `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`,
-  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`,
-  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
-  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`,
-  `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`,
-  `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`,
-  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
+  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `IAiTaskOrder` (since 0.3), `MilitaryConfigDef`,
+  `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`,
+  `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`,
+  `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`,
+  `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`,
+  `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,
@@ -2673,11 +2677,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
 - `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `MapGate` (since 0.3),
-  `MapOutlook` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModSettings.Bool`, `ModSettings.Changed`,
-  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
-  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SetHandover` (since 0.3),
-  `SettingScope`
+  `MapOutlook` (since 0.3), `ModContentKind` (since 0.3), `ModContentKinds` (since 0.3), `ModContext`,
+  `ModPack` (since 0.3), `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`,
+  `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3),
+  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`,
+  `ModSettings.Set`, `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`,
+  `NamedRegistry<T>`, `SetHandover` (since 0.3), `SettingScope`
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,

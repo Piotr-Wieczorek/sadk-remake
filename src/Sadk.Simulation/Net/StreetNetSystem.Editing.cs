@@ -18,7 +18,7 @@ public sealed partial class StreetNetSystem
         flagsByPlayer[flag.Owner].Remove(flag);
         flagById[flag.Owner].Remove(flag.Id);
         flags.Remove(flag.Id);
-        World.Emit(flag.Removed(RemoveReason.Removed));
+        World.Emit(flag.Removed(RemoveReason.Detached));
         if (map.ObjectAt(flag.Cell, CellLayer.Flag) == flag.Id) map.ClearObject(flag.Cell, CellLayer.Flag);
     }
 
@@ -28,7 +28,7 @@ public sealed partial class StreetNetSystem
     internal void ReattachFlag(Flag flag)
     {
         RegisterFlag(flag);
-        World.Emit(flag.Added(AddReason.Placed));
+        World.Emit(flag.Added(AddReason.Reattached));
         World.System<MapSystem>().SetObject(flag.Cell, CellLayer.Flag, flag.Id);
     }
 
@@ -37,7 +37,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     internal void AnnounceAgain(Flag flag)
     {
-        World.Emit(flag.Removed(RemoveReason.Removed));
-        World.Emit(flag.Added(AddReason.Placed));
+        World.Emit(flag.Removed(RemoveReason.Reannounced));
+        World.Emit(flag.Added(AddReason.Reannounced));
     }
 }

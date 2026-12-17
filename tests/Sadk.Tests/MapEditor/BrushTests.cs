@@ -120,6 +120,40 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(("mymod.rocks", BrushSource.Mod, BrushForm.Spread, 3f), (b.Id, b.Source, b.Form, b.Entries[0].Weight));
     }
 
+    /// <summary>
+    /// A user folder that cannot be written: Create, Save and Delete log the reason and do not throw into the interface, and a
+    /// delete that fails leaves the brush as it was.
+    /// </summary>
+    [Fact]
+    public void AFolderThatCannotBeWrittenIsLoggedNotThrown()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var user = Path.Combine(folder, "user");
+        var lines = new List<string>();
+        var store = BrushStore.Load(new VirtualFileSystem(), new Sadk.Engine.Registry.Registry(), user, lines.Add);
+        var made = store.Create("Stones");
+        Assert.Single(Directory.GetFiles(user, "*.xml"));
+        var mode = File.GetUnixFileMode(user);
+        File.SetUnixFileMode(user, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var other = store.Create("Other");
+            Assert.NotEmpty(lines);
+            made.Name = "Renamed";
+            store.Save(made);
+            Assert.False(store.Delete(made));
+            Assert.Same(made, store.Get(made.Id));
+            Assert.Single(Directory.GetFiles(user, "*.xml"));
+            Assert.NotNull(other);
+        }
+        finally
+        {
+            File.SetUnixFileMode(user, mode);
+        }
+        Assert.True(store.Delete(made));
+        Assert.Null(store.Get(made.Id));
+    }
+
     static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 
     static BrushStore Empty(string folder, VirtualFileSystem? vfs = null) =>

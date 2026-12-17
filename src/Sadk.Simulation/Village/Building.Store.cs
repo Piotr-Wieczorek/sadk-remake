@@ -143,7 +143,7 @@ public sealed partial class Building
         FinePos = Cell.SampleVertex;
         Ticker.LoadFrom(r);
         LoadDepot(r, links);
-        r.Section("VillageWorkers", 0);                         // Workers::Load S 0055b6f0: the holes are closed
+        r.Section("VillageWorkers", 0);                         // Workers::Load S 0055b6f0: the slots compact, as RemoveWorker keeps them
         int workers = r.Int32();
         if (workers < 0 || workers > workerSlots.Length) throw r.Fail($"a building with {workers} workers");
         Array.Fill(workerSlots, EntityId.None);

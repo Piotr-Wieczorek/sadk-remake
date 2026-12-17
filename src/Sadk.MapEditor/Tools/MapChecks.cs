@@ -1,3 +1,4 @@
+using Core.Game.Editing;
 using Core.Game.Map;
 using Sadk.Engine;
 using Sadk.Engine.Content;
@@ -155,7 +156,7 @@ public static class MapChecks
     /// bits <c>NResources::System::RemoveAnimalsOnBlockedCells</c> S 0053f4a0 tests before the original writes a map
     /// (<c>GameFile_ResetWorldForMapExport</c> S 005aa150).
     /// </summary>
-    public const uint AnimalBlockingBits = 0x1 | 0x40 | 0x100 | 0x400;
+    public static readonly uint AnimalBlockingBits = GridBits.Blocked | GridBits.Cliff | GridBits.Building | GridBits.LogicObject;
 
     /// <summary>
     /// Every registered check over the map, in their order; a check that throws is reported as an error of its own.
@@ -167,8 +168,9 @@ public static class MapChecks
         {
             if (check.Format is { } format && format != input.Format) continue;
             try { problems.AddRange(check.Run(input)); }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException or KeyNotFoundException or NullReferenceException)
+            catch (Exception e)
             {
+                // a check is mod code: whatever it throws is a problem of its own, named by the check's id
                 problems.Add(new MapProblem(ProblemLevel.Error, T("!core.mapeditor.check.failed", check.Id, e.Message), null));
             }
         }
@@ -329,15 +331,13 @@ public static class MapChecks
     {
         var map = input.Grid;
         var world = input.World;
+        // the placement's own rules, asked of what stands there (MapEditing.WhyNotDeposit, WhyNotAnimal)
+        var rules = new MapEditing(world);
         foreach (var d in Entities(world, map, EntityKind.Deposit))
         {
             var cell = d.Cell;
             if (!map.InMap(cell)) continue;
-            string? reason = map.HasBits(cell, GridBits.Water) ? "!core.mapeditor.check.depositwater"
-                : map.InVertexGrid(d.FinePos) && map.HeightAt(d.FinePos) < map.WaterLevel ? "!core.mapeditor.check.depositunderwater"
-                : map.HasBits(cell, GridBits.Cliff) ? "!core.mapeditor.check.depositcliff"
-                : BlockingTexture(input, cell) ? "!core.mapeditor.check.depositblockedtexture"
-                : null;
+            string? reason = rules.WhyNotDeposit(cell, d.Type?.Definition as DepositDef, d.FinePos) is { } why ? "!core.mapeditor.check.deposit" + why : null;
             if (reason is not null)
                 yield return new MapProblem(ProblemLevel.Warning, T(reason, NameOf(input, d, BaseKinds.Deposit), cell.X, cell.Y, PatternName(input, cell)), cell)
                     { Fix = MapFix.Remove(d.Id) };
@@ -346,11 +346,7 @@ public static class MapChecks
         {
             var cell = a.Cell;
             if (!map.InMap(cell)) continue;
-            string? reason = map.HasBits(cell, GridBits.Water) ? "!core.mapeditor.check.animalwater"
-                : map.HasBits(cell, GridBits.Cliff) ? "!core.mapeditor.check.animalcliff"
-                : BlockingTexture(input, cell) ? "!core.mapeditor.check.animalblockedtexture"
-                : (map.GridStateAt(cell) & AnimalBlockingBits) != 0 ? "!core.mapeditor.check.animalblocked"
-                : null;
+            string? reason = rules.WhyNotAnimal(cell) is { } why ? "!core.mapeditor.check.animal" + why : null;
             if (reason is not null)
                 yield return new MapProblem(ProblemLevel.Warning, T(reason, NameOf(input, a, BaseKinds.Animal), cell.X, cell.Y, PatternName(input, cell)), cell)
                     { Fix = MapFix.Remove(a.Id) };
@@ -375,9 +371,6 @@ public static class MapChecks
     }
 
     // a cell's texture blocks (pa_setBlocked: the water, the border, the swamp's water)
-    static bool BlockingTexture(MapCheckInput input, MapPos cell) =>
-        input.Registry.TryGetById(BaseKinds.Pattern, input.Grid.PatternAt(cell), out var p) && p.Definition is PatternDef { Blocked: true };
-
     static string NameOf(MapCheckInput input, IEntityView o, string kind) =>
         o.Type is { } type ? MapDataLayers.Name(input.Registry, kind, type.Id) : "?";
 

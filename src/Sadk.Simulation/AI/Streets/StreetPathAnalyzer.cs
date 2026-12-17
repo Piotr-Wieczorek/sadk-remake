@@ -177,11 +177,11 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
     /// <c>NMap::AStar::GetPathStepCount</c> S 00676a90 after a found search: the steps from <c>From</c> to <c>To</c>, each in the
     /// lowest descending direction (the previous direction when none descends); 1 for neighbouring ends.
     /// </summary>
+    /// <returns>the step count; −1 when the walk does not reach <c>To</c> (<see cref="WalkPath"/>)</returns>
     public int PathStepCount()
     {
         int steps = 0;
-        WalkPath((_, _) => steps++);
-        return steps;
+        return WalkPath((_, _) => steps++) ? steps : -1;
     }
 
     /// <summary>
@@ -189,20 +189,28 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
     /// float32 sum of <c>Movement_GetRoundTripCostBetweenCells</c> S 0052e320 (the street length term of
     /// <see cref="StreetLength.StepTerm"/>) per step, truncated once.
     /// </summary>
+    /// <exception cref="InvalidOperationException">the walk does not reach <c>To</c>: asked after a plan that is not valid</exception>
     public int PathTravelCost()
     {
         float total = 0f;
         var grid = Map.Grid;
-        WalkPath((a, b) =>
+        bool reached = WalkPath((a, b) =>
         {
             var step = new StreetStep(SlopeRules.CellSlopeClass(grid, grid, a, b), SlopeRules.CellSlopeClass(grid, grid, b, a),
                 grid.IsWater(a) || grid.IsWater(b));
             total += StreetLength.StepTerm(step);
         });
+        // a valid plan's walk reached its end (AiStreetPlan.PlanPath walked it first)
+        if (!reached) throw new InvalidOperationException("the AI street path walk did not reach its end");
         return (int)total;
     }
 
-    void WalkPath(Action<GridCell, GridCell> step)
+    /// <summary>
+    /// The walk of <c>GetPathStepCount</c> S 00676a90 from <c>From</c> to <c>To</c>; false when it does not get there within as
+    /// many steps as the grid has cells (the original walks on without a bound). A found search always descends to
+    /// <c>To</c>, unless a mod's step cost answered differently between the searches that reached the cells.
+    /// </summary>
+    bool WalkPath(Action<GridCell, GridCell> step)
     {
         var s = Search;
         var (from, to) = s.Query;
@@ -210,7 +218,7 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
         if (grid.Distance(to, from) == 1)
         {
             step(from, to);
-            return;
+            return true;
         }
         var p = from;
         int dir = 0, guard = grid.Width * grid.Height;
@@ -226,10 +234,10 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
             var next = grid.Step(p, dir);
             step(p, next);
             p = next;
-            // the original walks on without a bound; a found search always descends to To
-            if (--guard < 0) throw new InvalidOperationException("the AI street path walk did not reach its end");
+            if (--guard < 0) return false;
         }
         while (p != to);
+        return true;
     }
 }
 
@@ -327,8 +335,32 @@ public sealed class AiStreetPlan
             return;
         }
         PathLength = Analyzer.PathStepCount();
-        s.BuildPath(cells, true, system.World.Random);
+        if (PathLength < 0 || !s.TryBuildPath(cells, true, system.World.Random))
+        {
+            Valid = false;
+            NotFound("PlanPath", from, to);
+            return;
+        }
         Valid = AcceptSteps(PathLength, HexGrid.Distance(from, to));
+    }
+
+    /// <summary>
+    /// A found search whose path does not descend to its end (<see cref="StreetPathAnalyzer.PathStepCount"/>,
+    /// <see cref="AStar.TryBuildPath"/>): only a mod's step cost that answers differently between two asks gets here. The
+    /// plan ends as one not found (its validity as the not-found branch leaves it, no cells, length 0), with a diagnostic once
+    /// per world (<see cref="World.WarnOnce"/>); the original would have looped or crashed. A debug build throws, to find the
+    /// step cost.
+    /// </summary>
+    void NotFound(string plan, MapPos from, MapPos to)
+    {
+        cells.Clear();
+        PathLength = 0;
+        string message = $"an AI street plan ({plan} from {from} to {to}) found a path that does not lead to its end: a step cost answered differently between two asks; the plan counts as not found";
+#if DEBUG
+        throw new InvalidOperationException(message);
+#else
+        system.World.WarnOnce("ai.streetPlan.noDescent", message);
+#endif
     }
 
     /// <summary>
@@ -352,7 +384,11 @@ public sealed class AiStreetPlan
         var end = Analyzer.TargetStreet;
         Analyzer.SetLatchEnabled(false);
         if (!end.IsValid || state != AStarState.Found) return;
-        s.BuildPath(cells, true, system.World.Random);
+        if (!s.TryBuildPath(cells, true, system.World.Random))
+        {
+            NotFound("PlanBetweenFlags", startFlag.Cell, targetFlag.Cell);
+            return;
+        }
         if (!AcceptCells(cells.Count, HexGrid.Distance(targetFlag.Cell, startFlag.Cell))) return;
         // [deviation: crash] S 005a97d0: the original dereferences the found street unguarded
         if (system.World.System<StreetNetSystem>().FindStreet(end) is not { } street) return;

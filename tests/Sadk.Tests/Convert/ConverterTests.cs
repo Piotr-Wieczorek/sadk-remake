@@ -47,21 +47,48 @@ public sealed class ConverterTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Output, "conversion.json")));
         Assert.False(File.Exists(Path.Combine(Output, "conversion.journal")));
 
+        // the failed job runs again at every start; nothing else does
+        const string failing = "selfcheck:settler-palette";
         var check = StartCheck.Run(Installation.Open(Install), Output);
-        Assert.Equal(CheckState.UpToDate, check.State);
+        Assert.Equal(CheckState.Stale, check.State);
+        Assert.Equal(new[] { failing }, check.JobsToRun);
+        Assert.StartsWith($"{failing}: failed last time", Assert.Single(check.Reasons));
 
         // a touched file with the same content stays valid; a changed one makes its job stale
         File.SetLastWriteTimeUtc(Path.Combine(Install, "data/game/settings/engine.ini"), DateTime.UtcNow.AddMinutes(1));
-        Assert.Equal(CheckState.UpToDate, StartCheck.Run(Installation.Open(Install), Output).State);
+        Assert.Equal(new[] { failing }, StartCheck.Run(Installation.Open(Install), Output).JobsToRun);
         Write("game/language/de/ui.txt", "key\tKälte\r\n", latin1: true);
         check = StartCheck.Run(Installation.Open(Install), Output);
         Assert.Equal(CheckState.Stale, check.State);
-        Assert.Equal(new[] { "text:game/language/de/ui.txt" }, check.JobsToRun);
+        Assert.Equal(new[] { failing, "text:game/language/de/ui.txt" }, check.JobsToRun.Order(StringComparer.Ordinal));
 
         result = await Converter.RunAsync(Installation.Open(Install), Output, check.JobsToRun);
-        Assert.Equal(1, result.Ran);
+        Assert.Equal(2, result.Ran);
         Assert.Contains("Kälte", File.ReadAllText(Path.Combine(Output, "data/game/language/de/ui.txt")));
-        Assert.Equal(CheckState.UpToDate, StartCheck.Run(Installation.Open(Install), Output).State);
+        Assert.Equal(new[] { failing }, StartCheck.Run(Installation.Open(Install), Output).JobsToRun);
+    }
+
+    /// <summary>
+    /// A job that failed once (a full disk, a locked file) is stale at the next start, though its sources and its (empty)
+    /// outputs are as recorded, and up to date once it succeeded.
+    /// </summary>
+    [Fact]
+    public async Task AJobThatFailedOnceRunsAgainAndThenIsUpToDate()
+    {
+        await Converter.RunAsync(Installation.Open(Install), Output);
+        const string job = "text:game/language/de/ui.txt";
+        var record = ConversionRecord.Load(Output)!;
+        var failed = record.Jobs.Single(j => j.Name == job);
+        failed.Error = "disk full";
+        failed.Outputs.Clear();
+        record.Save(Output);
+
+        var check = StartCheck.Run(Installation.Open(Install), Output);
+        Assert.Contains(job, check.JobsToRun);
+        Assert.Contains($"{job}: failed last time: disk full", check.Reasons);
+        await Converter.RunAsync(Installation.Open(Install), Output, check.JobsToRun);
+        Assert.Null(ConversionRecord.Load(Output)!.Jobs.Single(j => j.Name == job).Error);
+        Assert.DoesNotContain(job, StartCheck.Run(Installation.Open(Install), Output).JobsToRun);
     }
 
     [Heavy]
