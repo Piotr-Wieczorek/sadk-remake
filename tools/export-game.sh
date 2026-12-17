@@ -40,7 +40,8 @@ cp "$repo/Directory.Build.props" "$repo/LICENSE" "$repo/THIRD-PARTY-NOTICES.md" 
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux --exclude=release-macos \
     --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
     --exclude=settings.xml \
-    src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
+    src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.ReadModel.Generator src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert \
+    src/Sadk.Presentation \
     src/Sadk.Client src/Sadk.MainMenu src/Sadk.MapEditor src/Sadk.Game src/Base src/Mods src/Sdk \
     tests/TestMods/DemoMod tests/TestMods/CombatDemoMod) \
   | tar -x -C "$scratch"
