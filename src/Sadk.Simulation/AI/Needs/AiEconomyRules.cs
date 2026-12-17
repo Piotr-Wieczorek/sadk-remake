@@ -32,19 +32,6 @@ public interface IAiGoodPriorityRule
 }
 
 /// <summary>
-/// The base of a layer of <c>ai.goodPriority</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class AiGoodPriorityLayer(IAiGoodPriorityRule below) : StackedRule<IAiGoodPriorityRule>(below), IAiGoodPriorityRule
-{
-    /// <inheritdoc cref="IAiGoodPriorityRule.Priority"/>
-    public virtual int Priority(in AiGoodPriorityQuery query) => Below.Priority(query);
-}
-
-/// <summary>
 /// core.game's <c>ai.goodPriority</c>, the original's: S 00554bc0, the good's priority for the tribe, 0 when it has none.
 /// </summary>
 [Rule]
@@ -88,19 +75,6 @@ public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Spe
 public interface IAiProducerRule
 {
     BuildingDef? Producer(in AiProducerQuery query);
-}
-
-/// <summary>
-/// The base of a layer of <c>ai.producer</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class AiProducerLayer(IAiProducerRule below) : StackedRule<IAiProducerRule>(below), IAiProducerRule
-{
-    /// <inheritdoc cref="IAiProducerRule.Producer"/>
-    public virtual BuildingDef? Producer(in AiProducerQuery query) => Below.Producer(query);
 }
 
 /// <summary>

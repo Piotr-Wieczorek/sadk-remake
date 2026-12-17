@@ -123,6 +123,14 @@ public sealed class SimSystemAttribute : Attribute
     /// </para>
     /// </summary>
     public string? Setting { get; set; }
+
+    /// <summary>
+    /// The system's period in ticks (1, every tick, when left out): its <see cref="SimSystem.Update"/> runs on the ticks whose
+    /// number (<see cref="World.Tick"/>, counted from the match's start and saved with it) is a multiple of it, so the phase
+    /// follows the match's tick and a loaded match runs it on the same ticks as the uninterrupted one, with no counter of the
+    /// system's own. A value below 1 is a load error.
+    /// </summary>
+    public int Every { get; set; } = 1;
 }
 
 /// <summary>
@@ -159,6 +167,11 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     public string? Switch { get; init; }
 
     /// <summary>
+    /// The system's period in ticks (<see cref="SimSystemAttribute.Every"/>).
+    /// </summary>
+    public int Every { get; init; } = 1;
+
+    /// <summary>
     /// Whether a world with <paramref name="settings"/> makes the system: always without a <see cref="Switch"/>, else while the
     /// switch is on.
     /// </summary>
@@ -170,3 +183,12 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
         return (SimSystem)ctor.Invoke(null);
     }
 }
+
+/// <summary>
+/// Declares a capability (docs/remake/mods.md §14): an interface that systems implement to offer something to other systems
+/// (a new player's set-up, a hook of the street net), which those ask for with <see cref="World.Capabilities{T}"/>, every
+/// system that implements it in tick order, instead of looking for the first system of a type.
+/// </summary>
+[ModApi(Since = "0.3")]
+[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+public sealed class CapabilityAttribute : Attribute;

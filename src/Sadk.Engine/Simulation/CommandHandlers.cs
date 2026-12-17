@@ -63,7 +63,8 @@ public sealed class CommandRecordHandler : ICommandHandler
 }
 
 /// <summary>
-/// A handler of one command type over the handler below it (the record's own, or a mod's before it): override
+/// A handler of one command type over the handler below it (the record's own, or a mod's before it), a
+/// <see cref="Layer{TContract}"/>: override
 /// <see cref="Validate(T, CommandContext)"/> to refuse more (or less), <see cref="Execute(T, CommandContext)"/> to do more or
 /// other; what you do not override, and <c>base</c>, is the handler below.
 /// <code><![CDATA[
@@ -77,17 +78,13 @@ public sealed class CommandRecordHandler : ICommandHandler
 /// </summary>
 /// <typeparam name="T">the command type the handler is registered for</typeparam>
 [ModApi]
-public abstract class CommandHandler<T> : ICommandHandler where T : class, IGameCommand
+public abstract class CommandHandler<T> : Layer<ICommandHandler>, ICommandHandler where T : class, IGameCommand
 {
     /// <summary>
-    /// A handler over <paramref name="below"/>, the one registered for the command before it.
+    /// A handler over <paramref name="below"/>, the one registered for the command before it (its
+    /// <see cref="Layer{TContract}.Below"/>).
     /// </summary>
-    protected CommandHandler(ICommandHandler below) => Below = below;
-
-    /// <summary>
-    /// The handler below this one.
-    /// </summary>
-    protected ICommandHandler Below { get; }
+    protected CommandHandler(ICommandHandler below) : base(below) { }
 
     /// <summary>
     /// Whether the command may run; the handler below's answer by default.

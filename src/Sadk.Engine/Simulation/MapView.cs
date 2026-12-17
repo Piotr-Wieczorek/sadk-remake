@@ -239,6 +239,7 @@ public static class ConstructionBits
 /// A system that holds entities: the world's lookups ask each in tick order (<see cref="IWorldView.TryGet{TView}"/>,
 /// <see cref="IWorldView.Query"/>).
 /// </summary>
+[Capability]
 public interface IEntityProvider
 {
     /// <summary>

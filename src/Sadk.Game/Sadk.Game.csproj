@@ -92,6 +92,7 @@
        @(Analyzer) for the copy below (the game's own project declares no view) -->
   <ItemGroup>
     <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Godot's source generators (the Godot SDK's analyzer) and the read model's into the game folder's sdk/analyzers/, where
@@ -99,7 +100,7 @@
        read model's over every part; docs/remake/mods.md §7.5) -->
   <Target Name="CopySourceGenerators" AfterTargets="Build">
     <ItemGroup>
-      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators' or '%(Filename)' == 'Sadk.ReadModel.Generator'" />
+      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators' or '%(Filename)' == 'Sadk.ReadModel.Generator' or '%(Filename)' == 'Sadk.Slots.Generator'" />
     </ItemGroup>
     <Copy SourceFiles="@(_GodotGenerators)" DestinationFolder="$(MSBuildThisFileDirectory)sdk/analyzers" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)sdk/.gdignore" Lines="" Overwrite="true" />

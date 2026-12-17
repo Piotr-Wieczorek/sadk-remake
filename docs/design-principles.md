@@ -306,7 +306,8 @@ vocabulary (the engine, or a mod under its own id). A mod fills a slot in one of
 layers:
 
 - a class with a parameterless constructor **replaces** the layer below;
-- a class whose constructor takes the contract **wraps** the layer below, and may call it or not.
+- a class whose constructor takes the contract **wraps** the layer below, and may call it or not;
+- a class with both wraps when something is below it, else replaces.
 
 The slot forms:
 
@@ -314,7 +315,8 @@ The slot forms:
   implementations carry `[Rule]`. A rule is a pure function of its query: no match state, no random draw, no state of
   its own. So the presentation may evaluate a rule as the simulation does, and the simulation thread needs no lock.
   Every rule has an abstract **layer class** beside its interface (`ProductAmountLayer`, base `StackedRule<TRule>`)
-  whose virtual members ask the layer below; a wrapper derives from it:
+  whose virtual members ask the layer below, written by the slots' source generator (`Sadk.Slots.Generator`, in the
+  SDK's `analyzers/`); a wrapper derives from it:
 
   ```csharp
   [Rule(Setting = "doubleEverything")]          // only while the mod's setting is on
@@ -325,10 +327,10 @@ The slot forms:
   ```
 
   A rule grows by a member only when it answers the same question more fully (mod-surface.md §7, decision 5), else a
-  new rule is declared. The new member goes into three places: the interface, with a default body over the old members
-  (for replacements written before it); the layer class, as a virtual that asks below; and the base implementation
-  (`Original…`), explicitly. A wrapper on the interface itself would run the default and silence the layers below it;
-  `RuleSet.Resolve` warns of that, and `RuleLayerTests` keeps one forwarding layer class per rule.
+  new rule is declared. The new member goes into two places: the interface, with a default body over the old members
+  (for replacements written before it), and the base implementation (`Original…`), explicitly; the generated layer class
+  gains it as a virtual that asks below. A wrapper on the interface itself would run the default and silence the layers
+  below it; `RuleSet.Resolve` warns of that, and `RuleLayerTests` keeps one forwarding layer class per rule.
 
 - **Named implementations.** `[NamedContract(registry)]` goes on the interface. A class registers with `[Named(name)]`,
   or with the contract's own attribute (`[WorkBehaviour("work.mining")]`). Data names the implementation it wants

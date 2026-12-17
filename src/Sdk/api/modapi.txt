@@ -8639,6 +8639,8 @@ Sadk.Engine.Simulation.BuildingStockChanged.ctor(Sadk.Engine.Simulation.EntityId
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.BuildingStockChanged.Id { get; init; }
 override System.Type Sadk.Engine.Simulation.BuildingStockChanged.EqualityContract { protected get; }
 override System.Void Sadk.Engine.Simulation.BuildingViewPublisher.Copy(Sadk.Engine.Simulation.IBuildingView live, Sadk.Engine.Simulation.BuildingViewSnapshot into)
+type sealed class Sadk.Engine.Simulation.CapabilityAttribute : System.Attribute
+Sadk.Engine.Simulation.CapabilityAttribute.ctor()
 type sealed record Sadk.Engine.Simulation.CarriedPackageChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.CarriedPackageChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.CarriedPackageChanged.Good { get; init; }
 Sadk.Engine.Simulation.CarriedPackageChanged.ctor(Sadk.Engine.Simulation.EntityId Settler, Sadk.Engine.Registry.RegistryEntry? Good, Sadk.Engine.Simulation.EntityId Package)
@@ -8688,8 +8690,7 @@ System.Int32 Sadk.Engine.Simulation.CommandContext.Tick { get; }
 System.Void Sadk.Engine.Simulation.CommandContext.Emit(Sadk.Engine.Simulation.SimEvent e)
 type sealed class Sadk.Engine.Simulation.CommandHandlerAttribute : Sadk.Engine.Simulation.NamedAttribute
 Sadk.Engine.Simulation.CommandHandlerAttribute.ctor(System.String commandId)
-type abstract class Sadk.Engine.Simulation.CommandHandler<T> : Sadk.Engine.Simulation.ICommandHandler
-Sadk.Engine.Simulation.ICommandHandler Sadk.Engine.Simulation.CommandHandler<T>.Below { protected get; }
+type abstract class Sadk.Engine.Simulation.CommandHandler<T> : Sadk.Engine.Simulation.Layer<Sadk.Engine.Simulation.ICommandHandler>, Sadk.Engine.Simulation.ICommandHandler
 protected Sadk.Engine.Simulation.CommandHandler<T>.ctor(Sadk.Engine.Simulation.ICommandHandler below)
 virtual Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.CommandHandler<T>.Validate(T command, Sadk.Engine.Simulation.CommandContext ctx)
 virtual System.Void Sadk.Engine.Simulation.CommandHandler<T>.Execute(T command, Sadk.Engine.Simulation.CommandContext ctx)
@@ -9346,6 +9347,10 @@ System.Int32 Sadk.Engine.Simulation.IWorldView.Tick { get; }
 System.Void Sadk.Engine.Simulation.IWorldView.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> into)
 T? Sadk.Engine.Simulation.IWorldView.Config<T>(System.String key)
 TView? Sadk.Engine.Simulation.IWorldView.View<TView>()
+type abstract class Sadk.Engine.Simulation.Layer<TContract>
+TContract Sadk.Engine.Simulation.Layer<TContract>.Below { protected get; }
+protected Sadk.Engine.Simulation.Layer<TContract>.ctor()
+protected Sadk.Engine.Simulation.Layer<TContract>.ctor(TContract below)
 type sealed record Sadk.Engine.Simulation.MapChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.MapChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.GridRect Sadk.Engine.Simulation.MapChanged.Rect { get; init; }
 Sadk.Engine.Simulation.MapChanged.ctor(Sadk.Engine.Simulation.MapLayer Layer, Sadk.Engine.Simulation.GridRect Rect, System.Int32 Player = -1)
@@ -9790,6 +9795,7 @@ System.String? Sadk.Engine.Simulation.RuleAttribute.Setting { get; init; }
 type sealed class Sadk.Engine.Simulation.RuleSet
 Sadk.Engine.Simulation.ResolvedRule? Sadk.Engine.Simulation.RuleSet.Find(System.String name)
 Sadk.Engine.Simulation.RuleSet Sadk.Engine.Simulation.RuleSet.ForMatch(Sadk.Engine.Simulation.MatchSettings settings)
+Sadk.Engine.Simulation.RuleSlot<T> Sadk.Engine.Simulation.RuleSet.Slot<T>()
 System.Boolean Sadk.Engine.Simulation.RuleSet.Layered { get; }
 System.Boolean Sadk.Engine.Simulation.RuleSet.TryGet<T>(out T rule)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ResolvedRule> Sadk.Engine.Simulation.RuleSet.Rules { get; }
@@ -9802,6 +9808,10 @@ static Sadk.Engine.Simulation.RuleSet Sadk.Engine.Simulation.RuleSet.Empty { get
 static Sadk.Engine.Simulation.RuleSet Sadk.Engine.Simulation.RuleSet.Resolve(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<System.Type>>> sources, Sadk.Engine.Mods.ModSettings? settings, Sadk.Engine.Diagnostics diagnostics)
 static System.String Sadk.Engine.Simulation.RuleSet.FingerprintOf(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.RuleLayer>>> record)
 static System.String? Sadk.Engine.Simulation.RuleSet.NameOf(System.Type contract)
+type sealed class Sadk.Engine.Simulation.RuleSlot<T>
+System.Boolean Sadk.Engine.Simulation.RuleSlot<T>.IsBase { get; }
+System.String Sadk.Engine.Simulation.RuleSlot<T>.Name { get; }
+T Sadk.Engine.Simulation.RuleSlot<T>.Top { get; }
 type sealed record Sadk.Engine.Simulation.RunningSacrificeInfo : System.IEquatable<Sadk.Engine.Simulation.RunningSacrificeInfo>
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Simulation.RunningSacrificeInfo.Definition { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.RunningSacrificeInfo.Building { get; init; }
@@ -9978,6 +9988,7 @@ virtual System.Void Sadk.Engine.Simulation.SimSystem.WriteChecksum(Sadk.Engine.S
 virtual System.Void Sadk.Engine.Simulation.SimSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
 type sealed class Sadk.Engine.Simulation.SimSystemAttribute : System.Attribute
 Sadk.Engine.Simulation.SimSystemAttribute.ctor(System.String id)
+System.Int32 Sadk.Engine.Simulation.SimSystemAttribute.Every { get; set; }
 System.String Sadk.Engine.Simulation.SimSystemAttribute.Id { get; }
 System.String? Sadk.Engine.Simulation.SimSystemAttribute.After { get; set; }
 System.String? Sadk.Engine.Simulation.SimSystemAttribute.Before { get; set; }
@@ -10023,7 +10034,7 @@ type sealed record Sadk.Engine.Simulation.SpeedChanged : Sadk.Engine.Simulation.
 Sadk.Engine.Simulation.SpeedChanged.ctor(System.Int32 Speed)
 System.Int32 Sadk.Engine.Simulation.SpeedChanged.Speed { get; init; }
 override System.Type Sadk.Engine.Simulation.SpeedChanged.EqualityContract { protected get; }
-type abstract class Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>
+type abstract class Sadk.Engine.Simulation.StackedPiece<TSelf, TContract> : Sadk.Engine.Simulation.Layer<TContract>
 TContract? Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.Below { protected get; }
 TSelf Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.Top { protected get; }
 TSelf? Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.Lower { protected get; }
@@ -10031,8 +10042,7 @@ protected Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.ctor()
 protected Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.ctor(TContract below)
 protected T Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.TopmostOf<T>()
 protected T? Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.NextBelowOf<T>()
-type abstract class Sadk.Engine.Simulation.StackedRule<TRule>
-TRule Sadk.Engine.Simulation.StackedRule<TRule>.Below { protected get; }
+type abstract class Sadk.Engine.Simulation.StackedRule<TRule> : Sadk.Engine.Simulation.Layer<TRule>
 protected Sadk.Engine.Simulation.StackedRule<TRule>.ctor(TRule below)
 type sealed class Sadk.Engine.Simulation.StartupSettingAttribute : System.Attribute
 Sadk.Engine.Simulation.StartupSettingAttribute.ctor(System.String name)
@@ -10165,6 +10175,7 @@ System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.W
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.RunWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.SaveSectionAttribute>> Sadk.Engine.Simulation.World.SaveOrder { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.UInt32>> Sadk.Engine.Simulation.World.ComputeStateHashes()
+System.Collections.Generic.IReadOnlyList<T> Sadk.Engine.Simulation.World.Capabilities<T>()
 System.Int32 Sadk.Engine.Simulation.World.BuiltTick { get; }
 System.Int32 Sadk.Engine.Simulation.World.GuardedThread { get; }
 System.Int32 Sadk.Engine.Simulation.World.Tick { get; }

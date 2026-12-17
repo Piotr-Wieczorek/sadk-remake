@@ -9,4 +9,19 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
-None yet.
+**The layer base** (one base class for a rule's, a piece's and a command handler's layer; source compatible: a mod's layer
+class compiles unchanged, a mod built against 0.3 is built again).
+
+- `type abstract class Sadk.Engine.Simulation.StackedRule<TRule>`
+  Now `StackedRule<TRule> : Layer<TRule>`. Nothing to change in a mod's source.
+- `TRule Sadk.Engine.Simulation.StackedRule<TRule>.Below { protected get; }`
+  Inherited from `Layer<TContract>.Below`. Nothing to change in a mod's source.
+- `type abstract class Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>`
+  Now `StackedPiece<TSelf, TContract> : Layer<TContract>`; its own nullable `Below` is kept. Nothing to change in a mod's source.
+- `type abstract class Sadk.Engine.Simulation.CommandHandler<T> : Sadk.Engine.Simulation.ICommandHandler`
+  Now `CommandHandler<T> : Layer<ICommandHandler>, ICommandHandler`. Nothing to change in a mod's source.
+- `Sadk.Engine.Simulation.ICommandHandler Sadk.Engine.Simulation.CommandHandler<T>.Below { protected get; }`
+  Inherited from `Layer<TContract>.Below`. Nothing to change in a mod's source.
+
+Release note: a rule's layer class (`…Layer`) is generated from its `[GameRule]` interface; `StackedRule`, `StackedPiece`
+and `CommandHandler` share the base `Layer<TContract>`. Mods built for 0.3 are built again for 0.4.

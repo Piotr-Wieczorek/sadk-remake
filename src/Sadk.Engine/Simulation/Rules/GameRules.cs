@@ -26,7 +26,8 @@ public sealed class GameRuleAttribute(string name) : Attribute
 /// An implementation of a game rule (<see cref="GameRuleAttribute"/>): the class implements exactly one rule interface and is
 /// found, as systems and commands are, in the simulation assemblies of the engine and of every mod (<see cref="SimulationCatalog"/>).
 /// Its public constructor takes nothing, which <b>replaces</b> the implementation before it, or the rule's interface, which
-/// <b>wraps</b> it: the constructor gets the implementation the mods before it resolved to, to call or not. The mod load order
+/// <b>wraps</b> it: the constructor gets the implementation the mods before it resolved to, to call or not (a class with both
+/// wraps when an implementation is below it, else replaces). The mod load order
 /// decides the stacking (within a mod, the classes' full names). A wrapper derives from the rule's layer class
 /// (<see cref="StackedRule{TRule}"/>), which passes every member it does not override down:
 /// <code><![CDATA[
@@ -87,7 +88,13 @@ public sealed class ResolvedRule
     /// replacing implementation ends the chain below it: only the layers it can still reach are listed. A layer whose switch
     /// (<see cref="RuleAttribute.Setting"/>) is off is not in the chain.
     /// </summary>
-    public IReadOnlyList<RuleLayer> Layers { get; internal set; } = Array.Empty<RuleLayer>();
+    public IReadOnlyList<RuleLayer> Layers { get; internal init; } = Array.Empty<RuleLayer>();
+
+    /// <summary>
+    /// The rule runs only its first implementation (the one registered first, usually the base game's): no layer of the set
+    /// or match wraps or replaces it.
+    /// </summary>
+    public bool IsBase { get; internal init; }
 
     public object Implementation { get; }
 
@@ -120,38 +127,43 @@ public sealed class ResolvedRule
 [ModApi]
 public sealed class RuleSet
 {
-    /// <summary>
-    /// One implementation of a rule as the resolution accepted it: what is needed to stack it again for another world.
-    /// </summary>
-    sealed record LayerSpec(string Owner, Type Type, ConstructorInfo? Wraps, ConstructorInfo? Replaces, string? Switch,
-        IReadOnlyList<RuleParameter> Parameters);
-
-    sealed record Recipe(string Name, Type Contract, List<LayerSpec> Layers);
-
-    sealed record BuiltLayer(LayerSpec Spec, object Instance);
-
-    readonly IReadOnlyList<Recipe> recipes;
-    readonly Dictionary<string, List<BuiltLayer>> built;
-    readonly MatchSettings values;
+    readonly SlotSet slots;
     readonly Dictionary<Type, ResolvedRule> byContract;
+    readonly Dictionary<string, ResolvedRule> byName;
 
-    RuleSet(IReadOnlyList<Recipe> recipes, IReadOnlyList<ResolvedRule> rules, Dictionary<string, List<BuiltLayer>> built, MatchSettings values)
+    RuleSet(SlotSet slots)
     {
-        this.recipes = recipes;
-        this.built = built;
-        this.values = values;
+        this.slots = slots;
+        var rules = new List<ResolvedRule>();
+        bool layered = false, bound = false;
+        foreach (var name in slots.Layers.Select(l => l.Name).Distinct().Order(StringComparer.Ordinal))
+        {
+            var top = slots.Top(RuleKind.Registry, name)!;
+            // the chain the top reaches, bottom first: a replacing layer ends it below
+            var chain = new List<SlotSet.Made>();
+            for (var m = top; m is not null; m = m.Below) chain.Add(m);
+            chain.Reverse();
+            var rule = new ResolvedRule(name, top.Layer.Contract, top.Instance)
+            {
+                Layers = chain.Select(m => new RuleLayer(m.Layer.Owner, (m.Layer.Type.FullName ?? m.Layer.Type.Name) + m.Parameters)).ToList(),
+                IsBase = chain.Count == 1 && ReferenceEquals(top.Layer, slots.Layers.First(l => l.Name == name)),
+            };
+            rules.Add(rule);
+            layered |= chain.Count > 1;
+            bound |= chain.Exists(m => m.Layer.MatchBound);
+        }
         Rules = rules;
+        Layered = layered;
+        matchBoundRuns = bound;
+        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
         byContract = rules.ToDictionary(r => r.Contract);
-        MatchBound = recipes.SelectMany(r => r.Layers)
-            .SelectMany(l => l.Parameters.Where(p => p.Scope == SettingScope.Match).Select(p => p.Setting).Append(l.Switch))
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
-        Describe();
+        byName = rules.ToDictionary(r => r.Name, StringComparer.Ordinal);
     }
 
     /// <summary>
     /// A set without rules (a catalog without simulation mods).
     /// </summary>
-    public static RuleSet Empty { get; } = new(Array.Empty<Recipe>(), Array.Empty<ResolvedRule>(), new(), MatchSettings.From(null));
+    public static RuleSet Empty { get; } = new(SlotSet.Empty);
 
     /// <summary>
     /// The resolved rules in name order (ordinal).
@@ -161,44 +173,32 @@ public sealed class RuleSet
     /// <summary>
     /// Some rule runs more than one layer: a mod changes a rule another mod implements.
     /// </summary>
-    public bool Layered { get; private set; }
+    public bool Layered { get; }
 
     /// <summary>
     /// Every rule's layers (<see cref="ResolvedRule.Layers"/>) in name order, as one line
     /// (<c>name=owner:class&gt;owner:class</c> joined by <c>;</c>).
     /// </summary>
-    public string Fingerprint { get; private set; } = "";
+    public string Fingerprint { get; }
 
     /// <summary>
     /// The match settings that the layers read as switches or parameters (full names): they enter the checksum through
     /// <see cref="Fingerprint"/> (<see cref="WriteChecksum"/>), not by their values (<see cref="MatchSettings"/>).
     /// </summary>
-    public IReadOnlySet<string> MatchBound { get; }
+    public IReadOnlySet<string> MatchBound => slots.MatchBound;
 
     /// <summary>
     /// A layer of the chains reads a match setting (a switch that is on, or a parameter), so the values of the match are in
     /// <see cref="Fingerprint"/>, and nowhere else in the checksum.
     /// </summary>
-    bool matchBoundRuns;
+    readonly bool matchBoundRuns;
 
     /// <summary>
-    /// The set for a world with <paramref name="settings"/>: this one when no layer reads a match setting, else the rules
-    /// stacked again with their switches and parameters bound to <paramref name="settings"/>.
+    /// The set for a world with <paramref name="settings"/>: this one when no layer reads a match setting, else one whose
+    /// rules with such a layer are stacked again with their switches and parameters bound to <paramref name="settings"/>
+    /// (the other rules keep this set's objects: a rule keeps no state).
     /// </summary>
-    public RuleSet ForMatch(MatchSettings settings)
-    {
-        if (MatchBound.Count == 0) return this;
-        var stacked = new Dictionary<string, List<BuiltLayer>>(StringComparer.Ordinal);
-        var rules = new List<ResolvedRule>();
-        foreach (var recipe in recipes)
-        {
-            object? top = null;
-            var layers = stacked[recipe.Name] = new List<BuiltLayer>();
-            foreach (var spec in recipe.Layers) top = Stack(spec, top, settings, layers);
-            rules.Add(new ResolvedRule(recipe.Name, recipe.Contract, top!));
-        }
-        return new RuleSet(recipes, rules, stacked, settings);
-    }
+    public RuleSet ForMatch(MatchSettings settings) => MatchBound.Count == 0 ? this : new RuleSet(slots.ForMatch(settings));
 
     /// <summary>
     /// The active implementation of the rule whose contract is <typeparamref name="T"/>; a <c>KeyNotFoundException</c> naming the
@@ -220,9 +220,18 @@ public sealed class RuleSet
     }
 
     /// <summary>
+    /// The handle of the rule whose contract is <typeparamref name="T"/> (<see cref="RuleSlot{T}"/>): fetched once, typically
+    /// when a system starts, and kept in a field; a call through <see cref="RuleSlot{T}.Top"/> is one interface call. A
+    /// <c>KeyNotFoundException</c> naming the rule when no mod of the set implements it.
+    /// </summary>
+    public RuleSlot<T> Slot<T>() where T : class =>
+        byContract.TryGetValue(typeof(T), out var r) ? new RuleSlot<T>(r.Name, (T)r.Implementation, r.IsBase)
+        : throw new KeyNotFoundException($"no mod of the set implements the rule {NameOf(typeof(T)) ?? typeof(T).FullName}");
+
+    /// <summary>
     /// The resolved rule of a name, or null.
     /// </summary>
-    public ResolvedRule? Find(string name) => Rules.FirstOrDefault(r => r.Name == name);
+    public ResolvedRule? Find(string name) => byName.GetValueOrDefault(name);
 
     /// <summary>
     /// The layers of every rule as a match records them (a save, a command log): name and layers (switched ones included),
@@ -253,132 +262,62 @@ public sealed class RuleSet
     public static string? NameOf(Type contract) => contract.IsInterface ? contract.GetCustomAttribute<GameRuleAttribute>(false)?.Name : null;
 
     /// <summary>
-    /// Every rule's <see cref="ResolvedRule.Layers"/>, <see cref="Layered"/> and <see cref="Fingerprint"/> from the layers made,
-    /// and whether a layer of the chains reads a match setting (a layer under a replacement is out of its chain).
-    /// </summary>
-    void Describe()
-    {
-        bool layered = false, bound = false;
-        foreach (var rule in Rules)
-        {
-            var layers = new List<RuleLayer>();
-            bool ruleBound = false;
-            foreach (var layer in built[rule.Name])
-            {
-                if (layer.Spec.Replaces is not null) { layers.Clear(); ruleBound = false; }
-                layers.Add(new RuleLayer(layer.Spec.Owner, (layer.Spec.Type.FullName ?? layer.Spec.Type.Name) + Suffix(layer)));
-                ruleBound |= layer.Spec.Switch is not null || layer.Spec.Parameters.Any(p => p.Scope == SettingScope.Match);
-            }
-            rule.Layers = layers;
-            layered |= layers.Count > 1;
-            bound |= ruleBound;
-        }
-        Layered = layered;
-        matchBoundRuns = bound;
-        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
-    }
-
-    string Suffix(BuiltLayer layer) =>
-        layer.Spec.Parameters.Count == 0 ? ""
-        : $"[{string.Join(",", layer.Spec.Parameters.Select(p => $"{p.Label}={Settings.SettingValue.Format(p.Scope == SettingScope.Match ? values.Value(p.Setting) : p.StartupValue!)}"))}]";
-
-    /// <summary>
-    /// Makes the layer of <paramref name="spec"/> over <paramref name="below"/> (the constructor and the parameters) and returns
-    /// what the rule's next layer or the systems call: <paramref name="below"/> itself when the layer's match setting switches
-    /// it off for this match, as a startup switch leaves a layer out of the set.
-    /// </summary>
-    static object Stack(LayerSpec spec, object? below, MatchSettings settings, List<BuiltLayer> layers)
-    {
-        if (spec.Switch is { } s && !settings.Get<bool>(s)) return below!;
-        var instance = spec.Wraps is not null ? spec.Wraps.Invoke(new[] { below }) : spec.Replaces!.Invoke(null);
-        foreach (var p in spec.Parameters)
-            p.Property.SetValue(instance, p.Scope == SettingScope.Match ? settings.Value(p.Setting) : p.StartupValue);
-        layers.Add(new BuiltLayer(spec, instance));
-        return instance;
-    }
-
-    /// <summary>
     /// Resolves the rules of the given types, owner by owner in load order (within an owner by full name): every class with
     /// <see cref="RuleAttribute"/> whose switch (<see cref="RuleAttribute.Setting"/>) is on, or is a match setting, becomes
-    /// the rule's new top layer, replacing or wrapping the one below. What is wrong is added to <paramref name="diagnostics"/>
-    /// with the owner: a class that implements no rule interface or two, a constructor of another shape, a wrapper with
-    /// nothing below it, a switch that is not a declared bool startup or match setting, a match switch with nothing below to
-    /// fall back to or on an interface it cannot stand for, a setting property its setting does not fit, two contracts of one
-    /// name. The match settings' values are <paramref name="settings"/>' current ones (<see cref="ForMatch"/> binds a world's).
+    /// the rule's new top layer, replacing or wrapping the one below (a class with both constructors wraps when a layer is
+    /// below it, else replaces). What is wrong is added to <paramref name="diagnostics"/> with the owner: a class that
+    /// implements no rule interface or two, a constructor of another shape, a wrapper with nothing below it, a switch that is
+    /// not a declared bool startup or match setting, a match switch with nothing below to fall back to or on an interface it
+    /// cannot stand for, a setting property its setting does not fit, two contracts of one name. The match settings' values are
+    /// <paramref name="settings"/>' current ones (<see cref="ForMatch"/> binds a world's).
     /// </summary>
-    public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics)
+    public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics) =>
+        new(SlotSet.Resolve(RuleKind.Instance, sources, settings, diagnostics));
+
+    /// <summary>
+    /// The game rules' kind of slot: <see cref="RuleAttribute"/> on the class, <see cref="GameRuleAttribute"/> on the contract,
+    /// one slot per rule name, a mod's classes stacking over its own; a wrapping layer that leaves a member to the interface's
+    /// default while a layer below answers it is warned of.
+    /// </summary>
+    sealed class RuleKind : SlotDiscovery
     {
-        var values = MatchSettings.From(settings);
-        var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
-        var top = new Dictionary<string, object>(StringComparer.Ordinal);
-        var specs = new Dictionary<string, List<LayerSpec>>(StringComparer.Ordinal);
-        var built = new Dictionary<string, List<BuiltLayer>>(StringComparer.Ordinal);
-        foreach (var (owner, types) in sources)
-            foreach (var t in types.OrderBy(t => t.FullName, StringComparer.Ordinal))
-            {
-                if (t.GetCustomAttribute<RuleAttribute>(false) is not { } attribute) continue;
-                var where = t.FullName ?? t.Name;
-                if (!t.IsClass || t.IsAbstract)
-                {
-                    diagnostics.Error(owner, "a [Rule] must be a concrete class", where);
-                    continue;
-                }
-                var implemented = t.GetInterfaces().Where(i => NameOf(i) is not null).ToList();
-                if (implemented.Count != 1)
-                {
-                    diagnostics.Error(owner, $"a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {implemented.Count}", where);
-                    continue;
-                }
-                var contract = implemented[0];
-                var name = NameOf(contract)!;
-                if (contracts.TryGetValue(name, out var known) && known != contract)
-                {
-                    diagnostics.Error(owner, $"the rule {name} is declared by {known.FullName} and by {contract.FullName}", where);
-                    continue;
-                }
-                contracts[name] = contract;
-                string? matchSwitch = null;
-                if (attribute.Setting is { } setting)
-                {
-                    if (!SimulationSettings.RuleSwitch(setting, owner, where, settings, diagnostics, out var on, out matchSwitch)) continue;
-                    if (!on && matchSwitch is null) continue;
-                }
-                var wraps = t.GetConstructor(new[] { contract });
-                var replaces = wraps is null ? t.GetConstructor(Type.EmptyTypes) : null;
-                if (wraps is null && replaces is null)
-                {
-                    diagnostics.Error(owner, $"a [Rule] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)", where);
-                    continue;
-                }
-                top.TryGetValue(name, out var below);
-                if (wraps is not null && below is null)
-                {
-                    diagnostics.Error(owner, $"{where} wraps the rule {name}, which no mod before it implements");
-                    continue;
-                }
-                if (matchSwitch is not null && below is null)
-                {
-                    diagnostics.Error(owner, $"{where} is switched by the match setting {matchSwitch}, but no mod before it implements the rule {name}: a match with it off would have none", where);
-                    continue;
-                }
-                if (!SimulationSettings.RuleParameters(t, owner, where, settings, diagnostics, out var parameters)) continue;
-                var spec = new LayerSpec(owner, t, wraps, replaces, matchSwitch, parameters);
-                var layers = built.GetValueOrDefault(name) ?? new List<BuiltLayer>();
-                object next;
-                try { next = Stack(spec, below, values, layers); }
-                catch (TargetInvocationException e)
-                {
-                    diagnostics.Error(owner, $"its constructor failed: {e.InnerException?.Message ?? e.Message}", where);
-                    continue;
-                }
-                if (wraps is not null) WarnOfSilencedDefaults(owner, t, contract, name, specs.GetValueOrDefault(name), diagnostics);
-                top[name] = next;
-                built[name] = layers;
-                (specs.TryGetValue(name, out var list) ? list : specs[name] = new List<LayerSpec>()).Add(spec);
-            }
-        var names = top.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList();
-        return new RuleSet(names.Select(n => new Recipe(n, contracts[n], specs[n])).ToList(),
-            names.Select(n => new ResolvedRule(n, contracts[n], top[n])).ToList(), built, values);
+        public const string Registry = "";
+
+        public static RuleKind Instance { get; } = new();
+
+        public override bool Marks(Type t, out Attribute attribute)
+        {
+            attribute = t.GetCustomAttribute<RuleAttribute>(false)!;
+            return attribute is not null;
+        }
+
+        public override string? KeyOf(Type contract) => NameOf(contract);
+
+        public override (string Registry, string Name) Slot(string key, Attribute attribute) => (Registry, key);
+
+        public override string? Setting(Attribute attribute) => ((RuleAttribute)attribute).Setting;
+
+        public override bool OneClassPerOwner => false;
+
+        public override string NotConcrete(Attribute attribute) => "a [Rule] must be a concrete class";
+
+        public override string NotOneContract(Attribute attribute, int count) =>
+            $"a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {count}";
+
+        public override string TwoContracts(string key, Type known, Type contract) =>
+            $"the rule {key} is declared by {known.FullName} and by {contract.FullName}";
+
+        public override string NoConstructor(Attribute attribute, Type contract) =>
+            $"a [Rule] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)";
+
+        public override void WrapsNothing(Diagnostics diagnostics, string owner, string where, string registry, string name) =>
+            diagnostics.Error(owner, $"{where} wraps the rule {name}, which no mod before it implements");
+
+        public override string SwitchedOverNothing(string where, string registry, string name, string matchSwitch) =>
+            $"{where} is switched by the match setting {matchSwitch}, but no mod before it implements the rule {name}: a match with it off would have none";
+
+        public override void Accepted(string owner, SlotSet.Layer layer, IReadOnlyList<SlotSet.Layer>? below, Diagnostics diagnostics) =>
+            WarnOfSilencedDefaults(owner, layer.Type, layer.Contract, layer.Name, below, diagnostics);
     }
 
     /// <summary>
@@ -389,7 +328,7 @@ public sealed class RuleSet
     /// from the rule's layer class (<see cref="StackedRule{TRule}"/>) answers every member by asking below and never warns.
     /// The warning names the nearest such layer below; it holds whether a match switch takes either layer out.
     /// </summary>
-    static void WarnOfSilencedDefaults(string owner, Type layer, Type contract, string name, IReadOnlyList<LayerSpec>? below,
+    static void WarnOfSilencedDefaults(string owner, Type layer, Type contract, string name, IReadOnlyList<SlotSet.Layer>? below,
         Diagnostics diagnostics)
     {
         if (below is null) return;

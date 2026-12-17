@@ -219,6 +219,7 @@ public sealed class SimulationCatalog
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
                 else if (t.GetConstructor(Type.EmptyTypes) is null) diagnostics.Error(source.Owner, $"{s.Id}: {where} needs a public constructor without parameters");
                 else if (declared.Find(d => d.Id == s.Id) is { } first) diagnostics.Error(source.Owner, $"declares the system {s.Id} a second time (first: {first.Type.FullName})");
+                else if (s.Every < 1) diagnostics.Error(source.Owner, $"{s.Id}: {where} runs every {s.Every} ticks; a system's period (Every) is 1 or more");
                 else if (s.Replaces is not null && (s.After is not null || s.Before is not null))
                     diagnostics.Error(source.Owner, $"the system {s.Id} replaces {s.Replaces} and takes its slot: it names no After or Before");
                 else declared.Add(new SystemType(s.Id, source.Owner, t, s.After, s.Before)
@@ -227,6 +228,7 @@ public sealed class SimulationCatalog
                     Base = source.BuiltIn,
                     Replaces = s.Replaces,
                     Switch = matchSwitch,
+                    Every = s.Every,
                 });
             }
         }

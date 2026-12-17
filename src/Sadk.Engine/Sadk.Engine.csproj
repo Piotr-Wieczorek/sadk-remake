@@ -17,6 +17,7 @@
     <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
     <!-- the read model's source generator: snapshots and publishers of the [Published] views (sim-boundary.md §4.4) -->
     <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- the Lua runtime: MoonSharp in a fork of our own (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../Sadk.Lua/Sadk.Lua.csproj" />
   </ItemGroup>

@@ -28,19 +28,6 @@ public interface IPatternFlushRule
 }
 
 /// <summary>
-/// The base of a layer of <c>map.patternFlush</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class PatternFlushLayer(IPatternFlushRule below) : StackedRule<IPatternFlushRule>(below), IPatternFlushRule
-{
-    /// <inheritdoc cref="IPatternFlushRule.ConstructionRect"/>
-    public virtual GridRect ConstructionRect(in PatternFlushQuery query) => Below.ConstructionRect(query);
-}
-
-/// <summary>
 /// core.game's <c>map.patternFlush</c> (<see cref="ResourceSystem.PatternFlushRect"/>): the dirty rectangle grown by 4 cells on
 /// every side, within the map. [original-bug] S 006730e0: the original moves both corners by −4, so it reaches 4 cells towards
 /// the origin only and the building places right of and below a map script's pattern exchange keep stale flags; the remake

@@ -60,22 +60,6 @@ public interface IAiAttackRule
 }
 
 /// <summary>
-/// The base of a layer of <c>ai.attack</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class AiAttackLayer(IAiAttackRule below) : StackedRule<IAiAttackRule>(below), IAiAttackRule
-{
-    /// <inheritdoc cref="IAiAttackRule.TooWeak"/>
-    public virtual bool TooWeak(in AiAttackQuery query) => Below.TooWeak(query);
-
-    /// <inheritdoc cref="IAiAttackRule.Attacks"/>
-    public virtual bool Attacks(in AiAttackQuery query, in AiAttackWeights weights) => Below.Attacks(query, weights);
-}
-
-/// <summary>
 /// core.game's <c>ai.attack</c>, the original's tests of S 005a0dd0 [known: disassembly S 005a0dd0..005a163a]: too weak below a
 /// ratio of 0.25 (0.5 in the Safe mode); an attack when <c>sqrt(enemyStrength / max(ownStrength, 1)) · k + failed · 0.1 &lt;=
 /// ratio</c>, each step a float.
@@ -142,22 +126,6 @@ public interface IAiStrengthRule
     /// Our side's strength over theirs (1000 when theirs is next to nothing).
     /// </summary>
     float Ratio(in AiStrengthRatioQuery query);
-}
-
-/// <summary>
-/// The base of a layer of <c>ai.strength</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class AiStrengthLayer(IAiStrengthRule below) : StackedRule<IAiStrengthRule>(below), IAiStrengthRule
-{
-    /// <inheritdoc cref="IAiStrengthRule.Soldier"/>
-    public virtual float Soldier(in AiSoldierStrengthQuery query) => Below.Soldier(query);
-
-    /// <inheritdoc cref="IAiStrengthRule.Ratio"/>
-    public virtual float Ratio(in AiStrengthRatioQuery query) => Below.Ratio(query);
 }
 
 /// <summary>

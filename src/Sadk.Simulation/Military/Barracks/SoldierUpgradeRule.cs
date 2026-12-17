@@ -27,19 +27,6 @@ public interface ISoldierUpgradeRule
 }
 
 /// <summary>
-/// The base of a layer of <c>military.soldierUpgrade</c> (<see cref="StackedRule{TRule}"/>): every member
-/// asks the layer below. A mod's layer derives from it, passes the rule's interface on and overrides what it changes;
-/// <c>base.Member(query)</c> is the answer below.
-/// </summary>
-/// <param name="below">the implementation below this layer</param>
-[ModApi]
-public abstract class SoldierUpgradeLayer(ISoldierUpgradeRule below) : StackedRule<ISoldierUpgradeRule>(below), ISoldierUpgradeRule
-{
-    /// <inheritdoc cref="ISoldierUpgradeRule.FirstLevel"/>
-    public virtual int FirstLevel(in SoldierUpgradeQuery query) => Below.FirstLevel(query);
-}
-
-/// <summary>
 /// core.game's <c>military.soldierUpgrade</c>: the search starts at level 1, so a promotion only raises a soldier.
 /// <para>
 /// [original-bug] S 00569970: <c>VillageSoldierUpgrade_Finish</c> starts the search at level 0, whose cost is a weapon and a
