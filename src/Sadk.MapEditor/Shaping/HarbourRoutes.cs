@@ -11,8 +11,9 @@ namespace Core.MapEditor.Shaping;
 /// between the harbours' cells, then in the harbours' list order), so each harbour's free exits go to its nearest neighbours; each
 /// pair gets the cheapest route between its free exits (<see cref="MapEditing.FindRouteBetween"/>, the route search with the DnG
 /// map converter's costs), which then lies on the map, so a later route keeps clear of it. A pair whose exits lie on different
-/// water is skipped; a pair without a free buoy spot or without a way is counted. The remake's own order: DnG's editor routes all
-/// of a map's connections together at the least total cost, which the remake has not read ([TODO] its joint search).
+/// water is skipped; a pair without a free buoy spot or without a way is counted. The remake's own order: DnG's converter routes
+/// all of a map's connections together at the least total cost, which "Recompute all paths" does afterwards
+/// (<see cref="MapEditing.RecomputeRoutes"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class HarbourRoutes

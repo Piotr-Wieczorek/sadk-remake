@@ -291,6 +291,50 @@ public sealed class ShapingNavyTests
         Assert.All(round.Skip(1).SkipLast(1), c => Assert.True(search.Enterable(c, wall)));
     }
 
+    /// <summary>
+    /// "Recompute all paths" (<see cref="MapEditing.RecomputeRoutes"/>, DnG's joint search; issue #4) on Ship Ahoi: every route
+    /// keeps its two buoys and gets a valid path through free water, no two routes share a cell, no route passes another's buoy;
+    /// the same map gives the same paths again; undone, the map part is as before byte for byte, redone as after.
+    /// </summary>
+    [Fact]
+    public void AllRoutesAreRecomputedTogetherWithoutSharedCells()
+    {
+        if (!MatchKit.Available) return;
+        List<List<MapPos>> Recompute(out World world, out byte[] before, out byte[] after, out EditRecord record)
+        {
+            world = Open(ShipAhoi);
+            var edit = new MapEditing(world);
+            before = Export(world);
+            edit.Begin("recompute");
+            Assert.Empty(edit.RecomputeRoutes());
+            record = edit.End();
+            after = Export(world);
+            return world.System<NavySystem>().Routes.Select(r => r.Path.ToList()).ToList();
+        }
+
+        var ends = Open(ShipAhoi).System<NavySystem>().Routes.Select(r => (r.Path[0], r.Path[^1])).ToList();
+        var paths = Recompute(out var w, out var before, out var after, out var record);
+        var navy = w.System<NavySystem>();
+        var edit = new MapEditing(w);
+        Assert.Equal(ends, paths.Select(p => (p[0], p[^1])).ToList());
+        var buoys = ends.SelectMany(e => new[] { e.Item1, e.Item2 }).ToHashSet();
+        var used = new HashSet<MapPos>();
+        foreach (var route in navy.Routes)
+        {
+            Assert.True(edit.IsRoutePath(route.Path, route));
+            Assert.All(route.Path.Skip(1).SkipLast(1), c => Assert.DoesNotContain(c, buoys));
+            Assert.All(route.Path, c => Assert.True(used.Add(c), $"cell {c} on two routes"));
+            Assert.True(route.Linked);
+        }
+
+        Assert.Equal(paths, Recompute(out _, out _, out _, out _));
+
+        edit.Undo(record);
+        Assert.Equal(before, Export(w));
+        edit.Redo(record);
+        Assert.Equal(after, Export(w));
+    }
+
     // a path's cells by the search's costs, without the turns: every cell after the first
     static int CellCost(RouteSearch search, IReadOnlyList<MapPos> path) => path.Skip(1).Sum(search.StepCost);
 

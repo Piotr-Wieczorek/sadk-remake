@@ -86,8 +86,8 @@ public sealed record RouteLeg(List<MapPos> Cells, int Cost, int Heading);
 /// over <c>NNavy::ShipRouteAStar</c>, <c>GetStepCost</c> S 005bb9d0 and S 005bba90: 1 per cell, 2 next to land or the edge,
 /// 12 on a dock, its path read back at random), which hugs coasts and other harbours. Ships in a match still search with the
 /// original's costs (<see cref="ShipStepCost"/>). DnG also routes all of a map's connections together, so that they share no
-/// cell at the least total cost; the editor makes one route at a time. [TODO] a "connect all harbours" entry that routes them
-/// together as DnG does.
+/// cell at the least total cost; this search makes one route at a time, and "Recompute all paths" lays them all together as DnG
+/// does (<see cref="JointRouteSearch"/>, with DnG's own rules for exits without a route).
 /// <para>
 /// <b>Straight lines</b> (<see cref="Straighten"/>; the maintainer's tester, 2026-12-14): on the hex grid a line at an angle
 /// between two of the six directions is a zig-zag, which the turn cost makes dearer than two straight legs of as many cells,

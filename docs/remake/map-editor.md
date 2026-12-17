@@ -1550,8 +1550,21 @@ mode 15).
   (by the distance between the harbours, then in the harbours' order), so a harbour's free buoy spots go to its nearest
   neighbours; each pair gets the cheapest route between its free spots (the search above), which then lies on the map, so a
   later route keeps clear of it. The status bar counts the routes made, the pairs without a free buoy spot and those without a
-  way. DnG routes all of a map's connections together at the least total cost; the remake's order is its own, as DnG's joint
-  search is not in the code the remake has read [TODO: DnG's joint search].
+  way. DnG routes all of a map's connections together at the least total cost; Connect all harbours chooses the pairs and lays
+  them one after the other (its order is the remake's own), and **Recompute all paths** then lays them together as DnG does.
+- **Recompute all paths** (the panel's button, `core.mapeditor.routes.recompute`; issue #4) [implemented:
+  `MapEditing.RecomputeRoutes`, `JointRouteSearch`]: every route of the map laid again between its two buoys, all together,
+  by a port of the DnG map converter's route generator (DnG-AdK-Mapedit, `HexPathfinding.cs`,
+  `HexPathfinder.SolveMultiPathfinding`), as one undo step. Its rules differ from the search above where DnG's do: no route
+  shares a cell with another; the start and target of every other route are shut, and only they and their neighbours cost the
+  +12 (an exit without a route is a cell like any other, as DnG knows no empty buoy spot); land is a cell that is not free water,
+  so a spawn point or blocking doodad in the water is land, as DnG makes it; the other costs are the ones above, the turns
+  included, and the paths are not straightened. The search is DnG's: greedy routing in several orders (the map's route order,
+  shortest first, longest first, eight shuffles from DnG's seed 12345, drawn from a port of .NET's seeded generator so that they
+  are DnG's), then with the failed connections first; negotiated congestion (overlaps allowed at a rising price, up to 40
+  rounds, then made legal); single-path and pairwise rip-up-and-reroute; results compared by failed connections, then total
+  cost. When some route has no way, nothing changes (DnG refuses to write such a map) and the status bar counts them, the
+  panel choosing the first; otherwise it says how many routes changed. The waypoints of a changed route are let go.
 - **Shaping it by hand**: the route is dragged where it should go: a dragged point becomes a waypoint the route passes
   (a waypoint dragged again moves), and the path is found again through the waypoints, leg by leg. Where it cannot pass
   (land, another route), the dragged part is drawn red and the last good path stays. The waypoints are the editor's; the
