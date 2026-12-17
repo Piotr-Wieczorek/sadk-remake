@@ -643,6 +643,46 @@ public sealed partial class RouteViewSnapshot
 A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
 snapshot read after its frame moved on throws). Until a view's group is switched over, the game still reads it live.
 
+**Your own grid.** A per-cell layer of your simulation part travels to the interface as patches in the tick records, as the
+map's own grids do (heights, grid states, exploration, construction flags, the object layers): derive from `PublishedGrid` (or
+`MapSpanGrid<T>` for a span of `IMapView`), mark it `[PublishedGrid]` and give it a constructor without parameters. Its changes
+come from a `MapChanged` of its layer, or, when your writers announce nothing, from `TakeChanges`, where you hand over the
+rectangles your own dirty tracking collected (no state of the game: neither saved nor in a checksum):
+
+```csharp
+[PublishedGrid]
+sealed class HeatGrid() : PublishedGrid(new MapLayer("alchemy.heat"), sizeof(int))
+{
+    public override (int Width, int Height) Size(IWorldView live) => live.View<IAlchemyView>() is { } a ? (a.Width, a.Height) : (0, 0);
+    public override void Copy(IWorldView live, GridRect rect, int player, Span<byte> into) => /* rect's values, row by row */;
+    public override void TakeChanges(IWorldView live, List<GridChange> into) => live.View<IAlchemyView>()?.TakeDirty(into);
+}
+```
+
+The interface reads its copy from the grid mirror, kept current record by record: `((ShownWorld)host.World).Grids?.Values<int>(new
+MapLayer("alchemy.heat"))`; `World.Map` in a match is that mirror too, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
+reach the live map.
+
+**Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
+nearest X) is a query: a record with a pure `Answer(IWorldView live)` that draws no random number, takes no id and fills no
+cache the checksum covers (the fenced test host throws otherwise). The thread that holds the world answers it between two
+ticks. An action button asks through its selection, which keeps the question as a standing query while the selection stays
+(pass a static lambda: it is the question's key, so asking every frame makes nothing):
+
+```csharp
+public sealed record CauldronBlockReason(EntityId Cauldron, int Player) : IWorldQuery<int>
+{
+    public int Answer(IWorldView live) => live.View<IAlchemyQueries>()?.BlockReason(Cauldron, Player) ?? -1;
+}
+
+Availability = s => s.Answer(static s => new CauldronBlockReason(s.Target.Id, s.Local)) switch { 0 => (true, 0), var code => (false, code) },
+```
+
+Elsewhere `Sadk.Session` has the same helpers core.game uses: `StandingAnswers` (the questions a part keeps for what it shows),
+`WatchedAnswer<TQuery, TResult>` (one standing question whose terms change, a cursor's cell) and `AskedAnswer<TQuery, TResult>`
+(a one-shot question asked again when its terms change; until the answer is handed over with a later frame, the last answer
+stands). Their records need value equality: a record whose terms include an array overrides `Equals` to compare it by content.
+
 ### Reacting to the game
 
 Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
@@ -2451,6 +2491,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`,
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
+- `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
+  `FlagRemoveBlockReason`, `NearestBuilding`, `PlacementRulesRefuse`, `PlannerState`, `PointsPlanner`,
+  `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
+  `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
+  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
 - `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapGeometry.CellAt`,
   `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`,
   `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Intents`, `MatchContext.Local`,
@@ -2477,11 +2522,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxView.AddMember`,
   `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`,
   `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`,
-  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Box`, `MenuSelection.Cell`,
-  `MenuSelection.GameTarget`, `MenuSelection.Kind`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
-  `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `SelectionAction`,
-  `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`,
-  `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
+  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Answer`,
+  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.Kind`,
+  `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
+  `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`,
+  `MilitaryBoxPart.Content`, `SelectionAction`, `SelectionActions.Add`, `SelectionActions.AddToBox`,
+  `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
+  `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
@@ -2671,10 +2718,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
   `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
   `WorldBuildEnd`, `WorldBuildPhase`
-- `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridPatch`, `GridPatcher`, `IWorldFrame`,
-  `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`,
-  `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`, `SharedWithFramesAttribute`,
-  `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
+- `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
+  `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
+  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
+  `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
   `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`

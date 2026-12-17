@@ -1,3 +1,5 @@
+using Core.Game.ReadModel.Queries;
+using Sadk.Session;
 using Core.Game.Military;
 using Sadk.Engine.Simulation;
 
@@ -23,13 +25,19 @@ namespace Core.Game.Rendering.Selection;
 public sealed class AttackSlider
 {
     readonly Func<IWorldView> world;
+    readonly Func<ISimHost?> host;
     readonly int local;
+    // the slider's numbers, a standing question of the target and the value (sim-boundary.md §4.4)
+    readonly WatchedAnswer<AttackerCounts, AttackerCountsAnswer> counts = new();
 
-    internal AttackSlider(Func<IWorldView> world, int local)
+    internal AttackSlider(Func<IWorldView> world, int local, Func<ISimHost?>? host = null)
     {
         this.world = world;
         this.local = local;
+        this.host = host ?? (static () => null);
     }
+
+    AttackerCountsAnswer Counts(float value) => counts.Answer(host(), world(), new AttackerCounts(local, Target, value));
 
     /// <summary>
     /// <c>+0x290</c>: the building the slider is bound to; invalid from the constructor.
@@ -101,12 +109,8 @@ public sealed class AttackSlider
     public void UpdateLabels()
     {
         if (Value is not { } value) return;
-        var w = world();
-        if (!w.TryGet<IBuildingView>(Target, out _) || w.View<IAttackQueries>() is not { } attack) return;
-        float min = attack.MinAttackerFraction(local, Target);
-        attack.CountAttackersByKind(local, Target, 1f, true);
-        float fraction = min < value ? value : min;
-        Labels = attack.CountAttackersByKind(local, Target, fraction, true);
+        if (Counts(value) is not { Known: true } answer) return;
+        Labels = answer.AtFraction;
         LabelsChanged?.Invoke();
     }
 
@@ -118,9 +122,7 @@ public sealed class AttackSlider
     public float? Fraction()
     {
         if (Value is not { } value) return null;
-        var w = world();
-        if (!w.TryGet<IBuildingView>(Target, out _) || w.View<IAttackQueries>() is not { } attack) return null;
-        float min = attack.MinAttackerFraction(local, Target);
-        return min < value ? value : min;
+        if (Counts(value) is not { Known: true } answer) return null;
+        return answer.MinFraction < value ? value : answer.MinFraction;
     }
 }

@@ -11,6 +11,13 @@ namespace Core.Game.Rendering;
 /// once, after every record (<see cref="Flush"/>), with overlapping rectangles of a layer merged. The world's build is not
 /// relayed: the shown map was copied after it.
 /// <para>
+/// In a match the grids it reads are the read model's grid mirror (<see cref="Sadk.Engine.Simulation.ReadModel.GridMirror"/>,
+/// what the shown world's map is once the host mirrors the grids, sim-boundary.md §4.4): the host applies the records' grid
+/// patches to it as the main thread takes them, so the relay never reads the live map; the grid states, which no
+/// <see cref="MapChanged"/> announces, follow their patches (<see cref="NotePatches"/>). The map editor's still world has no
+/// host: there the relay reads the live map.
+/// </para>
+/// <para>
 /// The original announces every change to its scene at once (<c>NMap::CallbackReceiver</c>, rendering.md §3.2: slot 0 the
 /// height rectangle S 0067ef80 / S 006882e0, slot 1 patterns, 2 re-initialised, 3 territory without a rectangle, 4
 /// exploration); the remake gathers them per frame, since several ticks may run in one.
@@ -23,7 +30,7 @@ public sealed class MapChangeRelay
     readonly List<MapChange> pending = new();
 
     /// <param name="renderer">the renderer that shows the world's map</param>
-    /// <param name="world">the world's map, read when a change is noted</param>
+    /// <param name="world">the world's map as the presentation reads it (the grid mirror in a match), read when a change is noted</param>
     public MapChangeRelay(MapRenderer renderer, IMapView world)
     {
         this.renderer = renderer;
@@ -82,6 +89,19 @@ public sealed class MapChangeRelay
         if (layer == MapLayer.Territory) CopyCells(e.Rect, states: true, territory: true);
         else if (layer == MapLayer.Patterns) CopyCells(e.Rect, states: true, patterns: true);
         Add(e.Rect.IsEmpty ? default : new MapChange(layer, e.Rect.Clamp(m.Width, m.Height), e.Player));
+    }
+
+    /// <summary>
+    /// A record's grid patches (sim-boundary.md §4.4): the cells of the grid-state patches into the shown map (their writers
+    /// announce no change; the other layers come with their <see cref="MapChanged"/>, <see cref="Note"/>).
+    /// </summary>
+    public void NotePatches(ReadOnlySpan<Sadk.Engine.Simulation.ReadModel.GridPatch> patches)
+    {
+        if (renderer.Map is not { } shown) return;
+        var m = shown.Map;
+        if (world.Width != m.Width || world.Height != m.Height) return;
+        foreach (var p in patches)
+            if (p.Layer == MapLayer.GridStates) CopyCells(p.Rect, states: true);
     }
 
     /// <summary>

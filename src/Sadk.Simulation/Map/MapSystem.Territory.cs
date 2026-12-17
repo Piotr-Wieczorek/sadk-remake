@@ -203,6 +203,7 @@ public sealed partial class MapSystem
     /// </summary>
     public void RefreshTerritoryBorderBits(int x0, int y0, int x1, int y1)
     {
+        statesDirty.Mark(new GridRect(x0, y0, x1 - 1, y1 - 1));
         for (int y = Math.Max(0, y0); y < Math.Min(y1, Height); y++)
             for (int x = Math.Max(0, x0); x < Math.Min(x1, Width); x++)
             {

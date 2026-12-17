@@ -205,6 +205,21 @@ public readonly record struct MapLayer(string Name)
     public static MapLayer GroundResources => new("groundResources");
 
     /// <summary>
+    /// The cells' grid-state bits (<c>GridBits</c>): announced by no <see cref="MapChanged"/> of their own (the original's
+    /// writers change single bits without a notice); the map tracks the changed cells for the read model's grid patches
+    /// (sim-boundary.md §4.4).
+    /// </summary>
+    public static MapLayer GridStates => new("gridStates");
+
+    static readonly MapLayer[] objectLayers = [new("objects.flag"), new("objects.building"), new("objects.street"), new("objects.deposit"), new("objects.digReservation")];
+
+    /// <summary>
+    /// One of the five object layers (<see cref="CellLayer"/>): announced by no <see cref="MapChanged"/>; the map tracks the
+    /// changed cells for the read model's grid patches (sim-boundary.md §4.4).
+    /// </summary>
+    public static MapLayer Objects(CellLayer layer) => objectLayers[(int)layer];
+
+    /// <summary>
     /// The continent partition was computed anew (<c>NMap::Continents::Rebuild</c> S 00679430; announced over the whole map, a
     /// remake addition: the original notifies nobody).
     /// </summary>

@@ -38,6 +38,7 @@ public sealed partial class MapSystem
         IsSetUp = true;
         Array.Fill(territory, -1);
         for (int i = 0; i < gridStates.Length; i++) gridStates[i] &= ~PlayedBits;
+        statesDirty.Mark(All);
     }
 
     /// <summary>

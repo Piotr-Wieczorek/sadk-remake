@@ -444,6 +444,7 @@ public sealed partial class SimHost : ISimHost
         advancing = false;
         DropLocalTimeScaleOnSpeedChange(published);
         for (int i = 0; i < published.Count - 1; i++) published[i].MoreFollow = true;
+        MirrorRecords(published);
         return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled, Owed);
     }
 

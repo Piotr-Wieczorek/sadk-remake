@@ -33,9 +33,33 @@ public sealed partial class SimHost
 
     /// <summary>
     /// Whether the records carry the changes of the published grids (<see cref="TickRecord.Grids"/>, <see cref="GridPatcher"/>):
-    /// off until a consumer reads them.
+    /// off until a consumer reads them (<see cref="MirrorGrids"/>).
     /// </summary>
     public bool GridPatches { get; set; }
+
+    /// <summary>
+    /// The presentation's copy of the published grids, kept current by the records the main thread takes; null until
+    /// <see cref="MirrorGrids"/>.
+    /// </summary>
+    public GridMirror? Grids { get; private set; }
+
+    /// <summary>
+    /// Copies the published grids from the world as it stands and keeps the copy current from then on: the records carry their
+    /// grid patches (<see cref="GridPatches"/>), the main thread applies them in record order as it takes the records, and
+    /// <see cref="Shown"/>'s map reads the copy (<see cref="ShownWorld.ShowGrids"/>). The game calls it once the world is built;
+    /// on the main thread (it takes the world back).
+    /// </summary>
+    public GridMirror MirrorGrids()
+    {
+        TakeWorld();
+        if (Grids is { } made) return made;
+        var mirror = new GridMirror(world, patcher.Grids.Values);
+        patcher.Drain(world);
+        GridPatches = true;
+        Grids = mirror;
+        shown.ShowGrids(mirror);
+        return mirror;
+    }
 
     public double PublishTotalMs => publication.PublishTotalMs;
 
@@ -73,5 +97,13 @@ public sealed partial class SimHost
     }
 
     // a record's grid changes, when they are wanted
-    ReadOnlyMemory<GridPatch> PatchesOf(SimEvent[] events) => GridPatches && events.Length > 0 ? patcher.Collect(world, events) : default;
+    // (the grids that track their own changes report them without an event)
+    ReadOnlyMemory<GridPatch> PatchesOf(SimEvent[] events) => GridPatches ? patcher.Collect(world, events) : default;
+
+    // the main thread takes a frame's records: their patches into the grid mirror, in record order
+    void MirrorRecords(List<TickRecord> records)
+    {
+        if (Grids is not { } mirror) return;
+        foreach (var r in records) mirror.Apply(r.Grids.Span);
+    }
 }

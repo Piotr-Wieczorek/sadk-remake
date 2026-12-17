@@ -5,23 +5,30 @@ namespace Sadk.Engine.Simulation.ReadModel;
 
 /// <summary>
 /// A grid the read model sends as patches in the tick records instead of copying it into a frame (docs/remake/sim-boundary.md
-/// §4.4): when a tick or a command announces a change of its layer (<see cref="MapChanged"/>), the tick driver copies the changed
-/// rectangle's values into a rented buffer that travels with the record (<see cref="GridPatch"/>), so the presentation's copy of
-/// the map follows in record order without reading the live grid. An open registry: the catalog finds the grids by
-/// <see cref="PublishedGridAttribute"/> in every simulation assembly (<see cref="SimulationCatalog.Grids"/>); the engine
-/// registers the map's heights, patterns and territory.
+/// §4.4): when a tick or a command changes it, the tick driver copies the changed rectangle's values into a rented buffer that
+/// travels with the record (<see cref="GridPatch"/>), so the presentation's copy of the map (<see cref="GridMirror"/>) follows in
+/// record order without reading the live grid. A change is known from a <see cref="MapChanged"/> of the grid's layer, or, for a
+/// grid whose writers announce nothing, from the grid's own dirty tracking (<see cref="TakeChanges"/>); a
+/// <see cref="MapLayer.Reinitialised"/> sends every grid whole. An open registry: the catalog finds the grids by
+/// <see cref="PublishedGridAttribute"/> in every simulation assembly (<see cref="SimulationCatalog.Grids"/>), a mod's own grid
+/// among them; the engine registers the map's heights, patterns and territory, core.game the grid states, the ground resources,
+/// the continents, the exploration and construction flags per player and the five object layers.
 /// </summary>
 [ModApi]
 public abstract class PublishedGrid
 {
-    protected PublishedGrid(MapLayer layer, int elementBytes)
+    /// <param name="layer">the layer whose changes the grid's patches carry</param>
+    /// <param name="elementBytes">the size of one value in bytes</param>
+    /// <param name="perPlayer">one plane per player slot (<see cref="MatchSetup.SlotCount"/>) instead of one for the map</param>
+    protected PublishedGrid(MapLayer layer, int elementBytes, bool perPlayer = false)
     {
         Layer = layer;
         ElementBytes = elementBytes;
+        PerPlayer = perPlayer;
     }
 
     /// <summary>
-    /// The layer whose <see cref="MapChanged"/> announces a change of this grid.
+    /// The layer whose <see cref="MapChanged"/> announces a change of this grid, and its patches' layer.
     /// </summary>
     public MapLayer Layer { get; }
 
@@ -31,17 +38,38 @@ public abstract class PublishedGrid
     public int ElementBytes { get; }
 
     /// <summary>
+    /// Whether the grid has one plane per player slot (exploration, construction flags): a patch's <c>Player</c> names the
+    /// plane, and a change announced for player −1 is sent for every slot.
+    /// </summary>
+    public bool PerPlayer { get; }
+
+    /// <summary>
     /// The grid's width and height (cells, or vertices for the heights) in the live world; (0, 0) without the grid.
     /// </summary>
     public abstract (int Width, int Height) Size(IWorldView live);
 
     /// <summary>
     /// Copies the values of <paramref name="rect"/> (inside the grid) row by row into <paramref name="into"/>, which holds
-    /// <c>rect width × rect height × ElementBytes</c> bytes. <paramref name="player"/> is the change's player for a per-player
-    /// layer, −1 otherwise.
+    /// <c>rect width × rect height × ElementBytes</c> bytes. <paramref name="player"/> is the plane of a per-player grid, −1
+    /// otherwise.
     /// </summary>
     public abstract void Copy(IWorldView live, GridRect rect, int player, Span<byte> into);
+
+    /// <summary>
+    /// The rectangles changed since the last call that no <see cref="MapChanged"/> announces, added to <paramref name="into"/>
+    /// and forgotten: the dirty tracking of a grid whose writers announce nothing (the grid states, the object layers). On the
+    /// thread that holds the world, after a record's events; the tracking is no state of the game (neither saved nor in a
+    /// checksum). None by default.
+    /// </summary>
+    public virtual void TakeChanges(IWorldView live, List<GridChange> into) { }
 }
+
+/// <summary>
+/// A changed rectangle of a grid that tracks its own changes (<see cref="PublishedGrid.TakeChanges"/>); <c>Player</c> the plane
+/// of a per-player grid, −1 otherwise.
+/// </summary>
+[ModApi]
+public readonly record struct GridChange(GridRect Rect, int Player = -1);
 
 /// <summary>
 /// Marks a <see cref="PublishedGrid"/> for the simulation catalog (<see cref="SimulationCatalog.Grids"/>).
@@ -115,19 +143,26 @@ sealed class TerritoryGrid() : MapSpanGrid<int>(MapLayer.Territory)
 }
 
 /// <summary>
-/// Collects a record's grid patches (<see cref="PublishedGrid"/>) from its <see cref="MapChanged"/> events, in rented buffers it
-/// returns two collections later (the records' lifetime). On the thread that holds the world.
+/// Collects a record's grid patches (<see cref="PublishedGrid"/>) from its <see cref="MapChanged"/> events and the grids' own
+/// dirty tracking, in rented buffers it returns two collections later (the records' lifetime). On the thread that holds the world.
 /// </summary>
 [ModApi]
 public sealed class GridPatcher
 {
     readonly Dictionary<MapLayer, PublishedGrid> grids = new();
+    readonly List<PublishedGrid> ordered = new();
     readonly List<GridPatch> patches = new();
+    readonly List<GridChange> changes = new();
     List<byte[]> rentedNow = new(), rentedLast = new();
 
     public GridPatcher(IEnumerable<PublishedGrid> grids)
     {
-        foreach (var g in grids) this.grids[g.Layer] = g;
+        foreach (var g in grids)
+        {
+            if (this.grids.TryGetValue(g.Layer, out var earlier)) ordered.Remove(earlier);
+            this.grids[g.Layer] = g;
+            ordered.Add(g);
+        }
     }
 
     /// <summary>
@@ -136,26 +171,67 @@ public sealed class GridPatcher
     public IReadOnlyDictionary<MapLayer, PublishedGrid> Grids => grids;
 
     /// <summary>
-    /// The patches of a record's events: one per <see cref="MapChanged"/> of a published grid, its rectangle clipped to the grid;
-    /// empty (no allocation) when there is none.
+    /// The patches of a record: one per <see cref="MapChanged"/> of a published grid (for each slot of a per-player grid when the
+    /// change names none), one per rectangle a grid's dirty tracking reports, every grid whole after a
+    /// <see cref="MapLayer.Reinitialised"/>; each rectangle clipped to its grid. Empty (no allocation) when there is none.
     /// </summary>
     public ReadOnlyMemory<GridPatch> Collect(IWorldView live, ReadOnlySpan<SimEvent> events)
     {
         patches.Clear();
+        bool whole = false;
         foreach (var e in events)
         {
-            if (e is not MapChanged change || !grids.TryGetValue(change.Layer, out var grid)) continue;
-            var (width, height) = grid.Size(live);
-            var r = change.Rect;
-            var rect = new GridRect(Math.Max(r.X0, 0), Math.Max(r.Y0, 0), Math.Min(r.X1, width - 1), Math.Min(r.Y1, height - 1));
-            if (rect.X1 < rect.X0 || rect.Y1 < rect.Y0) continue;
-            int bytes = (rect.X1 - rect.X0 + 1) * (rect.Y1 - rect.Y0 + 1) * grid.ElementBytes;
-            var buffer = ArrayPool<byte>.Shared.Rent(bytes);
-            rentedNow.Add(buffer);
-            grid.Copy(live, rect, change.Player, buffer.AsSpan(0, bytes));
-            patches.Add(new GridPatch(change.Layer, rect, change.Player, new ReadOnlyMemory<byte>(buffer, 0, bytes)));
+            if (e is not MapChanged change) continue;
+            if (change.Layer == MapLayer.Reinitialised) whole = true;
+            else if (grids.TryGetValue(change.Layer, out var grid)) Add(live, grid, change.Rect, change.Player);
         }
+        foreach (var grid in ordered)
+        {
+            changes.Clear();
+            grid.TakeChanges(live, changes);
+            if (whole) continue;
+            foreach (var c in changes) Add(live, grid, c.Rect, c.Player);
+        }
+        if (whole)
+            foreach (var grid in ordered) Add(live, grid, new GridRect(0, 0, int.MaxValue, int.MaxValue), -1);
         return patches.Count == 0 ? default : patches.ToArray();
+    }
+
+    /// <summary>
+    /// Forgets the changes the grids tracked so far: a copy of the grids was just made (<see cref="GridMirror"/>), the patches
+    /// begin.
+    /// </summary>
+    public void Drain(IWorldView live)
+    {
+        foreach (var grid in ordered)
+        {
+            changes.Clear();
+            grid.TakeChanges(live, changes);
+        }
+        changes.Clear();
+    }
+
+    void Add(IWorldView live, PublishedGrid grid, GridRect r, int player)
+    {
+        if (!grid.PerPlayer) AddPlane(live, grid, r, -1);
+        else if (player >= 0)
+        {
+            if (player < MatchSetup.SlotCount) AddPlane(live, grid, r, player);
+        }
+        else
+            for (int p = 0; p < MatchSetup.SlotCount; p++) AddPlane(live, grid, r, p);
+    }
+
+    void AddPlane(IWorldView live, PublishedGrid grid, GridRect r, int player)
+    {
+        var (width, height) = grid.Size(live);
+        var rect = new GridRect(Math.Max(r.X0, 0), Math.Max(r.Y0, 0), Math.Min(r.X1, width - 1), Math.Min(r.Y1, height - 1));
+        if (rect.X1 < rect.X0 || rect.Y1 < rect.Y0) return;
+        int bytes = (rect.X1 - rect.X0 + 1) * (rect.Y1 - rect.Y0 + 1) * grid.ElementBytes;
+        var buffer = ArrayPool<byte>.Shared.Rent(bytes);
+        rentedNow.Add(buffer);
+        grid.Copy(live, rect, player, buffer.AsSpan(0, bytes));
+        patches.Add(new GridPatch(grid.Layer, rect, player, new ReadOnlyMemory<byte>(buffer, 0, bytes)));
     }
 
     /// <summary>

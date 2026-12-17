@@ -9,8 +9,9 @@ namespace Sadk.Engine.Simulation.ReadModel;
 /// frame is shown and every read is live.
 /// <para>
 /// Routed: <see cref="View{TView}"/> and <see cref="TryGet{TView}"/> by the view type, <see cref="Query"/> by the entity kind,
-/// <see cref="Tick"/> and <see cref="Session"/> with <see cref="ISessionView"/>. Always live: the match's fixed values (setup,
-/// rules, match settings, registry) and, until the grids travel as patches to their consumers, <see cref="Map"/>.
+/// <see cref="Tick"/> and <see cref="Session"/> with <see cref="ISessionView"/>; <see cref="Map"/> to the grid mirror once the
+/// host mirrors the grids (<see cref="ShowGrids"/>: the copy the records' grid patches keep current), else live. Always live: the
+/// match's fixed values (setup, rules, match settings, registry).
 /// </para>
 /// </summary>
 [ModApi]
@@ -22,6 +23,7 @@ public sealed class ShownWorld : IWorldView
     // the views and kinds switched over, for the thread that publishes (it reads no set)
     volatile int routes;
     WorldFrame? frame;
+    GridMirror? grids;
 
     public ShownWorld(IWorldView live) => this.live = live;
 
@@ -35,6 +37,17 @@ public sealed class ShownWorld : IWorldView
     /// The tick driver shows a frame (the main thread's front frame), or none.
     /// </summary>
     public void Show(WorldFrame? shown) => frame = shown;
+
+    /// <summary>
+    /// The grid mirror <see cref="Map"/> reads, null: the live map. Set by the tick driver when it mirrors the grids.
+    /// </summary>
+    public GridMirror? Grids => grids;
+
+    /// <summary>
+    /// From now on <see cref="Map"/> reads <paramref name="mirror"/> (kept current by the records' grid patches), or the live map
+    /// again (null).
+    /// </summary>
+    public void ShowGrids(GridMirror? mirror) => grids = mirror;
 
     /// <summary>
     /// From now on reads of <paramref name="view"/> go to the frame whenever one is shown and publishes it.
@@ -81,7 +94,7 @@ public sealed class ShownWorld : IWorldView
 
     public MatchSettings MatchSettings => live.MatchSettings;
 
-    public IMapView? Map => live.Map;
+    public IMapView? Map => grids ?? live.Map;
 
     public MatchSetup Setup => live.Setup;
 

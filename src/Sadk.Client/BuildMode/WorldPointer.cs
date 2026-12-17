@@ -1,3 +1,4 @@
+using Core.Game.ReadModel.Queries;
 using Core.Game.Rendering.Selection;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -17,6 +18,7 @@ public sealed class WorldPointer
     readonly Node owner;
     readonly MapRenderer renderer;
     readonly ISimHost host;
+    readonly WatchedAnswer<StreetCursor, StreetCursorAnswer> streetCursor = new();
     readonly CurrentMatch match;
     readonly int local;
     readonly Func<MapPos, uint> flags;
@@ -174,7 +176,17 @@ public sealed class WorldPointer
         var camera = owner.GetViewport().GetCamera3D();
         bool placing = street is { Placing: true };
         var w = host.World;
-        StreetMarkers.Show(camera, renderer.Map?.Geometry, w.Map, placing ? street : null, hovered, placing ? w.View<IStreetNetQueries>() : null);
+        StreetCursorAnswer? answer = null;
+        if (street is { Placing: true } s && !hovered.IsNone && w.Map is { } m && m.InMap(hovered))
+        {
+            // a standing question of the street's terms and the cursor (sim-boundary.md §4.4), made anew only when they change
+            var q = streetCursor.Question;
+            if (q is null || !q.Matches(s.Player, s.Anchor, hovered, s.PlacementKind, s.CursorPath))
+                q = new StreetCursor(s.Player, s.Anchor, hovered, s.PlacementKind, s.CursorPath.ToArray());
+            answer = streetCursor.Answer(host, w, q);
+        }
+        else streetCursor.Dispose();
+        StreetMarkers.Show(camera, renderer.Map?.Geometry, w.Map, placing ? street : null, hovered, answer);
         if (!hovered.IsNone && !placing && renderer.Map is { } map)
         {
             uint f = flags(hovered);

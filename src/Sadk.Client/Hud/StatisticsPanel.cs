@@ -295,6 +295,7 @@ public sealed partial class StatisticsPanel : Control
 
     public override void _Process(double delta)
     {
+        TakeNearest();
         if (!Visible) return;
         var w = World;
         // the widgets update while visible, every frame (hud-panels.md §4): the player rows, the player graph (its update thunk

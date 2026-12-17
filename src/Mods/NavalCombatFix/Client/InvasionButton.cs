@@ -48,8 +48,9 @@ public static class InvasionButton
     public static (bool Available, int Code) Availability(MenuSelection s)
     {
         var route = s.GameTarget;
-        if (route.Kind != GameSelection.ShipRoute || s.World.View<IInvasionQueries>() is not { } invasion) return (false, -1);
-        int code = invasion.InvasionBlockReason(route.Id, s.Local);
+        if (route.Kind != GameSelection.ShipRoute) return (false, -1);
+        // a standing question of the selection, answered by the thread that holds the world (sim-boundary.md §4.4)
+        int code = s.Answer(static s => new InvasionBlockReason(s.GameTarget.Id, s.Local));
         return (code == 0, code);
     }
 }

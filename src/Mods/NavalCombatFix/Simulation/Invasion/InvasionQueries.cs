@@ -42,6 +42,16 @@ public interface IInvasionQueries
 }
 
 /// <summary>
+/// The invasion button's question (docs/remake/sim-boundary.md §4.4): <see cref="IInvasionQueries.InvasionBlockReason"/> of a sea
+/// route for a player, asked as a standing query of the selection by the thread that holds the world, as core.game asks its own;
+/// −1 without the mod's queries.
+/// </summary>
+public sealed record InvasionBlockReason(EntityId Route, int Player) : Sadk.Engine.Simulation.ReadModel.IWorldQuery<int>
+{
+    public int Answer(IWorldView live) => live.View<IInvasionQueries>()?.InvasionBlockReason(Route, Player) ?? -1;
+}
+
+/// <summary>
 /// The invasion's player messages (the event log; the texts are in <c>navalcombatfix-invasion.txt</c>): the expedition's
 /// kind with the ship's name (<c>invasion.cpp</c> <c>tell</c>, as <c>Expeditions.ExpeditionMessage</c>), and the territory
 /// kind for the razed headquarters (<c>takeover.cpp</c> <c>destroy</c>).

@@ -1,3 +1,6 @@
+using Core.Game.ReadModel.Queries;
+using Sadk.Engine.Simulation.ReadModel;
+using Sadk.Session;
 using Core.Game.Net;
 using Core.Game.Sacrifices;
 using Sadk.Engine;
@@ -26,12 +29,37 @@ public sealed class MenuSelection
     /// <param name="local">the local player</param>
     /// <param name="flags">the local player's construction flags of a cell</param>
     /// <param name="submit">sends a command of the local player; false when it was dropped</param>
-    public MenuSelection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit)
+    /// <param name="host">the host whose simulation thread answers the selection's questions (<see cref="Answer{TResult}"/>), null:
+    /// they are answered against <paramref name="world"/> at once</param>
+    public MenuSelection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit,
+                         Func<ISimHost?>? host = null)
     {
         this.world = world;
         Local = local;
         this.flags = flags;
         this.submit = submit;
+        answers = new StandingAnswers(host ?? (static () => null), world);
+    }
+
+    readonly StandingAnswers answers;
+    (SelectionTarget Target, SelectionTarget Game) answersFor = (SelectionTarget.None, SelectionTarget.None);
+
+    /// <summary>
+    /// A question about the selection (an action's availability, a block reason: docs/remake/sim-boundary.md §4.4): a standing
+    /// query that <paramref name="ask"/> makes from the selection the first time it is asked for the selected target and game
+    /// target, answered by the thread that holds the world with every frame until the selection changes. Pass a static lambda or
+    /// method: it is the question's key, so asking every frame makes nothing anew. Core.game's actions and a mod's ask the same way
+    /// (<c>s.Answer(static s => new UpgradeBlockReason(s.Target.Id))</c>).
+    /// </summary>
+    [ModApi]
+    public TResult Answer<TResult>(Func<MenuSelection, IWorldQuery<TResult>> ask)
+    {
+        if (answersFor != (Target, GameTarget))
+        {
+            answers.Reset();
+            answersFor = (Target, GameTarget);
+        }
+        return answers.Answer(this, ask);
     }
 
     /// <summary>
@@ -305,27 +333,66 @@ public sealed class MenuSelection
     public StreetClick? ClickInStreetMode(MapPos c)
     {
         Cell = c;
-        if (Street is not { Ended: false } s) return null;
-        var r = s.HandleClick(c, outbox);
-        Flush();
-        switch (r)
+        if (Street is not { Ended: false }) return null;
+        // the clicks wait in order while one's plan is asked of the thread that holds the world (sim-boundary.md §4.4)
+        streetClicks.Enqueue(c);
+        HandleStreetClicks();
+        return streetClicks.Count == 0 ? LastStreetClick : StreetClick.Pending;
+    }
+
+    /// <summary>
+    /// Whether a street click waits for its plan (<see cref="StreetClick.Pending"/>): it is handled, in the order of the clicks,
+    /// with the frame its answer comes with (<see cref="TakeAnswers"/>); <see cref="LastStreetClick"/> then tells how.
+    /// </summary>
+    [ModApi]
+    public bool StreetClickPending => streetClicks.Count > 0;
+
+    /// <summary>
+    /// The result of the street click handled last, null when none was or the waiting clicks were dropped (the mode ended).
+    /// </summary>
+    [ModApi]
+    public StreetClick? LastStreetClick { get; private set; }
+
+    readonly Queue<MapPos> streetClicks = new();
+
+    // the waiting street clicks, in order, until one's plan is not answered yet
+    void HandleStreetClicks()
+    {
+        while (streetClicks.Count > 0)
         {
-            case StreetClick.Accepted:
-                Sound?.Invoke("uiClick0");
-                PanelClosed?.Invoke();
-                break;
-            case StreetClick.Refused:
-                Sound?.Invoke("uiCancel");
-                break;
-            case StreetClick.LastWaypoint:
-                Reset();
-                SelectCell(c);
-                break;
-            case StreetClick.Start:
-                Cancel(false);
-                break;
+            if (Street is not { Ended: false } s)
+            {
+                streetClicks.Clear();
+                LastStreetClick = null;
+                return;
+            }
+            var c = streetClicks.Peek();
+            Cell = c;
+            var r = s.HandleClick(c, outbox);
+            if (r == StreetClick.Pending) return;
+            streetClicks.Dequeue();
+            LastStreetClick = r;
+            Flush();
+            switch (r)
+            {
+                case StreetClick.Accepted:
+                    Sound?.Invoke("uiClick0");
+                    PanelClosed?.Invoke();
+                    break;
+                case StreetClick.Refused:
+                    Sound?.Invoke("uiCancel");
+                    break;
+                case StreetClick.LastWaypoint:
+                    Reset();
+                    SelectCell(c);
+                    break;
+                case StreetClick.Start:
+                    Cancel(false);
+                    break;
+            }
+            // the mode changed: clicks still waiting were meant for the street, which no longer takes them
+            if (r is StreetClick.LastWaypoint or StreetClick.Start) streetClicks.Clear();
         }
-        return r;
     }
 
     /// <summary>
@@ -524,7 +591,8 @@ public sealed class MenuSelection
         var w = world();
         if (!w.TryGet<IFlagView>(Target.Id, out var flag) || w.View<IStreetNetQueries>() is not { } queries) return;
         Mode = 3;
-        Street = new StreetBuildMode(w, queries, Local, flag.Cell);
+        Street = answers.Host is { } h ? new StreetBuildMode(w, h, Local, flag.Cell) : new StreetBuildMode(w, queries, Local, flag.Cell);
+        streetClicks.Clear();
         Reset();
     }
 
@@ -564,7 +632,7 @@ public sealed class MenuSelection
     /// <summary>
     /// The action panel's attack slider (<c>ActionButtonPanel+0x2b30</c>).
     /// </summary>
-    public AttackSlider AttackSlider => attackSlider ??= new AttackSlider(world, Local);
+    public AttackSlider AttackSlider => attackSlider ??= new AttackSlider(world, Local, () => answers.Host);
 
     // ── the sacrifice boxes' buttons and target chooser ───────────────────────────────────────────────────────────────
 
@@ -597,8 +665,31 @@ public sealed class MenuSelection
     /// </summary>
     public void SacrificeButtonClicked(RegistryEntry def)
     {
-        if (Target.Kind != GameSelection.Building || world().View<ISacrificesView>() is not { } view) return;
-        if (view.CheckCanOrder(Target.Id, def) == 0) Send(new OrderSacrifice(Target.Id.Value, def.Id));
-        else if (view.ResearchState(Target.Id, def) == 0) Send(new StartSacrificeResearch(Target.Id.Value, def.Id));
+        if (Target.Kind != GameSelection.Building) return;
+        // asked on the click by the thread that holds the world (sim-boundary.md §4.4): answered at once without the thread; else
+        // the command goes out with the answer, a frame later (TakeAnswers)
+        var click = new AskedAnswer<SacrificeOrderCheck, (int CanOrder, int Research)>();
+        click.Ask(answers.Host, world(), new SacrificeOrderCheck(Target.Id, def));
+        sacrificeClicks.Add(click);
+        TakeAnswers();
+    }
+
+    readonly List<AskedAnswer<SacrificeOrderCheck, (int CanOrder, int Research)>> sacrificeClicks = new();
+
+    /// <summary>
+    /// Per frame: the one-shot questions of a click (a sacrifice button) whose answers were handed over act on them.
+    /// </summary>
+    public void TakeAnswers()
+    {
+        if (Street is { Ended: false } street) street.TakeAnswers();
+        HandleStreetClicks();
+        // the sacrifice clicks in their order, each once its answer is there
+        while (sacrificeClicks.Count > 0 && sacrificeClicks[0].Take() && sacrificeClicks[0].Answered is { } q)
+        {
+            var (canOrder, research) = sacrificeClicks[0].Last;
+            sacrificeClicks.RemoveAt(0);
+            if (canOrder == 0) Send(new OrderSacrifice(q.Building.Value, q.Definition.Id));
+            else if (research == 0) Send(new StartSacrificeResearch(q.Building.Value, q.Definition.Id));
+        }
     }
 }

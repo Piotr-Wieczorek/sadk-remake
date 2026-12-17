@@ -140,8 +140,22 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void BuildingRowClicked(BuildingRowView row)
     {
-        if (World.View<IPlayerBuildingsView>() is not { } buildings
-            || !World.TryGet<IBuildingView>(buildings.NearestOfType(local, new MapPos(0, 0), row.Type, 9999999, completedOnly: false), out var b)) return;
+        // a search, asked on the click of the thread that holds the world (sim-boundary.md §4.4): at once without the thread, else
+        // with a later frame (TakeNearest)
+        nearest.Clear();
+        nearest.Ask(host, World, new Core.Game.ReadModel.Queries.NearestBuilding(local, new MapPos(0, 0), row.Type, 9999999, CompletedOnly: false));
+        TakeNearest();
+    }
+
+    readonly Sadk.Session.AskedAnswer<Core.Game.ReadModel.Queries.NearestBuilding, EntityId> nearest = new();
+
+    // the search's answer once handed over: the building chosen, the panel toggled
+    void TakeNearest()
+    {
+        if (nearest.Question is null || !nearest.Take()) return;
+        var id = nearest.Last;
+        nearest.Clear();
+        if (!World.TryGet<IBuildingView>(id, out var b)) return;
         BuildingChosen?.Invoke(b.Id, b.Cell);
         Toggle();
     }

@@ -280,7 +280,7 @@ that ran when a drawing ended as `drawwait`.
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
 
-### 4.4 The read model [the maintainer's decision 2026-12-17; step 0 implemented; groups switched over: none]
+### 4.4 The read model [the maintainer's decision 2026-12-17; steps 0 and 1B implemented; switched over: the grids and the queries]
 
 **The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
 the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
@@ -295,14 +295,14 @@ entities of the published kinds (ordered by id); it holds no grids (`Map` is nul
 **The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
 `ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
 (`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`), else to the live world, which the
-main thread may read at the handoff (§4.3). The match's fixed values and, until the grids reach their consumers as patches,
-`Map` are always live. Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
+main thread may read at the handoff (§4.3). `Map` reads the grid mirror once the host mirrors
+the grids (the game does at the match's start, "Grids and queries" below); the match's fixed values are always live. Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
 world) no frame is shown and every read is live; `SimHost.PublishNow` publishes and shows one on demand (tests).
 
 **At the handoff** [implemented]. The simulation thread publishes at the end of a drawing's ticks, before it gives the world
 back; the main thread takes the frame with the world (`EndDraw`), so the frame and the live world are of the same tick until
 the main thread runs a command. Groups are switched over one by one, each with the differential test proving the frame equal
-to the world [TODO: the entities and players (step 1A), the grids and queries (step 1B)]; nothing is switched over yet.
+to the world [TODO: the entities and players (step 1A)]; the grids and the interface's questions are ("Grids and queries").
 
 **Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
 it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
@@ -326,7 +326,7 @@ a span; walked through `IEnumerable<T>` it hands out one kept enumerator while n
 place. View members that are lists are to be declared `ViewList<T>` [TODO: the live views, step 1A; `IBuildingView`'s stocks
 and good flags are still `IEnumerable`, and the live `Requests` builds an array per read].
 
-**Questions the frame cannot answer** [implemented; no call site migrated yet] (placement checks, the street planner,
+**Questions the frame cannot answer** [implemented; the sites in "Grids and queries"] (placement checks, the street planner,
 action availability, block reasons, a statistics series) are queries: `IWorldQuery<T>`, a record with a pure
 `Answer(IWorldView live)` under the rules of §6.1. A **standing** query (`ISimHost.Watch`) is answered at every publication
 and belongs to the frame's tick (`ShownWorld.Answer`, `IWorldFrame.TryAnswer`); a **one-shot** query (`ISimHost.Ask`) is
@@ -335,12 +335,51 @@ simulation thread runs). **Requests**: a command posted with `SimHost.Post` is s
 its next service point, with `Submit`'s checks [TODO step 2: the pause, the local time scale, the save and the log's end as
 requests].
 
-**Grid patches** [implemented; not yet consumed]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open
-registry the catalog fills: the engine's heights, patterns and territory) travels in the records: for each `MapChanged` of
-its layer the host copies the changed rectangle's values into a rented buffer (`TickRecord.Grids`, `GridPatch`), returned to
-the pool two advances later as the motion samples' arrays are. Made only with `SimHost.GridPatches` on [TODO step 1B: the
-relay applies them instead of reading the live grids; the grid states, exploration per player, construction flags per player
-and the object layers as published grids].
+**Grid patches** [implemented]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open registry the catalog
+fills) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
+(`PublishedGrid.TakeChanges`, for writers that announce nothing), the host copies the changed rectangle's values into a rented
+buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances later as the motion samples' arrays are; a
+`MapChanged(Reinitialised)` sends every grid whole, a per-player grid's change for player −1 every slot's plane. Made only with
+`SimHost.GridPatches` on.
+
+**Grids and queries** [implemented, step 1B].
+- *Published grids*: the engine's heights, patterns and territory; core.game's (`Core.Game.Map.MapSystem.Publish.cs`) grid
+  states (`MapLayer.GridStates`), ground resources, continents, exploration and construction flags per player (one plane per
+  slot) and the five object layers (`MapLayer.Objects(CellLayer)`). Ground resources, continents, exploration and construction
+  flags announce their changes with `MapChanged`; the grid states and the object layers are written a cell at a time without a
+  notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyCells`) and hands the
+  changed tiles over after each record. The tracking is no state of the game: neither saved nor in the state hash, and the
+  simulation never reads it (`TheMirrorFollowsAFreeGameRecordByRecord` compares the state hash with a run without patches).
+- *The grid mirror* (`GridMirror`, an `IMapView`): `SimHost.MirrorGrids` copies every published grid from the world, turns the
+  patches on and shows the mirror as `ShownWorld.Map`; the main thread applies each frame's records' patches in record order as
+  it takes them (`SimHost.Publish`). `MatchMode` mirrors the grids once the world is built, so every grid read of the
+  presentation goes to it: `MapChangeRelay` (the shown map's heights, patterns, territory and the viewing player's exploration
+  on each `MapChanged`, the grid states from their patches), `MinimapPixels` and `MinimapView`, `BuildOverlayBlocks` and the
+  cursor's construction flags (`BuildController`), `ObjectAt` at picks, tooltips and the planner's start flag
+  (`SelectionRules`, `WorldTooltip`, `StreetBuildMode.IsValid`), `IsExplored` at picks, the pointer and effects (`WorldPicks`,
+  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A mod's own grid is read
+  with `GridMirror.Values<T>(layer, player)`. Measured [known] (Debug, the test machine): steinfjord with its computer players,
+  178 patches in 1,500 ticks. The map editor's still world has no host: its relay reads the live map.
+- *Standing queries* (`Core.Game.ReadModel.Queries`): the action panel's availability and block reasons through
+  `MenuSelection.Answer` (a question keyed by the static delegate that makes it, watched while the selection's target and game
+  target stay, `Sadk.Session.StandingAnswers`): `UpgradeBlockReason`, `FlagRemoveBlockReason` (also the remove command),
+  `SeaRouteActions`, `ToggleSoldierKindBlockReason`, `AttackAvailability`, `SacrificeActions`, and NavalCombatFix's
+  `InvasionBlockReason`, asked the same way; the street cursor's markers (`StreetCursor`, watched anew when the anchor, the
+  cursor, the placement kind or the path change, `WatchedAnswer`); the attack slider's numbers (`AttackerCounts`).
+- *One-shot queries* (`AskedAnswer`; until the answer comes with a later frame the last one stands): the street planner's steps
+  (`StreetPlan`: a click's segment, the hovered cell's plan, the re-plan after a street command; the planning itself is
+  `StreetPlanning`, the original's `PlanSegment`, `ExtendTo` and `RebuildPath`, run by the query over the live street queries;
+  a click answers `StreetClick.Pending` until its plan is there; the clicks wait in their order
+  (`MenuSelection.StreetClickPending`, `LastStreetClick`) and `MenuSelection.TakeAnswers` handles them with the frame their
+  answer comes with, so none is dropped (SadkMcp's street and click tools wait for them, at most `maxWait`); the preview stands
+  until the new one is answered); the build menu's placement rules at a cell (`PlacementRulesRefuse`: a type
+  with rules shows disabled until the answer, then the menu is shown again); a sacrifice button's click (`SacrificeOrderCheck`, the clicks sent in their order);
+  the statistics panel's nearest building (`NearestBuilding`).
+- *Still live* [TODO step 2, read at the handoff]: the ship box's name and requests and the sacrifice box (`InfoBoxShip`,
+  `InfoBoxSacrifice`, step 1A's), the sacrifice bar's `CheckCanStart` (`SacrificeBarModel`), the military flags' `IsOccupied`
+  (`BuildingRules`), Fleet's ship name, the debug command's `CanPlaceBuildingTypeAt` and SadkMcp's rule questions.
+- *A frame of delay*: at the handoff a standing query not yet answered in the shown frame is answered live
+  (`ShownWorld.Answer`); a one-shot query is answered at the end of the next drawing's ticks and handed over with its frame.
 
 **Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
 (`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after

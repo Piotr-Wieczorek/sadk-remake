@@ -378,6 +378,9 @@ public sealed partial class MatchView : Node3D
         var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
         host = running;
         driver = running;
+        // the presentation's grids from the read model (sim-boundary.md §4.4): a copy of the built world's grids that the records'
+        // patches keep current, which the shown world's map reads from now on
+        running.MirrorGrids();
         // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
         if (p.Thread) running.StartThread();
         installs.Add(running.StopThread);

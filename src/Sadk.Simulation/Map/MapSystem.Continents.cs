@@ -41,6 +41,7 @@ public sealed partial class MapSystem
             var cells = chests.ClearMarks(gridStates, this);
             PartitionContinents();
             foreach (int i in cells) gridStates[i] |= GridBits.LogicObject;
+            statesDirty.Mark(All);
         }
         else PartitionContinents();
         World.Emit(new MapChanged(MapLayer.Continents, All));

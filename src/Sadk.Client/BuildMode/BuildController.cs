@@ -165,7 +165,7 @@ public sealed partial class BuildController : Node
         this.local = local;
         this.hotkeyClick = hotkeyClick;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
-        selection = new MenuSelection(() => host.World, local, flags, Submit);
+        selection = new MenuSelection(() => host.World, local, flags, Submit, () => host);
         Automation = new UiAutomation(this, renderer, host, intents, local);
         Pointer = new WorldPointer(this, renderer, host, match, local, flags);
         var rc = renderer.Context;
@@ -467,6 +467,8 @@ public sealed partial class BuildController : Node
         MapPos hovered;
         using (UiFrameProfile.Time("cursorPick")) hovered = Pointer.Pick();
         Placement.Exclude(hovered);
+        Placement.TakeAnswers();
+        selection.TakeAnswers();
         using (UiFrameProfile.Time("cursorMarker")) Pointer.UpdateCursorMarker(selection.Street);
         Placement.MarkChosenType(hovered);
     }

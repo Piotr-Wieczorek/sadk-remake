@@ -30,6 +30,7 @@
     <ProjectReference Include="../TestMods/IntentMod/IntentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TribeMod/TribeMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/VikingsMod/VikingsMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SplitMod.Client/SplitMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SimMod/SimMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SelectionMod/SelectionMod.csproj" ReferenceOutputAssembly="false" />
@@ -37,6 +38,7 @@
     <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitKindMod/TraitKindMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitUserMod/TraitUserMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/BeaconMod/BeaconMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/BeaconMod/Client/BeaconMod.Client.csproj" ReferenceOutputAssembly="false" />
     <!-- the game's mods (src/Mods) the tests load the same way, from testmods/<name>/bin, or from the game's mods/ folder
          (salzfeld) -->
