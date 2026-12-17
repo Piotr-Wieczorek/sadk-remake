@@ -343,6 +343,7 @@ public sealed partial class ChatPanel : Control, IUiWidget
     /// </summary>
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (element is null) return;
         SetHeight(minimized ? minHeight : maxHeight);
         if (InputFocused && Fading) ShowOpaque();

@@ -261,6 +261,7 @@ public sealed partial class TutorialPanel : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // Update S 005f9aa0: the countdown; the text scrolled by the slider (0 .. 9 over the overflow)
         Pages.Update((float)delta);
         if (textNode is null || slider is null) return;

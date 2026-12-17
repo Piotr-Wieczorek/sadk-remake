@@ -434,6 +434,7 @@ public sealed partial class CharacterGallery : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (layer is null) return;
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         accumulator += renderer.Clock.GameDelta;
@@ -507,6 +508,7 @@ public sealed partial class CharacterGalleryStats : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         double real = renderer.Clock.RealDelta;
         clock += real;
         var c = layer.TakeCounters();

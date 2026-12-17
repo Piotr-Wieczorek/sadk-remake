@@ -408,6 +408,7 @@ public sealed partial class MinimapView : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         Symbols.TickExpire();
         var corners = ViewFrame();
         if (!corners.AsSpan().SequenceEqual(frame)) layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();

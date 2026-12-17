@@ -183,6 +183,7 @@ public sealed partial class SacrificeBar : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (host?.World?.View<ISacrificesView>() is not { } view) return;
         ownerOf ??= id => host?.World is { } w && w.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
         var next = SacrificeBarModel.Update(view, ownerOf, local, Layout, panel.Size.X, panel.Size.Y, spare);

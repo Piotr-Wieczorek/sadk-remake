@@ -152,6 +152,7 @@ public sealed partial class MapViewStats : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         double real = PresentationClock.Current.RealDelta;
         clock += real;
         var layer = renderer.Layer<ObjectLayer>();

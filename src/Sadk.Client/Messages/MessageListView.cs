@@ -225,6 +225,7 @@ public sealed partial class MessageListView : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // new messages: the newest decides the symbol and the sound, once per poll
         if (store.Count > lastCount && IsVisibleInTree() && store.Messages[^1] is { } newest)
         {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Godot;
 using Sadk.Presentation.Settings;
+using Sadk.Presentation.Simulation;
 
 namespace Sadk.Presentation.Diagnostics;
 
@@ -20,8 +21,14 @@ namespace Sadk.Presentation.Diagnostics;
 /// </para>
 /// <para>
 /// <b>The rows</b>, made again twice a second: pictures per second with the mean frame and the slowest hundredth, the
-/// three times as bars against the frame, what limits the frame rate, the processor time of the whole process (every
-/// thread: the simulation's and the workers' too) in cores, the managed garbage a second with the collections and the longest pause, the methods the runtime compiled and the time
+/// three times as bars against the frame, what limits the frame rate, what of a frame the main thread worked and what
+/// it waited (the system's count of the thread's processor time, <see cref="ThreadCpuTime"/>: an update that is long
+/// while the thread works little is a wait inside it, for the graphics processor or a lock), the slowest update of the
+/// last five seconds with its timed parts of 1 ms and more (<see cref="FrameProfile"/>, watched while the display is
+/// shown: the tick driver's hand-over and what its consumers time inside it, every layer's frame, every node's update of
+/// the match; a part holds the parts timed inside it, "after the nodes" is the time from the last node's update to the
+/// drawing, where the deferred calls and the interface's redraws run, and "not timed" is what lies in none), the processor time of the
+/// whole process (every thread: the simulation's and the workers' too) in cores, the managed garbage a second with the collections and the longest pause, the methods the runtime compiled and the time
 /// that took (code running for the first time waits for it), the memory (the managed heap, the process, the video memory), what is drawn (draw calls,
 /// triangles, nodes), and under them the rows of whoever registered a source (<see cref="Register"/>: a match its
 /// simulation's).
@@ -109,7 +116,18 @@ public sealed partial class PerformanceHud : Control
     double worstPause;
     TimeSpan cpuAt, jitAt;
     long jitMethodsAt;
+    // the main thread's processor time at the window's start (null where the system gives none)
+    double? threadCpuAt;
     Probe? probe;
+    LastProbe? lastProbe;
+
+    // the slowest update of the last SlowestSeconds: its length, its timed parts of 1 ms and more (the longest first; a part
+    // holds the parts timed inside it), what of it lies in a timed part at all, and the seconds since it
+    const double SlowestSeconds = 5;
+    const int SlowestParts = 7;
+    readonly List<(string Name, double Ms)> slowest = new();
+    static readonly Comparison<(string Name, double Ms)> ByMs = (a, b) => b.Ms.CompareTo(a.Ms);
+    double slowestMs, slowestNamed, slowestAfter, slowestAge;
 
     /// <summary>
     /// The first node of a frame to be updated (the lowest process priority): its time is where the frame's updates start.
@@ -125,7 +143,29 @@ public sealed partial class PerformanceHud : Control
             ProcessMode = ProcessModeEnum.Always;
         }
 
-        public override void _Process(double delta) => Started = Stopwatch.GetTimestamp();
+        public override void _Process(double delta)
+        {
+            Started = Stopwatch.GetTimestamp();
+            FrameProfile.WatchFrame();
+        }
+    }
+
+    /// <summary>
+    /// The last node of a frame to be updated (the highest process priority): from its time to the start of the drawing run
+    /// the deferred calls, the redraws of the interface and the nodes freed at the frame's end.
+    /// </summary>
+    sealed partial class LastProbe : Node
+    {
+        public long Ended;
+
+        public LastProbe()
+        {
+            Name = "FrameEnd";
+            ProcessPriority = int.MaxValue;
+            ProcessMode = ProcessModeEnum.Always;
+        }
+
+        public override void _Process(double delta) => Ended = Stopwatch.GetTimestamp();
     }
 
     public PerformanceHud()
@@ -147,6 +187,8 @@ public sealed partial class PerformanceHud : Control
         RenderingServer.CanvasItemSetParent(graphItem, GetCanvasItem());
         probe = new Probe();
         AddChild(probe);
+        lastProbe = new LastProbe();
+        AddChild(lastProbe);
         InterfaceSettings.Current.Changed += Apply;
         Apply();
     }
@@ -185,6 +227,10 @@ public sealed partial class PerformanceHud : Control
         measuring = on;
         SetProcess(on);
         probe?.SetProcess(on);
+        lastProbe?.SetProcess(on);
+        FrameProfile.Watch(on);
+        slowest.Clear();
+        slowestMs = slowestNamed = slowestAfter = slowestAge = 0;
         if (on)
         {
             RenderingServer.FramePreDraw += OnPreDraw;
@@ -206,7 +252,17 @@ public sealed partial class PerformanceHud : Control
     // from the first node's update to the start of the drawing: the main thread's updates for the frame
     void OnPreDraw()
     {
-        if (probe is { Started: not 0 } p) updateFrame = Stopwatch.GetElapsedTime(p.Started).TotalMilliseconds;
+        if (probe is not { Started: not 0 } p) return;
+        updateFrame = Stopwatch.GetElapsedTime(p.Started).TotalMilliseconds;
+        if (FrameProfile.Watched is not { } parts || (updateFrame <= slowestMs && slowestAge <= SlowestSeconds)) return;
+        slowestMs = updateFrame;
+        slowestNamed = FrameProfile.WatchedOuter;
+        slowestAfter = lastProbe is { Ended: var ended } && ended >= p.Started ? Stopwatch.GetElapsedTime(ended).TotalMilliseconds : 0;
+        slowestAge = 0;
+        slowest.Clear();
+        foreach (var part in parts)
+            if (part.Value >= 1) slowest.Add((part.Key, part.Value));
+        slowest.Sort(ByMs);
     }
 
     void MarkWindow()
@@ -219,10 +275,12 @@ public sealed partial class PerformanceHud : Control
         cpuAt = System.Environment.CpuUsage.TotalTime;
         jitAt = System.Runtime.JitInfo.GetCompilationTime();
         jitMethodsAt = System.Runtime.JitInfo.GetCompiledMethodCount();
+        threadCpuAt = ThreadCpuTime.Milliseconds();
     }
 
     public override void _Process(double delta)
     {
+        using var timedFrame = FrameProfile.Time("PerformanceHud._Process");
         long now = Stopwatch.GetTimestamp();
         if (lastProcess == 0) { lastProcess = now; return; }
         // the frame that just ended: its real length, and what the signals and Godot measured for it
@@ -242,6 +300,7 @@ public sealed partial class PerformanceHud : Control
         windowSeconds += frame / 1000;
         windowFrames++;
         worstPause = Math.Max(worstPause, paused);
+        slowestAge += frame / 1000;
         sinceRows += frame / 1000;
         if (sinceRows >= 0.5)
         {
@@ -321,12 +380,33 @@ public sealed partial class PerformanceHud : Control
         Bar("Updates (main thread)", main, frame, MainColour);
         Bar("Renderer (CPU)", render, frame, RenderColour);
         Bar("GPU", allGpu, frame, GpuColour);
+        // the frame length a cap allows: the frame limit's, the screen's with V-Sync (60 pictures a second where the screen
+        // names no rate); a frame well above it is not the cap's doing, though V-Sync rounds it up to whole pictures
+        bool vsync = DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled;
+        float refresh = DisplayServer.ScreenGetRefreshRate();
+        double capMs = Math.Max(Godot.Engine.MaxFps > 0 ? 1000.0 / Godot.Engine.MaxFps : 0, vsync ? 1000.0 / (refresh > 0 ? refresh : 60) : 0);
         string limit = allGpu >= 0.85 * frame ? "the GPU"
             : cpu >= 0.85 * frame ? "the main thread"
-            : Godot.Engine.MaxFps > 0 || DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled ? "V-Sync or the frame limit"
-            : "nothing measured";
+            : capMs > 0 && frame <= 1.15 * capMs ? "V-Sync or the frame limit"
+            : cpu >= allGpu ? vsync ? "the main thread (V-Sync rounds up)" : "mostly the main thread"
+            : vsync ? "the GPU (V-Sync rounds up)" : "mostly the GPU";
         Row("Limited by", limit);
         double seconds = Math.Max(windowSeconds, 0.001);
+        // what of a frame the main thread worked, by the system's count of its processor time; the rest it waited (for the
+        // graphics processor, the frame limit, a lock)
+        if (threadCpuAt is { } workedAt && ThreadCpuTime.Milliseconds() is { } workedNow)
+        {
+            double each = seconds * 1000 / windowFrames, worked = Math.Min((workedNow - workedAt) / windowFrames, each);
+            Row("Main thread works / waits", F($"{worked:0.0} / {each - worked:0.0} ms"));
+        }
+        if (slowestMs > 0)
+        {
+            Row(F($"Slowest update ({SlowestSeconds:0} s)"), F($"{slowestMs:0.0} ms"));
+            for (int i = 0; i < Math.Min(slowest.Count, SlowestParts); i++) Row("   " + slowest[i].Name, F($"{slowest[i].Ms:0.0} ms"));
+            if (slowestAfter >= 1) Row("   after the nodes' updates", F($"{slowestAfter:0.0} ms"));
+            double untimed = slowestMs - slowestNamed - slowestAfter;
+            if (untimed >= 1) Row("   not timed", F($"{untimed:0.0} ms"));
+        }
         Row("Process CPU (all threads)", F($"{(System.Environment.CpuUsage.TotalTime - cpuAt).TotalSeconds / seconds:0.00} cores"));
         long allocated = GC.GetTotalAllocatedBytes();
         Row("Garbage", F($"{(allocated - allocatedAt) / 1048576.0 / seconds:0.00} MB/s"));

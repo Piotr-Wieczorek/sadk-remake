@@ -98,6 +98,7 @@ public sealed partial class Autosave : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (host is null) return;
         if (!host.Local)
         {

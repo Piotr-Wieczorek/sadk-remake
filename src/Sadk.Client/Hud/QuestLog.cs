@@ -182,6 +182,7 @@ public sealed partial class QuestLogPanel : Control
     /// </summary>
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // Picture::Update first: the list's own update (ListBox2::Update S 004b8590) runs under it
         rows.Step();
         if (!panel.Visible) return;

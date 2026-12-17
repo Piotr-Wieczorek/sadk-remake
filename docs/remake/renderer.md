@@ -553,6 +553,14 @@ its own and removes them in its `OnUnload`. Switches are globals so they apply a
 Implemented so far: the light, sky, time, mirror, map and animation groups, `sadk_fog_start` / `sadk_fog_end` (the
 map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 
+**A texture global is set only when it changes** [implemented]. Godot's `global_shader_parameter_set` compares nothing:
+for a sampler global it queues every material that reads the global for an update, and every instance that uses one of
+those materials is worked out again (its dependencies, its surfaces, its place in the scene's tree) at the culler's next
+update of its dirty instances, which is the next free of a render object or the next drawing. `RenderGlobals.Set`
+therefore passes an object on only when the global does not hold that object with that texture behind it; set a texture
+global through it, never through the rendering server. Values of the other types go into the globals' buffer and cost
+nothing of the kind: they are set as they come, every frame where a service does.
+
 | Group | Globals |
 |---|---|
 | light | `sadk_light_color`, `sadk_ambient`, `sadk_shadow`, `sadk_light_dir` (in the original's axes), `sadk_light_lum`, `sadk_ambient_lum`; `sadk_map_light_color`, `sadk_map_ambient` (the map's own light without its environment zones, for the orthographic pictures of the whole map: a material reads `SADK_LIGHT_COLOR`, `SADK_AMBIENT`, which pick the view's, §8.5) |

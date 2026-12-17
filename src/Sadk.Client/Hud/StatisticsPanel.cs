@@ -295,6 +295,7 @@ public sealed partial class StatisticsPanel : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         TakeNearest();
         if (!Visible) return;
         var w = World;

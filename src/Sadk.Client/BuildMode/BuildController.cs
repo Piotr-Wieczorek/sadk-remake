@@ -457,6 +457,7 @@ public sealed partial class BuildController : Node
     /// </summary>
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         Placement.Fade(match.Paused);
         Automation.Step();
         using (UiFrameProfile.Time("selection.Update")) selection.Update();

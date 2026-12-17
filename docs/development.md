@@ -306,7 +306,15 @@ after it), the renderer's work on the processor (green) and the rest of the fram
 the graphics processor, V-Sync or the frame limit, and the input handlers and physics steps between two frames), a mark at the graphics processor's time
 (orange) and a red foot in a frame the collector paused. Its rows, made again twice a second: the frame rate with the mean
 frame and the slowest hundredth; the three times as bars against the frame and what limits the frame rate (the graphics
-processor's time counts the views of the registered sources too, the match's mirror); the processor time of the whole process in cores
+processor's time counts the views of the registered sources too, the match's mirror; a frame well above what V-Sync or the
+frame limit allows is named by its larger share, "V-Sync rounds up" beside it); what of a frame the main thread worked and
+what it waited, from the system's count of the thread's processor time (`ThreadCpuTime`: a long update with little work is
+a wait inside it, for the graphics processor or a lock; Windows counts in steps of up to 15.6 ms, good over the half
+second, not for one frame); the slowest update of the last five seconds with its timed parts of 1 ms and more
+(`FrameProfile`, watched while the display is shown: "tick changes" is the tick driver's hand-over, with what its consumers
+time inside it as `feeds.*` and `sample.*`, then every layer's `Frame` and every node's `_Process` of the match; a part
+holds the parts timed inside it, "after the nodes" is the time from the last node's update to the drawing, where the
+deferred calls and the interface's redraws run, and "not timed" is what lies in none); the processor time of the whole process in cores
 (every thread: the simulation's and the workers' too); the managed garbage a second, the collections per generation and the longest pause; the methods the runtime compiled
 in the window and the time that took (code that runs for the first time waits for its compilation: a single long frame); the
 managed heap, the process's memory and the video memory; draw calls, triangles and nodes. A part of the game adds rows of

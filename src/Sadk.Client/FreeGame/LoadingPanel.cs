@@ -236,6 +236,7 @@ public sealed partial class MatchLoadingView : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // the first frame draws the panel alone
         if (View is null || View.Loading.Finished || ++frames < 2) return;
         var load = View.Loading;

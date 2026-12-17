@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Simulation;
 
 namespace Sadk.Presentation.Rendering;
 
@@ -459,8 +460,9 @@ public partial class WorldRenderer : Node3D
     void Step(double gameDelta)
     {
         if (!IsShowing) return;
-        foreach (var l in layers) l.Frame(gameDelta);
-        Environment.Frame();
+        foreach (var l in layers)
+            using (FrameProfile.Time(l, "Frame")) l.Frame(gameDelta);
+        using (FrameProfile.Time("Environment.Frame")) Environment.Frame();
         ViewJumped = false;
     }
 

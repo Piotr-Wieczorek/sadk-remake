@@ -489,6 +489,7 @@ public sealed partial class UiList : Control, IUiWidget
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!StepsByOwner) Step();
     }
 

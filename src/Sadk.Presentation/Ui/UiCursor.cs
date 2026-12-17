@@ -138,6 +138,7 @@ public sealed partial class UiCursor : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (current < 0 || current >= entries.Count) return;
         var e = entries[current];
         if (!e.Def.Animated || e.Frames.Count == 0) return;

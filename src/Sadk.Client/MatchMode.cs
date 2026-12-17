@@ -1081,6 +1081,7 @@ public sealed partial class MatchView : Node3D
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         TakeSessionNotices();
         PumpResync();
         if (debugBox is not null) debugBox.Visible = showDebug;

@@ -103,6 +103,7 @@ public sealed partial class CutsceneDriver : Node
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (path is null) return;
         path.Update((float)renderer.Clock.RealDelta);
         Apply();

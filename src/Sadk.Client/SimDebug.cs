@@ -171,6 +171,7 @@ public sealed partial class SimDebugView : PanelContainer
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // the hang shows while no tick runs (a pause longer than 2 s)
         var state = Host.Clock.Hang;
         hang.Visible = state.IsHanging;

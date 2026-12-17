@@ -3,9 +3,11 @@ using System.Diagnostics;
 namespace Sadk.Presentation.Simulation;
 
 /// <summary>
-/// The timed parts of a frame while the tick driver profiles it (<see cref="SimDriver.Profile"/>, renderer.md §20): a
-/// consumer wraps a step in <see cref="Time(string)"/> and its milliseconds are summed under that name for the frame. Without
-/// a profile a scope is a test and nothing else. Main thread only.
+/// The timed parts of a frame (renderer.md §20): a step wrapped in <see cref="Time(string)"/> has its milliseconds summed
+/// under that name for the frame. Two readers take them: the tick driver's profile (<see cref="SimDriver.Profile"/>), which
+/// logs a slow frame of its own share with its parts, and the performance display, which watches every frame while it is
+/// shown (<see cref="Watch"/>) and names the parts of the slowest update. With neither a scope is a test and nothing else.
+/// Main thread only.
 /// <code><![CDATA[
 /// using (FrameProfile.Time(layer, "MapChanged")) layer.MapChanged(changes);
 /// ]]></code>
@@ -13,21 +15,34 @@ namespace Sadk.Presentation.Simulation;
 public static class FrameProfile
 {
     static Dictionary<string, double>? parts;
+    // the watched frame's parts (the same dictionary every frame), the sum of the scopes that lie in no other scope, and
+    // how many scopes are open
+    static Dictionary<string, double>? watched;
+    static double watchedOuter;
+    static int depth;
+    static readonly Dictionary<(Type, string), string> names = new();
 
     /// <summary>
-    /// A frame is being profiled.
+    /// A frame is being timed, for the tick driver's profile or the performance display.
     /// </summary>
-    public static bool On => parts is not null;
+    public static bool On => parts is not null || watched is not null;
 
     /// <summary>
     /// Times a step under a name until the scope ends.
     /// </summary>
-    public static Scope Time(string name) => new(parts is null ? null : name);
+    public static Scope Time(string name) => new(On ? name : null);
 
     /// <summary>
-    /// Times a step under its owner's type name and a word; the name is made only while profiling.
+    /// Times a step under its owner's type name and a word; the name is made once per type and word, and only while a frame
+    /// is timed.
     /// </summary>
-    public static Scope Time(object owner, string what) => new(parts is null ? null : $"{owner.GetType().Name}.{what}");
+    public static Scope Time(object owner, string what) => new(On ? NameOf(owner.GetType(), what) : null);
+
+    static string NameOf(Type type, string what)
+    {
+        if (!names.TryGetValue((type, what), out var name)) names[(type, what)] = name = $"{type.Name}.{what}";
+        return name;
+    }
 
     internal static void Begin() => parts = new();
 
@@ -39,22 +54,61 @@ public static class FrameProfile
     }
 
     /// <summary>
+    /// Switches the watch of every frame on or off (the performance display while it is shown).
+    /// </summary>
+    internal static void Watch(bool on)
+    {
+        watched = on ? watched ?? new() : null;
+        watchedOuter = 0;
+    }
+
+    /// <summary>
+    /// A watched frame's updates begin: its parts start empty.
+    /// </summary>
+    internal static void WatchFrame()
+    {
+        watched?.Clear();
+        watchedOuter = 0;
+    }
+
+    /// <summary>
+    /// The watched frame's parts so far, by name (a part holds the parts timed inside it), or null without a watch.
+    /// </summary>
+    internal static Dictionary<string, double>? Watched => watched;
+
+    /// <summary>
+    /// The milliseconds of the watched frame's parts that lie in no other part: what of the frame has a name.
+    /// </summary>
+    internal static double WatchedOuter => watchedOuter;
+
+    /// <summary>
     /// A timed step; its end adds its milliseconds to its name.
     /// </summary>
     public readonly struct Scope : IDisposable
     {
         readonly string? name;
         readonly long start;
+        readonly bool outer;
 
         internal Scope(string? name)
         {
             this.name = name;
-            start = name is null ? 0 : Stopwatch.GetTimestamp();
+            if (name is null) return;
+            start = Stopwatch.GetTimestamp();
+            outer = depth++ == 0;
         }
 
         public void Dispose()
         {
-            if (name is not null && parts is { } p) p[name] = p.GetValueOrDefault(name) + Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (name is null) return;
+            depth = Math.Max(0, depth - 1);
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (parts is { } p) p[name] = p.GetValueOrDefault(name) + ms;
+            if (watched is { } w)
+            {
+                w[name] = w.GetValueOrDefault(name) + ms;
+                if (outer) watchedOuter += ms;
+            }
         }
     }
 }

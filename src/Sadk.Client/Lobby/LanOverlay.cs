@@ -431,6 +431,7 @@ public sealed partial class LanOverlayView : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         PumpFetch();
         if (browser is not null)
         {

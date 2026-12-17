@@ -233,6 +233,7 @@ public sealed partial class BuildingOverlayView : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!Visible) return;
         pulse += delta;
         foreach (var (icon, f) in goods)

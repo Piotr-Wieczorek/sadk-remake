@@ -222,6 +222,7 @@ public sealed partial class GoodsBar : Control
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (tribe is null) ApplySet();
         if (host.World.View<IPlayerStockView>() is not { } stock) return;
         foreach (var e in entries)

@@ -279,6 +279,7 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
 
     public override void _Process(double delta)
     {
+        using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (!Model.Open) return;
         float dt = (float)match.Renderer.Clock.RealDelta;
         Model.Update(dt);
