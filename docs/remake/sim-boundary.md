@@ -253,13 +253,12 @@ hands only between two ticks:
   `simwait`, `ticks/frame`, `owed/frame` (above 0 the simulation does not keep up with the game speed) and `consumers`
   (the records' consumers per frame).
 
-Why not snapshots: the presentation reads the world live in about 350 places (views, entities, map grids) at input,
-in node updates and while applying records; snapshots would rewrite every view and add a copy per tick, for no gain the
-handoff does not give. Rare reads need no lock either, since the main thread holds the world for its whole update. What
-the handoff costs: the simulation runs only while a frame is drawn, so a frame whose main-thread part is long leaves it
-less of the frame; the game then slows (ticks owed), the frames do not. [TODO] The maintainer wants the simulation on its own clock
-(2026-12-17): the world readable while ticks run, through snapshots or a read model the ticks publish; its design is open
-(docs/known-bugs.md, "The simulation runs only while a frame is drawn").
+What the handoff costs: the simulation runs only while a frame is drawn, so a frame whose main-thread part is long leaves it
+less of the frame; the game then slows (ticks owed), the frames do not. **The simulation on its own clock** (the
+maintainer, 2026-12-17: option D of the design survey) replaces the handoff in steps: the read model of §4.4 first, under
+the handoff, its groups switched over one by one, then the clock moves to the simulation thread in one switch [TODO, step 2:
+the thread's own loop, requests instead of `TakeWorld`, the two-phase save, `BeginDraw`/`EndDraw` gone, the guard pinned to
+the simulation thread for the match] (docs/known-bugs.md, "The simulation runs only while a frame is drawn").
 
 **The frame-time hazards of §1** (audited 2026-11-03): the cinematic screen's switches come from the map script and end
 through a command (`core.game.cinematicfinished`); the interface's map-script callbacks are commands; `pl_getUser` reads
@@ -280,6 +279,76 @@ that ran when a drawing ended as `drawwait`.
 **Parallel work inside a tick** [TODO, later]: *inside* a tick (path searches, AI evaluation, territory and
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
+
+### 4.4 The read model [the maintainer's decision 2026-12-17; step 0 implemented; groups switched over: none]
+
+**The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
+the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
+publishers as pooled snapshots that implement the same view interfaces, filled in place, the session values, the tick and
+the answers of the standing queries; the match's fixed values (setup, rules, match settings, registry) are the world's own.
+Three frames rotate (`FramePublication`): the main thread reads the one it took (*front*), the newest complete one waits
+(*ready*), the filling thread fills the third (*back*); the swaps are lock-free, a frame is refilled only after the main
+thread has moved past it, and a publication is made only when the main thread has taken the last one and a tick or a
+command changed the world since. The frame answers `View<T>` from the system views, `TryGet<T>` and `Query` from the
+entities of the published kinds (ordered by id); it holds no grids (`Map` is null).
+
+**The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
+`ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
+(`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`), else to the live world, which the
+main thread may read at the handoff (§4.3). The match's fixed values and, until the grids reach their consumers as patches,
+`Map` are always live. Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
+world) no frame is shown and every read is live; `SimHost.PublishNow` publishes and shows one on demand (tests).
+
+**At the handoff** [implemented]. The simulation thread publishes at the end of a drawing's ticks, before it gives the world
+back; the main thread takes the frame with the world (`EndDraw`), so the frame and the live world are of the same tick until
+the main thread runs a command. Groups are switched over one by one, each with the differential test proving the frame equal
+to the world [TODO: the entities and players (step 1A), the grids and queries (step 1B)]; nothing is switched over yet.
+
+**Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
+it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
+`[Published("building")]`, else a system view) gets, from `Sadk.ReadModel.Generator` in the assembly that declares it, a
+snapshot class (`BuildingViewSnapshot`: a `FrameSnapshot` that implements the interface, `CopyFrom(live)` reusing its lists)
+and a publisher (`BuildingViewPublisher`, `[ViewPublisher]`). The catalog finds the publishers in every simulation assembly as
+it finds systems, and drops them with the mod set (`SimulationCatalog.Publishers`); a world makes one of each
+(`PublisherSet`). Every property of the interface and its base interfaces is copied: values and structs of plain data,
+strings and `[SharedWithFrames]` types (registry entries, definitions) as they are; lists (`ViewList<T>`, `IReadOnlyList<T>`,
+`IEnumerable<T>`) into a `ViewList<T>` of the snapshot's; `[Published]` interfaces into a nested snapshot; a method whose
+`int` parameters are marked `[PublishedOver(nameof(Count))]` as a table over the count. Anything else is a compile error
+(`SADKRM001` parameters, `SADKRM002` a setter or event, `SADKRM003` a type a frame cannot hold, `SADKRM004` not a plain
+interface, `SADKRM005` a count that is no int property), unless the snapshot's own partial class implements the member and
+copies what it needs in `partial void CopyMore(TView live)`; `SADKRM101` (information) names an `IEnumerable` member, which
+the publication and its callers walk with an enumerator object. The generator ships in the SDK (`sdk/analyzers/`) and the
+game runs it over every part of a source mod. Published so far: `IBuildingView` (buildings), `IPlayerContactsView`
+(a table over the slots) and `ISessionView` (the frame's own copy).
+
+**`ViewList<T>`** [implemented] is the list a view hands out: walked by index, by `foreach` over its struct enumerator or as
+a span; walked through `IEnumerable<T>` it hands out one kept enumerator while no other walk holds it. Its owner refills it in
+place. View members that are lists are to be declared `ViewList<T>` [TODO: the live views, step 1A; `IBuildingView`'s stocks
+and good flags are still `IEnumerable`, and the live `Requests` builds an array per read].
+
+**Questions the frame cannot answer** [implemented; no call site migrated yet] (placement checks, the street planner,
+action availability, block reasons, a statistics series) are queries: `IWorldQuery<T>`, a record with a pure
+`Answer(IWorldView live)` under the rules of §6.1. A **standing** query (`ISimHost.Watch`) is answered at every publication
+and belongs to the frame's tick (`ShownWorld.Answer`, `IWorldFrame.TryAnswer`); a **one-shot** query (`ISimHost.Ask`) is
+answered at the next service point between two ticks and handed over with the next frame, with its tick (at once where no
+simulation thread runs). **Requests**: a command posted with `SimHost.Post` is submitted by the thread that holds the world at
+its next service point, with `Submit`'s checks [TODO step 2: the pause, the local time scale, the save and the log's end as
+requests].
+
+**Grid patches** [implemented; not yet consumed]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open
+registry the catalog fills: the engine's heights, patterns and territory) travels in the records: for each `MapChanged` of
+its layer the host copies the changed rectangle's values into a rented buffer (`TickRecord.Grids`, `GridPatch`), returned to
+the pool two advances later as the motion samples' arrays are. Made only with `SimHost.GridPatches` on [TODO step 1B: the
+relay applies them instead of reading the live grids; the grid states, exploration per player, construction flags per player
+and the object layers as published grids].
+
+**Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
+(`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after
+its frame moved on (a reference kept across frames, or an entity that left the frame) throws. The profile's `STATS` line has
+`publish` (the simulation thread's time per frame for the publications). Measured [known] (Debug, the test machine): the
+free game on MP_2P_steinfjord with its computer players, 52 publications up to tick 639 (five buildings, both players'
+contacts, the session), 0.35 ms each on average, first fills included; about 2.2 KB of garbage per publication, from the live
+views' enumerators (the stocks, the good flags, the requests) and the village's walk of its sorted map.
 
 ## 5. The event stream
 
@@ -946,7 +1015,9 @@ Run-time guards, on in debug builds and in the test harness [draft]:
   with a presentation attached;
 - **headless equality**: a replay run headless and with the presentation gives the same per-tick checksums;
 - **thread guard** [implemented, sadk-remake 3cc8402]: the world's entry points throw on any thread but the one that holds
-  it at the handoff of §4.3 (`World.GuardThread`), with the random and id fences (`SimHostOptions.Fences`).
+  it at the handoff of §4.3 (`World.GuardThread`), with the random and id fences (`SimHostOptions.Fences`);
+- **read model fences** [implemented]: a publication or a query that draws a random number or takes an id throws, and a
+  snapshot read outside the frame it was filled for throws (§4.4).
 
 These matter more in the remake than in the original, because Harmony patches can bypass assembly boundaries.
 

@@ -36,7 +36,9 @@ public sealed record MatchContext
     public MatchEvents Events { get; init; } = new();
 
     /// <summary>
-    /// The world as built, through its read-only views (sim-boundary.md §6.1).
+    /// The world through its read-only views (sim-boundary.md §6.1) as the presentation reads them: the host's
+    /// <see cref="Sadk.Engine.Simulation.ReadModel.ShownWorld"/>, which reads the published frame for the views switched over and
+    /// the live world otherwise (sim-boundary.md §4.4).
     /// </summary>
     [ModApi]
     public required IWorldView World { get; init; }

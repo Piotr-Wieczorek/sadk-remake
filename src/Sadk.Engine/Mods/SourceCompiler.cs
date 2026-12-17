@@ -118,15 +118,24 @@ public sealed class SourceCompiler
     public IReadOnlyList<string> Analyzers { get; }
 
     /// <summary>
+    /// Assemblies whose source generators and analyzers run over every part, simulation and client (the read model's generator,
+    /// <c>sdk/analyzers/Sadk.ReadModel.Generator.dll</c>: a source mod's <c>[Published]</c> views get their snapshots and
+    /// publishers as a built mod's do, docs/remake/sim-boundary.md §4.4). A path that does not exist is left out.
+    /// </summary>
+    public IReadOnlyList<string> Generators { get; }
+
+    /// <summary>
     /// Further assemblies of the host, by name, that every part compiles against (a test host's shared targets); the game
     /// names none.
     /// </summary>
     public IReadOnlyList<string> HostAssemblies { get; }
 
-    public SourceCompiler(string cacheFolder, IReadOnlyList<string>? analyzers = null, IReadOnlyList<string>? hostAssemblies = null)
+    public SourceCompiler(string cacheFolder, IReadOnlyList<string>? analyzers = null, IReadOnlyList<string>? hostAssemblies = null,
+                          IReadOnlyList<string>? generators = null)
     {
         CacheFolder = cacheFolder;
         Analyzers = analyzers?.Where(System.IO.File.Exists).ToList() ?? new List<string>();
+        Generators = generators?.Where(System.IO.File.Exists).ToList() ?? new List<string>();
         HostAssemblies = hostAssemblies ?? Array.Empty<string>();
     }
 
@@ -225,7 +234,7 @@ public sealed class SourceCompiler
                                IReadOnlyList<SourceReference> references, bool client, SourceRules? rules, bool fresh = false)
     {
         var analyzers = client ? Analyzers : Array.Empty<string>();
-        var key = Key(part, sources, references, analyzers.Select(AnalyzerIdentity), client, rules);
+        var key = Key(part, sources, references, analyzers.Concat(Generators).Select(AnalyzerIdentity), client, rules);
         var folder = Path.Combine(CacheFolder, rules?.Cache ?? modId);
         var dll = Path.Combine(folder, $"{part.Name}-{key[..32]}.dll");
         var pdb = Path.ChangeExtension(dll, ".pdb");
@@ -234,7 +243,7 @@ public sealed class SourceCompiler
             try { return new SourceBuild(System.IO.File.ReadAllBytes(dll), System.IO.File.ReadAllBytes(pdb), Array.Empty<Diagnostic>(), true); }
             catch (IOException) { }   // being written by another process: compiled here as well
         }
-        var build = Compile(modId, part, sources, references, analyzers.Select(LoadAnalyzers).ToList(), client, rules);
+        var build = Compile(modId, part, sources, references, analyzers.Select(LoadAnalyzers).ToList(), Generators.Select(LoadAnalyzers).ToList(), client, rules);
         if (build.Succeeded) Keep(folder, part, dll, pdb, build);
         return build;
     }
@@ -276,7 +285,7 @@ public sealed class SourceCompiler
     }
 
     static SourceBuild Compile(string modId, SourcePart part, IReadOnlyList<(string Path, byte[] Text)> sources, IReadOnlyList<SourceReference> references,
-                               IReadOnlyList<AnalyzerAssembly> analyzers, bool client, SourceRules? rules)
+                               IReadOnlyList<AnalyzerAssembly> analyzers, IReadOnlyList<AnalyzerAssembly> generators, bool client, SourceRules? rules)
     {
         var usings = rules is null ? ImplicitUsings : ImplicitUsings + string.Concat(rules.Usings.Select(n => $"global using global::{n};\n"));
         var trees = sources.OrderBy(s => s.Path, StringComparer.Ordinal)
@@ -294,18 +303,19 @@ public sealed class SourceCompiler
             references.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Open()), options);
         var diagnostics = new List<RoslynDiagnostic>();
         var reported = new Diagnostics();
-        if (analyzers.Count > 0)
+        var running = analyzers.Concat(generators).ToList();
+        if (running.Count > 0)
         {
             var tools = new ToolsProjectOptions();
-            var driver = CSharpGeneratorDriver.Create(analyzers.SelectMany(a => a.Generators), parseOptions: ParseOptions, optionsProvider: tools);
+            var driver = CSharpGeneratorDriver.Create(running.SelectMany(a => a.Generators), parseOptions: ParseOptions, optionsProvider: tools);
             driver.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var generated);
             diagnostics.AddRange(generated);
-            var checks = analyzers.SelectMany(a => a.Analyzers).ToImmutableArray();
+            var checks = running.SelectMany(a => a.Analyzers).ToImmutableArray();
             if (checks.Length > 0)
                 diagnostics.AddRange(compilation.WithAnalyzers(checks, new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty, tools))
                     .GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult());
         }
-        else if (client) reported.AddRange(GodotTypes(modId, compilation));
+        if (analyzers.Count == 0 && client) reported.AddRange(GodotTypes(modId, compilation));
         if (rules is not null) reported.AddRange(rules.Check(compilation));
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();

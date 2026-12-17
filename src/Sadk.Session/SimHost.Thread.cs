@@ -88,6 +88,12 @@ public sealed partial class SimHost
         threaded = false;
         ran = false;
         world.GuardThread(0);
+        // the requests still waiting are served, and the reads are live again: no thread publishes
+        ServeInbox();
+        publication.ServeAsked();
+        publication.TakeFrame();
+        publication.DropFront();
+        shown.Show(null);
     }
 
     void Loop()
@@ -99,6 +105,8 @@ public sealed partial class SimHost
             try
             {
                 RunDue();
+                // the frame the main thread takes with the world: of the drawing's last tick (sim-boundary.md §4.4)
+                ServeAndPublish();
             }
             catch (Exception e)
             {
@@ -148,6 +156,7 @@ public sealed partial class SimHost
         running = false;
         ran = true;
         advancing = false;
+        TakeFrame();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
@@ -179,6 +188,8 @@ public sealed partial class SimHost
             // the first frame, or the last frame was not drawn: its time runs here
             BeginBatch(pendingSim, pendingReal);
             RunDue();
+            ServeAndPublish();
+            TakeFrame();
         }
         ran = false;
         var frame = Publish(batchTicks);

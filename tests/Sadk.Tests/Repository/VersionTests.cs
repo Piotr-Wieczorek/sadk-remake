@@ -98,8 +98,11 @@ public sealed class VersionTests
             // a Godot project names the framework as a value: the editor would rewrite the property
             bool isGodot = project.Root?.Attribute("Sdk")?.Value.StartsWith("Godot.NET.Sdk", StringComparison.Ordinal) == true;
             if (isGodot) godot++;
+            // a Roslyn component (the read model's generator) targets netstandard2.0, which the compilers that load it require
+            bool isRoslynComponent = project.Descendants().Any(e => e.Name.LocalName == "IsRoslynComponent" && e.Value.Trim() == "true");
             foreach (var e in project.Descendants().Where(e => e.Name.LocalName is "TargetFramework" or "TargetFrameworks"))
-                if (e.Value.Trim() != (isGodot ? framework : "$(SadkTargetFramework)")) literal.Add($"{Path.GetRelativePath(root, p)}: {e.Value.Trim()}");
+                if (e.Value.Trim() != (isGodot ? framework : isRoslynComponent ? "netstandard2.0" : "$(SadkTargetFramework)"))
+                    literal.Add($"{Path.GetRelativePath(root, p)}: {e.Value.Trim()}");
         }
         Assert.Equal(2, godot);                                            // Sadk.Game, Sadk.Viewer
         Assert.True(literal.Count == 0, $"projects that do not target {framework} as the repository does:\n" + string.Join("\n", literal));

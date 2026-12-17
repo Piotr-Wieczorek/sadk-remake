@@ -3,6 +3,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// What the presentation may read of the session values of a world.
 /// </summary>
+[ReadModel.Published(Publisher = false)]
 public interface ISessionView
 {
     /// <summary>

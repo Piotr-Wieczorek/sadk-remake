@@ -29,9 +29,9 @@ public sealed partial class MapViewStats : Node
     // the frame signals' times (Stopwatch ticks) and the driver's wait total at the last window's end
     long preDraw, postDraw;
     double betweenFrame, drawingFrame, waitedAt;
-    // the driver's ticks, owed ticks and consumer milliseconds at the last window's end
+    // the driver's ticks, owed ticks, consumer and publication milliseconds at the last window's end
     long ticksAt, owedAt;
-    double consumersAt;
+    double consumersAt, publishAt;
 
     // the window starts at the driver's totals now
     void MarkDriver()
@@ -40,6 +40,7 @@ public sealed partial class MapViewStats : Node
         ticksAt = driver?.TicksTotal ?? 0;
         owedAt = driver?.OwedTotal ?? 0;
         consumersAt = driver?.ConsumersTotalMs ?? 0;
+        publishAt = driver?.Host?.PublishTotalMs ?? 0;
     }
     readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
     double clock, window;
@@ -209,7 +210,7 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
-        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms simwait={((driver?.DrawWaitTotalMs ?? 0) - waitedAt) / n:0.0}ms ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
+        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms simwait={((driver?.DrawWaitTotalMs ?? 0) - waitedAt) / n:0.0}ms ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")

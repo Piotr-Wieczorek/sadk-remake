@@ -102,6 +102,7 @@ public sealed class CanonicalNameAttribute(string name) : Attribute
 /// reflection: references are resolved, everything is frozen and checksummed, <c>[Presentation]</c> fields excepted.
 /// </summary>
 [ModApi]
+[Simulation.ReadModel.SharedWithFrames]
 public abstract class Def : Freezable
 {
     /// <summary>

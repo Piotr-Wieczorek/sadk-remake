@@ -425,7 +425,7 @@ public sealed partial class MatchView : Node3D
         // what the parts installed from here on share
         var c = new MatchContext
         {
-            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = shown,
+            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),

@@ -1,6 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Sadk.Session;
 
@@ -13,10 +14,28 @@ public interface ISimHost
     SimClock Clock { get; }
 
     /// <summary>
-    /// The world's views; valid between two calls of <see cref="Advance"/> only, and, when the ticks run on a thread of their
-    /// own, only on the main thread between <see cref="EndDraw"/> and <see cref="BeginDraw"/> (sim-boundary.md §4.3).
+    /// The world's views as the presentation reads them (<see cref="ShownWorld"/>, sim-boundary.md §4.4): the published frame
+    /// for the views switched over while one is shown, else the live world, which is valid between two calls of
+    /// <see cref="Advance"/> only, and, when the ticks run on a thread of their own, only on the main thread between
+    /// <see cref="EndDraw"/> and <see cref="BeginDraw"/> (sim-boundary.md §4.3).
     /// </summary>
     IWorldView World { get; }
+
+    /// <summary>
+    /// A query answered with every publication of the read model (sim-boundary.md §4.4); read it with
+    /// <see cref="ShownWorld.Answer{TResult}"/>, dispose it to stop.
+    /// </summary>
+    StandingQuery<TResult> Watch<TResult>(IWorldQuery<TResult> query);
+
+    /// <summary>
+    /// A query answered once between two ticks and handed over with a later frame (at once where no simulation thread runs).
+    /// </summary>
+    QueryTicket<TResult> Ask<TResult>(IWorldQuery<TResult> query);
+
+    /// <summary>
+    /// The milliseconds the read model's publications took, summed (the <c>stats=true</c> line's <c>publish</c>).
+    /// </summary>
+    double PublishTotalMs { get; }
 
     NetTickState Net { get; }
 
@@ -210,6 +229,9 @@ public sealed partial class SimHost : ISimHost
         this.options = options;
         checksum = options.Checksum ?? (w => w.ComputeChecksum());
         Log = new CommandLog(world.Setup) { Identity = world.Identity };
+        shown = new ShownWorld(world);
+        publication = new FramePublication(world, PublisherSet.Of(world.Catalog), options.Fences);
+        patcher = new GridPatcher(world.Catalog.Grids.Select(t => (PublishedGrid)Activator.CreateInstance(t, nonPublic: true)!));
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
         if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);
@@ -229,7 +251,7 @@ public sealed partial class SimHost : ISimHost
     }
 
     public World World => world;
-    IWorldView ISimHost.World => world;
+    IWorldView ISimHost.World => shown;
     public ICommandTransport Transport => transport;
     public SimHostOptions Options => options;
 
@@ -273,6 +295,12 @@ public sealed partial class SimHost : ISimHost
     public SubmitResult Submit(IGameCommand command, bool force = false)
     {
         TakeWorld();
+        return SubmitHere(command, force);
+    }
+
+    // a command of the local player, by the thread that holds the world
+    SubmitResult SubmitHere(IGameCommand command, bool force)
+    {
         var type = world.Catalog.Commands.Of(command);
         if (options.Watching && !type.Watcher) return SubmitResult.Dropped($"{type.Id}: this machine watches player {options.LocalPlayer}, it does not play it");
         if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
@@ -407,6 +435,7 @@ public sealed partial class SimHost : ISimHost
             published.Add(built);
             built = null;
         }
+        patcher.Recycle();
         transport.Pump(State);
     }
 
@@ -437,10 +466,11 @@ public sealed partial class SimHost : ISimHost
             CheckFences();
             foreach (var c in due) Execute(c, CommandPhase.BetweenTicks);
             Fence();
+            worldVersion++;
         }
         if (!publish) return;
         var events = world.TakeEvents();
-        if (events.Length > 0) published.Add(new TickRecord(world.Tick, true, events, null, netTick));
+        if (events.Length > 0) published.Add(new TickRecord(world.Tick, true, events, null, netTick) { Grids = PatchesOf(events) });
     }
 
     void RunTick()
@@ -466,9 +496,11 @@ public sealed partial class SimHost : ISimHost
         world.UpdateSystems();
         Log.EndTick = world.Tick;
         Fence();
+        worldVersion++;
         motion.Clear();
         world.CollectMotion(motion);
-        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick, MotionOfTick()));
+        var events = world.TakeEvents();
+        published.Add(new TickRecord(world.Tick, false, events, sum, netTick, MotionOfTick()) { Grids = PatchesOf(events) });
     }
 
     void Execute(ScheduledCommand c, CommandPhase phase)

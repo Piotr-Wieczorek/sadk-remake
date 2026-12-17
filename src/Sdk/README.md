@@ -597,6 +597,52 @@ public override void Build(WorldBuildPhase phase, WorldBuild build)
 The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
 `SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
 
+### Publishing a view (the read model)
+
+The interface reads the world through view interfaces (`IBuildingView`, `IPlayerContactsView`, your own). The simulation
+is moving to its own clock, where the main thread no longer touches the live world: it reads a **frame** the simulation
+thread publishes at a tick boundary, which implements the same interfaces (docs/remake/sim-boundary.md §4.4). A view of
+your simulation part joins the frame by an attribute; the SDK's source generator (`analyzers/Sadk.ReadModel.Generator.dll`,
+run for built and source mods alike) writes its snapshot class and its publisher:
+
+```csharp
+using Sadk.Engine.Simulation.ReadModel;
+
+[Published]                          // a system view: what World.View<IAlchemyView>() returns
+public interface IAlchemyView
+{
+    int Slots { get; }
+    int Brewed { get; }
+    ViewList<RegistryEntry> Recipes { get; }                          // lists: walked without garbage
+    int StockOf([PublishedOver(nameof(Slots))] int slot);              // a table over 0 .. Slots - 1
+}
+
+[Published("alchemy.cauldron")]      // an entity view, published for every entity of that kind
+public interface ICauldronView : IEntityView { float Heat { get; } }
+```
+
+The generator writes `AlchemyViewSnapshot` (it implements `IAlchemyView` and copies every member in place, without garbage
+once it exists) and `AlchemyViewPublisher`, which the game finds in your assembly as it finds your systems. What a snapshot
+may hold: values and structs of plain data, strings, types marked `[SharedWithFrames]` (registry entries and definitions
+are), lists (`ViewList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`; prefer `ViewList<T>`: a caller's `foreach` takes no
+enumerator object), other `[Published]` interfaces, and methods whose `int` parameters are marked `[PublishedOver]`. Anything
+else is a compile error with its reason (`SADKRM001` to `SADKRM005`): a method with other parameters, a setter, an event, a
+live object. Two ways out: a question that is no state becomes a query (`IWorldQuery<T>`, a record with a pure
+`Answer(IWorldView live)`, asked with `host.Ask` once or `host.Watch` at every frame), or you implement the member yourself in
+the snapshot's partial class and copy what it needs:
+
+```csharp
+public sealed partial class RouteViewSnapshot
+{
+    int origin;
+    public int CostTo(int x, int y) { CheckFrame(); return origin + x + y; }
+    partial void CopyMore(IRouteView live) => origin = live.CostTo(0, 0);
+}
+```
+
+A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
+snapshot read after its frame moved on throws). Until a view's group is switched over, the game still reads it live.
+
 ### Reacting to the game
 
 Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
@@ -2625,6 +2671,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
   `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
   `WorldBuildEnd`, `WorldBuildPhase`
+- `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridPatch`, `GridPatcher`, `IWorldFrame`,
+  `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`,
+  `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`, `SharedWithFramesAttribute`,
+  `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
+  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,
