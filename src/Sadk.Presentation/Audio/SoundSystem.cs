@@ -259,6 +259,18 @@ public sealed class SoundSystem : IEffectSounds
     }
 
     /// <summary>
+    /// The mod set changes: everything but the music stops (<see cref="StopAll"/>); the music's channels are returned, still
+    /// playing, for the next set's sound system to fade out (<see cref="MusicPlayer.FadeOut"/>). They hold nothing of this
+    /// system or its table: a channel handle and a volume.
+    /// </summary>
+    public IReadOnlyList<MusicPlayer.MusicChannel> StopAllButMusic()
+    {
+        var leaving = Music.Leave();
+        StopAll();
+        return leaving;
+    }
+
+    /// <summary>
     /// Everything stops (the mod set unloads, <c>Sound_Shutdown</c> S 0056a830): effects, emitters, music, interface sounds,
     /// voice; the playlist is reset.
     /// </summary>

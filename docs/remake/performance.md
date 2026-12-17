@@ -24,6 +24,21 @@ AU = `../sim/audio.md`, PV = `../sim/players-victory.md`, RR = `../remake-render
   milliseconds at the default zoom; nothing scales with the map's size, only with what is in view.
 - **Loading**: a match loads in a few seconds after the first start (the conversion is cached, [assets.md](assets.md)
   §4); nothing is read from disk during play except streamed music and voices.
+- **Cores while loading**: the presentation's background work (the parallel loops of the terrain normals and bakes, the
+  shore field, the ground occlusion, the terrain's level of detail and the street lays, and the world's build in
+  `MatchMode`) runs on one scheduler of every core but two, at least one (`Sadk.Presentation.Rendering.ParallelWork`:
+  the concurrent half of a `ConcurrentExclusiveSchedulerPair` over the thread pool). The limit covers all of it together,
+  so overlapping loops cannot fill every core, and the main thread and Godot's audio mixing thread keep two. A thread
+  that starts a loop waits while the scheduler's threads run it; a loop nested in a task of the scheduler runs inline on
+  that task's thread, so nesting cannot deadlock (checked: nested loops, a loop in a task of the scheduler waited from a
+  thread outside it, and overlapping loops from three threads with one and two threads, none blocks; the peak of loop
+  bodies at once is the limit). The world's build hides the scheduler from its own code
+  (`TaskCreationOptions.HideScheduler`): it compiles the map's C# script and blocks on Roslyn, whose continuations would
+  otherwise queue behind the slot the build holds. It holds one slot while it runs, so with one thread (two or three
+  cores) a loop started meanwhile waits for it; the presentation's loops start after the build, when its layers are
+  shown. Not limited: Godot's worker pool (shader compilation, the terrain's group tasks), the editor's and the
+  converter's loops. What the audio probe (`tools/audio-probe`) measured with it and what is left to measure (the load
+  time with the limit): [known-bugs.md](../known-bugs.md), the music while a map loads.
 
 ## 2. Measuring [draft]
 

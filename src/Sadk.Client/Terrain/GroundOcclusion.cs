@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Godot;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -294,7 +295,7 @@ public sealed class GroundOcclusion
             float z = z0 + (2 * (p.J0 + j) + 0.5f) * Texel;
             for (int i = 0; i < w; i++) values[j * w + i] = heightAt(x0 + (2 * (p.I0 + i) + 0.5f) * Texel, z);
         }
-        if (parallel) Parallel.For(0, p.J1 - p.J0 + 1, Row);
+        if (parallel) Parallel.For(0, p.J1 - p.J0 + 1, ParallelWork.Options, Row);
         else for (int j = 0; j <= p.J1 - p.J0; j++) Row(j);
         return values;
     }
@@ -322,12 +323,12 @@ public sealed class GroundOcclusion
         var p = Points(r);
         Smooth(p);
         var walk = p.Grow(1).Clamp(cw, ch);
-        Parallel.For(walk.J0, walk.J1 + 1, j =>
+        Parallel.For(walk.J0, walk.J1 + 1, ParallelWork.Options, j =>
         {
             for (int i = walk.I0; i <= walk.I1; i++) walked[j * cw + i] = Walk(i, j);
         });
         // texel (i, j) lies at point (i / 2, j / 2): between the points around it (clamped past the last)
-        Parallel.For(r.J0, r.J1 + 1, j =>
+        Parallel.For(r.J0, r.J1 + 1, ParallelWork.Options, j =>
         {
             int ja = j / 2, jb = Math.Min(ja + 1, ch - 1);
             float v = (j & 1) / 2f;
@@ -348,7 +349,7 @@ public sealed class GroundOcclusion
         int j0 = Math.Max(0, p.J0 - SmoothReach), j1 = Math.Min(ch - 1, p.J1 + SmoothReach);
         int w = p.I1 - p.I0 + 1;
         var rows = new float[(j1 - j0 + 1) * w];
-        Parallel.For(j0, j1 + 1, j =>
+        Parallel.For(j0, j1 + 1, ParallelWork.Options, j =>
         {
             for (int i = p.I0; i <= p.I1; i++)
             {
@@ -358,7 +359,7 @@ public sealed class GroundOcclusion
                 rows[(j - j0) * w + i - p.I0] = sum;
             }
         });
-        Parallel.For(p.J0, p.J1 + 1, j =>
+        Parallel.For(p.J0, p.J1 + 1, ParallelWork.Options, j =>
         {
             for (int i = p.I0; i <= p.I1; i++)
             {
@@ -432,7 +433,7 @@ public sealed class GroundOcclusion
         // bands of rows in parallel, each with the occluders that reach it
         const int Band = 16;
         int bands = (r.J1 - r.J0) / Band + 1;
-        Parallel.For(0, bands, b =>
+        Parallel.For(0, bands, ParallelWork.Options, b =>
         {
             int j0 = r.J0 + b * Band, j1 = Math.Min(r.J1, j0 + Band - 1);
             int w = r.I1 - r.I0 + 1;

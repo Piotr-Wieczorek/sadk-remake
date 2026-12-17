@@ -343,9 +343,10 @@ public sealed partial class MatchView : Node3D
         CharacterLibrary.Of(rc);
         yield return LoadStages.BuildingConfigs;
         // BuildWorld S 00784d40 under "Loading rest": the map script and the world, built on a worker thread while the panel
-        // is drawn (Close waits for it when the match is left meanwhile)
+        // is drawn (Close waits for it when the match is left meanwhile); it takes one of the threads the presentation's loops
+        // share, so the loading work leaves two cores to the frame and the music's mixer (ParallelWork, issue #3)
         yield return LoadStages.Rest;
-        var building = Task.Run(create);
+        var building = Sadk.Presentation.Rendering.ParallelWork.Run(create);
         worldBuild = building;
         yield return LoadStep.Await(building);
         if (TakeWorld(building, mapPath) is not { } built) yield break;

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering;
 
@@ -82,21 +83,21 @@ public sealed class ShoreField
         const float Far = 1e20f;
         var d = new float[w * h];
         float water = g.WaterY;
-        Parallel.For(0, h, j =>
+        Parallel.For(0, h, ParallelWork.Options, j =>
         {
             float z = z0 + (tz0 + j + 0.5f) * texel;
             for (int i = 0; i < w; i++)
                 d[j * w + i] = g.HeightAt(x0 + (tx0 + i + 0.5f) * texel, z) >= water ? 0 : Far;
         });
         // rows, then columns (squared distances in texels)
-        Parallel.For(0, h, j =>
+        Parallel.For(0, h, ParallelWork.Options, j =>
         {
             var line = new float[w];
             Array.Copy(d, j * w, line, 0, w);
             var o = Transform(line);
             Array.Copy(o, 0, d, j * w, w);
         });
-        Parallel.For(0, w, i =>
+        Parallel.For(0, w, ParallelWork.Options, i =>
         {
             var line = new float[h];
             for (int j = 0; j < h; j++) line[j] = d[j * w + i];

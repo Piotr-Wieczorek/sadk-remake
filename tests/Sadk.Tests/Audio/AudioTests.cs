@@ -377,6 +377,53 @@ public sealed class AudioTests
     }
 
     [Fact]
+    public void TheMusicFadesOutAcrossAChangeOfModSet()
+    {
+        // issue #3: a mode change that loads another mod set (AudioService.Replace) stopped every channel at once; now the
+        // effects stop and the music's channels play on, fading out in the next set's system, while its music cross-fades in
+        var (old, output) = System(Rec(1, "theme", SoundType.Music, 255), Rec(2, "steps", audibleSq: 1e6f));
+        old.PlayMusicGroup(1);
+        old.Play3D(2, Vector3.Zero);
+        old.Update(1f);
+        int music = output.Channels.Single(c => c.Value.Bus == AudioBuses.Music).Key;
+        int effect = output.Channels.Single(c => c.Value.Bus != AudioBuses.Music).Key;
+        Assert.Equal(1f, output.Channels[music].Gain, 5);
+
+        var leaving = old.StopAllButMusic();
+        Assert.Equal(new[] { effect }, output.Stopped);
+        Assert.True(output.IsPlaying(music));
+        Assert.Empty(old.Music.Channels);
+        Assert.Equal(-1, old.Music.CurrentSoundId);
+
+        // the next set: another table on the same mixer, whose entry 0 is a different file
+        var next = new SoundSystem(new SoundLibrary(new[] { Rec(5, "menu", SoundType.Music, 200) }, reference => reference), output, new Random(1));
+        next.Music.FadeOut(leaving);
+        next.PlayMusicGroup(5);
+        int fresh = output.Channels.Keys.Single(k => k != music);
+        next.Update(0.25f);
+        // the old track falls from where it was, the new one rises: the usual cross-fade, 256 steps per second
+        Assert.Equal((191 / 255f, 64 / 255f), (output.Channels[music].Gain, output.Channels[fresh].Gain));
+        Assert.Equal(2, next.Music.Channels.Count);
+        // the handed-over channel names no entry of this set's table, so it never becomes the current track
+        Assert.Equal(-1, next.Music.Channels.Single(c => c.Channel == music).SoundId);
+        next.Update(0.8f);
+        // silent: the old channel is stopped and freed, the new one plays on
+        Assert.False(output.Channels.ContainsKey(music));
+        Assert.Contains(music, output.Stopped);
+        next.Update(1f);
+        Assert.Equal(200 / 255f, output.Channels[fresh].Gain, 5);
+    }
+
+    [Fact]
+    public void AnUnloadWithoutMusicHandsNothingOver()
+    {
+        var (sys, output) = System(Rec(2, "steps", audibleSq: 1e6f));
+        sys.Play3D(2, Vector3.Zero);
+        Assert.Empty(sys.StopAllButMusic());
+        Assert.Empty(output.Channels);
+    }
+
+    [Fact]
     public void ThePlaylistAlternatesMelodyAndPercussionOfOneTribe()
     {
         var (sys, output) = System(Rec(10, "bav", SoundType.Music, tribe: 7), Rec(11, "bavPer", SoundType.Music, tribe: 7, percussion: true),
