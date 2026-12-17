@@ -27,7 +27,7 @@ public sealed class ItemBatch
     bool fogHidden;
 
     public ItemVisual Visual { get; }
-    public (int X, int Y) Region { get; }
+    public (int X, int Y) Region { get; private set; }
 
     /// <summary>
     /// The items in a slot.
@@ -121,6 +121,30 @@ public sealed class ItemBatch
         RenderingServer.MultimeshSetVisibleInstances(multimesh, slots.Count);
         if (hasBox) RenderingServer.MultimeshSetCustomAabb(multimesh, box);
         return true;
+    }
+
+    /// <summary>
+    /// The emptied batch is set aside for its visual's next region (<see cref="Reuse"/>): hidden, with no place of its own.
+    /// It keeps its multimesh and its instance, since freeing an instance between two frames makes the renderer bring every
+    /// changed instance up to date first, which costs a frame's worth of time in a busy match.
+    /// </summary>
+    public void Park()
+    {
+        blocks = default;
+        box = default;
+        hasBox = false;
+        FogStale = false;
+        fogHidden = false;
+        if (instance.IsValid) RenderingServer.InstanceSetVisible(instance, false);
+    }
+
+    /// <summary>
+    /// A parked batch takes a region; its items follow (<see cref="Add"/>).
+    /// </summary>
+    public void Reuse((int X, int Y) region)
+    {
+        Region = region;
+        if (instance.IsValid) RenderingServer.InstanceSetVisible(instance, true);
     }
 
     public void Free()

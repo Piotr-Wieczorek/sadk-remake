@@ -119,6 +119,8 @@ public sealed partial class ItemLayer : IMapLayer
     readonly Dictionary<long, ItemPile> piles = new();
     readonly Dictionary<long, List<long>> scaffolds = new();
     readonly Dictionary<(int Type, (int, int) Region), ItemBatch> batches = new();
+    // the emptied batches by their visual, kept for its next region (ItemBatch.Park)
+    readonly Dictionary<ItemVisual, Stack<ItemBatch>> spare = new();
     readonly HashSet<ItemRecord> moving = new();
     readonly List<ItemRecord> scratch = new();
     // the item a character holds (CCharacter's override item, SetOverrideItem S 006c7460)
@@ -235,6 +237,9 @@ public sealed partial class ItemLayer : IMapLayer
         fog = null;
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
+        foreach (var kept in spare.Values)
+            foreach (var b in kept) b.Free();
+        spare.Clear();
         records.Clear();
         piles.Clear();
         scaffolds.Clear();
@@ -647,7 +652,12 @@ public sealed partial class ItemLayer : IMapLayer
         if (!want) { Unslot(r); return; }
         if (r.Batch is not null) return;
         var key = (r.Visual!.Type.Index, RegionOf(r.World.Origin));
-        if (!batches.TryGetValue(key, out var b)) batches[key] = b = new ItemBatch(r.Visual, key.Item2, map!.Geometry.FogBlocksAt);
+        if (!batches.TryGetValue(key, out var b))
+        {
+            if (spare.TryGetValue(r.Visual, out var kept) && kept.TryPop(out b)) b.Reuse(key.Item2);
+            else b = new ItemBatch(r.Visual, key.Item2, map!.Geometry.FogBlocksAt);
+            batches[key] = b;
+        }
         b.Add(r.Id, r.World);
         r.Batch = b;
     }
@@ -658,8 +668,12 @@ public sealed partial class ItemLayer : IMapLayer
         b.Remove(r.Id);
         r.Batch = null;
         if (b.Count > 0) return;
-        b.Free();
+        // the last item left: set aside, not freed (a site's pile is rebuilt whole at every change of its stock, and its
+        // batch would be freed and made again each time)
         batches.Remove((b.Visual.Type.Index, b.Region));
+        b.Park();
+        if (!spare.TryGetValue(b.Visual, out var kept)) spare[b.Visual] = kept = new Stack<ItemBatch>();
+        kept.Push(b);
     }
 
     (int X, int Y) RegionOf(Vector3 p) => map!.Geometry.RegionOf(p, regionBlocks);
