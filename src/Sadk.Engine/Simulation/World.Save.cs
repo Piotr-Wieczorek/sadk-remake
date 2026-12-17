@@ -12,9 +12,10 @@ public sealed partial class World
     MatchSetup? startSetup;
 
     /// <summary>
-    /// The setup the match was started with: for a world loaded from a save the save's stored setup (the world's own
-    /// <see cref="Setup"/> then carries the map type 110 of a load), else <see cref="Setup"/>. A save stores this one, so a
-    /// save of a loaded game is byte for byte the save it was loaded from.
+    /// The setup the match was started with: for a world loaded from a save the save's stored setup with this machine's seats
+    /// (<see cref="SaveGame.SeatedSetup"/>; the world's own <see cref="Setup"/> then carries the map type 110 of a load), else
+    /// <see cref="Setup"/>. A save stores this one, so a save of a game loaded without seats is byte for byte the save it was
+    /// loaded from.
     /// </summary>
     public MatchSetup StartSetup => startSetup ?? Setup;
     IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)>? saveOrder;
@@ -215,7 +216,7 @@ public sealed partial class World
     void LoadSaveLogic(WorldBuild build)
     {
         if (loading is not { } save) return;
-        startSetup = save.Setup;
+        startSetup = save.SeatedSetup;
         var load = loadContext = new SaveLoad(this, build, save);
         var tails = save.Tails?.ForLoad();
         var r = new SaveReader(save.Data, save.LogicOffset, (save.RemakeOffset >= 0 ? save.RemakeOffset : save.Data.Length) - save.LogicOffset, Registry)

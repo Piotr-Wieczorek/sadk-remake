@@ -1,0 +1,282 @@
+using System.Net;
+using Core.Game;
+using Core.Game.AI;
+using Core.Game.Village;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+using Sadk.Session.Net;
+using Sadk.Tests.Simulation;
+
+namespace Sadk.Tests.Session;
+
+/// <summary>
+/// Saving and loading network matches (docs/remake/multiplayer.md §9) on a real map with three peers over the UDP link on
+/// 127.0.0.1: every machine saves after the same tick (the network autosave's gate) and the saves hold one world; a room starts from
+/// a save, its humans take their players by name or by the host's swap, a human nobody takes becomes a computer player, and the
+/// match runs on in lockstep; a network save loads offline with the other humans as computer players.
+/// </summary>
+public sealed class NetSaveTests
+{
+    sealed class Peer(string name, NetSession session) : IDisposable
+    {
+        public readonly string Name = name;
+        public readonly NetSession Session = session;
+        public World? World;
+        public SimHost? Host;
+        public readonly SortedDictionary<int, byte[]> Saves = new();
+
+        public void Dispose() => Session.Shutdown();
+    }
+
+    const string MapName = "MP_4P_icicles";
+    static readonly UdpNodeOptions Network = new() { DisconnectTimeoutMs = 2000, PingIntervalMs = 100, MaxConnectAttempts = 4, ReconnectDelayMs = 100 };
+
+    static NetSessionOptions Options(SimulationCatalog catalog) => new()
+    {
+        PingSeconds = null,
+        ContentHash = NetSession.ContentHash(MatchIdentity.Of(catalog, MatchKit.Registry)),
+        ConnectSeconds = 0.6,
+    };
+
+    static SimHostOptions HostOptions(Peer p) =>
+        SimKit.Options(p.World!.System<VillageSystem>().GameConfig.GameSpeed) with { LocalPlayer = p.Session.LocalPlayer, Fences = true };
+
+    static void PumpUntil(IReadOnlyList<Peer> peers, Func<bool> done, int timeoutMs = 10_000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline && !done())
+        {
+            foreach (var p in peers) p.Session.Pump();
+            Thread.Sleep(2);
+        }
+        Assert.True(done(), "the session did not reach the expected state in time");
+    }
+
+    // a match of three humans on the map, started from the map as the game's room starts it
+    static Peer[] StartFromMap(SimulationCatalog catalog, LoadedMap map, int saveEvery)
+    {
+        var setup = MatchKit.Setup(map, (i, s) => i > 0 && i < 3 ? s with { Kind = SlotKind.RemoteHuman } : s);
+        var options = Options(catalog);
+        var hostLink = UdpLink.Listen(IPAddress.Loopback, 0, Network);
+        var peers = new List<Peer> { new("host", NetSession.Host(hostLink, catalog.Commands, options with { Name = "host" }, setup, Array.Empty<(string, string)>())) };
+        for (int i = 1; i < 3; i++)
+        {
+            var link = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port), options: Network);
+            var peer = new Peer($"p{i}", NetSession.Join(link, catalog.Commands, options with { Name = $"p{i}", Guid = NetGuid.New() }));
+            peers.Add(peer);
+            PumpUntil(peers, () => peer.Session.LocalSlot >= 0);
+        }
+        var all = peers.ToArray();
+        Assert.True(all[0].Session.StartLoading());
+        PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
+        foreach (var p in all)
+        {
+            p.World = new World(catalog, p.Session.LocalSetup, new WorldInputs(MatchKit.Registry, map.Map) { MatchSettings = p.Session.MatchSettings });
+            p.Host = new SimHost(p.World, p.Session, HostOptions(p)) { SaveEvery = saveEvery };
+            p.Session.StateHashes = p.World.ComputeStateHashes;
+            p.Host.Flush();
+        }
+        PumpUntil(all, () => all.All(p => p.Session.State == NetSessionState.GameRunning));
+        return all;
+    }
+
+    // a room of the given names (the host first, the others in join order) that starts from the save; arrange runs on the host's
+    // session once the save is set
+    static Peer[] StartFromSave(SimulationCatalog catalog, LoadedMap map, byte[] plain, string[] names, Action<NetSession>? arrange = null)
+    {
+        var options = Options(catalog);
+        var hostLink = UdpLink.Listen(IPAddress.Loopback, 0, Network);
+        var host = NetSession.HostRoom(hostLink, catalog.Commands, options with { Name = names[0] }, map.Ref.Path, NetGuid.New(), maxPlayers: 3);
+        var peers = new List<Peer> { new(names[0], host) };
+        for (int i = 1; i < names.Length; i++)
+        {
+            var link = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port), options: Network);
+            var peer = new Peer(names[i], NetSession.Join(link, catalog.Commands, options with { Name = names[i], Guid = NetGuid.New() }));
+            peers.Add(peer);
+            PumpUntil(peers, () => peer.Session.LocalSlot >= 0);
+        }
+        var all = peers.ToArray();
+        var (setup, _) = SaveGame.ReadStartOf(plain);
+        Assert.NotNull(setup);
+        Assert.True(host.SetRoomSave(RoomSave.Of("test", plain, setup!, 0, _ => 0), plain));
+        arrange?.Invoke(host);
+        PumpUntil(all, () => all.All(p => p.Session.Description.Save is not null));
+        foreach (var p in all) p.Session.SendPlayerReady(true);
+        PumpUntil(all, () => host.Description.AreAllSlotsReady());
+        Assert.True(host.StartLoading());
+        PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
+        foreach (var p in all)
+        {
+            var save = SaveGame.Parse(p.Session.StartSave!, MatchKit.Registry);
+            p.Session.SeatSave(save);
+            p.World = World.Load(catalog, MatchKit.Registry, save);
+            p.Host = new SimHost(p.World, p.Session, HostOptions(p));
+            p.Session.StateHashes = p.World.ComputeStateHashes;
+            p.Host.Flush();
+        }
+        PumpUntil(all, () => all.All(p => p.Session.State == NetSessionState.GameRunning));
+        return all;
+    }
+
+    // one driver step: the save the gate waits for, then a tick
+    static void Step(Peer p)
+    {
+        if (p.Host!.SaveDue is int due)
+        {
+            p.Saves[due] = p.Host.Save();
+            p.Host.SaveTaken(due);
+        }
+        p.Host.Step(1);
+    }
+
+    static void Run(Peer[] peers, int target, int timeoutMs = 180_000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (peers.All(p => p.World!.Tick >= target)) return;
+            foreach (var p in peers)
+            {
+                if (p.World!.Tick >= target) p.Session.Pump();
+                else Step(p);
+            }
+            Thread.Sleep(1);
+        }
+        Assert.Fail($"the peers did not reach tick {target}: {string.Join(", ", peers.Select(p => $"{p.Name}@{p.World?.Tick} ({p.Session.Waiting ?? p.Session.Failure})"))}");
+    }
+
+    static void AssertEqual(IReadOnlyList<Peer> peers)
+    {
+        foreach (var p in peers.Skip(1))
+        {
+            Assert.Equal(peers[0].World!.Tick, p.World!.Tick);
+            Assert.Equal(peers[0].World!.ComputeChecksum(), p.World.ComputeChecksum());
+            Assert.Equal(peers[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
+        }
+        Assert.All(peers, p => Assert.True(p.Session.InSync, $"{p.Name}: {p.Session.ChecksumReport}"));
+    }
+
+    // a three-human match run to 260 ticks with a save every 100 ticks on every machine
+    static (Peer[] Peers, SimulationCatalog Catalog, LoadedMap Map) SavedMatch()
+    {
+        var catalog = MatchKit.Catalog();
+        var map = MatchKit.Map(MapName);
+        var peers = StartFromMap(catalog, map, saveEvery: 100);
+        Run(peers, 260);
+        return (peers, catalog, map);
+    }
+
+    [Heavy]
+    [Fact]
+    public void EveryMachineSavesAfterTheSameTickAndTheSavesHoldOneWorld()
+    {
+        if (!MatchKit.Available) return;
+        var (peers, catalog, _) = SavedMatch();
+        try
+        {
+            // the gate held every machine after ticks 100 and 200, and the match went on in step
+            Assert.All(peers, p => Assert.Equal(new[] { 100, 200 }, p.Saves.Keys.ToArray()));
+            AssertEqual(peers);
+            foreach (int tick in new[] { 100, 200 })
+            {
+                var loaded = peers.Select(p => (p, Save: SaveGame.Parse(p.Saves[tick], MatchKit.Registry))).ToList();
+                var worlds = loaded.Select(x => World.Load(catalog, MatchKit.Registry, x.Save)).ToList();
+                // one world in all of them: the checksums and state hashes agree
+                Assert.All(worlds, w => Assert.Equal(tick, w.Tick));
+                Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeChecksum(), w.ComputeChecksum()));
+                Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeStateHash(), w.ComputeStateHash()));
+                // what differs is the saving player's view: its own human local, the others remote
+                foreach (var (p, save) in loaded)
+                {
+                    var slots = save.SavedSetup.Slots;
+                    Assert.True(save.SavedSetup.Network);
+                    Assert.Equal(SlotKind.LocalHuman, slots[p.Session.LocalPlayer].Kind);
+                    Assert.Equal(2, slots.Count(s => s.Kind == SlotKind.RemoteHuman));
+                    Assert.Equal(new[] { "host", "p1", "p2" }, slots.Take(3).Select(s => s.Name).ToArray());
+                }
+            }
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    [Heavy]
+    [Fact]
+    public void ARoomStartsFromASaveTheHumansTakeTheirPlayersByNameAndTheMatchRunsInLockstep()
+    {
+        if (!MatchKit.Available) return;
+        var (old, catalog, map) = SavedMatch();
+        byte[] plain = old[0].Saves[200];
+        foreach (var p in old) p.Dispose();
+        // p2 joins before p1 this time: by name each gets its own player back
+        var peers = StartFromSave(catalog, map, plain, new[] { "host", "p2", "p1" });
+        try
+        {
+            Assert.Equal(new[] { 0, 2, 1 }, peers.Select(p => p.Session.LocalPlayer).ToArray());
+            // every machine starts from the save, in the same state
+            Assert.All(peers, p => Assert.Equal(200, p.World!.Tick));
+            Assert.All(peers, p => Assert.Equal(peers[0].World!.ComputeStateHash(), p.World!.ComputeStateHash()));
+            Assert.All(peers, p => Assert.Equal(SlotKind.LocalHuman, p.World!.System<PlayerTable>()[p.Session.LocalPlayer].Kind));
+            Run(peers, 760);
+            AssertEqual(peers);
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    [Heavy]
+    [Fact]
+    public void TheHostSwapsTwoSeatsAndAHumanNobodyTakesBecomesAComputerPlayer()
+    {
+        if (!MatchKit.Available) return;
+        var (old, catalog, map) = SavedMatch();
+        byte[] plain = old[0].Saves[200];
+        foreach (var p in old) p.Dispose();
+        // two of the three come back; the host plays p1's player and p1 the host's
+        var peers = StartFromSave(catalog, map, plain, new[] { "host", "p1" }, host => Assert.True(host.SetSaveSeat(host.LocalSlot, 1)));
+        try
+        {
+            Assert.Equal(new[] { 1, 0 }, peers.Select(p => p.Session.LocalPlayer).ToArray());
+            foreach (var p in peers)
+            {
+                var table = p.World!.System<PlayerTable>();
+                Assert.Equal(SlotKind.Computer, table[2].Kind);
+                Assert.Equal(SlotKind.LocalHuman, table[p.Session.LocalPlayer].Kind);
+                Assert.Equal(SlotKind.RemoteHuman, table[1 - p.Session.LocalPlayer].Kind);
+                Assert.True(p.World.System<ComputerPlayerSystem>().FormerHumansPending);
+                // a network match, with the names of who took the seats in its setup (the next save assigns them by name again)
+                Assert.True(p.World.Setup.Network);
+                Assert.Equal("host", p.World.StartSetup.Slots[1].Name);
+                Assert.Equal("p1", p.World.StartSetup.Slots[0].Name);
+            }
+            Run(peers, 760);
+            AssertEqual(peers);
+            // the former human's computer player was activated at the first tick, on every machine
+            Assert.All(peers, p => Assert.True(p.World!.System<ComputerPlayerSystem>().AiPlayers[2].Active));
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    [Heavy]
+    [Fact]
+    public void ANetworkSaveLoadsOfflineWithTheOtherHumansAsComputerPlayers()
+    {
+        if (!MatchKit.Available) return;
+        var (old, catalog, _) = SavedMatch();
+        byte[] plain = old[1].Saves[200];
+        foreach (var p in old) p.Dispose();
+        var save = SaveGame.Parse(plain, MatchKit.Registry);
+        Assert.True(save.TakeOffline(2));
+        var world = World.Load(catalog, MatchKit.Registry, save);
+        var table = world.System<PlayerTable>();
+        // the saving player (p1 on player 1) stays the local human; the host and p2 are computer players now
+        Assert.Equal(SlotKind.LocalHuman, table[1].Kind);
+        Assert.Equal(SlotKind.Computer, table[0].Kind);
+        Assert.Equal(SlotKind.Computer, table[2].Kind);
+        Assert.False(world.Setup.Network);
+        var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed) with { LocalPlayer = 1 });
+        host.Step(300);
+        var ai = world.System<ComputerPlayerSystem>();
+        Assert.True(ai.AiPlayers[0].Active);
+        Assert.True(ai.AiPlayers[2].Active);
+        Assert.False(ai.AiPlayers[1].Active);
+    }
+}

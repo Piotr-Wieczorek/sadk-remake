@@ -77,18 +77,26 @@ public sealed partial class CurrentMatch
     /// <para>
     /// The busy cursor shows while the file is written (<see cref="Sadk.Presentation.Ui.UiCursors.BusyWhile"/>, S 005aa260).
     /// A written save becomes the profile's last save (<c>UserProfile::SetLastSaveName</c> S 00579d60, called from S 005aa478
-    /// offline and as the host; the remake is offline only), which the main menu's <c>BtContinue</c> loads.
+    /// offline and as the host; the remake records every save, a network match's too: the main menu's <c>BtContinue</c> loads it
+    /// offline, with the other humans as computer players, docs/remake/multiplayer.md §9).
     /// </para>
     /// </summary>
     [Handler("core.game.save")]
-    void SaveMatch(SaveParams p)
+    void SaveMatch(SaveParams p) => SaveNow(p.Name);
+
+    /// <summary>
+    /// <see cref="SaveMatch"/> at once, from the caller's frame (the autosave of a network match writes the tick its driver stands
+    /// at before it lets the ticks go on, docs/remake/multiplayer.md §9): the name as written, or null when nothing was written. In a
+    /// network match each player's game writes its own copy; nobody else stops (the world is taken between two ticks).
+    /// </summary>
+    public string? SaveNow(string? saveName)
     {
-        if (Host is not SimHost host) return;
+        if (Host is not SimHost host) return null;
         // the busy cursor while the file is written (GameFile_Save S 005aa260 selects 1, then 0)
         using var busy = Sadk.Presentation.Ui.UiCursors.BusyWhile();
         try
         {
-            var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
+            var name = saveName is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(saveName);
             // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy, World.SimulationPatches), .aav
             // otherwise; the name's file under the other extension goes, so a name stands for one save
             var extension = SaveGame.FileExtensionFor(host.World);
@@ -99,10 +107,12 @@ public sealed partial class CurrentMatch
             GD.Print($"core.game.save: tick {host.Clock.Tick} saved to {path}");
             Sadk.Presentation.Campaign.UserProfile.Current.LastSaveName = name;
             Saved?.Invoke(name);
+            return name;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             GD.PrintErr($"core.game.save: {e.Message}");
+            return null;
         }
     }
 }

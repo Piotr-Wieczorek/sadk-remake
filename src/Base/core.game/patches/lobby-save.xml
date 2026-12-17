@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The room's save choice, a remake addition (docs/remake/multiplayer.md §9): the original's room has no such control
+     (SetupGameDialog::SetupSession S 004562d0 always writes map type 0; its unused EventSaveGame and the mp_saves preview folder
+     are leftovers of a network save its developers began, multiplayer-save.md "Why a network match cannot save"). A button under
+     Select Map, of the same template, opens the match's load panel (menuLoadSave.xml) over the player's saves; the host's choice
+     starts the room from that save. The two buttons share the gap under the preview: Select Map moves up 12 pixels and both are
+     18 high, so the new one ends above the bet game's label. -->
+<Patches>
+  <Patch file="lobby/ui/layout/lobbySetupGameDialog.xml">
+    <SetAttribute xpath="//MapPreviewFrame/SelectMapButton/deployment" name="offset" value="0 16"/>
+    <SetAttribute xpath="//MapPreviewFrame/SelectMapButton/deployment" name="size" value="96 18"/>
+    <Add xpath="//MapPreviewFrame">
+      <LoadSaveButton controltype="PictureButton" template="NormalDialog_Button">
+        <deployment alignx="center" aligny="bottom" offset="0 36" size="96 18" />
+        <text content="!core.game.lobby.loadsave" />
+        <tip description="!core.game.lobby.loadsave.tip" />
+      </LoadSaveButton>
+    </Add>
+  </Patch>
+</Patches>

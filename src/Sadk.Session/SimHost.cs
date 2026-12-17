@@ -361,7 +361,7 @@ public sealed partial class SimHost : ISimHost
             // the main thread wants the world: the due ticks are owed to the next drawing (SimHost.Thread.cs)
             if (Yields) break;
             if (batchTicks > 0) RunGap(publish: true);
-            if (!transport.CanAdvance(State))
+            if (HoldsForSave() || !transport.CanAdvance(State))
             {
                 // the lockstep gate: back to one interval before the due time; the frame's delta may become 0 or negative
                 now = nextTickTime - options.TickInterval;
@@ -394,7 +394,7 @@ public sealed partial class SimHost : ISimHost
         for (; ticks < count; ticks++)
         {
             RunGap(publish: true);
-            if (!transport.CanAdvance(State)) { stalled = true; break; }
+            if (HoldsForSave() || !transport.CanAdvance(State)) { stalled = true; break; }
             now = Math.Max(now, nextTickTime);
             RunTick();
             nextTickTime += (float)options.TickInterval;

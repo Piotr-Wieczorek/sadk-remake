@@ -13,6 +13,14 @@ namespace Core.Game.Rendering;
 /// interval as an unsigned number in single precision), it posts <c>!Autosave...</c> (message type 8) to the local player's
 /// list, stores the time and writes the save <c>Autosave</c> (<c>nGame_Autosave_WriteSave</c> S 0078af30, <c>GameFile_Save(0x6e,
 /// "Autosave")</c> again offline only; the name is the global S 0087e920, the literal S 007eaac8).
+/// <para>
+/// In a network match (the remake's, docs/remake/multiplayer.md §9; the mpsave mod's rule for the original) every game saves after
+/// the same ticks instead: the host's interval in seconds of game time (<see cref="Sadk.Session.Net.NetSession.AutosaveSeconds"/>)
+/// as ticks, the driver's gate (<see cref="SimHost.SaveEvery"/>) holds the world after each multiple of it, and this node writes
+/// <see cref="NetworkName"/> into the player's own saves folder before the ticks go on, so whoever hosts the match again has the
+/// file; the newest <see cref="NetworkKeep"/> of them stay. Also while a cinematic runs: the gate holds the ticks until the save
+/// is taken.
+/// </para>
 /// </summary>
 public sealed partial class Autosave : Node
 {
@@ -31,11 +39,43 @@ public sealed partial class Autosave : Node
     /// </summary>
     public const int MessageType = 8;
 
+    /// <summary>
+    /// The beginning of a network match's autosave names (<see cref="NetworkName"/>).
+    /// </summary>
+    public const string NetworkPrefix = "Autosave ";
+
+    /// <summary>
+    /// How many network autosaves stay (the mpsave mod's <c>AutosaveKeep</c> default), by write time, of any match.
+    /// </summary>
+    public const int NetworkKeep = 6;
+
+    /// <summary>
+    /// A network match's autosave name: <see cref="NetworkPrefix"/>, the map's name and the game time of the state as
+    /// <c>&lt;h&gt;h&lt;mm&gt;</c> (the mpsave mod's <c>mpsave_auto &lt;map&gt; &lt;h&gt;h&lt;mm&gt;</c>); a save of the same name
+    /// from an earlier match is replaced.
+    /// </summary>
+    public static string NetworkName(string mapName, int tick, double tickSeconds)
+    {
+        long minutes = (long)Math.Floor(tick * tickSeconds / 60.0);
+        return $"{NetworkPrefix}{mapName} {minutes / 60}h{minutes % 60:00}";
+    }
+
+    /// <summary>
+    /// Deletes all but the newest <paramref name="keep"/> network autosaves (<see cref="NetworkPrefix"/>) of a folder, by write time.
+    /// </summary>
+    public static void Prune(string folder, int keep)
+    {
+        if (!Directory.Exists(folder)) return;
+        var old = SaveGame.FileExtensions.SelectMany(e => Directory.GetFiles(folder, NetworkPrefix + "*" + e))
+            .OrderByDescending(File.GetLastWriteTimeUtc).Skip(keep);
+        foreach (var file in old) File.Delete(file);
+    }
+
     readonly SimHost? host;
     readonly CurrentMatch match = null!;
     readonly Messages.MessageStore messages = null!;
     readonly int local;
-    readonly Action save = null!;
+    readonly Action<string> save = null!;
     readonly AutosaveTimer timer = new();
 
     public Autosave() { }
@@ -44,8 +84,8 @@ public sealed partial class Autosave : Node
     /// <param name="match">the match (whether a cinematic runs)</param>
     /// <param name="messages">the local player's message list</param>
     /// <param name="local">the local player</param>
-    /// <param name="save">writes the save <see cref="SaveName"/></param>
-    public Autosave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, int local, Action save)
+    /// <param name="save">writes the save of the name at once</param>
+    public Autosave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, int local, Action<string> save)
     {
         this.host = host;
         this.match = match;
@@ -58,11 +98,22 @@ public sealed partial class Autosave : Node
 
     public override void _Process(double delta)
     {
-        if (host is null || match.CinematicOpen) return;
+        if (host is null) return;
+        if (!host.Local)
+        {
+            if (host.SaveDue is not int due) return;
+            messages.Post(new MessagePosted(local, MessageKey, MessageType, MapPos.None));
+            save(NetworkName(match.MapName, due, host.Options.TickInterval));
+            try { Prune(CurrentMatch.SaveFolder, NetworkKeep); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.autosave: {e.Message}"); }
+            host.SaveTaken(due);
+            return;
+        }
+        if (match.CinematicOpen) return;
         float now = (float)(Time.GetTicksMsec() / 1000.0);
         if (!timer.Due(CoreGameSettings.AutosaveSeconds, host.Local, now)) return;
         messages.Post(new MessagePosted(local, MessageKey, MessageType, MapPos.None));
-        save();
+        save(SaveName);
     }
 }
 

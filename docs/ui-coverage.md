@@ -1960,7 +1960,7 @@ Scope: lobby. 2 built, 2 partial, 2 missing.
 | `MatchmakingCombobox/*` | built | Lobby/LobbySetupGameDialog.cs |  | the room's combo boxes (start resources, win condition, fog of war, the rows' kind, tribe, team, start position) |
 | `PlayerPreviewTemplate/*` | missing |  |  | scope: lobby; the remake has no lobby |
 | `PlayerSetupTemplate/*` | partial | Lobby/LobbySetupGameDialog.cs |  | the six player rows; missing: the row's avatar preview |
-| `Dialog/*` | partial | Lobby/LobbySetupGameDialog.cs, Lobby/LobbyDialogHelper.cs |  | the pre-game room (match-setup-room.md): the settings, the map preview, the six player rows, ready, leave; missing: the wager (bet) dialog's effect, the avatar previews |
+| `Dialog/*` | partial | Lobby/LobbySetupGameDialog.cs, Lobby/LobbyDialogHelper.cs |  | the pre-game room (match-setup-room.md): the settings, the map preview, the six player rows, ready, leave; the remake's addition `MapPreviewFrame/LoadSaveButton` (core.game's patch `patches/lobby-save.xml`, which also moves `SelectMapButton` up 12 pixels and makes both 18 high): the match's load panel (`menuLoadSave.xml`) over the player's saves, the host's choice starts the room from that save (docs/remake/multiplayer.md §9; in a save room the settings' combos are locked and the start position button swaps the save's humans); missing: the wager (bet) dialog's effect, the avatar previews |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
 | `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |
 

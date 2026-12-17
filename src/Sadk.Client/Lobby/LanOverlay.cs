@@ -110,6 +110,7 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
             Intents,
             bodySize);
         view.SetupDialog.Registry = rc.Registry;
+        view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
         view.SetupDialog.Palette = PlayerPalette.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
@@ -588,6 +589,8 @@ public sealed partial class LanOverlayView : Control
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
                 matchSettings: settings is not null ? MatchSettings.From(settings).Record : null, needs: entry.NeedsOf(map.Path, map.Name, guid));
+            // the network match's autosave after the same ticks on every game, from the host's setting (docs/remake/multiplayer.md §9)
+            session.SetAutosaveSeconds(CoreGameSettings.AutosaveSeconds);
             link = null;
             AttachSession(session);
             skipOwnJoin = true;
@@ -864,10 +867,16 @@ public sealed class LanHandlers
     {
         if (screen.View is not { } v || !v.SetupDialog.Visible) return;
         if (p.Map is { Length: > 0 } map) v.SetupDialog.TriggerMap(map);
+        if (p.Save is { Length: > 0 } save) v.SetupDialog.TriggerSave(save);
+        if (p.Picker) v.SetupDialog.TogglePicker();
         if (p.Leave) v.SetupDialog.TriggerLeave();
         if (p.Ready) v.SetupDialog.TriggerReady();
     }
 }
 
 public sealed record LanBrowseParams(int Select = -1, bool Refresh = false, bool Join = false, string? JoinIp = null, bool Create = false);
-public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null);
+/// <summary>
+/// The LAN room's unattended steps: <c>ready</c>, <c>leave</c>, the host's <c>map</c>, the host's <c>save</c> (a name in the saves
+/// folder, docs/remake/multiplayer.md §9) and <c>picker</c> (the Load save button: the save picker opened or closed).
+/// </summary>
+public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null, string? Save = null, bool Picker = false);

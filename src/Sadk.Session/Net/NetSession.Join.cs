@@ -197,6 +197,7 @@ public sealed partial class NetSession
     void BroadcastGameInfo()
     {
         if (!IsHost || state < NetSessionState.SessionStarted) return;
+        if (state == NetSessionState.SessionStarted) AssignSaveSeats();
         var copy = WireDescription();
         description.SettingsCrc = copy.SettingsCrc;
         descriptionDirty = true;
@@ -313,13 +314,18 @@ public sealed partial class NetSession
         lock (sync)
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
+            bool fromSave = description.Save is not null;
             for (int i = 0; i < description.MaxPlayers; i++)
-                if (!description.Slots[i].IsFilled) return false;
+                if (!description.Slots[i].IsFilled && !(fromSave && description.Slots[i].Kind == SlotKindNet.Open)) return false;
+            if (fromSave && startSave is null) return false;
             link.CloseSession();
-            description.AssignRandomPlayerIndicesAndTeams();
+            // a room's save: its humans nobody took become computer players, the seats stand as assigned (§9)
+            if (fromSave) CloseOpenSaveSlots();
+            else description.AssignRandomPlayerIndicesAndTeams();
             var copy = WireDescription();
             description.SettingsCrc = copy.SettingsCrc;
             BroadcastEvent(new GameInformationEvent(NetEventIds.StartLoading, copy));
+            if (fromSave) SendStartSave();
             return true;
         }
     }

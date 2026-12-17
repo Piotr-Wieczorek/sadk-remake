@@ -321,6 +321,8 @@ public sealed partial class NetSession
         if (slot < 0) return;
         var s = description.Slots[slot];
         if (s.PlayerId != e.SenderId) return;
+        // a room's save: the seat, tribe, colour and team are the save's player's, only the host swaps seats (§9)
+        if (description.Save is not null) return;
 
         sbyte newTribe = (sbyte)e.Tribe;
         sbyte newTeam = (sbyte)e.Team;

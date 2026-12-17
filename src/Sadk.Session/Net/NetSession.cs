@@ -318,7 +318,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes. Revision 3: the rejoin secret
     /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>).
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0003;
+    public const int RemakeProtocolVersion = 0x5adc0004;
 
     readonly object sync = new();
     INetLink link;
@@ -416,7 +416,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// The host started the loading (<c>StartLoading</c> 0x30012 arrived, +0x3cc): build the world from
     /// <see cref="LocalSetup"/> and <see cref="MatchSettings"/>, then hand this session to its <see cref="SimHost"/>.
     /// </summary>
-    public bool LoadingRequested { get { lock (sync) return loadingRequested; } }
+    public bool LoadingRequested { get { lock (sync) return loadingRequested && (description.Save is null || startSave is not null); } }
 
     /// <summary>
     /// The local player left and the host confirmed it (or the wait ran out).
@@ -596,6 +596,11 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 if (data.Length > 0 && data[0] == ResyncFrame)
                 {
                     if (!IsHost && from == NetIds.Host) ReceiveResync(data);
+                    break;
+                }
+                if (data.Length > 0 && data[0] == StartSaveFrame)
+                {
+                    if (!IsHost && from == NetIds.Host) ReceiveStartSave(data);
                     break;
                 }
                 files.Arrived.Enqueue((from, data));

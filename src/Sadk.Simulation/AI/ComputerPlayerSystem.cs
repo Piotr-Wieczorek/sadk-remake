@@ -138,6 +138,7 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     {
         if (!Enabled) return;
         if (RepairPending) RepairUnsavedComputers();
+        if (FormerHumansPending) ActivateFormerHumans();
         AiTick++;
         for (int i = 0; i < players.Length; i++)
         {

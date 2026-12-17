@@ -98,6 +98,7 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
             bodySize);
 
         view.SetupDialog.Registry = rc.Registry;
+        view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
         view.SetupDialog.Palette = PlayerPalette.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
@@ -712,6 +713,8 @@ public sealed partial class LobbyOverlayView : Control
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxP,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
                 matchSettings: settings is not null ? MatchSettings.From(settings).Record : null, needs: entry.NeedsOf(map.Path, map.Name, guid));
+            // the network match's autosave after the same ticks on every game, from the host's setting (docs/remake/multiplayer.md §9)
+            session.SetAutosaveSeconds(CoreGameSettings.AutosaveSeconds);
             AttachSession(session);
             // assetshare: who lacks the room's map or a mod of its set gets it from here
             assets = entry.Serve(session);

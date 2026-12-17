@@ -719,7 +719,8 @@ as soon as every slot is ready, with game seed 0 (no lobby chests). The sessions
 sets must match (a refused player is told which mods differ). Unattended steps: `core.game.lan?name=<callsign>&host=true` opens a room at
 once, `core.game.lan?address=<ip>:<port>&join=true` joins at once, `core.game.lan.browse?select=<row>&join=true` joins a
 listed game (`refresh=true`, `create=true` and `joinip=<ip>:<port>` as the buttons), `core.game.lan.room?ready=true` presses
-ready (`map=<name>` chooses the host's map, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
+ready (`map=<name>` chooses the host's map, `save=<name>` a save of the saves folder instead (docs/remake/multiplayer.md §9),
+`picker=true` presses the room's Load save button, `leave=true` leaves). `map=<name>` with `host` or `join` loads that map's mods first
 (docs/remake/map-editor.md §6.3); `--map-code=allow` answers the question about its code. The firewall must let in UDP on the
 host port on a host and UDP 6582 on every side. A joiner (LAN and lobby) finds the room's map by the GUID and the room's
 hash among its installed and received maps (`MatchMaps.FindByGuid`); without it, or without a mod of the room's set, it gets

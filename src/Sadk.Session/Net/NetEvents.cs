@@ -311,6 +311,7 @@ public sealed class GameInformationEvent(uint type, SessionDescription descripti
     public SessionDescription Description = description;
 
     public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null && Description.Needs is null
+        && Description.Save is null && Description.AutosaveSeconds == 0
         ? NetClassTags.EventGameInformation : NetClassTags.RemakeGameInformation;
 
     internal override void WritePayload(SimBinaryWriter w)

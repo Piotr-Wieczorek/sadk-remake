@@ -376,6 +376,9 @@ public sealed partial class MatchView : Node3D
         if (p.Guard) options = options with { Fences = true };
         // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
         var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
+        // a network match's autosave after the same ticks on every game: the host's interval in game seconds as ticks (§9)
+        if (activeNet is not null && activeNet.Session.AutosaveSeconds is > 0 and var autosave)
+            running.SaveEvery = Math.Max(1, (int)Math.Round(autosave / options.TickInterval));
         host = running;
         driver = running;
         // the presentation's grids from the read model (sim-boundary.md §4.4): a copy of the built world's grids that the records'
@@ -609,9 +612,21 @@ public sealed partial class MatchView : Node3D
             // a save: its own world part under the package it was started from, whose texts and map script it runs with
             // (GameFile_LoadMap S 005aa7b0: a save finds the script of the map it was started from)
             var save = p.Load is { Length: > 0 } file ? ReadSave(registry, file) : null;
+            // a match started from a save in the room (docs/remake/multiplayer.md §9): the host's save as it came, this player's seats
+            // in it and its own copy of the save's map
+            bool roomSave = false;
+            if (save is null && netSession?.StartSave is { } started)
+            {
+                save = SaveGame.Parse(started, registry);
+                netSession.SeatSave(save, mapPath is { Length: > 0 } local ? new MapRef(local, save.SavedSetup.Map?.ContentHash ?? "") : null);
+                roomSave = true;
+            }
+            // a network match's save loaded offline: the other humans are computer players (§9)
+            if (save is not null && netSession is null && save.TakeOffline(NetSession.FormerHumanLevel))
+                GD.Print("core.game.match: a network match's save loaded offline: the other humans are computer players");
             var loaded = save is not null ? MatchMaps.ForSave(rc.Vfs, save) : MatchMaps.Load(rc.Vfs, registry, mapPath!);
             // the host's world in a network match (a resync): this player's seats, as its world as built had them
-            if (save is not null && netSession is not null)
+            if (save is not null && netSession is not null && !roomSave)
             {
                 var own = netSession.Description.Setup is not null ? netSession.LocalSetup
                     : netSession.BuildRoomSetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
