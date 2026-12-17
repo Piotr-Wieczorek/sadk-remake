@@ -16,6 +16,11 @@ public sealed partial class SoldierOverlayView : Control
 {
     readonly UiProgress?[] bars = new UiProgress?[3];
     Control? dot;
+    // the dot's shape, found once; the last ratio and colour shown (an Apply with the same changes nothing)
+    Control? shape;
+    bool shapeFound;
+    float? shownRatio;
+    Color? shownColour;
 
     public SoldierOverlayView() { }
 
@@ -48,7 +53,7 @@ public sealed partial class SoldierOverlayView : Control
     /// </summary>
     public void Apply(float? ratio, Color? colour)
     {
-        if (ratio is { } r)
+        if (ratio is { } r && r != shownRatio)
         {
             var shown = InfoMapRules.HealthBar(r);
             for (int i = 0; i < bars.Length; i++)
@@ -58,7 +63,16 @@ public sealed partial class SoldierOverlayView : Control
                 bar.Visible = i == (int)shown;
             }
             Shown = shown;
+            shownRatio = r;
         }
-        if (colour is { } c && dot?.GetNodeOrNull<Control>("Shape") is { } shape) shape.SelfModulate = c;
+        if (colour is not { } c || c == shownColour) return;
+        if (!shapeFound)
+        {
+            shape = dot?.GetNodeOrNull<Control>("Shape");
+            shapeFound = dot is not null;
+        }
+        if (shape is null) return;
+        shape.SelfModulate = c;
+        shownColour = c;
     }
 }

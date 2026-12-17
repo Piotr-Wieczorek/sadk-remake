@@ -54,8 +54,8 @@ the original** (the maintainer, 2026-12-10): the original defines the game (its 
 them and fixes the original's bugs and limits instead of reproducing them. It plays with other remakes, not with the
 original client.
 
-Modding is the top priority. The game should be as open as possible for SAdK mods. It is not a base for other games,
-so an abstraction is built when a real mod needs it, not for a hypothetical second game.
+Modding is the top priority. The game should be as open as possible for SAdK mods: a mod author should not find out
+that something cannot be modded. It is not a base for other games: nothing is abstracted for a hypothetical second game.
 
 ### 1.2 When principles collide
 
@@ -203,10 +203,11 @@ limit, that is a hole in the surface, not an implementation detail.
 The accessibility audit lists these holes: cross-system non-public calls, closed dispatch over content, sealed and
 static extension points, entity state, fixed limits. Run it with `Sadk.Headless audit` (`src/Sadk.Audit`).
 
-### 3.3 Abstractions when a mod needs them
+### 3.3 A whole surface, not holes one at a time
 
-Make something generic only where that is cheap now and expensive to add later; otherwise wait until a real mod needs
-it.
+When a system gets a view, an extension point or published state, cover the system whole, not only the members a caller
+of today uses: a surface opened one hole at a time leaves a mod author finding walls (the maintainer, 2026-12-17). Where
+such a surface is large and regular, generate it instead of writing it by hand. What is not abstracted is another game.
 
 Three things are never abstracted: the hex grid, the tick (10 per second at speed 1) and the number model (single
 precision). The game's rules rest on them, and a degree of freedom there is a way to break lockstep. A mod that changes
