@@ -2,6 +2,8 @@
   <!-- The engine without Godot: virtual file system and asset lookup now; registry, load stages, Lua host and the
        simulation framework later (docs/remake/sim-boundary.md §3). -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

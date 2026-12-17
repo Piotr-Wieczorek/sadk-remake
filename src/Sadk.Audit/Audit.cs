@@ -42,14 +42,9 @@ public sealed partial class Audit
     static readonly Regex Citation = new(@"\bS (?:0x)?[0-9a-fA-F]{6,8}\b", RegexOptions.Compiled);
 
     /// <summary>
-    /// The short names of the projects in areas.
+    /// A project's short name in areas: its name without the <c>Sadk.</c> prefix (<c>Sadk.Simulation</c>: <c>Simulation</c>).
     /// </summary>
-    static readonly Dictionary<string, string> ShortNames = new(StringComparer.Ordinal)
-    {
-        ["Sadk.Simulation"] = "Simulation", ["Sadk.Client"] = "Client", ["Sadk.MainMenu"] = "MainMenu", ["Sadk.MapEditor"] = "MapEditor",
-        ["Sadk.Presentation"] = "Presentation", ["Sadk.Engine"] = "Engine", ["Sadk.Session"] = "Session",
-        ["Sadk.Formats"] = "Formats", ["Sadk.Lua"] = "Lua", ["Sadk.Net"] = "Net",
-    };
+    static string ShortName(string project) => project.StartsWith("Sadk.", StringComparison.Ordinal) ? project["Sadk.".Length..] : project;
 
     readonly AuditWorkspace ws;
 
@@ -76,7 +71,7 @@ public sealed partial class Audit
                 }
                 else
                 {
-                    var name = ShortNames.GetValueOrDefault(p.Name, p.Name);
+                    var name = ShortName(p.Name);
                     area = rel.Contains('/') ? $"{name}/{rel[..rel.IndexOf('/')]}" : name;
                 }
                 files[t.FilePath] = (p, area, ws.Relative(t.FilePath));
@@ -96,7 +91,7 @@ public sealed partial class Audit
     AuditResult Execute()
     {
         var work = new List<(AuditProject Project, SyntaxTree Tree)>();
-        foreach (var p in ws.Projects.Where(p => p.Name is not ("Sadk.Lua" or "Sadk.Formats")))
+        foreach (var p in ws.Projects)
         {
             work.AddRange(p.Compilation.SyntaxTrees.Select(t => (p, t)));
         }

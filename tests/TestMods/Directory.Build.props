@@ -1,0 +1,8 @@
+<Project>
+  <!-- The test mods: the repository's settings (Directory.Build.props at the root), and each a mod to the accessibility
+       audit (src/Sadk.Audit): what they call is the surface mods use. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <SadkAuditRole Condition="'$(SadkAuditRole)' == ''">Mod</SadkAuditRole>
+  </PropertyGroup>
+</Project>

@@ -787,7 +787,10 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
   |---|---|
   | `Repository/StatusTagTests` | the deviation vocabulary (§2.4) |
   | `Repository/ClientBoundaryTests` | the presentation off the concrete world (§3.4) |
-  | `Repository/ModApiSurfaceTests` | the `[ModApi]` marks and the SDK guide's list equal (§4.7) |
+  | `Repository/ModApiSurfaceTests` | the `[ModApi]` marks and the SDK guide's list equal; every type a marked signature names marked or a written exception (§4.7) |
+  | `Repository/ModApiBaselineTests` | every change of the marked surface seen against `src/Sdk/api/modapi.txt`, breaks named in `breaking.md` (§4.7) |
+  | `Repository/ModReferenceTests` | the shipped mods on the marked surface, today's exceptions on a list that only shrinks (§4.7) |
+  | `src/Sadk.Analyzers` (SADK1001) | a ported method of core.game's simulation open to mods, or closed with a written reason (§4.7) |
   | `Repository/BaseSystemListTests` | the SDK guide's list of base systems in tick order (§4.3) |
   | `Repository/SimulationNamespaceTests` | one namespace per folder (§7.3) |
   | `Repository/PathCaseTests` | no case-only path differences (§7.3) |

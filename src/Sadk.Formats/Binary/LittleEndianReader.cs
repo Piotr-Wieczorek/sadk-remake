@@ -6,6 +6,7 @@ namespace Sadk.Formats.Binary;
 /// Reads little-endian values from a window of a byte array, strictly in order: the core of the binary forms' readers
 /// (<see cref="TaggedReader"/>, <c>SimBinaryReader</c>). A read past the window's end is refused with <see cref="Fail"/>.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.3")]
 public abstract class LittleEndianReader
 {
     readonly byte[] data;

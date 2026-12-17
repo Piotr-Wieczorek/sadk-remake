@@ -8,6 +8,8 @@
        file, where ";" starts a comment.) -->
   <PropertyGroup>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <!-- a mod to the accessibility audit (src/Sadk.Audit): what it calls is the surface mods use -->
+    <SadkAuditRole Condition="'$(SadkAuditRole)' == ''">Mod</SadkAuditRole>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>

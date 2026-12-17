@@ -10,7 +10,9 @@
     <RootNamespace>Sadk.Audit</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <!-- the same Roslyn as the source-mod compiler (Sadk.Engine) -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+    <!-- the same Roslyn as the source-mod compiler (Sadk.Engine's Microsoft.CodeAnalysis.CSharp), so the audit reads the
+         language the game compiles; the Roslyn components (Sadk.ReadModel.Generator, Sadk.Analyzers) stay on an older one,
+         since the compiler that loads them must be at least as new -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
   </ItemGroup>
 </Project>

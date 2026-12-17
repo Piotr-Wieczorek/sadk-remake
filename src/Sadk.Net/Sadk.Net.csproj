@@ -4,6 +4,8 @@
        CommLayer/CellManager/LobbyMessage/auth-crypto wire codecs of the original's lobby servers (sadk-resurrected
        docs/sim/lan-and-transport.md, docs/protocol-overview.md, docs/message-catalog.md, docs/s2tftp.md). -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

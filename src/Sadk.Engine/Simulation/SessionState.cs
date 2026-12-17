@@ -4,6 +4,7 @@ namespace Sadk.Engine.Simulation;
 /// What the presentation may read of the session values of a world.
 /// </summary>
 [ReadModel.Published(Publisher = false)]
+[ModApi(Since = "0.3")]
 public interface ISessionView
 {
     /// <summary>

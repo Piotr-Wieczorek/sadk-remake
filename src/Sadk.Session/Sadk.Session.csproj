@@ -3,6 +3,8 @@
        the original's clock, net ticks and the command transports (offline now, the lockstep network later), the
        command log and replays. The headless runner and the game use it alike. -->
   <PropertyGroup>
+    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
+    <SadkAuditRole>Engine</SadkAuditRole>
     <TargetFramework>$(SadkTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

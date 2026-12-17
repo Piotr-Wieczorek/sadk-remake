@@ -7,25 +7,28 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Sadk.Audit;
 
 /// <summary>
-/// What a project is to the audit.
+/// What a project is to the audit: the MSBuild property <c>SadkAuditRole</c> of its project file (or of a file it imports, or
+/// of the nearest <c>Directory.Build.props</c> above it). A project without one is not read, unless an audited project
+/// references it.
 /// </summary>
 public enum ProjectRole
 {
     /// <summary>
-    /// The engine and its libraries (Sadk.Engine, Sadk.Session, Sadk.Formats, Sadk.Lua): read for their <c>[ModApi]</c>
-    /// marks and as callees, not audited.
+    /// The engine and its libraries (Sadk.Formats, Sadk.Lua, Sadk.Net, Sadk.Engine, Sadk.Session, Sadk.Convert): read for
+    /// their <c>[ModApi]</c> marks, their events and as callees, not audited.
     /// </summary>
     Engine,
 
     /// <summary>
-    /// The audited code: the built-in mods (Sadk.Simulation, Sadk.Client, Sadk.MainMenu) and the engine's Godot side
-    /// (Sadk.Presentation).
+    /// The audited code: the built-in mods (Sadk.Simulation, Sadk.Client, Sadk.MainMenu, Sadk.MapEditor) and the engine's
+    /// Godot side (Sadk.Presentation).
     /// </summary>
     BaseGame,
 
     /// <summary>
-    /// The repository's mods (src/Mods, tests/TestMods, tests/SimTestTypes, the Salzfeld test's source mod): what they call
-    /// is the surface mods use.
+    /// The repository's mods (every project below src/Mods through <c>src/Mods/Mod.props</c>, below tests/TestMods through its
+    /// <c>Directory.Build.props</c>, tests/SimTestTypes, tests/Sadk.TestTargets, the SDK's example, and the Salzfeld test's
+    /// source mod): what they call is the surface mods use.
     /// </summary>
     Mod,
 }
@@ -48,25 +51,14 @@ public sealed record AuditProject(string Name, string RelativeDirectory, Project
 public sealed class AuditWorkspace
 {
     /// <summary>
-    /// The audited projects.
+    /// The folders searched for project files that declare a role (<see cref="ProjectRole"/>).
     /// </summary>
-    static readonly string[] BaseGameProjects =
-        ["src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Sadk.MapEditor", "src/Sadk.Presentation"];
+    static readonly string[] ProjectFolders = ["src", "tests"];
 
     /// <summary>
-    /// The engine's projects (read for marks; dependencies of the rest).
+    /// The MSBuild property that names a project's role.
     /// </summary>
-    static readonly string[] EngineProjects = ["src/Sadk.Formats", "src/Sadk.Lua", "src/Sadk.Net", "src/Sadk.Engine", "src/Sadk.Session"];
-
-    /// <summary>
-    /// The folders whose projects are mods (each subfolder with a <c>.csproj</c>).
-    /// </summary>
-    static readonly string[] ModFolders = ["src/Mods", "tests/TestMods"];
-
-    /// <summary>
-    /// Single mod-like projects outside <see cref="ModFolders"/>.
-    /// </summary>
-    static readonly string[] ModProjects = ["tests/SimTestTypes", "tests/Sadk.TestTargets", "src/Sdk/example"];
+    const string RoleProperty = "SadkAuditRole";
 
     /// <summary>
     /// The Salzfeld test's source mod: plain <c>.cs</c> files the tests compile against core.game's simulation.
@@ -108,33 +100,83 @@ public sealed class AuditWorkspace
     public static AuditWorkspace Load(string root)
     {
         var ws = new AuditWorkspace(Path.GetFullPath(root));
-        foreach (var dir in EngineProjects) ws.Register(dir, ProjectRole.Engine);
-        foreach (var dir in BaseGameProjects) ws.Register(dir, ProjectRole.BaseGame);
-        foreach (var folder in ModFolders)
+        var withRole = new List<(string Name, ProjectRole Role)>();
+        foreach (var folder in ProjectFolders.Select(f => Path.Combine(ws.Root, f)).Where(Directory.Exists))
         {
-            var abs = Path.Combine(ws.Root, folder);
-            if (!Directory.Exists(abs)) continue;
-            foreach (var dir in Directory.GetDirectories(abs).Order(StringComparer.Ordinal))
+            foreach (var csproj in ProjectFiles(folder))
             {
-                if (Directory.GetFiles(dir, "*.csproj").Length > 0) ws.Register(Path.GetRelativePath(ws.Root, dir), ProjectRole.Mod);
+                var name = Path.GetFileNameWithoutExtension(csproj);
+                ws.csprojByName[name] = csproj;
+                if (ws.RoleOf(csproj) is { } role) withRole.Add((name, role));
             }
         }
-        foreach (var dir in ModProjects)
+        // the engine first, then the base game, then the mods, each in ordinal order: dependencies load before the projects
+        // that need them either way
+        foreach (var (name, role) in withRole.OrderBy(p => p.Role).ThenBy(p => p.Name, StringComparer.Ordinal))
         {
-            if (Directory.Exists(Path.Combine(ws.Root, dir))) ws.Register(dir, ProjectRole.Mod);
+            ws.roleByName[name] = role;
         }
-        foreach (var name in ws.csprojByName.Keys.ToList()) ws.Get(name);
+        foreach (var (name, _) in withRole.OrderBy(p => p.Role).ThenBy(p => p.Name, StringComparer.Ordinal)) ws.Get(name);
         ws.LoadSourceMod();
         return ws;
     }
 
-    void Register(string relativeDir, ProjectRole role)
+    /// <summary>
+    /// The project files below <paramref name="folder"/>, without the build folders.
+    /// </summary>
+    static IEnumerable<string> ProjectFiles(string folder)
     {
-        var dir = Path.Combine(Root, relativeDir);
-        var csproj = Directory.GetFiles(dir, "*.csproj").Single();
-        var name = Path.GetFileNameWithoutExtension(csproj);
-        csprojByName[name] = csproj;
-        roleByName[name] = role;
+        var stack = new Stack<string>([folder]);
+        var found = new List<string>();
+        while (stack.Count > 0)
+        {
+            var d = stack.Pop();
+            found.AddRange(Directory.GetFiles(d, "*.csproj"));
+            foreach (var sub in Directory.GetDirectories(d).Where(s => !SkippedFolders.Contains(Path.GetFileName(s)))) stack.Push(sub);
+        }
+        return found.Order(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// A project's role: <see cref="RoleProperty"/> in its project file, else in a file it imports by a path relative to
+    /// it, else in the nearest <c>Directory.Build.props</c> at or above its folder (within the repository), as MSBuild would
+    /// find it for this repository's files; null when none sets it.
+    /// </summary>
+    ProjectRole? RoleOf(string csproj)
+    {
+        var value = PropertyIn(csproj, depth: 0);
+        for (var dir = Path.GetDirectoryName(csproj); value is null && dir is not null && dir.StartsWith(Root, StringComparison.Ordinal);
+             dir = Path.GetDirectoryName(dir))
+        {
+            var props = Path.Combine(dir, "Directory.Build.props");
+            if (File.Exists(props))
+            {
+                value = PropertyIn(props, depth: 0);
+                break;
+            }
+        }
+        if (value is null) return null;
+        return Enum.TryParse<ProjectRole>(value, ignoreCase: false, out var role)
+            ? role
+            : throw new InvalidOperationException($"{Relative(csproj)}: {RoleProperty} is {value}, not one of {string.Join(", ", Enum.GetNames<ProjectRole>())}");
+    }
+
+    /// <summary>
+    /// The value of <see cref="RoleProperty"/> in an MSBuild file, or in the files it imports by a relative path.
+    /// </summary>
+    static string? PropertyIn(string file, int depth)
+    {
+        var doc = XDocument.Load(file);
+        if (Property(doc, RoleProperty) is { Length: > 0 } value) return value;
+        if (depth > 4) return null;
+        foreach (var import in doc.Descendants().Where(e => e.Name.LocalName == "Import").Select(e => e.Attribute("Project")?.Value))
+        {
+            if (import is null || import.Contains("$([", StringComparison.Ordinal)) continue;
+            var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!,
+                import.Replace("$(MSBuildThisFileDirectory)", "", StringComparison.Ordinal).Replace('\\', '/')));
+            if (File.Exists(path) && PropertyIn(path, depth + 1) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>
@@ -153,7 +195,8 @@ public sealed class AuditWorkspace
         var projectRefs = new List<AuditProject>();
         foreach (var dependency in assets.Projects)
         {
-            if (!csprojByName.ContainsKey(dependency)) throw new InvalidOperationException($"{name} references {dependency}, which the audit does not load");
+            if (!csprojByName.ContainsKey(dependency)) throw new InvalidOperationException($"{name} references {dependency}, which the audit does not find");
+            if (!roleByName.ContainsKey(dependency)) throw new InvalidOperationException($"{name} references {dependency}, which declares no {RoleProperty}");
             projectRefs.Add(Get(dependency));
         }
         references.AddRange(assets.Assemblies.Select(Reference));

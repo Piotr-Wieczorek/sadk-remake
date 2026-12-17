@@ -1599,8 +1599,9 @@ layer above that floor.
    P2's forwarding rule, the registration and the dispatch, and carries the port's doc comment over. Where no mod stacks
    the piece, the call site calls the port directly behind one null test [inferred: a static field read and a branch
    per call; to be measured on the regression capture's matches]. Opening a function costs one attribute.
-3. **Open by default, closed by reason.** An analyzer in the build, an error as CS1570 is today, reports every method in
-   core.game's simulation that cites an `S` address and is neither a `[Port]` piece nor public, nor marked
+3. **Open by default, closed by reason** [built: `src/Sadk.Analyzers`, error SADK1001, with today's closed ports in its
+   suppression file; docs/development.md "Code"]. An analyzer in the build, an error as CS1570, reports every method in
+   core.game's simulation that cites an `S` address and is neither a `[Port]` piece nor visible to a mod, nor marked
    `[decision: closed — <reason>]` (mod-surface.md P12's tag). The 652 `internal` methods either become public (§4.7) or
    name why they stay closed: an invariant a mod could break (a list in the middle of an update, a cache, the load path)
    or a hot path (below).

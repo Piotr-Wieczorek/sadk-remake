@@ -7,6 +7,7 @@ namespace Sadk.Formats.Binary;
 /// sections, <see cref="TaggedWriter"/>; the remake's simulation form, <c>SimBinaryWriter</c>). Floats are their raw bits, so a
 /// value arrives bit for bit (save-format.md §8, game-commands.md §8). Bools, counts and strings are each form's own.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.3")]
 public abstract class LittleEndianWriter
 {
     byte[] buffer;

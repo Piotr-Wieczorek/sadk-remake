@@ -24,7 +24,8 @@ and why: [design-principles.md](design-principles.md).
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/` (`src/Sdk/README.md` "Mods that already exist" says what each does): the gameplay mods `Alchemy`, `AntiStall`, `Archery`, `BalancePatch`, `BuilderProfession`, `FirstPerson`, `Fleet`, `GarrisonSlots`, `Guild`, `Heralds`, `HighestFirst`, `Hill`, `HumanWave`, `NavalCombatFix`, `Salzfeld` (a building in XML whose worker runs the step list, with a simulation assembly against core.game), `ScotsRoads`, `WarehouseBan`, each off until ticked on the Mods screen (a release ships those of the accessibility rounds as source mods, `tools/export-game.sh`); `SadkMcp` (an MCP server through which an AI agent plays as the local player); `Tools.AssetBrowser` (the asset browser), on by default; `Mod.props` are the build rules of the mods with code, `DataMods.targets` copies the ones without (none at present). |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`, `defs` (the reference for modders, mods.md §14.1; `--guide=src/Sdk/definitions.md` after a change to a definition type). |
-| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. |
+| `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. A project's role comes from its MSBuild property `SadkAuditRole` (`Engine`: read for marks, events and as callees; `BaseGame`: audited; `Mod`: what it calls is the surface mods use), set in its project file, in `src/Mods/Mod.props` for the shipped mods or in `tests/TestMods/Directory.Build.props`; a project without one is not read. Its Roslyn is the source-mod compiler's (5.9); the Roslyn components stay on 4.12. |
+| `src/Sadk.Analyzers/` | The repository's analyzers, build time only: `OpenByDefaultAnalyzer` (error SADK1001, docs/remake/mods.md §15) over the projects that set `SadkOpenByDefault` (core.game's simulation), with its suppression file `OpenByDefault.suppressions.txt` ("Code"). |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
@@ -45,6 +46,16 @@ concrete type over an interface nothing plugs into, no constant array per call, 
 does it, one lookup instead of two, ...) into warnings for the repository's own code (the vendored `src/Sadk.Lua` keeps
 upstream's; the tests leave out CA1859 and CA1861), and the build stays free of those too: a hit is fixed, or suppressed in
 place with its reason where the interface is the point (the presentation's views of the world).
+
+**Open by default.** core.game's simulation is built with `src/Sadk.Analyzers`' `OpenByDefaultAnalyzer` (wired in
+`Directory.Build.props` for a project that sets `SadkOpenByDefault` to true): a method that cites the original (`S
+<address>` in its doc comment, its comments or its body) and that a mod cannot see (not public or protected, or inside a
+type that is not) is the error SADK1001, unless it is a `[Port]` piece or its doc comment closes it with a reason,
+`[decision: closed — <reason>]` (mod-surface.md P12; for a hot path `[decision: closed — hot path, <n> calls per tick]`).
+The closed ports of the day the rule came are listed by documentation id in
+`src/Sadk.Analyzers/OpenByDefault.suppressions.txt`; the sweep opens or closes them and removes their lines, and a line
+that names no closed port any more is the warning SADK1002. The game's own analyzer diagnostics are numbered from SADK1001;
+SADK0001 to SADK0999 are the deprecations of the marked surface.
 
 **Start-up speed.** .NET first compiles a method quickly (tier 0) and recompiles it optimized once it is called often,
 but by default only after 100 ms without a new first compilation. A match keeps compiling new methods for minutes
@@ -125,11 +136,25 @@ major and the minor. A release that bumps the version changes `SadkVersion`, the
 minor moved; `Repository/VersionTests` names each one left behind. A mark added after 0.2 names its version
 (`[ModApi(Since = "0.3")]`). A marked member to be removed first carries `[Obsolete("use …; removed in 0.4",
 DiagnosticId = "SADKnnnn")]` (the next free number) for one released version (decision 8) and goes in the release after;
-`ModApiSurfaceTests` checks the id's form. Marked records grow by `{ get; init; }` properties whose default means "as the
+`ModApiSurfaceTests` checks the id's form, and that every type a marked member names in its signature is marked too or
+listed with its reason in `tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt` (the signature closure; the list only
+shrinks: an entry marked since, or named by no marked member any more, fails the test). Marked records grow by `{ get; init; }` properties whose default means "as the
 original", never by a positional parameter, and marked enums only at their end (P3); a rule grows by a member only as a
 fuller answer to its question, in three places: the interface with a default body over the old members, the rule's layer
 class as a virtual that asks below, and its `Original…` implementation explicitly (P2, `RuleLayerTests`). The SDK guide
 states the same for mod authors ("The supported surface").
+
+**The marked surface's baseline and the shipped mods' references.** `src/Sdk/api/modapi.txt` holds one line per signature
+of the marked surface (types with kind, modifiers, bases and the game's own attributes; members with modifiers, ref kinds,
+nullability, `default` for an interface member with a body, constant values, enum numbers). `Repository/ModApiBaselineTests`
+generates it by reflection and compares: an added line fails until the file is written again, a removed or changed line
+fails unless `src/Sdk/api/breaking.md` names it under the version that breaks it. Write the file after a review with
+`SADK_API_WRITE=1 dotnet test tests/Sadk.Tests --no-build --filter FullyQualifiedName~ModApiBaselineTests` (through
+`heavy.sh` on the maintainer's machine). `Repository/ModReferenceTests` reads the compiled assemblies of `src/Mods/**` with
+Mono.Cecil (in the tests only; it comes with HarmonyX) and fails on a reference into the engine's or a built-in mod's
+assemblies that is not marked and not on `tests/Sadk.Tests/Repository/ModReferences.allowed.txt`; that list holds today's
+unmarked uses and only shrinks (a line no mod needs any more fails too). The test needs the mods built: run it after
+`dotnet build Sadk.sln`.
 
 **The lockstep build.** Two builds of one version may compute different results, so games join only when their lockstep
 build is the same: `LockstepBuild.Id` (Sadk.Session), a SHA-256 over the sources of the assemblies that run in lockstep

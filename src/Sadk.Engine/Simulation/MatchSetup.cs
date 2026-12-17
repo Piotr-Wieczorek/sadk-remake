@@ -5,6 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// slot states differently (0 open, 1 human, 2 computer, 3 closed; match-setup-room.md §3.6): convert, never copy.
 /// The local and the remote human differ per machine: only presentation reads the difference.
 /// </summary>
+[ModApi(Since = "0.3")]
 public enum SlotKind : byte
 {
     Closed = 0,
@@ -16,6 +17,7 @@ public enum SlotKind : byte
 /// <summary>
 /// Helpers of <see cref="SlotKind"/>.
 /// </summary>
+[ModApi(Since = "0.3")]
 public static class SlotKinds
 {
     /// <summary>
@@ -31,6 +33,7 @@ public static class SlotKinds
 /// presentation's PlayerPalette), team (−1 none), computer level (the
 /// original's 0..2; one of <see cref="Content.AiLevels"/>, mods' levels included) and name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, int Colour = 0, int Team = -1, int AiLevel = 0,
     string Name = "<invalid>");
 
@@ -38,6 +41,7 @@ public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, 
 /// A map package the world is built from: its logical path and the content hash of its manifest (assets.md §7), so a
 /// replay and every peer build from the same bytes.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record MapRef(string Path, string ContentHash);
 
 /// <summary>
@@ -51,6 +55,7 @@ public sealed record MapRef(string Path, string ContentHash);
 /// shuffle (<c>+0x24</c>) is left out: the original never enables it.
 /// </para>
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record MatchSetup
 {
     /// <summary>
