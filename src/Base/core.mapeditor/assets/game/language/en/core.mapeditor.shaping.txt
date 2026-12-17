@@ -49,6 +49,10 @@
 !core.mapeditor.routes.connectall	Connect all harbours
 !core.mapeditor.routes.connectall.tip	A route between every two harbours on the same water that no route joins yet, the nearest first
 !core.mapeditor.routes.connected	{0} routes made; {1} pairs without a free buoy spot, {2} without a way through the water
+!core.mapeditor.routes.recompute	Recompute all paths
+!core.mapeditor.routes.recompute.tip	Lays every route again between its buoys, all together as the DnG map converter does: no shared cells, the least total cost with the turns, empty buoy spots ignored, blocking doodads and spawn points in the water as land
+!core.mapeditor.routes.recomputed	{0} of {1} routes laid anew
+!core.mapeditor.routes.recompute.noway	No path changed: {0} routes have no way through the water
 !core.mapeditor.copy.help	First left click: copy what lies under the hexagon · further left clicks: put the copy down · right click: drop it · Ctrl + wheel: radius
 !core.mapeditor.copy.paste	Put down copy
 !core.mapeditor.copy.preset	The original editor's paste presets

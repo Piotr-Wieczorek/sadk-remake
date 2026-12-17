@@ -339,6 +339,7 @@ System.Boolean Core.Game.Editing.MapEditing.RemoveAmbientAt(Sadk.Engine.Simulati
 System.Boolean Core.Game.Editing.MapEditing.RemoveHarbour(Sadk.Engine.Simulation.EntityId id)
 System.Boolean Core.Game.Editing.MapEditing.RemovePoint(System.String name)
 System.Boolean Core.Game.Editing.MapEditing.RemoveRoute(Sadk.Engine.Simulation.EntityId id)
+System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipRoute> Core.Game.Editing.MapEditing.RecomputeRoutes()
 System.Boolean Core.Game.Editing.MapEditing.RemoveStartPosition(Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Core.Game.Editing.MapEditing.RenamePoint(System.String name, System.String to)
 System.Boolean Core.Game.Editing.MapEditing.SetInitialGoods(System.Int32 tribe, System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> goods)

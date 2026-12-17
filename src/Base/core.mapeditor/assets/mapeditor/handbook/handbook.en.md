@@ -163,6 +163,8 @@ can not stand there.
 Then connect them with the **Routes** mode (key T): click a blue buoy spot of a harbour, then one of another harbour; the route finds its way through the water.
 Click a buoy to choose a route and drag its line to shape it; the right button on a buoy removes the route. The shortcut **Connect all harbours**
 makes a route between every two harbours at the same water that no route joins yet, nearest first, in one step you can undo.
+**Recompute all paths** lays every route again between its buoys, all together as the DnG map converter does: no two routes share a cell,
+bends cost, empty buoy spots do not push routes away, and blocking doodads and spawn points in the water count as land. If one route finds no way, nothing changes.
 A harbour no route reaches is reported by **Tools, Check map**.
 
 ![The Routes mode](pictures/mode-routes.jpg)

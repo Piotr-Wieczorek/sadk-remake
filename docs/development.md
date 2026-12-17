@@ -957,6 +957,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.dialog.collect {id}`, `.apply {id}`, `.close {id}`, `.preset {id, preset}` | the open dialog's buttons and its presets row, for script flows |
 | `core.mapeditor.dialog {id=core.mapeditor.brusheditor}` | the brush editor (Edit, Brush editor, Ctrl + B; map-editor.md §4.2) |
 | `core.mapeditor.routes.connectall` | Routes, Connect all harbours, one undo step (map-editor.md §4.3) |
+| `core.mapeditor.routes.recompute` | Routes, Recompute all paths: every route laid again together by DnG's joint search, one undo step (map-editor.md §4.3) |
 | `core.mapeditor.check`, `.statistics` | Check map, Statistics |
 | `core.mapeditor.help`, `.help.keys` | Help (F1): the handbook (below) as one HTML file in the user's cache folder, opened with the system's default program; Help, Keys and mouse buttons: the list of what is bound, in a window |
 | `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
