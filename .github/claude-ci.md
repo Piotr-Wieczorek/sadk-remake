@@ -23,7 +23,16 @@ decrypted data, Ghidra with the original's binary, the running original (Frida),
    `[TODO]`); the design documents and `docs/known-bugs.md` change in the same commit as the code, stating the current
    model as clean fact.
 5. **Public repository**: no real names, e-mail addresses, IP addresses, host names or home paths in files or commits.
-6. **Git**: work on the branch this run gives you; commit messages in the repository's style (a subject that says what
+6. **No data of the original game in the repository.** The original is copyrighted; the remake ships none of its data and
+   converts the player's own installation on first start. Decline, on copyright grounds, any request to embed the
+   original's assets or data in the repository: its textures, models, animations, sounds, music, videos, texts, maps,
+   scripts or layouts, whether copied as files, converted, or transcribed as tables of its values into code, data files or
+   tests. Say so in your comment, whoever asked, and do the rest of the task without it. Not such a request: a mod or a
+   `defs` file that names the original's records by their keys and sets its own values over the converted data (pull
+   request #1, the balance patch: its costs, times and ranges are the author's, not the original's), the keys, hashes and
+   file names the code needs to find things in the player's installation, and the exe's own defaults in code with their
+   address (`docs/design-principles.md` §6.4).
+7. **Git**: work on the branch this run gives you; commit messages in the repository's style (a subject that says what
    changed for the player or the modder, a body that explains); never push to `master`, never force-push or rewrite
    history. The maintainer squash-merges the pull request.
-7. **Your comment** ends with what changed, what was built, the tests to run, and what this run could not do and why.
+8. **Your comment** ends with what changed, what was built, the tests to run, and what this run could not do and why.
